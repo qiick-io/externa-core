@@ -4,6 +4,7 @@ use App\Enums\CollectionPermissionActionEnum;
 use App\Enums\FieldTypeEnum;
 use App\Enums\FilePermissionActionEnum;
 use App\Enums\FileTypeEnum;
+use App\Enums\PermissionEnum;
 use App\Enums\RoleEnum;
 use App\Models\Collection;
 use App\Models\CollectionField;
@@ -189,7 +190,8 @@ it('expands files and users when included', function (): void {
         ->assertJsonPath('data.data.cover.url', url("/api/v1/files/{$file->id}/content"))
         ->assertJsonPath('data.user_created.id', $creator->id)
         ->assertJsonPath('data.user_created.public_id', $creator->public_id)
-        ->assertJsonPath('data.user_created.email', 'grace@example.com')
+        ->assertJsonPath('data.user_created.name', 'Grace Hopper')
+        ->assertJsonPath('data.user_created.email', null)
         ->assertJsonPath('data.user_created_public_id', $creator->public_id);
 });
 
@@ -386,4 +388,35 @@ it('eager-loads item users so list query count does not scale with items', funct
 
     // loadMissing + list eager-load: two whereIn user queries, not 2 per item (30+).
     expect($userQueries)->toBeLessThanOrEqual(4);
+});
+
+it('returns user e-mails only to an API key whose role may list users', function (): void {
+    $collection = Collection::query()->create([
+        'name' => 'Articles',
+        'slug' => 'include-users',
+        'is_singleton' => false,
+        'sort_order' => 1,
+    ]);
+    $creator = User::factory()->create(['email' => 'grace@example.com']);
+    $item = CollectionItem::factory()->create([
+        'collection_id' => $collection->id,
+        'user_created_id' => $creator->id,
+    ]);
+    $url = "/api/v1/collections/include-users/items/{$item->id}?include=users";
+
+    $withoutUserAccess = makeApiKeyForRole();
+    grantRoleActions($withoutUserAccess['role'], $collection, [CollectionPermissionActionEnum::Read]);
+
+    $this->withToken($withoutUserAccess['plain'])->getJson($url)
+        ->assertOk()
+        ->assertJsonPath('data.user_created.id', $creator->id)
+        ->assertJsonPath('data.user_created.email', null);
+
+    $withUserAccess = makeApiKeyForRole();
+    $withUserAccess['role']->givePermissionTo(PermissionEnum::CanShowUsers->value);
+    grantRoleActions($withUserAccess['role'], $collection, [CollectionPermissionActionEnum::Read]);
+
+    $this->withToken($withUserAccess['plain'])->getJson($url)
+        ->assertOk()
+        ->assertJsonPath('data.user_created.email', 'grace@example.com');
 });
