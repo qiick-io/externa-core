@@ -251,3 +251,19 @@ test('replacing an image clears cached thumbnails for the previous storage path'
 
     Storage::disk('assets')->assertMissing($oldCachePath);
 });
+
+test('images declaring more pixels than the cap are refused before decoding', function () {
+    $image = imagecreatetruecolor(1, 1);
+    ob_start();
+    imagepng($image);
+    $png = (string) ob_get_clean();
+
+    // Rewrite the IHDR header to declare a 20000×20000 canvas while the payload stays tiny.
+    $header = 'IHDR'.pack('NN', 20_000, 20_000).substr($png, 24, 5);
+    $bomb = substr($png, 0, 12).$header.pack('N', crc32($header)).substr($png, 33);
+
+    expect(getimagesizefromstring($bomb))->toMatchArray([0 => 20_000, 1 => 20_000]);
+
+    expect(fn () => app(FileTransformService::class)->encodePreviewFromBinary($bomb))
+        ->toThrow(RuntimeException::class, 'Image dimensions are too large to transform.');
+});

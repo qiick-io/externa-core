@@ -18,7 +18,8 @@ class UpdateFileRequest extends FormRequest
     private ?File $targetFile = null;
 
     /**
-     * Role file ACL ∩ key scopes must allow updating files (403), then the file must exist (404).
+     * Role file ACL ∩ key scopes must allow updating files (403), then the file must exist (404)
+     * and, when private, be visible to the caller (403).
      */
     public function authorize(): bool
     {
@@ -28,6 +29,8 @@ class UpdateFileRequest extends FormRequest
         if ($file === null) {
             abort(404);
         }
+
+        Gate::authorize('update', $file);
 
         $this->targetFile = $file;
 

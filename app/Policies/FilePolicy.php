@@ -63,29 +63,35 @@ final class FilePolicy
     }
 
     /**
-     * Class-level: the Files API authorizes before it loads the `{id}` file (403 before 404).
+     * Without a file: the class-level check the Files API runs before it loads `{id}` (403 before 404).
+     * With a file: an API actor must also be allowed to see it when it is private.
      */
-    public function update(?User $user): Response
+    public function update(?User $user, ?File $file = null): Response
     {
-        return $this->decideAction($user, FilePermissionActionEnum::Update, PermissionEnum::CanEditFiles);
+        return $this->decideAction($user, FilePermissionActionEnum::Update, PermissionEnum::CanEditFiles, $file);
     }
 
     /**
-     * Class-level: the Files API authorizes before it loads the `{id}` file (403 before 404).
+     * Without a file: the class-level check the Files API runs before it loads `{id}` (403 before 404).
+     * With a file: an API actor must also be allowed to see it when it is private.
      */
-    public function delete(?User $user): Response
+    public function delete(?User $user, ?File $file = null): Response
     {
-        return $this->decideAction($user, FilePermissionActionEnum::Delete, PermissionEnum::CanDeleteFiles);
+        return $this->decideAction($user, FilePermissionActionEnum::Delete, PermissionEnum::CanDeleteFiles, $file);
     }
 
     private function decideAction(
         ?User $user,
         FilePermissionActionEnum $apiAction,
         PermissionEnum $sessionPermission,
+        ?File $file = null,
     ): Response {
         $access = $this->actorResolver->apiAccess();
         if ($access !== null) {
-            return $this->apiDecision($this->enforcer->allowsFileAction($access, $apiAction));
+            return $this->apiDecision(
+                $this->enforcer->allowsFileAction($access, $apiAction)
+                && ($file === null || $this->enforcer->allowsPrivateFile($access, $file)),
+            );
         }
 
         return $this->sessionDecision($user, $sessionPermission);
