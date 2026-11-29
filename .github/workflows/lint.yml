@@ -150,7 +150,16 @@ jobs:
 
       - name: Larastan baseline only shrinks
         if: needs.changes.outputs.docs_only != 'true'
-        run: node scripts/qiick-ratchet.mjs phpstan
+        # A pull request compares with its base branch; a push compares with the commit it replaced
+        # (#858), so a push to main is not judged against develop. A new branch has no previous commit.
+        env:
+          PUSH_BEFORE_SHA: ${{ github.event_name == 'push' && github.event.before || '' }}
+        run: |
+          if [[ -n "$PUSH_BEFORE_SHA" && "$PUSH_BEFORE_SHA" != 0000000000000000000000000000000000000000 ]]; then
+            node scripts/qiick-ratchet.mjs phpstan --base "$PUSH_BEFORE_SHA"
+          else
+            node scripts/qiick-ratchet.mjs phpstan
+          fi
 
       - name: Lint Frontend
         if: needs.changes.outputs.docs_only != 'true'
