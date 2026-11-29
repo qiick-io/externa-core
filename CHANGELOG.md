@@ -9,6 +9,16 @@ Version source of truth: `composer.json` `version` (mirrored in `package.json`).
 
 ## [Unreleased]
 
+## [1.5.3] - Unreleased
+
+### Security
+
+- Read-only rich-text fields render stored HTML through the editor schema only.
+- The public API returns user e-mail addresses only to callers allowed to list users; notifier jobs keep their webhook URL and bot token out of logs and failed jobs.
+- The Files API checks access to private files on update and delete, applies the project upload cap, and refuses images above 50 megapixels before decoding them.
+- Item filters on a field the caller cannot read match nothing, and filters treat `%`, `_` and `!` in `_contains` literally, on REST, GraphQL and AI tools.
+- Adding a chat attachment to an item field requires the edit and file-create permissions and checks the field grant before creating the file.
+
 ## [1.5.2] - 2026-11-27
 
 ### Security
