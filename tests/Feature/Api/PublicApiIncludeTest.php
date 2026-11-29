@@ -14,11 +14,14 @@ use App\Models\FilePermission;
 use App\Models\Role;
 use App\Models\User;
 use App\Services\Api\FilePermissionGuardService;
+use App\Services\Api\PublicApiResponseCacheService;
+use App\Services\Authorization\EffectivePermissionResolverService;
 use App\Services\Collections\CollectionItemDataNormalizerService;
 use App\Services\Collections\CollectionItemValuesWriterService;
 use Database\Seeders\PermissionSeeder;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Support\Facades\Storage;
+use Spatie\Permission\PermissionRegistrar;
 
 beforeEach(function (): void {
     $this->seed(PermissionSeeder::class);
@@ -339,6 +342,45 @@ it('returns user e-mails only to an API key whose role may list users', function
     grantRoleActions($withUserAccess['role'], $collection, [CollectionPermissionActionEnum::Read]);
 
     $this->withToken($withUserAccess['plain'])->getJson($url)
+        ->assertOk()
+        ->assertJsonPath('data.user_created.email', 'grace@example.com');
+});
+
+it('caps user e-mails at the owner of an owned API key', function (): void {
+    $collection = Collection::query()->create([
+        'name' => 'Articles',
+        'slug' => 'include-users-owner',
+        'is_singleton' => false,
+        'sort_order' => 1,
+    ]);
+    $creator = User::factory()->create(['email' => 'grace@example.com']);
+    $item = CollectionItem::factory()->create([
+        'collection_id' => $collection->id,
+        'user_created_id' => $creator->id,
+    ]);
+    $url = "/api/v1/collections/include-users-owner/items/{$item->id}?include=users";
+
+    $bundle = makeApiKeyForRole();
+    $bundle['role']->givePermissionTo(PermissionEnum::CanShowUsers->value);
+    grantRoleActions($bundle['role'], $collection, [CollectionPermissionActionEnum::Read]);
+
+    $owner = User::factory()->create(['is_active' => true]);
+    $owner->assignRole(Role::query()->create(['name' => 'owner-'.uniqid(), 'guard_name' => 'web']));
+    $bundle['key']->update(['owner_id' => $owner->id]);
+    $owner->roles()->first()->givePermissionTo(PermissionEnum::CanShowCollections->value);
+    grantRoleActions($owner->roles()->first(), $collection, [CollectionPermissionActionEnum::Read]);
+
+    $this->withToken($bundle['plain'])->getJson($url)
+        ->assertOk()
+        ->assertJsonPath('data.user_created.id', $creator->id)
+        ->assertJsonPath('data.user_created.email', null);
+
+    $owner->roles()->first()->givePermissionTo(PermissionEnum::CanShowUsers->value);
+    app(PermissionRegistrar::class)->forgetCachedPermissions();
+    app()->forgetInstance(EffectivePermissionResolverService::class);
+    app(PublicApiResponseCacheService::class)->bumpAll();
+
+    $this->withToken($bundle['plain'])->getJson($url)
         ->assertOk()
         ->assertJsonPath('data.user_created.email', 'grace@example.com');
 });

@@ -7,6 +7,7 @@ namespace App\Services\Api;
 use App\Data\Api\ApiAccessData;
 use App\Enums\PermissionEnum;
 use App\Models\User;
+use App\Services\Authorization\EffectivePermissionResolverService;
 use Illuminate\Http\Request;
 
 /**
@@ -40,9 +41,28 @@ final class MiniUserMapperService
         $access = $request->attributes->get('apiAccess');
 
         if ($access instanceof ApiAccessData) {
-            return $access->role->checkPermissionTo(PermissionEnum::CanShowUsers->value);
+            return $access->role->checkPermissionTo(PermissionEnum::CanShowUsers->value)
+                && $this->ownerCanSeeEmails($access);
         }
 
         return $request->user()?->can(PermissionEnum::CanShowUsers->value) ?? false;
+    }
+
+    /**
+     * Owner ceiling: an owned API key never sees more than its (active) owner may.
+     */
+    private function ownerCanSeeEmails(ApiAccessData $access): bool
+    {
+        $apiKey = $access->apiKey;
+        if ($apiKey === null || $apiKey->owner_id === null) {
+            return true;
+        }
+
+        $owner = $apiKey->relationLoaded('owner') ? $apiKey->owner : $apiKey->owner()->first();
+
+        return $owner instanceof User
+            && $owner->is_active
+            && ! $owner->trashed()
+            && app(EffectivePermissionResolverService::class)->hasPermission($owner, PermissionEnum::CanShowUsers->value);
     }
 }
