@@ -398,7 +398,7 @@ class CollectionItemListService
         $columnFilter = $columnValue === ''
             ? [$fieldName => ['_null' => true]]
             : [$fieldName => ['_eq' => $columnValue]];
-        $this->itemQueryService->applyFilters($query, $collection, $columnFilter);
+        $this->itemQueryService->applyFilters($query, $collection, $columnFilter, null, $request);
         $this->itemQueryService->applySort($query, $collection, $sort, $direction);
 
         $paginator = $query->paginate($perPage, ['*'], 'page', $page);

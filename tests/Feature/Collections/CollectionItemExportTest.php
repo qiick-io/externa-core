@@ -1,9 +1,12 @@
 <?php
 
+use App\Enums\CollectionPermissionActionEnum;
 use App\Enums\FieldTypeEnum;
 use App\Models\Collection;
 use App\Models\CollectionField;
+use App\Models\CollectionPermission;
 use App\Models\User;
+use App\Services\Api\CollectionPermissionGuardService;
 use App\Services\Collections\CollectionItemDataNormalizerService;
 use App\Services\Collections\CollectionItemValuesWriterService;
 use Database\Seeders\PermissionSeeder;
@@ -70,4 +73,54 @@ test('items export downloads filtered csv and json', function () {
     $decoded = json_decode($json->streamedContent(), true);
     expect($decoded)->toHaveCount(1)
         ->and($decoded[0]['title'] ?? null)->toBe('Public');
+});
+
+test('items export never filters on a field the user cannot read', function () {
+    $user = grantCollectionPermissions(User::factory()->create());
+    $this->actingAs($user);
+
+    $collection = Collection::query()->create([
+        'name' => 'Restricted exports',
+        'slug' => 'restricted-exports',
+        'is_singleton' => false,
+        'sort_order' => 1,
+    ]);
+    foreach (['title', 'status'] as $fieldName) {
+        CollectionField::factory()->create([
+            'collection_id' => $collection->id,
+            'name' => $fieldName,
+            'type' => FieldTypeEnum::String,
+        ]);
+    }
+
+    $item = $collection->items()->create([]);
+    app(CollectionItemValuesWriterService::class)->sync($item, $collection, app(CollectionItemDataNormalizerService::class)->normalize($collection, [
+        'title' => 'Public',
+        'status' => 'published',
+    ], true));
+
+    $roleId = $user->roles()->firstOrFail()->id;
+    CollectionPermission::query()->create([
+        'role_id' => $roleId,
+        'collection_id' => $collection->id,
+        'action' => CollectionPermissionActionEnum::Read->value,
+        'allowed' => true,
+        'rules' => [
+            'fields' => [
+                'title' => ['read' => true, 'create' => false, 'update' => false],
+                'status' => ['read' => false, 'create' => false, 'update' => false],
+            ],
+            'item_filter' => null,
+        ],
+    ]);
+    app(CollectionPermissionGuardService::class)->forget($roleId);
+
+    $export = fn (array $filter) => $this->get(route('collections.items.export', [
+        'collection' => $collection->id,
+        'format' => 'json',
+        'filter' => $filter,
+    ]))->assertOk();
+
+    expect($export(['status' => ['_eq' => 'published']])->headers->get('X-Export-Total-Matched'))->toBe('0')
+        ->and($export(['title' => ['_eq' => 'Public']])->headers->get('X-Export-Total-Matched'))->toBe('1');
 });
