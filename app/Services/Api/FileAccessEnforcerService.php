@@ -58,12 +58,26 @@ final class FileAccessEnforcerService
             return false;
         }
 
-        if (! $this->guard->canReadFile($access->roleId(), $file)) {
+        return $this->allowsPrivateFile($access, $file);
+    }
+
+    /**
+     * A file that is effectively private needs `read_private` (role and owner); any other file passes.
+     *
+     * Write actions check this too, so a role-wide update or delete grant never reaches a private file.
+     */
+    public function allowsPrivateFile(ApiAccessData $access, File $file): bool
+    {
+        if (! $file->isEffectivelyPrivate()) {
+            return true;
+        }
+
+        if (! $this->guard->allows($access->roleId(), FilePermissionActionEnum::ReadPrivate)) {
             return false;
         }
 
         $apiKey = $access->apiKey;
-        if ($apiKey !== null && $apiKey->owner_id !== null && $file->isEffectivelyPrivate()) {
+        if ($apiKey !== null && $apiKey->owner_id !== null) {
             $owner = $this->owner($apiKey);
 
             return $owner instanceof User

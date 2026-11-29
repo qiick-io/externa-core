@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Api\V1;
 
+use App\Actions\Files\UploadFileAction;
 use App\Enums\FileTypeEnum;
 use App\Http\Controllers\Api\V1\Concerns\AuthorizesFileAccessTrait;
 use App\Http\Controllers\Controller;
@@ -76,14 +77,14 @@ class FileController extends Controller
         ]);
     }
 
-    public function store(StoreFileRequest $request): JsonResponse
+    public function store(StoreFileRequest $request, UploadFileAction $uploadFile): JsonResponse
     {
         $validated = $request->validated();
 
         /** @var UploadedFile $upload */
         $upload = $validated['file'];
 
-        $file = $this->fileService->uploadFile(
+        $file = $uploadFile->execute(
             $upload,
             isset($validated['parent_id']) ? (int) $validated['parent_id'] : null,
             $validated['disk'] ?? FilesDiskService::default(),
@@ -122,6 +123,8 @@ class FileController extends Controller
         if ($file === null) {
             abort(404);
         }
+
+        Gate::authorize('delete', $file);
 
         $this->fileService->softDelete($file);
 

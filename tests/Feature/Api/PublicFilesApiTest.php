@@ -16,6 +16,7 @@ use App\Services\Api\CollectionPermissionGuardService;
 use App\Services\Collections\CollectionItemValuesWriterService;
 use App\Services\FileService;
 use App\Services\FileTransformService;
+use App\Services\Settings\SettingsRepositoryService;
 use Database\Seeders\PermissionSeeder;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Http\UploadedFile;
@@ -110,6 +111,43 @@ it('gates create update delete independently', function (): void {
     $this->deleteJson("/api/v1/files/{$file->id}")->assertNoContent();
     expect(File::query()->find($file->id))->toBeNull();
     expect(File::withTrashed()->find($file->id))->not->toBeNull();
+});
+
+it('keeps update and delete grants away from private files without read_private', function (): void {
+    grantPublicFileActions([
+        FilePermissionActionEnum::Read,
+        FilePermissionActionEnum::Update,
+        FilePermissionActionEnum::Delete,
+    ]);
+    $private = makeStoredFile('secret.jpg');
+    $private->update(['access' => 'private']);
+
+    $this->patchJson("/api/v1/files/{$private->id}", ['title' => 'Defaced'])->assertForbidden();
+    $this->deleteJson("/api/v1/files/{$private->id}")->assertForbidden();
+
+    expect($private->fresh())->not->toBeNull()
+        ->and($private->fresh()->title)->not->toBe('Defaced');
+
+    grantPublicFileActions([FilePermissionActionEnum::ReadPrivate]);
+
+    $this->patchJson("/api/v1/files/{$private->id}", ['title' => 'Allowed'])->assertOk();
+    $this->deleteJson("/api/v1/files/{$private->id}")->assertNoContent();
+});
+
+it('applies the project upload cap to api uploads', function (): void {
+    grantPublicFileActions([FilePermissionActionEnum::Create]);
+    app(SettingsRepositoryService::class)->set(
+        SettingsRepositoryService::SCOPE_PROJECT,
+        'project',
+        'files_max_upload_bytes',
+        1024,
+    );
+
+    $this->post('/api/v1/files', [
+        'file' => UploadedFile::fake()->create('too-big.bin', 4),
+    ], ['Accept' => 'application/json'])->assertUnprocessable()->assertJsonValidationErrors('file');
+
+    expect(File::query()->where('name', 'too-big.bin')->exists())->toBeFalse();
 });
 
 it('enforces file grants for api keys', function (): void {
