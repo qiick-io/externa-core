@@ -40,7 +40,7 @@ class CollectionItemExportService
             ->where('collection_id', $collection->id)
             ->with(['collection' => fn ($q) => $q->with(['fields' => fn ($fq) => $fq->ordered()])]);
 
-        $this->itemQueryService->applyFilters($query, $collection, $filters);
+        $this->itemQueryService->applyFilters($query, $collection, $filters, null, $request);
 
         if ($request !== null) {
             $this->permissionEnforcer->applyItemFilterToQuery($request, $collection, $query);
@@ -156,7 +156,7 @@ class CollectionItemExportService
         array $filters,
         ?Request $request = null,
     ): void {
-        $this->itemQueryService->applyFilters($query, $collection, $filters);
+        $this->itemQueryService->applyFilters($query, $collection, $filters, null, $request);
         if ($request !== null) {
             $this->permissionEnforcer->applyItemFilterToQuery($request, $collection, $query);
         }

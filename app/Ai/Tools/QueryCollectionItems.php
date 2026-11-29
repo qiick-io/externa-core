@@ -55,7 +55,7 @@ class QueryCollectionItems implements Tool
             }
 
             $query = $collection->items()->getQuery();
-            app(CollectionItemQueryService::class)->applyFilters($query, $collection, $filters);
+            app(CollectionItemQueryService::class)->applyFilters($query, $collection, $filters, null, $this->aiPermissionRequest());
             $this->applyAiItemFilter($collection, $query);
             $assembler = app(CollectionItemValuesAssemblerService::class);
             $limit = min(max($request->integer('limit', 25), 1), 100);
