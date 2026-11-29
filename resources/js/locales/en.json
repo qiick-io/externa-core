@@ -929,6 +929,8 @@
         },
         "itemsList": {
             "searchTitle": "Search title…",
+            "advancedFilters": "Advanced filters",
+            "filtersApplied": "Applied",
             "searchTrash": "Search trash…",
             "filterAll": "All",
             "hasDraft": "Has draft",
@@ -1237,6 +1239,9 @@
             "dropIntoSection": "Drop fields here"
         },
         "searchFields": "Search fields…",
+        "searchPlaceholder": "Search collections…",
+        "searchTrashPlaceholder": "Search trash…",
+        "showTrashed": "Show trashed",
         "fieldSchema": "Field schema",
         "fieldsTitle": "Fields — {{name}}",
         "advanced": "Advanced",
@@ -2488,6 +2493,31 @@
             "reload": "Reload page"
         }
     },
+    "filterBar": {
+        "activeCount_one": "{{count}} active filter",
+        "activeCount_other": "{{count}} active filters",
+        "activeFilters": "Active filters",
+        "apply": "Apply",
+        "atLeast": "from {{value}}",
+        "atMost": "up to {{value}}",
+        "back": "Back to fields",
+        "between": "{{from}} – {{to}}",
+        "clearAll": "Clear all",
+        "customRange": "Custom range",
+        "customView": "Custom",
+        "done": "Done",
+        "filterBy": "Filter by…",
+        "filters": "Filters",
+        "from": "From",
+        "pickDates": "Pick dates",
+        "remove": "Remove filter {{filter}}",
+        "savedViews": "Saved views",
+        "searchField": "Search {{field}}…",
+        "selected": "Selected",
+        "sheetDescription": "Pick a field, then its values. Changes apply right away.",
+        "timeRange": "Time range",
+        "to": "To"
+    },
     "unsavedChanges": {
         "title": "Unsaved changes",
         "description": "You have unsaved changes. Are you sure you want to discard them?",
@@ -2812,6 +2842,7 @@
         "newUser": "New user",
         "searchPlaceholder": "Search users…",
         "searchTrashPlaceholder": "Search trash…",
+        "showTrashed": "Show trashed",
         "sortBy": "Sort by",
         "activeUsers": "Active users",
         "columns": {
@@ -2857,6 +2888,7 @@
         "newGroup": "New group",
         "searchPlaceholder": "Search groups…",
         "searchTrashPlaceholder": "Search trash…",
+        "showTrashed": "Show trashed",
         "sortBy": "Sort by",
         "columns": {
             "name": "Name",

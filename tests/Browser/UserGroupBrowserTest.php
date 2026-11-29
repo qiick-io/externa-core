@@ -95,8 +95,9 @@ it('supports trash restore and force delete actions', function () {
     $page = visit('/groups');
 
     $page->assertDontSee('Trash Me Please')
-        // ToggleGroupItem label is "Trash" (not "Trashed groups").
-        ->click('button[aria-label="Trash"]')
+        // The trash view is a boolean field of the shared Filters menu.
+        ->click('[data-slot="filter-bar"] button:has-text("Filters")')
+        ->click('[cmdk-item]:has-text("Show trashed")')
         ->wait(1)
         ->assertQueryStringHas('trashed', '1')
         ->assertSee('Trash Me Please')

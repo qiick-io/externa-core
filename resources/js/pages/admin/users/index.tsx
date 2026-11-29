@@ -1,13 +1,6 @@
 import { Head, router } from '@inertiajs/react';
 import type { ColumnDef, RowSelectionState } from '@tanstack/react-table';
-import {
-    ArrowDownAZ,
-    ArrowUpAZ,
-    SearchX,
-    Trash2,
-    UserPlus,
-    Users,
-} from 'lucide-react';
+import { SearchX, Trash2, UserPlus, Users } from 'lucide-react';
 import { useCallback, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
@@ -16,7 +9,7 @@ import {
 } from '@/components/admin/data-table';
 import type { DataTableSort } from '@/components/admin/data-table';
 import { DataTableColumnHeader } from '@/components/admin/data-table-column-header';
-import { DataTableToolbar } from '@/components/admin/data-table-toolbar';
+import { FilterBar } from '@/components/admin/filter-bar';
 import { PageEmptyState } from '@/components/admin/page-empty-state';
 import { TruncatedText } from '@/components/admin/truncated-text';
 import { UserAvatar } from '@/components/admin/user-avatar';
@@ -28,22 +21,17 @@ import { PageLayout } from '@/components/layout/page-layout';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Drawer } from '@/components/ui/drawer';
-import {
-    Select,
-    SelectContent,
-    SelectItem,
-    SelectTrigger,
-    SelectValue,
-} from '@/components/ui/select';
-import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { PermissionEnum } from '@/enums/permission-enum';
 import { useCan } from '@/hooks/use-can';
 import { useDebouncedServerSearch } from '@/hooks/use-debounced-server-search';
 import { useDrawerDeepLink } from '@/hooks/use-drawer-deep-link';
+import { useFilterBarVisit } from '@/hooks/use-filter-bar-visit';
 import { useOnlineUsers } from '@/hooks/use-online-users';
 import { useRequestLeave } from '@/hooks/use-unsaved-changes';
 import AppLayout from '@/layouts/app-layout';
 import { seedUserPrompt, seedUsersBulkPrompt } from '@/lib/ai-open';
+import { filterValuesToParams, parseFilterValues } from '@/lib/filter-bar';
+import type { FilterDefinition, FilterValues } from '@/lib/filter-bar';
 import { listPerPageQuery, normalizePaginated } from '@/lib/pagination';
 import type { LaravelPaginated } from '@/lib/pagination';
 import usersRoutes from '@/routes/users';
@@ -95,13 +83,18 @@ export default function AdminUsersIndex({
     const users = normalizePaginated(usersProp);
     const { t } = useTranslation();
 
-    const userSortFields: { value: UserSortField; label: string }[] = [
-        { value: 'first_name', label: t('common.firstName') },
-        { value: 'last_name', label: t('common.lastName') },
-        { value: 'email', label: t('common.email') },
-        { value: 'created_at', label: t('users.columns.created') },
-        { value: 'updated_at', label: t('users.columns.updated') },
+    const filterDefinitions: FilterDefinition[] = [
+        {
+            key: 'trashed',
+            label: t('users.showTrashed'),
+            type: 'boolean',
+            queryValue: '1',
+        },
     ];
+    const filterValues = parseFilterValues(
+        filterDefinitions,
+        new URLSearchParams(window.location.search),
+    );
     const { can } = useCan();
     const requestLeave = useRequestLeave();
     const onlineUsers = useOnlineUsers();
@@ -217,6 +210,14 @@ export default function AdminUsersIndex({
 
     useDebouncedServerSearch(search, filters.search ?? '', onDebouncedSearch);
 
+    const visitFilters = useFilterBarVisit({
+        only: ['users', 'filters'],
+        onSuccess: () => setRowSelection({}),
+    });
+    const applyFilterValues = (next: FilterValues): void => {
+        visitFilters(filterValuesToParams(filterDefinitions, next));
+    };
+
     const [previousIsTrashed, setPreviousIsTrashed] = useState(isTrashed);
 
     // Clear the selection during render when switching to or from the trash.
@@ -280,7 +281,6 @@ export default function AdminUsersIndex({
         );
     };
 
-    const hasSelection = selected.length > 0;
     const hasActiveFilters = search.trim() !== '';
     const isListEmpty = users.data.length === 0;
     const hideListChrome = isListEmpty && !hasActiveFilters && !isTrashed;
@@ -423,7 +423,7 @@ export default function AdminUsersIndex({
                 <PageLayout
                     filters={
                         hideListChrome ? undefined : (
-                            <DataTableToolbar
+                            <FilterBar
                                 search={search}
                                 onSearchChange={setSearch}
                                 searchPlaceholder={
@@ -431,6 +431,9 @@ export default function AdminUsersIndex({
                                         ? t('users.searchTrashPlaceholder')
                                         : t('users.searchPlaceholder')
                                 }
+                                filters={filterDefinitions}
+                                values={filterValues}
+                                onValuesChange={applyFilterValues}
                                 selectedCount={selected.length}
                                 onClearSelection={() => setRowSelection({})}
                                 bulkActions={
@@ -496,93 +499,6 @@ export default function AdminUsersIndex({
                                     </>
                                 }
                             />
-                        )
-                    }
-                    filtersRight={
-                        hideListChrome || hasSelection ? null : (
-                            <div className="flex items-center gap-1.5">
-                                <Select
-                                    value={sort}
-                                    onValueChange={(value) => {
-                                        if (isUserSortField(value)) {
-                                            setSort(value);
-                                            visit({ sort: value });
-                                        }
-                                    }}
-                                >
-                                    <SelectTrigger
-                                        aria-label={t('users.sortBy')}
-                                        className="w-[7.5rem]"
-                                    >
-                                        <SelectValue
-                                            placeholder={t('common.sort')}
-                                        />
-                                    </SelectTrigger>
-                                    <SelectContent align="end">
-                                        {userSortFields.map((field) => (
-                                            <SelectItem
-                                                key={field.value}
-                                                value={field.value}
-                                            >
-                                                {field.label}
-                                            </SelectItem>
-                                        ))}
-                                    </SelectContent>
-                                </Select>
-                                <Button
-                                    type="button"
-                                    variant="outline"
-                                    size="icon"
-                                    aria-label={
-                                        direction === 'asc'
-                                            ? t('common.sortAscending')
-                                            : t('common.sortDescending')
-                                    }
-                                    onClick={() => {
-                                        const nextDirection =
-                                            direction === 'asc'
-                                                ? 'desc'
-                                                : 'asc';
-                                        setDirection(nextDirection);
-                                        visit({ direction: nextDirection });
-                                    }}
-                                >
-                                    {direction === 'asc' ? (
-                                        <ArrowUpAZ className="size-4" />
-                                    ) : (
-                                        <ArrowDownAZ className="size-4" />
-                                    )}
-                                </Button>
-                                <ToggleGroup
-                                    variant="outline"
-                                    type="single"
-                                    value={isTrashed ? 'trashed' : 'active'}
-                                    onValueChange={(value) => {
-                                        if (!value) {
-                                            return;
-                                        }
-
-                                        visit({
-                                            trashed: value === 'trashed',
-                                        });
-                                    }}
-                                >
-                                    <ToggleGroupItem
-                                        value="active"
-                                        aria-label={t('users.activeUsers')}
-                                        className="px-2.5"
-                                    >
-                                        <Users className="size-4" />
-                                    </ToggleGroupItem>
-                                    <ToggleGroupItem
-                                        value="trashed"
-                                        aria-label={t('a11y.trashList')}
-                                        className="px-2.5"
-                                    >
-                                        <Trash2 className="size-4" />
-                                    </ToggleGroupItem>
-                                </ToggleGroup>
-                            </div>
                         )
                     }
                 >

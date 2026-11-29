@@ -83,8 +83,7 @@ class FileController extends Controller
             'trashed' => ['nullable', 'string', Rule::in(['only', 'with'])],
             'sort' => ['nullable', 'string', Rule::in(ListFilesRequest::SORTABLE_COLUMNS)],
             'direction' => ['nullable', 'string', Rule::in(['asc', 'desc'])],
-            'tag_ids' => ['nullable', 'array'],
-            'tag_ids.*' => ['integer', 'min:1'],
+            'tag_ids' => ['nullable'],
             'tags' => ['nullable', 'array'],
             'tags.*' => ['string', 'max:100'],
         ]);
@@ -311,7 +310,8 @@ class FileController extends Controller
      */
     protected function resolveTagFilters(Request $request): array
     {
-        $tagIds = collect($request->input('tag_ids', []))
+        $rawTagIds = $request->input('tag_ids', []);
+        $tagIds = collect(is_string($rawTagIds) ? explode(',', $rawTagIds) : $rawTagIds)
             ->map(static fn (mixed $tagId): int => (int) $tagId)
             ->filter(static fn (int $tagId): bool => $tagId > 0)
             ->unique()

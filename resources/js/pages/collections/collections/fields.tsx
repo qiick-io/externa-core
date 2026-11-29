@@ -1,8 +1,9 @@
 import { Head } from '@inertiajs/react';
-import { PackagePlus, Plus, Search } from 'lucide-react';
+import { PackagePlus, Plus } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import FieldController from '@/actions/App/Http/Controllers/Collections/FieldController';
+import { FilterBar } from '@/components/admin/filter-bar';
 import { HeaderIconButton } from '@/components/admin/header-icon-button';
 import { ApplyFieldPackDialog } from '@/components/collections/apply-field-pack-dialog';
 import type { FieldPackSummary } from '@/components/collections/apply-field-pack-dialog';
@@ -19,7 +20,6 @@ import { CollectionFieldsList } from '@/components/collections/collection-fields
 import { PageLayout } from '@/components/layout/page-layout';
 import { Button } from '@/components/ui/button';
 import { Drawer, DrawerContent, DrawerNested } from '@/components/ui/drawer';
-import { Input } from '@/components/ui/input';
 import { PermissionEnum } from '@/enums/permission-enum';
 import { useCan } from '@/hooks/use-can';
 import { useDrawerDeepLink } from '@/hooks/use-drawer-deep-link';
@@ -225,19 +225,12 @@ export default function CollectionsFields({
                     </>
                 }
                 filters={
-                    <div className="relative max-w-md flex-1">
-                        <Search className="absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-                        <Input
-                            value={searchQuery}
-                            onChange={(event) =>
-                                setSearchQuery(event.target.value)
-                            }
-                            placeholder={t('collections.searchFields')}
-                            aria-label={t('collections.searchFields')}
-                            maxLength={STRING_LIMITS.SEARCH}
-                            className="pl-9"
-                        />
-                    </div>
+                    <FilterBar
+                        search={searchQuery}
+                        onSearchChange={setSearchQuery}
+                        searchPlaceholder={t('collections.searchFields')}
+                        searchMaxLength={STRING_LIMITS.SEARCH}
+                    />
                 }
                 scrollContent
             >

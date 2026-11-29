@@ -1,6 +1,7 @@
 <?php
 
 use App\Enums\RoleEnum;
+use App\Models\Collection;
 use App\Models\User;
 use Database\Seeders\PermissionSeeder;
 use Database\Seeders\RoleSeeder;
@@ -38,7 +39,7 @@ it('focuses a filter field with a ring border and an unclipped halo, no offset r
 
     $page->assertScript(<<<'JS'
 (async () => {
-  const input = document.querySelector('[data-testid="activity-log-filters"] input');
+  const input = document.querySelector('[data-slot="filter-bar"] input[type="search"]');
   input.focus();
   await new Promise((resolve) => setTimeout(resolve, 200));
 
@@ -65,13 +66,25 @@ JS)
 });
 
 it('keeps the ring border on a Select trigger while its menu is open', function (): void {
-    $page = visit('/users');
+    $this->seed(PermissionSeeder::class);
+    $this->seed(RoleSeeder::class);
 
-    $page->click('button[aria-label="Sort by"]')
+    $user = User::factory()->create();
+    $user->assignRole(RoleEnum::SuperAdmin->value);
+    $this->actingAs($user);
+
+    $collection = Collection::factory()->create([
+        'name' => 'Focus collection',
+        'slug' => 'focus-collection',
+    ]);
+
+    $page = visit(route('collections.items.index', $collection, false).'?trashed=true');
+
+    $page->click('[data-test="list-layout-select"]')
         ->wait(0.3)
         ->assertScript(<<<'JS'
 (() => {
-  const trigger = document.querySelector('button[aria-label="Sort by"][data-state="open"]');
+  const trigger = document.querySelector('[data-test="list-layout-select"][data-state="open"]');
   const probe = document.createElement('div');
   probe.style.color = 'var(--ring)';
   document.body.append(probe);
