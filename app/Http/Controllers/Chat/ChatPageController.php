@@ -51,6 +51,7 @@ class ChatPageController extends Controller
         }
 
         $q = trim((string) $request->query('q', ''));
+        $archived = $tab === 'private' && $request->boolean('archived');
 
         $selectedSummary = null;
         $fields = [];
@@ -82,6 +83,7 @@ class ChatPageController extends Controller
         return Inertia::render('chat/index', [
             'tab' => $tab,
             'q' => $q,
+            'archived' => $archived,
             'selectedChat' => $selectedSummary,
             'fields' => $fields,
             'canCreateDirect' => $this->permissionResolver->hasPermission(

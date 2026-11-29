@@ -105,7 +105,7 @@ it('filters the assistant conversation list from the search field', function ():
     $page = visit('/ai');
 
     $page->assertSeeIn('[data-test="ai-list"]', 'Holiday plan')
-        ->fill('[data-test="ai-filter-q"]', 'report')
+        ->fill('[data-test="ai-filter-q"] input[type="search"]', 'report')
         ->wait(1)
         ->assertSeeIn('[data-test="ai-list"]', 'Quarterly report')
         ->assertDontSeeIn('[data-test="ai-list"]', 'Holiday plan')

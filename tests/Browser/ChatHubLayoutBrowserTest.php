@@ -7,8 +7,8 @@ use Database\Seeders\RoleSeeder;
 
 /**
  * The chat hub sits in the shared PageLayout gutter like every other page: the
- * search (as wide as the thread list) and the outline ToggleGroup live in the
- * page header filter row, above the two-pane panel.
+ * shared FilterBar (search and saved views) lives in the page header filter row,
+ * above the two-pane panel.
  */
 beforeEach(function (): void {
     $this->seed(PermissionSeeder::class);
@@ -37,36 +37,39 @@ JS)
         ->assertNoJavaScriptErrors();
 });
 
-it('switches between collection and user chats with the shared toggle group', function (): void {
+it('switches saved views and filters archived private chats from the filter bar', function (): void {
     $page = visit('/chat');
 
-    $page->assertAttribute('[data-test="chat-tab-collection"]', 'data-state', 'on')
-        ->assertScript("document.querySelector('[data-test=\"chat-tab-collection\"]').getBoundingClientRect().height === 32")
+    $page->assertPresent('button[aria-label="Collection, Saved views"]')
+        ->assertScript("document.querySelector('button[aria-label=\"Collection, Saved views\"]').getBoundingClientRect().height === 32")
         ->assertPresent('[data-test="chat-list-empty"]')
         ->assertPresent('[data-test="chat-pane-empty"]')
-        ->assertScript("document.querySelector('[data-test=\"chat-filter-archived\"]').disabled === true")
-        ->click('[data-test="chat-tab-private"]')
-        ->assertAttribute('[data-test="chat-tab-private"]', 'data-state', 'on')
-        ->assertAttribute('[data-test="chat-tab-collection"]', 'data-state', 'off')
-        ->assertScript("document.querySelector('[data-test=\"chat-filter-archived\"]').disabled === false")
-        ->assertAttribute('[data-test="chat-filter-archived"]', 'aria-pressed', 'false')
-        ->click('[data-test="chat-filter-archived"]')
-        ->assertAttribute('[data-test="chat-filter-archived"]', 'aria-pressed', 'true')
+        ->assertMissing('[data-slot="filter-bar"] button:has-text("Filters")')
+        ->click('button[aria-label="Collection, Saved views"]')
+        ->click('[role="menuitem"]:has-text("Users")')
+        ->wait(1)
+        ->assertQueryStringHas('tab', 'private')
+        ->assertPresent('button[aria-label="Users, Saved views"]')
+        ->assertVisible('[data-slot="filter-bar"] button:has-text("Filters")')
+        ->click('[data-slot="filter-bar"] button:has-text("Filters")')
+        ->click('[cmdk-item]:has-text("Show archived")')
+        ->wait(1)
+        ->assertQueryStringHas('archived', '1')
         ->assertNoJavaScriptErrors();
 });
 
-it('puts the chat search above the thread list, as wide as the list', function (): void {
+it('puts the chat filter bar above the thread list, spanning the page gutter', function (): void {
     $page = visit('/chat');
 
     $page->assertPresent('[data-slot="page-header"] [data-test="chat-filter-q"]')
-        ->assertPresent('[data-slot="page-header"] [data-test="chat-tab-collection"]')
+        ->assertPresent('[data-slot="page-header"] button[aria-label="Collection, Saved views"]')
         ->assertScript(<<<'JS'
 (() => {
-  // The search is an InputGroup: its bordered box is the group around the input.
-  const search = document.querySelector('[data-test="chat-filter-q"]').closest('[data-slot="input-group"]').getBoundingClientRect();
+  const bar = document.querySelector('[data-test="chat-filter-q"] [data-slot="filter-bar"]').getBoundingClientRect();
   const list = document.querySelector('[data-test="chat-hub"] aside').getBoundingClientRect();
 
-  return Math.round(search.left) === Math.round(list.left) && Math.round(search.width) === Math.round(list.width);
+  // The shared bar spans the page gutter; the thread list sits below it.
+  return Math.round(bar.left) === Math.round(list.left) && bar.width >= list.width && bar.bottom <= list.top;
 })()
 JS)
         ->assertNoJavaScriptErrors();

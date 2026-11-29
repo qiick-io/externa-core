@@ -157,7 +157,8 @@ it('keeps table row actions on the compact 24px size', function () {
 });
 
 it('gives list toolbar selects the same dark background as the inputs', function () {
-    $page = visit('/users')->inDarkMode();
+    // The files view menu keeps a Select in the bar; users sort moved to the headers.
+    $page = visit('/files')->inDarkMode();
 
     $page->assertNoJavaScriptErrors();
 

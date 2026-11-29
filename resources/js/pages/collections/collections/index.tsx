@@ -14,10 +14,11 @@ import {
     Trash2,
 } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import type { ReactElement } from 'react';
 import { useTranslation } from 'react-i18next';
 import FieldController from '@/actions/App/Http/Controllers/Collections/FieldController';
 import { checkboxTargetClassName } from '@/components/admin/data-table';
-import { DataTableToolbar } from '@/components/admin/data-table-toolbar';
+import { FilterBar } from '@/components/admin/filter-bar';
 import { HeaderIconButton } from '@/components/admin/header-icon-button';
 import { PageEmptyState } from '@/components/admin/page-empty-state';
 import { TruncatedText } from '@/components/admin/truncated-text';
@@ -50,13 +51,6 @@ import {
     DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import {
-    Select,
-    SelectContent,
-    SelectItem,
-    SelectTrigger,
-    SelectValue,
-} from '@/components/ui/select';
-import {
     Table,
     TableBody,
     TableCell,
@@ -64,7 +58,6 @@ import {
     TableHeader,
     TableRow,
 } from '@/components/ui/table';
-import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import {
     Tooltip,
     TooltipContent,
@@ -75,8 +68,11 @@ import { useCan } from '@/hooks/use-can';
 import { useCollections } from '@/hooks/use-collections';
 import { useDebouncedServerSearch } from '@/hooks/use-debounced-server-search';
 import { useDrawerDeepLink } from '@/hooks/use-drawer-deep-link';
+import { useFilterBarVisit } from '@/hooks/use-filter-bar-visit';
 import AppLayout from '@/layouts/app-layout';
 import { seedCollectionPrompt, seedCollectionsBulkPrompt } from '@/lib/ai-open';
+import { filterValuesToParams, parseFilterValues } from '@/lib/filter-bar';
+import type { FilterDefinition, FilterValues } from '@/lib/filter-bar';
 import { listPerPageQuery } from '@/lib/pagination';
 import { cn } from '@/lib/utils';
 import collectionRoutes from '@/routes/collections';
@@ -129,17 +125,22 @@ export default function CollectionsIndex({
         force: boolean;
     } | null>(null);
     const [confirmingDestructive, setConfirmingDestructive] = useState(false);
-    const hasSelection = selected.length > 0;
     const hasActiveFilters = search.trim() !== '';
     const isListEmpty = collections.length === 0;
     const hideListChrome = isListEmpty && !hasActiveFilters && !isTrashed;
 
-    const sortFields: { value: CollectionSortField; label: string }[] = [
-        { value: 'name', label: t('collections.list.sortName') },
-        { value: 'slug', label: t('collections.list.sortSlug') },
-        { value: 'status', label: t('collections.list.sortStatus') },
-        { value: 'updated_at', label: t('collections.list.sortUpdated') },
+    const filterDefinitions: FilterDefinition[] = [
+        {
+            key: 'trashed',
+            label: t('collections.showTrashed'),
+            type: 'boolean',
+            queryValue: '1',
+        },
     ];
+    const filterValues = parseFilterValues(
+        filterDefinitions,
+        new URLSearchParams(window.location.search),
+    );
 
     const breadcrumbs: BreadcrumbItem[] = [
         { title: t('nav.collections'), href: collectionRoutes.index.url() },
@@ -263,6 +264,14 @@ export default function CollectionsIndex({
 
     useDebouncedServerSearch(search, filters.search ?? '', onDebouncedSearch);
 
+    const visitFilters = useFilterBarVisit({
+        only: ['collections', 'pagination', 'filters'],
+        onSuccess: () => setSelected([]),
+    });
+    const applyFilterValues = (next: FilterValues): void => {
+        visitFilters(filterValuesToParams(filterDefinitions, next));
+    };
+
     const [previousIsTrashed, setPreviousIsTrashed] = useState(isTrashed);
 
     // Clear the selection during render when switching to or from the trash.
@@ -293,6 +302,39 @@ export default function CollectionsIndex({
     };
 
     const selectedRows = collections.filter((c) => selected.includes(c.id));
+
+    const changeSort = (field: CollectionSortField): void => {
+        const nextDirection =
+            sort === field && direction === 'asc' ? 'desc' : 'asc';
+
+        setSort(field);
+        setDirection(nextDirection);
+        visit({ sort: field, direction: nextDirection });
+    };
+
+    const sortableHead = (
+        label: string,
+        field: CollectionSortField,
+        className?: string,
+    ): ReactElement => (
+        <TableHead className={className}>
+            <button
+                type="button"
+                onClick={() => changeSort(field)}
+                aria-label={`${t('collections.list.sortBy')}: ${label}`}
+                className="inline-flex min-h-6 items-center gap-1 text-left hover:text-foreground"
+            >
+                {label}
+                {sort === field ? (
+                    direction === 'asc' ? (
+                        <ArrowUpAZ className="size-3.5" aria-hidden="true" />
+                    ) : (
+                        <ArrowDownAZ className="size-3.5" aria-hidden="true" />
+                    )
+                ) : null}
+            </button>
+        </TableHead>
+    );
 
     return (
         <AppLayout
@@ -333,14 +375,19 @@ export default function CollectionsIndex({
                 <PageLayout
                     filters={
                         hideListChrome ? undefined : (
-                            <DataTableToolbar
+                            <FilterBar
                                 search={search}
                                 onSearchChange={setSearch}
                                 searchPlaceholder={
                                     isTrashed
-                                        ? 'Search trash…'
-                                        : 'Search collections…'
+                                        ? t(
+                                              'collections.searchTrashPlaceholder',
+                                          )
+                                        : t('collections.searchPlaceholder')
                                 }
+                                filters={filterDefinitions}
+                                values={filterValues}
+                                onValuesChange={applyFilterValues}
                                 selectedCount={selected.length}
                                 onClearSelection={() => setSelected([])}
                                 bulkActions={
@@ -402,100 +449,6 @@ export default function CollectionsIndex({
                                     </>
                                 }
                             />
-                        )
-                    }
-                    filtersRight={
-                        hideListChrome || hasSelection ? null : (
-                            <div className="flex items-center gap-2">
-                                <Select
-                                    value={sort}
-                                    onValueChange={(value) => {
-                                        if (
-                                            value === 'name' ||
-                                            value === 'slug' ||
-                                            value === 'status' ||
-                                            value === 'updated_at'
-                                        ) {
-                                            setSort(value);
-                                            visit({ sort: value });
-                                        }
-                                    }}
-                                >
-                                    <SelectTrigger
-                                        aria-label={t(
-                                            'collections.list.sortBy',
-                                        )}
-                                        className="w-[7.5rem]"
-                                    >
-                                        <SelectValue
-                                            placeholder={t(
-                                                'collections.collectionPages.sort',
-                                            )}
-                                        />
-                                    </SelectTrigger>
-                                    <SelectContent align="end">
-                                        {sortFields.map((field) => (
-                                            <SelectItem
-                                                key={field.value}
-                                                value={field.value}
-                                            >
-                                                {field.label}
-                                            </SelectItem>
-                                        ))}
-                                    </SelectContent>
-                                </Select>
-                                <Button
-                                    type="button"
-                                    variant="outline"
-                                    size="icon"
-                                    aria-label={
-                                        direction === 'asc'
-                                            ? t('common.sortAscending')
-                                            : t('common.sortDescending')
-                                    }
-                                    onClick={() => {
-                                        const nextDirection =
-                                            direction === 'asc'
-                                                ? 'desc'
-                                                : 'asc';
-                                        setDirection(nextDirection);
-                                        visit({ direction: nextDirection });
-                                    }}
-                                >
-                                    {direction === 'asc' ? (
-                                        <ArrowUpAZ className="size-4" />
-                                    ) : (
-                                        <ArrowDownAZ className="size-4" />
-                                    )}
-                                </Button>
-                                <ToggleGroup
-                                    variant="outline"
-                                    type="single"
-                                    value={isTrashed ? 'trashed' : 'active'}
-                                    onValueChange={(value) => {
-                                        if (!value) {
-                                            return;
-                                        }
-
-                                        visit({
-                                            trashed: value === 'trashed',
-                                        });
-                                    }}
-                                >
-                                    <ToggleGroupItem
-                                        value="active"
-                                        aria-label={t('a11y.activeList')}
-                                    >
-                                        <FolderOpen className="size-4" />
-                                    </ToggleGroupItem>
-                                    <ToggleGroupItem
-                                        value="trashed"
-                                        aria-label={t('a11y.trashList')}
-                                    >
-                                        <Trash2 className="size-4" />
-                                    </ToggleGroupItem>
-                                </ToggleGroup>
-                            </div>
                         )
                     }
                 >
@@ -599,21 +552,25 @@ export default function CollectionsIndex({
                                                 }
                                             />
                                         </TableHead>
-                                        <TableHead>
-                                            {t('collections.list.name')}
-                                        </TableHead>
-                                        <TableHead>
-                                            {t('collections.list.slug')}
-                                        </TableHead>
+                                        {sortableHead(
+                                            t('collections.list.name'),
+                                            'name',
+                                        )}
+                                        {sortableHead(
+                                            t('collections.list.slug'),
+                                            'slug',
+                                        )}
                                         <TableHead className="max-w-[16rem]">
                                             {t('collections.list.description')}
                                         </TableHead>
                                         <TableHead>
                                             {t('collections.list.singleton')}
                                         </TableHead>
-                                        <TableHead className="w-16">
-                                            {t('collections.list.status')}
-                                        </TableHead>
+                                        {sortableHead(
+                                            t('collections.list.status'),
+                                            'status',
+                                            'w-16',
+                                        )}
                                         <TableHead className="text-right">
                                             {t('collections.list.actions')}
                                         </TableHead>

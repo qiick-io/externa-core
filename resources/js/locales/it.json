@@ -929,6 +929,8 @@
         },
         "itemsList": {
             "searchTitle": "Cerca titolo…",
+            "advancedFilters": "Filtri avanzati",
+            "filtersApplied": "Applicati",
             "searchTrash": "Cerca nel cestino…",
             "filterAll": "Tutti",
             "hasDraft": "Con bozza",
@@ -1237,6 +1239,9 @@
             "dropIntoSection": "Trascina i campi qui"
         },
         "searchFields": "Cerca campi…",
+        "searchPlaceholder": "Cerca collezioni…",
+        "searchTrashPlaceholder": "Cerca nel cestino…",
+        "showTrashed": "Mostra nel cestino",
         "fieldSchema": "Schema campi",
         "fieldsTitle": "Campi — {{name}}",
         "advanced": "Avanzate",
@@ -2488,6 +2493,31 @@
             "reload": "Ricarica la pagina"
         }
     },
+    "filterBar": {
+        "activeCount_one": "{{count}} filtro attivo",
+        "activeCount_other": "{{count}} filtri attivi",
+        "activeFilters": "Filtri attivi",
+        "apply": "Applica",
+        "atLeast": "da {{value}}",
+        "atMost": "fino a {{value}}",
+        "back": "Torna ai campi",
+        "between": "{{from}} – {{to}}",
+        "clearAll": "Cancella tutto",
+        "customRange": "Intervallo personalizzato",
+        "customView": "Personalizzata",
+        "done": "Fatto",
+        "filterBy": "Filtra per…",
+        "filters": "Filtri",
+        "from": "Da",
+        "pickDates": "Scegli le date",
+        "remove": "Rimuovi filtro {{filter}}",
+        "savedViews": "Viste salvate",
+        "searchField": "Cerca {{field}}…",
+        "selected": "Selezionato",
+        "sheetDescription": "Scegli un campo, poi i suoi valori. Le modifiche si applicano subito.",
+        "timeRange": "Periodo",
+        "to": "A"
+    },
     "unsavedChanges": {
         "title": "Modifiche non salvate",
         "description": "Hai modifiche non salvate. Vuoi davvero scartarle?",
@@ -2812,6 +2842,7 @@
         "newUser": "Nuovo utente",
         "searchPlaceholder": "Cerca utenti…",
         "searchTrashPlaceholder": "Cerca nel cestino…",
+        "showTrashed": "Mostra nel cestino",
         "sortBy": "Ordina per",
         "activeUsers": "Utenti attivi",
         "columns": {
@@ -2857,6 +2888,7 @@
         "newGroup": "Nuovo gruppo",
         "searchPlaceholder": "Cerca gruppi…",
         "searchTrashPlaceholder": "Cerca nel cestino…",
+        "showTrashed": "Mostra nel cestino",
         "sortBy": "Ordina per",
         "columns": {
             "name": "Nome",

@@ -1,23 +1,15 @@
 import { Head, router, usePage } from '@inertiajs/react';
-import {
-    Archive,
-    Database,
-    MessageSquare,
-    MessagesSquare,
-    Paperclip,
-    Smile,
-    UsersRound,
-} from 'lucide-react';
+import { MessageSquare, MessagesSquare, Paperclip, Smile } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { FilterBar } from '@/components/admin/filter-bar';
+import type { FilterBarView } from '@/components/admin/filter-bar';
 import { ChatComposer } from '@/components/chat/chat-composer';
 import { ChatThreadRow } from '@/components/chat/chat-thread-row';
 import { NewChatMenu } from '@/components/chat/new-chat-menu';
 import { ItemChatDrawer } from '@/components/collections/item-chat-drawer';
 import { ChatLayout } from '@/components/layout/chat-layout';
-import { FilterSearch } from '@/components/layout/page-header';
 import { PageLayout } from '@/components/layout/page-layout';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { DrawerFooter } from '@/components/ui/drawer';
 import {
@@ -27,21 +19,17 @@ import {
     EmptyMedia,
 } from '@/components/ui/empty';
 import { Spinner } from '@/components/ui/spinner';
-import { Toggle } from '@/components/ui/toggle';
-import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
-import {
-    Tooltip,
-    TooltipContent,
-    TooltipTrigger,
-} from '@/components/ui/tooltip';
 import { useChatUnread } from '@/hooks/use-chat-unread';
+import { useDebouncedServerSearch } from '@/hooks/use-debounced-server-search';
+import { useFilterBarVisit } from '@/hooks/use-filter-bar-visit';
 import AppLayout from '@/layouts/app-layout';
 import { applyChatUnread, fetchChatThreads } from '@/lib/chat-hub-api';
 import type { ChatSummary } from '@/lib/chat-hub-api';
-import { formatChatUnread } from '@/lib/format-chat-unread';
+import { filterValuesToParams, parseFilterValues } from '@/lib/filter-bar';
+import type { FilterDefinition, FilterValues } from '@/lib/filter-bar';
 import { STRING_LIMITS } from '@/lib/string-limits';
 import { toast } from '@/lib/toast';
-import { index as chatIndex } from '@/routes/chat';
+import { index as chatIndex, show as chatShow } from '@/routes/chat';
 import { useChatStore } from '@/stores/chat/store';
 import { threadsCacheKey } from '@/stores/chat/types';
 import type { BreadcrumbItem } from '@/types';
@@ -50,6 +38,7 @@ import type { CollectionFieldRow } from '@/types/collections';
 type Props = {
     tab: 'collection' | 'private';
     q: string;
+    archived: boolean;
     selectedChat: ChatSummary | null;
     fields: CollectionFieldRow[];
     canCreateDirect: boolean;
@@ -57,9 +46,14 @@ type Props = {
 
 const noopChatCountChange = (): void => undefined;
 
+/**
+ * Chat hub: the two tabs are saved views, the archive switch is a boolean filter, and the
+ * search stays local for the debounced thread fetch while its value is mirrored into the URL.
+ */
 export default function ChatHubPage({
     tab: tabProp,
     q: qProp,
+    archived: archivedProp,
     selectedChat,
     fields,
     canCreateDirect,
@@ -72,7 +66,7 @@ export default function ChatHubPage({
     const viewerId = page.props.auth.user?.id ?? 0;
     const unread = useChatUnread();
     const [tab, setTab] = useState<'collection' | 'private'>(tabProp);
-    const [showArchived, setShowArchived] = useState(false);
+    const [showArchived, setShowArchived] = useState(archivedProp);
     const [q, setQ] = useState(qProp);
     const [debouncedQ, setDebouncedQ] = useState(qProp);
     const selectedChatIdRef = useRef<string | null>(selectedChat?.id ?? null);
@@ -91,6 +85,24 @@ export default function ChatHubPage({
 
     const threads = entry?.items ?? [];
     const threadsLoaded = entry?.status === 'ready';
+
+    const filterDefinitions: FilterDefinition[] = useMemo(
+        () =>
+            tab === 'private'
+                ? [
+                      {
+                          key: 'archived',
+                          label: t('chatHub.showArchived'),
+                          type: 'boolean',
+                      },
+                  ]
+                : [],
+        [t, tab],
+    );
+    const filterValues = parseFilterValues(
+        filterDefinitions,
+        new URLSearchParams(window.location.search),
+    );
 
     useEffect(() => {
         selectedChatIdRef.current = selectedChat?.id ?? null;
@@ -153,23 +165,47 @@ export default function ChatHubPage({
     const [previousRouteFilters, setPreviousRouteFilters] = useState({
         tabProp,
         qProp,
+        archivedProp,
     });
 
-    // Adopt the tab and query from a new visit during render (React's "adjust
-    // state on prop change" pattern); the chat store is synced in the effect below.
+    // Adopt the tab, query and archive flag from a new visit during render (React's
+    // "adjust state on prop change" pattern); the chat store is synced below.
     if (
         previousRouteFilters.tabProp !== tabProp ||
-        previousRouteFilters.qProp !== qProp
+        previousRouteFilters.qProp !== qProp ||
+        previousRouteFilters.archivedProp !== archivedProp
     ) {
-        setPreviousRouteFilters({ tabProp, qProp });
+        setPreviousRouteFilters({ tabProp, qProp, archivedProp });
         setTab(tabProp);
         setQ(qProp);
+        setShowArchived(archivedProp);
     }
 
     useEffect(() => {
         setHubTab(tabProp);
         setHubQuery(qProp);
     }, [tabProp, qProp, setHubTab, setHubQuery]);
+
+    const visitFilters = useFilterBarVisit({
+        only: ['tab', 'q', 'archived'],
+    });
+    const applyFilterValues = (next: FilterValues): void => {
+        visitFilters(filterValuesToParams(filterDefinitions, next));
+    };
+    const changeSearch = (value: string): void => {
+        setQ(value);
+        setHubQuery(value);
+    };
+    const mirrorSearchInUrl = useCallback(
+        (value: string): void => {
+            visitFilters({ q: value || null });
+        },
+        [visitFilters],
+    );
+
+    // The local query drives the debounced API fetch; a second debounce mirrors it into the
+    // URL so a reload or a shared link keeps the same search.
+    useDebouncedServerSearch(q, qProp, mirrorSearchInUrl);
 
     useEffect(() => {
         const activeId = selectedChatIdRef.current;
@@ -189,45 +225,40 @@ export default function ChatHubPage({
         patchThread,
     ]);
 
+    // Thread navigation keeps the current filters in the URL; the server re-reads them for
+    // the partial props, so opening or closing a pane never resets the list behind it.
+    const chatQuery = (): {
+        tab: 'collection' | 'private';
+        q: string | undefined;
+        archived: string | undefined;
+    } => ({
+        tab,
+        q: q || undefined,
+        archived: tab === 'private' && showArchived ? '1' : undefined,
+    });
+
     const openThread = (id: string): void => {
         patchThread(id, { unread_count: 0 });
 
         router.get(
-            `/chat/${id}`,
+            chatShow.url(id, { query: chatQuery() }),
             {},
             {
                 preserveState: true,
                 preserveScroll: true,
-                only: ['selectedChat', 'fields', 'tab', 'q'],
+                only: ['selectedChat', 'fields', 'tab', 'q', 'archived'],
             },
         );
     };
 
     const closeThread = (): void => {
         router.get(
-            `/chat?tab=${tab}`,
+            chatIndex.url({ query: chatQuery() }),
             {},
             {
                 preserveState: true,
                 preserveScroll: true,
-                only: ['selectedChat', 'fields', 'tab', 'q'],
-            },
-        );
-    };
-
-    const switchTab = (next: 'collection' | 'private'): void => {
-        setTab(next);
-        setHubTab(next);
-
-        if (next !== 'private') {
-            setShowArchived(false);
-        }
-
-        router.visit(
-            `/chat${selectedChat ? `/${selectedChat.id}` : ''}?tab=${next}`,
-            {
-                preserveState: true,
-                preserveScroll: true,
+                only: ['selectedChat', 'fields', 'tab', 'q', 'archived'],
             },
         );
     };
@@ -246,6 +277,25 @@ export default function ChatHubPage({
         [fields],
     );
 
+    const views: FilterBarView[] = [
+        {
+            id: 'collection',
+            label: t('chatHub.collection'),
+            href: chatIndex.url({ query: { tab: 'collection' } }).toString(),
+            ...(unread.unread_collection > 0
+                ? { count: unread.unread_collection }
+                : {}),
+        },
+        {
+            id: 'private',
+            label: t('chatHub.users'),
+            href: chatIndex.url({ query: { tab: 'private' } }).toString(),
+            ...(unread.unread_private > 0
+                ? { count: unread.unread_private }
+                : {}),
+        },
+    ];
+
     return (
         <AppLayout
             breadcrumbs={breadcrumbs}
@@ -254,97 +304,25 @@ export default function ChatHubPage({
             <Head title={t('chatHub.title')} />
             <PageLayout
                 filters={
-                    <FilterSearch
-                        dataTest="chat-filter-q"
-                        className="sm:max-w-none md:w-64 md:flex-none lg:w-80"
-                        value={q}
-                        placeholder={t('chatHub.search')}
-                        maxLength={STRING_LIMITS.SEARCH_CHAT_HUB}
-                        onChange={(value) => {
-                            setQ(value);
-                            setHubQuery(value);
-                        }}
-                    />
-                }
-                filtersRight={
-                    <>
-                        <ToggleGroup
-                            type="single"
-                            variant="outline"
-                            value={tab}
-                            onValueChange={(value) => {
-                                if (
-                                    value === 'collection' ||
-                                    value === 'private'
-                                ) {
-                                    switchTab(value);
-                                }
-                            }}
-                        >
-                            <ToggleGroupItem
-                                value="collection"
-                                data-test="chat-tab-collection"
-                            >
-                                <Database className="size-4" />
-                                {/* Icon only below `sm`, so the row fits next to the search on a phone. */}
-                                <span className="sr-only sm:not-sr-only">
-                                    {t('chatHub.collection')}
-                                </span>
-                                {unread.unread_collection > 0 ? (
-                                    <Badge
-                                        data-test="chat-tab-collection-unread"
-                                        className="min-w-5 rounded-full px-1.5 tabular-nums"
-                                    >
-                                        {formatChatUnread(
-                                            unread.unread_collection,
-                                        )}
-                                    </Badge>
-                                ) : null}
-                            </ToggleGroupItem>
-                            <ToggleGroupItem
-                                value="private"
-                                data-test="chat-tab-private"
-                            >
-                                <UsersRound className="size-4" />
-                                <span className="sr-only sm:not-sr-only">
-                                    {t('chatHub.users')}
-                                </span>
-                                {unread.unread_private > 0 ? (
-                                    <Badge
-                                        data-test="chat-tab-private-unread"
-                                        className="min-w-5 rounded-full px-1.5 tabular-nums"
-                                    >
-                                        {formatChatUnread(
-                                            unread.unread_private,
-                                        )}
-                                    </Badge>
-                                ) : null}
-                            </ToggleGroupItem>
-                        </ToggleGroup>
-                        <Tooltip>
-                            <TooltipTrigger asChild>
-                                <span className="inline-flex">
-                                    <Toggle
-                                        variant="outline"
-                                        data-test="chat-filter-archived"
-                                        disabled={tab !== 'private'}
-                                        pressed={
-                                            tab === 'private' && showArchived
-                                        }
-                                        onPressedChange={setShowArchived}
-                                        aria-label={t('chatHub.showArchived')}
-                                    >
-                                        <Archive />
-                                    </Toggle>
-                                </span>
-                            </TooltipTrigger>
-                            <TooltipContent>
-                                {showArchived
-                                    ? t('chatHub.showInbox')
-                                    : t('chatHub.showArchived')}
-                            </TooltipContent>
-                        </Tooltip>
-                    </>
+                    <div
+                        data-test="chat-filter-q"
+                        data-slot="input-group"
+                        className="flex min-w-0 flex-1"
+                    >
+                        {/* FilterBar's input has no dataTest prop; this wrapper keeps the
+                            browser test hook and the old search field's geometry. */}
+                        <FilterBar
+                            views={views}
+                            activeViewId={tab}
+                            search={q}
+                            onSearchChange={changeSearch}
+                            searchPlaceholder={t('chatHub.search')}
+                            searchMaxLength={STRING_LIMITS.SEARCH_CHAT_HUB}
+                            filters={filterDefinitions}
+                            values={filterValues}
+                            onValuesChange={applyFilterValues}
+                        />
+                    </div>
                 }
             >
                 <ChatLayout

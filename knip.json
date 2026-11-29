@@ -1,7 +1,11 @@
 {
     "$schema": "https://unpkg.com/knip@6/schema.json",
-    "entry": ["resources/js/pages/**/*.tsx"],
-    "project": ["resources/js/**/*.{ts,tsx}"],
+    "entry": [
+        "resources/js/pages/**/*.tsx"
+    ],
+    "project": [
+        "resources/js/**/*.{ts,tsx}"
+    ],
     "ignore": [
         "resources/js/components/ui/**",
         "resources/js/components/ai-elements/**",
@@ -14,7 +18,9 @@
         "resources/js/lib/toast.ts",
         "resources/js/components/ai/ai-answer-parts.tsx",
         "resources/js/components/layout/chat-layout.tsx",
-        "resources/js/components/admin/date-range-picker.tsx"
+        "resources/js/components/admin/filter-bar.tsx",
+        "resources/js/components/admin/filter-bar-fields.tsx",
+        "resources/js/lib/filter-bar.ts"
     ],
     "ignoreDependencies": [
         "@codemirror/language",
@@ -23,5 +29,7 @@
         "concurrently",
         "oxlint"
     ],
-    "ignoreBinaries": ["oxlint"]
+    "ignoreBinaries": [
+        "oxlint"
+    ]
 }

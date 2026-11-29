@@ -929,6 +929,8 @@
         },
         "itemsList": {
             "searchTitle": "Titel suchen…",
+            "advancedFilters": "Erweiterte Filter",
+            "filtersApplied": "Angewendet",
             "searchTrash": "Papierkorb durchsuchen…",
             "filterAll": "Alle",
             "hasDraft": "Mit Entwurf",
@@ -1237,6 +1239,9 @@
             "dropIntoSection": "Felder hier ablegen"
         },
         "searchFields": "Felder suchen…",
+        "searchPlaceholder": "Sammlungen suchen…",
+        "searchTrashPlaceholder": "Papierkorb durchsuchen…",
+        "showTrashed": "Gelöschte anzeigen",
         "fieldSchema": "Feldschema",
         "fieldsTitle": "Felder — {{name}}",
         "advanced": "Erweitert",
@@ -2488,6 +2493,31 @@
             "reload": "Seite neu laden"
         }
     },
+    "filterBar": {
+        "activeCount_one": "{{count}} aktiver Filter",
+        "activeCount_other": "{{count}} aktive Filter",
+        "activeFilters": "Aktive Filter",
+        "apply": "Anwenden",
+        "atLeast": "ab {{value}}",
+        "atMost": "bis {{value}}",
+        "back": "Zurück zu den Feldern",
+        "between": "{{from}} – {{to}}",
+        "clearAll": "Alle löschen",
+        "customRange": "Eigener Zeitraum",
+        "customView": "Benutzerdefiniert",
+        "done": "Fertig",
+        "filterBy": "Filtern nach…",
+        "filters": "Filter",
+        "from": "Von",
+        "pickDates": "Daten wählen",
+        "remove": "Filter {{filter}} entfernen",
+        "savedViews": "Gespeicherte Ansichten",
+        "searchField": "{{field}} suchen…",
+        "selected": "Ausgewählt",
+        "sheetDescription": "Wählen Sie ein Feld und dann seine Werte. Änderungen gelten sofort.",
+        "timeRange": "Zeitraum",
+        "to": "Bis"
+    },
     "unsavedChanges": {
         "title": "Ungespeicherte Änderungen",
         "description": "Es gibt ungespeicherte Änderungen. Wirklich verwerfen?",
@@ -2812,6 +2842,7 @@
         "newUser": "Neuer Benutzer",
         "searchPlaceholder": "Benutzer suchen…",
         "searchTrashPlaceholder": "Papierkorb durchsuchen…",
+        "showTrashed": "Gelöschte anzeigen",
         "sortBy": "Sortieren nach",
         "activeUsers": "Aktive Benutzer",
         "columns": {
@@ -2857,6 +2888,7 @@
         "newGroup": "Neue Gruppe",
         "searchPlaceholder": "Gruppen suchen…",
         "searchTrashPlaceholder": "Papierkorb durchsuchen…",
+        "showTrashed": "Gelöschte anzeigen",
         "sortBy": "Sortieren nach",
         "columns": {
             "name": "Name",

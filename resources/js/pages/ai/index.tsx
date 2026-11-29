@@ -2,6 +2,7 @@ import { Head, router, usePage } from '@inertiajs/react';
 import { Plus, Trash2 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { FilterBar } from '@/components/admin/filter-bar';
 import { HeaderIconButton } from '@/components/admin/header-icon-button';
 import { AiActionPresetsDrawer } from '@/components/ai/ai-action-presets-drawer';
 import { AiContextAttachDialog } from '@/components/ai/ai-context-attach-dialog';
@@ -16,7 +17,6 @@ import {
 } from '@/components/ai/hub/use-ai-import-job-poll';
 import { ConfirmDestructiveDialog } from '@/components/confirm-destructive-dialog';
 import { ChatLayout } from '@/components/layout/chat-layout';
-import { FilterSearch } from '@/components/layout/page-header';
 import { PageLayout } from '@/components/layout/page-layout';
 import { Button } from '@/components/ui/button';
 import {
@@ -222,30 +222,7 @@ export default function AiIndexPage({
         <AppLayout
             breadcrumbs={[{ title: t('nav.assistant'), href: aiIndex.url() }]}
             headerActions={
-                <Button
-                    type="button"
-                    onClick={() => void handleNewChat()}
-                    data-test="ai-new-chat"
-                >
-                    <Plus className="size-4" />
-                    {t('ai.newChat')}
-                </Button>
-            }
-        >
-            <Head title={t('nav.assistant')} />
-
-            <PageLayout
-                filters={
-                    <FilterSearch
-                        dataTest="ai-filter-q"
-                        className="sm:max-w-none md:w-64 md:flex-none lg:w-80"
-                        value={conversationList.conversationQuery}
-                        placeholder={t('ai.searchConversations')}
-                        maxLength={STRING_LIMITS.SEARCH_CHAT_HUB}
-                        onChange={conversationList.setConversationQuery}
-                    />
-                }
-                filtersRight={
+                <>
                     <HeaderIconButton
                         type="button"
                         variant="outline"
@@ -256,6 +233,37 @@ export default function AiIndexPage({
                     >
                         <Trash2 className="size-4" />
                     </HeaderIconButton>
+                    <Button
+                        type="button"
+                        onClick={() => void handleNewChat()}
+                        data-test="ai-new-chat"
+                    >
+                        <Plus className="size-4" />
+                        {t('ai.newChat')}
+                    </Button>
+                </>
+            }
+        >
+            <Head title={t('nav.assistant')} />
+
+            <PageLayout
+                filters={
+                    <div
+                        data-test="ai-filter-q"
+                        data-slot="input-group"
+                        className="flex min-w-0 flex-1"
+                    >
+                        {/* FilterBar's input has no dataTest prop; this wrapper keeps the
+                            browser test hook and the old search field's geometry. */}
+                        <FilterBar
+                            search={conversationList.conversationQuery}
+                            onSearchChange={
+                                conversationList.setConversationQuery
+                            }
+                            searchPlaceholder={t('ai.searchConversations')}
+                            searchMaxLength={STRING_LIMITS.SEARCH_CHAT_HUB}
+                        />
+                    </div>
                 }
             >
                 <ChatLayout
