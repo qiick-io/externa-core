@@ -24,6 +24,11 @@ return [
             // Starter-kit validation-rule traits, never renamed.
             'App\Concerns',
         ],
+        // Copied from app-ui `standards/php/upgrade/` (F35); fleet check pins these names.
+        'Services' => [
+            'App\Services\Upgrade\ConfigurationCache',
+            'App\Services\Upgrade\UpgradeCacheWorkflow',
+        ],
     ],
 
     'suffixes' => [],

@@ -9,6 +9,7 @@ use App\Services\AppVersionService;
 use App\Services\Mcp\McpOAuthServerService;
 use App\Services\Settings\SettingsScopeRefService;
 use App\Services\Upgrade\UpgradeGitService;
+use App\Traits\EnsuresFreshConfigurationForUpgradeTrait;
 use Illuminate\Console\Command;
 use Illuminate\Contracts\Process\ProcessResult;
 use Illuminate\Support\Facades\Artisan;
@@ -18,12 +19,18 @@ use Symfony\Component\Console\Attribute\AsCommand;
 /**
  * Safe automated subset of an Externa upgrade (migrate + permission sync + cache clear).
  *
- * Optionally opt-in to git sync from the official upstream remote before those steps.
- * Does not run composer/npm — operators still install deps after code lands. See /docs/upgrade.
+ * Clears any build-time configuration cache first (fleet F35), then runs migrate /
+ * permissions / optimize:clear and `queue:restart`. Never rebuilds `config:cache` —
+ * the deploy pipeline (Docker entrypoint / Forge optimize) does that. Optionally
+ * opt-in to git sync from the official upstream remote before those steps.
+ * Does not run composer/npm — operators still install deps after code lands.
+ * See docs/runbooks/deploy.md and https://docs.qiick.io/externa/upgrade.
  */
 #[AsCommand(name: 'externa:upgrade')]
 class UpgradeCommand extends Command
 {
+    use EnsuresFreshConfigurationForUpgradeTrait;
+
     public const UPSTREAM_REMOTE = 'upstream';
 
     public const UPSTREAM_URL = 'https://github.com/qiick-io/externa-core.git';
@@ -37,7 +44,7 @@ class UpgradeCommand extends Command
         {--dry-run : With --sync-upstream: list files that would change; do not merge or migrate}
         {--yes : Skip confirmation when applying --sync-upstream}';
 
-    protected $description = 'Run post-fetch upgrade steps (migrate, permissions:sync, cache clear); optional opt-in --sync-upstream';
+    protected $description = 'Run post-fetch upgrade steps (migrate, permissions:sync, cache clear, queue restart); optional opt-in --sync-upstream';
 
     public function handle(): int
     {
@@ -83,6 +90,12 @@ class UpgradeCommand extends Command
         $this->line('  npm ci && npm run build');
         $this->newLine();
 
+        // After --sync-upstream (code final), before migrate: never trust a config cache
+        // this process did not build (F35 / app-ui #301).
+        if (($exitCode = $this->beginUpgradeWithFreshConfiguration()) !== null) {
+            return $exitCode;
+        }
+
         if (! $this->option('no-migrate')) {
             $code = $this->runMigrateUnderMaintenance();
 
@@ -112,11 +125,39 @@ class UpgradeCommand extends Command
             $this->call('lighthouse:clear-cache');
         }
 
+        // Signal queue workers after upgrade steps. Do not rebuild config:cache here —
+        // the deploy pipeline's optimize / config:cache step owns that (F35).
+        $this->call('queue:restart');
+
         $this->newLine();
         $this->info('Automated subset done. Smoke: login + open one collection.');
         $this->line('Full checklist: https://docs.qiick.io/externa/upgrade');
 
         return self::SUCCESS;
+    }
+
+    /**
+     * Artisan name used when re-running after clearing a build-time config cache.
+     */
+    protected function upgradeCommandName(): string
+    {
+        return 'externa:upgrade';
+    }
+
+    /**
+     * Boolean options forwarded to the fresh upgrade worker (parent already applied sync).
+     *
+     * @return list<string>
+     */
+    protected function upgradeRerunOptionNames(): array
+    {
+        return [
+            'force',
+            'no-migrate',
+            'no-permissions',
+            'prune-permissions',
+            'yes',
+        ];
     }
 
     /**

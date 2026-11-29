@@ -108,6 +108,9 @@ if [[ -f artisan ]]; then
     done
   fi
 
+  # Deploy-pipeline caches only (F35): externa:upgrade clears config and never rebuilds
+  # these. Keep APP_ENV in the real process environment so config:cache selects the same
+  # dotenv files as production boots (see docs/runbooks/deploy.md).
   if [[ "${APP_ENV:-local}" == "production" || "${CACHE_CONFIG:-false}" == "true" ]]; then
     php artisan config:cache || true
     php artisan route:cache || true
