@@ -19,6 +19,14 @@ class FileTransformService
     /** Absolute ceiling for `?size=` thumbs (presets may allow larger named keys). */
     public const MAX_SIZE = 512;
 
+    /**
+     * Largest source image GD may decode (50 megapixels, roughly 250 MB of bitmap).
+     *
+     * Dimensions are read from the header first, so a small file that declares a huge
+     * canvas (a decompression bomb) is refused before any bitmap is allocated.
+     */
+    public const MAX_SOURCE_PIXELS = 50_000_000;
+
     public const DEFAULT_QUALITY = 82;
 
     /**
@@ -385,6 +393,16 @@ class FileTransformService
      */
     protected function transform(string $contents, array $preset): array
     {
+        $declaredSize = @getimagesizefromstring($contents);
+
+        if ($declaredSize === false) {
+            throw new RuntimeException('Unable to decode image for thumbnail.');
+        }
+
+        if ($declaredSize[0] * $declaredSize[1] > self::MAX_SOURCE_PIXELS) {
+            throw new RuntimeException('Image dimensions are too large to transform.');
+        }
+
         $source = @imagecreatefromstring($contents);
 
         if ($source === false) {

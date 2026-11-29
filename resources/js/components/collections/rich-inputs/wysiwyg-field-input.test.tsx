@@ -11,7 +11,10 @@ import {
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test';
 import { TooltipProvider } from '@/components/ui/tooltip';
-import { WysiwygLinkPopover } from '@/components/collections/rich-inputs/wysiwyg-field-input';
+import {
+    WysiwygFieldInput,
+    WysiwygLinkPopover,
+} from '@/components/collections/rich-inputs/wysiwyg-field-input';
 
 // Radix/popover internals measure and observe in jsdom.
 globalThis.ResizeObserver ??= class {
@@ -28,6 +31,7 @@ vi.mock('react-i18next', () => ({
 
 afterEach(() => {
     cleanup();
+    vi.restoreAllMocks();
 });
 
 function LinkPopoverHarness() {
@@ -85,5 +89,41 @@ describe('WysiwygLinkPopover', () => {
                 screen.queryByLabelText('richText.linkUrl'),
             ).not.toBeInTheDocument();
         });
+    });
+});
+
+describe('WysiwygFieldInput', () => {
+    it('never writes the raw stored HTML into the DOM when read-only', async () => {
+        // React commits dangerouslySetInnerHTML through this setter; the browser runs inline handlers right then.
+        const innerHtmlSetter = vi.spyOn(Element.prototype, 'innerHTML', 'set');
+
+        const { container } = render(
+            <WysiwygFieldInput
+                id="body"
+                name="body"
+                locales={['en']}
+                defaultValue={
+                    '<p>Hello <strong>world</strong></p><img src="x" onerror="alert(1)"><a href="javascript:alert(1)">link</a>'
+                }
+                readonly
+                placeholder=""
+            />,
+        );
+
+        await waitFor(() => {
+            expect(container.querySelector('strong')).toHaveTextContent(
+                'world',
+            );
+        });
+
+        const writtenHtml = innerHtmlSetter.mock.calls.map(([html]) =>
+            String(html),
+        );
+
+        expect(writtenHtml.some((html) => html.includes('onerror'))).toBe(
+            false,
+        );
+        expect(container.querySelector('img')).toBeNull();
+        expect(container.querySelector('a[href^="javascript"]')).toBeNull();
     });
 });

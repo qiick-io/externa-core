@@ -2,12 +2,13 @@
 
 use App\Models\User;
 use App\Services\Api\MiniUserMapperService;
+use Illuminate\Http\Request;
 
 test('mini user mapper returns null for missing user', function () {
-    expect(app(MiniUserMapperService::class)->toArray(null))->toBeNull();
+    expect(app(MiniUserMapperService::class)->toArray(null, new Request))->toBeNull();
 });
 
-test('mini user mapper maps id public_id name email', function () {
+test('mini user mapper maps id public_id name and hides the email from a caller who cannot list users', function () {
     $user = new User([
         'first_name' => 'Ada',
         'last_name' => 'Lovelace',
@@ -16,15 +17,15 @@ test('mini user mapper maps id public_id name email', function () {
     $user->id = 42;
     $user->public_id = '018f3a6c-0000-7000-8000-000000000042';
 
-    expect(app(MiniUserMapperService::class)->toArray($user))->toBe([
+    expect(app(MiniUserMapperService::class)->toArray($user, new Request))->toBe([
         'id' => 42,
         'public_id' => '018f3a6c-0000-7000-8000-000000000042',
         'name' => 'Ada Lovelace',
-        'email' => 'ada@example.com',
+        'email' => null,
     ]);
 });
 
-test('mini user mapper falls back to email then id when name empty', function () {
+test('mini user mapper falls back to the id, never the hidden email, when name empty', function () {
     $withEmail = new User([
         'first_name' => '',
         'last_name' => '',
@@ -33,11 +34,11 @@ test('mini user mapper falls back to email then id when name empty', function ()
     $withEmail->id = 7;
     $withEmail->public_id = '018f3a6c-0000-7000-8000-000000000007';
 
-    expect(app(MiniUserMapperService::class)->toArray($withEmail))->toBe([
+    expect(app(MiniUserMapperService::class)->toArray($withEmail, new Request))->toBe([
         'id' => 7,
         'public_id' => '018f3a6c-0000-7000-8000-000000000007',
-        'name' => 'anon@example.com',
-        'email' => 'anon@example.com',
+        'name' => '#7',
+        'email' => null,
     ]);
 
     $bare = new User([
@@ -48,7 +49,7 @@ test('mini user mapper falls back to email then id when name empty', function ()
     $bare->id = 9;
     $bare->public_id = '018f3a6c-0000-7000-8000-000000000009';
 
-    expect(app(MiniUserMapperService::class)->toArray($bare))->toBe([
+    expect(app(MiniUserMapperService::class)->toArray($bare, new Request))->toBe([
         'id' => 9,
         'public_id' => '018f3a6c-0000-7000-8000-000000000009',
         'name' => '#9',

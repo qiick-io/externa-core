@@ -413,8 +413,8 @@ class RelationIncludeHydratorService
             'user_updated_id' => $item->user_updated_id,
             'user_created_public_id' => $item->userCreated?->public_id,
             'user_updated_public_id' => $item->userUpdated?->public_id,
-            'user_created' => $wantsUsers ? $this->miniUserMapper->toArray($item->userCreated) : null,
-            'user_updated' => $wantsUsers ? $this->miniUserMapper->toArray($item->userUpdated) : null,
+            'user_created' => $wantsUsers ? $this->miniUserMapper->toArray($item->userCreated, $request) : null,
+            'user_updated' => $wantsUsers ? $this->miniUserMapper->toArray($item->userUpdated, $request) : null,
         ];
 
         $serializedCache[$cacheKey] = $payload;

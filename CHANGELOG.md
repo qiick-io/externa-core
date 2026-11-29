@@ -68,6 +68,16 @@ Version source of truth: `composer.json` `version` (mirrored in `package.json`).
 - Replace the local Socialite OIDC client with `qiick/laravel-oidc` `^1.0@beta` (1.0.0-beta.4): settings-backed provider, JIT, auto-link, SSO-only + break-glass, domain allowlist, button label; identity key is `(issuer, subject)` in `user_identities` (#827).
 - `laravel/mcp` 1.1.2 → 1.2.1, ahead of OAuth for remote MCP clients (#802). Two effects on the `/mcp` endpoint: a request whose `Origin` header is neither `APP_URL` nor `localhost` is refused with `403` before authentication (DNS-rebinding protection; requests without an `Origin` header, which is what server-side clients send, are unaffected), and `ping` is answered only for clients on the legacy `initialize` handshake, so a 2026-07-28 client probes with `server/discover` instead. API keys, scopes and tools are unchanged.
 
+## [1.5.3] - 2026-11-29
+
+### Security
+
+- Read-only rich-text fields render stored HTML through the editor schema only.
+- The public API returns user e-mail addresses only to callers (and API key owners) allowed to list users; notifier jobs keep their webhook URL and bot token out of logs and failed jobs.
+- The Files API checks access to private files on update and delete, applies the project upload cap, and refuses images above 50 megapixels before decoding them.
+- Item filters on a field the caller cannot read match nothing, and filters treat `%`, `_` and `!` in `_contains` literally, on REST, GraphQL, AI tools and admin exports.
+- Adding a chat attachment to an item field requires the edit and file-create permissions and checks the field grant before creating the file.
+
 ## [1.5.2] - 2026-11-27
 
 ### Security
@@ -589,7 +599,8 @@ Backport the Composer advisory fixes from [#848](https://github.com/qiick-io/ext
 
 [GitHub Release](https://github.com/qiick-io/externa-core/releases/tag/v1.0.0-beta.1)
 
-[Unreleased]: https://github.com/qiick-io/externa-core/compare/v1.5.2...HEAD
+[Unreleased]: https://github.com/qiick-io/externa-core/compare/v1.5.3...HEAD
+[1.5.3]: https://github.com/qiick-io/externa-core/compare/v1.5.2...v1.5.3
 [1.5.2]: https://github.com/qiick-io/externa-core/compare/v1.5.1...v1.5.2
 [1.5.1]: https://github.com/qiick-io/externa-core/compare/v1.5.0...v1.5.1
 [1.5.0]: https://github.com/qiick-io/externa-core/compare/v1.4.0...v1.5.0

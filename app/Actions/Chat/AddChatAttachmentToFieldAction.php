@@ -21,7 +21,8 @@ use Illuminate\Http\Request;
  * Put a chat attachment into an image or files field of the thread's item:
  * transfer it to the Files pool, then set (image) or append (files) its file
  * id in the current locale. The caller has checked access to the thread, the
- * attachment and the item write (`AddChatAttachmentToFieldRequest`).
+ * attachment, the edit and file-create permissions and the item write
+ * (`AddChatAttachmentToFieldRequest`).
  */
 class AddChatAttachmentToFieldAction
 {
@@ -56,15 +57,11 @@ class AddChatAttachmentToFieldAction
         $allowedTypes = [FieldTypeEnum::Image, FieldTypeEnum::Files];
         abort_unless(in_array($field->type, $allowedTypes, true), 422);
 
+        // Check the field grant before the transfer, so a denied write leaves no orphan file behind (only the key is checked).
+        $this->permissionEnforcer->assertWritableFields($request, $collection, [$field->name => null], 'update');
+
         $file = $this->transferToFile->execute($attachment);
         $fileId = (int) $file->id;
-
-        $this->permissionEnforcer->assertWritableFields(
-            $request,
-            $collection,
-            [$field->name => $field->type === FieldTypeEnum::Files ? [$fileId] : $fileId],
-            'update',
-        );
 
         $assembled = $this->assembler->assemble($item);
         $assembled[$field->name] = $this->mergedFieldValue($field, $assembled[$field->name] ?? null, $fileId);

@@ -10,6 +10,7 @@ use App\Services\Api\UserRelationColumnService;
 use App\Services\Users\UserPublicIdBackfillService;
 use Database\Seeders\PermissionSeeder;
 use Database\Seeders\RoleSeeder;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use Spatie\Permission\Models\Role;
@@ -114,7 +115,7 @@ test('eager loads tolerate a missing public_id column during the deploy window',
     expect($select)->not->toContain('public_id');
 
     $loaded = User::query()->select(explode(',', $select))->findOrFail($user->id);
-    expect(app(MiniUserMapperService::class)->toArray($loaded))
+    expect(app(MiniUserMapperService::class)->toArray($loaded, new Request))
         ->toMatchArray(['id' => $user->id, 'public_id' => '']);
 
     /** @var object{up(): void} $migration */

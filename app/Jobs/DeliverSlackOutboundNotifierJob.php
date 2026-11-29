@@ -8,6 +8,7 @@ use App\Ai\Support\SafeRemoteUrlValidator;
 use App\Services\Settings\ProjectSettingsService;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use RuntimeException;
@@ -55,16 +56,21 @@ class DeliverSlackOutboundNotifierJob implements ShouldQueue
             return;
         }
 
-        $response = Http::timeout(5)
-            ->connectTimeout(3)
-            ->withoutRedirecting()
-            ->withHeaders(['User-Agent' => 'Externa-Notifiers/1.0'])
-            ->withOptions([
-                'curl' => [
-                    CURLOPT_CONNECT_TO => $authorized['curl_connect_to'],
-                ],
-            ])
-            ->post($url, ['text' => $this->message]);
+        // The endpoint URL carries the secret, and connection errors quote it: never let it reach logs or failed_jobs.
+        try {
+            $response = Http::timeout(5)
+                ->connectTimeout(3)
+                ->withoutRedirecting()
+                ->withHeaders(['User-Agent' => 'Externa-Notifiers/1.0'])
+                ->withOptions([
+                    'curl' => [
+                        CURLOPT_CONNECT_TO => $authorized['curl_connect_to'],
+                    ],
+                ])
+                ->post($url, ['text' => $this->message]);
+        } catch (ConnectionException) {
+            throw new RuntimeException(sprintf('Slack notifier delivery failed (%s): connection error', $this->type));
+        }
 
         if (! $response->successful()) {
             throw new RuntimeException(sprintf(
@@ -77,9 +83,10 @@ class DeliverSlackOutboundNotifierJob implements ShouldQueue
 
     public function failed(?Throwable $exception): void
     {
+        // Log the class only: a message from an unexpected exception may still quote the secret endpoint.
         Log::warning('Slack notifier delivery exhausted retries', [
             'type' => $this->type,
-            'message' => $exception?->getMessage(),
+            'exception' => $exception !== null ? $exception::class : null,
         ]);
     }
 }

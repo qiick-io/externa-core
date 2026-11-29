@@ -8,6 +8,7 @@ use App\Models\CollectionField;
 use App\Models\CollectionItem;
 use App\Models\CollectionItemValue;
 use App\Services\Api\CollectionPermissionEnforcerService;
+use App\Services\Api\CollectionPermissionRulesService;
 use App\Services\Api\PublicItemSortParserService;
 use App\Services\Validation\FilterQueryLimitsService;
 use App\Services\Validation\StringLimitsService;
@@ -96,9 +97,27 @@ class CollectionItemQueryService
         $collection->loadMissing('fields');
         $fieldsByName = $collection->fields->keyBy('name');
         $locale ??= $this->localeResolver->resolve();
+        $fieldRules = $request !== null
+            ? app(CollectionPermissionEnforcerService::class)->resolveRules($request, $collection)
+            : null;
 
         foreach ($filters as $fieldName => $value) {
             if (! is_string($fieldName) || $fieldName === '') {
+                continue;
+            }
+
+            // A field the caller may not read (or a relation path through one) must not become a match oracle.
+            $rootFieldName = explode('.', $fieldName, 2)[0];
+            $isSystemColumn = $rootFieldName === $fieldName && in_array($fieldName, self::SYSTEM_FILTER_COLUMNS, true);
+            if (
+                $fieldRules !== null
+                && ! $isSystemColumn
+                && $fieldsByName->has($rootFieldName)
+                && ! app(CollectionPermissionRulesService::class)->isFieldAllowed($fieldRules, $rootFieldName, 'read')
+            ) {
+                // raw-sql: reviewed — deny-match on an unreadable field (no leak)
+                $query->whereRaw('1 = 0');
+
                 continue;
             }
 
@@ -421,8 +440,8 @@ class CollectionItemQueryService
             ->where('collection_id', $relatedCollection->id)
             ->select('collections_items.id');
 
-        // Scalar filter on the related collection only (no Request → no nested permission re-entry).
-        $this->applyFilters($relatedIdsQuery, $relatedCollection, [$relatedFieldName => $value], $locale, null);
+        // Scalar filter on the related collection only; the Request checks the related field's read grant (a scalar never nests further).
+        $this->applyFilters($relatedIdsQuery, $relatedCollection, [$relatedFieldName => $value], $locale, $request);
 
         if ($request !== null) {
             app(CollectionPermissionEnforcerService::class)
@@ -683,7 +702,7 @@ class CollectionItemQueryService
                 // raw-sql: reviewed — item filters/sort; operands bound; SQL fragments from driver helpers only
                 '_neq' => $sub->whereRaw($this->valueTextSql().' <> ?', [(string) $operand]),
                 // raw-sql: reviewed — item filters/sort; operands bound; SQL fragments from driver helpers only
-                '_contains' => $sub->whereRaw($this->valueLikeSql().' LIKE ?', ['%'.mb_strtolower((string) $operand).'%']),
+                '_contains' => $sub->whereRaw($this->valueLikeSql()." LIKE ? ESCAPE '!'", [$this->containsPattern($operand)]),
                 '_in' => $this->applyIn($sub, $operand),
                 // raw-sql: reviewed — item filters/sort; operands bound; SQL fragments from driver helpers only
                 '_gt' => $sub->whereRaw($this->valueNumericSql().' > ?', [(float) $operand]),
@@ -694,7 +713,7 @@ class CollectionItemQueryService
                 // raw-sql: reviewed — item filters/sort; operands bound; SQL fragments from driver helpers only
                 '_lte' => $sub->whereRaw($this->valueNumericSql().' <= ?', [(float) $operand]),
                 // raw-sql: reviewed — item filters/sort; operands bound; SQL fragments from driver helpers only
-                default => $sub->whereRaw($this->valueLikeSql().' LIKE ?', ['%'.mb_strtolower((string) $operand).'%']),
+                default => $sub->whereRaw($this->valueLikeSql()." LIKE ? ESCAPE '!'", [$this->containsPattern($operand)]),
             };
         };
 
@@ -940,6 +959,15 @@ class CollectionItemQueryService
         }
 
         return $this->valueTextSql();
+    }
+
+    /**
+     * `%operand%` with the operand's own `%`, `_` and `!` matched literally. `!` is the
+     * ESCAPE character because, unlike a backslash, it needs no quoting on any driver.
+     */
+    private function containsPattern(mixed $operand): string
+    {
+        return '%'.strtr(mb_strtolower((string) $operand), ['!' => '!!', '%' => '!%', '_' => '!_']).'%';
     }
 
     private function valueLikeSql(): string
