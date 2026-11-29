@@ -175,3 +175,24 @@ test('AI item tools honor item_filter and field deny like HTTP', function () {
     $publishedRow = collect($queried['rows'] ?? [])->firstWhere('id', $published->id);
     expect($publishedRow)->toHaveKey('title')->not->toHaveKey('status');
 });
+
+test('AI item query never filters on a field the user cannot read', function () {
+    [$collection, $published] = seedArticlesForAiEnforcer();
+
+    $this->actingAs(aiUserWithCollectionRules($collection, [
+        'fields' => [
+            'title' => ['read' => true, 'create' => true, 'update' => true],
+            'status' => ['read' => false, 'create' => false, 'update' => false],
+        ],
+        'item_filter' => null,
+    ]));
+
+    $query = fn (string $filterJson): array => collect(json_decode((string) (new QueryCollectionItems)->handle(new Request([
+        'collection_id' => $collection->id,
+        'filter_json' => $filterJson,
+        'limit' => 50,
+    ])), true)['rows'] ?? [])->pluck('id')->all();
+
+    expect($query('{"status":"published"}'))->toBe([])
+        ->and($query('{"title":"Public post"}'))->toBe([$published->id]);
+});

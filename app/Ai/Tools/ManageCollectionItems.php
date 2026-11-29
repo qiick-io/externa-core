@@ -525,6 +525,8 @@ class ManageCollectionItems implements Approvable, ClassifiesToolActionsContract
             $query,
             $collection,
             [$filterField => $filterValue],
+            null,
+            $this->aiPermissionRequest(),
         );
         $this->applyAiItemFilter($collection, $query);
 

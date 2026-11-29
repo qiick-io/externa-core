@@ -2,10 +2,12 @@
 
 use App\Enums\CollectionPermissionActionEnum;
 use App\Enums\FieldTypeEnum;
+use App\Enums\RoleEnum;
 use App\Models\Collection;
 use App\Models\CollectionField;
 use App\Models\CollectionItem;
 use App\Models\CollectionPermission;
+use App\Models\Role;
 use App\Services\Api\CollectionPermissionGuardService;
 use App\Services\Api\PublicApiResponseCacheService;
 use App\Services\Collections\CollectionItemDataNormalizerService;
@@ -323,3 +325,82 @@ it('matches relational filters by exact related id, never by id prefix', functio
     'many-to-many' => [FieldTypeEnum::ManyToMany],
     'one-to-many' => [FieldTypeEnum::OneToMany],
 ]);
+
+/**
+ * Narrow the public role's read grant on a collection to the given readable fields.
+ *
+ * @param  array<string, bool>  $readableByField
+ */
+function restrictPublicReadFields(Collection $collection, array $readableByField): void
+{
+    $role = includePublicRoleForDeepFilter();
+    CollectionPermission::query()
+        ->where('role_id', $role->id)
+        ->where('collection_id', $collection->id)
+        ->where('action', CollectionPermissionActionEnum::Read->value)
+        ->update(['rules' => [
+            'fields' => array_map(
+                fn (bool $isReadable): array => ['read' => $isReadable, 'create' => false, 'update' => false],
+                $readableByField,
+            ),
+            'item_filter' => null,
+        ]]);
+    app(CollectionPermissionGuardService::class)->forget($role->id);
+    app(PublicApiResponseCacheService::class)->bumpAll();
+}
+
+function includePublicRoleForDeepFilter(): Role
+{
+    return Role::query()->where('name', RoleEnum::Public->value)->firstOrFail();
+}
+
+it('never matches on a field the caller cannot read', function (): void {
+    $graph = makeDeepFilterGraph('acl');
+    restrictPublicReadFields($graph['posts'], ['title' => false, 'author' => true]);
+    restrictPublicReadFields($graph['authors'], ['name' => false]);
+
+    foreach ([
+        ['title' => ['_eq' => 'Notes on Ada']],
+        ['title' => ['_contains' => 'Ada']],
+        ['title' => ['_nnull' => '1']],
+        ['author.name' => ['_eq' => 'Ada']],
+    ] as $filter) {
+        $response = $this->getJson('/api/v1/collections/'.$graph['slug'].'/items?'.http_build_query(['filter' => $filter]))
+            ->assertOk();
+
+        expect($response->json('meta.total'))->toBe(0, json_encode($filter));
+    }
+
+    $graphQl = $this->postJson('/api/graphql', [
+        'query' => 'query AclFilter($collection: String!, $filter: JSON) {
+            items(collection: $collection, filter: $filter) { meta { total } }
+        }',
+        'variables' => ['collection' => $graph['slug'], 'filter' => ['title' => ['_eq' => 'Notes on Ada']]],
+    ])->assertOk();
+
+    expect($graphQl->json('data.items.meta.total'))->toBe(0);
+
+    restrictPublicReadFields($graph['posts'], ['title' => true, 'author' => false]);
+
+    $this->getJson('/api/v1/collections/'.$graph['slug'].'/items?'.http_build_query([
+        'filter' => ['author.name' => ['_eq' => 'Ada']],
+    ]))->assertOk()->assertJsonPath('meta.total', 0);
+
+    $this->getJson('/api/v1/collections/'.$graph['slug'].'/items?'.http_build_query([
+        'filter' => ['title' => ['_eq' => 'Notes on Ada']],
+    ]))->assertOk()->assertJsonPath('meta.total', 1);
+});
+
+it('matches LIKE wildcards in a contains filter literally', function (): void {
+    $graph = makeDeepFilterGraph('like');
+    $percentPost = $graph['posts']->items()->create([]);
+    syncDeepFilterItem($percentPost, $graph['posts']->fresh(['fields']), ['title' => '100% done_now!']);
+
+    foreach (['%' => [$percentPost->id], '_' => [$percentPost->id], '!' => [$percentPost->id], '0% d' => [$percentPost->id], 'do_e' => []] as $needle => $expectedIds) {
+        $response = $this->getJson('/api/v1/collections/'.$graph['slug'].'/items?'.http_build_query([
+            'filter' => ['title' => ['_contains' => $needle]],
+        ]))->assertOk();
+
+        expect(collect($response->json('data'))->pluck('id')->all())->toBe($expectedIds, $needle);
+    }
+});
