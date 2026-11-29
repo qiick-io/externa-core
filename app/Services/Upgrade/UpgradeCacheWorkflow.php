@@ -81,7 +81,8 @@ class UpgradeCacheWorkflow
             ?? $_SERVER['APP_ENV']
             ?? getenv('APP_ENV');
 
-        if (! is_string($value) || $value === '' || $value === false) {
+        // getenv() may return false; that is already excluded by ! is_string().
+        if (! is_string($value) || $value === '') {
             return null;
         }
 

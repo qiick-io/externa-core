@@ -160,12 +160,14 @@ trait EnsuresFreshConfigurationForUpgradeTrait
             return self::FAILURE;
         }
 
-        if (! ConfigurationCache::isAbsent($cachedConfigurationPath)) {
-            if (! ConfigurationCache::purge($cachedConfigurationPath) || ! ConfigurationCache::isAbsent($cachedConfigurationPath)) {
-                $this->error('The configuration cache reappeared at '.$cachedConfigurationPath.' before migrate and could not be removed.');
+        // purge() returns true only when the path is absent afterwards.
+        if (
+            ! ConfigurationCache::isAbsent($cachedConfigurationPath)
+            && ! ConfigurationCache::purge($cachedConfigurationPath)
+        ) {
+            $this->error('The configuration cache reappeared at '.$cachedConfigurationPath.' before migrate and could not be removed.');
 
-                return self::FAILURE;
-            }
+            return self::FAILURE;
         }
 
         return null;
