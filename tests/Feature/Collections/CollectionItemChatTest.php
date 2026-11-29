@@ -1,5 +1,6 @@
 <?php
 
+use App\Enums\CollectionPermissionActionEnum;
 use App\Enums\FieldTypeEnum;
 use App\Enums\PermissionEnum;
 use App\Enums\RoleEnum;
@@ -9,12 +10,15 @@ use App\Events\ItemChatMessageUpdatedEvent;
 use App\Events\ItemChatReactionToggledEvent;
 use App\Models\Collection;
 use App\Models\CollectionField;
+use App\Models\CollectionItem;
 use App\Models\CollectionItemChatAttachment;
 use App\Models\CollectionItemChatMessage;
 use App\Models\CollectionItemChatReaction;
+use App\Models\CollectionPermission;
 use App\Models\File;
 use App\Models\User;
 use App\Notifications\ItemChatNotification;
+use App\Services\Api\CollectionPermissionGuardService;
 use App\Services\Collections\CollectionItemValuesAssemblerService;
 use Database\Seeders\PermissionSeeder;
 use Database\Seeders\RoleSeeder;
@@ -600,4 +604,99 @@ test('chat activity log entries record the uuid chat id', function () {
 
     expect($created?->properties['chat_id'] ?? null)->toBe($chatId)
         ->and($deleted?->properties['chat_id'] ?? null)->toBe($chatId);
+});
+
+/**
+ * Editor uploads an image into the item thread; returns the attachment id.
+ */
+function postChatImageAttachment(User $editor, Collection $collection, CollectionItem $item): string
+{
+    test()->actingAs($editor);
+
+    $upload = test()->postJson(
+        route('collections.items.chat.attachments.store', [$collection, $item]),
+        ['file' => UploadedFile::fake()->image('hero.png', 20, 20)],
+    )->assertCreated()->json('attachment');
+
+    test()->postJson(route('collections.items.chat.store', [$collection, $item]), [
+        'body' => 'hero shot',
+        'attachment_ids' => [$upload['id']],
+    ])->assertCreated();
+
+    return (string) $upload['id'];
+}
+
+test('add-to-field on the chat route needs edit and file-create permissions', function () {
+    ['user' => $editor, 'collection' => $collection, 'item' => $item] = chatKitchen([
+        PermissionEnum::CanCreateFiles->value,
+    ]);
+    CollectionField::factory()->create([
+        'collection_id' => $collection->id,
+        'name' => 'hero',
+        'type' => FieldTypeEnum::Image,
+    ]);
+    $attachmentId = postChatImageAttachment($editor, $collection, $item);
+    $chat = $item->fresh()->chat;
+
+    $reader = grantCollectionPermissions(User::factory()->create(), [
+        PermissionEnum::CanShowCollections->value,
+        PermissionEnum::CanShowChat->value,
+        PermissionEnum::CanCreateFiles->value,
+    ]);
+    $this->actingAs($reader)
+        ->postJson(route('chat.attachments.add-to-field', [$chat, $attachmentId]), ['field' => 'hero'])
+        ->assertForbidden();
+
+    $editorWithoutFiles = grantCollectionPermissions(User::factory()->create(), [
+        ...allCollectionPermissions(),
+        PermissionEnum::CanShowChat->value,
+    ]);
+    $this->actingAs($editorWithoutFiles)
+        ->postJson(route('chat.attachments.add-to-field', [$chat, $attachmentId]), ['field' => 'hero'])
+        ->assertForbidden();
+
+    expect(File::query()->count())->toBe(0)
+        ->and(app(CollectionItemValuesAssemblerService::class)->assemble($item->fresh())['hero'] ?? null)->toBeNull();
+
+    $this->actingAs($editor)
+        ->postJson(route('chat.attachments.add-to-field', [$chat, $attachmentId]), ['field' => 'hero'])
+        ->assertOk();
+});
+
+test('add-to-field leaves no file behind when the field is not writable', function () {
+    ['user' => $editor, 'collection' => $collection, 'item' => $item] = chatKitchen([
+        PermissionEnum::CanCreateFiles->value,
+    ]);
+    CollectionField::factory()->create([
+        'collection_id' => $collection->id,
+        'name' => 'hero',
+        'type' => FieldTypeEnum::Image,
+    ]);
+    $attachmentId = postChatImageAttachment($editor, $collection, $item);
+
+    foreach (CollectionPermissionActionEnum::cases() as $action) {
+        CollectionPermission::query()->create([
+            'role_id' => $editor->roles()->firstOrFail()->id,
+            'collection_id' => $collection->id,
+            'action' => $action->value,
+            'allowed' => true,
+            'rules' => [
+                'fields' => [
+                    'title' => ['read' => true, 'create' => true, 'update' => true],
+                    'hero' => ['read' => true, 'create' => false, 'update' => false],
+                ],
+                'item_filter' => null,
+            ],
+        ]);
+    }
+    app(CollectionPermissionGuardService::class)->forget($editor->roles()->firstOrFail()->id);
+
+    $this->postJson(route('collections.items.chat.attachments.add-to-field', [
+        $collection,
+        $item,
+        $attachmentId,
+    ]), ['field' => 'hero'])->assertUnprocessable();
+
+    expect(File::query()->count())->toBe(0)
+        ->and(CollectionItemChatAttachment::query()->whereKey($attachmentId)->value('transferred_file_id'))->toBeNull();
 });
