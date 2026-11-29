@@ -409,8 +409,8 @@ class RelationIncludeHydratorService
             'updated_at' => $item->updated_at?->toIso8601String(),
             'user_created_id' => $item->user_created_id,
             'user_updated_id' => $item->user_updated_id,
-            'user_created' => $wantsUsers ? $this->miniUserMapper->toArray($item->userCreated) : null,
-            'user_updated' => $wantsUsers ? $this->miniUserMapper->toArray($item->userUpdated) : null,
+            'user_created' => $wantsUsers ? $this->miniUserMapper->toArray($item->userCreated, $request) : null,
+            'user_updated' => $wantsUsers ? $this->miniUserMapper->toArray($item->userUpdated, $request) : null,
         ];
 
         $serializedCache[$cacheKey] = $payload;

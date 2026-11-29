@@ -88,8 +88,8 @@ class CollectionItemResource extends JsonResource
             'published_at' => $item->published_at?->toIso8601String(),
             'user_created_id' => $item->user_created_id,
             'user_updated_id' => $item->user_updated_id,
-            'user_created' => $wantsUsers ? app(MiniUserMapperService::class)->toArray($item->userCreated) : null,
-            'user_updated' => $wantsUsers ? app(MiniUserMapperService::class)->toArray($item->userUpdated) : null,
+            'user_created' => $wantsUsers ? app(MiniUserMapperService::class)->toArray($item->userCreated, $request) : null,
+            'user_updated' => $wantsUsers ? app(MiniUserMapperService::class)->toArray($item->userUpdated, $request) : null,
         ];
     }
 }

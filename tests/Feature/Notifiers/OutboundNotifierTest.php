@@ -12,7 +12,9 @@ use App\Services\Notifiers\OutboundNotifierMessageFormatterService;
 use App\Services\Settings\ProjectSettingsService;
 use App\Services\Settings\SettingsRepositoryService;
 use App\Services\Webhooks\OutboundWebhookDispatcherService;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Queue;
 
 beforeEach(function () {
@@ -225,6 +227,35 @@ test('telegram job exception includes bot api description', function () {
     expect(fn () => $job->handle(app(ProjectSettingsService::class)))
         ->toThrow(RuntimeException::class, 'HTTP 404 — Not Found');
 });
+
+test('notifier jobs never expose the secret endpoint on connection errors', function (string $jobClass, string $secret) {
+    configureSlackNotifier('https://hooks.slack.com/services/T/B/'.$secret);
+    configureTelegramNotifier('123456:'.$secret, '99');
+    Http::fake(function ($request): never {
+        throw new ConnectionException('cURL error 28: Operation timed out for '.$request->url());
+    });
+    Log::spy();
+
+    $job = new $jobClass('ping', 'test');
+
+    try {
+        $job->handle(app(ProjectSettingsService::class));
+        $this->fail('Expected the delivery to fail.');
+    } catch (RuntimeException $exception) {
+        expect($exception)->not->toBeInstanceOf(ConnectionException::class)
+            ->and($exception->getMessage())->not->toContain($secret)
+            ->and($exception->getPrevious())->toBeNull();
+    }
+
+    $job->failed(new ConnectionException('timed out for https://example.test/'.$secret));
+
+    Log::shouldHaveReceived('warning')->withArgs(
+        fn (string $message, array $context): bool => ! str_contains(json_encode($context), $secret),
+    );
+})->with([
+    'slack' => [DeliverSlackOutboundNotifierJob::class, 'slack-secret-path'],
+    'telegram' => [DeliverTelegramOutboundNotifierJob::class, 'telegram-secret-token'],
+]);
 
 test('notifiers respect withoutWebhooks suppression', function () {
     Queue::fake();
