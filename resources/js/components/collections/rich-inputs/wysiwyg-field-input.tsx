@@ -332,16 +332,17 @@ export function WysiwygFieldInput({
     }, [editor, readonly]);
 
     if (readonly) {
+        // Stored HTML is untrusted: render it only through the TipTap schema, never as raw markup.
         return (
             <div className="space-y-2">
                 <input type="hidden" name={name} value={value} />
-                <div
-                    className="prose prose-sm dark:prose-invert min-h-[120px] rounded-md border p-3"
-                    dangerouslySetInnerHTML={{
-                        __html:
-                            value || '<p class="text-muted-foreground">—</p>',
-                    }}
-                />
+                <div className="min-h-[120px] rounded-md border">
+                    {value ? (
+                        <EditorContent editor={editor} />
+                    ) : (
+                        <p className="p-3 text-sm text-muted-foreground">—</p>
+                    )}
+                </div>
             </div>
         );
     }
