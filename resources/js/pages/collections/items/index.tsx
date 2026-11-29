@@ -10,7 +10,7 @@ import {
 import { useMemo, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import FieldController from '@/actions/App/Http/Controllers/Collections/FieldController';
-import { DataTableToolbar } from '@/components/admin/data-table-toolbar';
+import { FilterBar } from '@/components/admin/filter-bar';
 import { HeaderIconButton } from '@/components/admin/header-icon-button';
 import { PageEmptyState } from '@/components/admin/page-empty-state';
 import { AskAiButton } from '@/components/ai/ask-ai-button';
@@ -41,6 +41,8 @@ import { PermissionEnum } from '@/enums/permission-enum';
 import { useCan } from '@/hooks/use-can';
 import AppLayout from '@/layouts/app-layout';
 import { seedItemsBulkPrompt } from '@/lib/ai-open';
+import { parseFilterValues } from '@/lib/filter-bar';
+import type { FilterValues } from '@/lib/filter-bar';
 import { currentPathWithQuery, withReturnParam } from '@/lib/safe-return-url';
 import collections from '@/routes/collections';
 import type {
@@ -51,7 +53,6 @@ import type {
 } from '@/types';
 import type { ColumnAlign } from './column-header-menu';
 import type { RelatedFieldEntry } from './column-picker-popover';
-import { ItemFiltersBuilder } from './item-filters-builder';
 import { ItemsCalendar } from './items-calendar';
 import type { CalendarMonthPayload } from './items-calendar';
 import { ItemsIndexDialogs } from './items-index-dialogs';
@@ -65,6 +66,7 @@ import { ItemsKanban } from './items-kanban';
 import type { KanbanBoard } from './items-kanban';
 import { ItemsLayoutControls } from './items-layout-controls';
 import { ItemsTable } from './items-table';
+import { useItemsFilterDefinitions } from './use-items-filter-definitions';
 import { useItemsListFilters } from './use-items-list-filters';
 import { useItemsListPrefs } from './use-items-list-prefs';
 import { useItemsListSelection } from './use-items-list-selection';
@@ -157,6 +159,13 @@ export default function ItemsIndex({
         setPendingForceDeleteItemId,
     } = selection;
     const hasSelection = selected.length > 0;
+    const hasAdvancedFilters =
+        filterRules.some(
+            (rule) =>
+                !(rule.field === 'title' && rule.operator === '_contains'),
+        ) ||
+        hasDraftFilter ||
+        inReviewFilter;
     const hasActiveFilters =
         filterTitle.trim() !== '' ||
         filterRules.length > 0 ||
@@ -233,6 +242,37 @@ export default function ItemsIndex({
             collections.items.new.url(collection.id),
             listReturnUrl(),
         );
+
+    const filterDefinitions = useItemsFilterDefinitions({
+        fields: collection.fields ?? [],
+        rules: filterRules,
+        onChangeRules: setFilterRules,
+        onApply: applyFilterRules,
+        onClear: clearFilters,
+        hasAdvancedFilters,
+        versioningEnabled,
+        hasDraftFilter,
+        approvalsRequired,
+        inReviewFilter,
+        visit,
+    });
+    const filterValues: FilterValues = {
+        ...parseFilterValues(
+            filterDefinitions,
+            new URLSearchParams(window.location.search),
+        ),
+        advanced: hasAdvancedFilters ? true : undefined,
+        trashed: isTrashed,
+    };
+    const applyFilterValues = (next: FilterValues): void => {
+        if (next.advanced === undefined && hasAdvancedFilters) {
+            clearFilters();
+        }
+
+        if (next.trashed !== isTrashed) {
+            visit({ trashed: next.trashed === true });
+        }
+    };
 
     const exportUrl = (format: 'csv' | 'json'): string =>
         itemsExportUrl(
@@ -318,7 +358,7 @@ export default function ItemsIndex({
             <PageLayout
                 filters={
                     hideListChrome ? undefined : (
-                        <DataTableToolbar
+                        <FilterBar
                             search={filterTitle}
                             onSearchChange={setFilterTitle}
                             searchPlaceholder={
@@ -326,6 +366,9 @@ export default function ItemsIndex({
                                     ? t('collections.itemsList.searchTrash')
                                     : t('collections.itemsList.searchTitle')
                             }
+                            filters={filterDefinitions}
+                            values={filterValues}
+                            onValuesChange={applyFilterValues}
                             selectedCount={selected.length}
                             onClearSelection={() => setSelected([])}
                             bulkActions={
@@ -389,51 +432,38 @@ export default function ItemsIndex({
                                         )}
                                 </>
                             }
-                            trailing={
-                                <ItemFiltersBuilder
-                                    fields={collection.fields ?? []}
-                                    rules={filterRules}
-                                    onChange={setFilterRules}
-                                    onApply={applyFilterRules}
-                                    onClear={clearFilters}
-                                    showHasDraft={versioningEnabled}
-                                    hasDraft={hasDraftFilter}
-                                    onHasDraftChange={(value) =>
-                                        visit({ has_draft: value })
-                                    }
-                                    showInReview={approvalsRequired}
-                                    inReview={inReviewFilter}
-                                    onInReviewChange={(value) =>
-                                        visit({ in_review: value })
-                                    }
-                                />
+                            viewMenu={
+                                hasSelection ? undefined : (
+                                    <ItemsLayoutControls
+                                        listLayout={listLayout}
+                                        setLayout={setLayout}
+                                        kanbanFields={kanbanFields}
+                                        kanbanField={kanbanField}
+                                        onKanbanFieldChange={(value) => {
+                                            setKanbanField(value);
+                                            persistPrefs(
+                                                listColumns,
+                                                columnAligns,
+                                                {
+                                                    kanban_field: value,
+                                                },
+                                            );
+                                        }}
+                                        calendarFields={calendarFields}
+                                        calendarField={calendarField}
+                                        onCalendarFieldChange={(value) => {
+                                            setCalendarField(value);
+                                            persistPrefs(
+                                                listColumns,
+                                                columnAligns,
+                                                {
+                                                    calendar_field: value,
+                                                },
+                                            );
+                                        }}
+                                    />
+                                )
                             }
-                        />
-                    )
-                }
-                filtersRight={
-                    hideListChrome || hasSelection ? null : (
-                        <ItemsLayoutControls
-                            listLayout={listLayout}
-                            setLayout={setLayout}
-                            kanbanFields={kanbanFields}
-                            kanbanField={kanbanField}
-                            onKanbanFieldChange={(value) => {
-                                setKanbanField(value);
-                                persistPrefs(listColumns, columnAligns, {
-                                    kanban_field: value,
-                                });
-                            }}
-                            calendarFields={calendarFields}
-                            calendarField={calendarField}
-                            onCalendarFieldChange={(value) => {
-                                setCalendarField(value);
-                                persistPrefs(listColumns, columnAligns, {
-                                    calendar_field: value,
-                                });
-                            }}
-                            isTrashed={isTrashed}
-                            onTrashedChange={(trashed) => visit({ trashed })}
                         />
                     )
                 }

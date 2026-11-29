@@ -6,8 +6,8 @@ use Database\Seeders\PermissionSeeder;
 use Database\Seeders\RoleSeeder;
 
 /**
- * The activity log filters by date with one from–to field on the shadcn
- * Calendar (two months side by side), not two native date inputs.
+ * The activity log filters by date from the shared Filters menu with one from–to field on
+ * the shadcn Calendar (two months side by side), not two native date inputs.
  */
 beforeEach(function (): void {
     $this->seed(PermissionSeeder::class);
@@ -18,13 +18,25 @@ beforeEach(function (): void {
     $this->actingAs($admin);
 });
 
+/**
+ * Opens the date field of the filter bar and its calendar in the field's second step.
+ */
+function openActivityLogDateCalendar(object $page): void
+{
+    $page->click('[data-slot="filter-bar"] button:has-text("Filters")')
+        ->click('[cmdk-item][data-value="date"]')
+        ->click('[data-slot="filter-step-body"] button')
+        ->wait(0.3);
+}
+
 it('picks a date range in either order and clears it', function (): void {
     $page = visit('/activity-logs');
 
-    $page->assertMissing('input[type="date"]')
-        ->click('[data-test="activity-log-date-range"]')
-        ->wait(0.3)
-        ->assertScript(<<<'JS'
+    $page->assertMissing('input[type="date"]');
+
+    openActivityLogDateCalendar($page);
+
+    $page->assertScript(<<<'JS'
 (() => {
   const months = [...document.querySelectorAll('[data-slot="calendar"] .rdp-month')];
 
@@ -44,16 +56,15 @@ JS);
 JS);
 
     $page->wait(1)
-        ->assertQueryStringHas('date_from')
-        ->assertQueryStringHas('date_to')
-        ->assertScript("new URLSearchParams(location.search).get('date_from').endsWith('-03') && new URLSearchParams(location.search).get('date_to').endsWith('-12')")
-        ->assertMissing('[data-slot="calendar"]')
-        ->click('[data-test="activity-log-date-range"]')
-        ->wait(0.3)
-        ->click('[data-test="activity-log-date-range-clear"]')
+        ->assertQueryStringHas('date')
+        ->assertScript("(() => { const [from, to] = (new URLSearchParams(location.search).get('date') ?? '').split('..'); return from.endsWith('-03') && to.endsWith('-12'); })()")
+        ->assertMissing('[data-slot="calendar"]');
+
+    openActivityLogDateCalendar($page);
+
+    $page->click('[data-slot="popover-content"] button:has-text("Clear filters")')
         ->wait(1)
-        ->assertQueryStringMissing('date_from')
-        ->assertQueryStringMissing('date_to')
+        ->assertQueryStringMissing('date')
         ->assertNoJavaScriptErrors();
 });
 
@@ -63,9 +74,9 @@ it('previews the range band on hover and tints the days between the ends', funct
 
     $page = visit('/activity-logs');
 
-    $page->click('[data-test="activity-log-date-range"]')
-        ->wait(0.3)
-        ->click('button[data-day="'.$start->format('n/j/Y').'"]')
+    openActivityLogDateCalendar($page);
+
+    $page->click('button[data-day="'.$start->format('n/j/Y').'"]')
         ->wait(0.3);
 
     $page->hover('button[data-day="'.$hovered->format('n/j/Y').'"]')
@@ -82,7 +93,6 @@ it('previews the range band on hover and tints the days between the ends', funct
 JS)
         ->click('button[data-day="'.$hovered->format('n/j/Y').'"]')
         ->wait(1)
-        ->assertQueryStringHas('date_from', $start->format('Y-m-d'))
-        ->assertQueryStringHas('date_to', $hovered->format('Y-m-d'))
+        ->assertQueryStringHas('date', $start->format('Y-m-d').'..'.$hovered->format('Y-m-d'))
         ->assertNoJavaScriptErrors();
 });

@@ -1,7 +1,8 @@
 import { Head, router } from '@inertiajs/react';
+import { ArrowDownAZ, ArrowUpAZ } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { DataTableToolbar } from '@/components/admin/data-table-toolbar';
+import { FilterBar } from '@/components/admin/filter-bar';
 import { FileDropzone } from '@/components/admin/file-dropzone';
 import { FileNameDialog } from '@/components/admin/file-name-dialog';
 import { FileUploadIndicator } from '@/components/admin/file-upload-indicator';
@@ -15,9 +16,7 @@ import { FilesBulkTagDialog } from '@/components/admin/files/files-bulk-tag-dial
 import { FilesDestructiveDialog } from '@/components/admin/files/files-destructive-dialog';
 import { FilesHeaderActions } from '@/components/admin/files/files-header-actions';
 import { FilesSelectionToolbar } from '@/components/admin/files/files-selection-toolbar';
-import { FilesSortControls } from '@/components/admin/files/files-sort-controls';
 import { FolderPickerDialog } from '@/components/admin/files/folder-picker-dialog';
-import { TagFilterPopover } from '@/components/admin/files/tag-filter-popover';
 import { useFileDetails } from '@/components/admin/files/use-file-details';
 import { useFileTagCatalog } from '@/components/admin/files/use-file-tag-catalog';
 import { useFilesActionRunner } from '@/components/admin/files/use-files-action-runner';
@@ -29,7 +28,6 @@ import type {
     FileFilters,
     FileSortDirection,
     FileSortField,
-    FilesTrashedView,
 } from '@/components/admin/files/use-files-filters';
 import { useFilesListing } from '@/components/admin/files/use-files-listing';
 import { useFilesPermissions } from '@/components/admin/files/use-files-permissions';
@@ -37,12 +35,23 @@ import { useFilesSelection } from '@/components/admin/files/use-files-selection'
 import { useFilesUpload } from '@/components/admin/files/use-files-upload';
 import { ConfirmDestructiveDialog } from '@/components/confirm-destructive-dialog';
 import { PageLayout } from '@/components/layout/page-layout';
+import { Button } from '@/components/ui/button';
+import {
+    Select,
+    SelectContent,
+    SelectItem,
+    SelectTrigger,
+    SelectValue,
+} from '@/components/ui/select';
+import { useFilterBarVisit } from '@/hooks/use-filter-bar-visit';
 import { useRegisterActiveUploads } from '@/hooks/use-register-active-uploads';
 import AppLayout from '@/layouts/app-layout';
 import {
     dismissAllFileUploads,
     removeFileUpload,
 } from '@/lib/file-upload-store';
+import { filterValuesToParams } from '@/lib/filter-bar';
+import type { FilterDefinition, FilterValues } from '@/lib/filter-bar';
 import {
     bulkFileAction,
     createFolder,
@@ -207,28 +216,6 @@ export default function AdminFilesIndex({
         router.get(buildFilesIndexUrl({ folderId }));
     };
 
-    const visitWithTrashed = (nextTrashed: FilesTrashedView): void => {
-        setTrashed(nextTrashed);
-        beginListFilterVisit();
-
-        router.get(
-            buildFilesIndexUrl({ nextTrashed }),
-            {},
-            { preserveState: true, preserveScroll: true },
-        );
-    };
-
-    const visitWithTagFilter = (nextTagIds: number[]): void => {
-        setSelectedTagIds(nextTagIds);
-        beginListFilterVisit();
-
-        router.get(
-            buildFilesIndexUrl({ nextTagIds }),
-            {},
-            { preserveState: true, preserveScroll: true },
-        );
-    };
-
     const visitWithSort = (
         nextSort: FileSortField,
         nextDirection: FileSortDirection,
@@ -243,6 +230,45 @@ export default function AdminFilesIndex({
             { preserveState: true, preserveScroll: true },
         );
     };
+
+    const filterDefinitions: FilterDefinition[] = [
+        {
+            key: 'tags',
+            param: 'tag_ids',
+            label: t('files.tags.label'),
+            type: 'multiSelect',
+            options: tagCatalog.map((tag) => ({
+                value: String(tag.id),
+                label: tag.name,
+            })),
+        },
+        {
+            key: 'trashed',
+            label: t('files.toolbar.trash'),
+            type: 'boolean',
+            queryValue: 'only',
+        },
+    ];
+    const filterValues: FilterValues = {
+        tags: selectedTagIds.map(String),
+        trashed: isTrashed,
+    };
+    const visitFilters = useFilterBarVisit();
+    const applyFilterValues = (next: FilterValues): void => {
+        setSelectedTagIds(
+            ((next.tags as string[] | undefined) ?? []).map(Number),
+        );
+        setTrashed(next.trashed === true ? 'trashed' : 'active');
+        beginListFilterVisit();
+        visitFilters(filterValuesToParams(filterDefinitions, next));
+    };
+
+    const sortFields: { value: FileSortField; label: string }[] = [
+        { value: 'name', label: t('files.sort.name') },
+        { value: 'size', label: t('files.sort.size') },
+        { value: 'created_at', label: t('files.sort.created') },
+        { value: 'updated_at', label: t('files.sort.updated') },
+    ];
 
     const toolbarActions = useMemo(
         () =>
@@ -385,7 +411,7 @@ export default function AdminFilesIndex({
                                     />
                                 </div>
                             ) : (
-                                <DataTableToolbar
+                                <FilterBar
                                     search={search}
                                     onSearchChange={setSearch}
                                     searchPlaceholder={
@@ -393,24 +419,83 @@ export default function AdminFilesIndex({
                                             ? t('files.toolbar.searchTrash')
                                             : t('files.toolbar.searchFiles')
                                     }
-                                    trailing={
-                                        <TagFilterPopover
-                                            catalog={tagCatalog}
-                                            selectedTagIds={selectedTagIds}
-                                            onChange={visitWithTagFilter}
-                                        />
+                                    filters={filterDefinitions}
+                                    values={filterValues}
+                                    onValuesChange={applyFilterValues}
+                                    viewMenu={
+                                        <div className="flex items-center gap-1.5">
+                                            <Select
+                                                value={sort}
+                                                onValueChange={(value) => {
+                                                    if (
+                                                        value === 'name' ||
+                                                        value === 'size' ||
+                                                        value ===
+                                                            'created_at' ||
+                                                        value === 'updated_at'
+                                                    ) {
+                                                        visitWithSort(
+                                                            value,
+                                                            direction,
+                                                        );
+                                                    }
+                                                }}
+                                            >
+                                                <SelectTrigger
+                                                    aria-label={t(
+                                                        'files.toolbar.sortBy',
+                                                    )}
+                                                    className="w-[7.5rem]"
+                                                >
+                                                    <SelectValue
+                                                        placeholder={t(
+                                                            'files.toolbar.sort',
+                                                        )}
+                                                    />
+                                                </SelectTrigger>
+                                                <SelectContent align="end">
+                                                    {sortFields.map((field) => (
+                                                        <SelectItem
+                                                            key={field.value}
+                                                            value={field.value}
+                                                        >
+                                                            {field.label}
+                                                        </SelectItem>
+                                                    ))}
+                                                </SelectContent>
+                                            </Select>
+                                            <Button
+                                                type="button"
+                                                variant="outline"
+                                                size="icon"
+                                                // Below sm the sort field keeps its room and the search stays tappable.
+                                                className="hidden sm:inline-flex"
+                                                aria-label={
+                                                    direction === 'asc'
+                                                        ? t(
+                                                              'files.toolbar.sortAsc',
+                                                          )
+                                                        : t(
+                                                              'files.toolbar.sortDesc',
+                                                          )
+                                                }
+                                                onClick={() =>
+                                                    visitWithSort(
+                                                        sort,
+                                                        direction === 'asc'
+                                                            ? 'desc'
+                                                            : 'asc',
+                                                    )
+                                                }
+                                            >
+                                                {direction === 'asc' ? (
+                                                    <ArrowUpAZ className="size-4" />
+                                                ) : (
+                                                    <ArrowDownAZ className="size-4" />
+                                                )}
+                                            </Button>
+                                        </div>
                                     }
-                                />
-                            )
-                        }
-                        filtersRight={
-                            selection.selectedIds.length > 0 ? null : (
-                                <FilesSortControls
-                                    sort={sort}
-                                    direction={direction}
-                                    trashed={trashed}
-                                    onSortChange={visitWithSort}
-                                    onTrashedChange={visitWithTrashed}
                                 />
                             )
                         }

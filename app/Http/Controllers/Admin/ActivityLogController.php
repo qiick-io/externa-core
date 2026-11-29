@@ -166,8 +166,7 @@ class ActivityLogController extends Controller
         $userIds = $this->resolvedUserIds($request);
         $event = $request->string('event')->toString();
         $logName = $request->string('log_name')->toString();
-        $dateFrom = $request->string('date_from')->toString();
-        $dateTo = $request->string('date_to')->toString();
+        [$dateFrom, $dateTo] = $this->resolvedDateRange($request);
         $subjectType = $request->string('subject_type')->trim()->toString();
         $subjectId = $request->integer('subject_id') ?: null;
 
@@ -275,6 +274,27 @@ class ActivityLogController extends Controller
     }
 
     /**
+     * Reads the range the filter bar writes (`date=from..to`) and the legacy pair of bounds.
+     *
+     * @return array{string, string}
+     */
+    private function resolvedDateRange(Request $request): array
+    {
+        $range = $request->string('date')->toString();
+
+        if ($range !== '') {
+            $bounds = explode('..', $range, 2);
+
+            return [$bounds[0] ?? '', $bounds[1] ?? ''];
+        }
+
+        return [
+            $request->string('date_from')->toString(),
+            $request->string('date_to')->toString(),
+        ];
+    }
+
+    /**
      * @return list<int>
      */
     private function resolvedUserIds(Request $request): array
@@ -285,7 +305,7 @@ class ActivityLogController extends Controller
             return [];
         }
 
-        $ids = is_array($raw) ? $raw : [$raw];
+        $ids = is_array($raw) ? $raw : explode(',', (string) $raw);
 
         return array_values(array_unique(array_filter(
             array_map('intval', $ids),

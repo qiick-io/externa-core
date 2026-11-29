@@ -75,11 +75,11 @@ it('seeds bulk Ask AI from multi-selected collections and hides sort chrome', fu
 
     $page->assertSee('Alpha Pack')
         ->assertSee('Beta Pack')
-        ->assertPresent('button[aria-label="Sort by"]')
+        ->assertPresent('thead button[aria-label^="Sort by:"]')
         ->click('[aria-label="Select Alpha Pack"]')
         ->click('[aria-label="Select Beta Pack"]')
         ->assertSee('2 selected')
-        ->assertMissing('button[aria-label="Sort by"]')
+        ->assertMissing('[data-slot="filter-bar"] button:has-text("Filters")')
         ->click('[data-testid="ask-ai-toolbar"]')
         ->assertPresent('textarea[aria-label="Message"]')
         ->assertValue(
@@ -116,7 +116,7 @@ it('hides files sort and trash chrome when selecting and shows Ask AI', function
         ->assertSee('1 selected')
         ->assertPresent('[data-testid="ask-ai-toolbar"]')
         ->assertMissing('button[aria-label="Sort by"]')
-        ->assertMissing('button[aria-label="Trash"]')
+        ->assertMissing('[data-slot="filter-bar"] button:has-text("Filters")')
         ->click('[data-testid="ask-ai-toolbar"]')
         ->assertPresent('textarea[aria-label="Message"]')
         ->assertValue(

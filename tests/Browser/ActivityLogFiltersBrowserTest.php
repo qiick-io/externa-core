@@ -6,7 +6,7 @@ use Database\Seeders\PermissionSeeder;
 use Spatie\Permission\Models\Role;
 
 /**
- * Activity Log filter bar layout and header export menu (#466).
+ * Activity Log filter bar layout and header export menu (#466, #593).
  */
 beforeEach(function () {
     $this->seed(PermissionSeeder::class);
@@ -30,11 +30,11 @@ beforeEach(function () {
  */
 const ACTIVITY_LOG_OVERLAPPING_FILTERS_SCRIPT = <<<'JS'
     (() => {
-        const container = document.querySelector('[data-testid="activity-log-filters"]');
-        if (!container) {
-            return ['missing filter container'];
+        const row = document.querySelector('[data-slot="filter-bar"] > div');
+        if (!row) {
+            return ['missing filter bar'];
         }
-        const boxes = Array.from(container.children).map((element) => element.getBoundingClientRect());
+        const boxes = Array.from(row.children).map((element) => element.getBoundingClientRect());
         const overlaps = [];
         for (let i = 0; i < boxes.length; i++) {
             if (boxes[i].width === 0 || boxes[i].height === 0) {
@@ -52,8 +52,8 @@ const ACTIVITY_LOG_OVERLAPPING_FILTERS_SCRIPT = <<<'JS'
                 }
             }
         }
-        if (container.scrollWidth > container.clientWidth + 1) {
-            overlaps.push('container overflows horizontally');
+        if (row.scrollWidth > row.clientWidth + 1) {
+            overlaps.push('row overflows horizontally');
         }
         return overlaps;
     })()
@@ -65,8 +65,8 @@ it('lays out the filter controls without overlap at desktop and mobile widths', 
     $page->resize($width, $height)
         ->wait(0.5)
         ->assertSee('Filter layout activity')
-        ->assertVisible('[aria-label="Filter by action"]')
-        ->assertVisible('[aria-label="Filter by log name"]')
+        ->assertVisible('[data-slot="filter-bar"] input[type="search"]')
+        ->assertVisible('[data-slot="filter-bar"] button:has-text("Filters")')
         ->assertNoJavaScriptErrors();
 
     expect($page->script(ACTIVITY_LOG_OVERLAPPING_FILTERS_SCRIPT))->toBe([]);
@@ -75,18 +75,16 @@ it('lays out the filter controls without overlap at desktop and mobile widths', 
     'mobile 375px' => [375, 812],
 ]);
 
-it('filters action and log name with faceted Popover + Command filters', function () {
+it('filters log name from the Filters menu and shows the active chip', function () {
     $page = visit('/activity-logs');
 
     $page->assertNoJavaScriptErrors()
-        ->assertSeeIn('[aria-label="Filter by action"]', 'Action')
-        ->assertSeeIn('[aria-label="Filter by log name"]', 'Log name')
-        ->assertScript('document.querySelectorAll(\'[data-testid="activity-log-filters"] select:not([aria-hidden="true"])\').length', 0)
-        ->click('[aria-label="Filter by log name"]')
-        ->click('[role="option"]:has-text("Authentication")')
+        ->click('[data-slot="filter-bar"] button:has-text("Filters")')
+        ->click('[cmdk-item][data-value="log"]')
+        ->click('[cmdk-item][data-value="auth"]')
         ->wait(1)
         ->assertQueryStringHas('log_name', 'auth')
-        ->assertSeeIn('[aria-label="Filter by log name"]', 'Authentication')
+        ->assertSeeIn('[role="group"][aria-label="Active filters"]', 'Authentication')
         ->assertNoJavaScriptErrors();
 });
 

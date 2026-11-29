@@ -1,10 +1,4 @@
-import {
-    CalendarDays,
-    Columns3,
-    FolderOpen,
-    LayoutList,
-    Trash2,
-} from 'lucide-react';
+import { CalendarDays, Columns3, LayoutList } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import {
     Select,
@@ -13,7 +7,6 @@ import {
     SelectTrigger,
     SelectValue,
 } from '@/components/ui/select';
-import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { getFieldDisplayName } from '@/lib/collection-field-types';
 import type { CollectionFieldRow } from '@/types';
 import type { ListLayout } from './items-index-helpers';
@@ -27,13 +20,11 @@ type ItemsLayoutControlsProps = {
     calendarFields: CollectionFieldRow[];
     calendarField: string | null;
     onCalendarFieldChange: (fieldName: string) => void;
-    isTrashed: boolean;
-    onTrashedChange: (trashed: boolean) => void;
 };
 
 /**
  * Right side of the items list toolbar: layout picker (table / kanban /
- * calendar), the kanban or calendar field and the active / trash toggle.
+ * calendar) and the kanban or calendar field.
  */
 export function ItemsLayoutControls({
     listLayout,
@@ -44,8 +35,6 @@ export function ItemsLayoutControls({
     calendarFields,
     calendarField,
     onCalendarFieldChange,
-    isTrashed,
-    onTrashedChange,
 }: ItemsLayoutControlsProps) {
     const { t } = useTranslation();
 
@@ -178,31 +167,6 @@ export function ItemsLayoutControls({
                     </SelectContent>
                 </Select>
             ) : null}
-            <ToggleGroup
-                variant="outline"
-                type="single"
-                value={isTrashed ? 'trashed' : 'active'}
-                onValueChange={(value) => {
-                    if (!value) {
-                        return;
-                    }
-
-                    onTrashedChange(value === 'trashed');
-                }}
-            >
-                <ToggleGroupItem
-                    value="active"
-                    aria-label={t('collections.itemsList.activeItems')}
-                >
-                    <FolderOpen className="size-4" />
-                </ToggleGroupItem>
-                <ToggleGroupItem
-                    value="trashed"
-                    aria-label={t('collections.itemsList.trash')}
-                >
-                    <Trash2 className="size-4" />
-                </ToggleGroupItem>
-            </ToggleGroup>
         </div>
     );
 }
