@@ -17,6 +17,9 @@ beforeEach(function (): void {
         'app.maintenance.driver' => 'cache',
         'app.maintenance.store' => 'array',
     ]);
+
+    // F35 clear-first upgrade runs `config:clear` in a child process; keep tests offline.
+    fakeUpgradeArtisanChildren();
 });
 
 afterEach(function (): void {
@@ -268,12 +271,43 @@ it('fails clearly when merge conflicts', function () {
 });
 
 /**
+ * Fake F35 upgrade child Artisan steps (`config:clear`, and the one-shot upgrade worker).
+ * Also answers the dirty-tree git probes that `handle()` always evaluates.
+ */
+function fakeUpgradeArtisanChildren(): void
+{
+    Process::fake(function (PendingProcess $process) {
+        if (isUpgradeArtisanChild($process)) {
+            return Process::result();
+        }
+
+        $parts = processCommandParts($process);
+
+        if (($parts[0] ?? null) === 'git') {
+            $gitKey = implode(' ', array_slice($parts, 1));
+
+            return match ($gitKey) {
+                'rev-parse --is-inside-work-tree' => Process::result("true\n"),
+                'status --porcelain' => Process::result(''),
+                default => throw new RuntimeException('Unexpected git invocation: git '.$gitKey),
+            };
+        }
+
+        throw new RuntimeException('Unexpected process: '.processCommandLine($process));
+    });
+}
+
+/**
  * @param  array<string, ProcessResult>  $map
  */
 function fakeGit(array $map): void
 {
     Process::preventStrayProcesses();
     Process::fake(function (PendingProcess $process) use ($map) {
+        if (isUpgradeArtisanChild($process)) {
+            return Process::result();
+        }
+
         $key = implode(' ', gitArgs($process));
 
         if (! array_key_exists($key, $map)) {
@@ -285,19 +319,48 @@ function fakeGit(array $map): void
 }
 
 /**
+ * True for the clear-first upgrade's child Artisan invocations (not git).
+ */
+function isUpgradeArtisanChild(PendingProcess $process): bool
+{
+    $parts = processCommandParts($process);
+
+    return in_array('artisan', $parts, true)
+        && (
+            in_array('config:clear', $parts, true)
+            || in_array('externa:upgrade', $parts, true)
+        );
+}
+
+/**
  * @return list<string>
  */
-function gitArgs(PendingProcess $process): array
+function processCommandParts(PendingProcess $process): array
 {
     $command = $process->command;
 
     if (is_string($command)) {
         $parts = preg_split('/\s+/', trim($command)) ?: [];
 
-        return array_values(array_slice($parts, 1));
+        return array_values($parts);
     }
 
-    expect($command[0] ?? null)->toBe('git');
+    return array_values(array_map('strval', $command));
+}
 
-    return array_values(array_slice($command, 1));
+function processCommandLine(PendingProcess $process): string
+{
+    return implode(' ', processCommandParts($process));
+}
+
+/**
+ * @return list<string>
+ */
+function gitArgs(PendingProcess $process): array
+{
+    $parts = processCommandParts($process);
+
+    expect($parts[0] ?? null)->toBe('git');
+
+    return array_values(array_slice($parts, 1));
 }

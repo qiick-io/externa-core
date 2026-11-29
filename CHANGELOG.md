@@ -9,6 +9,10 @@ Version source of truth: `composer.json` `version` (mirrored in `package.json`).
 
 ## [Unreleased]
 
+### Changed
+
+- **`externa:upgrade` clear-first configuration cache (F35 / app-ui #301):** the command never trusts a build-time `config:cache` this process did not build. It clears the on-disk cache first (verified), re-checks immediately before migrate, runs its steps, then `queue:restart`. It never rebuilds `config:cache` / route / event / view caches — leave that to the deploy pipeline (`docker/entrypoint.sh`, Forge `optimize`, Laravel Cloud build) with a real process `APP_ENV`. Operator script: `scripts/clear-config-cache.php`. Runbook: `docs/runbooks/deploy.md`. Standards pin moves to app-ui `bb41916b62ac332147a2f8c24f8a788e1f2af396`. No breaking change for self-hosters: same migrate / permissions / cache-clear behaviour, plus a safer clear and an explicit final queue restart.
+
 ### Upgrade notes
 
 - **`qiick/laravel-oidc` 1.0.0-beta.6** (from beta.5). Package schema changes edit or add `create_…` migrations (pre-1.0): enriched `user_identities` columns and a new `oidc_logout_revocations` table for durable logout `jti` storage. Recreate beta databases that already ran an older package create migration (`php artisan migrate:fresh` locally, or restore from backup then upgrade). Fresh installs / a plain `migrate` on a database that never ran the old create pick up both tables. This app loads the package migrations (not published) and now also requires `qiick/laravel-outbound` for IdP SSRF. Package also adds `at_hash` checks when present, versioned SSO session payloads, optional front-channel logout, and `oidc.routes.except`.

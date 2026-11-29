@@ -1,9 +1,85 @@
 {
-    "$comment": "qiick standards pack: https://github.com/qiick-io/app-ui/tree/v0.11.0/standards. Sync: node <app-ui>/scripts/sync-standards.mjs --target .",
-    "ref": "v0.11.0",
+    "$comment": "qiick standards pack: https://github.com/qiick-io/app-ui/tree/bb41916b62ac332147a2f8c24f8a788e1f2af396/standards. Sync: node <app-ui>/scripts/sync-standards.mjs --target .",
+    "ref": "bb41916b62ac332147a2f8c24f8a788e1f2af396",
     "uiPreset": "Ottanio",
     "php": true,
-    "frontendRoots": ["resources/js"],
+    "frontendRoots": [
+        "resources/js"
+    ],
     "app": true,
-    "oxlint": true
+    "oxlint": true,
+    "conventions": {
+        "divergences": {
+            "F4": {
+                "reason": "Static request/job state in a few services; clear before 1.6.0 per #853.",
+                "decision": "https://github.com/qiick-io/externa-core/issues/853",
+                "review_by": "2026-12-31"
+            },
+            "F6": {
+                "reason": "Commands outside externa:<verb> and some deletes lack --dry-run; clear before 1.6.0 per #853.",
+                "decision": "https://github.com/qiick-io/externa-core/issues/853",
+                "review_by": "2026-12-31"
+            },
+            "F8": {
+                "reason": "Legacy migrations use metadata/timestamp(); expand-only fix before 1.6.0 per #853.",
+                "decision": "https://github.com/qiick-io/externa-core/issues/853",
+                "review_by": "2026-12-31"
+            },
+            "F9": {
+                "reason": "Retention commands need chunking, dry-run, onOneServer; clear before 1.6.0 per #853.",
+                "decision": "https://github.com/qiick-io/externa-core/issues/853",
+                "review_by": "2026-12-31"
+            },
+            "F10": {
+                "reason": "Structured log context still carries personal keys in places; clear before 1.6.0 per #853.",
+                "decision": "https://github.com/qiick-io/externa-core/issues/853",
+                "review_by": "2026-12-31"
+            },
+            "F13": {
+                "reason": "Stable 1.5.x still requires qiick/laravel-oidc @beta; clear before 1.6.0 per #853.",
+                "decision": "https://github.com/qiick-io/externa-core/issues/853",
+                "review_by": "2026-12-31"
+            },
+            "F15": {
+                "reason": "Reusable app-ui workflows still tag-pinned (@v0.11.0); SHA-pin before 1.6.0 per #853.",
+                "decision": "https://github.com/qiick-io/externa-core/issues/853",
+                "review_by": "2026-12-31"
+            },
+            "F20": {
+                "reason": "Secrets runbook template does not list every .env.example secret yet; clear before 1.6.0 per #853.",
+                "decision": "https://github.com/qiick-io/externa-core/issues/853",
+                "review_by": "2026-12-31"
+            },
+            "F22": {
+                "reason": "Backup runbook has no recorded restore drill since the stable release; clear before 1.6.0 per #853.",
+                "decision": "https://github.com/qiick-io/externa-core/issues/853",
+                "review_by": "2026-12-31"
+            },
+            "F23": {
+                "reason": "No tag-push workflow calls signed-tag.yml yet; clear before 1.6.0 per #853.",
+                "decision": "https://github.com/qiick-io/externa-core/issues/853",
+                "review_by": "2026-12-31"
+            },
+            "F25": {
+                "reason": "URL::forceHttps(app()->isProduction()) not wired yet; clear before 1.6.0 per #853.",
+                "decision": "https://github.com/qiick-io/externa-core/issues/853",
+                "review_by": "2026-12-31"
+            },
+            "F26": {
+                "reason": "Excubia observability (package, excubia.json, scheduled check) not adopted yet; clear before 1.6.0 per #853.",
+                "decision": "https://github.com/qiick-io/externa-core/issues/853",
+                "review_by": "2026-12-31"
+            },
+            "F28": {
+                "reason": "Shared ui-quality.yml not wired yet; clear before 1.6.0 per #853.",
+                "decision": "https://github.com/qiick-io/externa-core/issues/853",
+                "review_by": "2026-12-31"
+            },
+            "F34": {
+                "reason": "docs/asvs.md is still the blank ASVS 5.0 L2 template; fill before 1.6.0 per #853.",
+                "decision": "https://github.com/qiick-io/externa-core/issues/853",
+                "review_by": "2026-12-31"
+            }
+        }
+    }
 }
