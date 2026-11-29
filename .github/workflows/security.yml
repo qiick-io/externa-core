@@ -29,7 +29,7 @@ jobs:
   scorecard:
     if: github.event_name != 'pull_request'
     needs: conformance
-    uses: qiick-io/app-ui/.github/workflows/scorecard.yml@88c526a407710ae5cc1acd5c7848432b21c42f9e # app-ui develop after #291
+    uses: qiick-io/app-ui/.github/workflows/scorecard.yml@def74a560929d2f35b4fef7f540cc1c111c48284 # app-ui develop after #323
     with:
       is-public-fleet: ${{ needs.conformance.outputs.is-public-fleet == 'true' }}
       is-default-branch: ${{ needs.conformance.outputs.is-default-branch == 'true' }}
