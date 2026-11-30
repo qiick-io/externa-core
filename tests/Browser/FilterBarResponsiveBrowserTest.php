@@ -49,6 +49,10 @@ const FILTER_BAR_RESPONSIVE_SCRIPT = <<<'JS'
     }
   }
 
+  if (!row.querySelector('input[type="search"]') && !row.querySelector('[data-overflow="filters"] button')) {
+    problems.push('search neither in the row nor behind Filters');
+  }
+
   if (row.scrollWidth > row.clientWidth + 1) {
     problems.push('bar row overflows');
   }
@@ -62,16 +66,25 @@ JS;
 
 /**
  * Visits a page at the given width and returns the filter bar's responsive measurements.
+ * From 390px up the search must stay in the row; at 320px it may be the last control to
+ * move into the Filters menu (priority+): a 288px bar holds the 160px search and a Filters
+ * button with a count only to the pixel, so the outcome depends on the platform's fonts.
  *
  * @return array{problems: list<string>, pageOverflow: bool}
  */
 function measureFilterBar(string $path, int $width, int $height): array
 {
-    return visit($path)
+    $page = visit($path)
         ->inDarkMode()
         ->resize($width, $height)
         ->wait(0.5)
-        ->assertVisible('[data-slot="filter-bar"] input[type="search"]')
+        ->assertVisible('[data-slot="filter-bar"]');
+
+    if ($width >= 390) {
+        $page->assertVisible('[data-slot="filter-bar"] input[type="search"]');
+    }
+
+    return $page
         ->assertNoJavaScriptErrors()
         ->script(FILTER_BAR_RESPONSIVE_SCRIPT);
 }
