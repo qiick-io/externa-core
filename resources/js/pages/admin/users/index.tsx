@@ -1,6 +1,6 @@
 import { Head, router } from '@inertiajs/react';
 import type { ColumnDef, RowSelectionState } from '@tanstack/react-table';
-import { SearchX, Trash2, UserPlus, Users } from 'lucide-react';
+import { Trash2, UserPlus, Users } from 'lucide-react';
 import { useCallback, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
@@ -9,14 +9,13 @@ import {
 } from '@/components/admin/data-table';
 import type { DataTableSort } from '@/components/admin/data-table';
 import { DataTableColumnHeader } from '@/components/admin/data-table-column-header';
-import { FilterBar } from '@/components/admin/filter-bar';
+import { FilterBar, FilterBarNoResults } from '@/components/admin/filter-bar';
 import { PageEmptyState } from '@/components/admin/page-empty-state';
 import { TruncatedText } from '@/components/admin/truncated-text';
 import { UserAvatar } from '@/components/admin/user-avatar';
 import { UserFormDrawer } from '@/components/admin/user-form-drawer';
 import { AskAiButton } from '@/components/ai/ask-ai-button';
 import { ConfirmDestructiveDialog } from '@/components/confirm-destructive-dialog';
-import { EmptyStatus } from '@/components/empty-status';
 import { PageLayout } from '@/components/layout/page-layout';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -283,8 +282,9 @@ export default function AdminUsersIndex({
     };
 
     const hasActiveFilters = search.trim() !== '';
+    const clearAllFilters = (): void =>
+        visitFilters(resetFilterParams(filterDefinitions));
     const isListEmpty = users.data.length === 0;
-    const hideListChrome = isListEmpty && !hasActiveFilters && !isTrashed;
 
     const userDisplayName = (user: AdminUserRow): string =>
         [user.first_name, user.last_name].filter(Boolean).join(' ') ||
@@ -423,128 +423,94 @@ export default function AdminUsersIndex({
             >
                 <PageLayout
                     filters={
-                        hideListChrome ? undefined : (
-                            <FilterBar
-                                search={search}
-                                onSearchChange={setSearch}
-                                searchPlaceholder={
-                                    isTrashed
-                                        ? t('users.searchTrashPlaceholder')
-                                        : t('users.searchPlaceholder')
-                                }
-                                filters={filterDefinitions}
-                                values={filterValues}
-                                onValuesChange={applyFilterValues}
-                                onClearAll={() =>
-                                    visitFilters(
-                                        resetFilterParams(filterDefinitions),
-                                    )
-                                }
-                                selectedCount={selected.length}
-                                onClearSelection={() => setRowSelection({})}
-                                bulkActions={
-                                    <>
-                                        <AskAiButton
-                                            mode="toolbar"
-                                            prompt={seedUsersBulkPrompt(
-                                                selectedRows.map((user) => ({
-                                                    id: user.id,
-                                                    name: userDisplayName(user),
-                                                    email: user.email,
-                                                })),
-                                            )}
-                                        />
-                                        {!isTrashed &&
-                                            can(
-                                                PermissionEnum.CanDeleteUsers,
-                                            ) && (
-                                                <Button
-                                                    type="button"
-                                                    variant="destructive-outline"
-                                                    onClick={() =>
-                                                        setPendingBulkAction(
-                                                            'delete',
-                                                        )
-                                                    }
-                                                >
-                                                    {t('common.delete')}
-                                                </Button>
-                                            )}
-                                        {isTrashed &&
-                                            can(
-                                                PermissionEnum.CanRestoreUsers,
-                                            ) && (
-                                                <Button
-                                                    type="button"
-                                                    variant="outline"
-                                                    onClick={() =>
-                                                        bulk('restore')
-                                                    }
-                                                >
-                                                    {t('common.restore')}
-                                                </Button>
-                                            )}
-                                        {isTrashed &&
-                                            can(
-                                                PermissionEnum.CanForceDeleteUsers,
-                                            ) && (
-                                                <Button
-                                                    type="button"
-                                                    variant="destructive-outline"
-                                                    onClick={() =>
-                                                        setPendingBulkAction(
-                                                            'force_delete',
-                                                        )
-                                                    }
-                                                >
-                                                    {t(
-                                                        'common.deletePermanently',
-                                                    )}
-                                                </Button>
-                                            )}
-                                    </>
-                                }
-                            />
-                        )
+                        <FilterBar
+                            search={search}
+                            onSearchChange={setSearch}
+                            searchPlaceholder={
+                                isTrashed
+                                    ? t('users.searchTrashPlaceholder')
+                                    : t('users.searchPlaceholder')
+                            }
+                            filters={filterDefinitions}
+                            values={filterValues}
+                            onValuesChange={applyFilterValues}
+                            onClearAll={clearAllFilters}
+                            selectedCount={selected.length}
+                            onClearSelection={() => setRowSelection({})}
+                            bulkActions={
+                                <>
+                                    <AskAiButton
+                                        mode="toolbar"
+                                        prompt={seedUsersBulkPrompt(
+                                            selectedRows.map((user) => ({
+                                                id: user.id,
+                                                name: userDisplayName(user),
+                                                email: user.email,
+                                            })),
+                                        )}
+                                    />
+                                    {!isTrashed &&
+                                        can(PermissionEnum.CanDeleteUsers) && (
+                                            <Button
+                                                type="button"
+                                                variant="destructive-outline"
+                                                onClick={() =>
+                                                    setPendingBulkAction(
+                                                        'delete',
+                                                    )
+                                                }
+                                            >
+                                                {t('common.delete')}
+                                            </Button>
+                                        )}
+                                    {isTrashed &&
+                                        can(PermissionEnum.CanRestoreUsers) && (
+                                            <Button
+                                                type="button"
+                                                variant="outline"
+                                                onClick={() => bulk('restore')}
+                                            >
+                                                {t('common.restore')}
+                                            </Button>
+                                        )}
+                                    {isTrashed &&
+                                        can(
+                                            PermissionEnum.CanForceDeleteUsers,
+                                        ) && (
+                                            <Button
+                                                type="button"
+                                                variant="destructive-outline"
+                                                onClick={() =>
+                                                    setPendingBulkAction(
+                                                        'force_delete',
+                                                    )
+                                                }
+                                            >
+                                                {t('common.deletePermanently')}
+                                            </Button>
+                                        )}
+                                </>
+                            }
+                        />
                     }
                 >
-                    {isListEmpty ? (
+                    {isListEmpty && hasActiveFilters ? (
+                        <FilterBarNoResults onClearAll={clearAllFilters} />
+                    ) : isListEmpty ? (
                         <PageEmptyState
-                            icon={
-                                hasActiveFilters
-                                    ? SearchX
-                                    : isTrashed
-                                      ? Trash2
-                                      : Users
-                            }
+                            icon={isTrashed ? Trash2 : Users}
                             title={
-                                <EmptyStatus>
-                                    {hasActiveFilters
-                                        ? t('emptyState.users.filteredTitle')
-                                        : isTrashed
-                                          ? t('emptyState.users.trashTitle')
-                                          : t('emptyState.users.title')}
-                                </EmptyStatus>
+                                isTrashed
+                                    ? t('emptyState.users.trashTitle')
+                                    : t('emptyState.users.title')
                             }
                             description={
-                                hasActiveFilters
-                                    ? t('emptyState.users.filteredDescription')
-                                    : isTrashed
-                                      ? t('emptyState.users.trashDescription')
-                                      : t('emptyState.users.description')
+                                isTrashed
+                                    ? t('emptyState.users.trashDescription')
+                                    : t('emptyState.users.description')
                             }
                             action={
-                                hasActiveFilters ? (
-                                    <Button
-                                        type="button"
-                                        onClick={() => {
-                                            setSearch('');
-                                            visit({ search: undefined });
-                                        }}
-                                    >
-                                        {t('common.clearFilters')}
-                                    </Button>
-                                ) : isTrashed ? (
+                                isTrashed ? (
                                     <Button
                                         type="button"
                                         onClick={() =>

@@ -10,7 +10,6 @@ import {
     Plus,
     RotateCcw,
     Rows3,
-    SearchX,
     Trash2,
 } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -18,7 +17,7 @@ import type { ReactElement } from 'react';
 import { useTranslation } from 'react-i18next';
 import FieldController from '@/actions/App/Http/Controllers/Collections/FieldController';
 import { checkboxTargetClassName } from '@/components/admin/data-table';
-import { FilterBar } from '@/components/admin/filter-bar';
+import { FilterBar, FilterBarNoResults } from '@/components/admin/filter-bar';
 import { HeaderIconButton } from '@/components/admin/header-icon-button';
 import { PageEmptyState } from '@/components/admin/page-empty-state';
 import { TruncatedText } from '@/components/admin/truncated-text';
@@ -31,7 +30,6 @@ import {
     resolveCollectionIconName,
 } from '@/components/collections/field-settings/lucide-icon-picker';
 import { ConfirmDestructiveDialog } from '@/components/confirm-destructive-dialog';
-import { EmptyStatus } from '@/components/empty-status';
 import {
     hasTablePaginationFooter,
     PageLayout,
@@ -127,8 +125,9 @@ export default function CollectionsIndex({
     } | null>(null);
     const [confirmingDestructive, setConfirmingDestructive] = useState(false);
     const hasActiveFilters = search.trim() !== '';
+    const clearAllFilters = (): void =>
+        visitFilters(resetFilterParams(filterDefinitions));
     const isListEmpty = collections.length === 0;
-    const hideListChrome = isListEmpty && !hasActiveFilters && !isTrashed;
 
     const filterDefinitions: FilterDefinition[] = [
         {
@@ -375,134 +374,96 @@ export default function CollectionsIndex({
             >
                 <PageLayout
                     filters={
-                        hideListChrome ? undefined : (
-                            <FilterBar
-                                search={search}
-                                onSearchChange={setSearch}
-                                searchPlaceholder={
-                                    isTrashed
-                                        ? t(
-                                              'collections.searchTrashPlaceholder',
-                                          )
-                                        : t('collections.searchPlaceholder')
-                                }
-                                filters={filterDefinitions}
-                                values={filterValues}
-                                onValuesChange={applyFilterValues}
-                                onClearAll={() =>
-                                    visitFilters(
-                                        resetFilterParams(filterDefinitions),
-                                    )
-                                }
-                                selectedCount={selected.length}
-                                onClearSelection={() => setSelected([])}
-                                bulkActions={
-                                    <>
-                                        <AskAiButton
-                                            mode="toolbar"
-                                            prompt={seedCollectionsBulkPrompt(
-                                                selectedRows,
-                                            )}
-                                        />
-                                        {!isTrashed &&
-                                            can(
-                                                PermissionEnum.CanDeleteCollections,
-                                            ) && (
-                                                <Button
-                                                    type="button"
-                                                    variant="destructive-outline"
-                                                    onClick={() =>
-                                                        setPendingBulkAction(
-                                                            'delete',
-                                                        )
-                                                    }
-                                                >
-                                                    {t('common.delete')}
-                                                </Button>
-                                            )}
-                                        {isTrashed &&
-                                            can(
-                                                PermissionEnum.CanRestoreCollections,
-                                            ) && (
-                                                <Button
-                                                    type="button"
-                                                    variant="outline"
-                                                    onClick={() =>
-                                                        bulk('restore')
-                                                    }
-                                                >
-                                                    {t('common.restore')}
-                                                </Button>
-                                            )}
-                                        {isTrashed &&
-                                            can(
-                                                PermissionEnum.CanForceDeleteCollections,
-                                            ) && (
-                                                <Button
-                                                    type="button"
-                                                    variant="destructive-outline"
-                                                    onClick={() =>
-                                                        setPendingBulkAction(
-                                                            'force_delete',
-                                                        )
-                                                    }
-                                                >
-                                                    {t(
-                                                        'common.deletePermanently',
-                                                    )}
-                                                </Button>
-                                            )}
-                                    </>
-                                }
-                            />
-                        )
+                        <FilterBar
+                            search={search}
+                            onSearchChange={setSearch}
+                            searchPlaceholder={
+                                isTrashed
+                                    ? t('collections.searchTrashPlaceholder')
+                                    : t('collections.searchPlaceholder')
+                            }
+                            filters={filterDefinitions}
+                            values={filterValues}
+                            onValuesChange={applyFilterValues}
+                            onClearAll={clearAllFilters}
+                            selectedCount={selected.length}
+                            onClearSelection={() => setSelected([])}
+                            bulkActions={
+                                <>
+                                    <AskAiButton
+                                        mode="toolbar"
+                                        prompt={seedCollectionsBulkPrompt(
+                                            selectedRows,
+                                        )}
+                                    />
+                                    {!isTrashed &&
+                                        can(
+                                            PermissionEnum.CanDeleteCollections,
+                                        ) && (
+                                            <Button
+                                                type="button"
+                                                variant="destructive-outline"
+                                                onClick={() =>
+                                                    setPendingBulkAction(
+                                                        'delete',
+                                                    )
+                                                }
+                                            >
+                                                {t('common.delete')}
+                                            </Button>
+                                        )}
+                                    {isTrashed &&
+                                        can(
+                                            PermissionEnum.CanRestoreCollections,
+                                        ) && (
+                                            <Button
+                                                type="button"
+                                                variant="outline"
+                                                onClick={() => bulk('restore')}
+                                            >
+                                                {t('common.restore')}
+                                            </Button>
+                                        )}
+                                    {isTrashed &&
+                                        can(
+                                            PermissionEnum.CanForceDeleteCollections,
+                                        ) && (
+                                            <Button
+                                                type="button"
+                                                variant="destructive-outline"
+                                                onClick={() =>
+                                                    setPendingBulkAction(
+                                                        'force_delete',
+                                                    )
+                                                }
+                                            >
+                                                {t('common.deletePermanently')}
+                                            </Button>
+                                        )}
+                                </>
+                            }
+                        />
                     }
                 >
-                    {isListEmpty ? (
+                    {isListEmpty && hasActiveFilters ? (
+                        <FilterBarNoResults onClearAll={clearAllFilters} />
+                    ) : isListEmpty ? (
                         <PageEmptyState
-                            icon={
-                                hasActiveFilters
-                                    ? SearchX
-                                    : isTrashed
-                                      ? Trash2
-                                      : FolderOpen
-                            }
+                            icon={isTrashed ? Trash2 : FolderOpen}
                             title={
-                                <EmptyStatus>
-                                    {hasActiveFilters
-                                        ? t(
-                                              'emptyState.collections.filteredTitle',
-                                          )
-                                        : isTrashed
-                                          ? t(
-                                                'emptyState.collections.trashTitle',
-                                            )
-                                          : t('emptyState.collections.title')}
-                                </EmptyStatus>
+                                isTrashed
+                                    ? t('emptyState.collections.trashTitle')
+                                    : t('emptyState.collections.title')
                             }
                             description={
-                                hasActiveFilters
+                                isTrashed
                                     ? t(
-                                          'emptyState.collections.filteredDescription',
+                                          'emptyState.collections.trashDescription',
                                       )
-                                    : isTrashed
-                                      ? t(
-                                            'emptyState.collections.trashDescription',
-                                        )
-                                      : t('emptyState.collections.description')
+                                    : t('emptyState.collections.description')
                             }
                             action={
-                                hasActiveFilters ? (
-                                    <Button
-                                        type="button"
-                                        onClick={() => {
-                                            setSearch('');
-                                            visit({ search: undefined });
-                                        }}
-                                    >
-                                        {t('common.clearFilters')}
-                                    </Button>
-                                ) : isTrashed ? (
+                                isTrashed ? (
                                     <Button
                                         type="button"
                                         onClick={() =>
@@ -519,14 +480,12 @@ export default function CollectionsIndex({
                                 ) : undefined
                             }
                             docsHref={
-                                hasActiveFilters || isTrashed
+                                isTrashed
                                     ? undefined
                                     : 'https://docs.qiick.io/externa'
                             }
                             docsLabel={
-                                hasActiveFilters || isTrashed
-                                    ? undefined
-                                    : t('common.learnMore')
+                                isTrashed ? undefined : t('common.learnMore')
                             }
                         />
                     ) : (

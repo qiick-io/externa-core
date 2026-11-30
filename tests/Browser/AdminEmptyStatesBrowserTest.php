@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 use App\Enums\RoleEnum;
 use App\Models\Collection;
 use App\Models\User;
@@ -15,33 +17,35 @@ beforeEach(function (): void {
     $this->actingAs($user);
 });
 
-it('shows the users trash empty state and hides the list toolbar', function (): void {
+it('shows the users trash empty state under the filter bar', function (): void {
     $page = visit('/users?trashed=1');
 
+    // The bar never disappears on an empty list (app-ui docs/list-page.md, "Empty list").
     $page->assertSee('Trash is empty')
+        ->assertPresent('input[aria-label="Search trash…"]')
         ->assertNoJavascriptErrors();
-
-    $page->assertMissing('Search trash…');
 });
 
-it('shows the filtered users empty state with a clear filters action', function (): void {
+it('shows the no results state with clear all filters and the bar enabled', function (): void {
     $page = visit('/users?search=no-such-user-anywhere');
 
-    $page->assertSee('No users found')
-        ->assertSee('Clear filters')
+    $page->assertSee('No results for these filters')
+        ->assertPresent('input[aria-label="Search users…"]:not([aria-disabled])')
+        ->click('Clear all filters')
+        ->assertQueryStringMissing('search')
+        ->assertDontSee('No results for these filters')
         ->assertNoJavascriptErrors();
 });
 
-it('shows the items empty state CTA and hides the list toolbar', function (): void {
+it('shows the items empty state CTA under the filter bar', function (): void {
     $collection = Collection::factory()->create();
 
     $page = visit("/collections/{$collection->id}/items");
 
     $page->assertSee('No items yet')
         ->assertSee('Create your first item')
+        ->assertPresent('input[aria-label="Search title…"]')
         ->assertNoJavascriptErrors();
-
-    $page->assertMissing('Search title…');
 });
 
 it('opens the create dialog from the API keys empty state', function (): void {
