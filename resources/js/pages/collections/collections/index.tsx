@@ -72,6 +72,7 @@ import { useFilterBarVisit } from '@/hooks/use-filter-bar-visit';
 import AppLayout from '@/layouts/app-layout';
 import { seedCollectionPrompt, seedCollectionsBulkPrompt } from '@/lib/ai-open';
 import { filterValuesToParams, parseFilterValues } from '@/lib/filter-bar';
+import { resetFilterParams } from '@/lib/filter-bar-reset';
 import type { FilterDefinition, FilterValues } from '@/lib/filter-bar';
 import { listPerPageQuery } from '@/lib/pagination';
 import { cn } from '@/lib/utils';
@@ -388,6 +389,11 @@ export default function CollectionsIndex({
                                 filters={filterDefinitions}
                                 values={filterValues}
                                 onValuesChange={applyFilterValues}
+                                onClearAll={() =>
+                                    visitFilters(
+                                        resetFilterParams(filterDefinitions),
+                                    )
+                                }
                                 selectedCount={selected.length}
                                 onClearSelection={() => setSelected([])}
                                 bulkActions={

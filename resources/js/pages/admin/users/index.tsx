@@ -31,6 +31,7 @@ import { useRequestLeave } from '@/hooks/use-unsaved-changes';
 import AppLayout from '@/layouts/app-layout';
 import { seedUserPrompt, seedUsersBulkPrompt } from '@/lib/ai-open';
 import { filterValuesToParams, parseFilterValues } from '@/lib/filter-bar';
+import { resetFilterParams } from '@/lib/filter-bar-reset';
 import type { FilterDefinition, FilterValues } from '@/lib/filter-bar';
 import { listPerPageQuery, normalizePaginated } from '@/lib/pagination';
 import type { LaravelPaginated } from '@/lib/pagination';
@@ -434,6 +435,11 @@ export default function AdminUsersIndex({
                                 filters={filterDefinitions}
                                 values={filterValues}
                                 onValuesChange={applyFilterValues}
+                                onClearAll={() =>
+                                    visitFilters(
+                                        resetFilterParams(filterDefinitions),
+                                    )
+                                }
                                 selectedCount={selected.length}
                                 onClearSelection={() => setRowSelection({})}
                                 bulkActions={

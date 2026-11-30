@@ -294,3 +294,61 @@ export function optionLabel(
         value
     );
 }
+
+/** What the bar's overflow needs to know, in CSS pixels, measured on the bar itself. */
+export type FilterBarOverflowInput = {
+    barWidth: number;
+    /** The narrowest the search may get before it moves into the Filters menu too. */
+    searchMinWidth: number;
+    filtersWidth: number;
+    /** Whether the Filters button shows even with nothing moved (the product has filters). */
+    hasFilters: boolean;
+    /** The row's controls between the search and Filters, left to right. */
+    controlWidths: number[];
+    gap: number;
+    /** How many controls sit in the menu now. */
+    currentCount: number;
+    /** Spare pixels a moved control needs before it comes back (hysteresis). */
+    returnSlack: number;
+};
+
+/**
+ * How many of the bar's controls move into the Filters menu (the "priority+" overflow of
+ * docs/list-page.md). The controls move right to left, the one next to Filters first, and the
+ * search last (`controlWidths.length + 1`). A moved control comes back only with
+ * `returnSlack` to spare, so a bar resting on an edge never flips back and forth.
+ */
+export function filterBarOverflowCount({
+    barWidth,
+    searchMinWidth,
+    filtersWidth,
+    hasFilters,
+    controlWidths,
+    gap,
+    currentCount,
+    returnSlack,
+}: FilterBarOverflowInput): number {
+    const searchCount = controlWidths.length + 1;
+
+    for (let count = 0; count < searchCount; count++) {
+        const rowWidths = [
+            searchMinWidth,
+            ...controlWidths.slice(0, controlWidths.length - count),
+        ];
+
+        if (count > 0 || hasFilters) {
+            rowWidths.push(filtersWidth);
+        }
+
+        const requiredWidth =
+            rowWidths.reduce((sum, width) => sum + width, 0) +
+            gap * (rowWidths.length - 1);
+        const slack = count < currentCount ? returnSlack : 0;
+
+        if (requiredWidth + slack <= barWidth) {
+            return count;
+        }
+    }
+
+    return searchCount;
+}
