@@ -26,7 +26,7 @@ concurrency:
 # Gate policy (#381 / #255):
 # - Required check NAMES stay: ci (8.4), ci (8.5), ci-mysql, ci-mariadb, ci-pgsql, browser
 #   (stubs report success when the heavy work is skipped so branch protection stays green).
-# - pull_request → develop (code): Pest on PHP 8.4 only; other PHP/DB stub; browser runs axe smoke.
+# - pull_request → develop (code): Pest on PHP 8.4 only; other PHP/DB stub; browser runs axe smoke. (temporary CI full-mode probe, reverted)
 # - pull_request → develop that changes a toolchain / stack file (package.json, lockfiles, composer.json,
 #   vite / vitest / tsconfig, qiick-standards.json, this file), a migration under database/migrations/,
 #   or app/Console/Commands/UpgradeCommand.php: full matrix + full browser suite (#669, #789).
