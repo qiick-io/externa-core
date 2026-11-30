@@ -24,7 +24,7 @@ Version source of truth: `composer.json` `version` (mirrored in `package.json`).
 
 - **`users.public_id` UUID v7 (#827):** run `php artisan migrate` (or `externa:upgrade`). `externa:upgrade` now runs `down` → `queue:restart` → `migrate` → `queue:restart` (and `horizon:terminate` when Horizon is installed) → `up`; if migrate fails the app stays in maintenance mode. That adds nullable `users.public_id`, backfills every row with a UUID v7 (`users:backfill-public-id`, idempotent; `--dry-run` prints the missing count even before the column exists), then makes the column unique and NOT NULL. New users get `public_id` on create (writes are skipped when the column is still missing). The bigint primary key stays. Mid-upgrade API loads tolerate a missing `public_id` column. **API:** REST `MiniUser` (`?include=users`) and item payloads expose `public_id` / `user_created_public_id` / `user_updated_public_id`; the bigint `id` / `user_created_id` / `user_updated_id` stay for one deprecation window (OpenAPI `deprecated: true`, GraphQL `@deprecated`, plus response headers `Deprecation: @<unix>` (RFC 9745), `Sunset` ≥ 2027-11-20, and `Link rel=deprecation` on every authenticated Public CMS v1 response). Prefer the public UUID in new clients. Route parameters that bind a `User` accept either the bigint id (admin / Inertia) or the UUID. **Rolling back** after migrate: restore the pre-upgrade database backup (and the previous app version). `migrate:rollback` is refused in production, and 1.5 code on an upgraded schema cannot create users (`public_id` is NOT NULL). Drop the deprecated bigint fields from the public API in a **later release**.
 
-- **Settings `scope_ref` closes the NULL unique hole (#827):** run `php artisan migrate` (or `externa:upgrade`). That adds `settings.scope_ref` string(36) NOT NULL default `''` (instance / null `scope_id` → `''`), backfills from `scope_id` with one `UPDATE`, and deterministically drops duplicate instance rows. **Keeper rule (same on every engine):** latest non-null `updated_at` wins; a NULL `updated_at` loses to any timestamp; ties break on highest `id`. 1.5 installs that ordered NULL differently may have kept another row for the same key — review `settings_dedupe_archive` after upgrade if you relied on a NULL-timestamp winner. Every dropped row is archived in full (`settings_dedupe_archive`: all settings columns + `reason` + `migrated_at`) before delete; `settings:backfill-scope-ref` without `--dry-run` refuses when that archive table is missing, and a non-production `migrate:rollback` keeps the archive (it is the only copy of deleted rows). `settings:backfill-scope-ref --dry-run` works _before_ the migration (no crash when `scope_ref` is missing) and lists each row it would drop. A new unique index on `(scope, scope_ref, group, key)` refuses duplicate instance keys on PostgreSQL, MySQL and MariaDB. The repository (and chat unread subscribers) read and write through `scope_ref` when the column exists and fall back to `scope_id` during the deploy window; the repository dual-writes `scope_id` for this release. **Rolling back** after migrate: restore the pre-upgrade database backup (and the previous app version); `migrate:rollback` is refused in production. Drop `scope_id` (and the old unique) in a **later release**.
+- **Settings `scope_ref` closes the NULL unique hole (#827):** run `php artisan migrate` (or `externa:upgrade`). That adds `settings.scope_ref` string(36) NOT NULL default `''` (instance / null `scope_id` → `''`), backfills from `scope_id` with one `UPDATE`, and deterministically drops duplicate instance rows. **Keeper rule (same on every engine):** latest non-null `updated_at` wins; a NULL `updated_at` loses to any timestamp; ties break on highest `id`. 1.5 installs that ordered NULL differently may have kept another row for the same key — review `settings_dedupe_archive` after upgrade if you relied on a NULL-timestamp winner. Every dropped row is archived in full (`settings_dedupe_archive`: all settings columns + `reason` + `migrated_at`) before delete; `settings:backfill-scope-ref` without `--dry-run` refuses when that archive table is missing, and a non-production `migrate:rollback` keeps the archive (it is the only copy of deleted rows). `settings:backfill-scope-ref --dry-run` works *before* the migration (no crash when `scope_ref` is missing) and lists each row it would drop. A new unique index on `(scope, scope_ref, group, key)` refuses duplicate instance keys on PostgreSQL, MySQL and MariaDB. The repository (and chat unread subscribers) read and write through `scope_ref` when the column exists and fall back to `scope_id` during the deploy window; the repository dual-writes `scope_id` for this release. **Rolling back** after migrate: restore the pre-upgrade database backup (and the previous app version); `migrate:rollback` is refused in production. Drop `scope_id` (and the old unique) in a **later release**.
 
 - **SSO moves onto `qiick/laravel-oidc` with `user_identities` (#827):** run `php artisan migrate` (or `externa:upgrade`). That creates `user_identities`, then copies every non-empty `users.oidc_sub` into it for the issuer saved in Settings → Authentication & Security (`oidc:import-legacy-subjects`, idempotent; `--dry-run` prints counts without writing). Installs that already had an issuer keep auto-link on so verified-email linking still works as before. `users.oidc_sub` stays for this release and is still read on login if an identity row is missing (an identity row wins; exact byte match only, and only for the saved issuer). Drop `oidc_sub` in the **next release**. Operator checklist:
     - **IdP-side:** `/auth/oidc/redirect` and `/auth/oidc/callback` keep the same paths. Optionally register the new back-channel logout URI `/auth/oidc/backchannel-logout`. **Register the post-logout redirect URI** (`{APP_URL}/login`) at the IdP — Keycloak (and most IdPs) reject unregistered ones, so RP-initiated logout after SSO will fail until it is listed. Token endpoint auth stays `client_secret_post` (1.5 behaviour). Accepted `id_token` algorithms are `RS256`, `PS256`, `ES256`, `ES384`. Before upgrading, check that the saved issuer matches the IdP discovery document character by character (no trailing-slash drift).
@@ -33,7 +33,7 @@ Version source of truth: `composer.json` `version` (mirrored in `package.json`).
     - **TOTP after SSO:** when the project requires two-factor and the IdP does not prove MFA (`amr`/`acr`), Fortify's TOTP challenge runs after SSO.
     - **Throttle:** `/auth/oidc/redirect` is limited to 60 requests/minute per IP; the callback is not throttled.
     - **Re-import:** if you configure SSO later, or change the saved issuer string, re-run `php artisan oidc:import-legacy-subjects --issuer=<that-issuer>` (`--issuer` is **required** in Externa; the command does not fall back to Settings, so a failed re-import after an IdP switch cannot retarget the dual-read bridge). Identities already linked to another user are reported and skipped; the import issuer setting is updated only when the run succeeds without `--dry-run`.
-    - **Past IdP switch:** `users.oidc_sub` has no issuer. After a historical IdP change, a leftover `oidc_sub` from the old IdP can be imported under the _current_ issuer. Review leftovers before upgrading, or clear `oidc_sub` for users who moved IdPs.
+    - **Past IdP switch:** `users.oidc_sub` has no issuer. After a historical IdP change, a leftover `oidc_sub` from the old IdP can be imported under the *current* issuer. Review leftovers before upgrading, or clear `oidc_sub` for users who moved IdPs.
 
 - **No default super-admin password outside local/testing (#821):** `config/super_admin.php` no longer defaults `INITIAL_SUPER_ADMIN_PASSWORD` to `password`. In `local`/`testing`, `CreateSuperAdminSeeder` still creates the admin when that password is set (`.env.example` keeps `password`). Outside those environments it creates the admin only when the password is set, is not the literal `password` (case-insensitive), and passes `Password::defaults()` — so Docker `RUN_SEED=true` with a strong `INITIAL_SUPER_ADMIN_*` still boots an admin; the known default is refused. An existing user with the configured email is never updated on re-seed. **Existing admins are untouched on upgrade** (`externa:upgrade` does not re-seed users). `externa:install` prompts when credentials are missing or not allowed; `--no-interaction` fails closed. After bootstrap set `RUN_SEED=false`.
 - **GraphQL depth, complexity and introspection defaults are now secure (#819):** when `GRAPHQL_MAX_DEPTH` / `GRAPHQL_MAX_COMPLEXITY` are unset, Lighthouse uses **depth 15** and **complexity 2000** (previously unlimited). Introspection is **disabled when `APP_ENV=production`** and enabled in other environments (previously always on). To restore the old unlimited behaviour: set `GRAPHQL_MAX_DEPTH=0`, `GRAPHQL_MAX_COMPLEXITY=0`, and in production `LIGHTHOUSE_SECURITY_DISABLE_INTROSPECTION=false`. The heaviest legitimate query against today's schema (collection + items at `API_MAX_PER_PAGE` 100 with every Item scalar) scores depth 1 / complexity 20; `perPage` does not multiply complexity unless `@paginate` / `@complexity` is added later.
@@ -89,22 +89,22 @@ Version source of truth: `composer.json` `version` (mirrored in `package.json`).
 
 Backport the Composer advisory fixes from [#848](https://github.com/qiick-io/externa-core/pull/848). The lockfile also updates `symfony/http-foundation` to 8.1.13, as required by the patched HTTP Kernel. No functional changes.
 
-| Package                  | Advisory                                                                                                                              | First fixed version | Locked version |
-| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------- | ------------------- | -------------- |
-| `symfony/html-sanitizer` | [CVE-2026-133756](https://symfony.com/cve-2026-133756) / `PKSA-8dv1-1nwm-344v`                                                        | 8.1.12              | 8.1.13         |
-| `symfony/http-kernel`    | [CVE-2026-133743](https://symfony.com/cve-2026-133743) / `PKSA-k1tg-4k6j-w4xf`                                                        | 8.1.12              | 8.1.13         |
-| `symfony/mailer`         | [CVE-2026-133751](https://symfony.com/cve-2026-133751) / `PKSA-vqxj-j8fm-1q3k`                                                        | 8.1.12              | 8.1.12         |
-| `symfony/mailer`         | [CVE-2026-133755](https://symfony.com/cve-2026-133755) / `PKSA-9r8k-3vgs-8f3v`                                                        | 8.1.12              | 8.1.12         |
-| `symfony/routing`        | [CVE-2026-133746](https://symfony.com/cve-2026-133746) / `PKSA-pbtx-4qgh-mmkh`                                                        | 8.1.12              | 8.1.12         |
-| `symfony/routing`        | [CVE-2026-133754](https://symfony.com/cve-2026-133754) / `PKSA-2vy6-qchn-f13r`                                                        | 8.1.12              | 8.1.12         |
-| `symfony/serializer`     | [CVE-2026-133761](https://symfony.com/cve-2026-133761) / `PKSA-1b51-1qqv-synq`                                                        | 8.1.12              | 8.1.13         |
-| `symfony/serializer`     | [CVE-2026-133752](https://symfony.com/cve-2026-133752) / `PKSA-8kyx-1yw4-pbyj`                                                        | 8.1.12              | 8.1.13         |
-| `web-auth/webauthn-lib`  | [GHSA-rxc4-cg58-jrpw](https://github.com/web-auth/webauthn-framework/security/advisories/GHSA-rxc4-cg58-jrpw) / `PKSA-mstn-ywch-n48d` | 5.3.13              | 5.3.17         |
-| `web-auth/webauthn-lib`  | [GHSA-8gvp-8vj9-p3q7](https://github.com/web-auth/webauthn-framework/security/advisories/GHSA-8gvp-8vj9-p3q7) / `PKSA-cc3j-tk8g-4j9v` | 5.3.13              | 5.3.17         |
-| `web-auth/webauthn-lib`  | [GHSA-p8cj-mmjr-5c2m](https://github.com/web-auth/webauthn-framework/security/advisories/GHSA-p8cj-mmjr-5c2m) / `PKSA-2h5m-mtv3-857q` | 5.3.13              | 5.3.17         |
-| `web-auth/webauthn-lib`  | [GHSA-c9p6-r72h-rp3x](https://github.com/web-auth/webauthn-framework/security/advisories/GHSA-c9p6-r72h-rp3x) / `PKSA-ktqk-pv7f-ynkv` | 5.3.13              | 5.3.17         |
-| `web-auth/webauthn-lib`  | [GHSA-2jv3-c2vg-rhc4](https://github.com/web-auth/webauthn-framework/security/advisories/GHSA-2jv3-c2vg-rhc4) / `PKSA-f652-rtjq-ksry` | 5.3.13              | 5.3.17         |
-| `web-auth/webauthn-lib`  | [GHSA-p653-gg6c-rrjw](https://github.com/web-auth/webauthn-framework/security/advisories/GHSA-p653-gg6c-rrjw) / `PKSA-3yvx-trwt-wx7f` | 5.3.13              | 5.3.17         |
+| Package | Advisory | First fixed version | Locked version |
+| --- | --- | --- | --- |
+| `symfony/html-sanitizer` | [CVE-2026-133756](https://symfony.com/cve-2026-133756) / `PKSA-8dv1-1nwm-344v` | 8.1.12 | 8.1.13 |
+| `symfony/http-kernel` | [CVE-2026-133743](https://symfony.com/cve-2026-133743) / `PKSA-k1tg-4k6j-w4xf` | 8.1.12 | 8.1.13 |
+| `symfony/mailer` | [CVE-2026-133751](https://symfony.com/cve-2026-133751) / `PKSA-vqxj-j8fm-1q3k` | 8.1.12 | 8.1.12 |
+| `symfony/mailer` | [CVE-2026-133755](https://symfony.com/cve-2026-133755) / `PKSA-9r8k-3vgs-8f3v` | 8.1.12 | 8.1.12 |
+| `symfony/routing` | [CVE-2026-133746](https://symfony.com/cve-2026-133746) / `PKSA-pbtx-4qgh-mmkh` | 8.1.12 | 8.1.12 |
+| `symfony/routing` | [CVE-2026-133754](https://symfony.com/cve-2026-133754) / `PKSA-2vy6-qchn-f13r` | 8.1.12 | 8.1.12 |
+| `symfony/serializer` | [CVE-2026-133761](https://symfony.com/cve-2026-133761) / `PKSA-1b51-1qqv-synq` | 8.1.12 | 8.1.13 |
+| `symfony/serializer` | [CVE-2026-133752](https://symfony.com/cve-2026-133752) / `PKSA-8kyx-1yw4-pbyj` | 8.1.12 | 8.1.13 |
+| `web-auth/webauthn-lib` | [GHSA-rxc4-cg58-jrpw](https://github.com/web-auth/webauthn-framework/security/advisories/GHSA-rxc4-cg58-jrpw) / `PKSA-mstn-ywch-n48d` | 5.3.13 | 5.3.17 |
+| `web-auth/webauthn-lib` | [GHSA-8gvp-8vj9-p3q7](https://github.com/web-auth/webauthn-framework/security/advisories/GHSA-8gvp-8vj9-p3q7) / `PKSA-cc3j-tk8g-4j9v` | 5.3.13 | 5.3.17 |
+| `web-auth/webauthn-lib` | [GHSA-p8cj-mmjr-5c2m](https://github.com/web-auth/webauthn-framework/security/advisories/GHSA-p8cj-mmjr-5c2m) / `PKSA-2h5m-mtv3-857q` | 5.3.13 | 5.3.17 |
+| `web-auth/webauthn-lib` | [GHSA-c9p6-r72h-rp3x](https://github.com/web-auth/webauthn-framework/security/advisories/GHSA-c9p6-r72h-rp3x) / `PKSA-ktqk-pv7f-ynkv` | 5.3.13 | 5.3.17 |
+| `web-auth/webauthn-lib` | [GHSA-2jv3-c2vg-rhc4](https://github.com/web-auth/webauthn-framework/security/advisories/GHSA-2jv3-c2vg-rhc4) / `PKSA-f652-rtjq-ksry` | 5.3.13 | 5.3.17 |
+| `web-auth/webauthn-lib` | [GHSA-p653-gg6c-rrjw](https://github.com/web-auth/webauthn-framework/security/advisories/GHSA-p653-gg6c-rrjw) / `PKSA-3yvx-trwt-wx7f` | 5.3.13 | 5.3.17 |
 
 ### Upgrade notes
 
@@ -200,7 +200,6 @@ Backport the Composer advisory fixes from [#848](https://github.com/qiick-io/ext
 ## [1.4.0] - 2026-11-10
 
 ### Upgrade notes
-
 - **Docker workers as www-data (#320):** existing bind-mounted `storage/` / `bootstrap/cache` volumes that were created as root may need a one-time `chown -R www-data:www-data storage bootstrap/cache` (or recreate the volume). The entrypoint still `chown`s when it starts as root.
 - **Run `php artisan externa:upgrade`** (or `migrate` + `permissions:sync`). It now computes `files.effective_access` for existing files (no manual backfill), re-owns API keys created by deactivated users to the first active super-admin, and grants the built-in `admin` role the new `deploy.trigger` and `ai.prompts.manage` permissions (#434, #439).
 - **AI write tools are denied by default** (#203): chat keeps the read actions of `Manage*` tools; writes need `AI_WRITE_TOOLS=true` plus the per-tool allowlist and human approval (#439).
@@ -210,7 +209,6 @@ Backport the Composer advisory fixes from [#848](https://github.com/qiick-io/ext
 - **Removed packages (#520, #568):** `laravel/sail`, `@headlessui/react`, the unused Radix packages and the Wayfinder Vite plugin are gone; run `composer install` and `npm ci` after pulling.
 
 ### Security
-
 - Symfony components updated to 8.1.11 for the 2026-11-04 advisories: HtmlSanitizer host-allowlist bypass (CVE-2026-118517) and `srcset` sanitising, Filesystem path-root handling, HttpFoundation, HttpKernel, Serializer, Routing and a YAML parse-time DoS. Composer and npm packages are refreshed within their ranges; dev tooling moves to Vitest 5 and jsdom 29 (#516).
 - Secure-by-default install: registration off for fresh installs, IP throttle (5/min) on register/forgot/reset, passkeys limiter keyed on IP, Docker entrypoint refuses `change-me` DB passwords in production, safer `.env.example` (`APP_DEBUG=false`, webhook token guidance) (#272).
 - Outbound webhooks send `X-Externa-Signature-V2` over `"{timestamp}.{body}"` (legacy `X-Externa-Signature` kept for one minor); inbound collection-import requires `X-AI-Webhook-Timestamp` within 300s, signs `"{timestamp}.{body}"`, and rejects replayed signatures (#273).
@@ -225,7 +223,6 @@ Backport the Composer advisory fixes from [#848](https://github.com/qiick-io/ext
 - **Security headers for the admin UI** (#187): `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy` and a default `Content-Security-Policy` on web/Inertia responses (API, GraphQL and responses with their own CSP are skipped). Env keys: `SECURITY_HEADERS_ENABLED` (default `true`), `SECURITY_CSP`, `SECURITY_X_FRAME_OPTIONS` (default `DENY`), `SECURITY_REFERRER_POLICY` (default `strict-origin-when-cross-origin`), `SECURITY_PERMISSIONS_POLICY` (default `camera=(), microphone=(self), geolocation=(), payment=(), usb=()`).
 
 ### Added
-
 - Optional first-party MCP server (`/mcp`, `laravel/mcp`): `AI_MCP_ENABLED` / `AI_MCP_WRITE_ENABLED`, owned API keys with `mcp:read`/`mcp:write` scopes, permission-aware tools/resources over the shared AI tool registry, dedicated `mcp` rate limiter; OAuth/Passport deferred (#121).
 - Consistent admin empty states via shadcn `Empty` (`PageEmptyState`): icon, title, description, primary CTA, optional docs link; hide list chrome for no-records vs Clear filters for no-results (#234).
 - Safe field type / translatable conversion for fields with existing content: documented conversion matrix (string↔textarea↔markdown, string→select, translatable flips), dry-run preview, chunked `externa:field-convert` artisan command, admin convert dialog, AI `convert_field` (approval-gated), activity log + `source=convert` revisions; historical revisions stay snapshots and restore adapts or rejects incompatible values (#220).
@@ -261,7 +258,6 @@ Backport the Composer advisory fixes from [#848](https://github.com/qiick-io/ext
 - Deleting a chat, a saved prompt or a message asks for confirmation (#522).
 
 ### Changed
-
 - Shared UI helpers: `lib/http` (`parseError`/`assertOk`/`requestJson`), `lib/format` (bytes/initials/datetime-local), `useDebouncedServerSearch`; admin pages use Wayfinder instead of `lib/admin-routes`; shared `FieldDef`/`ItemRow`/`EchoInstance` types; re-enable `no-explicit-any` and lint against hard-coded admin paths (#284).
 - Self-host Geist / Geist Mono via `@fontsource-variable/*` (Vite-bundled); drop Instrument Sans and `fonts.bunny.net` from the admin shell; apply `font-mono` to obvious slugs, IDs, API paths, and versions (#228).
 - Replace hand-styled native `<select>` with shadcn `NativeSelect` (activity-log filters, role form, item filters, field settings, layout editor, blocks/m2a, chat drawer) (#232).
@@ -316,7 +312,6 @@ Backport the Composer advisory fixes from [#848](https://github.com/qiick-io/ext
 - A write the assistant wants to make waits on one approval card with the call in words: Approve takes the brand colour for a write and turns red only when the call deletes data, and no follow-up suggestions show until you decide (#619).
 
 ### Fixed
-
 - AI import-job polling cancels on unmount/new job and pauses while the tab is hidden; theme prefers-color-scheme listener binds once and can be torn down (#284).
 - Axe smoke: Playwright `inDarkMode`/`inLightMode` first paint + sync `color-scheme` with `.dark` (CSS + boot script); underline uses `decoration-muted-foreground`; dashboard overflow panels are named `region` landmarks with `tabIndex={0}` (scrollable-region-focusable) (#255).
 - Dark primary button AA: `.dark` `--primary-foreground` uses dark brand fg / ink-950 (not light `#fff`); placeholder opacity 1; darker dark `--muted-foreground` (ink-200) for axe smoke (#255).
@@ -376,7 +371,6 @@ Backport the Composer advisory fixes from [#848](https://github.com/qiick-io/ext
 - Reject `type` / `translatable` changes on fields that already have stored values (admin + AI); lock Translatable checkbox in the field form (#219)
 
 ### Added
-
 - Community profile: Code of Conduct, PR template, and feature-request issue form (#332).
 
 - Optional API key scopes: collection slug allowlist + `read_only` (effective access = role ACL ∩ key scopes; null/empty scopes keep legacy behaviour) for REST + GraphQL; admin create form fields (#116)
@@ -434,7 +428,7 @@ Backport the Composer advisory fixes from [#848](https://github.com/qiick-io/ext
 
 - Official Docker image: pin base to `php:8.4.27-fpm-bookworm` and harden `docker/php/php.ini` (`session.upload_progress.enabled=0`, `session.use_strict_mode=1`, body/multipart limits matching nginx 100M) for CVE-2026-109618 / CVE-2026-109619 (#216). Composer `php` constraint raised to `^8.4.27` (#248). See the [security notice](https://github.com/qiick-io/externa-core/discussions/247).
 - AI collection-import webhook (`POST /ai/webhooks/collection-import`): HMAC-SHA256 over the raw body compared only with `hash_equals`; mismatch and missing `AI_WEBHOOK_TOKEN` outside `local` return 401 (fail closed); secret is never logged (#185, #214)
-    - **Upgrade:** callers must sign the raw request body only (`sha256=` + HMAC-SHA256). The previous body + newline + `collection_id` payload from #86 is no longer accepted. Invalid signatures now return **401** (was 403).
+  - **Upgrade:** callers must sign the raw request body only (`sha256=` + HMAC-SHA256). The previous body + newline + `collection_id` payload from #86 is no longer accepted. Invalid signatures now return **401** (was 403).
 
 ### Upgrade notes
 
@@ -454,10 +448,10 @@ Backport the Composer advisory fixes from [#848](https://github.com/qiick-io/ext
 ### Upgrade notes
 
 - **Right after deploying 1.2.1**, and **before** the scheduler runs or anyone publishes, repair drafts/revisions that still hold a pre-rename field key (from renames before this fix):
-    1. Recommended dry-run first (default, no writes): `php artisan externa:repair-renamed-field-drafts`
-    2. Then apply: `php artisan externa:repair-renamed-field-drafts --apply`
-    - Mappings come from CollectionField activity-log rename history; pass `--map=collection:old=new` (slug or id; repeatable) for orphans with no history. Never overwrites a value already under the new key. Publish-time behavior is unchanged.
-    - Keys reported as **unmappable** belong to deleted fields and can be ignored.
+  1. Recommended dry-run first (default, no writes): `php artisan externa:repair-renamed-field-drafts`
+  2. Then apply: `php artisan externa:repair-renamed-field-drafts --apply`
+  - Mappings come from CollectionField activity-log rename history; pass `--map=collection:old=new` (slug or id; repeatable) for orphans with no history. Never overwrites a value already under the new key. Publish-time behavior is unchanged.
+  - Keys reported as **unmappable** belong to deleted fields and can be ignored.
 
 ## [1.2.0] - 2026-10-18
 
@@ -569,6 +563,7 @@ Backport the Composer advisory fixes from [#848](https://github.com/qiick-io/ext
 - Multi-arch Docker bake; managed Compose overlay; reverse proxy cookbook
 - Lefthook/commitlint; `externa:install` / `externa:upgrade`
 - AI ManageRoles duplicate; embeddings-backed SearchSimilar; Dev Container; GA readiness notes
+
 
 ## [1.0.0-beta.2] - 2026-09-16
 
