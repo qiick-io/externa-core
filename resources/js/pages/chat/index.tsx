@@ -26,6 +26,7 @@ import AppLayout from '@/layouts/app-layout';
 import { applyChatUnread, fetchChatThreads } from '@/lib/chat-hub-api';
 import type { ChatSummary } from '@/lib/chat-hub-api';
 import { filterValuesToParams, parseFilterValues } from '@/lib/filter-bar';
+import { resetFilterParams } from '@/lib/filter-bar-reset';
 import type { FilterDefinition, FilterValues } from '@/lib/filter-bar';
 import { STRING_LIMITS } from '@/lib/string-limits';
 import { toast } from '@/lib/toast';
@@ -321,6 +322,12 @@ export default function ChatHubPage({
                             filters={filterDefinitions}
                             values={filterValues}
                             onValuesChange={applyFilterValues}
+                            onClearAll={() => {
+                                changeSearch('');
+                                visitFilters(
+                                    resetFilterParams(filterDefinitions, 'q'),
+                                );
+                            }}
                         />
                     </div>
                 }

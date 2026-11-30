@@ -1,4 +1,4 @@
-import { Search, X } from 'lucide-react';
+import { X } from 'lucide-react';
 import { useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { ReactNode, RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -6,6 +6,7 @@ import { TimeRangeMenu } from '@/components/admin/filter-bar-fields';
 import type { FilterBarTimeRange } from '@/components/admin/filter-bar-fields';
 import {
     FilterPopover,
+    FilterSearchInput,
     FilterSheet,
     useFilterValueText,
 } from '@/components/admin/filter-bar-menu';
@@ -13,8 +14,11 @@ import { SavedViewsMenu } from '@/components/admin/filter-bar-views';
 import type { FilterBarView } from '@/components/admin/filter-bar-views';
 import { RemovableBadge } from '@/components/removable-badge';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { activeFilters, defaultFilterValues } from '@/lib/filter-bar';
+import {
+    activeFilters,
+    defaultFilterValues,
+    filterBarOverflowCount,
+} from '@/lib/filter-bar';
 import type {
     FilterDefinition,
     FilterValue,
@@ -30,7 +34,7 @@ export type {
 export type { FilterBarView } from '@/components/admin/filter-bar-views';
 
 export type FilterBarProps = {
-    /** The product's saved views: a dropdown first in the row, with counts. */
+    /** The product's saved views: a dropdown right after the search, with counts. */
     views?: FilterBarView[];
     /** The view whose filters match the URL; none reads "Custom". */
     activeViewId?: string;
@@ -43,8 +47,16 @@ export type FilterBarProps = {
     /** Called with every filter's next value; turn it into a visit with `filterValuesToParams`. */
     onValuesChange?: (values: FilterValues) => void;
     timeRange?: FilterBarTimeRange;
-    /** The column / view menu, last in the row (a `DropdownMenu` with a text label). */
+    /** The column / view menu, just before Filters (a `DropdownMenu` with a text label). */
     viewMenu?: ReactNode;
+    /**
+     * Resets every filter, the search and the time range to their defaults in ONE visit
+     * ("Clear all" under the chips and "Clear all filters" in the menu). Without it the bar
+     * calls `onValuesChange`, `onSearchChange` and `timeRange.onPresetChange` one by one.
+     */
+    onClearAll?: () => void;
+    /** How many view menu settings differ from their defaults (hidden columns, …): counted on Filters while the menu sits inside it. */
+    viewMenuActiveCount?: number;
     selectedCount?: number;
     onClearSelection?: () => void;
     bulkActions?: ReactNode;
@@ -69,34 +81,111 @@ function useIsNarrowScreen(): boolean {
     );
 }
 
-/**
- * Below these bar widths the last controls of the row move into the Filters menu (or sheet),
- * last first: the time range, then the views dropdown. The search always stays and takes the
- * freed space.
- */
-const TIME_RANGE_MIN_WIDTH = 640;
-const VIEWS_MIN_WIDTH = 480;
+/** The narrowest the search gets in the row before it moves into the Filters menu too. */
+const SEARCH_MIN_WIDTH = 160;
+
+/** The row's `gap-2`. */
+const ROW_GAP = 8;
+
+/** Spare room a moved control needs before it comes back: no flicker at the edge. */
+const RETURN_SLACK = 24;
+
+/** The Filters button's width until it has been measured (it is not shown with nothing in it). */
+const FILTERS_FALLBACK_WIDTH = 96;
+
+/** The controls between the search and Filters, left to right; they move right to left. */
+type OverflowControl = 'views' | 'timeRange' | 'viewMenu';
+
+/** A row control's wrapper, found by its `data-overflow` name ('filters' for Filters). */
+function rowElement(
+    bar: HTMLElement,
+    name: OverflowControl | 'filters',
+): HTMLElement | null {
+    return bar.querySelector<HTMLElement>(`[data-overflow="${name}"]`);
+}
 
 /**
- * The bar's own width, measured before paint and on every resize: the viewport says nothing
- * about a bar inside a narrow card. `Infinity` until measured (and in jsdom), so nothing moves.
+ * How many of `controls` (and then the search) sit in the Filters menu, from the bar's own
+ * width: the viewport says nothing about a bar inside a narrow card. Each control's width is
+ * remembered from when it was last in the row, so a moved control knows what it needs to come
+ * back. Measured before paint and on every resize of the bar or a control; nothing moves while
+ * `isFrozen` (the Filters menu is open) or before the bar has a width (jsdom).
+ *
+ * When a move removes the focused element (a control, its open dropdown, the search), focus
+ * goes to the Filters button instead of the page.
  */
-function useBarWidth(element: RefObject<HTMLElement | null>): number {
-    const [width, setWidth] = useState(Number.POSITIVE_INFINITY);
+function useOverflowCount(
+    barRef: RefObject<HTMLDivElement | null>,
+    controls: OverflowControl[],
+    hasFilters: boolean,
+    isFrozen: boolean,
+): number {
+    const [overflowCount, setOverflowCount] = useState(0);
+    const widths = useRef<Partial<Record<OverflowControl, number>>>({});
+    const filtersWidth = useRef(FILTERS_FALLBACK_WIDTH);
+    const focusBeforeMove = useRef<Element | null>(null);
+    const controlKey = controls.join(' ');
 
     useLayoutEffect(() => {
-        const bar = element.current;
+        const focused = focusBeforeMove.current;
+        focusBeforeMove.current = null;
 
-        if (!bar) {
+        if (focused && !focused.isConnected && barRef.current) {
+            rowElement(barRef.current, 'filters')
+                ?.querySelector('button')
+                ?.focus();
+        }
+    }, [overflowCount, barRef]);
+
+    useLayoutEffect(() => {
+        const bar = barRef.current;
+
+        if (!bar || isFrozen) {
             return;
         }
 
-        const measure = (): void =>
-            setWidth(
-                bar.clientWidth > 0
-                    ? bar.clientWidth
-                    : Number.POSITIVE_INFINITY,
-            );
+        // Rebuilt from the key: `controls` is a new array on every render.
+        const rowControls = controlKey
+            .split(' ')
+            .filter(Boolean) as OverflowControl[];
+
+        const measure = (): void => {
+            for (const control of rowControls) {
+                const element = rowElement(bar, control);
+
+                if (element) {
+                    widths.current[control] = element.offsetWidth;
+                }
+            }
+
+            const filtersElement = rowElement(bar, 'filters');
+
+            if (filtersElement) {
+                filtersWidth.current = filtersElement.offsetWidth;
+            }
+
+            if (bar.clientWidth === 0) {
+                return;
+            }
+
+            const nextCount = filterBarOverflowCount({
+                barWidth: bar.clientWidth,
+                searchMinWidth: SEARCH_MIN_WIDTH,
+                filtersWidth: filtersWidth.current,
+                hasFilters,
+                controlWidths: rowControls.map(
+                    (control) => widths.current[control] ?? 0,
+                ),
+                gap: ROW_GAP,
+                currentCount: overflowCount,
+                returnSlack: RETURN_SLACK,
+            });
+
+            if (nextCount !== overflowCount) {
+                focusBeforeMove.current = document.activeElement;
+                setOverflowCount(nextCount);
+            }
+        };
         measure();
 
         if (typeof ResizeObserver === 'undefined') {
@@ -105,23 +194,29 @@ function useBarWidth(element: RefObject<HTMLElement | null>): number {
 
         const observer = new ResizeObserver(measure);
         observer.observe(bar);
+        bar.querySelectorAll('[data-overflow]').forEach((element) =>
+            observer.observe(element),
+        );
 
         return () => observer.disconnect();
-    }, [element]);
+    }, [barRef, controlKey, hasFilters, isFrozen, overflowCount]);
 
-    return width;
+    return overflowCount;
 }
 
 /**
- * The compact filter bar of a list page (docs/list-page.md, "Filter bar"): ONE row of
- * controls in a fixed order the product cannot change: the search (always first, the only
- * growing element), the saved views dropdown ("Unresolved 9", "Custom" once the filters are
- * edited), a Filters button, one time range dropdown and an optional view menu; the active
- * filters as removable chips on a line of their own, only while there are any, with "Clear
- * all". The Filters button opens a searchable menu: pick a field, then its values. On a
- * narrow bar the last controls move into that menu, last first: the time range below 640px,
- * the views below 480px; the search keeps the freed space. Phones get a bottom sheet, and
- * only the chips scroll sideways. Never a wrapping row of buttons.
+ * The compact filter bar of a list page (docs/list-page.md, "Filter bar"): ONE row in a fixed
+ * order the product cannot change: the search on the left (the only growing element), then,
+ * right-aligned, the saved views dropdown ("Unresolved 9", "Custom" once the filters are
+ * edited), one time range dropdown, an optional view menu and the Filters button, always
+ * last. The active filters show as removable chips on a line of their own, only while there
+ * are any, with "Clear all". Filters opens a searchable menu: pick a field, then its values.
+ *
+ * Priority+ overflow: as the bar narrows, the control next to Filters moves into its menu, one
+ * at a time (view menu, time range, views), each with its whole UI; when only the search and
+ * Filters are left and still do not fit, the search moves in too, at the top of the menu. The
+ * badge counts the moved controls' non-default values with the filters. Phones get a bottom
+ * sheet, and only the chips scroll sideways. Never a wrapping row of buttons.
  *
  * Controlled and server-driven: the product declares the filters, owns their values (parse
  * them with `parseFilterValues`) and turns changes into a visit (`useFilterBarVisit`). While
@@ -140,7 +235,9 @@ export function FilterBar({
     values = {},
     onValuesChange,
     timeRange,
+    onClearAll,
     viewMenu,
+    viewMenuActiveCount = 0,
     selectedCount = 0,
     onClearSelection,
     bulkActions,
@@ -148,35 +245,107 @@ export function FilterBar({
 }: FilterBarProps) {
     const { t } = useTranslation();
     const isNarrow = useIsNarrowScreen();
+    const [isMenuOpen, setIsMenuOpen] = useState(false);
     const barRef = useRef<HTMLDivElement>(null);
-    const barWidth = useBarWidth(barRef);
     const hasViews = views !== undefined && views.length > 0;
-    const isTimeRangeInRow =
-        Boolean(timeRange) && barWidth >= TIME_RANGE_MIN_WIDTH;
-    const isViewsInRow = hasViews && barWidth >= VIEWS_MIN_WIDTH;
+    const controls: OverflowControl[] = [];
+
+    if (hasViews) {
+        controls.push('views');
+    }
+
+    if (timeRange) {
+        controls.push('timeRange');
+    }
+
+    if (viewMenu) {
+        controls.push('viewMenu');
+    }
+
+    const hasSelection = selectedCount > 0;
+    const overflowCount = useOverflowCount(
+        barRef,
+        controls,
+        filters.length > 0,
+        isMenuOpen || hasSelection,
+    );
+    const movedControls = new Set(
+        controls.slice(Math.max(0, controls.length - overflowCount)),
+    );
+    const isSearchMoved = overflowCount > controls.length;
+    const isInRow = (control: OverflowControl): boolean =>
+        controls.includes(control) && !movedControls.has(control);
     // A Map kept for the component's life; picking an option adds its label.
     const [labels] = useState<OptionLabels>(() => new Map());
     const active = activeFilters(filters, values);
-    const hasSelection = selectedCount > 0;
+    const movedActiveCount =
+        (movedControls.has('timeRange') &&
+        timeRange?.defaultValue !== undefined &&
+        timeRange.value !== timeRange.defaultValue
+            ? 1
+            : 0) +
+        (movedControls.has('viewMenu') ? viewMenuActiveCount : 0) +
+        (isSearchMoved && search !== '' ? 1 : 0);
 
     const setValue = (key: string, value: FilterValue | undefined): void => {
         onValuesChange?.({ ...values, [key]: value });
     };
     const removeFilter = (key: string): void =>
         setValue(key, defaultFilterValues(filters)[key]);
-    const clearAll = (): void =>
-        onValuesChange?.({ ...values, ...resetValues(filters, active) });
+    const isTimeRangeChanged =
+        timeRange?.defaultValue !== undefined &&
+        timeRange.value !== timeRange.defaultValue;
+    const canClearAll =
+        active.length > 0 || search !== '' || isTimeRangeChanged;
+    // Read by screen readers after a clear: the chips vanish and the menu closes silently.
+    const [announcement, setAnnouncement] = useState('');
+    const clearAll = (): void => {
+        if (onClearAll) {
+            onClearAll();
+        } else {
+            onValuesChange?.({ ...values, ...resetValues(filters, active) });
+
+            if (search !== '') {
+                onSearchChange('');
+            }
+
+            if (isTimeRangeChanged && timeRange.defaultValue !== undefined) {
+                timeRange.onPresetChange(timeRange.defaultValue);
+            }
+        }
+
+        setIsMenuOpen(false);
+        setAnnouncement(t('filterBar.cleared'));
+
+        if (barRef.current) {
+            rowElement(barRef.current, 'filters')
+                ?.querySelector('button')
+                ?.focus();
+        }
+    };
+    const searchProps = {
+        value: search,
+        onChange: onSearchChange,
+        placeholder: searchPlaceholder,
+        maxLength: searchMaxLength,
+    };
 
     const menu = {
         filters,
         values,
         labels: labels,
         onValueChange: setValue,
-        activeCount: active.length,
-        // The controls the row has no room for become the first fields of the menu.
-        timeRange: isTimeRangeInRow ? undefined : timeRange,
-        views: isViewsInRow ? undefined : views,
+        activeCount: active.length + movedActiveCount,
+        // The controls the row has no room for become parts of the menu.
+        views: movedControls.has('views') ? views : undefined,
         activeViewId,
+        timeRange: movedControls.has('timeRange') ? timeRange : undefined,
+        viewMenu: movedControls.has('viewMenu') ? viewMenu : undefined,
+        search: isSearchMoved ? searchProps : undefined,
+        isOpen: isMenuOpen,
+        onOpenChange: setIsMenuOpen,
+        onClearAll: clearAll,
+        canClearAll,
     };
 
     return (
@@ -185,13 +354,13 @@ export function FilterBar({
             data-slot="filter-bar"
             className={cn('flex min-w-0 flex-1 flex-col gap-2', className)}
         >
-            <div className="flex min-w-0 flex-nowrap items-center gap-2">
+            <div className="flex min-w-0 flex-nowrap items-center justify-end gap-2">
                 {hasSelection ? (
                     <>
                         <Button
                             type="button"
                             variant="ghost"
-                            className="shrink-0"
+                            className="mr-auto shrink-0"
                             onClick={onClearSelection}
                         >
                             <X className="size-4" aria-hidden="true" />
@@ -207,49 +376,41 @@ export function FilterBar({
                     </>
                 ) : (
                     <>
-                        <div className="relative min-w-0 flex-1">
-                            <Search
-                                className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground"
-                                aria-hidden="true"
-                            />
-                            <Input
-                                type="search"
-                                value={search}
-                                onChange={(event) =>
-                                    onSearchChange(event.target.value)
-                                }
-                                placeholder={searchPlaceholder}
-                                aria-label={searchPlaceholder}
-                                maxLength={searchMaxLength}
-                                className="pl-8"
-                            />
-                        </div>
-                        {isViewsInRow && views ? (
-                            <SavedViewsMenu
-                                views={views}
-                                activeViewId={activeViewId}
-                            />
-                        ) : null}
-                        {filters.length > 0 ||
-                        (timeRange && !isTimeRangeInRow) ||
-                        (hasViews && !isViewsInRow) ? (
-                            isNarrow ? (
-                                <FilterSheet
-                                    {...menu}
-                                    onClearAll={
-                                        active.length > 0 ? clearAll : undefined
-                                    }
+                        {isSearchMoved ? null : (
+                            <FilterSearchInput {...searchProps} />
+                        )}
+                        {isInRow('views') && views ? (
+                            <div data-overflow="views" className="shrink-0">
+                                <SavedViewsMenu
+                                    views={views}
+                                    activeViewId={activeViewId}
                                 />
-                            ) : (
-                                <FilterPopover {...menu} />
-                            )
+                            </div>
                         ) : null}
-                        {timeRange && isTimeRangeInRow ? (
-                            <TimeRangeMenu timeRange={timeRange} />
+                        {isInRow('timeRange') && timeRange ? (
+                            <div data-overflow="timeRange" className="shrink-0">
+                                <TimeRangeMenu timeRange={timeRange} />
+                            </div>
                         ) : null}
-                        {viewMenu}
+                        {isInRow('viewMenu') ? (
+                            <div data-overflow="viewMenu" className="shrink-0">
+                                {viewMenu}
+                            </div>
+                        ) : null}
+                        {filters.length > 0 || overflowCount > 0 ? (
+                            <div data-overflow="filters" className="shrink-0">
+                                {isNarrow ? (
+                                    <FilterSheet {...menu} />
+                                ) : (
+                                    <FilterPopover {...menu} />
+                                )}
+                            </div>
+                        ) : null}
                     </>
                 )}
+            </div>
+            <div role="status" className="sr-only">
+                {announcement}
             </div>
             {active.length > 0 && !hasSelection ? (
                 <div

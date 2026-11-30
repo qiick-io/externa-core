@@ -399,6 +399,23 @@ export default function AdminActivityLogsIndex({
                         filters={filterDefinitions}
                         values={filterValues}
                         onValuesChange={applyFilterValues}
+                        // Clear all: the local filter state and the search back to empty, then ONE visit with it.
+                        onClearAll={() => {
+                            setSearch('');
+                            setUserIds([]);
+                            setEvent('');
+                            setLogName('');
+                            setDateFrom('');
+                            setDateTo('');
+                            visit({
+                                search: '',
+                                user_ids: [],
+                                event: '',
+                                log_name: '',
+                                date_from: '',
+                                date_to: '',
+                            });
+                        }}
                     />
                 }
             >

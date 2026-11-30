@@ -46,6 +46,11 @@ export type FilterBarTimeRange = {
     presets: FilterBarTimePreset[];
     /** The active preset's `value`, or `'custom'` while `customRange` applies. */
     value: string;
+    /**
+     * The preset the list starts on. Any other range counts on the Filters badge while the
+     * time range sits in the Filters menu; without it the time range never counts.
+     */
+    defaultValue?: string;
     /** The custom range as `DateRangePicker` wire strings (local time with `withTime`). */
     customRange: DateRangeValue;
     onPresetChange: (preset: string) => void;

@@ -36,6 +36,7 @@ import AppLayout from '@/layouts/app-layout';
 import { seedGroupPrompt, seedGroupsBulkPrompt } from '@/lib/ai-open';
 import { avatarToneClass } from '@/lib/avatar-tone';
 import { filterValuesToParams, parseFilterValues } from '@/lib/filter-bar';
+import { resetFilterParams } from '@/lib/filter-bar-reset';
 import type { FilterDefinition, FilterValues } from '@/lib/filter-bar';
 import { listPerPageQuery, normalizePaginated } from '@/lib/pagination';
 import type { LaravelPaginated } from '@/lib/pagination';
@@ -478,6 +479,11 @@ export default function AdminGroupsIndex({
                             filters={filterDefinitions}
                             values={filterValues}
                             onValuesChange={applyFilterValues}
+                            onClearAll={() =>
+                                visitFilters(
+                                    resetFilterParams(filterDefinitions),
+                                )
+                            }
                             selectedCount={selected.length}
                             onClearSelection={() => setRowSelection({})}
                             bulkActions={

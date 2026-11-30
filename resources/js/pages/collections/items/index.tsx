@@ -369,6 +369,18 @@ export default function ItemsIndex({
                             filters={filterDefinitions}
                             values={filterValues}
                             onValuesChange={applyFilterValues}
+                            // Clear all: the title search, the advanced rules, the flags and the trash in ONE visit.
+                            onClearAll={() => {
+                                setFilterTitle('');
+                                setFilterRules([]);
+                                visit({
+                                    title: '',
+                                    rules: [],
+                                    has_draft: false,
+                                    in_review: false,
+                                    trashed: false,
+                                });
+                            }}
                             selectedCount={selected.length}
                             onClearSelection={() => setSelected([])}
                             bulkActions={
