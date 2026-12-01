@@ -12,12 +12,15 @@ use App\Services\Auth\LegacyOidcSubjectBridgeService;
 use App\Services\Auth\OidcLegacyImportIssuerService;
 use App\Services\Settings\ProjectSettingsService;
 use App\Services\Settings\SettingsRepositoryService;
+use App\Services\Users\UserEmailNormalisationService;
 use Database\Seeders\PermissionSeeder;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\Crypt;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use Inertia\Testing\AssertableInertia;
 use Laravel\Ai\Tools\Request;
@@ -236,6 +239,28 @@ it('links an account stored before the users standard whatever the case of eithe
     $this->assertAuthenticatedAs($user);
     expect($user->refresh()->email)->toBe('sso.mixed@example.com')
         ->and(User::query()->count())->toBe(1);
+});
+
+it('signs a legacy mixed-case account in through SSO after the email migration', function () {
+    // Externa 1.5 stored the address as typed; the upgrade normalises it, SSO links it.
+    $identityProvider = FakeIdentityProvider::fake(issuer: FAKE_ISSUER, clientId: 'externa-app');
+    $legacyUserId = (int) DB::table('users')->insertGetId([
+        ...User::factory()->make()->getAttributes(),
+        'public_id' => (string) Str::uuid7(),
+        'email' => ' SSO.Legacy@Example.COM',
+        'created_at' => now('UTC'),
+        'updated_at' => now('UTC'),
+    ]);
+    app(UserEmailNormalisationService::class)->normalise();
+
+    enableOidc(['oidc_auto_link' => true]);
+    signInThroughSso($this, $identityProvider, [
+        'sub' => 'sub-legacy-case',
+        'email' => 'sso.legacy@example.com',
+        'email_verified' => true,
+    ])->assertRedirect();
+
+    $this->assertAuthenticatedAs(User::query()->findOrFail($legacyUserId));
 });
 
 it('jit on creates user with default role and allowed domain', function () {

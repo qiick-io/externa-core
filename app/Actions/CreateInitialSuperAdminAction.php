@@ -18,7 +18,8 @@ class CreateInitialSuperAdminAction
      */
     public function execute(InitialSuperAdminData $data): ?User
     {
-        $user = User::query()->firstOrNew(['email' => $data->email]);
+        // Canonical email, trashed rows included: the unique index covers both (users standard).
+        $user = User::withTrashed()->firstOrNew(['email' => User::normaliseEmail($data->email)]);
 
         if ($user->exists) {
             return null;

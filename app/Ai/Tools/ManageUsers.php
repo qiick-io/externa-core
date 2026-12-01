@@ -167,7 +167,7 @@ class ManageUsers implements Approvable, ClassifiesToolActionsContract, Tool
             return 'Error: Invalid email.';
         }
 
-        if (User::query()->where('email', $email)->exists()) {
+        if (User::withTrashed()->where('email', $email)->exists()) {
             return 'Error: A user with this email already exists.';
         }
 
@@ -240,7 +240,7 @@ class ManageUsers implements Approvable, ClassifiesToolActionsContract, Tool
                 return 'Error: Invalid email.';
             }
 
-            if (User::query()->where('email', $email)->whereKeyNot($user->id)->exists()) {
+            if (User::withTrashed()->where('email', $email)->whereKeyNot($user->id)->exists()) {
                 return 'Error: A user with this email already exists.';
             }
 

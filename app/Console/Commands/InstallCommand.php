@@ -331,7 +331,7 @@ class InstallCommand extends Command
             return self::FAILURE;
         }
 
-        if (User::query()->where('email', User::normaliseEmail((string) config('super_admin.email')))->exists()) {
+        if (User::withTrashed()->where('email', User::normaliseEmail((string) config('super_admin.email')))->exists()) {
             return self::SUCCESS;
         }
 

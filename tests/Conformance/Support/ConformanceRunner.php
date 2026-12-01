@@ -265,6 +265,12 @@ final class ConformanceRunner
      */
     private function c79UserDateColumns(): void
     {
+        if (! in_array($this->schema->driver(), ['mysql', 'mariadb'], true)) {
+            throw new ConformanceCheckNotApplicableException(
+                'C79 applies to MySQL and MariaDB only; '.$this->schema->driver().' stores DATETIME and TIMESTAMP alike.',
+            );
+        }
+
         foreach (['email_verified_at', 'two_factor_confirmed_at', 'last_login_at', 'created_at', 'updated_at', 'deleted_at'] as $column) {
             $this->schema->assertColumnExists('users', $column);
 
