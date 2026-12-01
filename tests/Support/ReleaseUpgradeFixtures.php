@@ -163,6 +163,13 @@ final class ReleaseUpgradeFixtures
             $seededGroups[] = $migration;
         }
 
+        if (in_array(self::USERS_PUBLIC_ID_MIGRATION, $seededGroups, true)) {
+            $expectations[self::USERS_PUBLIC_ID_MIGRATION] = [
+                'userIds' => $expectations[self::USERS_PUBLIC_ID_MIGRATION],
+                'deletedUserId' => self::seedDeletedNewestUser(),
+            ];
+        }
+
         return self::roundTripped([
             'seededGroups' => $seededGroups,
             'expectations' => $expectations,
@@ -292,9 +299,17 @@ final class ReleaseUpgradeFixtures
         }
 
         if (in_array(self::USERS_PUBLIC_ID_MIGRATION, $seededGroups, true)) {
-            /** @var list<string> $publicIdUserIds */
-            $publicIdUserIds = $expectations[self::USERS_PUBLIC_ID_MIGRATION];
-            array_push($violations, ...self::usersPublicIdViolations($publicIdUserIds));
+            /** @var array{userIds: list<string>, deletedUserId: int} $publicIdExpectations */
+            $publicIdExpectations = $expectations[self::USERS_PUBLIC_ID_MIGRATION];
+            array_push($violations, ...self::usersPublicIdViolations($publicIdExpectations['userIds']));
+
+            $sequenceHighWaterMark = DB::getDriverName() === 'sqlite'
+                ? (int) DB::table('sqlite_sequence')->where('name', 'users')->value('seq')
+                : null;
+
+            if ($sequenceHighWaterMark !== null && $sequenceHighWaterMark < $publicIdExpectations['deletedUserId']) {
+                $violations[] = "users AUTOINCREMENT fell back to {$sequenceHighWaterMark}: the deleted user id {$publicIdExpectations['deletedUserId']} would be reused.";
+            }
         }
 
         if (in_array(self::SETTINGS_SCOPE_REF_MIGRATION, $seededGroups, true)) {
@@ -355,6 +370,28 @@ final class ReleaseUpgradeFixtures
         }
 
         return $userIds;
+    }
+
+    /**
+     * Inserts the newest user of the database, after every other fixture, and deletes it for
+     * good: on SQLite the public_id NOT NULL rebuild must not hand its id to the next user (#876).
+     */
+    private static function seedDeletedNewestUser(): int
+    {
+        $deletedUserId = (int) DB::table('users')->insertGetId([
+            'is_active' => true,
+            'first_name' => 'Deleted',
+            'last_name' => 'Newest',
+            'email' => 'public-id-upgrade-deleted-newest@example.com',
+            'password' => '$2y$12$AG/kAh9FGl311e5Mzv2qluJgB7Un2wIlKvvmXT4U6HVsGIymh2gnS',
+            'locale' => 'en',
+            'timezone' => 'UTC',
+            'created_at' => self::FIXTURE_CREATED_AT,
+            'updated_at' => self::FIXTURE_UPDATED_AT,
+        ]);
+        DB::table('users')->where('id', $deletedUserId)->delete();
+
+        return $deletedUserId;
     }
 
     /**

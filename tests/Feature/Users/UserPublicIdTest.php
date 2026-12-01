@@ -11,6 +11,7 @@ use App\Services\Users\UserPublicIdBackfillService;
 use Database\Seeders\PermissionSeeder;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use Spatie\Permission\Models\Role;
@@ -226,4 +227,29 @@ test('cors exposes deprecation and rate-limit headers', function (): void {
     ] as $header) {
         expect($exposed)->toContain($header);
     }
+});
+
+test('the SQLite NOT NULL rebuild never hands a deleted user id to a new user (#876)', function (): void {
+    if (DB::getDriverName() !== 'sqlite') {
+        $this->markTestSkipped('Only SQLite rebuilds the table to make public_id NOT NULL.');
+    }
+
+    // Back to the nullable column of a partly applied upgrade (the test's own rebuild comes first).
+    Schema::table('users', function ($table): void {
+        $table->uuid('public_id')->nullable()->change();
+    });
+
+    User::factory()->create();
+    $deletedNewestUser = User::factory()->create();
+    $deletedNewestUser->forceDelete();
+
+    /** @var object{up(): void} $migration */
+    $migration = require database_path('migrations/2026_11_20_120000_add_public_id_to_users_table.php');
+    $migration->up();
+
+    $publicIdColumn = collect(Schema::getColumns('users'))->firstWhere('name', 'public_id');
+
+    expect($publicIdColumn['nullable'])->toBeFalse()
+        ->and((int) DB::table('sqlite_sequence')->where('name', 'users')->value('seq'))->toBeGreaterThanOrEqual($deletedNewestUser->id)
+        ->and(User::factory()->create()->id)->toBeGreaterThan($deletedNewestUser->id);
 });
