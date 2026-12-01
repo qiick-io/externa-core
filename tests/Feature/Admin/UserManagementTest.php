@@ -234,3 +234,35 @@ test('users index returns json for multi-select pickers', function () {
         ->assertJsonPath('data.0.email', 'picker.user@example.com')
         ->assertJsonStructure(['data', 'links', 'meta']);
 });
+
+test('the admin form stores the email lower-cased and reports a case variant as a field error', function () {
+    // Users standard: PostgreSQL's unique rule compares exactly, so the request normalises first.
+    $actor = grantUserPermissions(User::factory()->create(), [
+        PermissionEnum::CanCreateUsers->value,
+    ]);
+    $this->actingAs($actor);
+    $role = Role::query()->firstOrCreate([
+        'name' => 'editor',
+        'guard_name' => config('auth.defaults.guard', 'web'),
+    ]);
+
+    $this->post(route('users.store'), [
+        'first_name' => 'Mixed',
+        'email' => ' Mixed.Case@Example.COM ',
+        'password' => 'password',
+        'is_active' => true,
+        'role_ids' => [$role->id],
+    ])->assertRedirect(route('users.index'));
+
+    expect(User::query()->where('email', 'mixed.case@example.com')->exists())->toBeTrue();
+
+    $this->post(route('users.store'), [
+        'first_name' => 'Twin',
+        'email' => 'MIXED.case@example.com',
+        'password' => 'password',
+        'is_active' => true,
+        'role_ids' => [$role->id],
+    ])->assertSessionHasErrors('email');
+
+    expect(User::query()->where('first_name', 'Twin')->exists())->toBeFalse();
+});

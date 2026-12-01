@@ -11,7 +11,7 @@ One answer per topic for every qiick package and product (decision of 2026-11-24
 - **F5 Events** end with `Event`, in the past tense (`WebhookSignedEvent`).
 - **F6 Commands** are `<package>:<verb>` (one namespace, kebab-case verb); every command that deletes has `--dry-run`.
 - **F7 Environment variables** a package reads carry its prefix (`HTTP_BASICS_`, `MCP_OAUTH_`).
-- **F8 Columns:** `public_id` UUID for anything that leaves the database, `metadata` JSON, `schema_version` for versioned rows, UTC timestamps, `timestamp` for past events and `dateTime` for future instants, `organisation_id` lowercase UUID, index names within 63 characters, binary collation for case-sensitive identifiers, and an index on every foreign key.
+- **F8 Columns:** `public_id` UUID for anything that leaves the database, `metadata` JSON, `schema_version` for versioned rows, UTC timestamps, `dateTime` for every date column (never MySQL `TIMESTAMP`), `organisation_id` lowercase UUID, index names within 63 characters, binary NO PAD collation for case-sensitive identifiers, and an index on every foreign key.
 - **F9 Retention:** data that expires has a prune command scheduled at least daily with `onOneServer()`, deleting in chunks, with `--dry-run`.
 - **F10 Logs:** structured context with the same keys everywhere (`request_id`, `organisation_id`, `public_id`), snake_case; never personal data or secrets.
 - **F11 Errors:** one JSON error shape (`message`, `error`, optional `errors`) and one fleet registry of `error` codes in app-ui (`standards/error-codes.json`), without collisions.
@@ -22,8 +22,9 @@ One answer per topic for every qiick package and product (decision of 2026-11-24
 - **F35 Upgrade clear-first config cache:** `<app>:upgrade` never trusts a config cache it did not build: clears first, re-checks before migrate, never rebuilds `config:cache` (deploy pipeline does), never relays child output, then `queue:restart` (separately divergible from F18).
 - **F25 Strict Laravel:** products boot with strict models, destructive commands prohibited and HTTPS forced in production, immutable dates and the password defaults; every PHP repo's tests stop stray HTTP requests and processes.
 - **F27 Public APIs:** an API is versioned in its path (`/api/v1`), described by a hand-written OpenAPI file that a test compares with the routes, answers errors in the F11 shape, and retires a version only after announcing it with `Deprecation` and `Sunset` headers.
+- **F39 OpenAPI 3.1:** every OpenAPI file declares `openapi: 3.1.x` (JSON Schema 2020-12, never 3.0 or Swagger 2.0), and conformance C26 matches it with the routes in both directions: no route missing from the file, no documented operation without a route.
 - **F28 UI quality:** a product with a UI calls the shared `ui-quality` and drift checks, and proves its screens in a browser test in light and dark.
-- **F15–F17** (repository settings, labels and project, agent rules) are in the repository rules. **F19–F24, F26 and F29–F33** (security, supply chain, privacy and operations) are in the security, data and operations rules.
+- **F15–F17** (repository settings, labels and project, agent rules) are in the repository rules. **F19–F24, F26, F29–F34, F36–F38 and F40–F42** (security, supply chain, privacy, EU regulations and operations) are in the security, data and operations rules; **F43–F46** (governance files, licensing, reviews and docs, periodic cross-review) in the repository rules.
 
 With a `conventions` object in `qiick-standards.json`, `app-ui-drift / standards` runs the static checks of these rules; an exception is a `conventions.divergences` entry with `reason`, `decision` and `review_by`.
 
@@ -41,10 +42,13 @@ With a `conventions` object in `qiick-standards.json`, `app-ui-drift / standards
                 "decision": "knowledge/decisions/2026-11-24-fleet-conventions",
                 "review_by": "2027-05-01"
             }
-        }
+        },
+        "adopted": ["F36", "F41"]
     }
 }
 ```
+
+`adopted` lists the **staged** conventions (F36–F45, added on 2026-11-29) the repo has taken on: their findings fail the check. A staged convention the repo has not listed only warns until 2027-03-01, then fails like any other, so a standards pin bump never fails on a convention it did not set out to adopt. A repo adopts each one in the PR that makes it pass.
 
 A divergence skips its check. It fails when it lacks a field, when `review_by` has passed, and when the check would pass without it (remove it). Checks marked _package_ run with `"package": true`, the others in apps too (source under `app/`, schedule in `routes/console.php` or `bootstrap/app.php`).
 
@@ -126,10 +130,10 @@ A divergence skips its check. It fails when it lacks a field, when `review_by` h
 - A free-form JSON bag is `metadata` (`json`), never `meta`, `extra` or `data`.
 - A row whose stored format can change (a serialized payload, a fingerprint) carries `schema_version` (`unsignedSmallInteger`, default `1`). A version of a domain payload keeps its domain name (`payload_version` in laravel-outbound is not a row version).
 - Timestamps are written and compared in UTC (`now('UTC')`), whatever `app.timezone` is.
-- A past event is `timestamp` (`created_at`, `revoked_at`); an instant in the future is `dateTime` (`expires_at`, `*_until`, `next_*_at`), because MySQL `TIMESTAMP` ends in 2038 and converts through the session time zone (conformance C11).
+- Every date column is `dateTime`: past events (`created_at`, `revoked_at`; `created_at` and `updated_at` as explicit non-null `dateTime('created_at')` / `dateTime('updated_at')`, because `timestamps()` and `datetimes()` make them nullable; `softDeletesDatetime()` instead of `softDeletes()`) as well as future instants (`expires_at`, `*_until`, `next_*_at`), because MySQL `TIMESTAMP` ends on 2038-01-19 and converts through the session time zone, and the tables frozen now will still be live then (pre-RC freeze decision 5, 2026-11-30; conformance C11 checks the future instants).
 - An organisation reference is `organisation_id`, a UUID, stored lowercase (`Str::lower()` before writing a value that came from outside).
 - Index names stay within 63 characters (PostgreSQL truncates longer names, MySQL refuses past 64); Laravel's generated name is fine within the limit, an explicit name otherwise.
-- Identifiers compared case-sensitively (OIDC `issuer` / `subject`, external ids) use a binary collation on MySQL / MariaDB (`utf8mb4_bin`), as laravel-oidc does.
+- Identifiers compared case-sensitively (OIDC `issuer` / `subject`, external ids, natural keys) use the binary NO PAD collation on MySQL / MariaDB: `utf8mb4_0900_bin` on MySQL, `utf8mb4_nopad_bin` on MariaDB (pick it with `MySqlConnection::isMaria()`, which reads the server). Never `utf8mb4_bin`: it is PAD SPACE, so `'abc'` and `'abc '` are one value on MySQL / MariaDB but two on PostgreSQL and SQLite. laravel-oidc, laravel-access and laravel-http-basics do this; test the collation on each engine.
 - Every foreign key is served by an index: its columns lead an index, a unique index or the primary key of its table (in any order: `unique(['user_group_id', 'user_id'])` serves `user_group_id`, not `user_id`). `->foreignId('user_id')->index()->constrained()` is the plain form. PostgreSQL and SQLite never add that index themselves, MySQL and MariaDB do, so a migration that looks fine on MySQL leaves PostgreSQL scanning the child table on every delete or update of a parent row.
 
 **Why.** Each of these broke or was argued twice: `organization_id` and `string` organisation ids in signaculum-core, `meta` JSON columns in externa-core, `expires_at` as `TIMESTAMP` across the products, a 64-character generated index name in instituta-core, and three spellings of one id in logs and columns. On 2026-11-25 excubia's schema test found foreign keys without an index in laravel-access and laravel-outbound: on PostgreSQL, deleting a user or an organisation scanned and locked their child tables.
@@ -280,6 +284,16 @@ Every PHP repo's test setup (`tests/Pest.php` or `tests/TestCase.php`) calls `Ht
 **Checked by.** F27 (_app_), when `routes/api.php` exists: a `resources/openapi/*-v<N>.yaml` or `.json` file, a test under `tests/` that reads it, and API routes under a `v<N>` prefix.
 
 **Exceptions.** An OAuth or OIDC endpoint keeps the path its RFC or discovery document gives it (`/oauth/token`, `/.well-known/…`) and its RFC error body (the F11 exception).
+
+## F39 OpenAPI 3.1
+
+**Rule.** Every OpenAPI file of a product (`resources/openapi/<api>-v<N>.yaml` or `.json`, F27) declares `openapi: 3.1.x`: 3.1 uses JSON Schema 2020-12, so the schemas are the same language the validators and generated clients read, and `null` is a type instead of 3.0's `nullable`. The file and the routes match exactly, both ways: conformance **C26** fails when a named `api/v<N>` route is missing from the file, when the file documents a path and method under the API prefix that no route serves, and when the file does not declare 3.1.x. C26 finds the file through the `openApiPath` conformance hook or under `resources/openapi/`.
+
+**Why.** On 2026-11-29 instituta-core and signaculum-core described their APIs in 3.1.0, externa-core in 3.0.3, and excubia-app had no file (a C26 divergence, excubia-app#378). C26 only rejected a 3.0 file that also lacked 3.1, so a Swagger 2.0 or version-less file passed, and it never noticed a documented route that had been removed: clients generated from the file called endpoints that no longer exist.
+
+**Checked by.** F39 (_app_) in the conventions check: every `resources/openapi/*-v<N>` file declares 3.1.x. Conformance C26: the exact match in both directions.
+
+**Exceptions.** A product moving from 3.0 writes a C26 and F39 divergence with the issue of the migration and a `review_by` within one release.
 
 ## F28 UI quality
 

@@ -106,6 +106,7 @@ test('eager loads tolerate a missing public_id column during the deploy window',
             $table->dropUnique(['public_id']);
         }
     });
+    dropUsersEmailLowerIndexBeforeSqliteRebuild();
     Schema::table('users', function ($table): void {
         $table->dropColumn('public_id');
     });
@@ -163,6 +164,7 @@ test('creating a user succeeds when the public_id column is missing', function (
             $table->dropUnique(['public_id']);
         }
     });
+    dropUsersEmailLowerIndexBeforeSqliteRebuild();
     Schema::table('users', function ($table): void {
         $table->dropColumn('public_id');
     });
@@ -190,6 +192,7 @@ test('creating a user recovers when public_id was dropped after the probe memois
             $table->dropUnique(['public_id']);
         }
     });
+    dropUsersEmailLowerIndexBeforeSqliteRebuild();
     Schema::table('users', function ($table): void {
         $table->dropColumn('public_id');
     });

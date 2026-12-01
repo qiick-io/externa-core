@@ -2,7 +2,7 @@
 
 # Repository settings and agent rules
 
-Every qiick repo is configured the same way, so a check name, a label or a merge button means the same thing everywhere (fleet conventions F15–F17, decision of 2026-11-24).
+Every qiick repo is configured the same way, so a check name, a label or a merge button means the same thing everywhere (fleet conventions F15–F17, decision of 2026-11-24), and presents itself the same way to contributors and auditors (F43–F46, decisions of 2026-11-29).
 
 - **F15 Settings:** default branch `develop`; `develop` and `main` protected the same way (pull request, required checks with the same names on both, "up to date" on, admins included, no force push or deletion); squash merge with the PR title as the commit, merge commits for `main`, no rebase merge; head branches deleted after merge; every action and reusable workflow pinned by full commit SHA with the version in a comment.
 - **F16 Labels and project:** the fleet label set (`priority:P0`–`priority:P3`, `security`, `schema`, `documentation`, `bug`, `enhancement`, …) exists in every repo, and every repo is linked to its GitHub project.
@@ -12,8 +12,13 @@ Every qiick repo is configured the same way, so a check name, a label or a merge
     - read the `.env` in use before every `migrate` (which connection, which database), and only ever migrate the database of your own worktree;
     - run `gh` as the maintainer's account (`gh auth status` shows it active) and never as a second account logged in on the machine;
     - no `Co-authored-by` or other attribution trailers (see the git rules).
+- **F43 Governance and OpenSSF Best Practices:** every public repo has `GOVERNANCE.md`, `CODE_OF_CONDUCT.md` (Contributor Covenant 2.1) and `CONTRIBUTING.md` from `standards/templates/`, and holds the [OpenSSF Best Practices](https://www.bestpractices.dev) **passing** badge in its README (silver is the next goal); the badge level is checked in review.
+- **F44 REUSE / SPDX licensing:** every repo has a `REUSE.toml` that gives every file a copyright and an SPDX licence (a file's own header wins), annotates every copied upstream file with its own licence, keeps its licence texts in `LICENSES/`, and passes `reuse lint` in CI through the reusable `reuse.yml`.
+- **F45 Reviews and docs:** review comments follow [Conventional Comments](https://conventionalcomments.org) (`praise:`, `nitpick:`, `suggestion:`, `issue:`, `todo:`, `question:`, `thought:`, `chore:`, `note:`, with `(blocking)` or `(non-blocking)`); the `docs/` index (`docs/README.md`) is organised by [Diátaxis](https://diataxis.fr) into **Tutorials**, **How-to guides**, **Reference** and **Explanation**; the `security` commit type is accepted by `pr-title / commitlint`.
 
-`scripts/check-repo-settings.mjs` in app-ui checks F15 and F16 through `gh api`; F15's action pins are also checked in the repo itself by the conventions check.
+- **F46 Periodic cross-review:** every qiick repo gets a read-only review on a daily rotation by the Reviewer bot, run by two different model families, covering code quality, naming, comments, the app-ui standards and security smells; findings go to the coordinator, who opens the issues. The security packages also get a weekly review by a frontier model.
+
+`scripts/check-repo-settings.mjs` in app-ui checks F15 and F16 through `gh api`; F15's action pins are also checked in the repo itself by the conventions check, and F43–F45 by the conventions check where they are files.
 
 ## F15 Repository settings
 
@@ -59,3 +64,69 @@ Every qiick repo is configured the same way, so a check name, a label or a merge
 **Checked by.** The sync writes these rules into every repo's agent files; the drift check fails when the block differs. Nothing checks behaviour, so reviewers and the coordinator do.
 
 **Exceptions.** None.
+
+## F43 Governance and OpenSSF Best Practices
+
+**Rule.** Every public repo has, at its root (or in `.github/`):
+
+- `GOVERNANCE.md` (`standards/templates/GOVERNANCE.md`): who decides (the maintainer), how a decision is made and recorded, how someone becomes a maintainer, the CRA role of the repo (F38) and what happens if the maintainer is unavailable.
+- `CODE_OF_CONDUCT.md`: the [Contributor Covenant 2.1](https://www.contributor-covenant.org/version/2/1/code_of_conduct/) text (`standards/templates/CODE_OF_CONDUCT.md`, CC BY 4.0), with the fleet's reporting contact.
+- `CONTRIBUTING.md` (`standards/templates/CONTRIBUTING.md`): issue first, the branch and commit rules, the repo's quality gate, how to report a vulnerability (never an issue) and that contributions are licensed under the repo's licence.
+
+The maintainer registers the repo at [bestpractices.dev](https://www.bestpractices.dev), answers the passing criteria with links to the evidence the standards already produce (F19 policy, F24 audits, F32 scanning, F36 provenance, the tests), and puts the badge in the README:
+
+```markdown
+[![OpenSSF Best Practices](https://www.bestpractices.dev/projects/<id>/badge)](https://www.bestpractices.dev/projects/<id>)
+```
+
+**Why.** On 2026-11-29 `CONTRIBUTING.md` was in 11 of 13 repos, `CODE_OF_CONDUCT.md` in 4 and `GOVERNANCE.md` in none, and no repo held the Best Practices badge (11 showed the Scorecard badge, F32, which measures settings, not practices). The badge is the self-assessment customers and package indexes recognise, and most of its passing criteria are things the fleet already does but had never written down in one place.
+
+**Checked by.** F43 in the conventions check: the three files exist and `CODE_OF_CONDUCT.md` names Contributor Covenant version 2.1. The badge is review evidence: a link cannot tell a passing project from one in progress, so the reviewer opens the project page.
+
+**Exceptions.** A private repository (foruli-core, the marketing sites) needs no badge and no code of conduct; it diverges F43.
+
+## F44 REUSE / SPDX licensing
+
+**Rule.** Every repo is [REUSE](https://reuse.software/spec-3.3/) compliant:
+
+- `REUSE.toml` at the root (`standards/templates/REUSE.toml`) annotates every path with `SPDX-FileCopyrightText` and `SPDX-License-Identifier`. The catch-all entry uses `precedence = "closest"`, so a file's own SPDX header wins over it; every copied upstream file (shadcn, AI Elements, the Contributor Covenant) gets its own entry or keeps its upstream header, added in the PR that copies it.
+- Every licence used is in `LICENSES/<SPDX id>.txt` (`reuse download --all`); the root `LICENSE` stays for GitHub and Packagist.
+- CI calls the reusable `reuse.yml`, which runs `reuse lint` in the REUSE tool's image pinned by digest (`fsfe/reuse-action` builds on a mutable tag).
+
+What `reuse lint` proves: every file has a copyright and a licence, and every licence text is present. What it cannot prove: that the licence is the right one. With the catch-all, a new file without a header is the repo's licence; a copied file that should carry another licence is caught only by review, which is why the copying PR adds its entry.
+
+**Why.** On 2026-11-29 every repo had a `LICENSE` and none had a machine-readable statement of which files it covers. The registry and the starters copy upstream code into products under other licences; without per-path data an SBOM (F33) or a downstream audit cannot tell which licence a file carries.
+
+**Checked by.** F44 in the conventions check: `REUSE.toml` exists and a workflow calls `reuse.yml`. `reuse lint` proves the content.
+
+**Exceptions.** None.
+
+## F45 Reviews and docs
+
+**Rule.**
+
+- **Reviews** (people and agents) label each comment with [Conventional Comments](https://conventionalcomments.org/): `label (decorations): subject`, labels `praise`, `nitpick`, `suggestion`, `issue`, `todo`, `question`, `thought`, `chore`, `note`, decorations `blocking` or `non-blocking`. An unlabelled comment is read as `issue (non-blocking)`. A request for changes has at least one `(blocking)` comment.
+- **Docs** follow [Diátaxis](https://diataxis.fr/): `docs/README.md` is the index, with the four sections **Tutorials** (learning by doing), **How-to guides** (a task, for someone who knows the product), **Reference** (the facts: configuration, commands, API) and **Explanation** (why it works this way), each listing its pages (`standards/templates/docs-index.md`). A page has one kind; a page that mixes them is split when it is next changed. An empty section says "None yet".
+- **Commit types:** the git rules' list, `security` included, is what `pr-title / commitlint` accepts (app-ui#312).
+
+**Why.** On 2026-11-29 review comments in the fleet mixed blocking findings and asides with nothing to tell them apart, so authors either fixed every nit or missed the one that mattered; docs folders were lists of pages that mixed tutorials, reference and rationale, so an operator looking for a command read an explanation first; and the reusable commitlint rejected the `security` type the git rules allow.
+
+**Checked by.** F45 in the conventions check: `docs/README.md` exists with the four Diátaxis sections. Review comments and page kinds are a review question.
+
+**Exceptions.** A repo whose only docs are the README (no `docs/` directory) has nothing to index.
+
+## F46 Periodic cross-review
+
+**Rule.** Every qiick repo is reviewed on a schedule, not only when a pull request opens:
+
+- **Daily rotation.** The Reviewer bot picks the next repos of the fleet each day, so every repo is reviewed at least once a cycle. Each review is done twice, by models of **two different families**, on the default branch's current state.
+- **Read-only.** The reviewers never push, comment on pull requests or change settings. They write findings with Conventional Comments labels (F45), each with the file and line, the rule it breaks and a suggested fix.
+- **Scope:** code quality and dead code, naming (the code rules), comments and docblocks, the app-ui UI standards in repos with a UI, and security smells (missing authorization, unsafe input handling, secrets, risky dependencies).
+- **Findings go to the coordinator**, who de-duplicates the two reviews, drops what a check already enforces, and opens one issue per real finding in the repo, with the repo's labels and milestone (the git rules). A finding both families report is ranked higher; a finding only one reports is verified before it becomes an issue.
+- **Security packages** (those that authenticate, authorize or hold keys and tokens: laravel-access, laravel-api-keys, laravel-mcp-oauth and laravel-oidc today) also get a weekly review by a frontier model, focused on F12 security properties and the OWASP and CWE lists (F42).
+
+**Why.** Pull-request review sees only the diff, and on 2026-11-29 the fleet's drift (old names, stale comments, copied components) had grown between pull requests where no review looked. Two model families miss different things, so their overlap is a stronger signal than one review twice; routing findings through the coordinator keeps the issue trackers free of duplicates and of findings the checks already catch.
+
+**Checked by.** The Reviewer bot's schedule and the coordinator's issues; nothing in the repo.
+
+**Exceptions.** A repo that is archived or frozen leaves the rotation.

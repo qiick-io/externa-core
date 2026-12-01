@@ -99,6 +99,8 @@ final class ConformanceRunner
             'C75' => $this->c75AccessGroupMigrations(),
             'C76' => $this->c76ForeignKeysIndexed(),
             'C77' => $this->c77AccessPolicySuperAdminAuthority(),
+            'C78' => $this->c78UserEmailCaseInsensitive(),
+            'C79' => $this->c79UserDateColumns(),
             default => throw new \RuntimeException("No runner for {$check['id']}."),
         };
     }
@@ -145,8 +147,15 @@ final class ConformanceRunner
             }
         }
 
-        foreach (['username', 'locale', 'timezone', 'password', 'deleted_at', 'is_active', 'last_login_at', 'last_login_ip', 'two_factor_secret', 'two_factor_recovery_codes', 'two_factor_confirmed_at'] as $column) {
+        foreach (['email', 'email_verified_at', 'username', 'locale', 'timezone', 'password', 'remember_token', 'deleted_at', 'is_active', 'last_login_at', 'last_login_ip', 'two_factor_secret', 'two_factor_recovery_codes', 'two_factor_confirmed_at', 'created_at', 'updated_at'] as $column) {
             $this->schema->assertColumnExists('users', $column);
+        }
+
+        // A row without a public id or an email cannot be exposed or signed in (users standard).
+        foreach ([$publicIdColumn, 'email'] as $column) {
+            if ($this->schema->isNullable('users', $column)) {
+                throw new \RuntimeException("users.{$column} must be NOT NULL.");
+            }
         }
 
         if (! $this->schema->isNullable('users', 'username')) {
@@ -159,6 +168,115 @@ final class ConformanceRunner
 
         if (! $this->schema->defaultEquals('users', 'timezone', 'UTC')) {
             throw new \RuntimeException('users.timezone must default to UTC.');
+        }
+    }
+
+    /**
+     * The users standard: an email differs from another only when it differs after
+     * lower-casing. Proved on the migrated database (a raw case-variant insert must
+     * fail on every engine, so no write path can bypass it), on the user model (it
+     * stores the canonical form) and on Fortify (it looks the account up lower-case).
+     */
+    private function c78UserEmailCaseInsensitive(): void
+    {
+        $userModel = $this->hooks->userModel();
+
+        if (! class_exists($userModel)) {
+            throw new \RuntimeException("C78 needs conformance.userModel ({$userModel}) to exist.");
+        }
+
+        $probeUser = new $userModel();
+        $probeUser->email = '  Conformance.Case@Example.TEST ';
+
+        if ($probeUser->email !== 'conformance.case@example.test') {
+            throw new \RuntimeException(
+                "{$userModel} must store email lower-cased and trimmed: use App\\Traits\\NormalisesUserEmailTrait.",
+            );
+        }
+
+        if (class_exists(\Laravel\Fortify\Fortify::class) && config('fortify.lowercase_usernames') !== true) {
+            throw new \RuntimeException('fortify.lowercase_usernames must be true, so sign-in looks the email up lower-case.');
+        }
+
+        $fixtureUserKey = $this->insertFixtureUser();
+        $localPart = 'conformance-c78-'.bin2hex(random_bytes(4));
+        $this->schema->connection()->table('users')->where('id', $fixtureUserKey)->update(['email' => $localPart.'@example.test']);
+
+        /** @var array<string, mixed> $fixtureRow */
+        $fixtureRow = (array) $this->schema->connection()->table('users')->where('id', $fixtureUserKey)->first();
+
+        // Control: a copy with a different address must insert, so the red probe below
+        // fails on the email index and not on some other column of the product.
+        try {
+            $this->schema->isolate(fn () => $this->insertUserCopy($fixtureRow, 'other-'.$localPart.'@example.test'));
+        } catch (\Throwable $exception) {
+            throw new \RuntimeException('C78 could not insert a copy of its fixture user: '.$exception->getMessage(), 0, $exception);
+        }
+
+        foreach ([strtoupper($localPart).'@Example.Test', ucfirst($localPart).'@EXAMPLE.TEST'] as $caseVariant) {
+            $isRejected = false;
+
+            try {
+                $this->schema->isolate(fn () => $this->insertUserCopy($fixtureRow, $caseVariant));
+            } catch (QueryException) {
+                $isRejected = true;
+            }
+
+            if (! $isRejected) {
+                throw new \RuntimeException(
+                    'users.email must be unique case-insensitively on '.$this->schema->driver()
+                    .': a unique index on lower(email) on PostgreSQL, the NOCASE collation on SQLite, a _ci collation on MySQL and MariaDB.',
+                );
+            }
+        }
+    }
+
+    /**
+     * Insert a copy of a users row under another email. Every other unique column
+     * gets a fresh value (a UUID, or null when nullable) so only the email can clash.
+     *
+     * @param array<string, mixed> $row
+     */
+    private function insertUserCopy(array $row, string $email): void
+    {
+        unset($row['id']);
+        $row['email'] = $email;
+
+        foreach ($this->schema->indexes('users') as $index) {
+            if (! ($index['unique'] ?? false)) {
+                continue;
+            }
+
+            foreach ($index['columns'] ?? [] as $column) {
+                if (! is_string($column) || $column === 'email' || $column === 'id' || ! array_key_exists($column, $row)) {
+                    continue;
+                }
+
+                $row[$column] = $this->schema->isNullable('users', $column) ? null : (string) Str::uuid();
+            }
+        }
+
+        $this->schema->connection()->table('users')->insert($row);
+    }
+
+    /**
+     * MySQL TIMESTAMP ends on 2038-01-19 and converts through the session time zone;
+     * every date column of the users standard is dateTime (F8).
+     */
+    private function c79UserDateColumns(): void
+    {
+        if (! in_array($this->schema->driver(), ['mysql', 'mariadb'], true)) {
+            throw new ConformanceCheckNotApplicableException(
+                'C79 applies to MySQL and MariaDB only; '.$this->schema->driver().' stores DATETIME and TIMESTAMP alike.',
+            );
+        }
+
+        foreach (['email_verified_at', 'two_factor_confirmed_at', 'last_login_at', 'created_at', 'updated_at', 'deleted_at'] as $column) {
+            $this->schema->assertColumnExists('users', $column);
+
+            if (! $this->schema->isDateTimeNotTimestamp('users', $column)) {
+                throw new \RuntimeException("users.{$column} must be dateTime, not MySQL TIMESTAMP.");
+            }
         }
     }
 
@@ -411,8 +529,11 @@ final class ConformanceRunner
         $this->schema->assertTableExists($table);
 
         $previousKeyColumn = 'previous_key_valid_until';
+        // The fleet name for an id that leaves the database (F8). A product that keeps another
+        // name (Externa's established `uuid`) declares it as `apiKeysPublicIdColumn`.
+        $publicIdColumn = $this->hooks->string('apiKeysPublicIdColumn', 'public_id') ?? 'public_id';
 
-        foreach (['uuid', 'key_prefix', 'key_hash', 'scopes', 'ip_allowlist', 'rate_limit_per_minute', 'expires_at', 'previous_key_valid_until', 'last_used_at', 'revoked_at'] as $column) {
+        foreach ([$publicIdColumn, 'key_prefix', 'key_hash', 'scopes', 'ip_allowlist', 'rate_limit_per_minute', 'expires_at', 'previous_key_valid_until', 'last_used_at', 'revoked_at'] as $column) {
             // Some products name previous_key_* slightly differently during adoption.
             if ($column === 'previous_key_valid_until' && ! $this->schema->hasColumn($table, $column)) {
                 if ($this->schema->hasColumn($table, 'previous_key_expires_at')) {
@@ -554,8 +675,15 @@ final class ConformanceRunner
     {
         $path = $this->hooks->string('openApiPath', 'storage/api-docs/api-docs.json')
             ?? 'storage/api-docs/api-docs.json';
+        $apiPrefix = trim($this->hooks->apiPrefix(), '/');
+        // F27 / F39: the versioned file of the API version under test (`api/v2` reads `*-v2.yaml`).
+        $apiVersion = preg_match('#(?:^|/)v(\d+)$#', $apiPrefix, $versionMatch) === 1 ? $versionMatch[1] : '\d+';
         $candidates = [
             $this->basePath.'/'.$path,
+            ...array_filter(
+                glob($this->basePath.'/resources/openapi/*-v[0-9]*') ?: [],
+                fn (string $candidate): bool => preg_match('/-v'.$apiVersion.'\.(?:ya?ml|json)$/', $candidate) === 1,
+            ),
             $this->basePath.'/openapi.yaml',
             $this->basePath.'/openapi.yml',
             $this->basePath.'/openapi.json',
@@ -576,19 +704,14 @@ final class ConformanceRunner
             throw new \RuntimeException('OpenAPI document not found; set conformance.openApiPath.');
         }
 
-        if (preg_match('/openapi:\s*[\'"]?3\.0/', $content) === 1
-            && preg_match('/openapi:\s*[\'"]?3\.1/', $content) !== 1) {
-            throw new \RuntimeException('OpenAPI version must be 3.1.x (declare a divergence for 3.0.x).');
-        }
-
-        if (str_contains($content, '"openapi"') && preg_match('/"openapi"\s*:\s*"3\.0/', $content) === 1
-            && preg_match('/"openapi"\s*:\s*"3\.1/', $content) !== 1) {
-            throw new \RuntimeException('OpenAPI version must be 3.1.x (declare a divergence for 3.0.x).');
-        }
-
         $document = $this->parseOpenApiDocument($content);
+
+        // F39: the top-level `openapi` value is 3.1.x; 3.0, Swagger 2.0, a missing version or one in a comment are red.
+        if (preg_match('/^3\.1\.\d+$/', $this->openApiDocumentVersion($content, $document)) !== 1) {
+            throw new \RuntimeException('OpenAPI version must be 3.1.x (declare a divergence for 3.0.x).');
+        }
+
         $documentedPairs = $this->openApiPathMethodPairs($document);
-        $apiPrefix = trim($this->hooks->apiPrefix(), '/');
         $missing = [];
 
         foreach (Route::getRoutes() as $route) {
@@ -617,6 +740,37 @@ final class ConformanceRunner
         if ($missing !== []) {
             throw new \RuntimeException(
                 'OpenAPI missing exact path+method pairs: '.implode(', ', array_slice($missing, 0, 10)),
+            );
+        }
+
+        // F39: the other direction, so a client generated from the file never calls a removed route.
+        $servedPairs = [];
+
+        foreach (Route::getRoutes() as $route) {
+            foreach ($route->methods() as $method) {
+                $servedPairs[strtoupper($method).' '.$this->normalizeOpenApiPath('/'.$route->uri())] = true;
+            }
+        }
+
+        $stale = [];
+
+        // Each operation counts once, under any of its servers prefixes: one served variant is enough.
+        foreach ($this->openApiOperationVariants($document) as $variantKeys) {
+            $isUnderApiPrefix = array_filter(
+                $variantKeys,
+                fn (string $pairKey): bool => in_array(explode(' ', $pairKey, 2)[1], ['/'.$apiPrefix], true)
+                    || str_starts_with(explode(' ', $pairKey, 2)[1], '/'.$apiPrefix.'/'),
+            ) !== [];
+            $isServed = array_filter($variantKeys, fn (string $pairKey): bool => isset($servedPairs[$pairKey])) !== [];
+
+            if ($apiPrefix !== '' && $isUnderApiPrefix && ! $isServed) {
+                $stale[] = end($variantKeys);
+            }
+        }
+
+        if ($stale !== []) {
+            throw new \RuntimeException(
+                'OpenAPI documents operations no route serves: '.implode(', ', array_slice($stale, 0, 10)),
             );
         }
     }
@@ -1393,36 +1547,66 @@ final class ConformanceRunner
      */
     private function openApiPathMethodPairs(array $document): array
     {
-        $serverPrefixes = $this->openApiServerPathPrefixes($document);
         $pairs = [];
-        $paths = $document['paths'] ?? [];
 
-        if (! is_array($paths)) {
-            return $pairs;
-        }
-
-        foreach ($paths as $path => $operations) {
-            if (! is_string($path) || ! is_array($operations)) {
-                continue;
-            }
-
-            foreach ($operations as $method => $operation) {
-                if (! is_string($method) || in_array(strtolower($method), ['parameters', 'summary', 'description', 'servers'], true)) {
-                    continue;
-                }
-
-                if (! is_array($operation) && $operation !== null) {
-                    continue;
-                }
-
-                foreach ($serverPrefixes as $prefix) {
-                    $fullPath = $this->normalizeOpenApiPath($prefix.$path);
-                    $pairs[strtoupper($method).' '.$fullPath] = true;
-                }
+        foreach ($this->openApiOperationVariants($document) as $variantKeys) {
+            foreach ($variantKeys as $pairKey) {
+                $pairs[$pairKey] = true;
             }
         }
 
         return $pairs;
+    }
+
+    /**
+     * Every documented operation with its `METHOD /path` keys, one per servers prefix.
+     *
+     * @param  array<string, mixed>  $document
+     * @return list<list<string>>
+     */
+    private function openApiOperationVariants(array $document): array
+    {
+        $operations = [];
+
+        foreach (is_array($document['paths'] ?? null) ? $document['paths'] : [] as $path => $pathItem) {
+            if (! is_string($path) || ! is_array($pathItem)) {
+                continue;
+            }
+
+            foreach ($pathItem as $method => $operation) {
+                if (! is_string($method) || ! in_array(strtolower($method), ['get', 'put', 'post', 'delete', 'patch', 'head', 'options', 'trace'], true)) {
+                    continue;
+                }
+
+                // The closest `servers` wins: the operation's, then the path item's, then the document's.
+                $servers = (is_array($operation) ? ($operation['servers'] ?? null) : null)
+                    ?? $pathItem['servers']
+                    ?? $document['servers']
+                    ?? [];
+
+                $operations[] = array_map(
+                    fn (string $prefix): string => strtoupper($method).' '.$this->normalizeOpenApiPath($prefix.$path),
+                    $this->openApiServerPathPrefixes(['servers' => $servers]),
+                );
+            }
+        }
+
+        return $operations;
+    }
+
+    /**
+     * The document's top-level `openapi` value: parsed when the parser kept it,
+     * else read from the unindented YAML key, never from a comment or a nested value.
+     *
+     * @param  array<string, mixed>  $document
+     */
+    private function openApiDocumentVersion(string $content, array $document): string
+    {
+        if (is_string($document['openapi'] ?? null)) {
+            return $document['openapi'];
+        }
+
+        return preg_match('/^openapi:[ \t]*["\']?([^"\'\s#]+)/m', $content, $match) === 1 ? $match[1] : '';
     }
 
     /**

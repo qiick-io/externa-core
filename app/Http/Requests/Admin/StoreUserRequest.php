@@ -6,6 +6,7 @@ namespace App\Http\Requests\Admin;
 
 use App\Http\Requests\Concerns\GuardsSuperAdminGrantsTrait;
 use App\Models\User;
+use App\Traits\NormalisesEmailInputTrait;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Facades\Gate;
@@ -19,6 +20,7 @@ use Illuminate\Validation\Validator;
 class StoreUserRequest extends FormRequest
 {
     use GuardsSuperAdminGrantsTrait;
+    use NormalisesEmailInputTrait;
 
     /**
      * Require permission to create users.
