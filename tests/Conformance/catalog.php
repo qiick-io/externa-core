@@ -211,7 +211,7 @@ return [
     [
         'id' => 'C32',
         'tag' => 'behaviour',
-        'description' => 'Encrypted casts cover 2FA/webhook/OIDC/SAML/passkey secrets; key_hash stays plain SHA-256; APP_PREVIOUS_KEYS rotation works',
+        'description' => 'Encrypted casts cover 2FA/webhook/OIDC/SAML/passkey secrets; key_hash is a versioned SHA-256 digest ($sha256$v=1$<hex>; legacy plain hex verifies only); APP_PREVIOUS_KEYS rotation works',
         'decision' => 'knowledge/decisions/2026-11-20-core-hardening',
     ],
     [
