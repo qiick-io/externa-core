@@ -179,6 +179,7 @@ export function useFilesBackgroundJobs(refreshPage: () => void) {
         }, BACKGROUND_JOB_POLL_INTERVAL_MS);
 
         return () => {
+            // oxlint-disable-next-line react/immutability -- effect-local cancellation flag, not render state
             cancelled = true;
             window.clearInterval(intervalId);
         };

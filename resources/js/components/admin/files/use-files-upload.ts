@@ -92,6 +92,7 @@ export function useFilesUpload({
                         (uploadedChunks, total, uploadedBytes) => {
                             const deltaBytes =
                                 uploadedBytes - lastReportedBytes;
+                            // oxlint-disable-next-line react/immutability -- handler-local progress counter, not render state
                             lastReportedBytes = uploadedBytes;
 
                             if (trackIndividually) {
@@ -228,6 +229,7 @@ export function useFilesUpload({
                             ? {
                                   batchUploadId,
                                   onFileComplete: () => {
+                                      // oxlint-disable-next-line react/immutability -- handler-local progress counter, not render state
                                       uploadedFiles += 1;
                                       updateFileUpload(
                                           batchUploadId,

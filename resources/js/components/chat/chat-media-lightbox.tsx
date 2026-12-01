@@ -136,6 +136,7 @@ function ChatMediaLightboxImage({
                     controller.signal,
                 );
 
+                // oxlint-disable-next-line react/immutability -- effect-local blob URL revoked in cleanup, not render state
                 blobUrl = URL.createObjectURL(blob);
                 setDisplayUrl(blobUrl);
                 setLoadingFullRes(false);
