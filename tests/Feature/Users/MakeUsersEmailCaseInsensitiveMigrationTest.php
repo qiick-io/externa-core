@@ -80,6 +80,20 @@ it('stops on a pair only the database collation sees as one address', function (
         ->and(DB::table('users')->where('id', $accentedUserId)->exists())->toBeTrue();
 });
 
+it('names both accounts when the collation folds a pair that only PHP trimming exposes', function () {
+    if (! in_array(DB::getDriverName(), ['mysql', 'mariadb'], true)) {
+        $this->markTestSkipped('Only the MySQL family `_ci` collations fold accents.');
+    }
+
+    // SQL TRIM keeps the tab, PHP trim() removes it: only the write itself meets the collision.
+    $tabbedUserId = insertLegacyUser("\talice@example.test");
+    $accentedUserId = insertLegacyUser('álice@example.test', isTrashed: true);
+
+    expect(fn () => app(UserEmailNormalisationService::class)->normalise())
+        ->toThrow(UserEmailCaseDuplicatesException::class, "id {$accentedUserId} (public id")
+        ->and(DB::table('users')->where('id', $tabbedUserId)->value('email'))->toBe("\talice@example.test");
+});
+
 it('keeps email addresses out of the report', function () {
     insertLegacyUser('private.person@example.com');
     insertLegacyUser(' private.person@example.com');
@@ -96,12 +110,12 @@ it('keeps email addresses out of the report', function () {
     $this->fail('The duplicate accounts were not reported.');
 });
 
-it('lower-cases and trims stored emails, drops their reset tokens, and a second run changes nothing', function () {
+it('lower-cases and trims stored emails, drops reset tokens under both spellings, and a second run changes nothing', function () {
     $legacyUserId = insertLegacyUser(' Giulia.Bianchi@Example.COM');
+    // One token under each spelling: the canonical one may belong to another, deleted account.
     DB::table('password_reset_tokens')->insert([
-        'email' => ' Giulia.Bianchi@Example.COM',
-        'token' => 'hashed-token',
-        'created_at' => now('UTC'),
+        ['email' => ' Giulia.Bianchi@Example.COM', 'token' => 'hashed-token', 'created_at' => now('UTC')],
+        ['email' => 'giulia.bianchi@example.com', 'token' => 'other-hashed-token', 'created_at' => now('UTC')],
     ]);
     $emailNormalisation = app(UserEmailNormalisationService::class);
 

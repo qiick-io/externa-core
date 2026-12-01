@@ -17,11 +17,14 @@ use Illuminate\Support\Facades\Schema;
  *    email once lower-cased and trimmed, by the model's rule or by the database's own
  *    comparison, naming them by id and public id; the operator resolves them and runs
  *    it again. No account is merged or removed.
- * 3. Rewrites stored emails to lower-case, trimmed, in the same transaction as the check,
- *    and drops the password reset tokens of a rewritten address.
+ * 3. Rewrites stored emails to lower-case, trimmed, and drops the password reset tokens
+ *    under the old and the new spelling of a rewritten address.
  * 4. PostgreSQL and SQLite: a unique index on lower(email). `CREATE INDEX` never rebuilds
  *    the table, unlike a SQLite `->change()`. MySQL and MariaDB already compare through
  *    the column's `_ci` collation.
+ *
+ * Steps 2 to 4 run in one transaction, so a concurrent case variant cannot land before
+ * the index and a failure leaves nothing changed.
  *
  * The users date columns stay TIMESTAMP on MySQL and MariaDB (declared C79 divergence):
  * converting them in place collapses DST-overlap instants in a non-UTC session.
@@ -33,11 +36,6 @@ return new class extends Migration
     public function up(): void
     {
         app(UserEmailNormalisationService::class)->normalise();
-
-        if (in_array(DB::connection()->getDriverName(), ['pgsql', 'sqlite'], true)
-            && ! Schema::hasIndex('users', 'users_email_lower_unique')) {
-            DB::statement('CREATE UNIQUE INDEX users_email_lower_unique ON users (lower(email))');
-        }
     }
 
     /**

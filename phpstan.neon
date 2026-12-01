@@ -61,3 +61,5 @@ parameters:
             errorIdentifier: externa.rawSql
             allowIn:
                 - 'app/Services/Health/ReadinessChecksService.php'
+                # Users standard upgrade: CREATE UNIQUE INDEX on lower(email), a fixed statement.
+                - 'app/Services/Users/UserEmailNormalisationService.php'

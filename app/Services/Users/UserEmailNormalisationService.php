@@ -26,9 +26,12 @@ final class UserEmailNormalisationService
      */
     private const CASE_SENSITIVE_COLLATION_PATTERN = '/(_bin|_cs)$/';
 
+    public const CASE_INSENSITIVE_INDEX = 'users_email_lower_unique';
+
     /**
-     * Check, then rewrite, in one transaction: a concurrent writer cannot slip a colliding
-     * address between the check and the rewrite, and a failure leaves no email changed.
+     * Check, rewrite and constrain in one transaction: a concurrent writer cannot slip a
+     * colliding address in before the index exists, and a failure leaves no email changed.
+     * PostgreSQL and SQLite run the `CREATE INDEX` inside it; MySQL and MariaDB need none.
      *
      * @return int Number of rows rewritten
      *
@@ -41,9 +44,23 @@ final class UserEmailNormalisationService
 
         return DB::transaction(function (): int {
             $this->assertNoCaseDuplicates();
+            $writtenCount = $this->normaliseStoredEmails();
+            $this->addCaseInsensitiveIndex();
 
-            return $this->normaliseStoredEmails();
+            return $writtenCount;
         });
+    }
+
+    /**
+     * A unique index on lower(email) on PostgreSQL and SQLite. `CREATE INDEX` never rebuilds
+     * the table, unlike a SQLite `->change()`. Re-runnable.
+     */
+    public function addCaseInsensitiveIndex(): void
+    {
+        if (in_array(DB::connection()->getDriverName(), ['pgsql', 'sqlite'], true)
+            && ! DB::connection()->getSchemaBuilder()->hasIndex('users', self::CASE_INSENSITIVE_INDEX)) {
+            DB::connection()->statement('CREATE UNIQUE INDEX '.self::CASE_INSENSITIVE_INDEX.' ON users (lower(email))');
+        }
     }
 
     /**
@@ -130,17 +147,44 @@ final class UserEmailNormalisationService
                     ->update(['email' => $canonicalEmail]);
             } catch (QueryException) {
                 // The previous exception is dropped on purpose: its SQL carries the address.
-                throw new RuntimeException(
-                    "users row {$userRow->id}: its normalised email collides with another account under the database's comparison. No email was changed; resolve the pair and run the upgrade again.",
-                );
+                throw $this->collisionFoundWhileWriting((int) $userRow->id, $canonicalEmail);
             }
 
+            // Tokens under either spelling: one under the new spelling may belong to another
+            // (deleted) account and must not start resetting this one.
             DB::table((string) config('auth.passwords.users.table', 'password_reset_tokens'))
-                ->where('email', $storedEmail)
+                ->whereIn('email', [$storedEmail, $canonicalEmail])
                 ->delete();
         }
 
         return $writtenCount;
+    }
+
+    /**
+     * The unique index refused a rewrite the preflight did not foresee (a MySQL `_ci`
+     * collation can fold what PHP keeps apart, such as accents after other whitespace).
+     * MySQL keeps the transaction usable after a failed statement, so the other account
+     * can be named; the transaction then rolls every rewrite back.
+     */
+    private function collisionFoundWhileWriting(int $userId, string $canonicalEmail): RuntimeException
+    {
+        $collidingAccount = in_array(DB::connection()->getDriverName(), ['mysql', 'mariadb'], true)
+            ? DB::table('users')->select(['id', 'public_id'])->where('email', $canonicalEmail)->where('id', '!=', $userId)->first()
+            : null;
+        $writtenAccount = DB::table('users')->select(['id', 'public_id'])->where('id', $userId)->first();
+
+        if ($collidingAccount === null || $writtenAccount === null) {
+            return new RuntimeException(
+                "users row {$userId}: its normalised email collides with another account under the database's comparison. No email was changed; resolve the pair and run the upgrade again.",
+            );
+        }
+
+        $accountOf = static fn (\stdClass $userRow): array => [
+            'id' => (int) $userRow->id,
+            'public_id' => $userRow->public_id === null ? null : (string) $userRow->public_id,
+        ];
+
+        return UserEmailCaseDuplicatesException::forGroups([[$accountOf($collidingAccount), $accountOf($writtenAccount)]]);
     }
 
     /**
