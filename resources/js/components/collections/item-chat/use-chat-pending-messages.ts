@@ -200,6 +200,7 @@ export function useChatPendingMessages({
             const applySnapshot = (
                 updater: (row: PendingChatMessage) => PendingChatMessage,
             ): void => {
+                // oxlint-disable-next-line react/immutability -- handler-local snapshot, not render state
                 snapshot = updater(snapshot);
                 patchPending(clientId, () => snapshot);
             };
