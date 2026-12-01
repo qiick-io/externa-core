@@ -9,6 +9,10 @@ Version source of truth: `composer.json` `version` (mirrored in `package.json`).
 
 ## [Unreleased]
 
+### Security
+
+- **Laravel security updates** (#877): `laravel/framework` 13.40.0 → 13.45.0 (GHSA-c25c-x5r7-2v5m and 15 more advisories, fixed in 13.44.1), `laravel/reverb` 1.12.0 → 1.14.0 (GHSA-7h55-x58f-7jm7 and 3 more), `laravel/fortify` 1.41.0 → 1.44.0 (GHSA-72pr-vgpx-x986). PHP **8.4.28** is now required (`composer.json` `^8.4.28`, Docker base `php:8.4.28-fpm-bookworm`). The activity log export now reads rows in chunks with `lazy()`, so `causer` and `subject` are eager-loaded instead of lazy-loaded per row.
+
 ### Fixed
 
 - **The filter bar never disappears on an empty list** (#866, qiick-io/app-ui#333): users, collections and collection items no longer hide the bar while the list is empty, so nothing jumps when the first record arrives and the trash stays reachable from Filters. A search or filter that matches nothing keeps every control enabled and shows "No results for these filters" with **Clear all filters** (collection fields too). Before the first field the fields search stays in place, disabled (`aria-disabled`). The `@qiick` registry pin moves to app-ui#333.

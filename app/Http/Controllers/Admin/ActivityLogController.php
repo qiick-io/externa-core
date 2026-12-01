@@ -70,6 +70,10 @@ class ActivityLogController extends Controller
 
     /**
      * Stream filtered activity logs as CSV or JSON (same filters as index).
+     *
+     * Rows are read in chunks with `lazy()`, not `cursor()`: a cursor never eager-loads
+     * `causer` / `subject`, so every row would lazy-load its causer (blocked by
+     * `Model::preventLazyLoading()`, which the framework now enforces on cursor rows too).
      */
     public function export(Request $request): StreamedResponse
     {
@@ -89,7 +93,7 @@ class ActivityLogController extends Controller
             return response()->streamDownload(function () use ($query): void {
                 echo '[';
                 $first = true;
-                foreach ($query->cursor() as $activity) {
+                foreach ($query->lazy() as $activity) {
                     /** @var Activity $activity */
                     if (! $first) {
                         echo ',';
@@ -124,7 +128,7 @@ class ActivityLogController extends Controller
                 'properties',
             ]);
 
-            foreach ($query->cursor() as $activity) {
+            foreach ($query->lazy() as $activity) {
                 /** @var Activity $activity */
                 $row = $this->exportRow($activity);
                 fputcsv($out, [
