@@ -60,8 +60,6 @@
             "title": "No collections yet",
             "description": "Collections group your content fields and items. Create one to get started.",
             "cta": "Create your first collection",
-            "filteredTitle": "No collections match",
-            "filteredDescription": "Try a different search or clear filters to see all collections.",
             "trashTitle": "Trash is empty",
             "trashDescription": "Deleted collections will appear here until you restore or permanently remove them."
         },
@@ -69,8 +67,6 @@
             "title": "No items yet",
             "description": "Add your first content item to this collection.",
             "cta": "Create your first item",
-            "filteredTitle": "No items match",
-            "filteredDescription": "Try a different search or clear filters to see all items.",
             "trashTitle": "Trash is empty",
             "trashDescription": "Deleted items will appear here until you restore or permanently remove them."
         },
@@ -78,8 +74,6 @@
             "title": "No users yet",
             "description": "Invite teammates so they can manage content and settings.",
             "cta": "Create your first user",
-            "filteredTitle": "No users found",
-            "filteredDescription": "Try a different search or clear filters to see all users.",
             "trashTitle": "Trash is empty",
             "trashDescription": "Deleted users will appear here until you restore or permanently remove them."
         },
@@ -1480,7 +1474,6 @@
             "fill": "Fill width"
         },
         "reorderColumn": "Reorder {{label}}",
-        "noFieldsMatch": "No fields match your search.",
         "fieldSettings": {
             "common": {
                 "fieldWidth": "Field width",
@@ -2512,6 +2505,9 @@
         "filterBy": "Filter by…",
         "filters": "Filters",
         "from": "From",
+        "noResultsDescription": "Change or clear the filters and the search.",
+        "noResultsTitle": "No results for these filters",
+        "noResultsWidenRange": "Change or clear the filters and the search, or widen the time range.",
         "pickDates": "Pick dates",
         "remove": "Remove filter {{filter}}",
         "savedViews": "Saved views",

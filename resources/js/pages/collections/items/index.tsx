@@ -1,16 +1,9 @@
 import { Head, Link } from '@inertiajs/react';
-import {
-    Download,
-    FolderOpen,
-    Plus,
-    Rows3,
-    SearchX,
-    Trash2,
-} from 'lucide-react';
+import { Download, FolderOpen, Plus, Rows3, Trash2 } from 'lucide-react';
 import { useMemo, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import FieldController from '@/actions/App/Http/Controllers/Collections/FieldController';
-import { FilterBar } from '@/components/admin/filter-bar';
+import { FilterBar, FilterBarNoResults } from '@/components/admin/filter-bar';
 import { HeaderIconButton } from '@/components/admin/header-icon-button';
 import { PageEmptyState } from '@/components/admin/page-empty-state';
 import { AskAiButton } from '@/components/ai/ask-ai-button';
@@ -19,7 +12,6 @@ import {
     CollectionEditDrawer,
     useCollectionEditDrawer,
 } from '@/components/collections/collection-edit-drawer';
-import { EmptyStatus } from '@/components/empty-status';
 import {
     PageLayout,
     hasTablePaginationFooter,
@@ -172,11 +164,6 @@ export default function ItemsIndex({
         hasDraftFilter ||
         inReviewFilter;
     const isListEmpty = items.data.length === 0;
-    const hideListChrome =
-        isListEmpty &&
-        !hasActiveFilters &&
-        !isTrashed &&
-        listLayout === 'table';
 
     const breadcrumbs: BreadcrumbItem[] = useMemo(
         () => [
@@ -357,130 +344,125 @@ export default function ItemsIndex({
 
             <PageLayout
                 filters={
-                    hideListChrome ? undefined : (
-                        <FilterBar
-                            search={filterTitle}
-                            onSearchChange={setFilterTitle}
-                            searchPlaceholder={
-                                isTrashed
-                                    ? t('collections.itemsList.searchTrash')
-                                    : t('collections.itemsList.searchTitle')
-                            }
-                            filters={filterDefinitions}
-                            values={filterValues}
-                            onValuesChange={applyFilterValues}
-                            // Clear all: the title search, the advanced rules, the flags and the trash in ONE visit.
-                            onClearAll={() => {
-                                setFilterTitle('');
-                                setFilterRules([]);
-                                visit({
-                                    title: '',
-                                    rules: [],
-                                    has_draft: false,
-                                    in_review: false,
-                                    trashed: false,
-                                });
-                            }}
-                            selectedCount={selected.length}
-                            onClearSelection={() => setSelected([])}
-                            bulkActions={
-                                <>
-                                    <AskAiButton
-                                        mode="toolbar"
-                                        prompt={seedItemsBulkPrompt(
+                    <FilterBar
+                        search={filterTitle}
+                        onSearchChange={setFilterTitle}
+                        searchPlaceholder={
+                            isTrashed
+                                ? t('collections.itemsList.searchTrash')
+                                : t('collections.itemsList.searchTitle')
+                        }
+                        filters={filterDefinitions}
+                        values={filterValues}
+                        onValuesChange={applyFilterValues}
+                        // Clear all: the title search, the advanced rules, the flags and the trash in ONE visit.
+                        onClearAll={() => {
+                            setFilterTitle('');
+                            setFilterRules([]);
+                            visit({
+                                title: '',
+                                rules: [],
+                                has_draft: false,
+                                in_review: false,
+                                trashed: false,
+                            });
+                        }}
+                        selectedCount={selected.length}
+                        onClearSelection={() => setSelected([])}
+                        bulkActions={
+                            <>
+                                <AskAiButton
+                                    mode="toolbar"
+                                    prompt={seedItemsBulkPrompt(
+                                        {
+                                            id: collection.id,
+                                            name: collection.name,
+                                        },
+                                        selectedRows.map((row) => ({
+                                            id: row.id,
+                                            label: itemLabel(row),
+                                        })),
+                                    )}
+                                />
+                                {!isTrashed &&
+                                    can(
+                                        PermissionEnum.CanDeleteCollections,
+                                    ) && (
+                                        <Button
+                                            type="button"
+                                            variant="destructive-outline"
+                                            onClick={() =>
+                                                setPendingBulkAction('delete')
+                                            }
+                                        >
+                                            {t('common.delete')}
+                                        </Button>
+                                    )}
+                                {isTrashed &&
+                                    can(
+                                        PermissionEnum.CanRestoreCollections,
+                                    ) && (
+                                        <Button
+                                            type="button"
+                                            variant="outline"
+                                            onClick={() => bulk('restore')}
+                                        >
+                                            {t('common.restore')}
+                                        </Button>
+                                    )}
+                                {isTrashed &&
+                                    can(
+                                        PermissionEnum.CanForceDeleteCollections,
+                                    ) && (
+                                        <Button
+                                            type="button"
+                                            variant="destructive-outline"
+                                            onClick={() =>
+                                                setPendingBulkAction(
+                                                    'force_delete',
+                                                )
+                                            }
+                                        >
+                                            {t('common.deletePermanently')}
+                                        </Button>
+                                    )}
+                            </>
+                        }
+                        viewMenu={
+                            hasSelection ? undefined : (
+                                <ItemsLayoutControls
+                                    listLayout={listLayout}
+                                    setLayout={setLayout}
+                                    kanbanFields={kanbanFields}
+                                    kanbanField={kanbanField}
+                                    onKanbanFieldChange={(value) => {
+                                        setKanbanField(value);
+                                        persistPrefs(
+                                            listColumns,
+                                            columnAligns,
                                             {
-                                                id: collection.id,
-                                                name: collection.name,
+                                                kanban_field: value,
                                             },
-                                            selectedRows.map((row) => ({
-                                                id: row.id,
-                                                label: itemLabel(row),
-                                            })),
-                                        )}
-                                    />
-                                    {!isTrashed &&
-                                        can(
-                                            PermissionEnum.CanDeleteCollections,
-                                        ) && (
-                                            <Button
-                                                type="button"
-                                                variant="destructive-outline"
-                                                onClick={() =>
-                                                    setPendingBulkAction(
-                                                        'delete',
-                                                    )
-                                                }
-                                            >
-                                                {t('common.delete')}
-                                            </Button>
-                                        )}
-                                    {isTrashed &&
-                                        can(
-                                            PermissionEnum.CanRestoreCollections,
-                                        ) && (
-                                            <Button
-                                                type="button"
-                                                variant="outline"
-                                                onClick={() => bulk('restore')}
-                                            >
-                                                {t('common.restore')}
-                                            </Button>
-                                        )}
-                                    {isTrashed &&
-                                        can(
-                                            PermissionEnum.CanForceDeleteCollections,
-                                        ) && (
-                                            <Button
-                                                type="button"
-                                                variant="destructive-outline"
-                                                onClick={() =>
-                                                    setPendingBulkAction(
-                                                        'force_delete',
-                                                    )
-                                                }
-                                            >
-                                                {t('common.deletePermanently')}
-                                            </Button>
-                                        )}
-                                </>
-                            }
-                            viewMenu={
-                                hasSelection ? undefined : (
-                                    <ItemsLayoutControls
-                                        listLayout={listLayout}
-                                        setLayout={setLayout}
-                                        kanbanFields={kanbanFields}
-                                        kanbanField={kanbanField}
-                                        onKanbanFieldChange={(value) => {
-                                            setKanbanField(value);
-                                            persistPrefs(
-                                                listColumns,
-                                                columnAligns,
-                                                {
-                                                    kanban_field: value,
-                                                },
-                                            );
-                                        }}
-                                        calendarFields={calendarFields}
-                                        calendarField={calendarField}
-                                        onCalendarFieldChange={(value) => {
-                                            setCalendarField(value);
-                                            persistPrefs(
-                                                listColumns,
-                                                columnAligns,
-                                                {
-                                                    calendar_field: value,
-                                                },
-                                            );
-                                        }}
-                                    />
-                                )
-                            }
-                        />
-                    )
+                                        );
+                                    }}
+                                    calendarFields={calendarFields}
+                                    calendarField={calendarField}
+                                    onCalendarFieldChange={(value) => {
+                                        setCalendarField(value);
+                                        persistPrefs(
+                                            listColumns,
+                                            columnAligns,
+                                            {
+                                                calendar_field: value,
+                                            },
+                                        );
+                                    }}
+                                />
+                            )
+                        }
+                    />
                 }
                 footer={
-                    !hideListChrome &&
                     listLayout === 'table' &&
                     hasTablePaginationFooter(items) ? (
                         <TablePaginationFooter pagination={items} />
@@ -515,37 +497,24 @@ export default function ItemsIndex({
                         isTrashed={isTrashed}
                     />
                 ) : null}
-                {listLayout === 'table' && isListEmpty ? (
+                {listLayout === 'table' && isListEmpty && hasActiveFilters ? (
+                    <FilterBarNoResults onClearAll={clearFilters} />
+                ) : null}
+                {listLayout === 'table' && isListEmpty && !hasActiveFilters ? (
                     <PageEmptyState
-                        icon={
-                            hasActiveFilters
-                                ? SearchX
-                                : isTrashed
-                                  ? Trash2
-                                  : FolderOpen
-                        }
+                        icon={isTrashed ? Trash2 : FolderOpen}
                         title={
-                            <EmptyStatus>
-                                {hasActiveFilters
-                                    ? t('emptyState.items.filteredTitle')
-                                    : isTrashed
-                                      ? t('emptyState.items.trashTitle')
-                                      : t('emptyState.items.title')}
-                            </EmptyStatus>
+                            isTrashed
+                                ? t('emptyState.items.trashTitle')
+                                : t('emptyState.items.title')
                         }
                         description={
-                            hasActiveFilters
-                                ? t('emptyState.items.filteredDescription')
-                                : isTrashed
-                                  ? t('emptyState.items.trashDescription')
-                                  : t('emptyState.items.description')
+                            isTrashed
+                                ? t('emptyState.items.trashDescription')
+                                : t('emptyState.items.description')
                         }
                         action={
-                            hasActiveFilters ? (
-                                <Button type="button" onClick={clearFilters}>
-                                    {t('common.clearFilters')}
-                                </Button>
-                            ) : isTrashed ? (
+                            isTrashed ? (
                                 <Button
                                     type="button"
                                     onClick={() => visit({ trashed: false })}
@@ -562,14 +531,12 @@ export default function ItemsIndex({
                             ) : undefined
                         }
                         docsHref={
-                            hasActiveFilters || isTrashed
+                            isTrashed
                                 ? undefined
                                 : 'https://docs.qiick.io/externa'
                         }
                         docsLabel={
-                            hasActiveFilters || isTrashed
-                                ? undefined
-                                : t('common.learnMore')
+                            isTrashed ? undefined : t('common.learnMore')
                         }
                     />
                 ) : null}

@@ -37,9 +37,12 @@ export type FilterBarView = {
 export function SavedViewsMenu({
     views,
     activeViewId,
+    isDisabled = false,
 }: {
     views: FilterBarView[];
     activeViewId?: string;
+    /** First use: `aria-disabled` (the bar keeps it from opening). */
+    isDisabled?: boolean;
 }) {
     const { t } = useTranslation();
     const activeView = views.find((view) => view.id === activeViewId);
@@ -52,6 +55,7 @@ export function SavedViewsMenu({
                     type="button"
                     variant="outline"
                     className="max-w-64 shrink-0"
+                    aria-disabled={isDisabled || undefined}
                     // The name starts with the visible text (WCAG 2.5.3 label in name).
                     aria-label={`${label}${activeView?.count === undefined ? '' : ` ${activeView.count}`}, ${t('filterBar.savedViews')}`}
                 >
