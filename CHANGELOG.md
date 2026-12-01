@@ -9,6 +9,21 @@ Version source of truth: `composer.json` `version` (mirrored in `package.json`).
 
 ## [Unreleased]
 
+## [1.5.4] - Unreleased
+
+### Security
+
+- **Laravel security updates** (#877): `laravel/framework` 13.40.0 → 13.45.0 (GHSA-c25c-x5r7-2v5m and 15 more advisories, fixed in 13.44.1), `laravel/reverb` 1.12.0 → 1.14.0 (GHSA-7h55-x58f-7jm7 and 3 more), `laravel/fortify` 1.41.0 → 1.44.0 (GHSA-72pr-vgpx-x986).
+- **PHP 8.4.28 required** (the 19 Nov 2026 security release): `composer.json` requires `^8.4.28` and the Docker image is based on `php:8.4.28-fpm-bookworm`.
+
+### Fixed
+
+- The activity log CSV / JSON export reads rows in chunks with `lazy()`, so `causer` and `subject` are eager-loaded; with the updated framework the old `cursor()` loop failed on lazy loading.
+
+### Upgrade notes
+
+- No migrations and no configuration changes. Self-hosted installs on PHP below 8.4.28 must upgrade PHP first, because `composer install` refuses the update otherwise. Docker images pick it up from the new base image. Then run `php artisan externa:upgrade` as usual.
+
 ## [1.5.3] - 2026-11-29
 
 ### Security

@@ -44,7 +44,7 @@ Stack: **Laravel 13**, **Inertia + React 19**, Vite, Spatie Permission / Activit
 
 | Requirement | Notes |
 | --- | --- |
-| **PHP 8.4.27+** | `composer.json` requires `^8.4.27`; `.php-version` selects the PHP 8.4 line for Flock, Herd and other version managers. Required for CVE-2026-109618 / CVE-2026-109619. |
+| **PHP 8.4.28+** | `composer.json` requires `^8.4.28`; `.php-version` selects the PHP 8.4 line for Flock, Herd and other version managers. Required for CVE-2026-109618 / CVE-2026-109619 and the PHP 8.4.28 security release. |
 | **Composer 2** | PHP dependencies and `composer setup` / `composer run dev`. |
 | **Node.js 24** | Pinned in `.nvmrc` and `package.json` `engines`. Use `nvm use` (or equivalent). |
 | **Database** | **SQLite** 3.x (local/CI default); **PostgreSQL** 15+ (16 preferred, production recommended); **MySQL** 8.0+; **MariaDB** 10.6+ (10.11+ preferred). MySQL/MariaDB: `utf8mb4` / `utf8mb4_unicode_ci`. Matrix: [Supported databases](https://docs.qiick.io/externa/supported-databases). |
@@ -138,7 +138,7 @@ Open the repo in VS Code **Reopen in Container** or GitHub Codespaces — `.devc
 
 Official local path is **Compose** (`compose.yaml`) — Sail stays in `require-dev` but is not required. Stack: app (nginx+php-fpm) + Vite + Postgres + Redis + Horizon + Reverb + scheduler + Pulse + Mailpit. Optional MinIO profile for `FILES_DISK=s3`.
 
-Image base is pinned to **`php:8.4.27-fpm-bookworm`**. Runtime hardening lives in `docker/php/php.ini` (copied as `zz-externa.ini`): `session.upload_progress.enabled=0`, `session.use_strict_mode=1`, and body/multipart limits aligned with nginx `client_max_body_size` (`post_max_size` / `upload_max_filesize` 100M, `max_input_vars=3000`, `max_input_nesting_level=64`, `max_file_uploads=20`). Multipart admin uploads still work within those limits. `memory_limit` stays `512M` (not `-1`). Nginx must not set `PHP_VALUE` / `PHP_ADMIN_VALUE` (`docker/nginx/default.conf`).
+Image base is pinned to **`php:8.4.28-fpm-bookworm`**. Runtime hardening lives in `docker/php/php.ini` (copied as `zz-externa.ini`): `session.upload_progress.enabled=0`, `session.use_strict_mode=1`, and body/multipart limits aligned with nginx `client_max_body_size` (`post_max_size` / `upload_max_filesize` 100M, `max_input_vars=3000`, `max_input_nesting_level=64`, `max_file_uploads=20`). Multipart admin uploads still work within those limits. `memory_limit` stays `512M` (not `-1`). Nginx must not set `PHP_VALUE` / `PHP_ADMIN_VALUE` (`docker/nginx/default.conf`).
 
 ```bash
 cp .env.docker.example .env
