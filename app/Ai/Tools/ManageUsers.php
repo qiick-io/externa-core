@@ -156,7 +156,7 @@ class ManageUsers implements Approvable, ClassifiesToolActionsContract, Tool
         }
 
         $firstName = trim((string) $request->string('first_name'));
-        $email = trim((string) $request->string('email'));
+        $email = User::normaliseEmail((string) $request->string('email'));
         $password = (string) $request->string('password');
 
         if ($firstName === '' || $email === '' || $password === '') {
@@ -234,7 +234,7 @@ class ManageUsers implements Approvable, ClassifiesToolActionsContract, Tool
         }
 
         if ($request->filled('email')) {
-            $email = trim((string) $request->string('email'));
+            $email = User::normaliseEmail((string) $request->string('email'));
 
             if (! filter_var($email, FILTER_VALIDATE_EMAIL)) {
                 return 'Error: Invalid email.';

@@ -9,6 +9,10 @@ Version source of truth: `composer.json` `version` (mirrored in `package.json`).
 
 ## [Unreleased]
 
+### Security
+
+- **One account per email, whatever its case** (#874, fleet users standard qiick-io/app-ui#346): the admin forms did not lower-case email addresses, so on PostgreSQL and SQLite `Mario@x.it` and `mario@x.it` could be two accounts and an SSO login linked by email could reach the wrong one. The `User` model now stores every email lower-cased and trimmed (`NormalisesUserEmailTrait`, synced from app-ui), the admin and profile forms validate the normalised address, and the database refuses a case variant on every engine (a `lower(email)` unique index on PostgreSQL, `NOCASE` on SQLite; MySQL and MariaDB already compared case-insensitively). The upgrade migration stops with a report when existing accounts collide, instead of merging them (see `UPGRADING.md`); on MySQL and MariaDB it also turns the users date columns into `DATETIME`. The standards pack moves to the users standard (C1, C78, C79).
+
 ### Fixed
 
 - **The filter bar never disappears on an empty list** (#866, qiick-io/app-ui#333): users, collections and collection items no longer hide the bar while the list is empty, so nothing jumps when the first record arrives and the trash stays reachable from Filters. A search or filter that matches nothing keeps every control enabled and shows "No results for these filters" with **Clear all filters** (collection fields too). Before the first field the fields search stays in place, disabled (`aria-disabled`). The `@qiick` registry pin moves to app-ui#333.

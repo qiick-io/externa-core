@@ -221,6 +221,23 @@ it('links an existing user by verified email only with auto-link on', function (
     expect(UserIdentity::query()->sole()->subject)->toBe('sub-new');
 });
 
+it('links an account stored before the users standard whatever the case of either email', function () {
+    // Users standard: the model stores the email lower-cased, laravel-oidc matches the lower-cased claim.
+    $identityProvider = FakeIdentityProvider::fake(issuer: FAKE_ISSUER, clientId: 'externa-app');
+    $user = User::factory()->create(['email' => ' SSO.Mixed@Example.COM ']);
+
+    enableOidc(['oidc_auto_link' => true]);
+    signInThroughSso($this, $identityProvider, [
+        'sub' => 'sub-mixed-case',
+        'email' => 'Sso.Mixed@example.com',
+        'email_verified' => true,
+    ])->assertRedirect();
+
+    $this->assertAuthenticatedAs($user);
+    expect($user->refresh()->email)->toBe('sso.mixed@example.com')
+        ->and(User::query()->count())->toBe(1);
+});
+
 it('jit on creates user with default role and allowed domain', function () {
     $identityProvider = FakeIdentityProvider::fake(issuer: FAKE_ISSUER, clientId: 'externa-app');
     enableOidc([

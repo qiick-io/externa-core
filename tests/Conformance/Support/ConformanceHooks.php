@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Qiick\Standards\Conformance\Support;
 
+use Illuminate\Database\Eloquent\Model;
+
 /**
  * Product-supplied settings and behaviour hooks for conformance checks.
  *
@@ -28,6 +30,7 @@ namespace Qiick\Standards\Conformance\Support;
  *     settingsTable?: string,
  *     activityTable?: string,
  *     apiKeysTable?: string,
+ *     apiKeysPublicIdColumn?: string,
  *     principalsTable?: string,
  *     userIdentitiesTable?: string,
  * }
@@ -35,8 +38,8 @@ namespace Qiick\Standards\Conformance\Support;
 final class ConformanceHooks
 {
     /**
-     * @param ConformanceConfig $config
-     * @param array<string, callable> $callables
+     * @param  ConformanceConfig  $config
+     * @param  array<string, callable>  $callables
      */
     public function __construct(
         private readonly array $config,
@@ -107,7 +110,7 @@ final class ConformanceHooks
     }
 
     /**
-     * @param non-empty-string $key
+     * @param  non-empty-string  $key
      */
     public function requireCallable(string $key): void
     {
@@ -126,7 +129,7 @@ final class ConformanceHooks
      * Require a behaviour hook that receives a probe and must call {@see ConformanceBehaviourProbe::pass()}
      * after exercising the real product path. An empty no-op stays red.
      *
-     * @param non-empty-string $key
+     * @param  non-empty-string  $key
      */
     public function requireProved(string $key): void
     {
@@ -138,7 +141,7 @@ final class ConformanceHooks
             );
         }
 
-        $probe = new ConformanceBehaviourProbe();
+        $probe = new ConformanceBehaviourProbe;
         $callback($probe);
 
         if (! $probe->hasPassed()) {
@@ -185,7 +188,7 @@ final class ConformanceHooks
 
         $created = $callback();
 
-        return $created instanceof \Illuminate\Database\Eloquent\Model ? $created->getKey() : $created;
+        return $created instanceof Model ? $created->getKey() : $created;
     }
 
     public function hasCallable(string $key): bool
