@@ -3,7 +3,7 @@ import { PackagePlus, Plus } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import FieldController from '@/actions/App/Http/Controllers/Collections/FieldController';
-import { FilterBar } from '@/components/admin/filter-bar';
+import { FilterBar, FilterBarNoResults } from '@/components/admin/filter-bar';
 import { HeaderIconButton } from '@/components/admin/header-icon-button';
 import { ApplyFieldPackDialog } from '@/components/collections/apply-field-pack-dialog';
 import type { FieldPackSummary } from '@/components/collections/apply-field-pack-dialog';
@@ -226,6 +226,8 @@ export default function CollectionsFields({
                 }
                 filters={
                     <FilterBar
+                        // No field yet: the search has nothing to find.
+                        isDisabled={fields.length === 0}
                         search={searchQuery}
                         onSearchChange={setSearchQuery}
                         searchPlaceholder={t('collections.searchFields')}
@@ -269,9 +271,7 @@ export default function CollectionsFields({
                         </div>
                     </div>
                 ) : searchQueryActive && filteredFields.length === 0 ? (
-                    <p className="py-8 text-center text-sm text-muted-foreground">
-                        {t('collections.noFieldsMatch')}
-                    </p>
+                    <FilterBarNoResults onClearAll={() => setSearchQuery('')} />
                 ) : (
                     <CollectionFieldsList
                         collectionId={collection.id}

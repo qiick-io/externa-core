@@ -60,8 +60,6 @@
             "title": "Nessuna collection ancora",
             "description": "Le collection raggruppano campi e contenuti. Creane una per iniziare.",
             "cta": "Crea la tua prima collection",
-            "filteredTitle": "Nessuna collection corrispondente",
-            "filteredDescription": "Prova un'altra ricerca o cancella i filtri per vedere tutte le collection.",
             "trashTitle": "Il cestino è vuoto",
             "trashDescription": "Le collection eliminate compariranno qui finché non le ripristini o le rimuovi definitivamente."
         },
@@ -69,8 +67,6 @@
             "title": "Nessun elemento ancora",
             "description": "Aggiungi il primo contenuto a questa collection.",
             "cta": "Crea il tuo primo elemento",
-            "filteredTitle": "Nessun elemento corrispondente",
-            "filteredDescription": "Prova un'altra ricerca o cancella i filtri per vedere tutti gli elementi.",
             "trashTitle": "Il cestino è vuoto",
             "trashDescription": "Gli elementi eliminati compariranno qui finché non li ripristini o li rimuovi definitivamente."
         },
@@ -78,8 +74,6 @@
             "title": "Nessun utente ancora",
             "description": "Invita i colleghi per gestire contenuti e impostazioni.",
             "cta": "Crea il tuo primo utente",
-            "filteredTitle": "Nessun utente trovato",
-            "filteredDescription": "Prova un'altra ricerca o cancella i filtri per vedere tutti gli utenti.",
             "trashTitle": "Il cestino è vuoto",
             "trashDescription": "Gli utenti eliminati compariranno qui finché non li ripristini o li rimuovi definitivamente."
         },
@@ -1480,7 +1474,6 @@
             "fill": "Riempi larghezza"
         },
         "reorderColumn": "Riordina {{label}}",
-        "noFieldsMatch": "Nessun campo corrisponde alla ricerca.",
         "fieldSettings": {
             "common": {
                 "fieldWidth": "Larghezza del campo",
@@ -2512,6 +2505,9 @@
         "filterBy": "Filtra per…",
         "filters": "Filtri",
         "from": "Da",
+        "noResultsDescription": "Modifica o rimuovi i filtri e la ricerca.",
+        "noResultsTitle": "Nessun risultato per questi filtri",
+        "noResultsWidenRange": "Modifica o rimuovi i filtri e la ricerca, oppure allarga l'intervallo di tempo.",
         "pickDates": "Scegli le date",
         "remove": "Rimuovi filtro {{filter}}",
         "savedViews": "Viste salvate",

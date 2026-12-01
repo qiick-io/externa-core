@@ -453,8 +453,11 @@ export function timeRangeLabel(timeRange: FilterBarTimeRange): string {
 /** Desktop: the one time range dropdown of the row. */
 export function TimeRangeMenu({
     timeRange,
+    isDisabled = false,
 }: {
     timeRange: FilterBarTimeRange;
+    /** First use: `aria-disabled` (the bar keeps it from opening). */
+    isDisabled?: boolean;
 }) {
     const { t, i18n } = useTranslation();
     const [isOpen, setIsOpen] = useState(false);
@@ -475,6 +478,7 @@ export function TimeRangeMenu({
                         variant="outline"
                         className="max-w-72 shrink-0"
                         aria-label={`${label}, ${t('filterBar.timeRange')}`}
+                        aria-disabled={isDisabled || undefined}
                     >
                         <Clock className="size-4" aria-hidden="true" />
                         <span className="truncate">{label}</span>

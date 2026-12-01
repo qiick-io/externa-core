@@ -9,6 +9,10 @@ Version source of truth: `composer.json` `version` (mirrored in `package.json`).
 
 ## [Unreleased]
 
+### Fixed
+
+- **The filter bar never disappears on an empty list** (#866, qiick-io/app-ui#333): users, collections and collection items no longer hide the bar while the list is empty, so nothing jumps when the first record arrives and the trash stays reachable from Filters. A search or filter that matches nothing keeps every control enabled and shows "No results for these filters" with **Clear all filters** (collection fields too). Before the first field the fields search stays in place, disabled (`aria-disabled`). The `@qiick` registry pin moves to app-ui#333.
+
 ### Changed
 
 - **Filter bar priority+ overflow** (#863, qiick-io/app-ui#328): the search sits left, Filters is always last, and controls move into the Filters menu as the bar narrows. The menu shows chevrons on fields with a list, checkboxes for booleans, values only while a field filters, and ends with **Clear all filters**; Clear all resets the filters and the search in one visit on Users, Groups, Collections, Items, Activity log and the chat hub (`lib/filter-bar-reset.ts`). Merges `filter-bar` from the registry while keeping externa's `custom` field (the overrides still apply), takes the registry's new filter bar tests, adds the `filterBar.clearAllFilters`, `cleared` and `defaultValue` locale keys, and pins `@qiick` to `71f30d52240a88345dc6929bb6206c9828f81070` (app-ui develop after #328). Row actions were already always visible here, now the app-ui standard.

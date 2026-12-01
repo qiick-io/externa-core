@@ -1,6 +1,11 @@
-import { X } from 'lucide-react';
+import { SearchX, X } from 'lucide-react';
 import { useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
-import type { ReactNode, RefObject } from 'react';
+import type {
+    KeyboardEvent,
+    ReactNode,
+    RefObject,
+    SyntheticEvent,
+} from 'react';
 import { useTranslation } from 'react-i18next';
 import { TimeRangeMenu } from '@/components/admin/filter-bar-fields';
 import type { FilterBarTimeRange } from '@/components/admin/filter-bar-fields';
@@ -12,6 +17,7 @@ import {
 } from '@/components/admin/filter-bar-menu';
 import { SavedViewsMenu } from '@/components/admin/filter-bar-views';
 import type { FilterBarView } from '@/components/admin/filter-bar-views';
+import { PageEmptyState } from '@/components/admin/page-empty-state';
 import { RemovableBadge } from '@/components/removable-badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -57,6 +63,14 @@ export type FilterBarProps = {
     onClearAll?: () => void;
     /** How many view menu settings differ from their defaults (hidden columns, …): counted on Filters while the menu sits inside it. */
     viewMenuActiveCount?: number;
+    /**
+     * First use: the resource has never had a record, so no control can change the result. The
+     * bar keeps its layout (never hide it: the page would jump when the first record arrives)
+     * and every control is `aria-disabled`: focusable and announced, but it neither opens nor
+     * types. Give the `viewMenu` trigger `aria-disabled` too. Never set it when the filters just
+     * match nothing: that state keeps every control enabled (see `FilterBarNoResults`).
+     */
+    isDisabled?: boolean;
     selectedCount?: number;
     onClearSelection?: () => void;
     bulkActions?: ReactNode;
@@ -92,6 +106,9 @@ const RETURN_SLACK = 24;
 
 /** The Filters button's width until it has been measured (it is not shown with nothing in it). */
 const FILTERS_FALLBACK_WIDTH = 96;
+
+/** Keys that press a button or open a menu; Tab still moves through the disabled bar. */
+const ACTIVATION_KEYS = new Set(['Enter', ' ', 'ArrowDown', 'ArrowUp']);
 
 /** The controls between the search and Filters, left to right; they move right to left. */
 type OverflowControl = 'views' | 'timeRange' | 'viewMenu';
@@ -238,6 +255,7 @@ export function FilterBar({
     onClearAll,
     viewMenu,
     viewMenuActiveCount = 0,
+    isDisabled = false,
     selectedCount = 0,
     onClearSelection,
     bulkActions,
@@ -328,6 +346,15 @@ export function FilterBar({
         onChange: onSearchChange,
         placeholder: searchPlaceholder,
         maxLength: searchMaxLength,
+        isDisabled,
+    };
+    // `aria-disabled` keeps a control focusable, so the bar swallows what would open it, in the
+    // capture phase before Radix sees it; this also covers the product's own view menu.
+    const blockWhileDisabled = (event: SyntheticEvent): void => {
+        if (isDisabled) {
+            event.preventDefault();
+            event.stopPropagation();
+        }
     };
 
     const menu = {
@@ -346,6 +373,7 @@ export function FilterBar({
         onOpenChange: setIsMenuOpen,
         onClearAll: clearAll,
         canClearAll,
+        isDisabled,
     };
 
     return (
@@ -354,7 +382,20 @@ export function FilterBar({
             data-slot="filter-bar"
             className={cn('flex min-w-0 flex-1 flex-col gap-2', className)}
         >
-            <div className="flex min-w-0 flex-nowrap items-center justify-end gap-2">
+            <div
+                className={cn(
+                    'flex min-w-0 flex-nowrap items-center justify-end gap-2',
+                    isDisabled &&
+                        '[&_[aria-disabled=true]]:cursor-not-allowed [&_button[aria-disabled=true]]:opacity-50',
+                )}
+                onPointerDownCapture={blockWhileDisabled}
+                onClickCapture={blockWhileDisabled}
+                onKeyDownCapture={(event: KeyboardEvent) => {
+                    if (ACTIVATION_KEYS.has(event.key)) {
+                        blockWhileDisabled(event);
+                    }
+                }}
+            >
                 {hasSelection ? (
                     <>
                         <Button
@@ -384,12 +425,16 @@ export function FilterBar({
                                 <SavedViewsMenu
                                     views={views}
                                     activeViewId={activeViewId}
+                                    isDisabled={isDisabled}
                                 />
                             </div>
                         ) : null}
                         {isInRow('timeRange') && timeRange ? (
                             <div data-overflow="timeRange" className="shrink-0">
-                                <TimeRangeMenu timeRange={timeRange} />
+                                <TimeRangeMenu
+                                    timeRange={timeRange}
+                                    isDisabled={isDisabled}
+                                />
                             </div>
                         ) : null}
                         {isInRow('viewMenu') ? (
@@ -439,6 +484,45 @@ export function FilterBar({
                 </div>
             ) : null}
         </div>
+    );
+}
+
+/**
+ * The table's empty state while the filters, the search or the time range match nothing
+ * (docs/list-page.md, "Empty list"): it replaces the table under the bar, which stays as it is
+ * with every control enabled. It offers "Clear all filters" (pass the bar's `onClearAll`, or
+ * nothing while every filter is at its default) and, on a page with a time range, suggests
+ * widening it. The title is a live status, so screen readers hear it after a filter change.
+ */
+export function FilterBarNoResults({
+    onClearAll,
+    hasTimeRange = false,
+    className,
+}: {
+    onClearAll?: () => void;
+    hasTimeRange?: boolean;
+    className?: string;
+}) {
+    const { t } = useTranslation();
+
+    return (
+        <PageEmptyState
+            icon={SearchX}
+            title={<span role="status">{t('filterBar.noResultsTitle')}</span>}
+            description={t(
+                hasTimeRange
+                    ? 'filterBar.noResultsWidenRange'
+                    : 'filterBar.noResultsDescription',
+            )}
+            action={
+                onClearAll ? (
+                    <Button type="button" onClick={onClearAll}>
+                        {t('filterBar.clearAllFilters')}
+                    </Button>
+                ) : undefined
+            }
+            className={className}
+        />
     );
 }
 

@@ -60,8 +60,6 @@
             "title": "Noch keine Collections",
             "description": "Collections gruppieren Felder und Inhalte. Erstelle eine, um zu starten.",
             "cta": "Erste Collection erstellen",
-            "filteredTitle": "Keine passenden Collections",
-            "filteredDescription": "Andere Suche versuchen oder Filter zurücksetzen, um alle Collections zu sehen.",
             "trashTitle": "Papierkorb ist leer",
             "trashDescription": "Gelöschte Collections erscheinen hier, bis du sie wiederherstellst oder endgültig entfernst."
         },
@@ -69,8 +67,6 @@
             "title": "Noch keine Einträge",
             "description": "Füge den ersten Inhaltseintrag zu dieser Collection hinzu.",
             "cta": "Ersten Eintrag erstellen",
-            "filteredTitle": "Keine passenden Einträge",
-            "filteredDescription": "Andere Suche versuchen oder Filter zurücksetzen, um alle Einträge zu sehen.",
             "trashTitle": "Papierkorb ist leer",
             "trashDescription": "Gelöschte Einträge erscheinen hier, bis du sie wiederherstellst oder endgültig entfernst."
         },
@@ -78,8 +74,6 @@
             "title": "Noch keine Benutzer",
             "description": "Lade Teammitglieder ein, damit sie Inhalte und Einstellungen verwalten können.",
             "cta": "Ersten Benutzer erstellen",
-            "filteredTitle": "Keine Benutzer gefunden",
-            "filteredDescription": "Andere Suche versuchen oder Filter zurücksetzen, um alle Benutzer zu sehen.",
             "trashTitle": "Papierkorb ist leer",
             "trashDescription": "Gelöschte Benutzer erscheinen hier, bis du sie wiederherstellst oder endgültig entfernst."
         },
@@ -1480,7 +1474,6 @@
             "fill": "Breite füllen"
         },
         "reorderColumn": "{{label}} verschieben",
-        "noFieldsMatch": "Keine Felder entsprechen deiner Suche.",
         "fieldSettings": {
             "common": {
                 "fieldWidth": "Feldbreite",
@@ -2512,6 +2505,9 @@
         "filterBy": "Filtern nach…",
         "filters": "Filter",
         "from": "Von",
+        "noResultsDescription": "Ändern oder entfernen Sie die Filter und die Suche.",
+        "noResultsTitle": "Keine Ergebnisse für diese Filter",
+        "noResultsWidenRange": "Ändern oder entfernen Sie die Filter und die Suche, oder erweitern Sie den Zeitraum.",
         "pickDates": "Daten wählen",
         "remove": "Filter {{filter}} entfernen",
         "savedViews": "Gespeicherte Ansichten",
