@@ -9,9 +9,9 @@ Version source of truth: `composer.json` `version` (mirrored in `package.json`).
 
 ## [Unreleased]
 
-### Changed
+### Security
 
-- **`laravel/ai` 1.4 and `laravel/mcp` 1.3** (#881): `laravel/ai` 1.3.0 → 1.4.3 (`^1.4.2`), `laravel/mcp` 1.2.1 → 1.3.0 (`^1.3`). No application changes; the AI and MCP suites pass unchanged.
+- **One account per email, whatever its case** (#874, fleet users standard qiick-io/app-ui#346): the admin forms did not lower-case email addresses, so on PostgreSQL and SQLite `Mario@x.it` and `mario@x.it` could be two accounts and an SSO login linked by email could reach the wrong one. The `User` model now stores every email lower-cased and trimmed (`NormalisesUserEmailTrait`, synced from app-ui), the admin and profile forms validate the normalised address, and the database refuses a case variant on every engine (a `lower(email)` unique index on PostgreSQL and SQLite, added without rebuilding the table; MySQL and MariaDB already compared case-insensitively, and the upgrade refuses a case-sensitive `users.email` collation). The upgrade migration stops before any change when existing accounts, soft-deleted ones included, would share an address, naming them by id instead of merging them (see `UPGRADING.md`); password reset links sent to a rewritten address must be requested again. The initial super-admin seed, `externa:install` and the AI user tool look the email up in canonical form, trashed accounts included. The standards pack moves to the users standard (C1, C78; C79 declared as a divergence: the users date columns stay `TIMESTAMP` on MySQL and MariaDB until a UTC-safe backfill).
 
 ### Fixed
 
@@ -19,6 +19,7 @@ Version source of truth: `composer.json` `version` (mirrored in `package.json`).
 
 ### Changed
 
+- **`laravel/ai` 1.4 and `laravel/mcp` 1.3** (#881): `laravel/ai` 1.3.0 → 1.4.3 (`^1.4.2`), `laravel/mcp` 1.2.1 → 1.3.0 (`^1.3`). No application changes; the AI and MCP suites pass unchanged.
 - **Filter bar priority+ overflow** (#863, qiick-io/app-ui#328): the search sits left, Filters is always last, and controls move into the Filters menu as the bar narrows. The menu shows chevrons on fields with a list, checkboxes for booleans, values only while a field filters, and ends with **Clear all filters**; Clear all resets the filters and the search in one visit on Users, Groups, Collections, Items, Activity log and the chat hub (`lib/filter-bar-reset.ts`). Merges `filter-bar` from the registry while keeping externa's `custom` field (the overrides still apply), takes the registry's new filter bar tests, adds the `filterBar.clearAllFilters`, `cleared` and `defaultValue` locale keys, and pins `@qiick` to `71f30d52240a88345dc6929bb6206c9828f81070` (app-ui develop after #328). Row actions were already always visible here, now the app-ui standard.
 - **`externa:upgrade` clear-first configuration cache (F35 / app-ui #301):** the command never trusts a build-time `config:cache` this process did not build. It clears the on-disk cache first (verified), re-checks immediately before migrate, runs its steps, then `queue:restart`. It never rebuilds `config:cache` / route / event / view caches — leave that to the deploy pipeline (`docker/entrypoint.sh`, Forge `optimize`, Laravel Cloud build) with a real process `APP_ENV`. Operator script: `scripts/clear-config-cache.php`. Runbook: `docs/runbooks/deploy.md`. Standards pin moves to app-ui `bb41916b62ac332147a2f8c24f8a788e1f2af396`. No breaking change for self-hosters: same migrate / permissions / cache-clear behaviour, plus a safer clear and an explicit final queue restart.
 

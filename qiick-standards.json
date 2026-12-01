@@ -1,6 +1,6 @@
 {
-    "$comment": "qiick standards pack: https://github.com/qiick-io/app-ui/tree/bb41916b62ac332147a2f8c24f8a788e1f2af396/standards. Sync: node <app-ui>/scripts/sync-standards.mjs --target .",
-    "ref": "bb41916b62ac332147a2f8c24f8a788e1f2af396",
+    "$comment": "qiick standards pack: https://github.com/qiick-io/app-ui/tree/b21c00485d8d1d008b874cfda7fe3e64e8d2cde3/standards. Sync: node <app-ui>/scripts/sync-standards.mjs --target .",
+    "ref": "b21c00485d8d1d008b874cfda7fe3e64e8d2cde3",
     "uiPreset": "Ottanio",
     "php": true,
     "frontendRoots": [
@@ -80,6 +80,13 @@
                 "decision": "https://github.com/qiick-io/externa-core/issues/853",
                 "review_by": "2026-12-31"
             }
+        }
+    },
+    "divergences": {
+        "C79": {
+            "reason": "Released 1.x: users.email_verified_at, two_factor_confirmed_at, created_at, updated_at and deleted_at stay MySQL/MariaDB TIMESTAMP. An in-place MODIFY to DATETIME reads values through the session time zone and collapses DST-overlap instants in a non-UTC session; the fix is a UTC-pinned additive backfill in a later release.",
+            "decision": "knowledge/decisions/2026-11-24-fleet-conventions",
+            "review_by": "2027-03-01"
         }
     }
 }

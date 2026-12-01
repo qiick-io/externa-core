@@ -17,6 +17,7 @@ declare(strict_types=1);
  */
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Qiick\Standards\Conformance\Support\ConformanceCheckNotApplicableException;
 use Qiick\Standards\Conformance\Support\ConformanceHooks;
 use Qiick\Standards\Conformance\Support\ConformanceRunner;
 use Qiick\Standards\Conformance\Support\DivergenceGate;
@@ -77,7 +78,12 @@ describe('qiick fleet conformance', function () use ($catalog, $knownIds): void 
                 return;
             }
 
-            $this->conformanceRunner->run($check);
+            try {
+                $this->conformanceRunner->run($check);
+            } catch (ConformanceCheckNotApplicableException $exception) {
+                $this->markTestSkipped($exception->getMessage());
+            }
+
             expect(true)->toBeTrue();
         });
     }
@@ -108,7 +114,7 @@ describe('qiick fleet conformance', function () use ($catalog, $knownIds): void 
                 $this->conformanceRunner->run($check);
                 $stillPassingWhileDiverged[] = $checkId;
             } catch (\Throwable) {
-                // Still red: divergence remains justified.
+                // Still red (or not applicable on this engine): divergence remains justified.
             }
         }
 

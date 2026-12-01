@@ -21,10 +21,12 @@ Before writing framework or library code, or copying a component from an upstrea
 ## Names: full words
 
 - No single letters (`x`, `e`, `q`) and no abbreviations (`cfg`, `res`, `req`, `val`, `arr`, `tmp`, `idx`, `usr`, `ctx`, `def`, `cb`). Full words even at 30+ characters (`$collectionFieldDefinition`, `handleFormSubmissionError`).
+- **Descriptive names:** a name says what the thing is or does, never a cryptic abbreviation, acronym or internal code (`handleF35()`, `processC26()`, `doStuff()`, `$mgr`). Standard protocol acronyms stay (`Http`, `Oidc`, `Uuid`, `Url`).
 - `i`, `j`, `k` only as indices of tight numeric loops; prefer `foreach ($collectionItems as $collectionItem)`, `for...of`, `.map()`.
 - **Booleans** (variables, columns, custom props, boolean-returning methods) start with `is`, `has`, `can` or `should` (`$isEmailVerified`, `canManageCollection()`, `shouldBroadcastImmediately`). Exempt: names fixed by a framework or library contract (see [Contracts](#contracts-never-break-them)).
 - **Collections** use specific plurals (`$publishedArticles`) or explicit maps (`$usersIndexedById`), never `$data`, `$list`, `$arr`.
-- Every class of our own ends with its role suffix (`*Controller`, `*Action`, `*Service`, `*Data`, `*Enum`, `*Job`, …); only Eloquent models use bare nouns. The full table is in the details.
+- **Every class kind keeps its role suffix,** in products and packages alike: `*Service`, `*Action`, `*Event`, `*Enum`, `*Trait`, `*Middleware`, `*Command`, `*Contract` for interfaces, and `*Controller`, `*Data`, `*Job`, … (decision of 2026-11-29). Only Eloquent models use bare nouns. The full table is in the details.
+- **Spelling: `organisation`**, never `organization`, in class, method, variable, column, config and translation-key names and in our own prose (`organisation_id`, `OrganisationService`). A name fixed by a framework or library contract keeps its upstream spelling.
 - **Never rename framework or package scaffolding:** files native to Laravel or published by a package keep their upstream names: Fortify actions (`app/Actions/Fortify/*`), starter-kit files (`HandleInertiaRequests`, `HandleAppearance`, `app/Concerns/*`), default service providers, vendor-published files (Spatie, Horizon, Telescope, Pennant, Passport), and frontend primitives (`shadcn/ui` files in `components/ui/`). They are listed in the repo's `tests/Arch/naming-architecture.php`, never renamed.
 
 ## Architecture: five layers
@@ -61,6 +63,7 @@ This replaces the "comment only exceptionally complex logic" default of Laravel 
     2. Side effects: queued jobs, dispatched events, filesystem / S3 writes, external HTTP calls.
     3. Business invariants, why a guard exists, `@throws` conditions.
 - No noise that restates the code (`// set loading to true`).
+- **Comments never cite private design docs** (the maintainer's knowledge base, internal briefs, chat threads or review transcripts): readers of a public repo cannot open them. Write the reason itself in the comment; a link to a public issue, pull request or official upstream page is fine.
 
 ## Contracts: never break them
 

@@ -56,3 +56,22 @@ it('leaves an existing admin untouched', function () {
         ->and(Hash::check('original-secret-password', $existing->password))->toBeTrue()
         ->and($existing->hasRole(RoleEnum::SuperAdmin->value))->toBeFalse();
 });
+
+it('finds the admin again when the configured email differs only by case, even trashed', function () {
+    $initialSuperAdmin = new InitialSuperAdminData(
+        firstName: 'Super',
+        lastName: 'Admin',
+        email: ' Ops@Example.COM ',
+        password: 'Install-Secret-1',
+    );
+
+    $created = app(CreateInitialSuperAdminAction::class)->execute($initialSuperAdmin);
+    expect($created?->email)->toBe('ops@example.com');
+
+    // A repeated seed must neither duplicate the account nor hit the unique index.
+    expect(app(CreateInitialSuperAdminAction::class)->execute($initialSuperAdmin))->toBeNull();
+
+    $created->delete();
+    expect(app(CreateInitialSuperAdminAction::class)->execute($initialSuperAdmin))->toBeNull()
+        ->and(User::withTrashed()->count())->toBe(1);
+});

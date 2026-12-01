@@ -3,6 +3,7 @@
 namespace App\Http\Requests\Settings;
 
 use App\Concerns\ProfileValidationRules;
+use App\Traits\NormalisesEmailInputTrait;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 
@@ -11,6 +12,7 @@ use Illuminate\Foundation\Http\FormRequest;
  */
 class ProfileUpdateRequest extends FormRequest
 {
+    use NormalisesEmailInputTrait;
     use ProfileValidationRules;
 
     /**
