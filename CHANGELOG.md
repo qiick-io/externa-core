@@ -9,6 +9,10 @@ Version source of truth: `composer.json` `version` (mirrored in `package.json`).
 
 ## [Unreleased]
 
+### Changed
+
+- **`laravel/ai` 1.4 and `laravel/mcp` 1.3** (#881): `laravel/ai` 1.3.0 → 1.4.3 (`^1.4.2`), `laravel/mcp` 1.2.1 → 1.3.0 (`^1.3`). No application changes; the AI and MCP suites pass unchanged.
+
 ### Fixed
 
 - **The filter bar never disappears on an empty list** (#866, qiick-io/app-ui#333): users, collections and collection items no longer hide the bar while the list is empty, so nothing jumps when the first record arrives and the trash stays reachable from Filters. A search or filter that matches nothing keeps every control enabled and shows "No results for these filters" with **Clear all filters** (collection fields too). Before the first field the fields search stays in place, disabled (`aria-disabled`). The `@qiick` registry pin moves to app-ui#333.
