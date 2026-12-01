@@ -107,6 +107,7 @@ test('eager loads tolerate a missing public_id column during the deploy window',
             $table->dropUnique(['public_id']);
         }
     });
+    dropUsersEmailLowerIndexBeforeSqliteRebuild();
     Schema::table('users', function ($table): void {
         $table->dropColumn('public_id');
     });
@@ -164,6 +165,7 @@ test('creating a user succeeds when the public_id column is missing', function (
             $table->dropUnique(['public_id']);
         }
     });
+    dropUsersEmailLowerIndexBeforeSqliteRebuild();
     Schema::table('users', function ($table): void {
         $table->dropColumn('public_id');
     });
@@ -191,6 +193,7 @@ test('creating a user recovers when public_id was dropped after the probe memois
             $table->dropUnique(['public_id']);
         }
     });
+    dropUsersEmailLowerIndexBeforeSqliteRebuild();
     Schema::table('users', function ($table): void {
         $table->dropColumn('public_id');
     });
@@ -235,6 +238,8 @@ test('the SQLite NOT NULL rebuild never hands a deleted user id to a new user (#
     }
 
     // Back to the nullable column of a partly applied upgrade (the test's own rebuild comes first).
+    // The upgrade runs this migration before the lower(email) index exists; this test runs after it.
+    dropUsersEmailLowerIndexBeforeSqliteRebuild();
     Schema::table('users', function ($table): void {
         $table->uuid('public_id')->nullable()->change();
     });

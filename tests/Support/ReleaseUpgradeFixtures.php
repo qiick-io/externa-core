@@ -6,6 +6,7 @@ namespace Tests\Support;
 
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Str;
 use RuntimeException;
 
 /**
@@ -54,6 +55,23 @@ final class ReleaseUpgradeFixtures
      * Adds `settings.scope_ref`, backfills from `scope_id`, and drops duplicate instance rows (#827 step 4).
      */
     public const SETTINGS_SCOPE_REF_MIGRATION = '2026_11_20_140000_add_scope_ref_to_settings_table';
+
+    /**
+     * Lower-cases and trims stored `users.email`, then makes it unique case-insensitively (users standard).
+     */
+    public const USERS_EMAIL_CASE_MIGRATION = '2026_12_01_100000_make_users_email_case_insensitive';
+
+    /**
+     * Emails a 1.5.x install could hold (no FormRequest lower-cased them), and the stored form
+     * the docblock promises: lower-case, no surrounding spaces.
+     *
+     * @var array<string, string>
+     */
+    private const CANONICAL_EMAIL_BY_LEGACY_EMAIL = [
+        'Mixed.Case@Example.COM' => 'mixed.case@example.com',
+        '  padded-upgrade@example.com ' => 'padded-upgrade@example.com',
+        'already-lower@example.com' => 'already-lower@example.com',
+    ];
 
     /**
      * Issuer a 1.5.x install would have saved under Settings → Authentication & Security.
@@ -312,6 +330,19 @@ final class ReleaseUpgradeFixtures
             }
         }
 
+        if (in_array(self::USERS_EMAIL_CASE_MIGRATION, $seededGroups, true)) {
+            /** @var array<string, string> $canonicalEmailByUserId */
+            $canonicalEmailByUserId = $expectations[self::USERS_EMAIL_CASE_MIGRATION];
+
+            foreach ($canonicalEmailByUserId as $userId => $canonicalEmail) {
+                $emailAfter = $tablesAfter['users']['rows'][(string) $userId]['email'] ?? null;
+
+                if ($emailAfter !== $canonicalEmail) {
+                    $violations[] = "users row {$userId}: email should be stored as {$canonicalEmail}, got ".var_export($emailAfter, true).'.';
+                }
+            }
+        }
+
         if (in_array(self::SETTINGS_SCOPE_REF_MIGRATION, $seededGroups, true)) {
             /** @var array{keeperId: string, droppedIds: list<string>, expectedValue: string, userSettingId: string, userScopeId: string} $scopeRefExpectations */
             $scopeRefExpectations = $expectations[self::SETTINGS_SCOPE_REF_MIGRATION];
@@ -337,6 +368,7 @@ final class ReleaseUpgradeFixtures
             self::API_KEYS_ROLE_RESTRICT_MIGRATION => self::seedApiKeysBoundToCustomRoles(...),
             self::USERS_PUBLIC_ID_MIGRATION => self::seedUsersWithoutPublicId(...),
             self::SETTINGS_SCOPE_REF_MIGRATION => self::seedDuplicateInstanceSettings(...),
+            self::USERS_EMAIL_CASE_MIGRATION => self::seedUsersWithLegacyEmails(...),
         ];
     }
 
@@ -392,6 +424,40 @@ final class ReleaseUpgradeFixtures
         DB::table('users')->where('id', $deletedUserId)->delete();
 
         return $deletedUserId;
+    }
+
+    /**
+     * Users whose emails differ from the stored form only by case or surrounding spaces, none
+     * sharing an address with another account (that case stops the migration, tested apart).
+     *
+     * @return array<string, string> canonical email by user id
+     */
+    private static function seedUsersWithLegacyEmails(): array
+    {
+        $canonicalEmailByUserId = [];
+
+        foreach (self::CANONICAL_EMAIL_BY_LEGACY_EMAIL as $legacyEmail => $canonicalEmail) {
+            $userRow = [
+                'is_active' => true,
+                'first_name' => 'Legacy',
+                'last_name' => 'Email',
+                'email' => $legacyEmail,
+                'email_verified_at' => self::FIXTURE_CREATED_AT,
+                'password' => '$2y$12$AG/kAh9FGl311e5Mzv2qluJgB7Un2wIlKvvmXT4U6HVsGIymh2gnS',
+                'locale' => 'en',
+                'timezone' => 'UTC',
+                'created_at' => self::FIXTURE_CREATED_AT,
+                'updated_at' => self::FIXTURE_UPDATED_AT,
+            ];
+
+            if (Schema::hasColumn('users', 'public_id')) {
+                $userRow['public_id'] = (string) Str::uuid7();
+            }
+
+            $canonicalEmailByUserId[(string) DB::table('users')->insertGetId($userRow)] = $canonicalEmail;
+        }
+
+        return $canonicalEmailByUserId;
     }
 
     /**
@@ -949,6 +1015,11 @@ final class ReleaseUpgradeFixtures
     {
         if ($table === 'api_keys' && $column === 'scopes') {
             return in_array(self::API_KEY_SCOPES_MIGRATION, $seededGroups, true);
+        }
+
+        // The exact stored form is checked against CANONICAL_EMAIL_BY_LEGACY_EMAIL.
+        if ($table === 'users' && $column === 'email') {
+            return in_array(self::USERS_EMAIL_CASE_MIGRATION, $seededGroups, true);
         }
 
         return $table === 'settings'

@@ -28,6 +28,7 @@ namespace Qiick\Standards\Conformance\Support;
  *     settingsTable?: string,
  *     activityTable?: string,
  *     apiKeysTable?: string,
+ *     apiKeysPublicIdColumn?: string,
  *     principalsTable?: string,
  *     userIdentitiesTable?: string,
  * }

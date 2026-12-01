@@ -22,6 +22,7 @@ test('users:backfill-public-id dry-run counts every user when the column is miss
             $table->dropUnique(['public_id']);
         }
     });
+    dropUsersEmailLowerIndexBeforeSqliteRebuild();
     Schema::table('users', function ($table): void {
         $table->dropColumn('public_id');
     });

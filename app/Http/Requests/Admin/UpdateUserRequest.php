@@ -7,6 +7,7 @@ namespace App\Http\Requests\Admin;
 use App\Http\Requests\Concerns\GuardsSuperAdminGrantsTrait;
 use App\Models\User;
 use App\Services\Auth\OidcBreakGlassContinuityService;
+use App\Traits\NormalisesEmailInputTrait;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Facades\Gate;
@@ -21,6 +22,7 @@ use Illuminate\Validation\Validator;
 class UpdateUserRequest extends FormRequest
 {
     use GuardsSuperAdminGrantsTrait;
+    use NormalisesEmailInputTrait;
 
     /**
      * Require permission to edit users; only super-admins may edit a super-admin account.

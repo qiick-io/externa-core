@@ -9,6 +9,10 @@ Version source of truth: `composer.json` `version` (mirrored in `package.json`).
 
 ## [Unreleased]
 
+### Security
+
+- **One account per email, whatever its case** (#874, fleet users standard qiick-io/app-ui#346): the admin forms did not lower-case email addresses, so on PostgreSQL and SQLite `Mario@x.it` and `mario@x.it` could be two accounts and an SSO login linked by email could reach the wrong one. The `User` model now stores every email lower-cased and trimmed (`NormalisesUserEmailTrait`, synced from app-ui), the admin and profile forms validate the normalised address, and the database refuses a case variant on every engine (a `lower(email)` unique index on PostgreSQL and SQLite, added without rebuilding the table; MySQL and MariaDB already compared case-insensitively, and the upgrade refuses a case-sensitive `users.email` collation). The upgrade migration stops before any change when existing accounts, soft-deleted ones included, would share an address, naming them by id instead of merging them (see `UPGRADING.md`); password reset links sent to a rewritten address must be requested again. The initial super-admin seed, `externa:install` and the AI user tool look the email up in canonical form, trashed accounts included. The standards pack moves to the users standard (C1, C78; C79 declared as a divergence: the users date columns stay `TIMESTAMP` on MySQL and MariaDB until a UTC-safe backfill).
+
 ### Fixed
 
 - **SQLite upgrades never reuse a deleted user's id** (#876): the unreleased `users.public_id` migration made the column NOT NULL through a SQLite table rebuild that ran as separate statements, restarted the AUTOINCREMENT counter at the highest surviving id (so the next user got the id of a permanently deleted newest user, and activity log causers or sessions pointed at them), and could lose a concurrent write or the table itself on an interruption. The rebuild now runs in one transaction with foreign keys off and checked before commit, and puts the counter back to the previous high-water mark. The release upgrade rehearsal deletes the newest user on SQLite to prove it.
