@@ -42,6 +42,8 @@ parameters:
                 - 'app/Http/Controllers/Api/V1/FileController.php'
                 - 'app/Http/Controllers/Ai/AiPageController.php'
                 - 'app/Http/Controllers/Ai/AiConversationController.php'
+                # Users standard upgrade: LOWER(TRIM(email)) under the database's own collation, bound values only.
+                - 'app/Services/Users/UserEmailNormalisationService.php'
     disallowedStaticCalls:
         -
             method:
@@ -59,3 +61,5 @@ parameters:
             errorIdentifier: externa.rawSql
             allowIn:
                 - 'app/Services/Health/ReadinessChecksService.php'
+                # Users standard upgrade: CREATE UNIQUE INDEX on lower(email), a fixed statement.
+                - 'app/Services/Users/UserEmailNormalisationService.php'

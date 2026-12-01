@@ -7,6 +7,9 @@ pre-commit:
   commands:
     pint:
       glob: '*.php'
+      # Pint ignores pint.json `exclude` for paths given explicitly: keep the synced suite untouched.
+      exclude:
+        - 'tests/Conformance/**'
       run: vendor/bin/pint {staged_files}
       stage_fixed: true
     oxlint:

@@ -18,6 +18,7 @@ use App\Services\Api\CollectionPermissionGuardService;
 use App\Services\Api\FilePermissionGuardService;
 use App\Services\Settings\ProjectSettingsService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
@@ -456,4 +457,15 @@ function baseSidebarPayload(array $overrides = []): array
     return array_merge([
         'sidebar_modules' => config('settings.project.defaults.sidebar_modules'),
     ], $overrides);
+}
+
+/**
+ * SQLite rebuilds `users` for a dropColumn / change() and cannot carry the users standard's
+ * `lower(email)` expression index across it; tests that rebuild the table drop it first.
+ */
+function dropUsersEmailLowerIndexBeforeSqliteRebuild(): void
+{
+    if (DB::getDriverName() === 'sqlite') {
+        DB::statement('DROP INDEX IF EXISTS users_email_lower_unique');
+    }
 }

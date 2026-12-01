@@ -156,7 +156,7 @@ class ManageUsers implements Approvable, ClassifiesToolActionsContract, Tool
         }
 
         $firstName = trim((string) $request->string('first_name'));
-        $email = trim((string) $request->string('email'));
+        $email = User::normaliseEmail((string) $request->string('email'));
         $password = (string) $request->string('password');
 
         if ($firstName === '' || $email === '' || $password === '') {
@@ -167,7 +167,7 @@ class ManageUsers implements Approvable, ClassifiesToolActionsContract, Tool
             return 'Error: Invalid email.';
         }
 
-        if (User::query()->where('email', $email)->exists()) {
+        if (User::withTrashed()->where('email', $email)->exists()) {
             return 'Error: A user with this email already exists.';
         }
 
@@ -234,13 +234,13 @@ class ManageUsers implements Approvable, ClassifiesToolActionsContract, Tool
         }
 
         if ($request->filled('email')) {
-            $email = trim((string) $request->string('email'));
+            $email = User::normaliseEmail((string) $request->string('email'));
 
             if (! filter_var($email, FILTER_VALIDATE_EMAIL)) {
                 return 'Error: Invalid email.';
             }
 
-            if (User::query()->where('email', $email)->whereKeyNot($user->id)->exists()) {
+            if (User::withTrashed()->where('email', $email)->whereKeyNot($user->id)->exists()) {
                 return 'Error: A user with this email already exists.';
             }
 
