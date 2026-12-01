@@ -58,3 +58,6 @@ updates:
     groups:
       github-actions-minor-patch:
         update-types: ["minor", "patch"]
+    # Reusable workflow pins of qiick-io/app-ui move with the standards sync, not Dependabot.
+    ignore:
+      - dependency-name: "qiick-io/app-ui*"
