@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 use App\Enums\CollectionPermissionActionEnum;
 use App\Enums\FieldTypeEnum;
 use App\Enums\PermissionEnum;
@@ -716,12 +718,12 @@ test('editing and pinning a chat message write activity log entries', function (
     $edited = Activity::query()->where('log_name', 'chat')->where('event', 'chat_message_edited')->sole();
 
     expect($edited->causer_id)->toBe($user->id)
-        ->and($edited->properties->except(['ip', 'user_agent'])->all())->toBe([
+        ->and($edited->properties->except(['ip', 'user_agent'])->sortKeys()->all())->toBe([
+            'body_length' => 14,
+            'changed_fields' => ['body'],
             'chat_id' => (string) CollectionItemChatMessage::query()->findOrFail($messageId)->chat_id,
             'message_id' => $messageId,
-            'changed_fields' => ['body'],
             'previous_body_length' => 17,
-            'body_length' => 14,
         ])
         ->and(json_encode($edited->properties))->not->toContain('said first')->not->toContain('say now');
 
