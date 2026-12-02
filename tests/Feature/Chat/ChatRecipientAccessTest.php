@@ -119,7 +119,7 @@ test('a collection subscriber whose access was revoked is not notified', functio
 
 test('a user outside the item filter cannot be mentioned on that item thread nor offered in autocomplete', function (): void {
     Notification::fake();
-    ['author' => $author, 'collection' => $collection, 'draft' => $draft, 'filteredUser' => $filteredUser] = recipientAccessFixture();
+    ['author' => $author, 'collection' => $collection, 'published' => $published, 'draft' => $draft, 'filteredUser' => $filteredUser] = recipientAccessFixture();
 
     $this->actingAs($author)
         ->postJson(route('collections.items.chat.store', [$collection, $draft]), [
@@ -128,6 +128,16 @@ test('a user outside the item filter cannot be mentioned on that item thread nor
         ])
         ->assertUnprocessable()
         ->assertJsonValidationErrors('mentioned_user_ids');
+
+    $mentionableIdsOn = fn (CollectionItem $item): array => $this->actingAs($author)
+        ->getJson(route('collections.items.chat.mentions', [$collection, $item]).'?q='.urlencode($filteredUser->email))
+        ->assertOk()
+        ->collect('users')
+        ->pluck('id')
+        ->all();
+
+    expect($mentionableIdsOn($draft))->not->toContain($filteredUser->id)
+        ->and($mentionableIdsOn($published))->toContain($filteredUser->id);
 
     Notification::assertNotSentTo($filteredUser, ItemChatNotification::class);
 });
