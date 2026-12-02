@@ -10,9 +10,11 @@ use App\Models\CollectionItem;
 use App\Models\CollectionItemChatMessage;
 use App\Models\Setting;
 use App\Models\User;
+use App\Models\UserGroup;
 use App\Services\Chat\StandaloneChatService;
 use Database\Seeders\PermissionSeeder;
 use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Gate;
 use Inertia\Testing\AssertableInertia;
 
 beforeEach(function () {
@@ -82,8 +84,38 @@ test('with standalone chats off nobody can start or grow a direct chat, but exis
         ->assertJsonPath('meta.can_create_direct', false);
 
     $this->actingAs($peer)
-        ->get(route('chat.index'))
-        ->assertInertia(fn (AssertableInertia $page) => $page->where('isStandaloneChatEnabled', false));
+        ->getJson(route('chat.options.directory'))
+        ->assertForbidden();
+
+    $this->actingAs($peer)
+        ->get(route('chat.show', $chat))
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('isStandaloneChatEnabled', false)
+            ->where('canCreateDirect', false));
+});
+
+test('with standalone chats off a new group member gains no direct chat, and leaving still removes access', function () {
+    config(['externa.chat.standalone' => true]);
+    ['user' => $user, 'chat' => $chat] = standaloneChatPair();
+    $member = User::factory()->create();
+    $newcomer = User::factory()->create();
+    $group = UserGroup::factory()->create();
+    $group->users()->sync([$member->id]);
+
+    $this->actingAs($user)
+        ->postJson(route('chat.participants.store', $chat), ['group_ids' => [$group->id]])
+        ->assertOk();
+
+    config(['externa.chat.standalone' => false]);
+
+    $group->users()->sync([$member->id, $newcomer->id]);
+
+    expect(ChatParticipant::query()->where('chat_id', $chat->id)->where('user_id', $newcomer->id)->exists())->toBeFalse()
+        ->and(Gate::forUser($newcomer)->allows('view', $chat))->toBeFalse();
+
+    $group->users()->sync([]);
+
+    expect(ChatParticipant::query()->where('chat_id', $chat->id)->where('user_id', $member->id)->exists())->toBeFalse();
 });
 
 test('with standalone chats on direct chats can still be started and grown', function () {
@@ -163,6 +195,11 @@ test('the 1.6 migration keeps standalone chats on only for installs that already
     $migration->up();
 
     expect($storedValues())->toBe([true]);
+
+    Setting::query()->where('group', StandaloneChatService::SETTINGS_GROUP)->sole()->update(['value' => false]);
+    $migration->down();
+
+    expect($storedValues())->toBe([false]);
 });
 
 test('chat:export-direct writes every direct chat of a user, deleted messages included, and no item thread', function () {
@@ -201,4 +238,24 @@ test('chat:export-direct needs exactly one scope and a known user', function () 
     $this->artisan('chat:export-direct')->assertFailed();
     $this->artisan('chat:export-direct', ['--all' => true, '--user' => '1'])->assertFailed();
     $this->artisan('chat:export-direct', ['--user' => 'nobody@example.com'])->assertFailed();
+});
+
+test('chat:export-direct writes an owner-only file, never overwrites one and leaves no temporary file', function () {
+    standaloneChatPair();
+    $exportDirectory = storage_path('framework/testing/chat-export-'.uniqid());
+    $outputPath = $exportDirectory.'/export.json';
+
+    $this->artisan('chat:export-direct', ['--all' => true, '--path' => $outputPath])->assertSuccessful();
+
+    expect(fileperms($outputPath) & 0777)->toBe(0600)
+        ->and(fileperms($exportDirectory) & 0777)->toBe(0700);
+
+    $firstExport = File::get($outputPath);
+
+    $this->artisan('chat:export-direct', ['--all' => true, '--path' => $outputPath])->assertFailed();
+
+    expect(File::get($outputPath))->toBe($firstExport)
+        ->and(File::files($exportDirectory))->toHaveCount(1);
+
+    File::deleteDirectory($exportDirectory);
 });

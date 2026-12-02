@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Services\Chat;
 
 use App\Models\Chat;
@@ -11,8 +13,20 @@ use App\Models\UserGroup;
  */
 class ChatParticipantSyncService
 {
+    public function __construct(
+        private StandaloneChatService $standaloneChat,
+    ) {}
+
+    /**
+     * Give a new group member the group's direct chats. Skipped while standalone chats are off
+     * (deprecated in 1.6): joining a group must not open old direct-chat history to anyone new.
+     */
     public function userJoinedGroup(int $groupId, int $userId): void
     {
+        if (! $this->standaloneChat->isEnabled()) {
+            return;
+        }
+
         $chatIds = ChatParticipant::query()
             ->where('user_group_id', $groupId)
             ->pluck('chat_id');

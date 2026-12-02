@@ -45,13 +45,12 @@ return new class extends Migration
         ]);
     }
 
+    /**
+     * Forward-only: the row may predate this migration or hold a later operator choice, and
+     * this migration cannot tell which, so a rollback keeps it rather than deleting a setting.
+     */
     public function down(): void
     {
-        DB::table('settings')
-            ->where('scope', 'project')
-            ->where('scope_ref', '')
-            ->where('group', 'chat')
-            ->where('key', 'standalone')
-            ->delete();
+        // Intentionally empty.
     }
 };

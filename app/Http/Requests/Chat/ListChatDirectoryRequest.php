@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace App\Http\Requests\Chat;
 
-use App\Enums\PermissionEnum;
-use App\Http\Requests\Concerns\AuthorizesWithPermissionTrait;
 use App\Http\Requests\Concerns\ValidatesChatPickerPageTrait;
+use App\Models\Chat;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Support\Facades\Gate;
 
 /**
  * Validates the people directory (users and groups) of the direct-chat
@@ -15,12 +15,15 @@ use Illuminate\Foundation\Http\FormRequest;
  */
 class ListChatDirectoryRequest extends FormRequest
 {
-    use AuthorizesWithPermissionTrait;
     use ValidatesChatPickerPageTrait;
 
+    /**
+     * Same gate as starting a direct chat (`ChatPolicy::createDirect`), so the directory closes
+     * with the users and groups pickers when standalone chats are off.
+     */
     public function authorize(): bool
     {
-        $this->authorizePermission(PermissionEnum::CanCreateDirectChats->value);
+        Gate::authorize('createDirect', Chat::class);
 
         return true;
     }
