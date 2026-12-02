@@ -9,6 +9,23 @@ Version source of truth: `composer.json` `version` (mirrored in `package.json`).
 
 ## [Unreleased]
 
+## [1.5.4] - 2026-12-02
+
+### Security
+
+- **Laravel security updates** (#877): `laravel/framework` 13.40.0 → 13.45.0 (GHSA-c25c-x5r7-2v5m and 15 more advisories, fixed in 13.44.1), `laravel/reverb` 1.12.0 → 1.14.0 (GHSA-7h55-x58f-7jm7 and 3 more), `laravel/fortify` 1.41.0 → 1.44.0 (GHSA-72pr-vgpx-x986).
+- **PHP 8.4.28 required** (the 19 Nov 2026 security release): `composer.json` requires `^8.4.28` and the Docker image is based on `php:8.4.28-fpm-bookworm`.
+
+### Fixed
+
+- The activity log CSV / JSON export reads rows in chunks keyed on the id (`lazyByIdDesc()`), so `causer` and `subject` are eager-loaded (with the updated framework the old `cursor()` loop failed on lazy loading) and an activity logged while the export streams neither duplicates a row nor pushes one past the row limit.
+
+### Upgrade notes
+
+- No migrations and no configuration changes. Self-hosted installs on PHP below 8.4.28 must upgrade PHP first, because `composer install` refuses the update otherwise. Docker images pick it up from the new base image. Then run `php artisan externa:upgrade` as usual.
+- **PHP 8.5:** `^8.4.28` also accepts PHP 8.5.12, but the matching security release on the 8.5 line is **8.5.13**; installs running PHP 8.5 should upgrade to 8.5.13 or later.
+- **Multi-hop proxies:** with `TRUSTED_PROXIES=*`, Laravel 13.40 trusted every proxy address in `X-Forwarded-For`; Laravel 13.45 trusts only the immediate peer again (as the sample configuration assumes). Deployments behind more than one proxy hop should list their proxy IPs or CIDRs in `TRUSTED_PROXIES` explicitly, then check that client-IP-dependent rate limits and allowlists still see the real client address.
+
 ## [1.5.3] - 2026-11-29
 
 ### Security
@@ -540,7 +557,8 @@ Backport the Composer advisory fixes from [#848](https://github.com/qiick-io/ext
 
 [GitHub Release](https://github.com/qiick-io/externa-core/releases/tag/v1.0.0-beta.1)
 
-[Unreleased]: https://github.com/qiick-io/externa-core/compare/v1.5.3...HEAD
+[Unreleased]: https://github.com/qiick-io/externa-core/compare/v1.5.4...HEAD
+[1.5.4]: https://github.com/qiick-io/externa-core/compare/v1.5.3...v1.5.4
 [1.5.3]: https://github.com/qiick-io/externa-core/compare/v1.5.2...v1.5.3
 [1.5.2]: https://github.com/qiick-io/externa-core/compare/v1.5.1...v1.5.2
 [1.5.1]: https://github.com/qiick-io/externa-core/compare/v1.5.0...v1.5.1

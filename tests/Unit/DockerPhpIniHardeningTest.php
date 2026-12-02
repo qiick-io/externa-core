@@ -1,15 +1,15 @@
 <?php
 
-it('pins the Docker base image to patched PHP 8.4.27+', function () {
+it('pins the Docker base image to patched PHP 8.4.28+', function () {
     $dockerfile = (string) file_get_contents(base_path('Dockerfile'));
 
-    expect($dockerfile)->toMatch('/ARG\s+PHP_VERSION=8\.4\.27\b/');
+    expect($dockerfile)->toMatch('/ARG\s+PHP_VERSION=8\.4\.28\b/');
 });
 
-it('requires composer php ^8.4.27', function () {
+it('requires composer php ^8.4.28', function () {
     $composer = json_decode((string) file_get_contents(base_path('composer.json')), true, 512, JSON_THROW_ON_ERROR);
 
-    expect($composer['require']['php'] ?? null)->toBe('^8.4.27');
+    expect($composer['require']['php'] ?? null)->toBe('^8.4.28');
 });
 
 it('hardens docker/php/php.ini for upload-progress RCEs without unlimited memory', function () {
