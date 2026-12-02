@@ -9,7 +9,7 @@ Version source of truth: `composer.json` `version` (mirrored in `package.json`).
 
 ## [Unreleased]
 
-## [1.5.4] - Unreleased
+## [1.5.4] - 2026-12-02
 
 ### Security
 

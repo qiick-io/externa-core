@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "b7808fde224951fe750ec3d1888620c3",
+    "content-hash": "5cea44e68ffbb527fd0049df41465ae7",
     "packages": [
         {
             "name": "aws/aws-crt-php",
