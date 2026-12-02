@@ -18,11 +18,13 @@ Version source of truth: `composer.json` `version` (mirrored in `package.json`).
 
 ### Fixed
 
-- The activity log CSV / JSON export reads rows in chunks with `lazy()`, so `causer` and `subject` are eager-loaded; with the updated framework the old `cursor()` loop failed on lazy loading.
+- The activity log CSV / JSON export reads rows in chunks keyed on the id (`lazyByIdDesc()`), so `causer` and `subject` are eager-loaded (with the updated framework the old `cursor()` loop failed on lazy loading) and an activity logged while the export streams neither duplicates a row nor pushes one past the row limit.
 
 ### Upgrade notes
 
 - No migrations and no configuration changes. Self-hosted installs on PHP below 8.4.28 must upgrade PHP first, because `composer install` refuses the update otherwise. Docker images pick it up from the new base image. Then run `php artisan externa:upgrade` as usual.
+- **PHP 8.5:** `^8.4.28` also accepts PHP 8.5.12, but the matching security release on the 8.5 line is **8.5.13**; installs running PHP 8.5 should upgrade to 8.5.13 or later.
+- **Multi-hop proxies:** with `TRUSTED_PROXIES=*`, Laravel 13.40 trusted every proxy address in `X-Forwarded-For`; Laravel 13.45 trusts only the immediate peer again (as the sample configuration assumes). Deployments behind more than one proxy hop should list their proxy IPs or CIDRs in `TRUSTED_PROXIES` explicitly, then check that client-IP-dependent rate limits and allowlists still see the real client address.
 
 ## [1.5.3] - 2026-11-29
 
