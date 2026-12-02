@@ -31,6 +31,7 @@ use Illuminate\Validation\ValidationException;
 
 /**
  * Create/list chats and enforce item-vs-direct ACL.
+ * Participant audit entries store the chat UUID in properties because activity subjects use integer IDs.
  */
 class ChatService
 {
@@ -687,7 +688,6 @@ class ChatService
 
         activity()
             ->causedBy($actor)
-            ->performedOn($chat)
             ->useLog('chat')
             ->event('chat_participants_added')
             ->withProperties([
@@ -731,7 +731,6 @@ class ChatService
 
         activity()
             ->causedBy($user)
-            ->performedOn($chat)
             ->useLog('chat')
             ->event('chat_participant_left')
             ->withProperties([

@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 use App\Enums\CollectionPermissionActionEnum;
 use App\Enums\FieldTypeEnum;
 use App\Enums\PermissionEnum;
@@ -987,9 +989,12 @@ test('adding people to and leaving a direct chat write activity log entries', fu
     $left = Activity::query()->where('log_name', 'chat')->where('event', 'chat_participant_left')->sole();
 
     expect($added->causer_id)->toBe($user->id)
+        ->and($added->subject_id)->toBeNull()
         ->and($added->properties['chat_id'] ?? null)->toBe($chatId)
         ->and($added->properties['user_ids'] ?? null)->toBe([$newcomer->id])
         ->and($left->causer_id)->toBe($other->id)
+        ->and($left->subject_id)->toBeNull()
+        ->and($left->properties['chat_id'] ?? null)->toBe($chatId)
         ->and($left->properties['user_id'] ?? null)->toBe($other->id)
         ->and($left->properties['is_chat_deleted'] ?? null)->toBeFalse();
 });
