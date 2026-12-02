@@ -8,6 +8,7 @@ use App\Models\Chat;
 use App\Models\Collection;
 use App\Models\User;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -24,7 +25,7 @@ class ChatMentionService
 
     /**
      * The mentioned user ids a message may keep: participants on private
-     * chats, users who can read the collection on item chats.
+     * chats, users who can read the item (its thread) on item chats.
      *
      * @param  list<mixed>  $rawIds
      * @return list<int>
@@ -56,9 +57,6 @@ class ChatMentionService
             return $ids;
         }
 
-        $collection = $chat->collection;
-        abort_unless($collection instanceof Collection, 404);
-
         $users = User::query()
             ->whereIn('id', $ids)
             ->where('is_active', true)
@@ -66,7 +64,7 @@ class ChatMentionService
 
         $allowed = [];
         foreach ($users as $candidate) {
-            if ($this->chats->canUserReadCollection($candidate, $collection)) {
+            if (Gate::forUser($candidate)->allows('view', $chat)) {
                 $allowed[] = (int) $candidate->id;
             }
         }
@@ -153,10 +151,8 @@ class ChatMentionService
             ->get(['id', 'first_name', 'last_name', 'email', 'is_active']);
 
         if ($chat->isItem()) {
-            $collection = $chat->collection;
-            abort_unless($collection instanceof Collection, 404);
             $users = $users->filter(
-                fn (User $candidate): bool => $this->chats->canUserReadCollection($candidate, $collection),
+                fn (User $candidate): bool => Gate::forUser($candidate)->allows('view', $chat),
             );
         }
 
