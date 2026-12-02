@@ -6,8 +6,8 @@ use App\Models\Collection;
 use App\Models\CollectionItem;
 use App\Models\User;
 use App\Services\Api\CollectionPermissionEnforcerService;
-use App\Services\Chat\ChatService;
 use Illuminate\Support\Facades\Broadcast;
+use Illuminate\Support\Facades\Gate;
 
 Broadcast::channel('App.Models.User.{id}', function ($user, $id): bool {
     return (int) $user->id === (int) $id;
@@ -34,9 +34,13 @@ Broadcast::channel('chat.{chatId}', function ($user, $chatId): array|bool {
         return false;
     }
 
-    try {
-        app(ChatService::class)->assertAccessible(request(), $chat);
-    } catch (Throwable) {
+    // Direct threads sit behind can-show-chat over HTTP (routes/chat.php); realtime must close with it.
+    // Item threads follow the item's read access only, by design.
+    if ($chat->isDirect() && ! $user->can(PermissionEnum::CanShowChat->value)) {
+        return false;
+    }
+
+    if (Gate::forUser($user)->denies('view', $chat)) {
         return false;
     }
 
