@@ -9,6 +9,17 @@ Version source of truth: `composer.json` `version` (mirrored in `package.json`).
 
 ## [Unreleased]
 
+## [1.5.5] - 2026-12-02
+
+### Security
+
+- Chat notifications and mentions on item threads only reach users who can read the item: collection subscribers outside the role's item filter or whose access was revoked no longer receive message excerpts, and a user outside the item filter can no longer be mentioned or offered in the mention autocomplete (GHSA-xpwj-q693-pc5w).
+- The realtime chat channel of a direct thread requires the `can-show-chat` permission, as the HTTP routes do.
+
+### Upgrade notes
+
+- No migrations and no configuration changes. Run `php artisan externa:upgrade` as usual.
+
 ## [1.5.4] - 2026-12-02
 
 ### Security
@@ -557,7 +568,8 @@ Backport the Composer advisory fixes from [#848](https://github.com/qiick-io/ext
 
 [GitHub Release](https://github.com/qiick-io/externa-core/releases/tag/v1.0.0-beta.1)
 
-[Unreleased]: https://github.com/qiick-io/externa-core/compare/v1.5.4...HEAD
+[Unreleased]: https://github.com/qiick-io/externa-core/compare/v1.5.5...HEAD
+[1.5.5]: https://github.com/qiick-io/externa-core/compare/v1.5.4...v1.5.5
 [1.5.4]: https://github.com/qiick-io/externa-core/compare/v1.5.3...v1.5.4
 [1.5.3]: https://github.com/qiick-io/externa-core/compare/v1.5.2...v1.5.3
 [1.5.2]: https://github.com/qiick-io/externa-core/compare/v1.5.1...v1.5.2
