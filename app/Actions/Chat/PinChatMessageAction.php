@@ -20,7 +20,8 @@ class PinChatMessageAction
     ) {}
 
     /**
-     * Broadcasts `ItemChatMessageUpdatedEvent`.
+     * Broadcasts `ItemChatMessageUpdatedEvent` and writes a `chat_message_pinned` or
+     * `chat_message_unpinned` activity-log entry.
      *
      * @return array<string, mixed> The serialized message as the viewer sees it
      */
@@ -32,6 +33,17 @@ class PinChatMessageAction
         $message->load($this->serializer->messageRelations());
         $payload = $this->serializer->serializeMessage($message, $viewer);
         event(new ItemChatMessageUpdatedEvent($chat->id, $payload));
+
+        activity()
+            ->causedBy($viewer)
+            ->performedOn($message)
+            ->useLog('chat')
+            ->event($isPinned ? 'chat_message_pinned' : 'chat_message_unpinned')
+            ->withProperties([
+                'chat_id' => (string) $chat->id,
+                'message_id' => (int) $message->id,
+            ])
+            ->log($isPinned ? 'Chat message pinned' : 'Chat message unpinned');
 
         return $payload;
     }

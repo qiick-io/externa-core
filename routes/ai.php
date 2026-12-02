@@ -20,6 +20,7 @@ use App\Http\Controllers\Ai\AiStatusController;
 use App\Http\Controllers\Ai\AiTranslateFieldsController;
 use App\Http\Controllers\Ai\CollectionImportWebhookController;
 use App\Http\Controllers\Ai\ImportJobStatusController;
+use App\Http\Middleware\LimitConcurrentAiStreamsMiddleware;
 use Illuminate\Support\Facades\Route;
 
 Route::post('/ai/webhooks/collection-import', CollectionImportWebhookController::class)
@@ -76,7 +77,7 @@ Route::middleware([
         ->name('prompts.destroy');
 
     Route::post('/chat', AiChatController::class)
-        ->middleware('throttle:ai')
+        ->middleware(['throttle:ai', LimitConcurrentAiStreamsMiddleware::class])
         ->name('chat');
 
     Route::get('/import-jobs/{jobId}', ImportJobStatusController::class)

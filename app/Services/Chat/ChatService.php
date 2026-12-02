@@ -614,6 +614,8 @@ class ChatService
     }
 
     /**
+     * Side effect: writes a `chat_participants_added` activity-log entry when anyone is added.
+     *
      * @param  list<int>  $userIds
      * @param  list<int>  $groupIds
      */
@@ -680,6 +682,18 @@ class ChatService
             $this->participantSync->expandGroup($chat, $group);
         }
 
+        activity()
+            ->causedBy($actor)
+            ->performedOn($chat)
+            ->useLog('chat')
+            ->event('chat_participants_added')
+            ->withProperties([
+                'chat_id' => (string) $chat->id,
+                'user_ids' => $userIds,
+                'group_ids' => $groups->pluck('id')->map(fn (mixed $id): int => (int) $id)->values()->all(),
+            ])
+            ->log('Chat participants added');
+
         $chat->load([
             'participants.user:id,first_name,last_name,email',
             'participants.group:id,name',
@@ -688,6 +702,10 @@ class ChatService
         return $chat;
     }
 
+    /**
+     * Remove the user from a direct chat; the last one out deletes it (soft delete).
+     * Side effect: writes a `chat_participant_left` activity-log entry.
+     */
     public function leaveDirectChat(Chat $chat, User $user): void
     {
         abort_unless($chat->isDirect(), 422);
@@ -707,6 +725,18 @@ class ChatService
         if ($remaining === 0) {
             $chat->delete();
         }
+
+        activity()
+            ->causedBy($user)
+            ->performedOn($chat)
+            ->useLog('chat')
+            ->event('chat_participant_left')
+            ->withProperties([
+                'chat_id' => (string) $chat->id,
+                'user_id' => (int) $user->id,
+                'is_chat_deleted' => $remaining === 0,
+            ])
+            ->log('Chat participant left');
     }
 
     /**
