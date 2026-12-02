@@ -86,7 +86,11 @@ JS)
 });
 
 it('lays out /ai and /chat with the same search, list and message pane geometry', function (): void {
-    $chat = visit('/chat')->script(chatHubChromeScript('chat-filter-q', 'chat-hub'));
+    // The hub carries the standalone chat deprecation notice until 2.0 removes it; compare the chrome without it.
+    $chatPage = visit('/chat');
+    $chatPage->assertPresent('[data-test="chat-deprecation-notice"]')
+        ->script('document.querySelector(\'[data-test="chat-deprecation-notice"]\').remove()');
+    $chat = $chatPage->script(chatHubChromeScript('chat-filter-q', 'chat-hub'));
     $assistant = visit('/ai')->script(chatHubChromeScript('ai-filter-q', 'ai-hub'));
 
     expect($assistant)->toBe($chat);

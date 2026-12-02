@@ -2434,6 +2434,7 @@
     },
     "chatHub": {
         "title": "Chat",
+        "deprecationNotice": "Direct and group chats are deprecated and will be removed in Externa 2.0. Item comments and the AI assistant stay. Your administrator can export existing chats.",
         "collection": "Collection",
         "private": "Private",
         "new": "New chat",

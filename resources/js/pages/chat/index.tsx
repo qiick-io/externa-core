@@ -1,5 +1,11 @@
 import { Head, router, usePage } from '@inertiajs/react';
-import { MessageSquare, MessagesSquare, Paperclip, Smile } from 'lucide-react';
+import {
+    MessageSquare,
+    MessagesSquare,
+    Paperclip,
+    Smile,
+    TriangleAlert,
+} from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { FilterBar } from '@/components/admin/filter-bar';
@@ -10,6 +16,7 @@ import { NewChatMenu } from '@/components/chat/new-chat-menu';
 import { ItemChatDrawer } from '@/components/collections/item-chat-drawer';
 import { ChatLayout } from '@/components/layout/chat-layout';
 import { PageLayout } from '@/components/layout/page-layout';
+import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { DrawerFooter } from '@/components/ui/drawer';
 import {
@@ -304,6 +311,18 @@ export default function ChatHubPage({
         >
             <Head title={t('chatHub.title')} />
             <PageLayout
+                subheader={
+                    <Alert
+                        variant="warning"
+                        role="status"
+                        data-test="chat-deprecation-notice"
+                    >
+                        <TriangleAlert aria-hidden="true" />
+                        <AlertDescription>
+                            {t('chatHub.deprecationNotice')}
+                        </AlertDescription>
+                    </Alert>
+                }
                 filters={
                     <div
                         data-test="chat-filter-q"

@@ -81,7 +81,8 @@ export function AppSidebar() {
     const { t } = useTranslation();
     const { can } = useCan();
     const { isCurrentUrl } = useCurrentUrl();
-    const { projectSettings, appVersion } = usePage().props;
+    const { projectSettings, appVersion, isStandaloneChatEnabled } =
+        usePage().props;
     const chatUnread = useChatUnread();
 
     const moduleDefs = useMemo<Record<string, ModuleDef>>(
@@ -165,7 +166,9 @@ export function AppSidebar() {
             .filter((module) => module.enabled)
             .map((module) => moduleDefs[module.id])
             .filter((def): def is ModuleDef => !!def)
-            .filter((def) => !def.permission || can(def.permission)),
+            .filter((def) => !def.permission || can(def.permission))
+            // The /chat hub is deprecated (1.6); off hides it, existing chats stay reachable by link.
+            .filter((def) => def.id !== 'chat' || isStandaloneChatEnabled),
     );
 
     const pinnedIds = new Set<string>(PINNED_SIDEBAR_MODULE_IDS);

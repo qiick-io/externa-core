@@ -1,16 +1,17 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Http\Controllers\Chat;
 
-use App\Enums\PermissionEnum;
 use App\Http\Controllers\Controller;
 use App\Models\Chat;
 use App\Models\Collection;
 use App\Models\User;
-use App\Services\Authorization\EffectivePermissionResolverService;
 use App\Services\Chat\ChatService;
 use App\Services\Chat\ChatUnreadService;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -22,7 +23,6 @@ class ChatPageController extends Controller
     public function __construct(
         private ChatService $chats,
         private ChatUnreadService $unread,
-        private EffectivePermissionResolverService $permissionResolver,
     ) {}
 
     public function index(Request $request): Response
@@ -86,10 +86,7 @@ class ChatPageController extends Controller
             'archived' => $archived,
             'selectedChat' => $selectedSummary,
             'fields' => $fields,
-            'canCreateDirect' => $this->permissionResolver->hasPermission(
-                $user,
-                PermissionEnum::CanCreateDirectChats->value,
-            ),
+            'canCreateDirect' => Gate::forUser($user)->allows('createDirect', Chat::class),
         ]);
     }
 }

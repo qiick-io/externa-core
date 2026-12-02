@@ -2434,6 +2434,7 @@
     },
     "chatHub": {
         "title": "Chat",
+        "deprecationNotice": "Direkt- und Gruppenchats sind veraltet und werden in Externa 2.0 entfernt. Kommentare zu Einträgen und der KI-Assistent bleiben. Ihre Administration kann bestehende Chats exportieren.",
         "collection": "Collection",
         "private": "Privat",
         "new": "Neuer Chat",

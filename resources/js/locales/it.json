@@ -2434,6 +2434,7 @@
     },
     "chatHub": {
         "title": "Chat",
+        "deprecationNotice": "Le chat dirette e di gruppo sono deprecate e verranno rimosse in Externa 2.0. I commenti sugli elementi e l'assistente AI restano. L'amministratore può esportare le chat esistenti.",
         "collection": "Collection",
         "private": "Private",
         "new": "Nuova chat",

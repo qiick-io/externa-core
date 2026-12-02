@@ -43,6 +43,8 @@
         <env name="TELESCOPE_ENABLED" value="false"/>
         <env name="INERTIA_SSR_ENABLED" value="false"/>
         <env name="NIGHTWATCH_ENABLED" value="false"/>
+        <!-- Existing chat tests exercise direct chats; StandaloneChatDeprecationTest covers the off state. -->
+        <env name="EXTERNA_CHAT_STANDALONE" value="true"/>
         <!-- OAuth for MCP clients (#802) stays off unless a test turns it on, whatever the local .env says. -->
         <env name="AI_MCP_OAUTH_ENABLED" value="false" force="true"/>
         <!-- Compose oidc profile sets these on app; keep Pest on issuer-only discovery. -->
