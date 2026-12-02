@@ -35,6 +35,30 @@ Password reset links sent before the upgrade to an address that was rewritten st
 the person requests a new one. The users date columns stay `TIMESTAMP` on MySQL and MariaDB
 for now (declared C79 divergence).
 
+**Standalone direct and group chats are deprecated and removed in 2.0.** Item comment threads
+and the AI assistant are not affected. What 1.6 changes:
+
+- `EXTERNA_CHAT_STANDALONE` (config `externa.chat.standalone`) switches the `/chat` hub. Off,
+  the hub leaves the navigation, nobody can start a direct or group chat or add people to one
+  (403), the people directory closes, and joining a group no longer adds its members to the
+  group's direct chats (leaving one still removes them). Existing chats stay readable by link. Upgraded installs that already have users
+  keep it **on** (the migration `2026_12_02_100000_keep_standalone_chat_on_for_existing_installs`
+  stores `chat.standalone = true`); fresh installs start **off**. Set the variable to `true` or
+  `false` to override the stored value.
+- Hub and direct-chat responses carry `Deprecation`, `Sunset` and `Link rel=deprecation` headers.
+- Keep the data before 2.0: `php artisan chat:export-direct --all` (or `--user=<id|public id|email>`,
+  optional `--path=`) writes every direct and group chat to JSON, deleted messages included.
+  The command is for operators: it applies no application permission, and `--user` includes
+  every peer's messages in that user's chats. The file is created owner-only (0600) under
+  `storage/app/private/chat-exports/` by default, is published only once complete, and never
+  replaces an existing file. Protect it like a backup. Attachment files are listed by disk and
+  path, not copied. The migration is forward-only: a rollback keeps the stored setting.
+
+The 2.0 plan: the hub, the direct-chat routes and UI, and `EXTERNA_CHAT_STANDALONE` are removed.
+The direct-chat rows stay in the database through 2.0 (no destructive migration in that
+release), so an export can still be taken after upgrading; a later release drops them only
+after its own notice.
+
 ## 1.5.1
 
 Do not run `migrate:rollback` through the `owner_id` API-key migration: it refuses and would

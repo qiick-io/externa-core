@@ -40,6 +40,7 @@ class ChatService
         private EffectivePermissionResolverService $permissionResolver,
         private ChatParticipantSyncService $participantSync,
         private CollectionItemDataAccessorService $itemDataAccessor,
+        private StandaloneChatService $standaloneChat,
     ) {}
 
     public function findItemChat(CollectionItem $item): ?Chat
@@ -621,6 +622,8 @@ class ChatService
     {
         abort_unless($chat->isDirect(), 422);
         abort_unless(Gate::forUser($actor)->allows('participate', $chat), 403);
+        // Adding people grows a direct chat into a group chat: a new standalone chat in all but name.
+        abort_unless($this->standaloneChat->isEnabled(), 403);
 
         $userIds = array_values(array_unique(array_map('intval', $userIds)));
         $groupIds = array_values(array_unique(array_map('intval', $groupIds)));

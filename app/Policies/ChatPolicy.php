@@ -13,6 +13,7 @@ use App\Services\Api\CollectionPermissionEnforcerService;
 use App\Services\Authorization\EffectivePermissionResolverService;
 use App\Services\Authorization\PolicyRequestResolverService;
 use App\Services\Chat\ChatService;
+use App\Services\Chat\StandaloneChatService;
 use Illuminate\Auth\Access\Response;
 
 /**
@@ -31,6 +32,7 @@ final class ChatPolicy
         private EffectivePermissionResolverService $permissionResolver,
         private CollectionPermissionEnforcerService $enforcer,
         private PolicyRequestResolverService $requestResolver,
+        private StandaloneChatService $standaloneChat,
     ) {}
 
     public function view(?User $user, Chat $chat): Response
@@ -60,11 +62,13 @@ final class ChatPolicy
     }
 
     /**
-     * Starting direct threads, and the people / group pickers that feed them.
+     * Starting direct threads, and the people / group pickers that feed them. Off for everyone
+     * while standalone chats are disabled (deprecated in 1.6, removed in 2.0).
      */
     public function createDirect(?User $user): bool
     {
         return $user instanceof User
+            && $this->standaloneChat->isEnabled()
             && $this->permissionResolver->hasPermission($user, PermissionEnum::CanCreateDirectChats->value);
     }
 

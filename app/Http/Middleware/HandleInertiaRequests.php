@@ -8,6 +8,7 @@ use App\Enums\PermissionEnum;
 use App\Services\AppVersionService;
 use App\Services\Authorization\EffectivePermissionResolverService;
 use App\Services\Chat\ChatUnreadService;
+use App\Services\Chat\StandaloneChatService;
 use App\Services\Dashboard\DashboardHealthMetricsService;
 use App\Services\Deploy\DeployHookStatusService;
 use App\Services\Mcp\McpOAuthServerService;
@@ -63,6 +64,8 @@ class HandleInertiaRequests extends Middleware
             // Settings → MCP OAuth clients (admin) exists only while OAuth is on (#815).
             // Connected apps stays in the nav either way so grants remain revocable (#816).
             'isMcpOAuthEnabled' => app(McpOAuthServerService::class)->isEnabled(),
+            // Standalone direct / group chats (deprecated in 1.6): off hides the /chat hub in the nav.
+            'isStandaloneChatEnabled' => fn (): bool => app(StandaloneChatService::class)->isEnabled(),
             'auth' => [
                 'user' => $user,
                 'permissions' => $user ? $permissionResolver->permissionsFor($user) : [],
