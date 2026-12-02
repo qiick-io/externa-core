@@ -20,7 +20,8 @@ Schedule::command('files:cleanup-uploads')->hourly();
 Schedule::command('files:cleanup-zips')->hourly();
 Schedule::command('ai:cleanup-attachments')->daily();
 Schedule::command('ai:prune-tool-audit')->daily();
-Schedule::command('chat:cleanup-attachments')->daily();
+// Hourly: orphans live at most TTL + 1h instead of TTL + 24h (chat attachments fill the local disk).
+Schedule::command('chat:cleanup-attachments')->hourly();
 Schedule::command('ai:run-sync-sources')->everyMinute()->withoutOverlapping()->onOneServer();
 Schedule::command('collections:process-schedules')->everyMinute()->withoutOverlapping()->onOneServer();
 Schedule::command('collections:prune-revisions')->daily();

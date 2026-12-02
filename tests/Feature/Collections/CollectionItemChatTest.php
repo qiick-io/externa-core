@@ -700,3 +700,59 @@ test('add-to-field leaves no file behind when the field is not writable', functi
     expect(File::query()->count())->toBe(0)
         ->and(CollectionItemChatAttachment::query()->whereKey($attachmentId)->value('transferred_file_id'))->toBeNull();
 });
+
+test('editing and pinning a chat message write activity log entries', function () {
+    ['user' => $user, 'collection' => $collection, 'item' => $item] = chatKitchen();
+    $this->actingAs($user);
+
+    $messageId = $this->postJson(route('collections.items.chat.store', [$collection, $item]), [
+        'body' => 'What I said first',
+    ])->assertCreated()->json('message.id');
+
+    $this->patchJson(route('collections.items.chat.update', [$collection, $item, $messageId]), [
+        'body' => 'What I say now',
+    ])->assertOk();
+
+    $edited = Activity::query()->where('log_name', 'chat')->where('event', 'chat_message_edited')->sole();
+
+    expect($edited->causer_id)->toBe($user->id)
+        ->and($edited->properties->except(['ip', 'user_agent'])->all())->toBe([
+            'chat_id' => (string) CollectionItemChatMessage::query()->findOrFail($messageId)->chat_id,
+            'message_id' => $messageId,
+            'changed_fields' => ['body'],
+            'previous_body_length' => 17,
+            'body_length' => 14,
+        ])
+        ->and(json_encode($edited->properties))->not->toContain('said first')->not->toContain('say now');
+
+    foreach ([true, false] as $isPinned) {
+        $this->putJson(route('collections.items.chat.pin', [$collection, $item, $messageId]), [
+            'pinned' => $isPinned,
+        ])->assertOk();
+    }
+
+    expect(Activity::query()->where('log_name', 'chat')->whereIn('event', ['chat_message_pinned', 'chat_message_unpinned'])->orderBy('id')->pluck('event')->all())
+        ->toBe(['chat_message_pinned', 'chat_message_unpinned']);
+});
+
+test('a pin change keeps its audit entry when the realtime broadcast fails', function () {
+    ['user' => $user, 'collection' => $collection, 'item' => $item] = chatKitchen();
+    $this->actingAs($user);
+
+    $messageId = $this->postJson(route('collections.items.chat.store', [$collection, $item]), [
+        'body' => 'Pin me while realtime is down',
+    ])->assertCreated()->json('message.id');
+
+    Event::listen(ItemChatMessageUpdatedEvent::class, function (): void {
+        throw new RuntimeException('Realtime is down');
+    });
+
+    $this->withoutExceptionHandling();
+
+    expect(fn () => $this->putJson(route('collections.items.chat.pin', [$collection, $item, $messageId]), [
+        'pinned' => true,
+    ]))->toThrow(RuntimeException::class);
+
+    expect(CollectionItemChatMessage::query()->findOrFail($messageId)->pinned_at)->not->toBeNull()
+        ->and(Activity::query()->where('event', 'chat_message_pinned')->count())->toBe(1);
+});

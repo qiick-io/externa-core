@@ -79,6 +79,9 @@ return [
         'per_day' => (int) env('AI_RATE_LIMIT_PER_DAY', 0),
     ],
 
+    // Assistant responses one user may stream at the same time (each holds a PHP worker). 0 = off.
+    'max_concurrent_streams_per_user' => (int) env('AI_MAX_CONCURRENT_STREAMS_PER_USER', 2),
+
     /*
     | AI drafts for collection items (#210): off by default. The model falls back to the
     | default provider's text model when empty; max_tokens caps one draft response.

@@ -3,6 +3,7 @@
 use App\Models\AiChatAttachment;
 use App\Models\CollectionItemChatAttachment;
 use App\Models\User;
+use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Storage;
 
@@ -102,4 +103,11 @@ it('chat:cleanup-attachments deletes expired orphans and keeps fresh ones', func
         ->and(CollectionItemChatAttachment::query()->find($fresh->id))->not->toBeNull()
         ->and(Storage::disk('local')->exists($expiredPath))->toBeFalse()
         ->and(Storage::disk('local')->exists($freshPath))->toBeTrue();
+});
+
+it('runs chat:cleanup-attachments every hour', function () {
+    $chatCleanupEvent = collect(app(Schedule::class)->events())
+        ->first(fn ($event): bool => str_contains((string) $event->command, 'chat:cleanup-attachments'));
+
+    expect($chatCleanupEvent?->expression)->toBe('0 * * * *');
 });

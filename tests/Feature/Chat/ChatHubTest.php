@@ -17,6 +17,7 @@ use App\Services\Collections\CollectionItemValuesWriterService;
 use Database\Seeders\PermissionSeeder;
 use Illuminate\Support\Facades\Event;
 use Inertia\Testing\AssertableInertia;
+use Spatie\Activitylog\Models\Activity;
 
 beforeEach(function () {
     $this->seed(PermissionSeeder::class);
@@ -961,4 +962,34 @@ test('cannot add participants to item chat', function () {
     $this->postJson(route('chat.participants.store', $chatId), [
         'user_ids' => [999],
     ])->assertStatus(422);
+});
+
+test('adding people to and leaving a direct chat write activity log entries', function () {
+    ['user' => $user, 'other' => $other] = hubKitchen([
+        PermissionEnum::CanCreateDirectChats->value,
+    ]);
+    $newcomer = User::factory()->create();
+
+    $chatId = $this->actingAs($user)
+        ->postJson(route('chat.threads.store'), ['kind' => Chat::KIND_DIRECT, 'user_ids' => [$other->id]])
+        ->assertCreated()
+        ->json('chat.id');
+
+    $this->actingAs($user)
+        ->postJson(route('chat.participants.store', $chatId), ['user_ids' => [$newcomer->id]])
+        ->assertOk();
+
+    $this->actingAs($other)
+        ->deleteJson(route('chat.destroy', $chatId))
+        ->assertOk();
+
+    $added = Activity::query()->where('log_name', 'chat')->where('event', 'chat_participants_added')->sole();
+    $left = Activity::query()->where('log_name', 'chat')->where('event', 'chat_participant_left')->sole();
+
+    expect($added->causer_id)->toBe($user->id)
+        ->and($added->properties['chat_id'] ?? null)->toBe($chatId)
+        ->and($added->properties['user_ids'] ?? null)->toBe([$newcomer->id])
+        ->and($left->causer_id)->toBe($other->id)
+        ->and($left->properties['user_id'] ?? null)->toBe($other->id)
+        ->and($left->properties['is_chat_deleted'] ?? null)->toBeFalse();
 });
