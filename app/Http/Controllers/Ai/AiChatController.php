@@ -9,6 +9,7 @@ use App\Ai\Support\AiActivityLogger;
 use App\Ai\Support\AiPendingApprovals;
 use App\Ai\Support\AiToolTurnSummary;
 use App\Http\Controllers\Controller;
+use App\Http\Middleware\LimitConcurrentAiStreamsMiddleware;
 use App\Http\Requests\Ai\SendAiChatMessageRequest;
 use App\Models\AiChatAttachment;
 use App\Models\User;
@@ -223,7 +224,9 @@ class AiChatController extends Controller
      */
     private function streamResponse(StreamableAgentResponse $stream): Response
     {
-        return response()->stream(function () use ($stream): void {
+        $request = request();
+
+        return response()->stream(function () use ($stream, $request): void {
             if (! app()->runningUnitTests()) {
                 while (ob_get_level() > 0) {
                     ob_end_flush();
@@ -247,6 +250,18 @@ class AiChatController extends Controller
                     // Keep the worker alive across long multi-tool LM turns.
                     if (! app()->runningUnitTests()) {
                         set_time_limit(0);
+                    }
+
+                    // The concurrency slot is a lease: a stream whose lease lapsed may now share
+                    // the slot with another one, so it stops instead of exceeding the cap.
+                    if (! LimitConcurrentAiStreamsMiddleware::renewStreamSlot($request)) {
+                        $emit([
+                            'type' => 'error',
+                            'message' => 'AI stream stopped: its concurrency slot expired. Send the message again.',
+                        ]);
+                        $emit('[DONE]');
+
+                        return;
                     }
 
                     $emit((string) $event);
