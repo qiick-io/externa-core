@@ -9,6 +9,7 @@ use App\Models\CollectionItemChatMessage;
 use App\Models\User;
 use App\Notifications\ItemChatNotification;
 use App\Services\Settings\SettingsRepositoryService;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Str;
 
 /**
@@ -26,6 +27,7 @@ class ChatNotificationService
     /**
      * Send an `ItemChatNotification` to every active mentioned user and, on
      * item chats, every subscriber of the collection, except the author.
+     * Recipients who cannot view the thread are dropped.
      *
      * @param  list<int>  $mentionedIds
      */
@@ -56,7 +58,10 @@ class ChatNotificationService
         $recipients = User::query()
             ->whereIn('id', $recipientIds)
             ->where('is_active', true)
-            ->get();
+            ->get()
+            // The subscription is per collection and checked only when turned on: re-check the
+            // thread's read access (item_filter, revoked roles) for every recipient on every send.
+            ->filter(fn (User $recipient): bool => Gate::forUser($recipient)->allows('view', $chat));
 
         foreach ($recipients as $recipient) {
             $recipient->notify(new ItemChatNotification(

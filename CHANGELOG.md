@@ -83,6 +83,17 @@ Version source of truth: `composer.json` `version` (mirrored in `package.json`).
 - Replace the local Socialite OIDC client with `qiick/laravel-oidc` `^1.0@beta` (1.0.0-beta.4): settings-backed provider, JIT, auto-link, SSO-only + break-glass, domain allowlist, button label; identity key is `(issuer, subject)` in `user_identities` (#827).
 - `laravel/mcp` 1.1.2 → 1.2.1, ahead of OAuth for remote MCP clients (#802). Two effects on the `/mcp` endpoint: a request whose `Origin` header is neither `APP_URL` nor `localhost` is refused with `403` before authentication (DNS-rebinding protection; requests without an `Origin` header, which is what server-side clients send, are unaffected), and `ping` is answered only for clients on the legacy `initialize` handshake, so a 2026-07-28 client probes with `server/discover` instead. API keys, scopes and tools are unchanged.
 
+## [1.5.5] - 2026-12-02
+
+### Security
+
+- Chat notifications and mentions on item threads only reach users who can read the item: collection subscribers outside the role's item filter or whose access was revoked no longer receive message excerpts, and a user outside the item filter can no longer be mentioned or offered in the mention autocomplete (GHSA-xpwj-q693-pc5w).
+- The realtime chat channel of a direct thread requires the `can-show-chat` permission, as the HTTP routes do.
+
+### Upgrade notes
+
+- No migrations and no configuration changes. Run `php artisan externa:upgrade` as usual.
+
 ## [1.5.4] - 2026-12-02
 
 ### Security
@@ -631,7 +642,8 @@ Backport the Composer advisory fixes from [#848](https://github.com/qiick-io/ext
 
 [GitHub Release](https://github.com/qiick-io/externa-core/releases/tag/v1.0.0-beta.1)
 
-[Unreleased]: https://github.com/qiick-io/externa-core/compare/v1.5.4...HEAD
+[Unreleased]: https://github.com/qiick-io/externa-core/compare/v1.5.5...HEAD
+[1.5.5]: https://github.com/qiick-io/externa-core/compare/v1.5.4...v1.5.5
 [1.5.4]: https://github.com/qiick-io/externa-core/compare/v1.5.3...v1.5.4
 [1.5.3]: https://github.com/qiick-io/externa-core/compare/v1.5.2...v1.5.3
 [1.5.2]: https://github.com/qiick-io/externa-core/compare/v1.5.1...v1.5.2
