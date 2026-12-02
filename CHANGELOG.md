@@ -15,6 +15,7 @@ Version source of truth: `composer.json` `version` (mirrored in `package.json`).
 
 ### Fixed
 
+- **SQLite upgrades never reuse a deleted user's id** (#876): the unreleased `users.public_id` migration made the column NOT NULL through a SQLite table rebuild that ran as separate statements, restarted the AUTOINCREMENT counter at the highest surviving id (so the next user got the id of a permanently deleted newest user, and activity log causers or sessions pointed at them), and could lose a concurrent write or the table itself on an interruption. The rebuild now runs in one transaction with foreign keys off and checked before commit, and puts the counter back to the previous high-water mark. The release upgrade rehearsal deletes the newest user on SQLite to prove it.
 - **The filter bar never disappears on an empty list** (#866, qiick-io/app-ui#333): users, collections and collection items no longer hide the bar while the list is empty, so nothing jumps when the first record arrives and the trash stays reachable from Filters. A search or filter that matches nothing keeps every control enabled and shows "No results for these filters" with **Clear all filters** (collection fields too). Before the first field the fields search stays in place, disabled (`aria-disabled`). The `@qiick` registry pin moves to app-ui#333.
 
 ### Changed
