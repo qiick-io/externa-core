@@ -5,6 +5,8 @@ use App\Enums\PermissionEnum;
 use App\Models\User;
 use App\Models\UserGroup;
 use Database\Seeders\PermissionSeeder;
+use Illuminate\Database\Events\QueryExecuted;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Inertia\Testing\AssertableInertia;
 use Spatie\Activitylog\Models\Activity;
@@ -375,3 +377,49 @@ test('authorized users can export activity logs as csv and json with filters', f
         ->and($decoded[0]['description'])->toBe('Export me')
         ->and($decoded[0]['causer_id'])->toBe($actor->id);
 });
+
+test('activity log export pages by id so a row logged between chunks is neither duplicated nor skipped', function (string $format) {
+    $actor = grantActivityLogPermissions(User::factory()->create(), [
+        PermissionEnum::CanShowActivityLogs->value,
+    ]);
+    $this->actingAs($actor);
+
+    Activity::query()->delete();
+
+    $now = now();
+    DB::table('activity_log')->insert(collect(range(1, 1000))->map(fn (int $number): array => [
+        'log_name' => 'default',
+        'description' => "Row {$number}",
+        'created_at' => $now,
+        'updated_at' => $now,
+    ])->all());
+    $seededIds = Activity::query()->orderByDesc('id')->pluck('id')->all();
+
+    // An activity logged right after the first chunk is read must not shift the next chunk.
+    $hasInsertedBetweenChunks = false;
+    DB::listen(function (QueryExecuted $query) use (&$hasInsertedBetweenChunks, $now): void {
+        if ($hasInsertedBetweenChunks || ! str_starts_with($query->sql, 'select') || ! str_contains($query->sql, 'activity_log')) {
+            return;
+        }
+
+        $hasInsertedBetweenChunks = true;
+        DB::table('activity_log')->insert([
+            'log_name' => 'default',
+            'description' => 'Logged during export',
+            'created_at' => $now,
+            'updated_at' => $now,
+        ]);
+    });
+
+    $body = $this->get(route('activity-logs.export', ['format' => $format]))->assertOk()->streamedContent();
+
+    $exportedIds = $format === 'json'
+        ? array_column(json_decode($body, true), 'id')
+        : array_map(
+            fn (string $line): int => (int) str_getcsv($line, escape: '\\')[0],
+            array_slice(array_filter(explode("\n", $body)), 1),
+        );
+
+    expect($hasInsertedBetweenChunks)->toBeTrue()
+        ->and($exportedIds)->toBe($seededIds);
+})->with(['csv', 'json']);
