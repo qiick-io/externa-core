@@ -5,6 +5,9 @@
  *
  * Authenticated routes require `auth`, `verified`, and `CanShowChat`.
  * Item-form aliases in collections.php stay on collection read ACL.
+ *
+ * Standalone direct and group chats are deprecated in 1.6 and removed in 2.0: the hub and
+ * direct-chat responses carry Deprecation / Sunset headers; item threads stay.
  */
 
 use App\Enums\PermissionEnum;
@@ -19,12 +22,14 @@ use App\Http\Controllers\Chat\ChatMessageReactionController;
 use App\Http\Controllers\Chat\ChatPageController;
 use App\Http\Controllers\Chat\ChatRecipientOptionController;
 use App\Http\Controllers\Chat\ChatThreadActivityController;
+use App\Http\Middleware\EmitStandaloneChatDeprecationHeadersMiddleware;
 use Illuminate\Support\Facades\Route;
 
 Route::middleware([
     'auth',
     'verified',
     'permission:'.PermissionEnum::CanShowChat->value,
+    EmitStandaloneChatDeprecationHeadersMiddleware::class,
 ])->prefix('chat')->name('chat.')->group(function (): void {
     Route::get('/', [ChatPageController::class, 'index'])->name('index');
 
