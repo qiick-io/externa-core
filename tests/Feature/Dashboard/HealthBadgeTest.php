@@ -1,11 +1,13 @@
 <?php
 
+declare(strict_types=1);
+
 use App\Enums\PermissionEnum;
+use App\Models\Role;
 use App\Models\User;
 use App\Services\Dashboard\DashboardHealthMetricsService;
 use Database\Seeders\PermissionSeeder;
 use Illuminate\Support\Facades\Cache;
-use Spatie\Permission\Models\Role;
 
 beforeEach(function (): void {
     $this->seed(PermissionSeeder::class);

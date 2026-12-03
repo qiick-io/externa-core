@@ -1,7 +1,10 @@
 <?php
 
+declare(strict_types=1);
+
 use App\Enums\PermissionEnum;
 use App\Enums\RoleEnum;
+use App\Models\Role;
 use App\Models\User;
 use App\Notifications\FileDuplicationCompletedNotification;
 use App\Notifications\ItemChatNotification;
@@ -12,7 +15,6 @@ use Illuminate\Support\Facades\Broadcast;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Redis;
 use Illuminate\Support\Str;
-use Spatie\Permission\Models\Role;
 use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
 
 beforeEach(function () {

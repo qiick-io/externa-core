@@ -36,6 +36,7 @@ use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Contracts\Events\Dispatcher;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Events\MigrationsStarted;
 use Illuminate\Http\Request;
 use Illuminate\Queue\Events\JobExceptionOccurred;
 use Illuminate\Queue\Events\JobFailed;
@@ -47,6 +48,7 @@ use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Validation\Rules\Password;
 use Laravel\Ai\Events\ToolApprovalRequested;
@@ -61,6 +63,7 @@ use Qiick\Oidc\Contracts\UserProvisioningContract;
 use Qiick\Oidc\Services\SsoOnlyModeService;
 use Qiick\Oidc\Services\UserLinkingService;
 use Spatie\Activitylog\Facades\Activity;
+use Spatie\Permission\PermissionRegistrar;
 use Throwable;
 
 /**
@@ -144,8 +147,20 @@ class AppServiceProvider extends ServiceProvider
         $this->registerAuthActivityListeners();
         $this->registerAiToolApprovalListeners();
         $this->registerQueueJobLogContextListeners();
+        $this->registerSpatieMigrationListener();
         $this->commands([ImportLegacyOidcSubjectsCommand::class]);
         $this->configureHttpClientStreaming();
+    }
+
+    /** Run the immutable published Spatie migration with the same configuration as v1.5.5. */
+    private function registerSpatieMigrationListener(): void
+    {
+        Event::listen(MigrationsStarted::class, function (MigrationsStarted $event): void {
+            if ($event->method === 'up' && (! Schema::hasTable('roles') || ! Schema::hasIndex('roles', 'roles_organisation_name_guard_unique'))) {
+                config(['permission.teams' => false]);
+                app(PermissionRegistrar::class)->initializeCache();
+            }
+        });
     }
 
     /**

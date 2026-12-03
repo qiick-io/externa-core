@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Enums\PermissionEnum;
 use App\Enums\RoleEnum;
+use App\Models\Organisation;
 use App\Models\User;
 use App\Services\Authorization\EffectivePermissionResolverService;
 use App\Services\Settings\ProjectSettingsService;
@@ -13,6 +14,7 @@ use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Process;
+use Illuminate\Support\Facades\Schema;
 use Qiick\Oidc\Testing\FakeIdentityProvider;
 use Tests\Support\ReleaseUpgradeFixtures;
 
@@ -163,6 +165,11 @@ test('super-admin group upgrades preserve released permissions and archive compe
         ['model_id' => $directSuperAdmin, 'model_type' => (new User)->getMorphClass(), 'role_id' => $superAdminRole],
         ['model_id' => $directSuperAdmin, 'model_type' => (new User)->getMorphClass(), 'role_id' => $editorRole],
     ]);
+    DB::table('model_has_permissions')->insert([
+        'model_id' => $ordinaryUser,
+        'model_type' => (new User)->getMorphClass(),
+        'permission_id' => $editorPermission,
+    ]);
 
     $resolver = app(EffectivePermissionResolverService::class);
     $userIds = [$groupSuperAdmin, $directSuperAdmin, $ordinaryUser];
@@ -181,7 +188,13 @@ test('super-admin group upgrades preserve released permissions and archive compe
     );
     expect(DB::table('user_groups')->count())->toBe(3);
 
-    expect(Artisan::call('migrate', ['--force' => true]))->toBe(0, Artisan::output());
+    $rebuildMigration = '2026_12_03_114002_rebuild_spatie_team_keys';
+    $expansionMigrations = array_filter(migrationNames(database_path('migrations')), fn (string $name): bool => $name < $rebuildMigration);
+    expect(Artisan::call('migrate', [
+        '--path' => array_map(fn (string $name): string => database_path("migrations/{$name}.php"), $expansionMigrations),
+        '--realpath' => true,
+        '--force' => true,
+    ]))->toBe(0, Artisan::output());
     expect($effectivePermissions())->toBe($before);
 
     foreach ([$groupSuperAdmin, $directSuperAdmin] as $userId) {
@@ -213,6 +226,41 @@ test('super-admin group upgrades preserve released permissions and archive compe
     expect(Artisan::call('externa:backfill-access-groups'))->toBe(0);
     expect(DB::table('user_groups')->count())->toBe(4);
     expect(DB::table('archived_access_assignments')->count())->toBe(3);
+
+    $snapshot = static fn (): array => [
+        'roles' => DB::table('roles')->orderBy('id')->get()->toArray(),
+        'permissions' => DB::table('permissions')->orderBy('id')->get()->toArray(),
+        'role_has_permissions' => DB::table('role_has_permissions')->orderBy('role_id', 'asc')->get()->toArray(),
+        'model_has_roles' => DB::table('model_has_roles')->orderBy('model_id')->get()->toArray(),
+        'model_has_permissions' => DB::table('model_has_permissions')->orderBy('model_id')->get()->toArray(),
+    ];
+    $beforeRebuild = $snapshot();
+    expect(Artisan::call('migrate', ['--force' => true]))->toBe(0, Artisan::output());
+    $rebuild = require database_path("migrations/{$rebuildMigration}.php");
+    $rebuild->up();
+
+    foreach ($beforeRebuild as $tableName => $rows) {
+        $columns = array_keys((array) $rows[0]);
+        expect(DB::table($tableName)->select($columns)->orderBy($columns[0])->get()->toArray())->toEqual($rows);
+    }
+
+    expect(DB::table('roles')->where('id', $superAdminRole)->value('organisation_id'))->toBeNull();
+    expect(DB::table('roles')->where('id', $editorRole)->value('organisation_id'))->toBe(Organisation::DEFAULT_ID);
+    expect(DB::table('model_has_roles')->where('role_id', $superAdminRole)->value('organisation_id'))->toBe(Organisation::DEFAULT_ID);
+    expect(DB::table('model_has_permissions')->where('permission_id', $editorPermission)->value('organisation_id'))->toBe(Organisation::DEFAULT_ID);
+    expect(Schema::hasIndex('model_has_roles', ['organisation_id', 'role_id', 'model_id', 'model_type'], 'primary'))->toBeTrue();
+    expect(Schema::hasIndex('model_has_permissions', ['organisation_id', 'permission_id', 'model_id', 'model_type'], 'primary'))->toBeTrue();
+    expect(Schema::hasIndex('roles', 'roles_organisation_name_guard_unique', 'unique'))->toBeTrue();
+    expect(Schema::hasIndex('roles', 'roles_name_guard_name_unique'))->toBeFalse();
+
+    if (DB::getDriverName() === 'sqlite') {
+        expect(DB::select('PRAGMA foreign_key_check'))->toBe([]);
+    }
+
+    expect(config('permission.teams'))->toBeTrue();
+    $resolver->forget();
+    expect($effectivePermissions())->toBe($before);
+
     expect(Artisan::call('externa:restore-access-assignments', ['userId' => $groupSuperAdmin]))->toBe(1);
 
     DB::table('user_group_user')->where('user_group_id', $protectedGroup->id)->where('user_id', $groupSuperAdmin)->delete();

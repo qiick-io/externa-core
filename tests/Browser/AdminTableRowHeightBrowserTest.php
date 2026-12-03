@@ -1,17 +1,19 @@
 <?php
 
+declare(strict_types=1);
+
 use App\Enums\RoleEnum;
 use App\Models\ApiKey;
 use App\Models\Collection;
 use App\Models\CollectionItem;
 use App\Models\PendingToolCall;
+use App\Models\Role;
 use App\Models\User;
 use App\Models\UserGroup;
 use Database\Seeders\PermissionSeeder;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
-use Spatie\Permission\Models\Role;
 
 /**
  * Every admin table body row is 41px (8px cell padding + a 24px control

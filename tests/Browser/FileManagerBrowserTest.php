@@ -1,13 +1,15 @@
 <?php
 
+declare(strict_types=1);
+
 use App\Enums\FileTypeEnum;
 use App\Enums\PermissionEnum;
 use App\Models\File;
+use App\Models\Role;
 use App\Models\User;
 use Database\Seeders\PermissionSeeder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Storage;
-use Spatie\Permission\Models\Role;
 
 function grantBrowserFilePermissions(User $user, array $permissions): User
 {

@@ -5,10 +5,10 @@ declare(strict_types=1);
 namespace App\Services\Authorization;
 
 use App\Enums\RoleEnum;
+use App\Models\Role;
 use App\Models\User;
 use App\Models\UserGroup;
 use Illuminate\Database\Eloquent\Builder;
-use Spatie\Permission\Models\Role;
 
 /**
  * Keeps the super-admin role out of reach of delegated administrators.

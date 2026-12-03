@@ -1,15 +1,17 @@
 <?php
 
+declare(strict_types=1);
+
 use App\Ai\Tools\ManageGroups;
 use App\Ai\Tools\ManageUsers;
 use App\Enums\PermissionEnum;
 use App\Enums\RoleEnum;
+use App\Models\Role;
 use App\Models\User;
 use App\Models\UserGroup;
 use Database\Seeders\PermissionSeeder;
 use Database\Seeders\RoleSeeder;
 use Laravel\Ai\Tools\Request;
-use Spatie\Permission\Models\Role;
 
 beforeEach(function () {
     // These tests exercise destructive and security actions, off by default since #766.

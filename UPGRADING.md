@@ -51,6 +51,16 @@ If the group or role was removed or the membership changed, the command rolls ba
 review the current group permissions and reassign manually. Keep the forward schema
 to preserve the archives and provenance.
 
+#### Spatie organisation team keys
+
+Fence application nodes, queue workers, and scheduled writers while upgrading.
+The migrations add stable role UUIDs and assign legacy roles and direct assignments
+to the default organisation. The global super-admin role stays global and its direct
+assignments carry the default organisation's team UUID. The rebuild preserves the
+original identifiers, assignment tuples, permission records, and database references.
+Keep the forward schema and use a teams-aware compatibility build for application
+rollback. Older builds cannot write the required team keys.
+
 `php artisan externa:upgrade` now clears any on-disk configuration cache before migrate and
 ends with `queue:restart`. It does **not** run `config:cache`. Rebuild the cache in your
 deploy pipeline only when process `APP_ENV` matches production boots (see

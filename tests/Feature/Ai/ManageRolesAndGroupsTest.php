@@ -1,18 +1,19 @@
 <?php
 
+declare(strict_types=1);
+
 use App\Ai\Agents\AppAssistant;
 use App\Ai\Tools\ManageGroups;
 use App\Ai\Tools\ManageRoles;
 use App\Enums\PermissionEnum;
 use App\Enums\RoleEnum;
 use App\Models\ApiKey;
-use App\Models\Role as AppRole;
+use App\Models\Role;
 use App\Models\User;
 use App\Models\UserGroup;
 use Database\Seeders\PermissionSeeder;
 use Database\Seeders\RoleSeeder;
 use Laravel\Ai\Tools\Request;
-use Spatie\Permission\Models\Role;
 
 beforeEach(function () {
     // These tests exercise destructive and security actions, off by default since #766.
@@ -182,7 +183,7 @@ test('manage roles refuses to delete a role that API keys still use', function (
     ]);
     $this->actingAs($user);
 
-    $role = AppRole::factory()->create(['name' => 'ai-api-bound']);
+    $role = Role::factory()->create(['name' => 'ai-api-bound']);
     ApiKey::factory()->create(['role_id' => $role->id]);
 
     $result = (string) (new ManageRoles)->handle(new Request([
@@ -191,7 +192,7 @@ test('manage roles refuses to delete a role that API keys still use', function (
     ]));
 
     expect($result)->toBe('Error: This role cannot be deleted while 1 API key(s) still use it.')
-        ->and(AppRole::query()->whereKey($role->id)->exists())->toBeTrue();
+        ->and(Role::query()->whereKey($role->id)->exists())->toBeTrue();
 });
 
 test('manage roles refuses to delete locked system roles, even for a super-admin', function () {
@@ -201,8 +202,8 @@ test('manage roles refuses to delete locked system roles, even for a super-admin
     ]);
     $superAdmin = User::factory()->create();
     $superAdmin->assignRole(RoleEnum::SuperAdmin->value);
-    $systemRole = AppRole::factory()->system()->create(['name' => 'system-role']);
-    $publicRole = AppRole::findByName(RoleEnum::Public->value);
+    $systemRole = Role::factory()->system()->create(['name' => 'system-role']);
+    $publicRole = Role::findByName(RoleEnum::Public->value);
 
     foreach ([$roleManager, $superAdmin] as $actor) {
         $this->actingAs($actor);
@@ -217,7 +218,7 @@ test('manage roles refuses to delete locked system roles, even for a super-admin
         }
     }
 
-    expect(AppRole::query()->whereKey([$systemRole->id, $publicRole->id])->count())->toBe(2);
+    expect(Role::query()->whereKey([$systemRole->id, $publicRole->id])->count())->toBe(2);
 });
 
 test('manage roles refuses to rename locked system roles but still updates their permissions', function () {
@@ -226,7 +227,7 @@ test('manage roles refuses to rename locked system roles but still updates their
         PermissionEnum::CanEditRoles->value,
     ]);
     $this->actingAs($user);
-    $systemRole = AppRole::factory()->system()->create(['name' => 'system-role']);
+    $systemRole = Role::factory()->system()->create(['name' => 'system-role']);
 
     $rename = (string) (new ManageRoles)->handle(new Request([
         'action' => 'update',
@@ -251,7 +252,7 @@ test('manage roles updates the super-admin role permissions without renaming it'
         PermissionEnum::CanEditRoles->value,
     ]);
     $this->actingAs($user);
-    $superAdminRole = AppRole::findByName(RoleEnum::SuperAdmin->value);
+    $superAdminRole = Role::findByName(RoleEnum::SuperAdmin->value);
 
     $result = (string) (new ManageRoles)->handle(new Request([
         'action' => 'update',

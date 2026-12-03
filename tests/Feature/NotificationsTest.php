@@ -1,11 +1,13 @@
 <?php
 
+declare(strict_types=1);
+
 use App\Enums\PermissionEnum;
+use App\Models\Role;
 use App\Models\User;
 use App\Notifications\FileDuplicationCompletedNotification;
 use Database\Seeders\PermissionSeeder;
 use Illuminate\Support\Str;
-use Spatie\Permission\Models\Role;
 
 beforeEach(function () {
     $this->seed(PermissionSeeder::class);

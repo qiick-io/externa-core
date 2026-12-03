@@ -1,12 +1,14 @@
 <?php
 
+declare(strict_types=1);
+
 use App\Enums\PermissionEnum;
+use App\Models\Role;
 use App\Models\User;
 use App\Services\Settings\SettingsRepositoryService;
 use App\Services\Settings\ThemePresetService;
 use Database\Seeders\PermissionSeeder;
 use Inertia\Testing\AssertableInertia;
-use Spatie\Permission\Models\Role;
 
 function grantThemePresetPermissions(User $user): User
 {

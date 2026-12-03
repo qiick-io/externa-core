@@ -8,6 +8,8 @@ use App\Services\Api\ApiKeyUpgradeReportService;
 use App\Services\Authorization\AccessGroupUpgradePlanService;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Schema;
+use Spatie\Permission\PermissionRegistrar;
 
 /**
  * Reports API-key changes on the legacy installation before activating Access grants.
@@ -23,6 +25,14 @@ final class ReportApiKeyUpgradeCommand extends Command
         // Legacy ACL reads memoise lookups. Keep those cache writes in this process only.
         $cacheDriver = Cache::getDefaultDriver();
         Cache::setDefaultDriver('array');
+        $areTeamsEnabled = config('permission.teams');
+        $registrar = app(PermissionRegistrar::class);
+
+        if (! Schema::hasIndex('roles', 'roles_organisation_name_guard_unique')) {
+            config(['permission.teams' => false]);
+        }
+
+        $registrar->initializeCache();
 
         try {
             $groupPlan = $groups->plan();
@@ -58,6 +68,8 @@ final class ReportApiKeyUpgradeCommand extends Command
             return self::SUCCESS;
         } finally {
             Cache::setDefaultDriver($cacheDriver);
+            config(['permission.teams' => $areTeamsEnabled]);
+            $registrar->initializeCache();
         }
     }
 }

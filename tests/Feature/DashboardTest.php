@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 use App\Enums\FileTypeEnum;
 use App\Enums\PermissionEnum;
 use App\Enums\RoleEnum;
@@ -7,12 +9,12 @@ use App\Models\Collection;
 use App\Models\CollectionItem;
 use App\Models\File;
 use App\Models\FileUpload;
+use App\Models\Role;
 use App\Models\User;
 use Database\Seeders\PermissionSeeder;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Database\Eloquent\Model;
 use Inertia\Testing\AssertableInertia;
-use Spatie\Permission\Models\Role;
 
 function grantDashboardPermissions(User $user, array $permissions): User
 {

@@ -1,12 +1,14 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Http\Resources;
 
+use App\Models\Role;
 use App\Models\UserGroup;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 use Illuminate\Support\Str;
-use Spatie\Permission\Models\Role;
 
 /**
  * Serialize a user group with optional role and membership payloads.

@@ -1,7 +1,10 @@
 <?php
 
+declare(strict_types=1);
+
 use App\Ai\Support\AiActivityLogger;
 use App\Enums\PermissionEnum;
+use App\Models\Role;
 use App\Models\User;
 use App\Models\UserGroup;
 use Database\Seeders\PermissionSeeder;
@@ -11,7 +14,6 @@ use Illuminate\Support\Facades\Hash;
 use Inertia\Testing\AssertableInertia;
 use Spatie\Activitylog\Models\Activity;
 use Spatie\Permission\Models\Permission;
-use Spatie\Permission\Models\Role;
 
 function grantActivityLogPermissions(User $user, array $permissions): User
 {
