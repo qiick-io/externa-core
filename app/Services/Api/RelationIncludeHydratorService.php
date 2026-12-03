@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Services\Api;
 
 use App\Data\Api\ApiAccessData;
@@ -22,6 +24,8 @@ class RelationIncludeHydratorService
 {
     public const PREWARM_ATTR = 'api.relation_include_prewarm';
 
+    private const ATTEMPTED_ATTR = 'api.relation_include_attempted';
+
     public const SERIALIZED_CACHE_ATTR = 'api.relation_include_serialized';
 
     public function __construct(
@@ -33,6 +37,22 @@ class RelationIncludeHydratorService
         private MiniUserMapperService $miniUserMapper,
         private UserRelationColumnService $userRelationColumns,
     ) {}
+
+    /**
+     * Nested records depend on the target collection's current access and values.
+     *
+     * @param  list<string>  $include
+     */
+    public function hasRelationIncludes(Collection $collection, array $include): bool
+    {
+        if ($include === []) {
+            return false;
+        }
+
+        $collection->loadMissing('fields');
+
+        return $this->relationFieldsForInclude($collection, $include, requirePresentInData: false) !== [];
+    }
 
     /**
      * Batch-load related items for every parent in a list response (call once before mapping resources).
@@ -105,6 +125,7 @@ class RelationIncludeHydratorService
             $type = $meta['type'];
             $data[$name] = $this->hydrateFieldValue(
                 $data[$name],
+                $field,
                 $type,
                 $itemsById,
                 $serializedCache,
@@ -211,47 +232,50 @@ class RelationIncludeHydratorService
         /** @var SupportCollection<int, CollectionItem>|null $prewarmed */
         $prewarmed = $request->attributes->get(self::PREWARM_ATTR);
         $itemsById = $prewarmed instanceof SupportCollection ? $prewarmed->all() : [];
+        /** @var array<int, array<int, true>> $attempted */
+        $attempted = $request->attributes->get(self::ATTEMPTED_ATTR, []);
 
+        $missingByCollection = [];
         foreach ($idsByCollection as $collectionId => $idMap) {
-            $missing = [];
-            foreach (array_keys($idMap) as $id) {
-                if (! isset($itemsById[$id])) {
-                    $missing[] = $id;
-                }
+            $missing = array_diff_key($idMap, $attempted[$collectionId] ?? []);
+            if ($missing !== []) {
+                $missingByCollection[$collectionId] = $missing;
+                $attempted[$collectionId] = ($attempted[$collectionId] ?? []) + $missing;
             }
-            if ($missing === []) {
-                continue;
-            }
+        }
 
+        $collections = $missingByCollection === [] ? [] : Collection::query()->whereKey(array_keys($missingByCollection))->get();
+        foreach ($collections as $relatedCollection) {
             $userSelect = $this->userRelationColumns->selectList();
-            $loaded = CollectionItem::query()
-                ->where('collection_id', $collectionId)
-                ->whereIn('id', $missing)
+            $query = CollectionItem::query()
+                ->whereIn('id', array_keys($missingByCollection[$relatedCollection->id]))
                 ->with([
                     'fieldValues',
                     'userCreated:'.$userSelect,
                     'userUpdated:'.$userSelect,
                     'collection' => fn ($q) => $q->with(['fields' => fn ($fq) => $fq->ordered()]),
-                ])
-                ->get();
+                ]);
+            $this->permissionEnforcer->constrainReadableItems($request, $relatedCollection, $query);
 
-            foreach ($loaded as $item) {
+            foreach ($query->get() as $item) {
                 $itemsById[$item->id] = $item;
             }
         }
 
         $result = collect($itemsById);
         $request->attributes->set(self::PREWARM_ATTR, $result);
+        $request->attributes->set(self::ATTEMPTED_ATTR, $attempted);
 
         return $result;
     }
 
     /**
      * @param  SupportCollection<int, CollectionItem>  $itemsById
-     * @param  array<int, array<string, mixed>>  $serializedCache
+     * @param  array<int|string, array<string, mixed>>  $serializedCache
      */
     private function hydrateFieldValue(
         mixed $raw,
+        CollectionField $field,
         FieldTypeEnum $type,
         SupportCollection $itemsById,
         array &$serializedCache,
@@ -270,12 +294,7 @@ class RelationIncludeHydratorService
             $out = [];
             foreach ($this->m2aEntries($raw) as $entry) {
                 $item = $itemsById->get($entry['related_item_id']);
-                $relatedCollection = $item?->collection;
-                if (
-                    ! $item instanceof CollectionItem
-                    || ! $relatedCollection instanceof Collection
-                    || ! $this->permissionEnforcer->isItemReadable($request, $relatedCollection, $item)
-                ) {
+                if (! $item instanceof CollectionItem || $item->collection_id !== $entry['related_collection_id']) {
                     $out[] = [
                         'related_collection_id' => $entry['related_collection_id'],
                         'related_item_id' => $entry['related_item_id'],
@@ -303,6 +322,7 @@ class RelationIncludeHydratorService
             return $out;
         }
 
+        $relatedCollectionId = (int) data_get($field->settings, 'related_collection_id');
         if ($type->isMultipleRelationType()) {
             if (! is_array($raw)) {
                 return $raw;
@@ -316,12 +336,7 @@ class RelationIncludeHydratorService
                 }
 
                 $item = $itemsById->get($link['related_item_id']);
-                $relatedCollection = $item?->collection;
-                if (
-                    ! $item instanceof CollectionItem
-                    || ! $relatedCollection instanceof Collection
-                    || ! $this->permissionEnforcer->isItemReadable($request, $relatedCollection, $item)
-                ) {
+                if (! $item instanceof CollectionItem || $item->collection_id !== $relatedCollectionId) {
                     $out[] = $link;
 
                     continue;
@@ -352,12 +367,7 @@ class RelationIncludeHydratorService
         }
 
         $item = $itemsById->get($id);
-        $relatedCollection = $item?->collection;
-        if (
-            ! $item instanceof CollectionItem
-            || ! $relatedCollection instanceof Collection
-            || ! $this->permissionEnforcer->isItemReadable($request, $relatedCollection, $item)
-        ) {
+        if (! $item instanceof CollectionItem || $item->collection_id !== $relatedCollectionId) {
             return $id;
         }
 
@@ -374,7 +384,7 @@ class RelationIncludeHydratorService
     }
 
     /**
-     * @param  array<int, array<string, mixed>>  $serializedCache
+     * @param  array<int|string, array<string, mixed>>  $serializedCache
      * @return array<string, mixed>
      */
     private function serializeNested(

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Requests\Collections;
 
 use App\Http\Requests\Concerns\AuthorizesCollectionRouteAccessTrait;
+use App\Services\Collections\CollectionLocaleResolverService;
 use App\Services\Collections\LivePreviewUrlBuilderService;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Http\Exceptions\HttpResponseException;
@@ -26,7 +27,11 @@ class BuildLivePreviewUrlRequest extends FormRequest
      */
     public function authorize(): bool
     {
-        $this->authorizeItemRead();
+        $requestedLocale = $this->input('locale');
+        $locale = is_string($requestedLocale)
+            ? app(CollectionLocaleResolverService::class)->resolve($requestedLocale)
+            : null;
+        $this->authorizeItemRead($locale);
 
         if (app(LivePreviewUrlBuilderService::class)->templateFor($this->routeCollection()) === null) {
             throw new HttpResponseException(response()->json([
