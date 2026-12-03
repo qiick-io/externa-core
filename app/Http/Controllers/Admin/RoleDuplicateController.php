@@ -11,7 +11,6 @@ use App\Models\Role;
 use App\Services\Api\CollectionPermissionSyncService;
 use App\Services\Api\FilePermissionSyncService;
 use Illuminate\Http\RedirectResponse;
-use Illuminate\Support\Facades\Gate;
 use Spatie\Permission\PermissionRegistrar;
 
 /**
@@ -32,8 +31,6 @@ class RoleDuplicateController extends Controller
      */
     public function duplicate(DuplicateRoleRequest $request, Role $role): RedirectResponse
     {
-        Gate::authorize('duplicate', $role);
-
         $data = $request->validated();
         $guard = config('auth.defaults.guard', 'web');
 

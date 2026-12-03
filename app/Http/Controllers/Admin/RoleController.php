@@ -14,8 +14,10 @@ use App\Http\Requests\Concerns\ValidatesListPerPageTrait;
 use App\Http\Requests\Concerns\ValidatesSearchQueryTrait;
 use App\Http\Resources\Admin\RoleResource;
 use App\Models\Role;
+use App\Models\User;
 use App\Services\Api\CollectionPermissionSyncService;
 use App\Services\Api\FilePermissionSyncService;
+use App\Services\Authorization\OrganisationScopeService;
 use App\Services\Authorization\PermissionGrouperService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -23,6 +25,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
 use Inertia\Response;
+use Qiick\Access\Contracts\TeamContextContract;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\PermissionRegistrar;
 
@@ -42,6 +45,7 @@ class RoleController extends Controller
         private readonly PermissionGrouperService $permissionGrouper,
         private readonly CollectionPermissionSyncService $collectionPermissionSync,
         private readonly FilePermissionSyncService $filePermissionSync,
+        private readonly OrganisationScopeService $organisations,
     ) {}
 
     /**
@@ -50,10 +54,12 @@ class RoleController extends Controller
     public function index(Request $request): Response|JsonResponse
     {
         abort_unless(Gate::allows('viewAny', Role::class), 403);
+        $viewer = $request->user();
+        abort_unless($viewer instanceof User, 403);
 
         $search = $this->validatedSearch($request);
 
-        $query = Role::query();
+        $query = $this->organisations->restrict(Role::query(), $viewer);
 
         if ($request->expectsJson()) {
             $query->where('is_assignable', true);
@@ -140,10 +146,11 @@ class RoleController extends Controller
     public static function uniqueDuplicateRoleName(string $sourceName): string
     {
         $guard = config('auth.defaults.guard', 'web');
+        $organisation = app(TeamContextContract::class)->currentId();
         $candidate = $sourceName.'-copy';
         $suffix = 2;
 
-        while (Role::query()->where('guard_name', $guard)->where('name', $candidate)->exists()) {
+        while (Role::query()->where('organisation_id', $organisation)->where('guard_name', $guard)->where('name', $candidate)->exists()) {
             $candidate = $sourceName.'-copy-'.$suffix;
             $suffix++;
         }
@@ -157,9 +164,11 @@ class RoleController extends Controller
      * Permission only: RolePolicy::update() refuses any super-admin role update that
      * does not repeat its name (UpdateRoleRequest's rule), so the form cannot reuse it.
      */
-    public function edit(Role $role): Response
+    public function edit(Role $role, Request $request): Response
     {
         $this->authorizePermission(PermissionEnum::CanEditRoles->value);
+        $viewer = $request->user();
+        abort_unless($viewer instanceof User && $this->organisations->canAccess($viewer, $role->organisation_id), 403);
 
         $role->load('permissions');
 
@@ -210,6 +219,7 @@ class RoleController extends Controller
     private function roleFormProps(?Role $role = null): array
     {
         $permissions = Permission::query()->orderBy('name')->get();
+        $team = $role === null ? app(TeamContextContract::class)->currentId() : $role->organisation_id;
 
         return [
             'permissionGroups' => $role?->isPublic()
@@ -226,7 +236,7 @@ class RoleController extends Controller
                 : $permissions
                     ->firstWhere('name', PermissionEnum::CanCreateDirectChats->value)
                     ?->only(['id', 'name']),
-            'collections' => $this->collectionPermissionSync->collectionsPayload(),
+            'collections' => $this->collectionPermissionSync->collectionsPayload(is_string($team) ? $team : null),
             'collectionPermissions' => $role
                 ? $this->collectionPermissionSync->matrixForRole($role)
                 : [],

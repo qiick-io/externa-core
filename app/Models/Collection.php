@@ -1,10 +1,13 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Models;
 
 use App\Enums\CollectionStatusEnum;
 use App\Services\Api\PublicApiResponseCacheService;
 use App\Services\Webhooks\OutboundWebhookDispatcherService;
+use App\Traits\HasResourceGrantSourceIdentityTrait;
 use App\Traits\LogsApplicationActivityTrait;
 use Carbon\CarbonImmutable;
 use Database\Factories\CollectionFactory;
@@ -16,11 +19,14 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Spatie\EloquentSortable\Sortable;
 use Spatie\EloquentSortable\SortableTrait;
+use Spatie\Permission\PermissionRegistrar;
 
 /**
  * Content collection definition with ordered fields and items; supports singleton mode.
  *
  * @property-read int $id
+ * @property string|null $public_id
+ * @property string|null $organisation_id
  * @property string $name
  * @property string $slug
  * @property string|null $description
@@ -40,7 +46,7 @@ use Spatie\EloquentSortable\SortableTrait;
 class Collection extends Model implements Sortable
 {
     /** @use HasFactory<CollectionFactory> */
-    use HasFactory, LogsApplicationActivityTrait, SoftDeletes;
+    use HasFactory, HasResourceGrantSourceIdentityTrait, LogsApplicationActivityTrait, SoftDeletes;
 
     use SortableTrait;
 
@@ -92,6 +98,13 @@ class Collection extends Model implements Sortable
      */
     protected static function booted(): void
     {
+        static::creating(function (Collection $collection): void {
+            if ($collection->getConnection()->getSchemaBuilder()->hasColumn($collection->getTable(), 'organisation_id')) {
+                $teamId = app(PermissionRegistrar::class)->getPermissionsTeamId();
+                $collection->organisation_id ??= is_string($teamId) ? $teamId : Organisation::DEFAULT_ID;
+            }
+        });
+
         static::created(function (Collection $collection): void {
             app(OutboundWebhookDispatcherService::class)->dispatchCollection('collection.created', $collection);
         });

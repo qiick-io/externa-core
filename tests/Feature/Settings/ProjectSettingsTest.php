@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Enums\PermissionEnum;
+use App\Models\Role;
 use App\Models\User;
 use App\Services\Settings\ProjectSettingsService;
 use App\Services\Settings\SettingsRepositoryService;
@@ -10,7 +11,6 @@ use Database\Seeders\PermissionSeeder;
 use Illuminate\Support\Facades\Http;
 use Inertia\Testing\AssertableInertia;
 use Laravel\Fortify\Features;
-use Spatie\Permission\Models\Role;
 
 beforeEach(function () {
     $this->seed(PermissionSeeder::class);

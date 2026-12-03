@@ -6,11 +6,13 @@ namespace App\Http\Middleware;
 
 use App\Data\Api\ApiAccessData;
 use App\Enums\RoleEnum;
+use App\Models\Organisation;
 use App\Models\Role;
 use App\Services\Api\ApiKeyAuthenticatorService;
 use Closure;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\RateLimiter;
+use Qiick\Access\Contracts\TeamContextContract;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -23,6 +25,7 @@ class ResolveApiAccessMiddleware
 {
     public function __construct(
         private readonly ApiKeyAuthenticatorService $apiKeyAuthenticator,
+        private readonly TeamContextContract $teams,
     ) {}
 
     public function handle(Request $request, Closure $next): Response
@@ -37,14 +40,29 @@ class ResolveApiAccessMiddleware
 
         app()->instance(ApiAccessData::class, $access);
         $request->attributes->set('apiAccess', $access);
+        $previousTeam = $this->teams->currentId();
+        $requestTeam = $access->apiKey->organisation_id ?? Organisation::DEFAULT_ID;
 
-        return $next($request);
+        if ($requestTeam !== $previousTeam) {
+            $this->teams->switchTo($requestTeam);
+        }
+
+        try {
+            return $next($request);
+        } finally {
+            if ($requestTeam !== $previousTeam) {
+                $this->teams->switchTo($previousTeam);
+            }
+
+            app()->forgetInstance(ApiAccessData::class);
+        }
     }
 
     private function resolvePublic(): ApiAccessData
     {
         $role = Role::query()
             ->where('name', RoleEnum::Public->value)
+            ->where('organisation_id', Organisation::DEFAULT_ID)
             ->where('guard_name', config('auth.defaults.guard', 'web'))
             ->first();
 

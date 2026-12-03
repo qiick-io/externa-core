@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Console\Commands\Ai;
 
 use App\Ai\Agents\AppAssistant;
@@ -12,6 +14,7 @@ use App\Ai\Tools\ManageUsers;
 use App\Enums\PermissionEnum;
 use App\Models\Collection;
 use App\Models\File;
+use App\Models\Role;
 use App\Models\User;
 use App\Models\UserGroup;
 use Illuminate\Console\Command;
@@ -19,7 +22,6 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Str;
 use Laravel\Ai\Tools\Request;
 use Spatie\Activitylog\Models\Activity;
-use Spatie\Permission\Models\Role;
 use Symfony\Component\Process\Process;
 
 /**

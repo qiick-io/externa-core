@@ -9,6 +9,7 @@ use App\Enums\RoleEnum;
 use App\Models\Role;
 use App\Models\User;
 use App\Services\Authorization\EffectivePermissionResolverService;
+use App\Services\Authorization\OrganisationScopeService;
 use Illuminate\Auth\Access\Response;
 
 /**
@@ -25,6 +26,7 @@ final class RolePolicy
 {
     public function __construct(
         private readonly EffectivePermissionResolverService $permissionResolver,
+        private readonly OrganisationScopeService $organisations,
     ) {}
 
     public function viewAny(?User $user): bool
@@ -43,7 +45,8 @@ final class RolePolicy
      */
     public function duplicate(?User $user, Role $role): Response
     {
-        if (! $this->hasPermission($user, PermissionEnum::CanCreateRoles)) {
+        if (! $this->hasPermission($user, PermissionEnum::CanCreateRoles)
+            || ($role->organisation_id !== null && ! $this->organisations->canAccess($user, $role->organisation_id))) {
             return Response::deny();
         }
 
@@ -63,7 +66,8 @@ final class RolePolicy
      */
     public function update(?User $user, Role $role, mixed $requestedName = null): Response
     {
-        if (! $this->hasPermission($user, PermissionEnum::CanEditRoles)) {
+        if (! $this->hasPermission($user, PermissionEnum::CanEditRoles)
+            || ($role->organisation_id !== null && ! $this->organisations->canAccess($user, $role->organisation_id))) {
             return Response::deny();
         }
 
@@ -82,7 +86,8 @@ final class RolePolicy
 
     public function delete(?User $user, Role $role): Response
     {
-        if (! $this->hasPermission($user, PermissionEnum::CanDeleteRoles)) {
+        if (! $this->hasPermission($user, PermissionEnum::CanDeleteRoles)
+            || ($role->organisation_id !== null && ! $this->organisations->canAccess($user, $role->organisation_id))) {
             return Response::deny();
         }
 

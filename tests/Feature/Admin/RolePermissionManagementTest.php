@@ -1,13 +1,15 @@
 <?php
 
+declare(strict_types=1);
+
 use App\Enums\PermissionEnum;
 use App\Enums\RoleEnum;
+use App\Models\Role;
 use App\Models\User;
 use Database\Seeders\PermissionSeeder;
 use Illuminate\Support\Facades\Artisan;
 use Inertia\Testing\AssertableInertia;
 use Spatie\Permission\Models\Permission;
-use Spatie\Permission\Models\Role;
 
 function grantRolePermissions(User $user, array $permissions): User
 {

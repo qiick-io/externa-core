@@ -59,6 +59,12 @@ final class CreateCollectionItemAction
 
         return DB::transaction(function () use ($write, $collection, $data): CollectionItem {
             $normalized = $this->normalizer->normalize($collection, $data, true);
+            $filter = $this->permissionEnforcer->credentialWriteFilter($collection, $write->request);
+
+            if ($filter !== null) {
+                $this->permissionEnforcer->assertProposedItemMatchesFilter($collection, $filter, $normalized);
+            }
+
             $item = $collection->items()->create([]);
             $this->writer->sync(
                 $item,

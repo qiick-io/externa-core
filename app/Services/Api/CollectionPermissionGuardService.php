@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Services\Api;
 
 use App\Enums\CollectionPermissionActionEnum;
@@ -33,7 +35,7 @@ class CollectionPermissionGuardService
      *
      * @return array{fields: array<string, array{read: bool, create: bool, update: bool}>, item_filter: array<string, mixed>|null}|null
      */
-    public function rulesFor(int $roleId, int $collectionId): ?array
+    public function rulesFor(int $roleId, int $collectionId, bool $isLegacy = false): ?array
     {
         $bundle = $this->bundleForRole($roleId);
         if (! isset($bundle['matrix'][$collectionId])) {
@@ -42,7 +44,7 @@ class CollectionPermissionGuardService
 
         $raw = $bundle['rules'][$collectionId] ?? null;
 
-        return $this->rulesService->normalize(is_array($raw) ? $raw : null);
+        return $this->rulesService->normalize(is_array($raw) ? $raw : null, $isLegacy);
     }
 
     /**
@@ -61,7 +63,7 @@ class CollectionPermissionGuardService
      *
      * @return array{fields: array<string, array{read: bool, create: bool, update: bool}>, item_filter: array<string, mixed>|null}|null
      */
-    public function rulesForUser(?User $user, int $collectionId): ?array
+    public function rulesForUser(?User $user, int $collectionId, bool $isLegacy = false): ?array
     {
         if ($user === null) {
             return null;
@@ -89,7 +91,7 @@ class CollectionPermissionGuardService
 
             $hasGrant = true;
             $raw = $bundle['rules'][$collectionId] ?? null;
-            $sets[] = $this->rulesService->normalize(is_array($raw) ? $raw : null);
+            $sets[] = $this->rulesService->normalize(is_array($raw) ? $raw : null, $isLegacy);
         }
 
         if (! $hasGrant) {

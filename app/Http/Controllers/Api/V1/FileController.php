@@ -14,6 +14,7 @@ use App\Http\Requests\Api\V1\UpdateFileRequest;
 use App\Http\Resources\Api\V1\FileResource;
 use App\Models\File;
 use App\Services\Api\FilePermissionGuardService;
+use App\Services\Authorization\FileReadPerimeterService;
 use App\Services\Files\FilesDiskService;
 use App\Services\FileService;
 use Illuminate\Database\Eloquent\Builder;
@@ -49,6 +50,7 @@ class FileController extends Controller
             $query,
             $this->apiAccess($request)->roleId(),
         );
+        app(FileReadPerimeterService::class)->constrain($query);
 
         $paginator = $query->paginate($perPage);
 

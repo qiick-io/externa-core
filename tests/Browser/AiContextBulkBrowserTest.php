@@ -1,13 +1,15 @@
 <?php
 
+declare(strict_types=1);
+
 use App\Enums\FileTypeEnum;
 use App\Enums\PermissionEnum;
 use App\Models\Collection;
 use App\Models\File;
+use App\Models\Role;
 use App\Models\User;
 use Database\Seeders\PermissionSeeder;
 use Illuminate\Support\Facades\Http;
-use Spatie\Permission\Models\Role;
 
 function grantBrowserAiAndCollectionPermissions(User $user): User
 {

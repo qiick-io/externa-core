@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Enums\PermissionEnum;
 use App\Http\Middleware\EmitBigintUserIdDeprecationHeadersMiddleware;
+use App\Models\Role;
 use App\Models\User;
 use App\Services\Api\MiniUserMapperService;
 use App\Services\Api\UserRelationColumnService;
@@ -14,7 +15,6 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
-use Spatie\Permission\Models\Role;
 use Symfony\Component\Yaml\Yaml;
 
 /**

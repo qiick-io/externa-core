@@ -1,9 +1,12 @@
 <?php
 
+declare(strict_types=1);
+
 use App\Enums\CollectionPermissionActionEnum;
 use App\Enums\PermissionEnum;
 use App\Models\Collection;
 use App\Models\CollectionPermission;
+use App\Models\Role;
 use App\Models\User;
 use App\Models\UserGroup;
 use App\Services\Api\CollectionPermissionGuardService;
@@ -11,7 +14,6 @@ use App\Services\Authorization\EffectivePermissionResolverService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Inertia\Testing\AssertableInertia;
 use Spatie\Permission\Models\Permission;
-use Spatie\Permission\Models\Role;
 
 uses(RefreshDatabase::class);
 

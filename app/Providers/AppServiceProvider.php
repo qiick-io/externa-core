@@ -8,6 +8,7 @@ use App\Actions\Fortify\DisableTwoFactorAuthenticationAction;
 use App\Console\Commands\ImportLegacyOidcSubjectsCommand;
 use App\Listeners\AddQueueJobLogContextListener;
 use App\Listeners\Ai\LogAiToolApprovalEventsListener;
+use App\Listeners\FenceResourceRollbackListener;
 use App\Models\ApiKey;
 use App\Models\User;
 use App\Policies\AiConversationPolicy;
@@ -22,8 +23,19 @@ use App\Services\Auth\OidcBreakGlassPolicyService;
 use App\Services\Auth\OidcSecondFactorChallengeService;
 use App\Services\Auth\OidcSettingsRepositoryService;
 use App\Services\Auth\OidcUserProvisioningService;
+use App\Services\Authorization\AccessActiveUsersService;
+use App\Services\Authorization\AccessResponseService;
+use App\Services\Authorization\AccessRoleCatalogService;
+use App\Services\Authorization\AccessTwoFactorPolicyService;
+use App\Services\Authorization\CollectionItemFilterCompilerService;
 use App\Services\Authorization\EffectivePermissionResolverService;
+use App\Services\Authorization\ExternaPerimeterActorResolverService;
+use App\Services\Authorization\ExternaResourceRegistryService;
+use App\Services\Authorization\ImportedResourceGrantGovernanceService;
+use App\Services\Authorization\OrganisationScopeService;
 use App\Services\Authorization\RequestActorResolverService;
+use App\Services\Authorization\ResourceGrantImportContextService;
+use App\Services\Authorization\ResourceGrantRollbackService;
 use App\Services\Http\CurlSseStreamerService;
 use App\Services\Settings\Project\ProjectSecuritySettingsService;
 use App\Services\Settings\ProjectSettingsService;
@@ -36,17 +48,21 @@ use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Contracts\Events\Dispatcher;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Events\MigrationsStarted;
 use Illuminate\Http\Request;
 use Illuminate\Queue\Events\JobExceptionOccurred;
 use Illuminate\Queue\Events\JobFailed;
+use Illuminate\Queue\Events\JobPopping;
 use Illuminate\Queue\Events\JobProcessed;
 use Illuminate\Queue\Events\JobProcessing;
+use Illuminate\Queue\Events\Looping;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Validation\Rules\Password;
 use Laravel\Ai\Events\ToolApprovalRequested;
@@ -54,6 +70,18 @@ use Laravel\Ai\Events\ToolApprovalResolved;
 use Laravel\Ai\Models\Conversation;
 use Laravel\Fortify\Actions\DisableTwoFactorAuthentication;
 use Laravel\Passkeys\Actions\DeletePasskey;
+use Nuwave\Lighthouse\Events\StartExecution;
+use Qiick\Access\Contracts\ActiveUsersContract;
+use Qiick\Access\Contracts\ActorResolverContract;
+use Qiick\Access\Contracts\AuthorizationResponderContract;
+use Qiick\Access\Contracts\PerimeterActorResolverContract;
+use Qiick\Access\Contracts\ResourceGrantGovernanceContract;
+use Qiick\Access\Contracts\RoleCatalogContract;
+use Qiick\Access\Contracts\TeamContextContract;
+use Qiick\Access\Contracts\TwoFactorPolicyContract;
+use Qiick\Access\Contracts\TwoFactorResponderContract;
+use Qiick\Access\Laravel\SpatieTeamContext;
+use Qiick\Access\Resources\ResourceRegistryService;
 use Qiick\Oidc\Contracts\BreakGlassPolicyContract;
 use Qiick\Oidc\Contracts\ProviderConfigurationRepositoryContract;
 use Qiick\Oidc\Contracts\SecondFactorChallengeContract;
@@ -61,6 +89,7 @@ use Qiick\Oidc\Contracts\UserProvisioningContract;
 use Qiick\Oidc\Services\SsoOnlyModeService;
 use Qiick\Oidc\Services\UserLinkingService;
 use Spatie\Activitylog\Facades\Activity;
+use Spatie\Permission\PermissionRegistrar;
 use Throwable;
 
 /**
@@ -73,7 +102,7 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        $this->app->singleton(EffectivePermissionResolverService::class);
+        $this->app->scoped(EffectivePermissionResolverService::class);
         $this->app->singleton(ProjectSettingsService::class);
         $this->app->singleton(AiToolArgumentRedactorService::class);
         $this->app->singleton(AiToolWriteGateService::class);
@@ -83,6 +112,20 @@ class AppServiceProvider extends ServiceProvider
         // Request / job scoped: Octane and the queue worker flush scoped instances between units of work.
         $this->app->scoped(UserRelationColumnService::class);
         $this->app->scoped(SettingsScopeRefService::class);
+        $this->app->scoped(ActorResolverContract::class, RequestActorResolverService::class);
+        $this->app->bind(ActiveUsersContract::class, AccessActiveUsersService::class);
+        $this->app->bind(RoleCatalogContract::class, AccessRoleCatalogService::class);
+        $this->app->bind(TeamContextContract::class, SpatieTeamContext::class);
+        $this->app->bind(TwoFactorPolicyContract::class, AccessTwoFactorPolicyService::class);
+        $this->app->bind(TwoFactorResponderContract::class, AccessResponseService::class);
+        $this->app->bind(AuthorizationResponderContract::class, AccessResponseService::class);
+        $this->app->scoped(ResourceGrantImportContextService::class);
+        $this->app->scoped(ResourceGrantRollbackService::class);
+        $this->app->scoped(CollectionItemFilterCompilerService::class);
+        $this->app->scoped(OrganisationScopeService::class);
+        $this->app->bind(ResourceGrantGovernanceContract::class, ImportedResourceGrantGovernanceService::class);
+        $this->app->bind(PerimeterActorResolverContract::class, ExternaPerimeterActorResolverService::class);
+        $this->app->scoped(ResourceRegistryService::class, fn (): ResourceRegistryService => $this->app->make(ExternaResourceRegistryService::class)->build());
         $this->registerOidcBindings();
     }
 
@@ -144,8 +187,24 @@ class AppServiceProvider extends ServiceProvider
         $this->registerAuthActivityListeners();
         $this->registerAiToolApprovalListeners();
         $this->registerQueueJobLogContextListeners();
+        $this->registerResourceRollbackFence();
+        $this->registerSpatieMigrationListener();
+        if (! config()->boolean('access.resource_grants.enabled')) {
+            $this->loadMigrationsFrom(base_path('vendor/qiick/laravel-access/database/migrations/resources'));
+        }
         $this->commands([ImportLegacyOidcSubjectsCommand::class]);
         $this->configureHttpClientStreaming();
+    }
+
+    /** Run the immutable published Spatie migration with the same configuration as v1.5.5. */
+    private function registerSpatieMigrationListener(): void
+    {
+        Event::listen(MigrationsStarted::class, function (MigrationsStarted $event): void {
+            if ($event->method === 'up' && (! Schema::hasTable('roles') || ! Schema::hasIndex('roles', 'roles_organisation_name_guard_unique'))) {
+                config(['permission.teams' => false]);
+                app(PermissionRegistrar::class)->initializeCache();
+            }
+        });
     }
 
     /**
@@ -160,6 +219,15 @@ class AppServiceProvider extends ServiceProvider
         Event::listen(JobProcessed::class, [$listener, 'handleFinished']);
         Event::listen(JobFailed::class, [$listener, 'handleFinished']);
         Event::listen(JobExceptionOccurred::class, [$listener, 'handleFinished']);
+    }
+
+    /** A rollback worker leaves jobs queued and GraphQL retains only its guarded queries. */
+    private function registerResourceRollbackFence(): void
+    {
+        Event::listen(Looping::class, static fn (): ?bool => app(ResourceGrantRollbackService::class)->requiresIntersection() ? false : null);
+        Event::listen(JobPopping::class, FenceResourceRollbackListener::class.'@beforeQueuePop');
+        Event::listen(JobProcessing::class, FenceResourceRollbackListener::class.'@beforeJob');
+        Event::listen(StartExecution::class, FenceResourceRollbackListener::class.'@beforeGraphQlOperation');
     }
 
     protected function configureRateLimiting(): void
@@ -235,29 +303,6 @@ class AppServiceProvider extends ServiceProvider
         // laravel/ai's model is outside App\Models, so policy auto-discovery cannot find it.
         Gate::policy(Conversation::class, AiConversationPolicy::class);
 
-        // Super-admin bypass for permission-name and string abilities only. Model policies
-        // decide for themselves (they keep invariants that bind super-admins too), and API
-        // actors never bypass: an MCP key owned by a super-admin keeps its key scopes.
-        Gate::before(function (?User $user, string $ability, array $arguments): ?bool {
-            if ($user === null) {
-                return null;
-            }
-
-            if (app(RequestActorResolverService::class)->hasApiAccess()) {
-                return null;
-            }
-
-            if ($arguments !== [] && Gate::getPolicyFor($arguments[0]) !== null) {
-                return null;
-            }
-
-            if (app(EffectivePermissionResolverService::class)->isSuperAdmin($user)) {
-                return true;
-            }
-
-            return null;
-        });
-
         Gate::define('viewPulse', function (?User $user = null): bool {
             if ($user === null) {
                 return false;
@@ -270,6 +315,7 @@ class AppServiceProvider extends ServiceProvider
     protected function configureActivityLogging(): void
     {
         Activity::beforeLogging(function ($activity): void {
+            app(OrganisationScopeService::class)->stampActivity($activity);
             $properties = collect($activity->properties ?? []);
 
             $activity->properties = $properties->merge([

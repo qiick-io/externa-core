@@ -30,7 +30,7 @@ class FileContentController extends Controller
             abort(404);
         }
 
-        Gate::authorize('view', $file);
+        Gate::authorize('viewContent', $file);
 
         if (! Storage::disk($file->disk)->exists($file->storage_path)) {
             abort(404);
@@ -54,7 +54,7 @@ class FileContentController extends Controller
             abort(404);
         }
 
-        Gate::authorize('view', $file);
+        Gate::authorize('viewTransform', $file);
 
         try {
             if (preg_match('/^size-(\d+)$/', $key, $matches) === 1) {

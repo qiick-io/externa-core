@@ -39,8 +39,8 @@ final class FileAccessEnforcerService
             return false;
         }
 
-        if ($apiKey !== null && $apiKey->owner_id !== null) {
-            $owner = $this->owner($apiKey);
+        if ($access->hasResourceOwner()) {
+            $owner = $access->resourceOwner();
 
             return $owner instanceof User && $this->ownerAllowsFileAction($owner, $action);
         }
@@ -76,20 +76,14 @@ final class FileAccessEnforcerService
             return false;
         }
 
-        $apiKey = $access->apiKey;
-        if ($apiKey !== null && $apiKey->owner_id !== null) {
-            $owner = $this->owner($apiKey);
+        if ($access->hasResourceOwner()) {
+            $owner = $access->resourceOwner();
 
             return $owner instanceof User
                 && $this->ownerAllowsFileAction($owner, FilePermissionActionEnum::ReadPrivate);
         }
 
         return true;
-    }
-
-    private function owner(ApiKey $apiKey): ?User
-    {
-        return $apiKey->relationLoaded('owner') ? $apiKey->owner : $apiKey->owner()->first();
     }
 
     /**

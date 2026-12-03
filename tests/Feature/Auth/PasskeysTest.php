@@ -1,7 +1,10 @@
 <?php
 
+declare(strict_types=1);
+
 use App\Enums\PermissionEnum;
 use App\Http\Responses\PasskeyLoginResponse;
+use App\Models\Role;
 use App\Models\User;
 use App\Services\Auth\HomePathService;
 use App\Services\Settings\SettingsRepositoryService;
@@ -11,7 +14,6 @@ use Inertia\Testing\AssertableInertia as Assert;
 use Laravel\Fortify\Features;
 use Laravel\Passkeys\Contracts\PasskeyLoginResponse as PasskeyLoginResponseContract;
 use Laravel\Passkeys\Passkey;
-use Spatie\Permission\Models\Role;
 
 beforeEach(function () {
     $this->seed(PermissionSeeder::class);

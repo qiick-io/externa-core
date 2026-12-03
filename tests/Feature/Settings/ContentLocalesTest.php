@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 use App\Enums\CollectionPermissionActionEnum;
 use App\Enums\FieldTypeEnum;
 use App\Enums\PermissionEnum;
@@ -8,6 +10,7 @@ use App\Models\Collection;
 use App\Models\CollectionField;
 use App\Models\CollectionItem;
 use App\Models\CollectionPermission;
+use App\Models\Role;
 use App\Models\User;
 use App\Services\Collections\CollectionItemDataAccessorService;
 use App\Services\Collections\CollectionLocaleResolverService;
@@ -16,7 +19,6 @@ use App\Services\Settings\SettingsRepositoryService;
 use Database\Seeders\PermissionSeeder;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Http\Request;
-use Spatie\Permission\Models\Role;
 
 beforeEach(function () {
     $this->seed(PermissionSeeder::class);
@@ -183,7 +185,7 @@ test('api rejects disabled locale query parameter', function () {
     // Hit CollectionItemResource through public CMS with public read.
     $this->seed(RoleSeeder::class);
 
-    $public = App\Models\Role::query()
+    $public = Role::query()
         ->where('name', RoleEnum::Public->value)
         ->firstOrFail();
 

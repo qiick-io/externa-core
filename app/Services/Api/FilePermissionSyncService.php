@@ -1,11 +1,14 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Services\Api;
 
 use App\Enums\FilePermissionActionEnum;
 use App\Models\FilePermission;
 use App\Models\Role;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 
 /**
  * Sync role × file CRUD grants from a flat action map.
@@ -36,6 +39,7 @@ class FilePermissionSyncService
                 }
 
                 $rows[] = [
+                    'public_id' => (string) Str::uuid7(),
                     'role_id' => $role->id,
                     'action' => $action,
                     'allowed' => true,

@@ -11,10 +11,14 @@ use App\Exceptions\ApiKeyRejectedException;
 use App\Http\Middleware\AuthenticateMcpRequestMiddleware;
 use App\Http\Middleware\ResolveApiAccessMiddleware;
 use App\Models\ApiKey;
+use App\Models\Organisation;
 use App\Models\User;
 use App\Services\Authorization\EffectivePermissionResolverService;
+use App\Services\Authorization\OrganisationScopeService;
+use App\Services\Authorization\ResourceGrantRollbackService;
 use App\Services\Mcp\McpAccessTokenAuthenticatorService;
 use Illuminate\Http\Request;
+use Qiick\Access\Principals\PrincipalDirectory;
 
 /**
  * The one place a presented API key is checked, shared by the public API
@@ -36,6 +40,8 @@ final class ApiKeyAuthenticatorService
     public function __construct(
         private readonly RecordApiKeyUsageAction $recordApiKeyUsageAction,
         private readonly EffectivePermissionResolverService $permissionResolver,
+        private readonly PrincipalDirectory $principals,
+        private readonly OrganisationScopeService $organisations,
     ) {}
 
     /**
@@ -126,7 +132,10 @@ final class ApiKeyAuthenticatorService
 
         $this->assertOwnerCanAct($apiKey, $isOwnerRequired);
         $this->assertRoleCanAct($apiKey);
-        $this->assertOwnerStillHoldsGrant($apiKey);
+        $this->organisations->runInOrganisation(
+            $apiKey->organisation_id ?? Organisation::DEFAULT_ID,
+            fn () => $this->assertOwnerStillHoldsGrant($apiKey),
+        );
 
         if (! $apiKey->allowsIp((string) $request->ip())) {
             throw ApiKeyRejectedException::ipNotAllowed();
@@ -148,9 +157,35 @@ final class ApiKeyAuthenticatorService
      */
     private function assertOwnerCanAct(ApiKey $apiKey, bool $isOwnerRequired): void
     {
+        $inactiveOwner = $apiKey->isOAuthGrant()
+            ? __('The account that authorized this access token is no longer active.')
+            : __('The API key owner is no longer active.');
+
+        if ($apiKey->owner_principal_id !== null) {
+            $chain = $this->principals->activeOwnerChain($apiKey->owner_principal_id);
+            $subject = $chain[0] ?? null;
+            $root = $chain === null ? null : array_pop($chain);
+            $rootIsActive = $root?->user_id !== null && User::query()->whereKey($root->user_id)->where('is_active', true)
+                ->when($subject?->type === 'service', fn ($query) => $query->whereNotNull('email_verified_at'))->exists();
+
+            if ($subject === null || ! $rootIsActive || $subject->organisation_id !== $apiKey->organisation_id) {
+                throw ApiKeyRejectedException::unusableKey($inactiveOwner);
+            }
+
+            if ($subject->type === 'service' && $apiKey->owner_id === null && ! $isOwnerRequired) {
+                return;
+            }
+
+            if ($subject->type !== 'user' || $subject->user_id !== $apiKey->owner_id) {
+                throw ApiKeyRejectedException::unusableKey($isOwnerRequired && $subject->type === 'service'
+                    ? __('MCP requires an API key with an owner.') : $inactiveOwner);
+            }
+        }
+
         if ($apiKey->owner_id === null) {
-            if ($isOwnerRequired) {
-                throw ApiKeyRejectedException::unusableKey(__('MCP requires an API key with an owner.'));
+            if ($isOwnerRequired || app(ResourceGrantRollbackService::class)->requiresHttpIntersection()) {
+                throw ApiKeyRejectedException::unusableKey($isOwnerRequired
+                    ? __('MCP requires an API key with an owner.') : $inactiveOwner);
             }
 
             return;
@@ -159,9 +194,11 @@ final class ApiKeyAuthenticatorService
         $owner = $apiKey->owner;
 
         if (! $owner instanceof User || ! $owner->is_active || $owner->trashed()) {
-            throw ApiKeyRejectedException::unusableKey($apiKey->isOAuthGrant()
-                ? __('The account that authorized this access token is no longer active.')
-                : __('The API key owner is no longer active.'));
+            throw ApiKeyRejectedException::unusableKey($inactiveOwner);
+        }
+
+        if ($apiKey->owner_principal_id !== null && $owner->email_verified_at === null && ! $apiKey->has_legacy_unverified_owner) {
+            throw ApiKeyRejectedException::unusableKey(__('The API key owner must verify their email address.'));
         }
     }
 

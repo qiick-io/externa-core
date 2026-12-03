@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Services\Collections;
 
 use App\Models\Collection;
@@ -72,6 +74,7 @@ class CollectionItemValuesWriterService
             }
 
             $this->flushPendingRows();
+            $item->unsetRelation('fieldValues');
 
             $this->revisionRecorder->record($item, $revisionMeta ?? ['source' => 'sync']);
 

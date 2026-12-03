@@ -1,8 +1,17 @@
 import { Head, router, useForm, usePage } from '@inertiajs/react';
 import type { ColumnDef } from '@tanstack/react-table';
-import { Check, Copy, KeyRound, TriangleAlert, Trash2 } from 'lucide-react';
+import {
+    Check,
+    Copy,
+    KeyRound,
+    TriangleAlert,
+    Trash2,
+    UserRoundCog,
+} from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { ApiKeyServiceReplacementDialog } from '@/components/admin/api-key-service-replacement-dialog';
+import type { LegacyApiKeyService } from '@/components/admin/api-key-service-replacement-dialog';
 import { DataTable } from '@/components/admin/data-table';
 import { HeaderIconButton } from '@/components/admin/header-icon-button';
 import { PageEmptyState } from '@/components/admin/page-empty-state';
@@ -42,6 +51,8 @@ import {
     SelectValue,
 } from '@/components/ui/select';
 import { useClipboard } from '@/hooks/use-clipboard';
+import { useCan } from '@/hooks/use-can';
+import { PermissionEnum } from '@/enums/permission-enum';
 import AppLayout from '@/layouts/app-layout';
 import SettingsLayout from '@/layouts/settings/layout';
 import { normalizePaginated } from '@/lib/pagination';
@@ -57,6 +68,8 @@ type ApiKeyRow = {
     role?: { id: number; name: string } | null;
     owner_id?: number | null;
     owner?: { id: number; name: string; email: string } | null;
+    is_owner_unverified?: boolean;
+    legacy_service?: LegacyApiKeyService | null;
     collection_slugs?: string[] | null;
     scopes?: string[];
     ip_allowlist?: string[] | null;
@@ -116,6 +129,7 @@ export default function AdminApiKeysIndex({
     plainTextKey?: string | null;
 }) {
     const { t } = useTranslation();
+    const { can } = useCan();
     const page = usePage();
     const flashKey =
         plainTextKey ??
@@ -141,6 +155,8 @@ export default function AdminApiKeysIndex({
         null,
     );
     const [revoking, setRevoking] = useState(false);
+    const [serviceToReplace, setServiceToReplace] =
+        useState<LegacyApiKeyService | null>(null);
 
     const defaultFilesScope = (
         slugsText: string,
@@ -251,7 +267,37 @@ export default function AdminApiKeysIndex({
         {
             id: 'owner',
             header: t('settings.apiKeys.owner'),
-            cell: ({ row }) => row.original.owner?.name ?? '—',
+            cell: ({ row }) => {
+                const service = row.original.legacy_service;
+
+                return service ? (
+                    <div className="flex flex-col items-start gap-1">
+                        <Badge
+                            variant={
+                                service.requires_responsible_admin
+                                    ? 'warning'
+                                    : 'muted'
+                            }
+                        >
+                            {t('settings.apiKeys.service.imported')}
+                        </Badge>
+                        <span className="text-sm text-muted-foreground">
+                            {service.requires_responsible_admin
+                                ? t('settings.apiKeys.service.assignOrReissue')
+                                : service.responsible_name}
+                        </span>
+                    </div>
+                ) : row.original.is_owner_unverified ? (
+                    <div className="flex flex-col items-start gap-1">
+                        <span>{row.original.owner?.name ?? '—'}</span>
+                        <Badge variant="warning">
+                            {t('settings.apiKeys.ownerUnverified')}
+                        </Badge>
+                    </div>
+                ) : (
+                    (row.original.owner?.name ?? '—')
+                );
+            },
         },
         {
             id: 'scopes',
@@ -295,15 +341,37 @@ export default function AdminApiKeysIndex({
             },
             cell: ({ row }) =>
                 row.original.revoked_at ? null : (
-                    <HeaderIconButton
-                        type="button"
-                        variant="destructive-ghost"
-                        size="icon-sm"
-                        label={t('settings.apiKeys.revoke')}
-                        onClick={() => setPendingRevokeKeyId(row.original.id)}
-                    >
-                        <Trash2 className="size-3.5" />
-                    </HeaderIconButton>
+                    <div className="flex justify-end gap-1">
+                        {row.original.legacy_service &&
+                            can(PermissionEnum.CanManageApiKeys) && (
+                                <HeaderIconButton
+                                    type="button"
+                                    size="icon-sm"
+                                    label={t(
+                                        'settings.apiKeys.service.replaceKey',
+                                        { name: row.original.name },
+                                    )}
+                                    onClick={() =>
+                                        setServiceToReplace(
+                                            row.original.legacy_service ?? null,
+                                        )
+                                    }
+                                >
+                                    <UserRoundCog className="size-3.5" />
+                                </HeaderIconButton>
+                            )}
+                        <HeaderIconButton
+                            type="button"
+                            variant="destructive-ghost"
+                            size="icon-sm"
+                            label={t('settings.apiKeys.revoke')}
+                            onClick={() =>
+                                setPendingRevokeKeyId(row.original.id)
+                            }
+                        >
+                            <Trash2 className="size-3.5" />
+                        </HeaderIconButton>
+                    </div>
                 ),
         },
     ];
@@ -832,6 +900,14 @@ export default function AdminApiKeysIndex({
                     </DialogFooter>
                 </DialogContent>
             </Dialog>
+
+            {serviceToReplace && (
+                <ApiKeyServiceReplacementDialog
+                    service={serviceToReplace}
+                    owners={owners}
+                    onClose={() => setServiceToReplace(null)}
+                />
+            )}
 
             <ConfirmDestructiveDialog
                 open={pendingRevokeKeyId !== null}

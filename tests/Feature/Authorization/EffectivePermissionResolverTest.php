@@ -1,13 +1,15 @@
 <?php
 
+declare(strict_types=1);
+
 use App\Enums\PermissionEnum;
 use App\Enums\RoleEnum;
+use App\Models\Role;
 use App\Models\User;
 use App\Models\UserGroup;
 use App\Services\Authorization\EffectivePermissionResolverService;
 use Database\Seeders\PermissionSeeder;
 use Database\Seeders\RoleSeeder;
-use Spatie\Permission\Models\Role;
 
 test('effective permission resolver unions direct roles and group roles', function () {
     $this->seed([PermissionSeeder::class, RoleSeeder::class]);

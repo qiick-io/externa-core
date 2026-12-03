@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Http\Resources;
 
 use App\Data\Api\ApiAccessData;
@@ -10,8 +12,10 @@ use App\Services\Api\MiniUserMapperService;
 use App\Services\Api\PublicApiIncludeParserService;
 use App\Services\Api\RelationIncludeHydratorService;
 use App\Services\Api\UserRelationColumnService;
+use App\Services\Authorization\CollectionReadPerimeterService;
 use App\Services\Collections\CollectionItemDataAccessorService;
 use App\Services\Collections\CollectionLocaleResolverService;
+use Illuminate\Database\Eloquent\Collection as ModelCollection;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -39,6 +43,11 @@ class CollectionItemResource extends JsonResource
         $override = is_string($queryLocale) && $queryLocale !== '' ? $queryLocale : null;
         $resolver->assertRequestedLocaleAllowed($override);
         $locale = $resolver->resolve($override);
+
+        $perimeter = app(CollectionReadPerimeterService::class);
+        if ($perimeter->isEnabled() && $item->collection !== null && ! $item->relationLoaded('perimeterFieldValues')) {
+            $perimeter->loadFields(new ModelCollection([$item]), $item->collection, $locale);
+        }
 
         $data = app(CollectionItemDataAccessorService::class)->flattenForLocale($item, $locale, $includeAll);
 

@@ -10,7 +10,9 @@ use App\Enums\PermissionEnum;
 use App\Models\Collection;
 use App\Models\CollectionItem;
 use App\Models\User;
+use App\Services\Authorization\CollectionReadPerimeterService;
 use App\Services\Authorization\EffectivePermissionResolverService;
+use App\Services\Authorization\ResourceGrantRollbackService;
 use App\Services\Collections\CollectionItemQueryService;
 use App\Services\Collections\CollectionLocaleResolverService;
 use Illuminate\Database\Eloquent\Builder;
@@ -27,6 +29,8 @@ class CollectionPermissionEnforcerService
         private CollectionPermissionRulesService $rulesService,
         private CollectionItemQueryService $itemQueryService,
         private CollectionLocaleResolverService $locales,
+        private CollectionReadPerimeterService $readPerimeter,
+        private ResourceGrantRollbackService $rollback,
     ) {}
 
     /**
@@ -37,11 +41,11 @@ class CollectionPermissionEnforcerService
         $access = $request->attributes->get('apiAccess');
         if ($access instanceof ApiAccessData) {
             $keyRules = $this->guard->rulesFor($access->roleId(), (int) $collection->id);
-            $owner = $access->apiKey?->owner;
-            if (! $owner instanceof User) {
+            if (! $access->hasResourceOwner()) {
                 return $keyRules;
             }
 
+            $owner = $access->resourceOwner();
             $ownerRules = $this->guard->rulesForUser($owner, (int) $collection->id);
             if ($keyRules === null || $ownerRules === null) {
                 return null;
@@ -126,6 +130,11 @@ class CollectionPermissionEnforcerService
         Collection $collection,
         CollectionPermissionActionEnum $action,
     ): bool {
+        if ($this->readPerimeter->isEnabled()
+            && ($action !== CollectionPermissionActionEnum::Read || ! $this->readPerimeter->allowsCollection($collection))) {
+            return false;
+        }
+
         $access = $request->attributes->get('apiAccess');
         if ($access instanceof ApiAccessData) {
             if (! $this->guard->allows($access->roleId(), (int) $collection->id, $action)) {
@@ -140,18 +149,17 @@ class CollectionPermissionEnforcerService
             if (
                 ! $apiKey->allowsCollectionSlug((string) $collection->slug)
                 || ! $apiKey->allowsCollectionAction($action)
+                || $this->rollback->deniesCredentialCollection($apiKey, $collection, $action)
             ) {
                 return false;
             }
 
             // Permission ceiling: owned keys cannot exceed the owner's effective access.
-            if ($apiKey->owner_id === null) {
+            if (! $access->hasResourceOwner()) {
                 return true;
             }
 
-            $owner = $apiKey->relationLoaded('owner')
-                ? $apiKey->owner
-                : $apiKey->owner()->first();
+            $owner = $access->resourceOwner();
 
             if (! $owner instanceof User || ! $owner->is_active || $owner->trashed()) {
                 return false;
@@ -212,7 +220,7 @@ class CollectionPermissionEnforcerService
         }
 
         $query->where($query->getModel()->qualifyColumn('collection_id'), $collection->id);
-        $this->applyResolvedItemFilter($query, $collection, $rules['item_filter'], $locale);
+        $this->applyItemFilterToQuery($request, $collection, $query, $locale);
     }
 
     /**
@@ -220,11 +228,55 @@ class CollectionPermissionEnforcerService
      */
     public function isDraftReadable(Request $request, Collection $collection, array $normalizedDraft, string $locale): bool
     {
+        if ($this->readPerimeter->isEnabled()) {
+            return false;
+        }
+
         $rules = $this->resolveRules($request, $collection);
 
         return $rules !== null
             && $this->isCollectionReadable($request, $collection)
             && $this->rulesService->isMatchingMergedItem($rules, $collection, $normalizedDraft, $locale);
+    }
+
+    /** @return array<string, mixed>|null The effective item filter for the authenticated credential. */
+    public function credentialWriteFilter(Collection $collection, ?Request $request = null): ?array
+    {
+        $request ??= app()->bound('request') ? request() : null;
+
+        if ($request === null) {
+            return null;
+        }
+
+        $access = $request->attributes->get('apiAccess');
+
+        if (! $access instanceof ApiAccessData || $access->apiKey === null) {
+            return null;
+        }
+
+        return $this->resolveRules($request, $collection)['item_filter'] ?? null;
+    }
+
+    /** @param array<string, mixed> $filter */
+    public function assertCurrentItemMatchesFilter(Collection $collection, CollectionItem $item, array $filter): void
+    {
+        $query = $item->newQuery()->withTrashed()->whereKey($item->id)->where('collection_id', $collection->id);
+        $this->applyResolvedItemFilter($query, $collection, $filter);
+        abort_unless($query->exists(), 403, __('This item is outside your permission filter.'));
+    }
+
+    /**
+     * @param  array<string, mixed>  $filter
+     * @param  array<string, mixed>  $normalizedValues
+     */
+    public function assertProposedItemMatchesFilter(Collection $collection, array $filter, array $normalizedValues): void
+    {
+        $rules = ['fields' => [], 'item_filter' => $filter];
+        abort_unless(
+            $this->rulesService->isMatchingMergedItem($rules, $collection, $normalizedValues, $this->locales->resolve()),
+            403,
+            __('This item is outside your permission filter.'),
+        );
     }
 
     public function assertItemWritable(Request $request, Collection $collection, CollectionItem $item): void
@@ -292,6 +344,10 @@ class CollectionPermissionEnforcerService
      */
     public function applyItemFilterToQuery(Request $request, Collection $collection, Builder $query, ?string $locale = null): void
     {
+        if ($this->readPerimeter->isEnabled()) {
+            $this->readPerimeter->constrainItems($query, $collection, $locale);
+        }
+
         $rules = $this->resolveRules($request, $collection);
         if ($rules === null) {
             $this->abortIfAclScopedWithoutRules($request);
@@ -419,12 +475,13 @@ class CollectionPermissionEnforcerService
             }
         }
 
-        // Prefer the more specific filter when only one side sets item_filter.
-        $itemFilter = $a['item_filter'] ?? $b['item_filter'] ?? null;
-        if (($a['item_filter'] ?? null) !== null && ($b['item_filter'] ?? null) !== null) {
-            // ponytail: keep owner filter when both set (ceiling); upgrade: AND both trees
-            $itemFilter = $b['item_filter'];
-        }
+        $keyFilter = $a['item_filter'];
+        $ownerFilter = $b['item_filter'];
+
+        // Keep the filters separate so an owner's OR across roles stays grouped.
+        $itemFilter = $keyFilter !== null && $ownerFilter !== null && $keyFilter !== $ownerFilter
+            ? ['_and' => [$keyFilter, $ownerFilter]]
+            : ($keyFilter ?? $ownerFilter);
 
         return [
             'fields' => $fields,

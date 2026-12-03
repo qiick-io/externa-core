@@ -12,7 +12,9 @@ use App\Http\Requests\Concerns\ValidatesListPerPageTrait;
 use App\Http\Requests\Concerns\ValidatesSearchQueryTrait;
 use App\Http\Resources\UserGroupResource;
 use App\Models\Role;
+use App\Models\User;
 use App\Models\UserGroup;
+use App\Services\Authorization\OrganisationScopeService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -31,6 +33,8 @@ class UserGroupController extends Controller
     use ValidatesListPerPageTrait;
     use ValidatesSearchQueryTrait;
 
+    public function __construct(private readonly OrganisationScopeService $organisations) {}
+
     /**
      * @var list<string>
      */
@@ -43,6 +47,8 @@ class UserGroupController extends Controller
     public function index(Request $request): Response|JsonResponse
     {
         abort_unless(Gate::allows('viewAny', UserGroup::class), 403);
+        $viewer = $request->user();
+        abort_unless($viewer instanceof User, 403);
 
         $search = $this->validatedSearch($request);
         $sort = $request->string('sort')->toString();
@@ -53,7 +59,7 @@ class UserGroupController extends Controller
             $sort = 'name';
         }
 
-        $query = UserGroup::query()->withCount(['users', 'roles']);
+        $query = $this->organisations->restrict(UserGroup::query(), $viewer)->withCount(['users', 'roles']);
 
         if (! $wantsJson) {
             $query->with([
@@ -97,7 +103,7 @@ class UserGroupController extends Controller
                 'sort' => $sort,
                 'direction' => $direction,
             ],
-            'roles' => Role::query()->where('is_assignable', true)->orderBy('name')->get(['id', 'name']),
+            'roles' => $this->organisations->restrict(Role::query(), $viewer)->where('is_assignable', true)->orderBy('name')->get(['id', 'name']),
         ]);
     }
 

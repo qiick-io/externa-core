@@ -8,6 +8,8 @@ use App\Enums\PermissionEnum;
 use App\Http\Requests\Concerns\AuthorizesWithPermissionTrait;
 use App\Models\User;
 use App\Services\Auth\OidcBreakGlassContinuityService;
+use App\Services\Authorization\EffectivePermissionResolverService;
+use App\Services\Authorization\OrganisationScopeService;
 use App\Services\Authorization\SuperAdminGuardService;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
@@ -43,10 +45,18 @@ class BulkUserActionRequest extends FormRequest
      */
     public function rules(): array
     {
+        $viewer = $this->user();
+        abort_unless($viewer instanceof User, 403);
+        $scope = Rule::exists('users', 'id');
+
+        if (! app(EffectivePermissionResolverService::class)->isSuperAdmin($viewer)) {
+            $scope->where('organisation_id', app(OrganisationScopeService::class)->organisation($viewer));
+        }
+
         return [
             'action' => ['required', 'string', Rule::in(['delete', 'restore', 'force_delete'])],
             'ids' => ['required', 'array', 'min:1'],
-            'ids.*' => ['integer', Rule::exists('users', 'id')],
+            'ids.*' => ['integer', $scope],
         ];
     }
 
@@ -59,6 +69,10 @@ class BulkUserActionRequest extends FormRequest
     {
         return [
             function (Validator $validator): void {
+                if ($validator->errors()->isNotEmpty()) {
+                    return;
+                }
+
                 $superAdminGuard = app(SuperAdminGuardService::class);
 
                 if (

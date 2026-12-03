@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Api;
 
+use App\Services\Authorization\ResourceGrantRollbackService;
 use Illuminate\Support\Facades\Cache;
 
 /**
@@ -120,7 +121,7 @@ final class PublicApiResponseCacheService
      */
     public function remember(string $key, callable $callback, bool $isCacheable = true): mixed
     {
-        if (! $isCacheable) {
+        if (! $isCacheable || app(ResourceGrantRollbackService::class)->requiresHttpIntersection()) {
             return $callback();
         }
 
@@ -162,7 +163,8 @@ final class PublicApiResponseCacheService
      */
     public function hash(array $factors): string
     {
-        return md5((string) json_encode($this->normalize($factors)));
+        // Entries written before key and owner filters were intersected may contain denied rows.
+        return md5('item-filter-intersection:'.json_encode($this->normalize($factors)));
     }
 
     private function collectionVersion(int $collectionId): int

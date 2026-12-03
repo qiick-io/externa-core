@@ -6,6 +6,7 @@ namespace App\Http\Requests\Admin;
 
 use App\Enums\CollectionPermissionActionEnum;
 use App\Enums\FilePermissionActionEnum;
+use App\Enums\RoleEnum;
 use App\Models\Role;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
@@ -39,8 +40,17 @@ class UpdateRoleRequest extends FormRequest
         $role = $this->route('role');
         $guard = config('auth.defaults.guard', 'web');
 
+        $nameRules = [
+            'sometimes', 'required', 'string', 'max:255',
+            Rule::unique('roles', 'name')->where('guard_name', $guard)->where('organisation_id', $role->organisation_id)->ignore($role->id),
+        ];
+
+        if ($role->name !== RoleEnum::SuperAdmin->value) {
+            $nameRules[] = Rule::notIn([RoleEnum::SuperAdmin->value]);
+        }
+
         return [
-            'name' => ['sometimes', 'required', 'string', 'max:255', Rule::unique('roles', 'name')->where('guard_name', $guard)->ignore($role->id)],
+            'name' => $nameRules,
             'permission_ids' => ['sometimes', 'array'],
             'permission_ids.*' => ['integer', Rule::exists('permissions', 'id')],
             'collection_permissions' => ['sometimes', 'array'],

@@ -10,6 +10,7 @@ use App\Models\ApiKey;
 use App\Models\User;
 use App\Rules\IpAllowlistEntryRule;
 use App\Services\Authorization\EffectivePermissionResolverService;
+use App\Services\Authorization\OrganisationScopeService;
 use Closure;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
@@ -38,12 +39,17 @@ class StoreApiKeyRequest extends FormRequest
      */
     public function rules(): array
     {
+        $creator = $this->user();
+        abort_unless($creator instanceof User, 403);
+        $organisations = app(OrganisationScopeService::class);
+        $organisation = $organisations->organisation($creator);
+
         return [
             'name' => ['required', 'string', 'max:255'],
             'role_id' => [
                 'required',
                 'integer',
-                Rule::exists('roles', 'id')->where(fn ($query) => $query->where('name', '!=', RoleEnum::SuperAdmin->value)),
+                $organisations->existsInOrganisation('roles', $organisation)->where(fn ($query) => $query->where('name', '!=', RoleEnum::SuperAdmin->value)),
             ],
             'collection_slugs' => ['nullable', 'array'],
             'collection_slugs.*' => ['string', 'max:128', 'distinct'],
@@ -56,8 +62,9 @@ class StoreApiKeyRequest extends FormRequest
             'owner_id' => [
                 'nullable',
                 'integer',
-                Rule::exists('users', 'id')->where(fn ($query) => $query
+                $organisations->existsInOrganisation('users', $organisation)->where(fn ($query) => $query
                     ->where('is_active', true)
+                    ->whereNotNull('email_verified_at')
                     ->whereNull('deleted_at')),
             ],
         ];

@@ -15,6 +15,7 @@ use App\Services\Api\FilePermissionGuardService;
 use App\Services\Api\PublicApiResponseCacheService;
 use App\Services\Api\PublicItemSortParserService;
 use App\Services\Api\UserRelationColumnService;
+use App\Services\Authorization\CollectionReadPerimeterService;
 use App\Services\Collections\CollectionItemQueryService;
 use App\Services\Collections\CollectionLocaleResolverService;
 
@@ -79,11 +80,15 @@ final class ItemsQuery
             $query = CollectionItem::query()
                 ->where('collection_id', $collection->id)
                 ->with([
-                    'fieldValues',
                     'userCreated:'.app(UserRelationColumnService::class)->selectList(),
                     'userUpdated:'.app(UserRelationColumnService::class)->selectList(),
                     'collection' => fn ($q) => $q->with(['fields' => fn ($fq) => $fq->ordered()]),
                 ]);
+
+            $perimeter = app(CollectionReadPerimeterService::class);
+            if (! $perimeter->isEnabled()) {
+                $query->with('fieldValues');
+            }
 
             app(CollectionItemQueryService::class)->applyFilters($query, $collection, $filters, null, $request);
             app(CollectionPermissionEnforcerService::class)->applyItemFilterToQuery($request, $collection, $query, $locale);
@@ -91,8 +96,13 @@ final class ItemsQuery
 
             $paginator = $query->paginate($perPage, ['*'], 'page', $page);
 
+            $pageItems = $paginator->getCollection();
+            if ($perimeter->isEnabled()) {
+                $perimeter->loadFields($pageItems, $collection, $locale);
+            }
+
             return [
-                'data' => $paginator->getCollection()
+                'data' => $pageItems
                     ->map(fn (CollectionItem $item): array => $this->serializeItem($item, $request))
                     ->values()
                     ->all(),
