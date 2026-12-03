@@ -19,6 +19,11 @@ to the database or print token secrets. The filters themselves may contain priva
 Review the report privately and deliberately widen the key role's filter if those clients
 should retain access.
 
+**Writes are now checked against item filters.** A filtered API key's proposed values
+must match its effective filter on create. On update or move, the current and proposed
+values must both match. Review the preflight's `checkProposedValues` entries for the
+affected key UUID, action, collection slug, and filter before upgrading.
+
 If the legacy installation has active ownerless keys and no eligible active, verified
 administrator for the default organisation, the report exits with an error. Verify an
 eligible administrator before attempting the API-key migration. The report proposes the

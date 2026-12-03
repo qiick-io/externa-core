@@ -81,6 +81,44 @@ final class ApiKeyUpgradeReportService
         }
     }
 
+    /** @return Generator<int, array{keyPublicId: string, collectionSlug: string, action: string, filter: array<string, mixed>}> */
+    public function prospectiveWrites(): Generator
+    {
+        $actions = [CollectionPermissionActionEnum::Create, CollectionPermissionActionEnum::Update];
+
+        foreach ($this->activeKeys()->with(['role', 'owner'])->lazyById(250) as $key) {
+            if (! $key->role instanceof Role || $key->role->name === RoleEnum::SuperAdmin->value
+                || ! $key->allowsCollectionAction(CollectionPermissionActionEnum::Update)) {
+                continue;
+            }
+
+            $request = new Request;
+            $request->attributes->set('apiAccess', new ApiAccessData('api_key', $key->role, $key));
+            $permissions = CollectionPermission::query()->where('role_id', $key->role_id)->where('allowed', true)
+                ->whereIn('action', array_column($actions, 'value'))->with('collection')->lazyById(250);
+
+            foreach ($permissions as $permission) {
+                $collection = $permission->collection;
+                $action = $permission->getAttribute('action');
+
+                if (! $collection instanceof Collection || ! $collection->isActive() || ! $action instanceof CollectionPermissionActionEnum
+                    || ! $this->permissionEnforcer->allowsCollectionAction($request, $collection, $action)) {
+                    continue;
+                }
+
+                $filter = $this->permissionEnforcer->credentialWriteFilter($collection, $request);
+                if ($filter !== null) {
+                    yield [
+                        'keyPublicId' => $key->uuid,
+                        'collectionSlug' => $collection->slug,
+                        'action' => $action->value,
+                        'filter' => $filter,
+                    ];
+                }
+            }
+        }
+    }
+
     /**
      * Externa 1.5.5 has one installation boundary, which becomes the default organisation.
      */

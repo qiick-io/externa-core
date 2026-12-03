@@ -81,6 +81,13 @@ final class UpdateCollectionItemAction
         }
 
         return DB::transaction(function () use ($write, $collection, $item, $version, $data): CollectionItem {
+            $filter = $this->permissionEnforcer->credentialWriteFilter($collection, $write->request);
+
+            if ($filter !== null) {
+                $item = $collection->items()->withTrashed()->whereKey($item->id)->lockForUpdate()->firstOrFail();
+                $this->permissionEnforcer->assertCurrentItemMatchesFilter($collection, $item, $filter);
+            }
+
             $base = $version === 'draft' && is_array($item->draft_data)
                 ? $item->draft_data
                 : $this->assembler->assemble($item);
@@ -90,6 +97,14 @@ final class UpdateCollectionItemAction
                 : $data;
 
             $normalized = $this->normalizer->normalize($collection, $merged, false);
+
+            if ($filter !== null) {
+                if ($version === 'draft' && is_array($item->draft_data)) {
+                    $this->permissionEnforcer->assertProposedItemMatchesFilter($collection, $filter, $base);
+                }
+
+                $this->permissionEnforcer->assertProposedItemMatchesFilter($collection, $filter, $normalized);
+            }
 
             if ($version === 'draft') {
                 $item->draft_data = $normalized;

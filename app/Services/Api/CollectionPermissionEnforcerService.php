@@ -237,6 +237,46 @@ class CollectionPermissionEnforcerService
             && $this->rulesService->isMatchingMergedItem($rules, $collection, $normalizedDraft, $locale);
     }
 
+    /** @return array<string, mixed>|null The effective item filter for the authenticated credential. */
+    public function credentialWriteFilter(Collection $collection, ?Request $request = null): ?array
+    {
+        $request ??= app()->bound('request') ? request() : null;
+
+        if ($request === null) {
+            return null;
+        }
+
+        $access = $request->attributes->get('apiAccess');
+
+        if (! $access instanceof ApiAccessData || $access->apiKey === null) {
+            return null;
+        }
+
+        return $this->resolveRules($request, $collection)['item_filter'] ?? null;
+    }
+
+    /** @param array<string, mixed> $filter */
+    public function assertCurrentItemMatchesFilter(Collection $collection, CollectionItem $item, array $filter): void
+    {
+        $query = $item->newQuery()->withTrashed()->whereKey($item->id)->where('collection_id', $collection->id);
+        $this->applyResolvedItemFilter($query, $collection, $filter);
+        abort_unless($query->exists(), 403, __('This item is outside your permission filter.'));
+    }
+
+    /**
+     * @param  array<string, mixed>  $filter
+     * @param  array<string, mixed>  $normalizedValues
+     */
+    public function assertProposedItemMatchesFilter(Collection $collection, array $filter, array $normalizedValues): void
+    {
+        $rules = ['fields' => [], 'item_filter' => $filter];
+        abort_unless(
+            $this->rulesService->isMatchingMergedItem($rules, $collection, $normalizedValues, $this->locales->resolve()),
+            403,
+            __('This item is outside your permission filter.'),
+        );
+    }
+
     public function assertItemWritable(Request $request, Collection $collection, CollectionItem $item): void
     {
         $denialMessage = $this->itemWriteDenialMessage($request, $collection, $item);
