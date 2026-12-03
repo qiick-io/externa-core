@@ -56,12 +56,43 @@ final readonly class ImportSpatieFallbackGrantsAction
             return 0;
         }
 
+        $organisation = $key->organisation_id;
+        $owner = $key->owner_principal_id;
+
+        if ($organisation === null || $owner === null) {
+            return 0;
+        }
+
+        return $this->context->run($organisation, function () use ($database, $key, $owner, $source): int {
+            $grantIds = [];
+
+            foreach ($this->derive($database, $key) as $grant) {
+                $grantIds[] = $this->grants->create($grant, isProvisioning: true);
+            }
+
+            if ($grantIds !== []) {
+                activity('access')->event('api_key_spatie_fallback_imported')->performedOn($key)->withProperties([
+                    'api_key_public_id' => $key->uuid,
+                    'owner_principal_id' => $owner,
+                    'grant_public_ids' => $grantIds,
+                    'source' => $source,
+                ])->log('Existing API key collection access preserved');
+            }
+
+            return count($grantIds);
+        });
+    }
+
+    /** @return \Generator<int, ResourceGrantData> */
+    public function derive(Connection $database, ApiKey $key): \Generator
+    {
+        $source = ExternaResourceRegistryService::SPATIE_FALLBACK_SOURCE;
         $permissions = $this->legacyGrants->forKey($key);
         $organisation = $key->organisation_id;
         $owner = $key->owner_principal_id;
 
         if ($permissions->isEmpty() || $organisation === null || $owner === null) {
-            return 0;
+            return;
         }
 
         $roleArms = $database->table('resource_grants')->where('source', ExternaResourceRegistryService::COLLECTION_ROLE_SOURCE)
@@ -81,41 +112,27 @@ final readonly class ImportSpatieFallbackGrantsAction
             }
         }
 
-        return $this->context->run($organisation, function () use ($roleArms, $key, $owner, $organisation, $source): int {
-            $grantIds = [];
-
-            foreach ($roleArms as $slot => $roleArm) {
-                $constraints = json_decode((string) $roleArm->constraints, true, flags: JSON_THROW_ON_ERROR);
-                if (! is_array($constraints) || $roleArm->scope_kind !== 'collection' || $roleArm->action_kind !== 'single') {
-                    throw new RuntimeException("Invalid staged role grant for API key {$key->uuid}.");
-                }
-
-                $grantIds[] = $this->grants->create(new ResourceGrantData(
-                    GrantSubjectEnum::Principal,
-                    $owner,
-                    $organisation,
-                    (string) $roleArm->resource_type,
-                    new ResourceScopeData('collection', $roleArm->scope_public_id),
-                    (string) $roleArm->action_key,
-                    GrantEffectEnum::Allow,
-                    [...$constraints, ExternaResourceRegistryService::COMPATIBILITY_KEY => ['version' => 1, 'operator' => 'equals', 'value' => $key->uuid]],
-                    source: $source,
-                    sourcePublicId: $key->uuid,
-                    sourceSlot: $slot,
-                    sourceRevision: 1,
-                ), isProvisioning: true);
+        foreach ($roleArms as $slot => $roleArm) {
+            $constraints = json_decode((string) $roleArm->constraints, true, flags: JSON_THROW_ON_ERROR);
+            if (! is_array($constraints) || $roleArm->scope_kind !== 'collection' || $roleArm->action_kind !== 'single') {
+                throw new RuntimeException("Invalid staged role grant for API key {$key->uuid}.");
             }
 
-            if ($grantIds !== []) {
-                activity('access')->event('api_key_spatie_fallback_imported')->performedOn($key)->withProperties([
-                    'api_key_public_id' => $key->uuid,
-                    'owner_principal_id' => $owner,
-                    'grant_public_ids' => $grantIds,
-                    'source' => $source,
-                ])->log('Existing API key collection access preserved');
-            }
+            yield new ResourceGrantData(
+                GrantSubjectEnum::Principal,
+                $owner,
+                $organisation,
+                (string) $roleArm->resource_type,
+                new ResourceScopeData('collection', $roleArm->scope_public_id),
+                (string) $roleArm->action_key,
+                GrantEffectEnum::Allow,
+                [...$constraints, ExternaResourceRegistryService::COMPATIBILITY_KEY => ['version' => 1, 'operator' => 'equals', 'value' => $key->uuid]],
+                source: $source,
+                sourcePublicId: $key->uuid,
+                sourceSlot: $slot,
+                sourceRevision: 1,
+            );
+        }
 
-            return count($grantIds);
-        });
     }
 }

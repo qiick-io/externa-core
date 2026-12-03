@@ -118,6 +118,10 @@ final readonly class ReplaceApiKeyServicePrincipalAction
 
                     return $changes;
                 }, replacementManagerId: $manager->id);
+                foreach ($profiles as $profile) {
+                    $this->principals->deactivate($profile['ceiling'], DeactivationReasonEnum::Admin);
+                }
+
                 $this->principals->deactivate($service, DeactivationReasonEnum::Admin);
 
                 activity('access')->causedBy($manager)->event('api_key_service_principal_replaced')->withProperties([

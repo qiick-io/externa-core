@@ -11,7 +11,6 @@ use DateTimeZone;
 use Illuminate\Support\Facades\DB;
 use Qiick\Access\Data\ResourceGrantData;
 use Qiick\Access\Data\ResourceScopeData;
-use Qiick\Access\Enums\DeactivationReasonEnum;
 use Qiick\Access\Enums\GrantEffectEnum;
 use Qiick\Access\Enums\GrantSubjectEnum;
 use Qiick\Access\Principals\Principal;
@@ -62,8 +61,6 @@ final readonly class ReplaceApiKeyCeilingAction
         foreach ($arms as $arm) {
             $this->replaceArm($key, $organisationId, $ceiling, $arm, $termsByGrant[$arm->id] ?? []);
         }
-
-        $this->principals->deactivate($previousCeiling, DeactivationReasonEnum::Admin);
 
         return $ceiling;
     }

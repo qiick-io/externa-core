@@ -4,11 +4,14 @@ declare(strict_types=1);
 
 namespace App\Services\Authorization;
 
+use App\Actions\Roles\ReconcileLegacyResourceGrantsAction;
 use App\Enums\CollectionPermissionActionEnum;
+use App\Http\Controllers\Api\V1\CollectionItemController;
 use App\Models\ApiKey;
 use App\Models\Collection;
 use Closure;
 use Illuminate\Database\Connection;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use LogicException;
@@ -20,6 +23,8 @@ final class ResourceGrantRollbackService
 
     private ?bool $httpDecision = null;
 
+    private bool $shouldIgnoreSupersededDenials = false;
+
     public function requiresIntersection(): bool
     {
         if (! $this->hasRolloutSchema()) {
@@ -29,6 +34,37 @@ final class ResourceGrantRollbackService
         $epoch = DB::table('access_rollout_state')->useWritePdo()->where('id', 1)->value('cutover_epoch');
 
         return $epoch === null || (int) $epoch !== 0;
+    }
+
+    public function isLiveCollectionRead(): bool
+    {
+        return config()->boolean('access.resource_grants.enabled')
+            && in_array(request()->route()?->getActionName(), [CollectionItemController::class.'@index', CollectionItemController::class.'@show'], true)
+            && $this->requiresHttpIntersection()
+            && Schema::hasColumn('access_rollout_state', 'is_live')
+            && (bool) DB::table('access_rollout_state')->useWritePdo()->where('id', 1)->value('is_live');
+    }
+
+    /**
+     * Compare the real compatibility reader without applying the epoch's typed intersection.
+     *
+     * @template Result
+     *
+     * @param  Closure(): Result  $compare
+     * @return Result
+     */
+    public function duringCompatibilityShadow(Closure $compare, bool $shouldIgnoreSupersededDenials = false): mixed
+    {
+        $prior = $this->httpDecision;
+        $this->httpDecision = false;
+        $this->shouldIgnoreSupersededDenials = $shouldIgnoreSupersededDenials;
+
+        try {
+            return $compare();
+        } finally {
+            $this->httpDecision = $prior;
+            $this->shouldIgnoreSupersededDenials = false;
+        }
     }
 
     /**
@@ -90,7 +126,14 @@ final class ResourceGrantRollbackService
         return DB::table('access_rollback_denials')->useWritePdo()
             ->where('source', ExternaResourceRegistryService::SPATIE_FALLBACK_SOURCE)
             ->where('source_public_id', $key->uuid)->where('organisation_id', $organisationId)
-            ->where('scope_public_id', $collectionId)->where('action_key', $action->value)->exists();
+            ->where('scope_public_id', $collectionId)->where('action_key', $action->value)
+            ->when($this->shouldIgnoreSupersededDenials, static function (Builder $denials): void {
+                $denials->whereNotExists(static function (Builder $grants): void {
+                    $grants->from('resource_grants')->select('public_id')
+                        ->whereColumn('resource_grants.public_id', 'access_rollback_denials.grant_public_id')
+                        ->where('revocation_reason', ReconcileLegacyResourceGrantsAction::SUPERSEDED);
+                });
+            })->exists();
     }
 
     private function hasRolloutSchema(): bool

@@ -130,6 +130,15 @@ class CollectionPermissionEnforcerService
         Collection $collection,
         CollectionPermissionActionEnum $action,
     ): bool {
+        if ($this->rollback->isLiveCollectionRead()) {
+            $access = $request->attributes->get('apiAccess');
+            $key = $access instanceof ApiAccessData ? $access->apiKey : null;
+
+            return $action === CollectionPermissionActionEnum::Read
+                && ($key === null || $key->allowsCollectionSlug($collection->slug))
+                && $this->readPerimeter->allowsCollection($collection);
+        }
+
         if ($this->readPerimeter->isEnabled()
             && ($action !== CollectionPermissionActionEnum::Read || ! $this->readPerimeter->allowsCollection($collection))) {
             return false;
@@ -208,6 +217,12 @@ class CollectionPermissionEnforcerService
     {
         if (! $this->isCollectionReadable($request, $collection)) {
             $query->whereKey([]);
+
+            return;
+        }
+
+        if ($this->rollback->isLiveCollectionRead()) {
+            $this->readPerimeter->constrainItems($query, $collection, $locale);
 
             return;
         }
@@ -346,6 +361,10 @@ class CollectionPermissionEnforcerService
     {
         if ($this->readPerimeter->isEnabled()) {
             $this->readPerimeter->constrainItems($query, $collection, $locale);
+
+            if ($this->rollback->isLiveCollectionRead()) {
+                return;
+            }
         }
 
         $rules = $this->resolveRules($request, $collection);

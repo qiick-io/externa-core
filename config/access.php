@@ -11,6 +11,11 @@ return [
     'migrations' => [
         'groups' => false,
     ],
+    'resource_grants' => [
+        'enabled' => (bool) env('EXTERNA_REHEARSAL_ENABLE_RESOURCE_GRANTS', false),
+        'migrations' => true,
+        'schedule' => false,
+    ],
     'principals' => [
         'organisation_required' => true,
         'types' => ['user', 'service', 'agent', 'ceiling', 'public-api'],

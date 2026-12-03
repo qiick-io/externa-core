@@ -26,7 +26,7 @@ final readonly class ImportedResourceGrantGovernanceService implements ResourceG
 
         $replacementManager = $this->context->replacementManager($organisationId);
 
-        if ($operation === 'revoke' && ($replacementManager !== null || $compatibilityKey !== null)) {
+        if ($operation === 'revoke' && ($replacementManager !== null || $compatibilityKey !== null || $this->context->isReconciling($organisationId))) {
             return $replacementManager;
         }
 
