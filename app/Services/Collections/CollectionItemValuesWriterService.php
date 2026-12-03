@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Services\Collections;
 
 use App\Models\Collection;
@@ -27,6 +29,7 @@ class CollectionItemValuesWriterService
         private OutboundWebhookDispatcherService $webhooks,
         private MeilisearchSyncDispatcherService $meilisearch,
         private PublicApiResponseCacheService $responseCache,
+        private CollectionItemDetailValuesService $detailValues,
     ) {}
 
     /**
@@ -72,6 +75,9 @@ class CollectionItemValuesWriterService
             }
 
             $this->flushPendingRows();
+            $item->unsetRelation('fieldValues');
+            $item->setRelation('collection', $collection);
+            $this->detailValues->sync($item);
 
             $this->revisionRecorder->record($item, $revisionMeta ?? ['source' => 'sync']);
 

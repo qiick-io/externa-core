@@ -20,6 +20,8 @@ use App\Services\Api\CollectionPermissionGuardService;
 use App\Services\Api\CollectionPermissionSyncService;
 use App\Services\Authorization\EffectivePermissionResolverService;
 use App\Services\Collections\CollectionItemValuesWriterService;
+use App\Services\Settings\ProjectSettingsService;
+use App\Services\Settings\SettingsRepositoryService;
 use Database\Seeders\PermissionSeeder;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Support\Facades\DB;
@@ -355,6 +357,37 @@ it('combines repeated field conditions in role filters consistently', function (
         ->expectsOutputToContain('"listingRowIdsLostByLocale":{"en":['.$salesItem->id.']')
         ->assertFailed();
 });
+
+it('reports affected rows for a localized role condition by request locale', function (string $operator, string $reportField): void {
+    app(SettingsRepositoryService::class)->setMany(SettingsRepositoryService::SCOPE_PROJECT, 'project', [
+        'content_locales' => ['en', 'it'],
+        'default_content_locale' => 'en',
+        'fallback_content_locales' => ['en'],
+    ]);
+    app(ProjectSettingsService::class)->forgetRawCache();
+
+    $collection = makePostsCollection();
+    CollectionField::factory()->for($collection)->create(['name' => 'status', 'type' => FieldTypeEnum::String, 'translatable' => true]);
+    $credential = makeApiKeyForRole();
+    app(CollectionPermissionSyncService::class)->sync($credential['role'], [$collection->id => [
+        'read' => true,
+        'rules' => ['item_filter' => ['logic' => 'and', 'rules' => [
+            ['field' => 'status', 'operator' => $operator, 'value' => 'ready'],
+        ]]],
+    ]]);
+    $item = CollectionItem::factory()->for($collection)->create();
+    app(CollectionItemValuesWriterService::class)->sync($item, $collection, [
+        'status' => ['en' => 'ready', 'it' => 'draft'],
+    ]);
+
+    $this->artisan('externa:report-api-key-upgrade')
+        ->expectsOutputToContain('"keyPublicId":"'.$credential['key']->uuid.'"')
+        ->expectsOutputToContain('"'.$reportField.'":{"it":['.$item->id.']')
+        ->assertFailed();
+})->with([
+    'equals' => ['equals', 'detailRowIdsLostByLocale'],
+    'not equals' => ['not_equals', 'listingRowIdsLostByLocale'],
+]);
 
 it('owned key cannot exceed owner collection ACL on REST and GraphQL', function (): void {
     $posts = makePostsCollection();

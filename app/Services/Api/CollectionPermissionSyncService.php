@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Services\Api;
 
 use App\Enums\CollectionPermissionActionEnum;
@@ -7,6 +9,7 @@ use App\Models\Collection;
 use App\Models\CollectionPermission;
 use App\Models\Role;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 
 /**
  * Sync role × collection CRUD grants and optional field/item_filter rules.
@@ -52,6 +55,7 @@ class CollectionPermissionSyncService
                     }
 
                     $rows[] = [
+                        'public_id' => (string) Str::uuid7(),
                         'role_id' => $role->id,
                         'collection_id' => $collectionId,
                         'action' => $action,

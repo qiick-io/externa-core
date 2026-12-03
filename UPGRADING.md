@@ -13,11 +13,11 @@ filter alone. In 1.6, both filters must match.
 
 With the 1.6 code available, run `php artisan externa:report-api-key-upgrade` against
 the 1.5.5 database before running migrations. It prints the affected key's public ID,
-collection slug, both filters, the affected list row IDs by locale, and the number
-of rows affected on detail requests. Repeated field conditions in role filters are
-now combined consistently. The report does not write to the database or print token
-secrets. The filters themselves may contain private values. Review the report privately and
-deliberately widen the key role's filter if those clients should retain access.
+collection slug, both filters, and the affected list and detail row IDs by locale.
+Role conditions are evaluated consistently across list and detail. The report does not write
+to the database or print token secrets. The filters themselves may contain private values.
+Review the report privately and deliberately widen the key role's filter if those clients
+should retain access.
 
 If the legacy installation has active ownerless keys and no eligible active, verified
 administrator for the default organisation, the report exits with an error. Verify an

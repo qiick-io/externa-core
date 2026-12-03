@@ -3,14 +3,19 @@
 declare(strict_types=1);
 
 use App\Actions\Roles\BackfillAccessPrincipalsAction;
+use App\Data\Api\ApiAccessData;
 use App\Enums\ApiKeyScopeEnum;
+use App\Enums\FieldTypeEnum;
 use App\Enums\PermissionEnum;
 use App\Enums\RoleEnum;
 use App\Models\ApiKey;
+use App\Models\Collection;
 use App\Models\Organisation;
 use App\Models\User;
 use App\Services\Api\ApiKeyAuthenticatorService;
 use App\Services\Authorization\EffectivePermissionResolverService;
+use App\Services\Authorization\ExternaResourceRegistryService;
+use App\Services\Collections\CollectionItemQueryService;
 use App\Services\Settings\ProjectSettingsService;
 use App\Services\Settings\SettingsRepositoryService;
 use Illuminate\Support\Facades\Artisan;
@@ -20,8 +25,11 @@ use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
+use Qiick\Access\Data\PerimeterRequestData;
+use Qiick\Access\Data\ResourceScopeData;
 use Qiick\Access\EffectivePermissionResolver as AccessPermissionResolver;
 use Qiick\Access\Principals\Principal;
+use Qiick\Access\Resources\PerimeterEvaluatorService;
 use Qiick\Access\Testing\AssertsGroupTablesSchema;
 use Qiick\Access\Testing\AssertsPrincipalsSchema;
 use Qiick\Access\Testing\AssertsRolesSchema;
@@ -186,7 +194,28 @@ test('super-admin group upgrades preserve released permissions and archive compe
         'permission_id' => $editorPermission,
     ]);
 
-    DB::table('collections')->insert(['name' => 'Incident files', 'slug' => 'incident-files']);
+    $collectionId = DB::table('collections')->insertGetId(['name' => 'Incident files', 'slug' => 'incident-files']);
+    $status = DB::table('collections_fields')->insertGetId(['collection_id' => $collectionId, 'name' => 'status', 'type' => FieldTypeEnum::String->value]);
+    $title = DB::table('collections_fields')->insertGetId(['collection_id' => $collectionId, 'name' => 'title', 'type' => FieldTypeEnum::String->value]);
+    $approvedItem = DB::table('collections_items')->insertGetId(['collection_id' => $collectionId]);
+    $pendingItem = DB::table('collections_items')->insertGetId(['collection_id' => $collectionId]);
+    DB::table('collections_items_values')->insert([
+        ['item_id' => $approvedItem, 'field_id' => $status, 'value' => json_encode('approved', JSON_THROW_ON_ERROR)],
+        ['item_id' => $approvedItem, 'field_id' => $title, 'value' => json_encode('Incident record', JSON_THROW_ON_ERROR)],
+        ['item_id' => $pendingItem, 'field_id' => $status, 'value' => json_encode('pending', JSON_THROW_ON_ERROR)],
+        ['item_id' => $pendingItem, 'field_id' => $title, 'value' => json_encode('Draft record', JSON_THROW_ON_ERROR)],
+    ]);
+    $itemFilter = ['logic' => 'and', 'rules' => [['field' => 'status', 'operator' => 'equals', 'value' => 'approved']]];
+    $legacyCollectionGrantId = DB::table('collection_permissions')->insertGetId([
+        'role_id' => $editorRole, 'collection_id' => $collectionId, 'action' => 'read', 'allowed' => true,
+        'rules' => json_encode(['item_filter' => $itemFilter, 'fields' => ['title' => ['read' => true]]], JSON_THROW_ON_ERROR),
+    ]);
+    $originalValues = DB::table('collections_items_values')->orderBy('id')->get()->all();
+    $legacyCollection = Collection::query()->findOrFail($collectionId);
+    $legacyVisibleItems = app(CollectionItemQueryService::class)
+        ->applyLegacyPermissionItemFilter($legacyCollection->items()->getQuery(), $legacyCollection, $itemFilter, 'en')
+        ->orderBy('id')->pluck('id')->all();
+    expect($legacyVisibleItems)->toBe([$approvedItem]);
     $secret = ApiKey::generateSecret();
     $releasedKey = [
         'uuid' => (string) Str::uuid(),
@@ -321,6 +350,23 @@ test('super-admin group upgrades preserve released permissions and archive compe
         ->and($service->user_id)->toBeNull();
     expect(DB::table('resource_grants')->where('principal_id', $ceiling->id)->orderBy('action_key')->pluck('action_key')->unique()->values()->all())
         ->toBe(['content', 'read', 'transform']);
+    expect(DB::table('collections_items_values')->orderBy('id')->get()->all())->toEqual($originalValues)
+        ->and(DB::table('collection_permissions')->where('id', $legacyCollectionGrantId)->exists())->toBeTrue();
+
+    $collection = Collection::query()->findOrFail($collectionId);
+    $scope = new ResourceScopeData('collection', $collection->public_id);
+    $perimeter = app(PerimeterEvaluatorService::class);
+    request()->attributes->set('apiAccess', new ApiAccessData('api_key', $importedKey->role, $importedKey));
+
+    try {
+        expect($perimeter->allowsMany(new PerimeterRequestData(ExternaResourceRegistryService::ITEMS, 'read', Organisation::DEFAULT_ID, $scope),
+            [$approvedItem, $pendingItem]))->toBe($legacyVisibleItems);
+        $fields = new PerimeterRequestData(ExternaResourceRegistryService::FIELDS, 'read', Organisation::DEFAULT_ID, $scope);
+        expect($perimeter->fieldsFor($fields, $approvedItem))->toBe(['title'])
+            ->and($perimeter->fieldsFor($fields, $pendingItem))->toBe([]);
+    } finally {
+        request()->attributes->remove('apiAccess');
+    }
 
     $principal = Principal::query()->where('user_id', $ordinaryUser)->sole();
     expect($principal->organisation_id)->toBe(Organisation::DEFAULT_ID);

@@ -115,7 +115,7 @@ class AppServiceProvider extends ServiceProvider
         $this->app->scoped(ResourceGrantImportContextService::class);
         $this->app->bind(ResourceGrantGovernanceContract::class, ImportedResourceGrantGovernanceService::class);
         $this->app->bind(PerimeterActorResolverContract::class, ExternaPerimeterActorResolverService::class);
-        $this->app->singleton(ResourceRegistryService::class, fn (): ResourceRegistryService => (new ExternaResourceRegistryService)->build());
+        $this->app->scoped(ResourceRegistryService::class, fn (): ResourceRegistryService => $this->app->make(ExternaResourceRegistryService::class)->build());
         $this->registerOidcBindings();
     }
 

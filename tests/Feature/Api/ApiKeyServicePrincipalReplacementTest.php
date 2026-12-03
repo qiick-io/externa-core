@@ -229,9 +229,11 @@ it('imports each active ownerless key once with its own scope and role ceiling',
 it('stops the ownerless import before changing credentials if the organisation has no eligible administrator', function (): void {
     $key = ApiKey::factory()->create(['organisation_id' => Organisation::DEFAULT_ID]);
 
+    $previousGrants = DB::table('resource_grants')->get()->all();
+
     expect(fn () => app(ImportOwnerlessApiKeysAction::class)->execute())
         ->toThrow(RuntimeException::class, 'Default organisation: active ownerless API keys require an active verified administrator.');
     expect($key->fresh()->owner_principal_id)->toBeNull()
         ->and(Principal::query()->where('type', 'service')->doesntExist())->toBeTrue()
-        ->and(DB::table('resource_grants')->doesntExist())->toBeTrue();
+        ->and(DB::table('resource_grants')->get()->all())->toEqual($previousGrants);
 });

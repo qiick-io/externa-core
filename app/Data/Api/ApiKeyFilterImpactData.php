@@ -14,6 +14,7 @@ final readonly class ApiKeyFilterImpactData
      * @param  array<string, mixed>|null  $ownerFilter
      * @param  array<string, int>  $listingRowsLostByLocale
      * @param  array<string, list<int>>  $listingRowIdsLostByLocale
+     * @param  array<string, list<int>>  $detailRowIdsLostByLocale
      */
     public function __construct(
         public string $keyPublicId,
@@ -23,5 +24,6 @@ final readonly class ApiKeyFilterImpactData
         public array $listingRowsLostByLocale,
         public array $listingRowIdsLostByLocale,
         public int $detailRowsLost,
+        public array $detailRowIdsLostByLocale,
     ) {}
 }

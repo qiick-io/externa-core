@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Services\Collections;
 
 use App\Models\CollectionField;
@@ -149,7 +151,8 @@ class FieldConditionEvaluatorService
         };
     }
 
-    private function isEmpty(mixed $value): bool
+    /** The same value interpretation applies to stored detail candidates and forms. */
+    public function isEmpty(mixed $value): bool
     {
         if ($value === null) {
             return true;
@@ -191,7 +194,8 @@ class FieldConditionEvaluatorService
         return (string) $actual === (string) $expected;
     }
 
-    private function asLooseBoolean(mixed $value): ?bool
+    /** Returns the released comparator's boolean value when the input has a boolean spelling. */
+    public function asLooseBoolean(mixed $value): ?bool
     {
         if ($value === true || $value === 1 || $value === '1' || $value === 'true' || $value === 'on') {
             return true;

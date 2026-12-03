@@ -32,7 +32,7 @@ final readonly class ApiAccessData
 
     public function hasResourceOwner(): bool
     {
-        return $this->apiKey?->owner_id !== null || $this->apiKey?->owner_principal_id !== null;
+        return $this->apiKey?->owner_id !== null || $this->apiKey?->getRawOriginal('owner_principal_id') !== null;
     }
 
     /** The responsible human bounds a service key's resources without becoming its actor. */
@@ -48,7 +48,7 @@ final readonly class ApiAccessData
             return $key->relationLoaded('owner') ? $key->owner : $key->owner()->first();
         }
 
-        if ($key->owner_principal_id === null) {
+        if ($key->getRawOriginal('owner_principal_id') === null) {
             return null;
         }
 

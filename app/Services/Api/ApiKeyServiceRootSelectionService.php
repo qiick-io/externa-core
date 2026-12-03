@@ -15,9 +15,6 @@ use App\Models\File;
 use App\Models\Role;
 use App\Models\User;
 use App\Services\Authorization\EffectivePermissionResolverService;
-use App\Services\Collections\CollectionItemQueryService;
-use App\Services\Collections\CollectionItemValuesAssemblerService;
-use App\Services\Collections\CollectionLocaleResolverService;
 
 /**
  * Chooses the first eligible human covering the ownerless keys' legacy read access.
@@ -28,9 +25,7 @@ final class ApiKeyServiceRootSelectionService
         private readonly EffectivePermissionResolverService $userPermissions,
         private readonly CollectionPermissionGuardService $collectionPermissions,
         private readonly CollectionPermissionRulesService $rules,
-        private readonly CollectionItemQueryService $itemQuery,
-        private readonly CollectionItemValuesAssemblerService $itemValues,
-        private readonly CollectionLocaleResolverService $locales,
+        private readonly CollectionItemUpgradeImpactService $itemImpact,
         private readonly FilePermissionGuardService $filePermissions,
     ) {}
 
@@ -187,35 +182,8 @@ final class ApiKeyServiceRootSelectionService
         }
 
         $rootFilter = $this->rules->merge($rootRules);
-        $lost = [];
-
-        foreach ($this->locales->allowedLocales() as $locale) {
-            $legacyRows = $collection->items()->getQuery();
-            $rowKey = $legacyRows->getModel()->getQualifiedKeyName();
-            $this->itemQuery->applyLegacyPermissionItemFilter($legacyRows, $collection, $keyRules['item_filter'], $locale);
-
-            if ($rootFilter !== null) {
-                $rootRows = $collection->items()->getQuery()->select($rowKey);
-                $this->itemQuery->applyPermissionItemFilter($rootRows, $collection, $rootFilter['item_filter'], $locale);
-                $legacyRows->whereNotIn($rowKey, $rootRows);
-            }
-
-            foreach ($legacyRows->pluck($rowKey) as $rowId) {
-                $lost[(int) $rowId] = true;
-            }
-        }
-
-        foreach ($collection->items()->with('fieldValues')->lazyById() as $item) {
-            $item->setRelation('collection', $collection);
-            $values = $this->itemValues->assemble($item);
-
-            if ($this->rules->isMatchingMergedItem($keyRules, $values)
-                && ($rootFilter === null || ! $this->rules->isMatchingMergedItem($rootFilter, $values))) {
-                $lost[$item->id] = true;
-            }
-        }
-
-        $lostIds = array_keys($lost);
+        $lost = $this->itemImpact->rowsLost($collection, $keyRules['item_filter'], $rootFilter === null ? null : [$rootFilter['item_filter']]);
+        $lostIds = array_values(array_unique(array_merge(...array_values($lost['listing']), ...array_values($lost['detail']))));
         sort($lostIds);
 
         return $lostIds;
