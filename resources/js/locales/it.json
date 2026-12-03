@@ -294,7 +294,13 @@
         "hexColour": "Colore esadecimale",
         "multiselectOptions": "Seleziona opzioni",
         "codeEditor": "Editor di codice",
-        "sliderValue": "Valore dello slider"
+        "sliderValue": "Valore dello slider",
+        "movedToPosition": "Spostato in posizione {{position}}",
+        "movedToColumn": "Spostato in {{column}}, posizione {{position}}",
+        "movedToDate": "Spostato a {{date}}",
+        "movedInList": "Spostato nell’elenco",
+        "moveToPreviousColumn": "Sposta alla colonna precedente",
+        "moveToNextColumn": "Sposta alla colonna successiva"
     },
     "auth": {
         "login": {
@@ -2452,7 +2458,8 @@
         "healthWorkloadWaitSeconds": "{{seconds}}s",
         "chartDataSummary": "Dati del grafico",
         "chartCategory": "Categoria",
-        "chartCount": "Conteggio"
+        "chartCount": "Conteggio",
+        "chartDataSummaryNamed": "Dati del grafico: {{label}}"
     },
     "realtime": {
         "connected": "Realtime connesso",

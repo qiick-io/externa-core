@@ -294,7 +294,13 @@
         "hexColour": "Hex colour",
         "multiselectOptions": "Select options",
         "codeEditor": "Code editor",
-        "sliderValue": "Slider value"
+        "sliderValue": "Slider value",
+        "movedToPosition": "Moved to position {{position}}",
+        "movedToColumn": "Moved to {{column}}, position {{position}}",
+        "movedToDate": "Moved to {{date}}",
+        "movedInList": "Moved in list",
+        "moveToPreviousColumn": "Move to previous column",
+        "moveToNextColumn": "Move to next column"
     },
     "auth": {
         "login": {
@@ -2452,7 +2458,8 @@
         "healthWorkloadWaitSeconds": "{{seconds}}s",
         "chartDataSummary": "Chart data",
         "chartCategory": "Category",
-        "chartCount": "Count"
+        "chartCount": "Count",
+        "chartDataSummaryNamed": "Chart data: {{label}}"
     },
     "realtime": {
         "connected": "Realtime connected",

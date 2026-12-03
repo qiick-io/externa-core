@@ -352,17 +352,20 @@ export function MapCoordinateInput({
         key: 'lat' | 'lng',
         raw: string,
     ): void => {
+        // Empty / non-numeric stays NaN so the axis is empty in the UI and is
+        // not serialised as a silent default (KI-06 / Codex review).
         const parsed = raw === '' ? Number.NaN : Number(raw);
+        const nextValue = Number.isFinite(parsed) ? parsed : Number.NaN;
 
         setPositions((previous) => {
             const next = [...previous];
             const current = next[index] ?? {
-                lat: centerLat,
-                lng: centerLng,
+                lat: Number.NaN,
+                lng: Number.NaN,
             };
             next[index] = {
                 ...current,
-                [key]: Number.isFinite(parsed) ? parsed : current[key],
+                [key]: nextValue,
             };
 
             return next;
@@ -502,16 +505,21 @@ export function MapCoordinateInput({
                 Always send type so clears reach the server (empty → null). */}
             <input type="hidden" name={`${nameBase}[type]`} value={geoType} />
             {isMulti ? (
-                positions.map((position, index) => (
-                    <FragmentHiddenCoords
-                        key={`${nameBase}-mp-${index}`}
-                        nameBase={nameBase}
-                        index={index}
-                        lat={position.lat}
-                        lng={position.lng}
-                    />
-                ))
-            ) : positions[0] ? (
+                positions.map((position, index) =>
+                    Number.isFinite(position.lat) &&
+                    Number.isFinite(position.lng) ? (
+                        <FragmentHiddenCoords
+                            key={`${nameBase}-mp-${index}`}
+                            nameBase={nameBase}
+                            index={index}
+                            lat={position.lat}
+                            lng={position.lng}
+                        />
+                    ) : null,
+                )
+            ) : positions[0] &&
+              Number.isFinite(positions[0].lat) &&
+              Number.isFinite(positions[0].lng) ? (
                 <>
                     <input
                         type="hidden"

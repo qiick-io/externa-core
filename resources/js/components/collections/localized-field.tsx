@@ -280,7 +280,10 @@ export function LocalizedField({
             <div className="flex min-h-control flex-wrap items-center justify-between gap-2">
                 <div className="flex min-w-0 flex-1 items-center gap-0.5">
                     {label ? (
-                        <FieldLabel htmlFor={children ? undefined : controlId}>
+                        <FieldLabel
+                            id={`${controlId}-label`}
+                            htmlFor={children ? undefined : controlId}
+                        >
                             {label}
                         </FieldLabel>
                     ) : null}

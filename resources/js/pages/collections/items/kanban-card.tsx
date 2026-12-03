@@ -106,6 +106,7 @@ export function KanbanCard({
                             data-kanban-handle
                             className="cursor-grab text-muted-foreground active:cursor-grabbing"
                             aria-hidden={showKeyboardReorder}
+                            tabIndex={showKeyboardReorder ? -1 : undefined}
                             aria-label={
                                 showKeyboardReorder
                                     ? undefined
@@ -120,6 +121,7 @@ export function KanbanCard({
                                 canMoveDown={canMoveDown}
                                 onMoveUp={onMoveUp}
                                 onMoveDown={onMoveDown}
+                                focusKey={`kanban-${item.id}`}
                             />
                         ) : null}
                     </div>

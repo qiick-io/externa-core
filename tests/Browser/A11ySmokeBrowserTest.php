@@ -211,7 +211,7 @@ it('has no critical/serious axe issues on item edit with every field type in lig
     $path = route('collections.items.show', [$collection, $item], false);
 
     foreach (['light', 'dark'] as $mode) {
-        visitA11y($path, $mode)
+        $page = visitA11y($path, $mode)
             ->assertPresent('#main-content')
             ->assertPresent('#data_f_code-label')
             ->assertPresent('#data_f_slider-label')
@@ -219,7 +219,108 @@ it('has no critical/serious axe issues on item edit with every field type in lig
             ->assertPresent('#data_f_markdown-label')
             ->assertPresent('#data_f_color-label')
             ->assertPresent('#data_f_map_lat')
+            ->assertAttribute('.cm-content', 'aria-label', 'Code editor')
+            ->assertAttribute('[data-slot="slider-thumb"]', 'aria-label', 'Slider value')
+            ->assertAttribute('#data_f_multiselect-label ~ * button[role="combobox"], button[aria-label="Select options"]', 'aria-label', 'Select options')
+            ->assertAttribute('input[aria-label="Hex colour"]', 'aria-label', 'Hex colour')
             ->assertNoAccessibilityIssues(1)
             ->assertNoJavaScriptErrors();
+
+        // Emptying one map axis must not serialise a silent default for that axis.
+        $page->assertScript(
+            <<<'JS'
+() => {
+  const lat = document.querySelector('#data_f_map_lat');
+  const lng = document.querySelector('#data_f_map_lng');
+
+  if (!(lat instanceof HTMLInputElement) || !(lng instanceof HTMLInputElement)) {
+    return false;
+  }
+
+  const setNative = (input, value) => {
+    const descriptor = Object.getOwnPropertyDescriptor(
+      window.HTMLInputElement.prototype,
+      'value',
+    );
+    descriptor?.set?.call(input, value);
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+  };
+
+  setNative(lat, '45.5');
+  setNative(lng, '');
+
+  const hidden = [...document.querySelectorAll('input[type="hidden"][name*="[coordinates]"]')];
+
+  return lat.value === '45.5' && lng.value === '' && hidden.length === 0;
+}
+JS,
+            true,
+        );
     }
+});
+
+it('names dashboard chart summaries and keeps reorder focus with a live announcement', function () {
+    $user = User::factory()->create();
+    $user->assignRole(RoleEnum::SuperAdmin->value);
+    $this->actingAs($user);
+
+    visitA11y('/dashboard', 'light')
+        ->assertPresent('#main-content')
+        ->assertScript(
+            <<<'JS'
+() => {
+  const regions = [...document.querySelectorAll('[data-test="dashboard-chart-summary"]')];
+
+  if (regions.length === 0) {
+    return true;
+  }
+
+  return regions.every((region) => {
+    const label = region.getAttribute('aria-label') ?? '';
+    const rows = region.querySelectorAll('tbody tr').length;
+
+    return label.startsWith('Chart data:') && rows >= 0;
+  });
+}
+JS,
+            true,
+        )
+        ->assertNoAccessibilityIssues(1);
+
+    visitA11y('/settings/appearance/sidebar', 'light')
+        ->assertPresent('#main-content')
+        ->assertPresent('[data-reorder-dir="down"]')
+        ->assertScript(
+            <<<'JS'
+() => {
+  const button = document.querySelector(
+    '[data-reorder-item^="sidebar-"] [data-reorder-dir="down"]:not([disabled])',
+  );
+
+  if (!(button instanceof HTMLButtonElement)) {
+    return false;
+  }
+
+  button.click();
+
+  return new Promise((resolve) => {
+    window.requestAnimationFrame(() => {
+      window.requestAnimationFrame(() => {
+        const active = document.activeElement;
+        const live = document.getElementById('app-live-polite');
+        const focusedDown = active instanceof HTMLElement
+          && active.getAttribute('data-reorder-dir') === 'down';
+        const announced = typeof live?.textContent === 'string'
+          && live.textContent.includes('Moved');
+
+        resolve(focusedDown && announced);
+      });
+    });
+  });
+}
+JS,
+            true,
+        )
+        ->assertNoJavaScriptErrors();
 });

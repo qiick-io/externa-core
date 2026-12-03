@@ -294,7 +294,13 @@
         "hexColour": "Hex-Farbe",
         "multiselectOptions": "Optionen auswählen",
         "codeEditor": "Code-Editor",
-        "sliderValue": "Schiebereglerwert"
+        "sliderValue": "Schiebereglerwert",
+        "movedToPosition": "An Position {{position}} verschoben",
+        "movedToColumn": "Nach {{column}}, Position {{position}} verschoben",
+        "movedToDate": "Nach {{date}} verschoben",
+        "movedInList": "In der Liste verschoben",
+        "moveToPreviousColumn": "Zur vorherigen Spalte verschieben",
+        "moveToNextColumn": "Zur nächsten Spalte verschieben"
     },
     "auth": {
         "login": {
@@ -2452,7 +2458,8 @@
         "healthWorkloadWaitSeconds": "{{seconds}} s",
         "chartDataSummary": "Diagrammdaten",
         "chartCategory": "Kategorie",
-        "chartCount": "Anzahl"
+        "chartCount": "Anzahl",
+        "chartDataSummaryNamed": "Diagrammdaten: {{label}}"
     },
     "realtime": {
         "connected": "Realtime verbunden",

@@ -334,6 +334,9 @@ function TranslatableItemField({
 
         return (
             <div className="grid gap-2" data-locale-pane={code}>
+                <span id={`${inputId}-label`} className="sr-only">
+                    {displayName} ({code})
+                </span>
                 {renderFieldControl({
                     field,
                     name: `data[${field.name}][${code}]`,
@@ -357,7 +360,7 @@ function TranslatableItemField({
         <LocalizedField
             key={remountKey}
             locales={locales}
-            label={labelText}
+            label={labelText ?? <span className="sr-only">{displayName}</span>}
             labelAddon={
                 showFieldNameHeading ? (
                     <ItemFieldLabelMenu
@@ -525,14 +528,13 @@ function NonTranslatableItemField({
             {/* min-h-control matches the default Button/ToggleGroup so half-width siblings align with/without actions */}
             <div className="flex min-h-control flex-wrap items-center justify-between gap-2">
                 <div className="flex min-w-0 flex-1 items-center gap-0.5">
-                    {labelText ? (
-                        <FieldLabel
-                            id={`data_${field.name}-label`}
-                            htmlFor={`data_${field.name}`}
-                        >
-                            {labelText}
-                        </FieldLabel>
-                    ) : null}
+                    <FieldLabel
+                        id={`data_${field.name}-label`}
+                        htmlFor={`data_${field.name}`}
+                        className={labelText ? undefined : 'sr-only'}
+                    >
+                        {labelText ?? displayName}
+                    </FieldLabel>
                     {showFieldNameHeading ? (
                         <ItemFieldLabelMenu
                             getCurrentValue={resolveCurrent}

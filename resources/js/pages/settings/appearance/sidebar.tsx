@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next';
 import AppearanceSidebarSettingsController from '@/actions/App/Http/Controllers/Settings/AppearanceSidebarSettingsController';
 import Heading from '@/components/heading';
 import { ReorderButtons } from '@/components/reorder-buttons';
+import { announce } from '@/lib/live-announcer';
 import { SettingsFormActions } from '@/components/settings-form-actions';
 import { Button } from '@/components/ui/button';
 import { Field, FieldError, FieldLabel } from '@/components/ui/field';
@@ -170,6 +171,7 @@ function ModuleRow({
                             size="icon-sm"
                             className="drag-handle cursor-grab touch-none text-muted-foreground"
                             aria-hidden
+                            tabIndex={-1}
                         >
                             <GripVertical />
                         </Button>
@@ -178,6 +180,7 @@ function ModuleRow({
                             canMoveDown={canMoveDown}
                             onMoveUp={onMoveUp}
                             onMoveDown={onMoveDown}
+                            focusKey={`sidebar-${module.id}`}
                         />
                     </div>
                 }
@@ -392,28 +395,88 @@ export default function AppearanceSidebarSettingsPage({ project }: Props) {
                                                         }
                                                         onMoveUp={() => {
                                                             setForm(
-                                                                (current) => ({
-                                                                    ...current,
-                                                                    sidebar_modules:
+                                                                (current) => {
+                                                                    const next =
                                                                         moveSortableModule(
                                                                             current.sidebar_modules,
                                                                             module.id,
                                                                             -1,
+                                                                        );
+                                                                    const sortable =
+                                                                        next.filter(
+                                                                            (
+                                                                                entry,
+                                                                            ) =>
+                                                                                !PINNED_SIDEBAR_MODULE_IDS.has(
+                                                                                    entry.id,
+                                                                                ),
+                                                                        );
+                                                                    const position =
+                                                                        sortable.findIndex(
+                                                                            (
+                                                                                entry,
+                                                                            ) =>
+                                                                                entry.id ===
+                                                                                module.id,
+                                                                        ) + 1;
+                                                                    announce(
+                                                                        t(
+                                                                            'a11y.movedToPosition',
+                                                                            {
+                                                                                position,
+                                                                            },
                                                                         ),
-                                                                }),
+                                                                    );
+
+                                                                    return {
+                                                                        ...current,
+                                                                        sidebar_modules:
+                                                                            next,
+                                                                    };
+                                                                },
                                                             );
                                                         }}
                                                         onMoveDown={() => {
                                                             setForm(
-                                                                (current) => ({
-                                                                    ...current,
-                                                                    sidebar_modules:
+                                                                (current) => {
+                                                                    const next =
                                                                         moveSortableModule(
                                                                             current.sidebar_modules,
                                                                             module.id,
                                                                             1,
+                                                                        );
+                                                                    const sortable =
+                                                                        next.filter(
+                                                                            (
+                                                                                entry,
+                                                                            ) =>
+                                                                                !PINNED_SIDEBAR_MODULE_IDS.has(
+                                                                                    entry.id,
+                                                                                ),
+                                                                        );
+                                                                    const position =
+                                                                        sortable.findIndex(
+                                                                            (
+                                                                                entry,
+                                                                            ) =>
+                                                                                entry.id ===
+                                                                                module.id,
+                                                                        ) + 1;
+                                                                    announce(
+                                                                        t(
+                                                                            'a11y.movedToPosition',
+                                                                            {
+                                                                                position,
+                                                                            },
                                                                         ),
-                                                                }),
+                                                                    );
+
+                                                                    return {
+                                                                        ...current,
+                                                                        sidebar_modules:
+                                                                            next,
+                                                                    };
+                                                                },
                                                             );
                                                         }}
                                                     />

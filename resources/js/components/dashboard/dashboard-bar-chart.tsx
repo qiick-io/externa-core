@@ -67,7 +67,10 @@ export function DashboardBarChart({
             </ChartContainer>
             <div
                 role="region"
-                aria-label={t('dashboard.chartDataSummary')}
+                aria-label={t('dashboard.chartDataSummaryNamed', {
+                    label: label || t('dashboard.chartCount'),
+                })}
+                data-test="dashboard-chart-summary"
                 tabIndex={0}
                 className="max-h-28 shrink-0 overflow-auto rounded-md border"
             >

@@ -20,6 +20,7 @@ import { useTranslation } from 'react-i18next';
 import ItemBoardController from '@/actions/App/Http/Controllers/Collections/ItemBoardController';
 import ItemController from '@/actions/App/Http/Controllers/Collections/ItemController';
 import { ReorderButtons } from '@/components/reorder-buttons';
+import { announce } from '@/lib/live-announcer';
 import { Button } from '@/components/ui/button';
 import { ButtonGroup } from '@/components/ui/button-group';
 import {
@@ -845,12 +846,17 @@ export function ItemsCalendar({
                         size="icon-sm"
                         canMoveUp
                         canMoveDown
-                        onMoveUp={() =>
-                            persistMove(item.id, shiftDay(dayKey, -1))
-                        }
-                        onMoveDown={() =>
-                            persistMove(item.id, shiftDay(dayKey, 1))
-                        }
+                        focusKey={`calendar-${item.id}`}
+                        onMoveUp={() => {
+                            const nextDay = shiftDay(dayKey, -1);
+                            persistMove(item.id, nextDay);
+                            announce(t('a11y.movedToDate', { date: nextDay }));
+                        }}
+                        onMoveDown={() => {
+                            const nextDay = shiftDay(dayKey, 1);
+                            persistMove(item.id, nextDay);
+                            announce(t('a11y.movedToDate', { date: nextDay }));
+                        }}
                         moveUpLabel={t('a11y.moveUp')}
                         moveDownLabel={t('a11y.moveDown')}
                     />

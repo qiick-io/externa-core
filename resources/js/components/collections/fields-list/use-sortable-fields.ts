@@ -516,13 +516,15 @@ export function useSortableFields(
 
     const canMoveField = useCallback(
         (fieldId: number, direction: -1 | 1): boolean => {
+            const fields = orderedFieldsRef.current;
+            const groups = fieldGroupsRef.current;
             const siblingIndexes = siblingIndexesInGroup(
-                orderedFieldsRef.current,
-                fieldGroupsRef.current,
+                fields,
+                groups,
                 fieldId,
             );
             const position = siblingIndexes.findIndex(
-                (index) => orderedFieldsRef.current[index]?.id === fieldId,
+                (index) => fields[index]?.id === fieldId,
             );
 
             if (position === -1) {
@@ -531,7 +533,12 @@ export function useSortableFields(
 
             const nextPosition = position + direction;
 
-            return nextPosition >= 0 && nextPosition < siblingIndexes.length;
+            if (nextPosition >= 0 && nextPosition < siblingIndexes.length) {
+                return true;
+            }
+
+            // Edge of the sibling list: exit the current group, if any.
+            return (groups.get(fieldId) ?? null) !== null;
         },
         [],
     );
@@ -553,40 +560,130 @@ export function useSortableFields(
             const position = siblingIndexes.findIndex(
                 (index) => fields[index]?.id === fieldId,
             );
-            const nextPosition = position + direction;
             const fromIndex = siblingIndexes[position];
-            const toIndex = siblingIndexes[nextPosition];
 
-            if (
-                fromIndex === undefined ||
-                toIndex === undefined ||
-                fields[fromIndex] === undefined ||
-                fields[toIndex] === undefined
-            ) {
+            if (fromIndex === undefined || fields[fromIndex] === undefined) {
                 return;
             }
 
-            const swapped = [...fields];
-            const moving = swapped[fromIndex]!;
-            swapped[fromIndex] = swapped[toIndex]!;
-            swapped[toIndex] = moving;
+            const moving = fields[fromIndex]!;
+            const nextPosition = position + direction;
+            let nextFields = fields;
+            let nextGroups = groups;
+            let groupsChanged = false;
 
-            orderedFieldsRef.current = swapped;
-            setOrderedFields(swapped);
+            if (nextPosition >= 0 && nextPosition < siblingIndexes.length) {
+                const toIndex = siblingIndexes[nextPosition]!;
+                const neighbour = fields[toIndex]!;
+
+                if (
+                    isLayoutGroupType(neighbour.type) &&
+                    canNestFieldIntoGroup(moving.type, neighbour.type) &&
+                    !wouldCreateGroupCycle(
+                        fieldsWithGroupOverrides(fields, groups),
+                        moving.name,
+                        neighbour.name,
+                    )
+                ) {
+                    // Nest into the adjacent group instead of swapping with it.
+                    nextGroups = new Map(groups);
+                    nextGroups.set(fieldId, neighbour.name);
+                    groupsChanged = true;
+
+                    const without = fields.filter(
+                        (field) => field.id !== fieldId,
+                    );
+                    const neighbourIndex = without.findIndex(
+                        (field) => field.id === neighbour.id,
+                    );
+                    // First child when moving down into the next group; last
+                    // child when moving up into the previous group.
+                    const childIndexes = without
+                        .map((field, index) => ({ field, index }))
+                        .filter(
+                            ({ field }) =>
+                                (nextGroups.get(field.id) ?? null) ===
+                                neighbour.name,
+                        )
+                        .map(({ index }) => index);
+                    const nestAt =
+                        direction === 1
+                            ? (childIndexes[0] ?? neighbourIndex + 1)
+                            : (childIndexes[childIndexes.length - 1] ??
+                                  neighbourIndex) + 1;
+                    nextFields = [
+                        ...without.slice(0, nestAt),
+                        moving,
+                        ...without.slice(nestAt),
+                    ];
+                } else {
+                    const swapped = [...fields];
+                    swapped[fromIndex] = neighbour;
+                    swapped[toIndex] = moving;
+                    nextFields = swapped;
+                }
+            } else {
+                // Exit the current group: place beside the parent group field.
+                const parentName = groups.get(fieldId) ?? null;
+
+                if (parentName === null) {
+                    return;
+                }
+
+                const parentField = fields.find(
+                    (field) => field.name === parentName,
+                );
+
+                if (!parentField) {
+                    return;
+                }
+
+                const parentGroup = groups.get(parentField.id) ?? null;
+                nextGroups = new Map(groups);
+                nextGroups.set(fieldId, parentGroup);
+                groupsChanged = true;
+
+                const without = fields.filter((field) => field.id !== fieldId);
+                const parentIndex = without.findIndex(
+                    (field) => field.id === parentField.id,
+                );
+                const insertAt =
+                    direction === -1 ? parentIndex : parentIndex + 1;
+                nextFields = [
+                    ...without.slice(0, insertAt),
+                    moving,
+                    ...without.slice(insertAt),
+                ];
+            }
+
+            orderedFieldsRef.current = nextFields;
+            fieldGroupsRef.current = nextGroups;
+            setOrderedFields(nextFields);
+            setFieldGroups(nextGroups);
 
             const scrollParent = rootRef.current
                 ? findOverflowScrollParent(rootRef.current)
                 : null;
             const savedScrollTop = scrollParent?.scrollTop ?? 0;
 
+            const groupsPayload: Record<number, string | null> = {};
+
+            if (groupsChanged) {
+                for (const [id, group] of nextGroups.entries()) {
+                    if (groups.get(id) !== group) {
+                        groupsPayload[id] = group;
+                    }
+                }
+            }
+
             router.post(
                 FieldLayoutController.reorder.url(collectionId),
                 {
-                    ids: swapped.map((field) => field.id),
+                    ids: nextFields.map((field) => field.id),
                     starts_new_row_ids: Array.from(breaks).sort(
                         (left, right) => left - right,
                     ),
-                    groups: {},
+                    groups: groupsPayload,
                 },
                 {
                     preserveScroll: true,

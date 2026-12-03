@@ -111,6 +111,8 @@ function CollectionFieldRow({
                         canMoveDown={fieldReorder.canMoveField(field.id, 1)}
                         onMoveUp={() => fieldReorder.moveField(field.id, -1)}
                         onMoveDown={() => fieldReorder.moveField(field.id, 1)}
+                        focusKey={`field-${field.id}`}
+                        announceMoved={() => t('a11y.movedInList')}
                     />
                 </div>
             ) : null}
