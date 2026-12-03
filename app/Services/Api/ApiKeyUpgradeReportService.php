@@ -42,10 +42,10 @@ final class ApiKeyUpgradeReportService
     /** @return Generator<int, ApiKeyFilterImpactData> */
     public function filterImpacts(): Generator
     {
-        $keys = $this->activeKeys()->with(['role', 'owner'])->whereNotNull('owner_id')->lazyById();
+        $keys = $this->activeKeys()->with(['role', 'owner'])->lazyById();
 
         foreach ($keys as $key) {
-            if (! ($key->owner instanceof User) || ! ($key->role instanceof Role) || $key->role->name === RoleEnum::SuperAdmin->value) {
+            if (! ($key->role instanceof Role) || $key->role->name === RoleEnum::SuperAdmin->value) {
                 continue;
             }
 
@@ -66,16 +66,22 @@ final class ApiKeyUpgradeReportService
                 $ownerRules = $this->collectionPermissions->rulesForUser($key->owner, $collection->id);
                 $keyFilter = $keyRules['item_filter'] ?? null;
                 $ownerFilter = $ownerRules['item_filter'] ?? null;
+                $hasDifferentFilters = $keyFilter !== null && $ownerFilter !== null && $keyFilter !== $ownerFilter;
 
-                if ($keyFilter === null || $ownerFilter === null || $keyFilter === $ownerFilter) {
+                if (! $hasDifferentFilters && ! $this->hasRepeatedFields($ownerFilter ?? $keyFilter)) {
                     continue;
                 }
 
                 $listingRowsLost = $this->listingRowsLost($collection, $keyFilter, $ownerFilter);
-                $detailRowsLost = $this->detailRowsLost($collection, $keyFilter, $ownerFilter);
+                $detailRowsLost = $keyFilter !== null && $ownerFilter !== null && $keyFilter !== $ownerFilter
+                    ? $this->detailRowsLost($collection, $keyFilter, $ownerFilter)
+                    : 0;
 
                 if ($listingRowsLost !== [] || $detailRowsLost > 0) {
-                    yield new ApiKeyFilterImpactData($key->uuid, $collection->slug, $keyFilter, $ownerFilter, $listingRowsLost, $detailRowsLost);
+                    yield new ApiKeyFilterImpactData(
+                        $key->uuid, $collection->slug, $keyFilter, $ownerFilter,
+                        array_map(count(...), $listingRowsLost), $listingRowsLost, $detailRowsLost,
+                    );
                 }
             }
         }
@@ -121,24 +127,44 @@ final class ApiKeyUpgradeReportService
     }
 
     /**
-     * @param  array<string, mixed>  $keyFilter
-     * @param  array<string, mixed>  $ownerFilter
-     * @return array<string, int>
+     * @param  array<string, mixed>|null  $filter
      */
-    private function listingRowsLost(Collection $collection, array $keyFilter, array $ownerFilter): array
+    private function hasRepeatedFields(?array $filter): bool
+    {
+        if ($filter === null) {
+            return false;
+        }
+
+        if (isset($filter['_or']) && is_array($filter['_or'])) {
+            return array_any($filter['_or'], fn (mixed $branch): bool => is_array($branch) && $this->hasRepeatedFields($branch));
+        }
+
+        $rules = $filter['rules'] ?? [];
+        $fields = is_array($rules) ? array_column($rules, 'field') : [];
+
+        return count($fields) !== count(array_unique($fields, SORT_STRING));
+    }
+
+    /**
+     * @param  array<string, mixed>|null  $keyFilter
+     * @param  array<string, mixed>|null  $ownerFilter
+     * @return array<string, list<int>>
+     */
+    private function listingRowsLost(Collection $collection, ?array $keyFilter, ?array $ownerFilter): array
     {
         $rowsLostByLocale = [];
 
         foreach ($this->locales->allowedLocales() as $locale) {
             $legacyRows = $collection->items()->getQuery();
-            $this->itemQuery->applyPermissionItemFilter($legacyRows, $collection, $ownerFilter, $locale);
-            $futureRows = clone $legacyRows;
+            $this->itemQuery->applyLegacyPermissionItemFilter($legacyRows, $collection, $ownerFilter ?? $keyFilter, $locale);
+            $futureRows = $collection->items()->getQuery();
             $this->itemQuery->applyPermissionItemFilter($futureRows, $collection, $keyFilter, $locale);
+            $this->itemQuery->applyPermissionItemFilter($futureRows, $collection, $ownerFilter, $locale);
             $itemKey = $legacyRows->getModel()->getQualifiedKeyName();
-            $lost = $legacyRows->whereNotIn($itemKey, $futureRows->select($itemKey))->count();
+            $lost = $legacyRows->whereNotIn($itemKey, $futureRows->select($itemKey))->orderBy($itemKey)->pluck($itemKey)->all();
 
-            if ($lost > 0) {
-                $rowsLostByLocale[$locale] = $lost;
+            if ($lost !== []) {
+                $rowsLostByLocale[$locale] = array_values(array_map(intval(...), $lost));
             }
         }
 

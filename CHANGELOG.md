@@ -13,6 +13,7 @@ Version source of truth: `composer.json` `version` (mirrored in `package.json`).
 
 - **Collection item filters for owned API keys** now require each row to match both the key role's filter and the owner's effective filter. In 1.5.5, the owner's filter took precedence when both were configured. Before upgrading, run `php artisan externa:report-api-key-upgrade` against the legacy database to see which keys and collections will return fewer rows and which filters to review. The report also identifies a legacy default organisation with active ownerless keys and no eligible human administrator. See [the upgrade guide](UPGRADING.md#behaviour-changes).
 - **Root selection for migrated ownerless keys.** The upgrade report identifies the first eligible organisation owner or administrator who covers every legacy row. If no candidate covers all rows, it provides the fallback root and the key, collection, and row IDs that would lose access so administrators can review and adjust that person's grants before the migration.
+- Repeated field conditions in role filters are now combined consistently. The upgrade report includes affected list row IDs by locale.
 - **Planned for 2.0:** service accounts must always keep an active human root.
 
 ### Deprecated

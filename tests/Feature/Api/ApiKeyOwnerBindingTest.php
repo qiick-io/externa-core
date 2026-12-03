@@ -327,6 +327,35 @@ it('chooses a root covering all ownerless keys or reports the fallback and lost 
     'fallback admin would narrow the key' => [false],
 ]);
 
+it('combines repeated field conditions in role filters consistently', function (): void {
+    $collection = makePostsCollection();
+    CollectionField::factory()->for($collection)->create(['name' => 'department', 'type' => FieldTypeEnum::String]);
+    $credential = makeApiKeyForRole();
+    app(CollectionPermissionSyncService::class)->sync($credential['role'], [$collection->id => [
+        'read' => true,
+        'rules' => ['item_filter' => ['logic' => 'and', 'rules' => [
+            ['field' => 'department', 'operator' => 'not_equals', 'value' => 'sales'],
+            ['field' => 'department', 'operator' => 'not_equals', 'value' => 'finance'],
+        ]]],
+    ]]);
+
+    $salesItem = CollectionItem::factory()->for($collection)->create();
+    $supportItem = CollectionItem::factory()->for($collection)->create();
+    $writer = app(CollectionItemValuesWriterService::class);
+    $writer->sync($salesItem, $collection, ['department' => 'sales']);
+    $writer->sync($supportItem, $collection, ['department' => 'support']);
+
+    $this->withToken($credential['plain'])->getJson('/api/v1/collections/posts/items')
+        ->assertOk()
+        ->assertJsonCount(1, 'data')
+        ->assertJsonPath('data.0.id', $supportItem->id);
+
+    $this->artisan('externa:report-api-key-upgrade')
+        ->expectsOutputToContain('"keyPublicId":"'.$credential['key']->uuid.'"')
+        ->expectsOutputToContain('"listingRowIdsLostByLocale":{"en":['.$salesItem->id.']')
+        ->assertFailed();
+});
+
 it('owned key cannot exceed owner collection ACL on REST and GraphQL', function (): void {
     $posts = makePostsCollection();
     $pages = Collection::query()->create([

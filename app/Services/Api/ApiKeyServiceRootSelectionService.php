@@ -161,7 +161,7 @@ final class ApiKeyServiceRootSelectionService
         foreach ($this->locales->allowedLocales() as $locale) {
             $legacyRows = $collection->items()->getQuery();
             $rowKey = $legacyRows->getModel()->getQualifiedKeyName();
-            $this->itemQuery->applyPermissionItemFilter($legacyRows, $collection, $keyRules['item_filter'], $locale);
+            $this->itemQuery->applyLegacyPermissionItemFilter($legacyRows, $collection, $keyRules['item_filter'], $locale);
 
             if ($rootFilter !== null) {
                 $rootRows = $collection->items()->getQuery()->select($rowKey);

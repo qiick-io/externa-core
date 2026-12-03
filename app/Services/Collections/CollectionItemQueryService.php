@@ -547,6 +547,72 @@ class CollectionItemQueryService
     }
 
     /**
+     * Replays v1.5.5 filter handling for the read-only upgrade report.
+     *
+     * @param  Builder<CollectionItem>  $query
+     * @param  array<string, mixed>|null  $itemFilter
+     * @return Builder<CollectionItem>
+     */
+    public function applyLegacyPermissionItemFilter(Builder $query, Collection $collection, ?array $itemFilter, string $locale): Builder
+    {
+        $filterGroups = [];
+
+        foreach (CollectionPermissionRulesService::itemFilterRuleGroups($itemFilter) as $rules) {
+            $filters = [];
+
+            foreach ($rules as $rule) {
+                $filters = array_replace($filters, $this->legacyPermissionRuleToDialect($rule));
+            }
+
+            if ($filters === []) {
+                return $query;
+            }
+
+            $filterGroups[] = $filters;
+        }
+
+        if ($filterGroups === []) {
+            return $query;
+        }
+
+        return $query->where(function (Builder $alternatives) use ($filterGroups, $collection, $locale): void {
+            foreach ($filterGroups as $filters) {
+                $alternatives->orWhere(fn (Builder $conditions) => $this->applyFilters($conditions, $collection, $filters, $locale));
+            }
+        });
+    }
+
+    /**
+     * Translate a v1.5.5 role condition for the upgrade report.
+     *
+     * @return array<string, mixed>
+     */
+    private function legacyPermissionRuleToDialect(mixed $rule): array
+    {
+        if (! is_array($rule)) {
+            return [];
+        }
+
+        $fieldName = $rule['field'] ?? null;
+        $operator = (string) ($rule['operator'] ?? 'equals');
+        $listingOperator = match ($operator) {
+            'equals' => '_eq',
+            'not_equals' => '_neq',
+            'empty' => '_null',
+            'not_empty' => '_nnull',
+            default => null,
+        };
+
+        if (! is_string($fieldName) || $fieldName === '' || $listingOperator === null) {
+            return [];
+        }
+
+        $operand = in_array($listingOperator, ['_null', '_nnull'], true) ? true : ($rule['value'] ?? null);
+
+        return [$fieldName => [$listingOperator => $operand]];
+    }
+
+    /**
      * Draft inputs are normalized exactly like a saved item before being evaluated.
      *
      * @param  array<string, mixed>|null  $itemFilter
