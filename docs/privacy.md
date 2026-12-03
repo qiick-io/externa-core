@@ -2,6 +2,8 @@
 
 The personal data this product stores, why, for how long, who else receives it, and how a person's data is exported and erased (fleet convention F29). A PR that adds a column or an outbound call with personal data updates this page.
 
+For the cookies, browser-storage keys and third-party origins the browser contacts, see [browser-storage-and-third-parties.md](privacy/browser-storage-and-third-parties.md).
+
 ## Personal data
 
 | Table.column                                   | What                | Why                    | Kept until                  |
