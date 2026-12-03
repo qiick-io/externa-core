@@ -16,13 +16,14 @@ final readonly class ImportedResourceGrantGovernanceService implements ResourceG
 
     public function authorize(?string $organisationId, string $operation): ?int
     {
-        if ($operation === 'provision-create' && $this->context->isProvisioning($organisationId)) {
+        $compatibilityKey = $this->context->compatibilityRevocation($organisationId);
+        if ($operation === 'provision-create' && $compatibilityKey === null && $this->context->isProvisioning($organisationId)) {
             return null;
         }
 
         $replacementManager = $this->context->replacementManager($organisationId);
 
-        if ($operation === 'revoke' && $replacementManager !== null) {
+        if ($operation === 'revoke' && ($replacementManager !== null || $compatibilityKey !== null)) {
             return $replacementManager;
         }
 
@@ -36,7 +37,25 @@ final readonly class ImportedResourceGrantGovernanceService implements ResourceG
 
     public function record(Connection $database, string $operation, ?array $before, ?array $after): void
     {
-        $manager = $this->context->replacementManager(is_string($after['organisation_id'] ?? null) ? $after['organisation_id'] : null);
+        $organisationId = is_string($after['organisation_id'] ?? null) ? $after['organisation_id'] : null;
+        $compatibilityKey = $this->context->compatibilityRevocation($organisationId);
+
+        if ($compatibilityKey !== null) {
+            if ($operation !== 'revoke' || ($after['source'] ?? null) !== ExternaResourceRegistryService::SPATIE_FALLBACK_SOURCE
+                || ($after['source_public_id'] ?? null) !== $compatibilityKey) {
+                throw new LogicException('A compatibility revocation must refer to the selected API key and grant source.');
+            }
+
+            activity('access')->event('api_key_spatie_fallback_revoked')->withProperties([
+                'api_key_public_id' => $compatibilityKey,
+                'grant_public_id' => $after['public_id'],
+                'organisation_id' => $organisationId,
+            ])->log('Compatibility grant revoked');
+
+            return;
+        }
+
+        $manager = $this->context->replacementManager($organisationId);
         $audit = activity('access')->event($manager === null ? 'resource_grant_imported' : 'resource_grant_rebound');
 
         if ($manager !== null) {

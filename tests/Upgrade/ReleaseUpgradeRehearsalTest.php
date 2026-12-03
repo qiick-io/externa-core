@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Actions\ApiKeys\ImportSpatieFallbackGrantsAction;
 use App\Actions\Roles\BackfillAccessPrincipalsAction;
 use App\Data\Api\ApiAccessData;
 use App\Enums\ApiKeyScopeEnum;
@@ -13,6 +14,7 @@ use App\Models\Collection;
 use App\Models\Organisation;
 use App\Models\User;
 use App\Services\Api\ApiKeyAuthenticatorService;
+use App\Services\Api\CollectionPermissionEnforcerService;
 use App\Services\Authorization\EffectivePermissionResolverService;
 use App\Services\Authorization\ExternaResourceRegistryService;
 use App\Services\Collections\CollectionItemQueryService;
@@ -242,6 +244,49 @@ test('super-admin group upgrades preserve released permissions and archive compe
         'owner_id' => $directSuperAdmin,
     ]);
 
+    $fallbackOwner = DB::table('users')->insertGetId([
+        'first_name' => 'Release observer', 'email' => 'observer@example.test', 'password' => 'unused',
+        'email_verified_at' => '2025-08-03 15:00:00',
+    ]);
+    $canShowCollections = DB::table('permissions')->insertGetId([
+        'name' => PermissionEnum::CanShowCollections->value, 'guard_name' => 'web',
+    ]);
+    DB::table('model_has_permissions')->insert([
+        'permission_id' => $canShowCollections, 'model_id' => $fallbackOwner, 'model_type' => (new User)->getMorphClass(),
+    ]);
+    $archiveCollectionId = DB::table('collections')->insertGetId(['name' => 'Release archive', 'slug' => 'release-archive']);
+    $archiveItem = DB::table('collections_items')->insertGetId(['collection_id' => $archiveCollectionId]);
+    DB::table('collection_permissions')->insert([
+        'role_id' => $editorRole, 'collection_id' => $archiveCollectionId, 'action' => 'read', 'allowed' => true,
+    ]);
+    $legacyArchive = Collection::query()->findOrFail($archiveCollectionId);
+    $fallbackSecrets = [];
+    $fallbackKeyRows = [];
+    $fallbackArchiveRows = [];
+
+    foreach (['Reporting', 'Release evidence'] as $name) {
+        $fallbackSecret = ApiKey::generateSecret();
+        $fallbackKeyId = DB::table('api_keys')->insertGetId([
+            ...$releasedKey,
+            'uuid' => (string) Str::uuid(),
+            'name' => $name,
+            'key_prefix' => $fallbackSecret['prefix'],
+            'key_hash' => $fallbackSecret['hash'],
+            'owner_id' => $fallbackOwner,
+            'collection_slugs' => $name === 'Reporting' ? $releasedKey['collection_slugs'] : null,
+        ]);
+        $fallbackSecrets[$fallbackKeyId] = $fallbackSecret['plain'];
+        $fallbackKey = ApiKey::query()->with(['role', 'owner'])->findOrFail($fallbackKeyId);
+        $legacyRequest = new Request;
+        $legacyRequest->attributes->set('apiAccess', new ApiAccessData('api_key', $fallbackKey->role, $fallbackKey));
+        $legacyEnforcer = app(CollectionPermissionEnforcerService::class);
+        expect($legacyEnforcer->isCollectionReadable($legacyRequest, $legacyCollection))->toBeTrue();
+        $fallbackKeyRows[$fallbackKeyId] = $legacyVisibleItems;
+        $canReadArchive = $legacyEnforcer->isCollectionReadable($legacyRequest, $legacyArchive);
+        expect($canReadArchive)->toBe($name === 'Release evidence');
+        $fallbackArchiveRows[$fallbackKeyId] = $canReadArchive ? [$archiveItem] : [];
+    }
+
     $resolver = app(EffectivePermissionResolverService::class);
     $userIds = [$groupSuperAdmin, $directSuperAdmin, $ordinaryUser];
     $effectivePermissions = static fn (): array => array_map(
@@ -257,6 +302,8 @@ test('super-admin group upgrades preserve released permissions and archive compe
         json_encode(['operation' => 'archiveAssignment', 'userId' => $groupSuperAdmin, 'groupId' => $mixedGroup, 'roleId' => null], JSON_THROW_ON_ERROR),
         json_encode(['operation' => 'archiveAssignment', 'userId' => $directSuperAdmin, 'groupId' => null, 'roleId' => $editorRole], JSON_THROW_ON_ERROR),
         '"operation":"bindUnverifiedOwner"',
+        '"operation":"preserveSpatieCollectionAccess"',
+        '"source":"externa-1.6-spatie-fallback"',
     );
     expect(DB::table('user_groups')->count())->toBe(3);
 
@@ -382,6 +429,56 @@ test('super-admin group upgrades preserve released permissions and archive compe
             ->and($perimeter->fieldsFor($fields, $pendingItem))->toBe([]);
     } finally {
         request()->attributes->remove('apiAccess');
+    }
+
+    $itemRead = new PerimeterRequestData(ExternaResourceRegistryService::ITEMS, 'read', Organisation::DEFAULT_ID, $scope);
+    $fieldRead = new PerimeterRequestData(ExternaResourceRegistryService::FIELDS, 'read', Organisation::DEFAULT_ID, $scope);
+    $itemUpdate = new PerimeterRequestData(ExternaResourceRegistryService::ITEMS, 'update', Organisation::DEFAULT_ID, $scope);
+    $archive = Collection::query()->findOrFail($archiveCollectionId);
+    $archiveRead = new PerimeterRequestData(
+        ExternaResourceRegistryService::ITEMS, 'read', Organisation::DEFAULT_ID, new ResourceScopeData('collection', $archive->public_id),
+    );
+
+    foreach ($fallbackSecrets as $keyId => $fallbackSecret) {
+        $key = app(ApiKeyAuthenticatorService::class)->authenticate(new Request, $fallbackSecret);
+        expect($key->id)->toBe($keyId);
+        request()->attributes->set('apiAccess', new ApiAccessData('api_key', $key->role, $key));
+
+        try {
+            expect($perimeter->allowsMany($itemRead, [$approvedItem, $pendingItem]))->toBe($fallbackKeyRows[$keyId])
+                ->and($perimeter->allowsMany($archiveRead, [$archiveItem]))->toBe($fallbackArchiveRows[$keyId])
+                ->and($perimeter->fieldsFor($fieldRead, $approvedItem))->toBe(['title'])
+                ->and($perimeter->allows($itemUpdate, $approvedItem))->toBeFalse();
+        } finally {
+            request()->attributes->remove('apiAccess');
+        }
+    }
+
+    expect(DB::table('activity_log')->where('event', 'api_key_spatie_fallback_imported')->count())->toBe(2);
+    expect(app(ImportSpatieFallbackGrantsAction::class)->execute())->toBe(0);
+    $this->actingAs(User::query()->findOrFail($fallbackOwner));
+    expect($perimeter->allows($itemRead, $approvedItem))->toBeFalse();
+    auth()->forgetGuards();
+
+    $revokedKey = ApiKey::query()->findOrFail(array_key_first($fallbackSecrets));
+    expect(Artisan::call('externa:revoke-api-key-compatibility', ['key' => $revokedKey->uuid, '--dry-run' => true]))->toBe(0);
+    expect(Artisan::output())->toContain('Found 3 compatibility grant(s).');
+    expect(DB::table('activity_log')->where('event', 'api_key_spatie_fallback_revoked')->count())->toBe(0);
+    expect(Artisan::call('externa:revoke-api-key-compatibility', ['key' => $revokedKey->uuid]))->toBe(0);
+    expect(Artisan::output())->toContain('Revoked 3 compatibility grant(s).');
+    expect(DB::table('activity_log')->where('event', 'api_key_spatie_fallback_revoked')->count())->toBe(3)
+        ->and(app(ImportSpatieFallbackGrantsAction::class)->execute())->toBe(0);
+
+    foreach ($fallbackSecrets as $keyId => $fallbackSecret) {
+        $key = app(ApiKeyAuthenticatorService::class)->authenticate(new Request, $fallbackSecret);
+        request()->attributes->set('apiAccess', new ApiAccessData('api_key', $key->role, $key));
+
+        try {
+            expect($perimeter->allowsMany($itemRead, [$approvedItem, $pendingItem]))
+                ->toBe($keyId === $revokedKey->id ? [] : $fallbackKeyRows[$keyId]);
+        } finally {
+            request()->attributes->remove('apiAccess');
+        }
     }
 
     $principal = Principal::query()->where('user_id', $ordinaryUser)->sole();

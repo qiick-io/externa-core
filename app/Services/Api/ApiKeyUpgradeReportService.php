@@ -31,6 +31,7 @@ final class ApiKeyUpgradeReportService
         private readonly CollectionItemUpgradeImpactService $itemImpact,
         private readonly EffectivePermissionResolverService $userPermissions,
         private readonly ApiKeyServiceRootSelectionService $serviceRoots,
+        private readonly LegacyApiKeyCollectionGrantsService $legacyCollectionGrants,
     ) {}
 
     /** @return Generator<int, ApiKeyFilterImpactData> */
@@ -88,6 +89,23 @@ final class ApiKeyUpgradeReportService
         $keys = $this->activeKeys()->whereNull('owner_id')->with('role')->orderBy('id')->get();
 
         return $this->serviceRootForKeys(array_values($keys->all()));
+    }
+
+    /** @return Generator<int, array{keyPublicId: string, collectionSlug: string, action: string}> */
+    public function spatieFallbackGrants(): Generator
+    {
+        foreach ($this->activeKeys()->whereNotNull('owner_id')->with(['owner', 'role'])->lazyById(250) as $key) {
+            foreach ($this->legacyCollectionGrants->forKey($key) as $permission) {
+                $action = $permission->getAttribute('action');
+                if ($permission->collection instanceof Collection && $action instanceof CollectionPermissionActionEnum) {
+                    yield [
+                        'keyPublicId' => $key->uuid,
+                        'collectionSlug' => $permission->collection->slug,
+                        'action' => $action->value,
+                    ];
+                }
+            }
+        }
     }
 
     /** @return Generator<int, array{keyPublicId: string, ownerUserId: int}> */

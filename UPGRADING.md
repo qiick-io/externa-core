@@ -49,6 +49,20 @@ existing keys. It has no session or delegation authority. Verification enables t
 normal principal on the same identity. Disabling the owner disables the principal and
 revokes their keys. New keys require an owner with a verified email address.
 
+#### Existing keys with Spatie-only collection owners
+
+Preflight lists the key UUID, collection slug, and action for each
+`preserveSpatieCollectionAccess` entry. The migration preserves those key-role grants
+within the key's existing scopes, collection allowlist, item conditions and field limits.
+The activity log records the imported grant IDs under `externa-1.6-spatie-fallback`.
+Only the original credential can use these grants. New keys and browser sessions need
+explicit collection grants.
+
+After cutover, run `php artisan externa:revoke-api-key-compatibility <key-uuid> --dry-run`
+to review the grant IDs. Run the same command without `--dry-run` to revoke those grants
+and record the revocation in the activity log. The key retains its other grants and
+its existing token.
+
 #### Super-admin groups and restoration
 
 Run `php artisan externa:report-api-key-upgrade` before migrating. Review the

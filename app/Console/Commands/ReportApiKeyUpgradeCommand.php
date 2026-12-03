@@ -6,6 +6,7 @@ namespace App\Console\Commands;
 
 use App\Services\Api\ApiKeyUpgradeReportService;
 use App\Services\Authorization\AccessGroupUpgradePlanService;
+use App\Services\Authorization\ExternaResourceRegistryService;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Schema;
@@ -51,6 +52,14 @@ final class ReportApiKeyUpgradeCommand extends Command
 
             foreach ($report->unverifiedOwners() as $key) {
                 $this->line(json_encode(['operation' => 'bindUnverifiedOwner', ...$key], JSON_THROW_ON_ERROR));
+            }
+
+            foreach ($report->spatieFallbackGrants() as $grant) {
+                $this->line(json_encode([
+                    'operation' => 'preserveSpatieCollectionAccess',
+                    'source' => ExternaResourceRegistryService::SPATIE_FALLBACK_SOURCE,
+                    ...$grant,
+                ], JSON_THROW_ON_ERROR));
             }
 
             $serviceRoot = $report->defaultOrganisationServiceRoot();
