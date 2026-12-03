@@ -11,7 +11,6 @@ use App\Models\Collection;
 use App\Models\CollectionItem;
 use App\Models\User;
 use App\Services\Api\CollectionPermissionEnforcerService;
-use App\Services\Api\CollectionPermissionRulesService;
 use App\Services\Authorization\EffectivePermissionResolverService;
 use App\Services\Collections\CollectionLocaleResolverService;
 use App\Services\Collections\LivePreviewAsOfResolverService;
@@ -73,7 +72,11 @@ class LivePreviewController extends Controller
             return response()->json(['message' => 'Forbidden.'], 403);
         }
 
-        if (! $permissionEnforcer->isItemReadable($request, $collection, $item)) {
+        $overrideLocale = $claims['locale'];
+        $locales->assertRequestedLocaleAllowed($overrideLocale);
+        $locale = $locales->resolve($overrideLocale);
+
+        if (! $permissionEnforcer->isItemReadable($request, $collection, $item, $locale)) {
             return response()->json(['message' => 'Preview target not found.'], 404);
         }
 
@@ -89,10 +92,6 @@ class LivePreviewController extends Controller
 
         $item->loadMissing(['collection.fields', 'fieldValues']);
 
-        $overrideLocale = $claims['locale'];
-        $locales->assertRequestedLocaleAllowed($overrideLocale);
-        $locale = $locales->resolve($overrideLocale);
-
         if ($asOf !== null) {
             $resolution = $asOfResolver->resolve($item, $asOf);
             if (! $resolution['visible']) {
@@ -100,6 +99,7 @@ class LivePreviewController extends Controller
             }
 
             if ($resolution['use_draft'] && is_array($item->draft_data)) {
+                abort_unless($permissionEnforcer->isDraftReadable($request, $collection, $item->draft_data, $locale), 404);
                 $data = $permissionEnforcer->stripData($request, $collection, $item->draft_data);
                 $payload = [
                     'id' => $item->id,
@@ -130,6 +130,7 @@ class LivePreviewController extends Controller
         }
 
         if ($version === 'draft' && $collection->versioning && is_array($item->draft_data)) {
+            abort_unless($permissionEnforcer->isDraftReadable($request, $collection, $item->draft_data, $locale), 404);
             $data = $permissionEnforcer->stripData($request, $collection, $item->draft_data);
             $payload = [
                 'id' => $item->id,
@@ -194,13 +195,12 @@ class LivePreviewController extends Controller
             return response()->json(['message' => 'Forbidden.'], 403);
         }
 
-        $rules = $permissionEnforcer->resolveRules($request, $collection);
-        if ($rules === null || ! app(CollectionPermissionRulesService::class)->isMatchingMergedItem($rules, $stashedData)) {
-            return response()->json(['message' => 'Preview target not found.'], 404);
-        }
-
         $overrideLocale = $claims['locale'];
         $locales->assertRequestedLocaleAllowed($overrideLocale);
+        $locale = $locales->resolve($overrideLocale);
+        if (! $permissionEnforcer->isDraftReadable($request, $collection, $stashedData, $locale)) {
+            return response()->json(['message' => 'Preview target not found.'], 404);
+        }
 
         return response()->json([
             'data' => [
@@ -213,7 +213,7 @@ class LivePreviewController extends Controller
             'meta' => [
                 'preview' => true,
                 'version' => 'draft',
-                'locale' => $locales->resolve($overrideLocale),
+                'locale' => $locale,
                 'expires_at' => gmdate('Y-m-d\TH:i:s\Z', $claims['exp']),
                 'as_of' => null,
                 'unsaved' => true,

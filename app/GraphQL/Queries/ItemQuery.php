@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\GraphQL\Queries;
 
 use App\Data\Api\ApiAccessData;
@@ -8,9 +10,14 @@ use App\GraphQL\Concerns\AuthorizesGraphqlCollectionTrait;
 use App\GraphQL\Concerns\SerializesGraphqlItemTrait;
 use App\Http\Resources\CollectionItemResource;
 use App\Models\CollectionItem;
+use App\Services\Api\CollectionPermissionEnforcerService;
 use App\Services\Api\FilePermissionGuardService;
 use App\Services\Api\PublicApiResponseCacheService;
+use App\Services\Collections\CollectionLocaleResolverService;
 
+/**
+ * Resolves one readable collection item and caches its locale-specific payload.
+ */
 final class ItemQuery
 {
     use AuthorizesGraphqlCollectionTrait;
@@ -32,8 +39,10 @@ final class ItemQuery
         $roleId = $access->roleId();
         $hash = $cache->hash([
             'locale' => $request->query('locale'),
+            'effective_locale' => app(CollectionLocaleResolverService::class)->resolve(),
             'include_all_translations' => $request->boolean('include_all_translations'),
             'role_id' => $roleId,
+            'collection_rules' => app(CollectionPermissionEnforcerService::class)->resolveRules($request, $collection),
             'file_grants' => $roleId === null ? [] : app(FilePermissionGuardService::class)->grantsForRole($roleId),
             ...$access->responseCacheScopeFactors(),
             'surface' => 'graphql',

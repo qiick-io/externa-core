@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\GraphQL\Queries;
 
 use App\Data\Api\ApiAccessData;
@@ -15,6 +17,9 @@ use App\Services\Api\PublicItemSortParserService;
 use App\Services\Collections\CollectionItemQueryService;
 use App\Services\Collections\CollectionLocaleResolverService;
 
+/**
+ * Returns a page of readable collection items with authorization applied before totals.
+ */
 final class ItemsQuery
 {
     use AuthorizesGraphqlCollectionTrait;
@@ -42,6 +47,7 @@ final class ItemsQuery
         $perPage = min(max((int) ($args['perPage'] ?? 15), 1), $maxPerPage);
         $page = max((int) ($args['page'] ?? 1), 1);
         $request = request();
+        $locale = app(CollectionLocaleResolverService::class)->resolve();
         $sortParser = app(PublicItemSortParserService::class);
         $sortTokens = isset($args['sort']) && is_array($args['sort']) ? $args['sort'] : null;
         $sortKeys = $sortParser->parseGraphQl($sortTokens, $request, $collection);
@@ -56,20 +62,18 @@ final class ItemsQuery
             'per_page' => $perPage,
             'sort' => $sortParser->cacheKey($sortKeys),
             'locale' => $request->query('locale'),
+            'effective_locale' => $locale,
             'include_all_translations' => $request->boolean('include_all_translations'),
             'role_id' => $roleId,
+            'collection_rules' => app(CollectionPermissionEnforcerService::class)->resolveRules($request, $collection),
             'file_grants' => $roleId === null ? [] : app(FilePermissionGuardService::class)->grantsForRole($roleId),
             ...$access->responseCacheScopeFactors(),
             'surface' => 'graphql',
         ]);
         $key = $cache->itemsKey($collection->slug, $version, $hash);
 
-        return $cache->remember($key, function () use ($collection, $filters, $perPage, $page, $request, $sortKeys): array {
+        return $cache->remember($key, function () use ($collection, $filters, $perPage, $page, $request, $sortKeys, $locale): array {
             $collection->load(['fields' => fn ($q) => $q->ordered()]);
-
-            $queryLocale = $request->query('locale');
-            $localeOverride = is_string($queryLocale) && $queryLocale !== '' ? $queryLocale : null;
-            $locale = app(CollectionLocaleResolverService::class)->resolve($localeOverride);
 
             $query = CollectionItem::query()
                 ->where('collection_id', $collection->id)
@@ -81,7 +85,7 @@ final class ItemsQuery
                 ]);
 
             app(CollectionItemQueryService::class)->applyFilters($query, $collection, $filters, null, $request);
-            app(CollectionPermissionEnforcerService::class)->applyItemFilterToQuery($request, $collection, $query);
+            app(CollectionPermissionEnforcerService::class)->applyItemFilterToQuery($request, $collection, $query, $locale);
             app(CollectionItemQueryService::class)->applyPublicSort($query, $collection, $sortKeys, $locale);
 
             $paginator = $query->paginate($perPage, ['*'], 'page', $page);
