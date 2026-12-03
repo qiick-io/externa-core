@@ -531,6 +531,9 @@ test('super-admin group upgrades preserve released permissions and archive compe
 
     // The later activation release would publish this epoch after fencing its writers.
     DB::table('access_rollout_state')->where('id', 1)->update(['cutover_epoch' => 1]);
+    $rolloutExpansion = require database_path('migrations/2026_12_03_114016_expand_resource_grant_rollback_state.php');
+    $rolloutExpansion->up();
+    expect(DB::table('access_rollout_state')->value('cutover_epoch'))->toEqual(1);
     $unrevokedKeyId = array_values(array_diff(array_keys($fallbackSecrets), [$revokedKey->id]))[0];
     $this->withToken($fallbackSecrets[$revokedKey->id])->getJson('/api/v1/collections/incident-files/items')->assertForbidden();
     $this->withToken($fallbackSecrets[$unrevokedKeyId])->getJson('/api/v1/collections/incident-files/items')

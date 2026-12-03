@@ -7,6 +7,7 @@ namespace App\Services\Authorization;
 use App\Models\Collection;
 use App\Models\CollectionItem;
 use App\Models\CollectionItemValue;
+use App\Services\Api\CollectionPermissionEnforcerService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection as ModelCollection;
 use Illuminate\Database\Query\Builder as QueryBuilder;
@@ -89,6 +90,12 @@ final readonly class CollectionReadPerimeterService
         $valuesByItem = new ModelCollection;
 
         if ($allowed !== null) {
+            $legacyFields = app(CollectionPermissionEnforcerService::class)->fieldGrantsForForm(request(), $collection);
+
+            if ($legacyFields !== null) {
+                $allowed->whereIn('field_key', array_keys(array_filter($legacyFields, fn (array $operations): bool => $operations['read'])));
+            }
+
             $allowed->join('collections_fields', 'collections_fields.name', '=', 'access_authorized.field_key')
                 ->whereColumn('collections_fields.id', 'collections_items_values.field_id')
                 ->whereColumn('access_authorized.record_key', 'collections_items_values.item_id')

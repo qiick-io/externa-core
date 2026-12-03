@@ -22,7 +22,8 @@ should retain access.
 **Writes are now checked against item filters.** A filtered API key's proposed values
 must match its effective filter on create. On update or move, the current and proposed
 values must both match. Review the preflight's `checkProposedValues` entries for the
-affected key UUID, action, collection slug, and filter before upgrading.
+affected key UUID, action, collection slug, and filter before upgrading. An `update`
+entry also covers moves that use that grant.
 
 If the legacy installation has active ownerless keys and no eligible active, verified
 administrator for the default organisation, the report exits with an error. Verify an
