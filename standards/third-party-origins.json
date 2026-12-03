@@ -1,0 +1,5 @@
+{
+    "origins": {
+        "https://{s}.tile.openstreetmap.org": "Leaflet loads the OpenStreetMap basemap tiles in the collection map coordinate picker."
+    }
+}
