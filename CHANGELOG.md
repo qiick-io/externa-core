@@ -9,6 +9,16 @@ Version source of truth: `composer.json` `version` (mirrored in `package.json`).
 
 ## [Unreleased]
 
+## [1.5.7] - 2026-12-03
+
+### Security
+
+- GHSA-7rvj-q8x5-37h6: 1.5.7 is the installable release of the 1.5.6 fix.
+
+### Fixed
+
+- The package version in `composer.json` and `package.json` now matches the tag, so Packagist publishes the release (1.5.6 was skipped).
+
 ## [1.5.6] - 2026-12-03
 
 ### Security
