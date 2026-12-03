@@ -1,0 +1,160 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Services\Api;
+
+use App\Data\Api\ApiAccessData;
+use App\Data\Api\ApiKeyFilterImpactData;
+use App\Enums\CollectionPermissionActionEnum;
+use App\Enums\RoleEnum;
+use App\Models\ApiKey;
+use App\Models\Collection;
+use App\Models\CollectionPermission;
+use App\Models\Role;
+use App\Models\User;
+use App\Services\Authorization\EffectivePermissionResolverService;
+use App\Services\Collections\CollectionItemQueryService;
+use App\Services\Collections\CollectionItemValuesAssemblerService;
+use App\Services\Collections\CollectionLocaleResolverService;
+use Generator;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Schema;
+
+/**
+ * Compares legacy API visibility with filter intersection without modifying keys or grants.
+ */
+final class ApiKeyUpgradeReportService
+{
+    public function __construct(
+        private readonly CollectionPermissionGuardService $collectionPermissions,
+        private readonly CollectionPermissionEnforcerService $permissionEnforcer,
+        private readonly CollectionPermissionRulesService $rules,
+        private readonly CollectionItemQueryService $itemQuery,
+        private readonly CollectionItemValuesAssemblerService $itemValues,
+        private readonly CollectionLocaleResolverService $locales,
+        private readonly EffectivePermissionResolverService $userPermissions,
+    ) {}
+
+    /** @return Generator<int, ApiKeyFilterImpactData> */
+    public function filterImpacts(): Generator
+    {
+        $keys = $this->activeKeys()->with(['role', 'owner'])->whereNotNull('owner_id')->lazyById();
+
+        foreach ($keys as $key) {
+            if (! ($key->owner instanceof User) || ! ($key->role instanceof Role) || $key->role->name === RoleEnum::SuperAdmin->value) {
+                continue;
+            }
+
+            $request = new Request;
+            $request->attributes->set('apiAccess', new ApiAccessData('api_key', $key->role, $key));
+            $grantedCollections = CollectionPermission::query()
+                ->where('role_id', $key->role_id)
+                ->where('action', CollectionPermissionActionEnum::Read->value)
+                ->where('allowed', true)
+                ->select('collection_id');
+
+            foreach (Collection::query()->whereIn('id', $grantedCollections)->with('fields')->lazyById() as $collection) {
+                if (! $this->permissionEnforcer->isCollectionReadable($request, $collection)) {
+                    continue;
+                }
+
+                $keyRules = $this->collectionPermissions->rulesFor($key->role_id, $collection->id);
+                $ownerRules = $this->collectionPermissions->rulesForUser($key->owner, $collection->id);
+                $keyFilter = $keyRules['item_filter'] ?? null;
+                $ownerFilter = $ownerRules['item_filter'] ?? null;
+
+                if ($keyFilter === null || $ownerFilter === null || $keyFilter === $ownerFilter) {
+                    continue;
+                }
+
+                $listingRowsLost = $this->listingRowsLost($collection, $keyFilter, $ownerFilter);
+                $detailRowsLost = $this->detailRowsLost($collection, $keyFilter, $ownerFilter);
+
+                if ($listingRowsLost !== [] || $detailRowsLost > 0) {
+                    yield new ApiKeyFilterImpactData($key->uuid, $collection->slug, $keyFilter, $ownerFilter, $listingRowsLost, $detailRowsLost);
+                }
+            }
+        }
+    }
+
+    /**
+     * Externa 1.5.5 has one installation boundary, which becomes the default organisation.
+     */
+    public function isDefaultOrganisationMissingApiKeyAdministrator(): bool
+    {
+        if (! $this->activeKeys()->whereNull('owner_id')->exists()) {
+            return false;
+        }
+
+        $eligibleUsers = User::query()->where('is_active', true)->whereNotNull('email_verified_at')->lazyById();
+        $adminRoles = [RoleEnum::SuperAdmin->value, RoleEnum::Admin->value];
+
+        return ! $eligibleUsers->contains(fn (User $user): bool => array_intersect($adminRoles, $this->userPermissions->roleNamesFor($user)) !== []);
+    }
+
+    /** @return Builder<ApiKey> */
+    private function activeKeys(): Builder
+    {
+        $keys = ApiKey::query()->whereNull('revoked_at')->where(function (Builder $window): void {
+            $window->whereNull('expires_at')->orWhere('expires_at', '>=', now());
+        });
+
+        // OAuth grants share this table on newer builds. The 1.5.5 table has no OAuth column.
+        if (Schema::hasColumn('api_keys', 'oauth_client_id')) {
+            $keys->issuedKeys();
+        }
+
+        return $keys;
+    }
+
+    /**
+     * @param  array<string, mixed>  $keyFilter
+     * @param  array<string, mixed>  $ownerFilter
+     * @return array<string, int>
+     */
+    private function listingRowsLost(Collection $collection, array $keyFilter, array $ownerFilter): array
+    {
+        $rowsLostByLocale = [];
+
+        foreach ($this->locales->allowedLocales() as $locale) {
+            $legacyRows = $collection->items()->getQuery();
+            $this->itemQuery->applyPermissionItemFilter($legacyRows, $collection, $ownerFilter, $locale);
+            $futureRows = clone $legacyRows;
+            $this->itemQuery->applyPermissionItemFilter($futureRows, $collection, $keyFilter, $locale);
+            $itemKey = $legacyRows->getModel()->getQualifiedKeyName();
+            $lost = $legacyRows->whereNotIn($itemKey, $futureRows->select($itemKey))->count();
+
+            if ($lost > 0) {
+                $rowsLostByLocale[$locale] = $lost;
+            }
+        }
+
+        return $rowsLostByLocale;
+    }
+
+    /**
+     * Detail endpoints use the in-memory evaluator, which can differ from listing SQL.
+     *
+     * @param  array<string, mixed>  $keyFilter
+     * @param  array<string, mixed>  $ownerFilter
+     */
+    private function detailRowsLost(Collection $collection, array $keyFilter, array $ownerFilter): int
+    {
+        $items = $collection->items()->with('fieldValues')->lazyById();
+        $lost = 0;
+
+        foreach ($items as $item) {
+            $item->setRelation('collection', $collection);
+            $values = $this->itemValues->assemble($item);
+
+            if ($this->rules->isMatchingMergedItem(['fields' => [], 'item_filter' => $ownerFilter], $values)
+                && ! $this->rules->isMatchingMergedItem(['fields' => [], 'item_filter' => $keyFilter], $values)) {
+                $lost++;
+            }
+        }
+
+        return $lost;
+    }
+}

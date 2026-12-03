@@ -162,7 +162,8 @@ final class PublicApiResponseCacheService
      */
     public function hash(array $factors): string
     {
-        return md5((string) json_encode($this->normalize($factors)));
+        // Entries written before key and owner filters were intersected may contain denied rows.
+        return md5('item-filter-intersection:'.json_encode($this->normalize($factors)));
     }
 
     private function collectionVersion(int $collectionId): int

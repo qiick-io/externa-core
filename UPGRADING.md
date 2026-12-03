@@ -5,6 +5,24 @@ extra warning gets a short section here; the full upgrade steps stay in `CHANGEL
 
 ## 1.6.0 (Unreleased)
 
+### Behaviour changes
+
+**Owned API keys must satisfy both collection item filters.** In 1.5.5, an owned key
+with an item filter on both its role and its owner's roles used the owner's effective
+filter alone. In 1.6, both filters must match.
+
+With the 1.6 code available, run `php artisan externa:report-api-key-upgrade` against
+the 1.5.5 database before running migrations. It prints the affected key's public ID,
+collection slug, both filters, and the number of rows lost on listings by locale and
+on detail requests. It does not write to the database or print token secrets. The
+filters themselves may contain private values. Review the report privately and
+deliberately widen the key role's filter if those clients should retain access.
+
+If the legacy installation has active ownerless keys and no eligible active, verified
+administrator for the default organisation, the report exits with an error. Verify an
+eligible administrator before attempting the API-key migration. In 2.0, service
+accounts must always keep an active human root.
+
 `php artisan externa:upgrade` now clears any on-disk configuration cache before migrate and
 ends with `queue:restart`. It does **not** run `config:cache`. Rebuild the cache in your
 deploy pipeline only when process `APP_ENV` matches production boots (see

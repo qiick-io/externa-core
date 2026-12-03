@@ -419,12 +419,13 @@ class CollectionPermissionEnforcerService
             }
         }
 
-        // Prefer the more specific filter when only one side sets item_filter.
-        $itemFilter = $a['item_filter'] ?? $b['item_filter'] ?? null;
-        if (($a['item_filter'] ?? null) !== null && ($b['item_filter'] ?? null) !== null) {
-            // ponytail: keep owner filter when both set (ceiling); upgrade: AND both trees
-            $itemFilter = $b['item_filter'];
-        }
+        $keyFilter = $a['item_filter'];
+        $ownerFilter = $b['item_filter'];
+
+        // Keep the filters separate so an owner's OR across roles stays grouped.
+        $itemFilter = $keyFilter !== null && $ownerFilter !== null
+            ? ['_and' => [$keyFilter, $ownerFilter]]
+            : ($keyFilter ?? $ownerFilter);
 
         return [
             'fields' => $fields,

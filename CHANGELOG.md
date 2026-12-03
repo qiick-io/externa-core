@@ -9,6 +9,11 @@ Version source of truth: `composer.json` `version` (mirrored in `package.json`).
 
 ## [Unreleased]
 
+### Behaviour changes
+
+- **Collection item filters for owned API keys** now require each row to match both the key role's filter and the owner's effective filter. In 1.5.5, the owner's filter took precedence when both were configured. Before upgrading, run `php artisan externa:report-api-key-upgrade` against the legacy database to see which keys and collections will return fewer rows and which filters to review. The report also identifies a legacy default organisation with active ownerless keys and no eligible human administrator. See [the upgrade guide](UPGRADING.md#behaviour-changes).
+- **Planned for 2.0:** service accounts must always keep an active human root.
+
 ### Deprecated
 
 - **Standalone direct and group chats** (the `/chat` hub, starting direct and group chats, adding participants) are deprecated in 1.6 and **removed in 2.0**. Item comment threads and the AI assistant stay. A new `externa.chat.standalone` flag (`EXTERNA_CHAT_STANDALONE`) turns the hub off: it leaves the navigation and nobody can start a direct chat, add people to one or list the people directory, and joining a group no longer opens the group's direct chats to the new member, while existing chats stay readable by link and exportable. New installs start with it off; the migration `2026_12_02_100000_keep_standalone_chat_on_for_existing_installs` keeps it on for installs that already have users (a `chat.standalone` project setting; the environment value wins when set). The hub shows a deprecation notice, and hub and direct-chat responses carry `Deprecation` (RFC 9745), `Sunset` (RFC 8594, the same date as the other 1.6 deprecations) and `Link rel=deprecation` headers; item thread responses do not. `php artisan chat:export-direct --user=<id|public id|email>` or `--all` writes every direct and group chat (soft-deleted messages and chats, participants, reactions and attachment metadata included) to an owner-only JSON file (published only when complete, never over an existing file) so the data can be kept before 2.0. See `UPGRADING.md`.
