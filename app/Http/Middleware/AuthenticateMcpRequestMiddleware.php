@@ -8,6 +8,7 @@ use App\Data\Api\ApiAccessData;
 use App\Enums\ApiKeyScopeEnum;
 use App\Exceptions\MissingPassportKeysException;
 use App\Models\ApiKey;
+use App\Models\Organisation;
 use App\Models\Role;
 use App\Models\User;
 use App\Providers\McpOAuthServiceProvider;
@@ -18,6 +19,7 @@ use Closure;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\RateLimiter;
+use Qiick\Access\Contracts\TeamContextContract;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 
@@ -48,6 +50,7 @@ class AuthenticateMcpRequestMiddleware
         private readonly ApiKeyAuthenticatorService $apiKeyAuthenticator,
         private readonly McpAccessTokenAuthenticatorService $accessTokenAuthenticator,
         private readonly McpOAuthServerService $oauthServer,
+        private readonly TeamContextContract $teams,
     ) {}
 
     public function handle(Request $request, Closure $next): Response
@@ -133,8 +136,12 @@ class AuthenticateMcpRequestMiddleware
         // lookup in the MCP tools fail. No session is started (`/mcp` is outside the `web`
         // group), and a key can never reach key management, which is session-only
         // (ApiKeyManagementTest). Do not "fix" this into a registered guard.
-        Auth::guard(config('auth.defaults.guard', 'web'))->setUser($owner);
-        Auth::shouldUse(config('auth.defaults.guard', 'web'));
+        $guardName = config()->string('auth.defaults.guard', 'web');
+        $previousGuard = Auth::getDefaultDriver();
+        $guard = Auth::guard($guardName);
+        $previousUser = $guard->user();
+        $guard->setUser($owner);
+        Auth::shouldUse($guardName);
 
         $access = new ApiAccessData(actor: $apiKey->isOAuthGrant() ? 'oauth' : 'api_key', role: $role, apiKey: $apiKey);
         app()->instance(ApiAccessData::class, $access);
@@ -143,6 +150,28 @@ class AuthenticateMcpRequestMiddleware
         $request->attributes->set('mcp_api_key', $apiKey);
         $request->attributes->set('mcp_can_write', $canWrite);
 
-        return $next($request);
+        $previousTeam = $this->teams->currentId();
+        $requestTeam = $apiKey->organisation_id ?? Organisation::DEFAULT_ID;
+
+        if ($requestTeam !== $previousTeam) {
+            $this->teams->switchTo($requestTeam);
+        }
+
+        try {
+            return $next($request);
+        } finally {
+            if ($requestTeam !== $previousTeam) {
+                $this->teams->switchTo($previousTeam);
+            }
+
+            if ($previousUser !== null) {
+                $guard->setUser($previousUser);
+            } elseif (method_exists($guard, 'forgetUser')) {
+                $guard->forgetUser();
+            }
+
+            Auth::shouldUse($previousGuard);
+            app()->forgetInstance(ApiAccessData::class);
+        }
     }
 }

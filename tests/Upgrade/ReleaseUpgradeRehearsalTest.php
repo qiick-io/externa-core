@@ -18,6 +18,7 @@ use App\Services\Authorization\ExternaResourceRegistryService;
 use App\Services\Collections\CollectionItemQueryService;
 use App\Services\Settings\ProjectSettingsService;
 use App\Services\Settings\SettingsRepositoryService;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
@@ -163,6 +164,9 @@ test('super-admin group upgrades preserve released permissions and archive compe
     $ordinaryUser = DB::table('users')->insertGetId([
         'first_name' => 'Editor', 'email' => 'editor@example.test', 'password' => 'unused', 'email_verified_at' => '2025-08-03 15:00:00',
     ]);
+    $unverifiedWithoutKey = DB::table('users')->insertGetId([
+        'first_name' => 'Pending', 'email' => 'pending@example.test', 'password' => 'unused',
+    ]);
     $superAdminRole = DB::table('roles')->insertGetId(['name' => RoleEnum::SuperAdmin->value, 'guard_name' => 'web']);
     $editorRole = DB::table('roles')->insertGetId(['name' => 'editor', 'guard_name' => 'web']);
     $editorPermission = DB::table('permissions')->insertGetId(['name' => PermissionEnum::CanShowUsers->value, 'guard_name' => 'web']);
@@ -227,6 +231,15 @@ test('super-admin group upgrades preserve released permissions and archive compe
         'scopes' => json_encode([ApiKeyScopeEnum::CollectionsRead->value, ApiKeyScopeEnum::FilesRead->value, ApiKeyScopeEnum::McpRead->value], JSON_THROW_ON_ERROR),
     ];
     $legacyKeyId = DB::table('api_keys')->insertGetId($releasedKey);
+    $unverifiedSecret = ApiKey::generateSecret();
+    $unverifiedKeyId = DB::table('api_keys')->insertGetId([
+        ...$releasedKey,
+        'uuid' => (string) Str::uuid(),
+        'name' => 'Legacy operator key',
+        'key_prefix' => $unverifiedSecret['prefix'],
+        'key_hash' => $unverifiedSecret['hash'],
+        'owner_id' => $directSuperAdmin,
+    ]);
 
     $resolver = app(EffectivePermissionResolverService::class);
     $userIds = [$groupSuperAdmin, $directSuperAdmin, $ordinaryUser];
@@ -242,6 +255,7 @@ test('super-admin group upgrades preserve released permissions and archive compe
         'Incident responders (super-admin)',
         json_encode(['operation' => 'archiveAssignment', 'userId' => $groupSuperAdmin, 'groupId' => $mixedGroup, 'roleId' => null], JSON_THROW_ON_ERROR),
         json_encode(['operation' => 'archiveAssignment', 'userId' => $directSuperAdmin, 'groupId' => null, 'roleId' => $editorRole], JSON_THROW_ON_ERROR),
+        '"operation":"bindUnverifiedOwner"',
     );
     expect(DB::table('user_groups')->count())->toBe(3);
 
@@ -370,7 +384,14 @@ test('super-admin group upgrades preserve released permissions and archive compe
 
     $principal = Principal::query()->where('user_id', $ordinaryUser)->sole();
     expect($principal->organisation_id)->toBe(Organisation::DEFAULT_ID);
-    expect(Principal::query()->where('user_id', $directSuperAdmin)->doesntExist())->toBeTrue();
+    expect(Principal::query()->where('user_id', $unverifiedWithoutKey)->doesntExist())->toBeTrue();
+    $unverifiedKey = app(ApiKeyAuthenticatorService::class)->authenticate(new Request, $unverifiedSecret['plain']);
+    expect($unverifiedKey->id)->toBe($unverifiedKeyId)
+        ->and($unverifiedKey->has_legacy_unverified_owner)->toBeTrue()
+        ->and($unverifiedKey->ownerPrincipal()->firstOrFail()->user_id)->toBe($directSuperAdmin)
+        ->and($unverifiedKey->key_hash)->toBe($unverifiedSecret['hash'])
+        ->and($unverifiedKey->collection_slugs)->toBe($importedKey->collection_slugs)
+        ->and($unverifiedKey->grantedScopes())->toBe($importedKey->grantedScopes());
     app(BackfillAccessPrincipalsAction::class)->execute();
     expect(Principal::query()->where('user_id', $ordinaryUser)->sole()->id)->toBe($principal->id);
 

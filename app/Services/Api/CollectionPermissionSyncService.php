@@ -26,7 +26,7 @@ class CollectionPermissionSyncService
      */
     public function sync(Role $role, array $matrix): void
     {
-        $validCollectionIds = Collection::query()->pluck('id')->map(fn ($id) => (int) $id)->all();
+        $validCollectionIds = Collection::query()->where('organisation_id', $role->organisation_id)->pluck('id')->map(fn ($id) => (int) $id)->all();
         $validActions = CollectionPermissionActionEnum::values();
 
         DB::transaction(function () use ($role, $matrix, $validCollectionIds, $validActions): void {
@@ -85,7 +85,8 @@ class CollectionPermissionSyncService
      */
     public function matrixForRole(Role $role): array
     {
-        $collections = Collection::query()->orderBy('sort_order')->orderBy('name')->get(['id', 'name', 'slug']);
+        $collections = Collection::query()->where('organisation_id', $role->organisation_id)
+            ->orderBy('sort_order')->orderBy('name')->get(['id', 'name', 'slug']);
         $grants = CollectionPermission::query()
             ->where('role_id', $role->id)
             ->where('allowed', true)
@@ -125,9 +126,10 @@ class CollectionPermissionSyncService
     /**
      * @return list<array{id: int, name: string, slug: string, fields: list<array{name: string, type: string}>}>
      */
-    public function collectionsPayload(): array
+    public function collectionsPayload(?string $organisation): array
     {
         return Collection::query()
+            ->where('organisation_id', $organisation)
             ->with(['fields' => fn ($q) => $q->ordered()->select(['id', 'collection_id', 'name', 'type'])])
             ->orderBy('sort_order')
             ->orderBy('name')

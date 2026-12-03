@@ -8,6 +8,7 @@ use App\Enums\PermissionEnum;
 use App\Models\User;
 use App\Models\UserGroup;
 use App\Services\Authorization\EffectivePermissionResolverService;
+use App\Services\Authorization\OrganisationScopeService;
 use App\Services\Authorization\SuperAdminGuardService;
 
 /**
@@ -24,6 +25,7 @@ final class UserGroupPolicy
     public function __construct(
         private readonly EffectivePermissionResolverService $permissionResolver,
         private readonly SuperAdminGuardService $superAdminGuard,
+        private readonly OrganisationScopeService $organisations,
     ) {}
 
     public function viewAny(?User $user): bool
@@ -70,7 +72,8 @@ final class UserGroupPolicy
      */
     private function canTouch(?User $user, UserGroup $group): bool
     {
-        return $this->superAdminGuard->canManageSuperAdmins($user)
-            || ! $this->superAdminGuard->hasSuperAdminGroup([$group->id]);
+        return $this->organisations->canAccess($user, $group->organisation_id)
+            && ($this->superAdminGuard->canManageSuperAdmins($user)
+                || ! $this->superAdminGuard->hasSuperAdminGroup([$group->id]));
     }
 }

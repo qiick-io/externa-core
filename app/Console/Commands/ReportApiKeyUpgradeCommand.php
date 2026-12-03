@@ -49,6 +49,10 @@ final class ReportApiKeyUpgradeCommand extends Command
                 $this->line(json_encode($impact, JSON_THROW_ON_ERROR));
             }
 
+            foreach ($report->unverifiedOwners() as $key) {
+                $this->line(json_encode(['operation' => 'bindUnverifiedOwner', ...$key], JSON_THROW_ON_ERROR));
+            }
+
             $serviceRoot = $report->defaultOrganisationServiceRoot();
 
             if ($serviceRoot !== null && $serviceRoot->rootUserId === null) {

@@ -283,12 +283,6 @@ parameters:
 			path: app/Http/Controllers/Admin/UserGroupTrashController.php
 
 		-
-			message: '#^Match expression does not handle remaining value\: mixed$#'
-			identifier: match.unhandled
-			count: 1
-			path: app/Http/Controllers/Admin/UserTrashController.php
-
-		-
 			message: '#^Parameter \#3 \$itemIds of method App\\Services\\Ai\\AiConversationContextService\:\:resolveForSend\(\) expects list\<int\>, array\<int\> given\.$#'
 			identifier: argument.type
 			count: 1

@@ -22,6 +22,8 @@ final class UserRelationColumnService
 {
     private ?bool $hasPublicIdColumn = null;
 
+    private ?bool $hasOrganisationColumn = null;
+
     /**
      * @return list<string>
      */
@@ -32,6 +34,10 @@ final class UserRelationColumnService
 
         if ($this->hasPublicIdColumn()) {
             array_splice($columns, 1, 0, ['public_id']);
+        }
+
+        if ($this->hasOrganisationColumn ??= Schema::hasColumn('users', 'organisation_id')) {
+            $columns[] = 'organisation_id';
         }
 
         return $columns;
@@ -61,5 +67,6 @@ final class UserRelationColumnService
     public function forgetPublicIdColumnCache(): void
     {
         $this->hasPublicIdColumn = null;
+        $this->hasOrganisationColumn = null;
     }
 }

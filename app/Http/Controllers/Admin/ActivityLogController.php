@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Http\Controllers\Admin;
 
 use App\Enums\PermissionEnum;
@@ -10,6 +12,7 @@ use App\Http\Requests\Concerns\ValidatesSearchQueryTrait;
 use App\Http\Resources\Admin\ActivityLogResource;
 use App\Models\User;
 use App\Services\Activity\FilterableActivityEventsService;
+use App\Services\Authorization\OrganisationScopeService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -26,6 +29,8 @@ class ActivityLogController extends Controller
     use ValidatesListPerPageTrait;
     use ValidatesSearchQueryTrait;
 
+    public function __construct(private readonly OrganisationScopeService $organisations) {}
+
     /**
      * ponytail: sync stream cap — queue/zip export if product needs >10k rows.
      */
@@ -37,14 +42,16 @@ class ActivityLogController extends Controller
     public function index(Request $request): Response
     {
         $this->authorizePermission(PermissionEnum::CanShowActivityLogs->value);
+        $viewer = $request->user();
+        abort_unless($viewer instanceof User, 403);
 
         $filters = $this->resolvedFilters($request);
 
-        $activityLogs = $this->filteredQuery($filters)
+        $activityLogs = $this->filteredQuery($filters, $viewer)
             ->paginate($this->validatedListPerPage($request))
             ->withQueryString();
 
-        $users = User::query()
+        $users = $this->organisations->restrict(User::query(), $viewer)
             ->orderBy('first_name')
             ->orderBy('last_name')
             ->limit(100)
@@ -80,6 +87,8 @@ class ActivityLogController extends Controller
     public function export(Request $request): StreamedResponse
     {
         $this->authorizePermission(PermissionEnum::CanShowActivityLogs->value);
+        $viewer = $request->user();
+        abort_unless($viewer instanceof User, 403);
 
         $format = strtolower($request->string('format')->toString());
         if (! in_array($format, ['csv', 'json'], true)) {
@@ -87,7 +96,7 @@ class ActivityLogController extends Controller
         }
 
         $filters = $this->resolvedFilters($request);
-        $query = $this->filteredQuery($filters)->limit(self::EXPORT_ROW_LIMIT);
+        $query = $this->filteredQuery($filters, $viewer)->limit(self::EXPORT_ROW_LIMIT);
         $stamp = now()->format('Y-m-d-His');
         $filename = "activity-logs-{$stamp}.{$format}";
 
@@ -202,10 +211,9 @@ class ActivityLogController extends Controller
      * }  $filters
      * @return Builder<Activity>
      */
-    private function filteredQuery(array $filters): Builder
+    private function filteredQuery(array $filters, User $viewer): Builder
     {
-        $query = Activity::query()
-            ->with(['causer', 'subject'])
+        $query = $this->organisations->activityFor($viewer)
             ->latest('id');
 
         if ($filters['user_ids'] !== []) {
@@ -271,7 +279,7 @@ class ActivityLogController extends Controller
             'log_name' => $activity->log_name,
             'event' => $activity->event,
             'description' => $activity->description,
-            'causer_id' => $activity->causer_id,
+            'causer_id' => $causer?->getKey(),
             'causer_email' => $email,
             'subject_type' => $activity->subject_type,
             'subject_id' => $activity->subject_id,

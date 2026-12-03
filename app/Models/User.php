@@ -145,6 +145,10 @@ class User extends Authenticatable implements PasskeyUser
             if ($user->wasChanged('is_active') && $user->is_active === false) {
                 app(ApiKeyOwnerService::class)->revokeForOwner($user, 'deactivated');
             }
+
+            if ($user->wasChanged('email_verified_at') && $user->email_verified_at !== null) {
+                app(ApiKeyOwnerService::class)->promoteVerifiedOwner($user);
+            }
         });
 
         static::deleted(function (User $user): void {

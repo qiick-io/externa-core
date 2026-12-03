@@ -6,11 +6,12 @@ namespace App\Http\Requests\Admin;
 
 use App\Http\Requests\Concerns\GuardsSuperAdminGrantsTrait;
 use App\Models\User;
+use App\Services\Authorization\EffectivePermissionResolverService;
+use App\Services\Authorization\OrganisationScopeService;
 use App\Traits\NormalisesEmailInputTrait;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Facades\Gate;
-use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Password;
 use Illuminate\Validation\Validator;
 
@@ -39,6 +40,12 @@ class StoreUserRequest extends FormRequest
      */
     public function rules(): array
     {
+        $actor = $this->user();
+        abort_unless($actor instanceof User, 403);
+        $organisations = app(OrganisationScopeService::class);
+        $organisation = $organisations->organisation($actor);
+        $isInstanceAdmin = app(EffectivePermissionResolverService::class)->isSuperAdmin($actor);
+
         return [
             'first_name' => ['required', 'string', 'max:255'],
             'last_name' => ['nullable', 'string', 'max:255'],
@@ -47,9 +54,9 @@ class StoreUserRequest extends FormRequest
             'password' => ['required', 'string', Password::defaults()],
             'is_active' => ['sometimes', 'boolean'],
             'role_ids' => ['required', 'array', 'min:1'],
-            'role_ids.*' => ['integer', Rule::exists('roles', 'id')->where('is_assignable', true)],
+            'role_ids.*' => ['integer', $organisations->existsInOrganisation('roles', $organisation, $isInstanceAdmin)->where('is_assignable', true)],
             'group_ids' => ['sometimes', 'array'],
-            'group_ids.*' => ['integer', Rule::exists('user_groups', 'id')],
+            'group_ids.*' => ['integer', $organisations->existsInOrganisation('user_groups', $organisation, $isInstanceAdmin)],
         ];
     }
 

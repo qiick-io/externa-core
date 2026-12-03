@@ -16,6 +16,7 @@ use App\Models\ApiKey;
 use App\Models\Role;
 use App\Models\User;
 use App\Services\Authorization\EffectivePermissionResolverService;
+use App\Services\Authorization\OrganisationScopeService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -30,7 +31,7 @@ class ApiKeyController extends Controller
 {
     use ValidatesListPerPageTrait;
 
-    public function index(Request $request, TeamContextContract $teams, EffectivePermissionResolverService $permissions): Response
+    public function index(Request $request, TeamContextContract $teams, EffectivePermissionResolverService $permissions, OrganisationScopeService $organisations): Response
     {
         abort_unless(Gate::allows('viewAny', ApiKey::class), 403);
         $actor = $request->user();
@@ -40,7 +41,7 @@ class ApiKeyController extends Controller
         $keys = ApiKey::query()
             ->issuedKeys()
             ->when(! $isInstanceAdmin, fn ($query) => $query->where('organisation_id', $teamId))
-            ->with(['role:id,name', 'owner:id,first_name,last_name,email', 'ownerPrincipal.owner.user'])
+            ->with(['role:id,name', 'owner:id,first_name,last_name,email,email_verified_at', 'ownerPrincipal.owner.user'])
             ->latest('id')
             ->paginate($this->validatedListPerPage($request))
             ->withQueryString();
@@ -51,8 +52,9 @@ class ApiKeyController extends Controller
             ->orderBy('name')
             ->get(['id', 'name', 'is_system', 'is_assignable']);
 
-        $owners = User::query()
+        $owners = $organisations->restrict(User::query(), $actor instanceof User ? $actor : null)
             ->where('is_active', true)
+            ->whereNotNull('email_verified_at')
             ->orderBy('first_name')
             ->orderBy('last_name')
             ->get(['id', 'first_name', 'last_name', 'email']);

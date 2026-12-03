@@ -42,6 +42,13 @@ administrator's permissions. If a key or its ceiling changes during review, run 
 again. The activity log records both service IDs and the old and new ceiling IDs for each key.
 Reissue a key to a human owner if the existing service account has lost its active root.
 
+Existing keys whose active owner has an unverified email retain their token, role, scopes,
+and resource limits. The preflight lists them as `bindUnverifiedOwner` and the API keys
+screen flags the owner. Until verification, the owner's principal can act through their
+existing keys. It has no session or delegation authority. Verification enables the
+normal principal on the same identity. Disabling the owner disables the principal and
+revokes their keys. New keys require an owner with a verified email address.
+
 #### Super-admin groups and restoration
 
 Run `php artisan externa:report-api-key-upgrade` before migrating. Review the
@@ -73,6 +80,10 @@ assignments carry the default organisation's team UUID. The rebuild preserves th
 original identifiers, assignment tuples, permission records, and database references.
 Keep the forward schema and use a teams-aware compatibility build for application
 rollback. Older builds cannot write the required team keys.
+
+Existing users and activity records are assigned to the default organisation. User
+administration and the activity log and its exports use the caller's organisation.
+Super-admins retain installation-wide access.
 
 `php artisan externa:upgrade` now clears any on-disk configuration cache before migrate and
 ends with `queue:restart`. It does **not** run `config:cache`. Rebuild the cache in your

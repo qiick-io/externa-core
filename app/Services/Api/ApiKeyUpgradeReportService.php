@@ -87,6 +87,21 @@ final class ApiKeyUpgradeReportService
         return $this->serviceRootForKeys(array_values($keys->all()));
     }
 
+    /** @return Generator<int, array{keyPublicId: string, ownerUserId: int}> */
+    public function unverifiedOwners(): Generator
+    {
+        $keys = $this->activeKeys()
+            ->whereHas('owner', fn (Builder $owner) => $owner->where('is_active', true)->whereNull('email_verified_at'))
+            ->whereHas('role', fn (Builder $role) => $role->where('name', '!=', RoleEnum::SuperAdmin->value))
+            ->lazyById(250);
+
+        foreach ($keys as $key) {
+            if ($key->owner_id !== null && $key->grantedScopes() !== []) {
+                yield ['keyPublicId' => $key->uuid, 'ownerUserId' => $key->owner_id];
+            }
+        }
+    }
+
     /** @param list<ApiKey> $keys Keys from the released installation's single default boundary. */
     public function serviceRootForKeys(array $keys): ?ApiKeyServiceRootPlanData
     {

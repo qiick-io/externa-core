@@ -30,6 +30,7 @@ use App\Services\Authorization\EffectivePermissionResolverService;
 use App\Services\Authorization\ExternaPerimeterActorResolverService;
 use App\Services\Authorization\ExternaResourceRegistryService;
 use App\Services\Authorization\ImportedResourceGrantGovernanceService;
+use App\Services\Authorization\OrganisationScopeService;
 use App\Services\Authorization\RequestActorResolverService;
 use App\Services\Authorization\ResourceGrantImportContextService;
 use App\Services\Http\CurlSseStreamerService;
@@ -113,6 +114,7 @@ class AppServiceProvider extends ServiceProvider
         $this->app->bind(TwoFactorResponderContract::class, AccessResponseService::class);
         $this->app->bind(AuthorizationResponderContract::class, AccessResponseService::class);
         $this->app->scoped(ResourceGrantImportContextService::class);
+        $this->app->scoped(OrganisationScopeService::class);
         $this->app->bind(ResourceGrantGovernanceContract::class, ImportedResourceGrantGovernanceService::class);
         $this->app->bind(PerimeterActorResolverContract::class, ExternaPerimeterActorResolverService::class);
         $this->app->scoped(ResourceRegistryService::class, fn (): ResourceRegistryService => $this->app->make(ExternaResourceRegistryService::class)->build());
@@ -295,6 +297,7 @@ class AppServiceProvider extends ServiceProvider
     protected function configureActivityLogging(): void
     {
         Activity::beforeLogging(function ($activity): void {
+            app(OrganisationScopeService::class)->stampActivity($activity);
             $properties = collect($activity->properties ?? []);
 
             $activity->properties = $properties->merge([

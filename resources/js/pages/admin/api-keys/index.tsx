@@ -68,6 +68,7 @@ type ApiKeyRow = {
     role?: { id: number; name: string } | null;
     owner_id?: number | null;
     owner?: { id: number; name: string; email: string } | null;
+    is_owner_unverified?: boolean;
     legacy_service?: LegacyApiKeyService | null;
     collection_slugs?: string[] | null;
     scopes?: string[];
@@ -285,6 +286,13 @@ export default function AdminApiKeysIndex({
                                 ? t('settings.apiKeys.service.assignOrReissue')
                                 : service.responsible_name}
                         </span>
+                    </div>
+                ) : row.original.is_owner_unverified ? (
+                    <div className="flex flex-col items-start gap-1">
+                        <span>{row.original.owner?.name ?? '—'}</span>
+                        <Badge variant="warning">
+                            {t('settings.apiKeys.ownerUnverified')}
+                        </Badge>
                     </div>
                 ) : (
                     (row.original.owner?.name ?? '—')

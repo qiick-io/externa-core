@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Actions\ApiKeys\ImportOwnedApiKeysAction;
 use App\Actions\ApiKeys\ImportOwnerlessApiKeysAction;
 use App\Actions\Roles\BackfillAccessPrincipalsAction;
 use App\Enums\RoleEnum;
@@ -37,4 +38,17 @@ it('requires a separate review before replacing the service account', function (
         ->assertNoJavaScriptErrors();
 
     expect($key->refresh()->ownerPrincipal?->owner?->user_id)->toBe($replacementRoot->id);
+})->with(['light', 'dark']);
+
+it('shows an unverified owner warning on the API key row', function (string $mode): void {
+    $this->seed([PermissionSeeder::class, RoleSeeder::class]);
+    $administrator = User::factory()->create()->assignRole(RoleEnum::SuperAdmin->value);
+    $owner = User::factory()->unverified()->create();
+    ApiKey::factory()->create(['name' => 'Warehouse integration', 'owner_id' => $owner->id]);
+    app(ImportOwnedApiKeysAction::class)->execute();
+    $this->actingAs($administrator);
+
+    $page = $mode === 'dark' ? visit('/settings/api-keys')->inDarkMode() : visit('/settings/api-keys')->inLightMode();
+    $page->assertPresent('tr:has-text("Warehouse integration") [data-slot="badge"]:has-text("Owner email unverified")')
+        ->assertNoJavaScriptErrors();
 })->with(['light', 'dark']);

@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Ai\Tools;
 
 use App\Ai\Concerns\ChecksAiPermissionsTrait;
@@ -7,6 +9,7 @@ use App\Ai\Concerns\LogsAiToolUseTrait;
 use App\Enums\PermissionEnum;
 use App\Models\User;
 use App\Services\Activity\FilterableActivityEventsService;
+use App\Services\Authorization\OrganisationScopeService;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Laravel\Ai\Contracts\Tool;
 use Laravel\Ai\Tools\Request;
@@ -56,16 +59,13 @@ class QueryActivityLogs implements Tool
                 return $this->invalidDateResponse('date_to', $dateTo);
             }
 
-            $query = Activity::query()
-                ->with(['causer'])
+            $organisations = app(OrganisationScopeService::class);
+            $viewer = $this->authenticatedUser();
+            $query = $organisations->activityFor($viewer)
                 ->latest('id');
 
             if ($userId !== null) {
-                $causer = User::query()->find($userId);
-
-                if ($causer !== null) {
-                    $query->causedBy($causer);
-                }
+                $query->where('causer_type', (new User)->getMorphClass())->where('causer_id', $userId);
             }
 
             if (count($events) === 1) {

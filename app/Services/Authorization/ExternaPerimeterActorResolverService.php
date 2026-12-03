@@ -54,7 +54,8 @@ final readonly class ExternaPerimeterActorResolverService implements PerimeterAc
 
         $user = auth()->user();
 
-        if (! $user instanceof User || ! $user->is_active || $user->trashed() || $this->actors->current()->isApiActor()) {
+        if (! $user instanceof User || ! $user->is_active || $user->trashed() || $user->email_verified_at === null
+            || $this->actors->current()->isApiActor()) {
             return null;
         }
 
@@ -76,6 +77,14 @@ final readonly class ExternaPerimeterActorResolverService implements PerimeterAc
         $rootUser = $root?->user_id === null ? null : User::query()->where('is_active', true)->find($root->user_id);
 
         if ($subject === null || ! $rootUser instanceof User || ! in_array($subject->type, ['user', 'service'], true)) {
+            return null;
+        }
+
+        if ($subject->type === 'user' && $subject->user_id !== $key->owner_id) {
+            return null;
+        }
+
+        if ($rootUser->email_verified_at === null && ($subject->type !== 'user' || ! $key->has_legacy_unverified_owner)) {
             return null;
         }
 

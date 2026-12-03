@@ -2,34 +2,131 @@
 
 declare(strict_types=1);
 
+use App\Actions\ApiKeys\ImportOwnedApiKeysAction;
+use App\Actions\Roles\ImportRoleResourceGrantsAction;
 use App\Data\Api\ApiAccessData;
+use App\Enums\ApiKeyScopeEnum;
 use App\Enums\CollectionPermissionActionEnum;
 use App\Enums\FieldTypeEnum;
 use App\Enums\FilePermissionActionEnum;
 use App\Enums\PermissionEnum;
 use App\Enums\RoleEnum;
+use App\Exceptions\ApiKeyRejectedException;
 use App\Models\ApiKey;
 use App\Models\Collection;
 use App\Models\CollectionField;
 use App\Models\CollectionItem;
 use App\Models\File;
+use App\Models\Organisation;
 use App\Models\Role;
 use App\Models\User;
+use App\Services\Api\ApiKeyAuthenticatorService;
 use App\Services\Api\ApiKeyOwnerService;
 use App\Services\Api\CollectionPermissionGuardService;
 use App\Services\Api\CollectionPermissionSyncService;
 use App\Services\Authorization\EffectivePermissionResolverService;
+use App\Services\Authorization\ExternaPerimeterActorResolverService;
+use App\Services\Authorization\ExternaResourceRegistryService;
 use App\Services\Collections\CollectionItemValuesWriterService;
 use App\Services\Settings\ProjectSettingsService;
 use App\Services\Settings\SettingsRepositoryService;
 use Database\Seeders\PermissionSeeder;
 use Database\Seeders\RoleSeeder;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Inertia\Testing\AssertableInertia as Assert;
+use Qiick\Access\Data\PerimeterRequestData;
+use Qiick\Access\Data\ResourceScopeData;
+use Qiick\Access\Principals\PrincipalDirectory;
+use Qiick\Access\Resources\PerimeterEvaluatorService;
 use Spatie\Activitylog\Models\Activity;
 
 beforeEach(function (): void {
     $this->seed(PermissionSeeder::class);
     $this->seed(RoleSeeder::class);
+});
+
+it('preserves a released key for an unverified owner until verification and disables it with the owner', function (): void {
+    $collection = makePostsCollection();
+    $other = Collection::factory()->create(['slug' => 'restricted']);
+    $ownerRole = makeAclOwner($collection, [CollectionPermissionActionEnum::Read]);
+    $ownerRole['role']->givePermissionTo(PermissionEnum::CanShowUsers->value);
+    $owner = $ownerRole['user'];
+    $owner->forceFill(['email_verified_at' => null])->save();
+    $credential = makeApiKeyForRole();
+    $key = $credential['key'];
+    $key->forceFill(['owner_id' => $owner->id, 'collection_slugs' => [$collection->slug], 'scopes' => [ApiKeyScopeEnum::CollectionsRead->value]])->save();
+    grantRoleActions($credential['role'], $collection, [CollectionPermissionActionEnum::Read]);
+    grantRoleActions($credential['role'], $other, [CollectionPermissionActionEnum::Read]);
+    $visible = CollectionItem::factory()->for($collection)->create();
+    $restricted = CollectionItem::factory()->for($other)->create();
+    app(ImportRoleResourceGrantsAction::class)->execute();
+
+    $this->artisan('externa:report-api-key-upgrade')
+        ->expectsOutputToContain('"operation":"bindUnverifiedOwner","keyPublicId":"'.$key->uuid.'","ownerUserId":'.$owner->id)
+        ->assertSuccessful();
+
+    $import = app(ImportOwnedApiKeysAction::class);
+    expect($import->execute())->toBe(1)->and($import->execute())->toBe(0);
+    $imported = app(ApiKeyAuthenticatorService::class)->authenticate(new Request, $credential['plain']);
+    $principalId = $imported->owner_principal_id;
+    expect($principalId)->not->toBeNull()
+        ->and($imported->has_legacy_unverified_owner)->toBeTrue()
+        ->and($imported->role_id)->toBe($key->role_id)
+        ->and($imported->key_hash)->toBe($key->key_hash)
+        ->and($imported->grantedScopes())->toBe([ApiKeyScopeEnum::CollectionsRead])
+        ->and($imported->collection_slugs)->toBe([$collection->slug]);
+
+    $scope = new ResourceScopeData('boundary');
+    $read = new PerimeterRequestData(ExternaResourceRegistryService::ITEMS, 'read', Organisation::DEFAULT_ID, $scope);
+    $write = new PerimeterRequestData(ExternaResourceRegistryService::ITEMS, 'update', Organisation::DEFAULT_ID, $scope);
+    $this->actingAs($owner->refresh());
+    $this->getJson(route('users.index'))->assertForbidden()->assertJsonPath('message', 'Your email address is not verified.');
+    $actors = app(ExternaPerimeterActorResolverService::class);
+    expect($actors->resolve($read))->toBeNull();
+    request()->attributes->set('apiAccess', new ApiAccessData('api_key', $credential['role'], $imported));
+
+    try {
+        expect($actors->resolve($read)?->isCredential)->toBeTrue()
+            ->and($actors->resolve($read)?->isDelegated)->toBeFalse()
+            ->and(app(PerimeterEvaluatorService::class)->allowsMany($read, [$visible->id, $restricted->id]))->toBe([$visible->id])
+            ->and(app(PerimeterEvaluatorService::class)->allows($write, $visible->id))->toBeFalse();
+    } finally {
+        request()->attributes->remove('apiAccess');
+    }
+
+    $owner->markEmailAsVerified();
+    $this->actingAs($owner->refresh());
+    $this->getJson(route('users.index'))->assertOk();
+    expect($actors->resolve($read)?->principalId)->toBe($principalId)
+        ->and($imported->refresh()->has_legacy_unverified_owner)->toBeFalse()
+        ->and(app(ApiKeyAuthenticatorService::class)->authenticate(new Request, $credential['plain'])->owner_principal_id)->toBe($principalId);
+
+    $owner->forceFill(['is_active' => false])->save();
+    expect(app(PrincipalDirectory::class)->isActive($principalId))->toBeFalse()
+        ->and($imported->refresh()->isRevoked())->toBeTrue();
+    expect(fn () => app(ApiKeyAuthenticatorService::class)->authenticate(new Request, $credential['plain']))
+        ->toThrow(ApiKeyRejectedException::class);
+});
+
+it('flags an unverified key owner in the admin list and rejects new keys for that owner', function (): void {
+    $administrator = User::factory()->create()->assignRole(RoleEnum::SuperAdmin->value);
+    $unverified = User::factory()->unverified()->create();
+    $key = ApiKey::factory()->create(['owner_id' => $unverified->id]);
+    $this->actingAs($administrator);
+
+    $this->get(route('api-keys.index'))->assertOk()
+        ->assertInertia(fn (Assert $page) => $page->where('apiKeys.data.0.is_owner_unverified', true)
+            ->where('apiKeys.data.0.owner.id', $unverified->id)
+            ->where('owners', fn ($owners) => ! collect($owners)->pluck('id')->contains($unverified->id)));
+
+    $this->postJson(route('api-keys.store'), [
+        'name' => 'Pending owner',
+        'owner_id' => $unverified->id,
+        'role_id' => $key->role_id,
+        'scopes' => [ApiKeyScopeEnum::CollectionsRead->value],
+    ])->assertUnprocessable()->assertJsonValidationErrors(['owner_id']);
+    expect(ApiKey::query()->where('name', 'Pending owner')->doesntExist())->toBeTrue();
 });
 
 /**

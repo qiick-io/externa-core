@@ -11,12 +11,18 @@ use App\Models\User;
 use App\Services\Mcp\McpClientCredentialsService;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Schema;
+use Qiick\Access\Enums\DeactivationReasonEnum;
+use Qiick\Access\Principals\Principal;
+use Qiick\Access\Principals\PrincipalDirectory;
 
 /**
  * Owner binding helpers: revoke on owner lifecycle, admin fallback for backfill.
  */
 class ApiKeyOwnerService
 {
+    public function __construct(private readonly PrincipalDirectory $principals) {}
+
     /**
      * Revoke every active key owned by the user, and every OAuth grant with its tokens, and log
      * an activity entry per key.
@@ -55,8 +61,30 @@ class ApiKeyOwnerService
                 $count++;
             }
 
+            if (Schema::hasTable('principals')) {
+                Principal::query()->where('type', 'user')->where('user_id', $owner->id)->whereNull('deactivated_at')->get()
+                    ->each(fn (Principal $principal) => $this->principals->deactivate($principal, DeactivationReasonEnum::Offboarded));
+            }
+
             return $count;
         });
+    }
+
+    /** Retire the existing-key exception when verification promotes the human principal. */
+    public function promoteVerifiedOwner(User $owner): void
+    {
+        if ($owner->email_verified_at === null || ! Schema::hasColumn('api_keys', 'has_legacy_unverified_owner')) {
+            return;
+        }
+
+        ApiKey::query()->where('owner_id', $owner->id)->where('has_legacy_unverified_owner', true)
+            ->toBase()->update(['has_legacy_unverified_owner' => false]);
+    }
+
+    public function isKeyOnlyOwner(User $owner): bool
+    {
+        return Schema::hasColumn('api_keys', 'has_legacy_unverified_owner')
+            && ApiKey::query()->where('owner_id', $owner->id)->where('has_legacy_unverified_owner', true)->exists();
     }
 
     /**

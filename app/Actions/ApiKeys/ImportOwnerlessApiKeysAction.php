@@ -4,26 +4,16 @@ declare(strict_types=1);
 
 namespace App\Actions\ApiKeys;
 
-use App\Enums\CollectionPermissionActionEnum;
-use App\Enums\FilePermissionActionEnum;
-use App\Enums\RoleEnum;
 use App\Models\ApiKey;
 use App\Models\Organisation;
-use App\Models\Role;
 use App\Models\User;
 use App\Services\Api\ApiKeyUpgradeReportService;
 use App\Services\Authorization\EffectivePermissionResolverService;
-use App\Services\Authorization\ExternaResourceRegistryService;
 use App\Services\Authorization\ResourceGrantImportContextService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
-use Qiick\Access\Data\ResourceGrantData;
-use Qiick\Access\Data\ResourceScopeData;
-use Qiick\Access\Enums\GrantEffectEnum;
-use Qiick\Access\Enums\GrantSubjectEnum;
 use Qiick\Access\Principals\Principal;
 use Qiick\Access\Principals\PrincipalDirectory;
-use Qiick\Access\Resources\WriteResourceGrantAction;
 use Qiick\Access\SuperAdminMutex;
 use RuntimeException;
 
@@ -35,7 +25,7 @@ final readonly class ImportOwnerlessApiKeysAction
         private EffectivePermissionResolverService $permissions,
         private PrincipalDirectory $principals,
         private ResourceGrantImportContextService $context,
-        private WriteResourceGrantAction $grants,
+        private WriteApiKeyCeilingAction $writeCeiling,
     ) {}
 
     /** The v1.5.5 store has a single boundary. The organiser lock makes retries and concurrent runs safe. */
@@ -71,7 +61,7 @@ final readonly class ImportOwnerlessApiKeysAction
                     $ceiling = $this->principals->createService('ceiling', Organisation::DEFAULT_ID, 'Imported API key ceiling', $rootPrincipal, metadata: [
                         'api_key_public_id' => $key->uuid,
                     ]);
-                    $this->writeCeiling($key, $ceiling);
+                    $this->writeCeiling->execute($key, $ceiling);
                     ApiKey::query()->whereKey($key->id)->toBase()->update([
                         'owner_principal_id' => $owner->id,
                         'ceiling_principal_id' => $ceiling->id,
@@ -111,73 +101,5 @@ final readonly class ImportOwnerlessApiKeysAction
         return $this->principals->createService('service', Organisation::DEFAULT_ID, 'Imported API keys', $root, metadata: [
             'provenance' => ReplaceApiKeyServicePrincipalAction::PROVENANCE,
         ]);
-    }
-
-    private function writeCeiling(ApiKey $key, Principal $ceiling): void
-    {
-        $role = $key->role;
-
-        if (! $role instanceof Role || $role->name === RoleEnum::SuperAdmin->value) {
-            return;
-        }
-
-        if ($role->public_id === null || $role->organisation_id !== Organisation::DEFAULT_ID) {
-            throw new RuntimeException("API key {$key->uuid} has an unresolved credential role.");
-        }
-
-        $slot = 0;
-        $roleBinding = ['access.role-binding' => ['version' => 1, 'mode' => 'allowlist', 'values' => [$role->public_id]]];
-
-        foreach (CollectionPermissionActionEnum::cases() as $action) {
-            if (! $key->allowsCollectionAction($action)) {
-                continue;
-            }
-
-            foreach ($this->collectionSlugConstraints($key) as $slugConstraint) {
-                foreach ([ExternaResourceRegistryService::COLLECTIONS, ExternaResourceRegistryService::ITEMS, ExternaResourceRegistryService::FIELDS] as $resourceType) {
-                    $this->writeGrant($key, $ceiling, $resourceType, $action->value, [...$roleBinding, ...$slugConstraint], $slot++);
-                }
-            }
-        }
-
-        foreach ([FilePermissionActionEnum::Read, FilePermissionActionEnum::Create, FilePermissionActionEnum::Update, FilePermissionActionEnum::Delete] as $action) {
-            if (! $key->allowsFileAction($action)) {
-                continue;
-            }
-
-            foreach ($action === FilePermissionActionEnum::Read ? ['read', 'content', 'transform'] : [$action->value] as $fileAction) {
-                $this->writeGrant($key, $ceiling, ExternaResourceRegistryService::FILES, $fileAction, $roleBinding, $slot++);
-            }
-        }
-    }
-
-    /** @return iterable<array<string, mixed>> */
-    private function collectionSlugConstraints(ApiKey $key): iterable
-    {
-        if ($key->collection_slugs === null) {
-            yield [];
-
-            return;
-        }
-
-        $slugs = array_values(array_unique(array_filter(array_map(
-            static fn (mixed $slug): string => strtolower(trim((string) $slug)),
-            $key->collection_slugs,
-        ))));
-
-        sort($slugs);
-
-        foreach (array_chunk($slugs, 64) as $batch) {
-            yield ['collection-slug' => ['version' => 1, 'mode' => 'allowlist', 'values' => $batch]];
-        }
-    }
-
-    /** @param array<string, mixed> $constraints */
-    private function writeGrant(ApiKey $key, Principal $ceiling, string $resourceType, string $action, array $constraints, int $slot): void
-    {
-        $this->grants->create(new ResourceGrantData(
-            GrantSubjectEnum::Principal, $ceiling->id, Organisation::DEFAULT_ID, $resourceType, new ResourceScopeData('boundary'), $action, GrantEffectEnum::Allow, $constraints,
-            source: ExternaResourceRegistryService::CREDENTIAL_SOURCE, sourcePublicId: $key->uuid, sourceSlot: $slot, sourceRevision: 1,
-        ), isProvisioning: true);
     }
 }

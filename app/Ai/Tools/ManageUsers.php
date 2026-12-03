@@ -13,8 +13,10 @@ use App\Enums\PermissionEnum;
 use App\Models\Role;
 use App\Models\User;
 use App\Services\Auth\OidcBreakGlassContinuityService;
+use App\Services\Authorization\OrganisationScopeService;
 use App\Services\Authorization\SuperAdminGuardService;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rules\Password;
 use Illuminate\Validation\ValidationException;
@@ -113,7 +115,7 @@ class ManageUsers implements Approvable, ClassifiesToolActionsContract, Tool
         }
 
         $limit = min(max($request->integer('limit', 25), 1), 100);
-        $query = User::query()->with('roles:id,name')->latest('id');
+        $query = $this->visibleUsers()->with('roles:id,name')->latest('id');
 
         if ($request->filled('query')) {
             $term = '%'.trim((string) $request->string('query')).'%';
@@ -136,7 +138,7 @@ class ManageUsers implements Approvable, ClassifiesToolActionsContract, Tool
             return $error;
         }
 
-        $user = User::query()->with('roles:id,name')->find($userId);
+        $user = $this->visibleUsers()->with('roles:id,name')->find($userId);
 
         if ($user === null) {
             return 'Error: User not found.';
@@ -183,13 +185,20 @@ class ManageUsers implements Approvable, ClassifiesToolActionsContract, Tool
             return 'Error: A user with this username already exists.';
         }
 
-        $user = User::query()->create([
+        $actor = $this->authenticatedUser();
+
+        if ($actor === null) {
+            return 'Error: Unauthenticated.';
+        }
+
+        $user = User::query()->forceCreate([
             'first_name' => $firstName,
             'last_name' => trim((string) $request->string('last_name')) ?: null,
             'email' => $email,
             'username' => $username !== '' ? $username : null,
             'password' => $password,
             'is_active' => $request->has('is_active') ? $request->boolean('is_active') : true,
+            'organisation_id' => app(OrganisationScopeService::class)->organisation($actor),
         ]);
 
         $roleError = $this->syncRoles($user, $request);
@@ -212,7 +221,7 @@ class ManageUsers implements Approvable, ClassifiesToolActionsContract, Tool
             return $error;
         }
 
-        $user = User::query()->find($request->integer('user_id'));
+        $user = $this->visibleUsers()->find($request->integer('user_id'));
 
         if ($user === null) {
             return 'Error: User not found.';
@@ -308,7 +317,7 @@ class ManageUsers implements Approvable, ClassifiesToolActionsContract, Tool
             return $error;
         }
 
-        $user = User::query()->find($userId);
+        $user = $this->visibleUsers()->find($userId);
 
         if ($user === null) {
             return 'Error: User not found.';
@@ -343,7 +352,7 @@ class ManageUsers implements Approvable, ClassifiesToolActionsContract, Tool
             return $error;
         }
 
-        $user = User::query()->onlyTrashed()->find($userId);
+        $user = $this->visibleUsers()->onlyTrashed()->find($userId);
 
         if ($user === null) {
             return 'Error: Trashed user not found.';
@@ -365,7 +374,7 @@ class ManageUsers implements Approvable, ClassifiesToolActionsContract, Tool
             return $error;
         }
 
-        $user = User::query()->withTrashed()->with('roles:id,name')->find($userId);
+        $user = $this->visibleUsers()->withTrashed()->with('roles:id,name')->find($userId);
 
         if ($user === null) {
             return 'Error: User not found.';
@@ -461,7 +470,10 @@ class ManageUsers implements Approvable, ClassifiesToolActionsContract, Tool
             $decoded,
         )));
 
-        $roles = Role::query()->whereIn('name', $names)->where('is_assignable', true)->get();
+        $organisations = app(OrganisationScopeService::class);
+        $organisation = $organisations->organisation($user);
+        $roles = Role::query()->whereIn('name', $names)->where('is_assignable', true)
+            ->where(fn (Builder $boundary) => $boundary->where('organisation_id', $organisation)->orWhereNull('organisation_id'))->get();
 
         if ($roles->count() !== count(array_unique($names))) {
             return 'Error: One or more role names are invalid.';
@@ -480,9 +492,15 @@ class ManageUsers implements Approvable, ClassifiesToolActionsContract, Tool
             return $continuityError;
         }
 
-        $user->syncRoles($roles);
+        $organisations->runInOrganisation($organisation, fn () => $user->syncRoles($roles));
 
         return null;
+    }
+
+    /** @return Builder<User> */
+    private function visibleUsers(): Builder
+    {
+        return app(OrganisationScopeService::class)->restrict(User::query(), $this->authenticatedUser());
     }
 
     /**

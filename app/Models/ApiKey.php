@@ -50,6 +50,7 @@ use Symfony\Component\HttpFoundation\IpUtils;
  * @property string|null $owner_principal_id
  * @property string|null $ceiling_principal_id
  * @property int $ceiling_version
+ * @property bool $has_legacy_unverified_owner
  * @property int|null $created_by
  * @property string|null $oauth_client_id
  * @property list<string>|null $collection_slugs
@@ -131,6 +132,7 @@ class ApiKey extends Model
             'ip_allowlist' => 'array',
             'rate_limit_per_minute' => 'integer',
             'ceiling_version' => 'integer',
+            'has_legacy_unverified_owner' => 'boolean',
             'expires_at' => 'datetime',
             'previous_key_valid_until' => 'datetime',
             'last_used_at' => 'datetime',

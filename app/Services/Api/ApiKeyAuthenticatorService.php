@@ -187,6 +187,10 @@ final class ApiKeyAuthenticatorService
                 ? __('The account that authorized this access token is no longer active.')
                 : __('The API key owner is no longer active.'));
         }
+
+        if ($apiKey->owner_principal_id !== null && $owner->email_verified_at === null && ! $apiKey->has_legacy_unverified_owner) {
+            throw ApiKeyRejectedException::unusableKey(__('The API key owner must verify their email address.'));
+        }
     }
 
     private function assertRoleCanAct(ApiKey $apiKey): void

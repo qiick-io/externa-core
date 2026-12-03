@@ -41,6 +41,7 @@ class ApiKeyResource extends JsonResource
                 'name' => $this->owner->name,
                 'email' => $this->owner->email,
             ]),
+            'is_owner_unverified' => $this->whenLoaded('owner', fn (): bool => $this->owner !== null && $this->owner->email_verified_at === null),
             'legacy_service' => $this->whenLoaded('ownerPrincipal', function (): ?array {
                 $service = $this->ownerPrincipal;
 
