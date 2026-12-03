@@ -233,6 +233,7 @@
     "This file type is blocked by the security floor and cannot be enabled.": "Dieser Dateityp ist durch die Sicherheitsuntergrenze gesperrt und kann nicht aktiviert werden.",
     "This file type is not allowed.": "Dieser Dateityp ist nicht erlaubt.",
     "This file type is not in the project upload allowlist.": "Dieser Dateityp steht nicht auf der Upload-Allowlist des Projekts.",
+    "This interface is temporarily unavailable during resource access rollback.": "Diese Schnittstelle ist während der Rücknahme der Änderungen am Ressourcenzugriff vorübergehend nicht verfügbar.",
     "This item is outside your permission filter.": "Dieses Element liegt außerhalb Ihres Berechtigungsfilters.",
     "This migration cannot be rolled back: it would erase every recorded API key owner. Restore the pre-upgrade backup instead.": "Diese Migration kann nicht rückgängig gemacht werden: sie würde jeden gespeicherten API-Schlüssel-Besitzer löschen. Stellen Sie stattdessen das Backup vor dem Upgrade wieder her.",
     "This role cannot be deleted.": "Diese Rolle kann nicht gelöscht werden.",
