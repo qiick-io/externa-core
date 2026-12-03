@@ -22,11 +22,16 @@ use App\Services\Auth\OidcBreakGlassPolicyService;
 use App\Services\Auth\OidcSecondFactorChallengeService;
 use App\Services\Auth\OidcSettingsRepositoryService;
 use App\Services\Auth\OidcUserProvisioningService;
+use App\Services\Authorization\AccessActiveUsersService;
 use App\Services\Authorization\AccessResponseService;
 use App\Services\Authorization\AccessRoleCatalogService;
 use App\Services\Authorization\AccessTwoFactorPolicyService;
 use App\Services\Authorization\EffectivePermissionResolverService;
+use App\Services\Authorization\ExternaPerimeterActorResolverService;
+use App\Services\Authorization\ExternaResourceRegistryService;
+use App\Services\Authorization\ImportedResourceGrantGovernanceService;
 use App\Services\Authorization\RequestActorResolverService;
+use App\Services\Authorization\ResourceGrantImportContextService;
 use App\Services\Http\CurlSseStreamerService;
 use App\Services\Settings\Project\ProjectSecuritySettingsService;
 use App\Services\Settings\ProjectSettingsService;
@@ -59,13 +64,17 @@ use Laravel\Ai\Events\ToolApprovalResolved;
 use Laravel\Ai\Models\Conversation;
 use Laravel\Fortify\Actions\DisableTwoFactorAuthentication;
 use Laravel\Passkeys\Actions\DeletePasskey;
+use Qiick\Access\Contracts\ActiveUsersContract;
 use Qiick\Access\Contracts\ActorResolverContract;
 use Qiick\Access\Contracts\AuthorizationResponderContract;
+use Qiick\Access\Contracts\PerimeterActorResolverContract;
+use Qiick\Access\Contracts\ResourceGrantGovernanceContract;
 use Qiick\Access\Contracts\RoleCatalogContract;
 use Qiick\Access\Contracts\TeamContextContract;
 use Qiick\Access\Contracts\TwoFactorPolicyContract;
 use Qiick\Access\Contracts\TwoFactorResponderContract;
 use Qiick\Access\Laravel\SpatieTeamContext;
+use Qiick\Access\Resources\ResourceRegistryService;
 use Qiick\Oidc\Contracts\BreakGlassPolicyContract;
 use Qiick\Oidc\Contracts\ProviderConfigurationRepositoryContract;
 use Qiick\Oidc\Contracts\SecondFactorChallengeContract;
@@ -97,11 +106,16 @@ class AppServiceProvider extends ServiceProvider
         $this->app->scoped(UserRelationColumnService::class);
         $this->app->scoped(SettingsScopeRefService::class);
         $this->app->scoped(ActorResolverContract::class, RequestActorResolverService::class);
+        $this->app->bind(ActiveUsersContract::class, AccessActiveUsersService::class);
         $this->app->bind(RoleCatalogContract::class, AccessRoleCatalogService::class);
         $this->app->bind(TeamContextContract::class, SpatieTeamContext::class);
         $this->app->bind(TwoFactorPolicyContract::class, AccessTwoFactorPolicyService::class);
         $this->app->bind(TwoFactorResponderContract::class, AccessResponseService::class);
         $this->app->bind(AuthorizationResponderContract::class, AccessResponseService::class);
+        $this->app->scoped(ResourceGrantImportContextService::class);
+        $this->app->bind(ResourceGrantGovernanceContract::class, ImportedResourceGrantGovernanceService::class);
+        $this->app->bind(PerimeterActorResolverContract::class, ExternaPerimeterActorResolverService::class);
+        $this->app->singleton(ResourceRegistryService::class, fn (): ResourceRegistryService => (new ExternaResourceRegistryService)->build());
         $this->registerOidcBindings();
     }
 
@@ -164,6 +178,9 @@ class AppServiceProvider extends ServiceProvider
         $this->registerAiToolApprovalListeners();
         $this->registerQueueJobLogContextListeners();
         $this->registerSpatieMigrationListener();
+        if (! config()->boolean('access.resource_grants.enabled')) {
+            $this->loadMigrationsFrom(base_path('vendor/qiick/laravel-access/database/migrations/resources'));
+        }
         $this->commands([ImportLegacyOidcSubjectsCommand::class]);
         $this->configureHttpClientStreaming();
     }

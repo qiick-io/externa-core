@@ -63,6 +63,37 @@ final class ApiKeyServiceRootSelectionService
     }
 
     /**
+     * Uses the preflight projection to report newly inaccessible rows and files at a replacement.
+     *
+     * @param  list<ApiKey>  $keys
+     */
+    public function replacementImpact(array $keys, User $previousRoot, User $proposedRoot): ApiKeyServiceRootPlanData
+    {
+        $previousLosses = $this->userPermissions->isSuperAdmin($previousRoot)
+            ? [] : $this->losses($keys, $this->userPermissions->effectiveRoleIds($previousRoot));
+        $proposedLosses = $this->userPermissions->isSuperAdmin($proposedRoot)
+            ? [] : $this->losses($keys, $this->userPermissions->effectiveRoleIds($proposedRoot));
+        $previousRows = [];
+
+        foreach ($previousLosses as $loss) {
+            $previousRows[$loss['keyPublicId']][$loss['resource']][$loss['collectionSlug'] ?? ''] = $loss['rowIds'];
+        }
+
+        $newLosses = [];
+
+        foreach ($proposedLosses as $loss) {
+            $lostPreviously = $previousRows[$loss['keyPublicId']][$loss['resource']][$loss['collectionSlug'] ?? ''] ?? [];
+            $rowIds = array_values(array_diff($loss['rowIds'], $lostPreviously));
+
+            if ($rowIds !== []) {
+                $newLosses[] = [...$loss, 'rowIds' => $rowIds];
+            }
+        }
+
+        return new ApiKeyServiceRootPlanData($proposedRoot->id, $newLosses);
+    }
+
+    /**
      * @param  iterable<User>  $administrators
      * @return iterable<User>
      */

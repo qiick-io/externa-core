@@ -418,6 +418,20 @@
             "filesScopeNone": "Kein",
             "filesScopeRead": "Lesen",
             "filesScopeAll": "Alles",
+            "service": {
+                "imported": "Importiertes Dienstkonto",
+                "assignOrReissue": "Weisen Sie eine verantwortliche Person zu oder stellen Sie den Schlüssel für eine Person neu aus.",
+                "replaceKey": "Verantwortliche Person für {{name}} ändern",
+                "replaceTitle": "Verantwortliche Person ändern",
+                "replaceDescription": "Prüfen Sie die betroffenen Schlüssel und Zeilen, bevor Sie dieses Dienstkonto ersetzen. Vorhandene Tokens funktionieren weiterhin im Rahmen der Zugriffsrechte der neuen verantwortlichen Person.",
+                "responsibleAdmin": "Verantwortliche Person für die Administration",
+                "replacementFailed": "Das Dienstkonto konnte nicht ersetzt werden. Prüfen Sie die ausgewählte Person und rufen Sie die Vorschau erneut auf.",
+                "noRowsLost": "Der Zugriff auf alle vorhandenen Zeilen bleibt erhalten.",
+                "rowsLost": "Schlüssel {{key}} verliert den Zugriff auf diese Zeilen in {{resource}}: {{rows}}",
+                "files": "Dateien",
+                "review": "Änderungen prüfen",
+                "confirm": "Ersetzung bestätigen"
+            },
             "confirm": {
                 "revokeTitle": "API-Schlüssel „{{name}}“ widerrufen?",
                 "revokeDescription": "Dieser Schlüssel funktioniert sofort nicht mehr.",

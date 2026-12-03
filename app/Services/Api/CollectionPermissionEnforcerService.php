@@ -37,11 +37,11 @@ class CollectionPermissionEnforcerService
         $access = $request->attributes->get('apiAccess');
         if ($access instanceof ApiAccessData) {
             $keyRules = $this->guard->rulesFor($access->roleId(), (int) $collection->id);
-            $owner = $access->apiKey?->owner;
-            if (! $owner instanceof User) {
+            if (! $access->hasResourceOwner()) {
                 return $keyRules;
             }
 
+            $owner = $access->resourceOwner();
             $ownerRules = $this->guard->rulesForUser($owner, (int) $collection->id);
             if ($keyRules === null || $ownerRules === null) {
                 return null;
@@ -145,13 +145,11 @@ class CollectionPermissionEnforcerService
             }
 
             // Permission ceiling: owned keys cannot exceed the owner's effective access.
-            if ($apiKey->owner_id === null) {
+            if (! $access->hasResourceOwner()) {
                 return true;
             }
 
-            $owner = $apiKey->relationLoaded('owner')
-                ? $apiKey->owner
-                : $apiKey->owner()->first();
+            $owner = $access->resourceOwner();
 
             if (! $owner instanceof User || ! $owner->is_active || $owner->trashed()) {
                 return false;

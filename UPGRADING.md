@@ -29,6 +29,19 @@ access. Review the report and deliberately adjust that person's grants before up
 if those clients need to retain access. In 2.0, service accounts must always keep an active
 human root.
 
+The import gives each active ownerless key a service principal and a separate resource
+ceiling. It preserves the token, revocation state, expiry, translated file scopes, read-only
+limit and collection allowlist. You can resume an interrupted import with
+`php artisan externa:backfill-ownerless-api-keys` while the upgrade writer fence is held.
+
+Settings → API keys identifies imported credentials and their responsible administrator.
+To change the responsible administrator, choose an eligible person and review the affected
+rows before confirming. Externa replaces the service and its root-bound ceiling identities
+in one audited transaction. Existing tokens retain the copied limits intersected with the new
+administrator's permissions. If a key or its ceiling changes during review, run the preview
+again. The activity log records both service IDs and the old and new ceiling IDs for each key.
+Reissue a key to a human owner if the existing service account has lost its active root.
+
 #### Super-admin groups and restoration
 
 Run `php artisan externa:report-api-key-upgrade` before migrating. Review the

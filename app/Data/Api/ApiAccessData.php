@@ -7,6 +7,7 @@ namespace App\Data\Api;
 use App\Enums\ApiKeyScopeEnum;
 use App\Models\ApiKey;
 use App\Models\Role;
+use App\Models\User;
 
 /**
  * Resolved actor for a public CMS API request.
@@ -29,13 +30,47 @@ final readonly class ApiAccessData
         return (int) $this->role->id;
     }
 
+    public function hasResourceOwner(): bool
+    {
+        return $this->apiKey?->owner_id !== null || $this->apiKey?->owner_principal_id !== null;
+    }
+
+    /** The responsible human bounds a service key's resources without becoming its actor. */
+    public function resourceOwner(): ?User
+    {
+        $key = $this->apiKey;
+
+        if ($key === null) {
+            return null;
+        }
+
+        if ($key->owner_id !== null) {
+            return $key->relationLoaded('owner') ? $key->owner : $key->owner()->first();
+        }
+
+        if ($key->owner_principal_id === null) {
+            return null;
+        }
+
+        $service = $key->loadMissing('ownerPrincipal.owner.user')->ownerPrincipal;
+        $root = $service?->owner;
+        $user = $root?->user;
+
+        return $service?->type === 'service' && $service->deactivated_at === null
+            && $service->organisation_id === $key->organisation_id && $root?->type === 'user'
+            && $root->deactivated_at === null && $root->organisation_id === $key->organisation_id
+            && $user instanceof User && $user->is_active && ! $user->trashed() && $user->email_verified_at !== null
+            ? $user
+            : null;
+    }
+
     /**
      * Factors that partition public response caches beyond role_id.
      *
      * Keys that share a role but differ in collection_slugs, scopes or owner must not share
      * cached payloads.
      *
-     * @return array{api_key_scopes: array{collection_slugs: list<string>|null, scopes: list<string>, owner_id: int|null}|null}
+     * @return array{api_key_scopes: array{collection_slugs: list<string>|null, scopes: list<string>, owner_id: int|null, owner_principal_id: string|null, ceiling_version: int, filter_version: int}|null}
      */
     public function responseCacheScopeFactors(): array
     {
@@ -62,6 +97,9 @@ final readonly class ApiAccessData
                     $apiKey->grantedScopes(),
                 ),
                 'owner_id' => $apiKey->owner_id !== null ? (int) $apiKey->owner_id : null,
+                'owner_principal_id' => $apiKey->owner_principal_id,
+                'ceiling_version' => $apiKey->ceiling_version,
+                'filter_version' => 2,
             ],
         ];
     }

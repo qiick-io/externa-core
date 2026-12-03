@@ -418,6 +418,20 @@
             "filesScopeNone": "None",
             "filesScopeRead": "Read",
             "filesScopeAll": "All",
+            "service": {
+                "imported": "Imported service account",
+                "assignOrReissue": "Assign a responsible administrator or reissue the key to a human owner.",
+                "replaceKey": "Change responsible administrator for {{name}}",
+                "replaceTitle": "Change responsible administrator",
+                "replaceDescription": "Review the affected keys and rows before replacing this service account. Existing tokens will continue to work within the new administrator’s access.",
+                "responsibleAdmin": "Responsible administrator",
+                "replacementFailed": "The replacement could not be completed. Review the selected administrator and preview the change again.",
+                "noRowsLost": "No existing rows will lose access.",
+                "rowsLost": "Key {{key}} will lose these rows from {{resource}}: {{rows}}",
+                "files": "Files",
+                "review": "Review changes",
+                "confirm": "Confirm replacement"
+            },
             "confirm": {
                 "revokeTitle": "Revoke API key “{{name}}”?",
                 "revokeDescription": "This key will stop working immediately.",

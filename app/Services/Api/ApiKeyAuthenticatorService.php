@@ -15,6 +15,7 @@ use App\Models\User;
 use App\Services\Authorization\EffectivePermissionResolverService;
 use App\Services\Mcp\McpAccessTokenAuthenticatorService;
 use Illuminate\Http\Request;
+use Qiick\Access\Principals\PrincipalDirectory;
 
 /**
  * The one place a presented API key is checked, shared by the public API
@@ -36,6 +37,7 @@ final class ApiKeyAuthenticatorService
     public function __construct(
         private readonly RecordApiKeyUsageAction $recordApiKeyUsageAction,
         private readonly EffectivePermissionResolverService $permissionResolver,
+        private readonly PrincipalDirectory $principals,
     ) {}
 
     /**
@@ -148,9 +150,31 @@ final class ApiKeyAuthenticatorService
      */
     private function assertOwnerCanAct(ApiKey $apiKey, bool $isOwnerRequired): void
     {
+        if ($apiKey->owner_principal_id !== null) {
+            $chain = $this->principals->activeOwnerChain($apiKey->owner_principal_id);
+            $subject = $chain[0] ?? null;
+            $root = $chain === null ? null : array_pop($chain);
+            $rootIsActive = $root?->user_id !== null && User::query()->whereKey($root->user_id)->where('is_active', true)
+                ->when($subject?->type === 'service', fn ($query) => $query->whereNotNull('email_verified_at'))->exists();
+
+            if ($subject === null || ! $rootIsActive || $subject->organisation_id !== $apiKey->organisation_id) {
+                throw ApiKeyRejectedException::unusableKey(__('The API key owner is no longer active.'));
+            }
+
+            if ($subject->type === 'service' && $apiKey->owner_id === null && ! $isOwnerRequired) {
+                return;
+            }
+
+            if ($subject->type !== 'user' || $subject->user_id !== $apiKey->owner_id) {
+                throw ApiKeyRejectedException::unusableKey($isOwnerRequired && $subject->type === 'service'
+                    ? __('MCP requires an API key with an owner.') : __('The API key owner is no longer active.'));
+            }
+        }
+
         if ($apiKey->owner_id === null) {
-            if ($isOwnerRequired) {
-                throw ApiKeyRejectedException::unusableKey(__('MCP requires an API key with an owner.'));
+            if ($isOwnerRequired || config()->boolean('access.resource_grants.enabled')) {
+                throw ApiKeyRejectedException::unusableKey($isOwnerRequired
+                    ? __('MCP requires an API key with an owner.') : __('The API key owner is no longer active.'));
             }
 
             return;

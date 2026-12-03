@@ -15,11 +15,13 @@ use App\Http\Resources\Admin\ApiKeyResource;
 use App\Models\ApiKey;
 use App\Models\Role;
 use App\Models\User;
+use App\Services\Authorization\EffectivePermissionResolverService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
 use Inertia\Response;
+use Qiick\Access\Contracts\TeamContextContract;
 
 /**
  * Admin CRUD for project API keys used by the public CMS API.
@@ -28,19 +30,24 @@ class ApiKeyController extends Controller
 {
     use ValidatesListPerPageTrait;
 
-    public function index(Request $request): Response
+    public function index(Request $request, TeamContextContract $teams, EffectivePermissionResolverService $permissions): Response
     {
         abort_unless(Gate::allows('viewAny', ApiKey::class), 403);
+        $actor = $request->user();
+        $teamId = $teams->currentId();
+        $isInstanceAdmin = $actor instanceof User && $permissions->isSuperAdmin($actor);
 
         $keys = ApiKey::query()
             ->issuedKeys()
-            ->with(['role:id,name', 'owner:id,first_name,last_name,email'])
+            ->when(! $isInstanceAdmin, fn ($query) => $query->where('organisation_id', $teamId))
+            ->with(['role:id,name', 'owner:id,first_name,last_name,email', 'ownerPrincipal.owner.user'])
             ->latest('id')
             ->paginate($this->validatedListPerPage($request))
             ->withQueryString();
 
         $roles = Role::query()
             ->where('name', '!=', RoleEnum::SuperAdmin->value)
+            ->when(! $isInstanceAdmin, fn ($query) => $query->where('organisation_id', $teamId))
             ->orderBy('name')
             ->get(['id', 'name', 'is_system', 'is_assignable']);
 

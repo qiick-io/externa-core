@@ -418,6 +418,20 @@
             "filesScopeNone": "Nessuno",
             "filesScopeRead": "Lettura",
             "filesScopeAll": "Tutto",
+            "service": {
+                "imported": "Account di servizio importato",
+                "assignOrReissue": "Assegna un amministratore responsabile o riemetti la chiave a un proprietario umano.",
+                "replaceKey": "Cambia amministratore responsabile per {{name}}",
+                "replaceTitle": "Cambia amministratore responsabile",
+                "replaceDescription": "Esamina le chiavi e le righe interessate prima di sostituire questo account di servizio. I token esistenti continueranno a funzionare nei limiti dell’accesso del nuovo amministratore.",
+                "responsibleAdmin": "Amministratore responsabile",
+                "replacementFailed": "Impossibile completare la sostituzione. Verifica l’amministratore selezionato e visualizza di nuovo l’anteprima.",
+                "noRowsLost": "Nessuna riga esistente perderà l’accesso.",
+                "rowsLost": "La chiave {{key}} perderà queste righe di {{resource}}: {{rows}}",
+                "files": "File",
+                "review": "Esamina le modifiche",
+                "confirm": "Conferma la sostituzione"
+            },
             "confirm": {
                 "revokeTitle": "Revocare la API key “{{name}}”?",
                 "revokeDescription": "Questa chiave smetterà di funzionare immediatamente.",

@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Models;
 
 use App\Enums\FileAccessEnum;
@@ -16,6 +18,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Str;
+use Spatie\Permission\PermissionRegistrar;
 use Spatie\Tags\HasTags;
 use Spatie\Tags\Tag;
 
@@ -24,6 +27,7 @@ use Spatie\Tags\Tag;
  *
  * @property int $id
  * @property string $uuid
+ * @property string|null $organisation_id
  * @property int|null $parent_id
  * @property FileTypeEnum $type
  * @property FileAccessEnum|null $access null = inherit from nearest ancestor
@@ -113,6 +117,11 @@ class File extends Model
         static::creating(function (File $file): void {
             if (empty($file->uuid)) {
                 $file->uuid = (string) Str::uuid();
+            }
+
+            if ($file->getConnection()->getSchemaBuilder()->hasColumn($file->getTable(), 'organisation_id')) {
+                $teamId = app(PermissionRegistrar::class)->getPermissionsTeamId();
+                $file->organisation_id ??= is_string($teamId) ? $teamId : Organisation::DEFAULT_ID;
             }
         });
 

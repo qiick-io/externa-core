@@ -94,7 +94,13 @@ final class ApiKeyUpgradeReportService
     {
         $keys = $this->activeKeys()->whereNull('owner_id')->with('role')->orderBy('id')->get();
 
-        if ($keys->isEmpty()) {
+        return $this->serviceRootForKeys(array_values($keys->all()));
+    }
+
+    /** @param list<ApiKey> $keys Keys from the released installation's single default boundary. */
+    public function serviceRootForKeys(array $keys): ?ApiKeyServiceRootPlanData
+    {
+        if ($keys === []) {
             return null;
         }
 
@@ -108,7 +114,7 @@ final class ApiKeyUpgradeReportService
             ->filter(fn (User $user): bool => array_intersect($adminRoles, $this->userPermissions->roleNamesFor($user)) !== []);
 
         // The released schema has no organisation owner row to prioritise.
-        return $this->serviceRoots->select(array_values($keys->all()), null, $administrators);
+        return $this->serviceRoots->select($keys, null, $administrators);
     }
 
     /** @return Builder<ApiKey> */

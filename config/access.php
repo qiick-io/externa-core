@@ -13,5 +13,6 @@ return [
     ],
     'principals' => [
         'organisation_required' => true,
+        'types' => ['user', 'service', 'agent', 'ceiling', 'public-api'],
     ],
 ];

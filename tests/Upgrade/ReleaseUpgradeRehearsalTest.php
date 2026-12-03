@@ -3,10 +3,13 @@
 declare(strict_types=1);
 
 use App\Actions\Roles\BackfillAccessPrincipalsAction;
+use App\Enums\ApiKeyScopeEnum;
 use App\Enums\PermissionEnum;
 use App\Enums\RoleEnum;
+use App\Models\ApiKey;
 use App\Models\Organisation;
 use App\Models\User;
+use App\Services\Api\ApiKeyAuthenticatorService;
 use App\Services\Authorization\EffectivePermissionResolverService;
 use App\Services\Settings\ProjectSettingsService;
 use App\Services\Settings\SettingsRepositoryService;
@@ -16,6 +19,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Str;
 use Qiick\Access\EffectivePermissionResolver as AccessPermissionResolver;
 use Qiick\Access\Principals\Principal;
 use Qiick\Access\Testing\AssertsGroupTablesSchema;
@@ -144,7 +148,9 @@ test('super-admin group upgrades preserve released permissions and archive compe
         File::deleteDirectory($releaseTree);
     }
 
-    $groupSuperAdmin = DB::table('users')->insertGetId(['first_name' => 'Incident lead', 'email' => 'lead@example.test', 'password' => 'unused']);
+    $groupSuperAdmin = DB::table('users')->insertGetId([
+        'first_name' => 'Incident lead', 'email' => 'lead@example.test', 'password' => 'unused', 'email_verified_at' => '2025-08-03 15:00:00',
+    ]);
     $directSuperAdmin = DB::table('users')->insertGetId(['first_name' => 'Operator', 'email' => 'operator@example.test', 'password' => 'unused']);
     $ordinaryUser = DB::table('users')->insertGetId([
         'first_name' => 'Editor', 'email' => 'editor@example.test', 'password' => 'unused', 'email_verified_at' => '2025-08-03 15:00:00',
@@ -179,6 +185,19 @@ test('super-admin group upgrades preserve released permissions and archive compe
         'model_type' => (new User)->getMorphClass(),
         'permission_id' => $editorPermission,
     ]);
+
+    DB::table('collections')->insert(['name' => 'Incident files', 'slug' => 'incident-files']);
+    $secret = ApiKey::generateSecret();
+    $releasedKey = [
+        'uuid' => (string) Str::uuid(),
+        'name' => 'Legacy deployment key',
+        'key_prefix' => $secret['prefix'],
+        'key_hash' => $secret['hash'],
+        'role_id' => $editorRole,
+        'collection_slugs' => json_encode(['incident-files'], JSON_THROW_ON_ERROR),
+        'scopes' => json_encode([ApiKeyScopeEnum::CollectionsRead->value, ApiKeyScopeEnum::FilesRead->value, ApiKeyScopeEnum::McpRead->value], JSON_THROW_ON_ERROR),
+    ];
+    $legacyKeyId = DB::table('api_keys')->insertGetId($releasedKey);
 
     $resolver = app(EffectivePermissionResolverService::class);
     $userIds = [$groupSuperAdmin, $directSuperAdmin, $ordinaryUser];
@@ -289,9 +308,23 @@ test('super-admin group upgrades preserve released permissions and archive compe
     $principalsSchema->assertConstraints();
     expect(Artisan::call('access:check'))->toBe(0, Artisan::output());
 
+    $importedKey = app(ApiKeyAuthenticatorService::class)->findByToken($secret['plain']);
+    expect($importedKey->id)->toBe($legacyKeyId)
+        ->and($importedKey->key_hash)->toBe($releasedKey['key_hash'])
+        ->and($importedKey->key_prefix)->toBe($releasedKey['key_prefix'])
+        ->and($importedKey->collection_slugs)->toBe(['incident-files'])
+        ->and($importedKey->grantedScopes())->toBe([ApiKeyScopeEnum::CollectionsRead, ApiKeyScopeEnum::FilesRead, ApiKeyScopeEnum::McpRead]);
+    $service = $importedKey->ownerPrincipal()->firstOrFail();
+    $ceiling = $importedKey->ceilingPrincipal()->firstOrFail();
+    expect($service->owner()->firstOrFail()->user_id)->toBe($groupSuperAdmin)
+        ->and($service->owner_principal_id)->toBe($ceiling->owner_principal_id)
+        ->and($service->user_id)->toBeNull();
+    expect(DB::table('resource_grants')->where('principal_id', $ceiling->id)->orderBy('action_key')->pluck('action_key')->unique()->values()->all())
+        ->toBe(['content', 'read', 'transform']);
+
     $principal = Principal::query()->where('user_id', $ordinaryUser)->sole();
     expect($principal->organisation_id)->toBe(Organisation::DEFAULT_ID);
-    expect(Principal::query()->whereIn('user_id', [$groupSuperAdmin, $directSuperAdmin])->doesntExist())->toBeTrue();
+    expect(Principal::query()->where('user_id', $directSuperAdmin)->doesntExist())->toBeTrue();
     app(BackfillAccessPrincipalsAction::class)->execute();
     expect(Principal::query()->where('user_id', $ordinaryUser)->sole()->id)->toBe($principal->id);
 

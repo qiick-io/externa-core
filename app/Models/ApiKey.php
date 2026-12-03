@@ -18,7 +18,9 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Str;
 use Laravel\Passport\Client;
+use Qiick\Access\Principals\Principal;
 use Spatie\Activitylog\Support\LogOptions;
+use Spatie\Permission\PermissionRegistrar;
 use Symfony\Component\HttpFoundation\IpUtils;
 
 /**
@@ -44,6 +46,10 @@ use Symfony\Component\HttpFoundation\IpUtils;
  * @property Carbon|null $previous_key_valid_until
  * @property int $role_id
  * @property int|null $owner_id
+ * @property string|null $organisation_id
+ * @property string|null $owner_principal_id
+ * @property string|null $ceiling_principal_id
+ * @property int $ceiling_version
  * @property int|null $created_by
  * @property string|null $oauth_client_id
  * @property list<string>|null $collection_slugs
@@ -124,6 +130,7 @@ class ApiKey extends Model
             'scopes' => 'array',
             'ip_allowlist' => 'array',
             'rate_limit_per_minute' => 'integer',
+            'ceiling_version' => 'integer',
             'expires_at' => 'datetime',
             'previous_key_valid_until' => 'datetime',
             'last_used_at' => 'datetime',
@@ -212,6 +219,11 @@ class ApiKey extends Model
             if ($key->uuid === null || $key->uuid === '') {
                 $key->uuid = (string) Str::uuid();
             }
+
+            if ($key->getConnection()->getSchemaBuilder()->hasColumn($key->getTable(), 'organisation_id')) {
+                $teamId = app(PermissionRegistrar::class)->getPermissionsTeamId();
+                $key->organisation_id ??= is_string($teamId) ? $teamId : Organisation::DEFAULT_ID;
+            }
         });
     }
 
@@ -239,6 +251,18 @@ class ApiKey extends Model
     public function owner(): BelongsTo
     {
         return $this->belongsTo(User::class, 'owner_id');
+    }
+
+    /** @return BelongsTo<Principal, $this> */
+    public function ownerPrincipal(): BelongsTo
+    {
+        return $this->belongsTo(Principal::class, 'owner_principal_id');
+    }
+
+    /** @return BelongsTo<Principal, $this> */
+    public function ceilingPrincipal(): BelongsTo
+    {
+        return $this->belongsTo(Principal::class, 'ceiling_principal_id');
     }
 
     /**
