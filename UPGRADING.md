@@ -63,10 +63,27 @@ The activity log records the imported grant IDs under `externa-1.6-spatie-fallba
 Only the original credential can use these grants. New keys and browser sessions need
 explicit collection grants.
 
-After cutover, run `php artisan externa:revoke-api-key-compatibility <key-uuid> --dry-run`
+After upgrading to 1.6, run `php artisan externa:revoke-api-key-compatibility <key-uuid> --dry-run`
 to review the grant IDs. Run the same command without `--dry-run` to revoke those grants
 and record the revocation in the activity log. The key retains its other grants and
 its existing token.
+
+#### Staged resource grant rollout
+
+1.6 is the expansion release. Run the preflight on the old database, fence web nodes
+and workers during the schema upgrade, then deploy 1.6 with its teams-aware schema,
+imported grants, and denial mirror. The live policy stays in compatibility mode.
+Compare the staged evaluator's decisions with the current reader before scheduling
+activation. A later release will activate it after 1.6 is deployed and the
+synchronous narrowing mirror is available for every principal and grant transition.
+
+After that later activation, use the deployed 1.6 build as the rollback target.
+Keep the forward database and its cutover epoch. The guarded REST and GraphQL readers
+intersect the compatibility reader with live grants. Keep other readers, application
+writes, queue workers, and scheduled jobs fenced during the rollback. If the evaluator
+or registry cannot authorize an intended row, restore access through the audited
+grant path on the activation release and validate it before reopening the affected
+interface.
 
 #### Super-admin groups and restoration
 
@@ -97,8 +114,8 @@ The migrations add stable role UUIDs and assign legacy roles and direct assignme
 to the default organisation. The global super-admin role stays global and its direct
 assignments carry the default organisation's team UUID. The rebuild preserves the
 original identifiers, assignment tuples, permission records, and database references.
-Keep the forward schema and use a teams-aware compatibility build for application
-rollback. Older builds cannot write the required team keys.
+Keep the forward schema and use the deployed 1.6 build for rollback after the later
+activation. Older builds cannot write the required team keys.
 
 Existing users and activity records are assigned to the default organisation. User
 administration and the activity log and its exports use the caller's organisation.

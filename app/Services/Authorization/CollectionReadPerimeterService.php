@@ -22,23 +22,25 @@ final readonly class CollectionReadPerimeterService
         private PerimeterEvaluatorService $perimeter,
         private CollectionItemFilterCompilerService $itemFilters,
         private TeamContextContract $teams,
+        private ResourceGrantRollbackService $rollback,
     ) {}
 
     public function isEnabled(): bool
     {
-        return config()->boolean('access.resource_grants.enabled');
+        return $this->rollback->requiresIntersection();
     }
 
     public function allowsCollection(Collection $collection): bool
     {
-        return $this->query($collection, ExternaResourceRegistryService::COLLECTIONS)?->where('record_key', $collection->id)->exists() ?? false;
+        return $this->query($collection, ExternaResourceRegistryService::COLLECTIONS)
+            ?->useWritePdo()->where('record_key', $collection->id)->exists() ?? false;
     }
 
     /** @param Builder<Collection> $collections */
     public function constrainCollections(Builder $collections): void
     {
         $organisationId = $this->teams->currentId();
-        $allowed = $organisationId === null ? null : $this->perimeter->constraintFor(new PerimeterRequestData(
+        $allowed = ! is_string($organisationId) ? null : $this->perimeter->constraintFor(new PerimeterRequestData(
             ExternaResourceRegistryService::COLLECTIONS,
             'read',
             $organisationId,

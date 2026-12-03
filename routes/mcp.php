@@ -34,6 +34,7 @@ use App\Http\Middleware\AddMcpAuthenticateChallengeMiddleware;
 use App\Http\Middleware\AuthenticateMcpRequestMiddleware;
 use App\Http\Middleware\EnsureMcpEnabledMiddleware;
 use App\Http\Middleware\EnsureMcpOAuthEnabledMiddleware;
+use App\Http\Middleware\FenceResourceRollbackMiddleware;
 use App\Http\Middleware\ValidateMcpOAuthAuthorizationRequestMiddleware;
 use App\Http\Middleware\ValidateMcpOAuthTokenRequestMiddleware;
 use App\Mcp\Servers\ExternaServer;
@@ -50,6 +51,7 @@ Mcp::web('/mcp', ExternaServer::class)
     ->withoutMiddleware(AddWwwAuthenticateHeader::class)
     ->middleware([
         EnsureMcpEnabledMiddleware::class,
+        FenceResourceRollbackMiddleware::class,
         AddMcpAuthenticateChallengeMiddleware::class,
         // Auth before throttle so the mcp limiter can key by API key / user.
         AuthenticateMcpRequestMiddleware::class,
@@ -57,7 +59,7 @@ Mcp::web('/mcp', ExternaServer::class)
     ])
     ->name('mcp');
 
-Route::middleware(EnsureMcpOAuthEnabledMiddleware::class)->group(function (): void {
+Route::middleware([EnsureMcpOAuthEnabledMiddleware::class, FenceResourceRollbackMiddleware::class])->group(function (): void {
     // Every advertised URL comes from config('app.url'), never the request Host. Register
     // root and nested discovery before Mcp::oauthRoutes() so laravel/mcp's url('/') documents
     // are shadowed (first match wins).

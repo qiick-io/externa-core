@@ -82,14 +82,21 @@ final class ApiKeyUpgradeReportService
     }
 
     /** @return Generator<int, array{keyPublicId: string, collectionSlug: string, action: string, filter: array<string, mixed>}> */
-    public function prospectiveWrites(): Generator
+    public function prospectiveWrites(?int $plannedRootId): Generator
     {
         $actions = [CollectionPermissionActionEnum::Create, CollectionPermissionActionEnum::Update];
+        $plannedRoot = $plannedRootId === null ? null : User::query()->find($plannedRootId);
 
         foreach ($this->activeKeys()->with(['role', 'owner'])->lazyById(250) as $key) {
             if (! $key->role instanceof Role || $key->role->name === RoleEnum::SuperAdmin->value
                 || ! $key->allowsCollectionAction(CollectionPermissionActionEnum::Update)) {
                 continue;
+            }
+
+            if ($plannedRoot instanceof User && $key->owner_id === null && $key->getRawOriginal('owner_principal_id') === null) {
+                // Project the same human ceiling as a migrated service key without persisting it.
+                $key->owner_id = $plannedRoot->id;
+                $key->setRelation('owner', $plannedRoot);
             }
 
             $request = new Request;

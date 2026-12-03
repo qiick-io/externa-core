@@ -12,7 +12,10 @@ use Qiick\Access\Data\ResourceGrantData;
 /** Audits staging writes and confines provisioning to the credential and role import. */
 final readonly class ImportedResourceGrantGovernanceService implements ResourceGrantGovernanceContract
 {
-    public function __construct(private ResourceGrantImportContextService $context) {}
+    public function __construct(
+        private ResourceGrantImportContextService $context,
+        private ResourceGrantRollbackService $rollback,
+    ) {}
 
     public function authorize(?string $organisationId, string $operation): ?int
     {
@@ -39,6 +42,10 @@ final readonly class ImportedResourceGrantGovernanceService implements ResourceG
     {
         $organisationId = is_string($after['organisation_id'] ?? null) ? $after['organisation_id'] : null;
         $compatibilityKey = $this->context->compatibilityRevocation($organisationId);
+
+        if (in_array($operation, ['revoke', 'erase', 'prune'], true) && is_string($before['organisation_id'] ?? null)) {
+            $this->rollback->recordDenial($database, $before);
+        }
 
         if ($compatibilityKey !== null) {
             if ($operation !== 'revoke' || ($after['source'] ?? null) !== ExternaResourceRegistryService::SPATIE_FALLBACK_SOURCE

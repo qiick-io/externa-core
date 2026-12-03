@@ -35,18 +35,15 @@ class CollectionController extends Controller
 
         if ($perimeter->isEnabled()) {
             $perimeter->constrainCollections($query);
-        } else {
-            $access = $this->apiAccess($request);
-            $matrix = app(CollectionPermissionGuardService::class)->matrixForRole($access->roleId());
-            $readableIds = array_keys(array_filter($matrix, fn (array $actions): bool => ($actions['read'] ?? false) === true));
-            $query->whereIn('id', $readableIds);
         }
 
-        $collections = $query->get(['id', 'name', 'slug', 'is_singleton', 'sort_order', 'description', 'status', 'icon', 'color']);
-        if (! $perimeter->isEnabled()) {
-            $enforcer = app(CollectionPermissionEnforcerService::class);
-            $collections = $collections->filter(fn (Collection $collection): bool => $enforcer->isCollectionReadable($request, $collection));
-        }
+        $access = $this->apiAccess($request);
+        $matrix = app(CollectionPermissionGuardService::class)->matrixForRole($access->roleId());
+        $readableIds = array_keys(array_filter($matrix, fn (array $actions): bool => ($actions['read'] ?? false) === true));
+        $enforcer = app(CollectionPermissionEnforcerService::class);
+        $collections = $query->whereIn('id', $readableIds)
+            ->get(['id', 'public_id', 'organisation_id', 'name', 'slug', 'is_singleton', 'sort_order', 'description', 'status', 'icon', 'color'])
+            ->filter(fn (Collection $collection): bool => $enforcer->isCollectionReadable($request, $collection));
 
         return response()->json([
             'data' => $collections->map(fn (Collection $collection): array => [

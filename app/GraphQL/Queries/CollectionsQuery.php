@@ -26,15 +26,12 @@ final class CollectionsQuery
             $perimeter->constrainCollections($query);
         }
 
-        $collections = $query->get(['id', 'name', 'slug', 'is_singleton']);
-        if (! $perimeter->isEnabled()) {
-            $access = app(ApiAccessData::class);
-            $matrix = app(CollectionPermissionGuardService::class)->matrixForRole($access->roleId());
-            $gate = Gate::forUser(request()->user());
-            $collections = $collections
-                ->filter(fn (Collection $collection): bool => (bool) ($matrix[$collection->id][CollectionPermissionActionEnum::Read->value] ?? false))
-                ->filter(fn (Collection $collection): bool => $gate->allows('viewItems', $collection));
-        }
+        $access = app(ApiAccessData::class);
+        $matrix = app(CollectionPermissionGuardService::class)->matrixForRole($access->roleId());
+        $gate = Gate::forUser(request()->user());
+        $collections = $query->get(['id', 'public_id', 'organisation_id', 'name', 'slug', 'is_singleton'])
+            ->filter(fn (Collection $collection): bool => (bool) ($matrix[$collection->id][CollectionPermissionActionEnum::Read->value] ?? false))
+            ->filter(fn (Collection $collection): bool => $gate->allows('viewItems', $collection));
 
         return $collections
             ->map(fn (Collection $collection): array => [

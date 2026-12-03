@@ -12,6 +12,7 @@ use App\Models\CollectionItem;
 use App\Models\User;
 use App\Services\Authorization\CollectionReadPerimeterService;
 use App\Services\Authorization\EffectivePermissionResolverService;
+use App\Services\Authorization\ResourceGrantRollbackService;
 use App\Services\Collections\CollectionItemQueryService;
 use App\Services\Collections\CollectionLocaleResolverService;
 use Illuminate\Database\Eloquent\Builder;
@@ -29,6 +30,7 @@ class CollectionPermissionEnforcerService
         private CollectionItemQueryService $itemQueryService,
         private CollectionLocaleResolverService $locales,
         private CollectionReadPerimeterService $readPerimeter,
+        private ResourceGrantRollbackService $rollback,
     ) {}
 
     /**
@@ -128,8 +130,9 @@ class CollectionPermissionEnforcerService
         Collection $collection,
         CollectionPermissionActionEnum $action,
     ): bool {
-        if ($this->readPerimeter->isEnabled() && $action === CollectionPermissionActionEnum::Read) {
-            return $this->readPerimeter->allowsCollection($collection);
+        if ($this->readPerimeter->isEnabled()
+            && ($action !== CollectionPermissionActionEnum::Read || ! $this->readPerimeter->allowsCollection($collection))) {
+            return false;
         }
 
         $access = $request->attributes->get('apiAccess');
@@ -146,6 +149,7 @@ class CollectionPermissionEnforcerService
             if (
                 ! $apiKey->allowsCollectionSlug((string) $collection->slug)
                 || ! $apiKey->allowsCollectionAction($action)
+                || $this->rollback->deniesCredentialCollection($apiKey, $collection, $action)
             ) {
                 return false;
             }
@@ -202,12 +206,6 @@ class CollectionPermissionEnforcerService
      */
     public function constrainReadableItems(Request $request, Collection $collection, Builder $query, ?string $locale = null): void
     {
-        if ($this->readPerimeter->isEnabled()) {
-            $this->readPerimeter->constrainItems($query, $collection, $locale);
-
-            return;
-        }
-
         if (! $this->isCollectionReadable($request, $collection)) {
             $query->whereKey([]);
 
@@ -222,7 +220,7 @@ class CollectionPermissionEnforcerService
         }
 
         $query->where($query->getModel()->qualifyColumn('collection_id'), $collection->id);
-        $this->applyResolvedItemFilter($query, $collection, $rules['item_filter'], $locale);
+        $this->applyItemFilterToQuery($request, $collection, $query, $locale);
     }
 
     /**
@@ -230,6 +228,10 @@ class CollectionPermissionEnforcerService
      */
     public function isDraftReadable(Request $request, Collection $collection, array $normalizedDraft, string $locale): bool
     {
+        if ($this->readPerimeter->isEnabled()) {
+            return false;
+        }
+
         $rules = $this->resolveRules($request, $collection);
 
         return $rules !== null
@@ -344,8 +346,6 @@ class CollectionPermissionEnforcerService
     {
         if ($this->readPerimeter->isEnabled()) {
             $this->readPerimeter->constrainItems($query, $collection, $locale);
-
-            return;
         }
 
         $rules = $this->resolveRules($request, $collection);

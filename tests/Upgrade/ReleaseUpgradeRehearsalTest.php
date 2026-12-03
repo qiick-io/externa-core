@@ -454,25 +454,20 @@ test('super-admin group upgrades preserve released permissions and archive compe
         }
     }
 
-    config(['access.resource_grants.enabled' => true]);
+    expect(DB::table('access_rollout_state')->value('cutover_epoch'))->toEqual(0);
 
-    try {
-        foreach ($fallbackSecrets as $keyId => $fallbackSecret) {
-            $response = $this->withToken($fallbackSecret)->getJson('/api/v1/collections/incident-files/items?locale=en')->assertOk();
-            expect(array_column($response->json('data'), 'id'))->toBe($fallbackKeyRows[$keyId]);
-            $response->assertJsonPath('data.0.data', ['title' => 'Incident record'])
-                ->assertJsonPath('meta.total', count($fallbackKeyRows[$keyId]));
+    foreach ($fallbackSecrets as $keyId => $fallbackSecret) {
+        $response = $this->withToken($fallbackSecret)->getJson('/api/v1/collections/incident-files/items?locale=en')->assertOk();
+        expect(array_column($response->json('data'), 'id'))->toBe($fallbackKeyRows[$keyId]);
+        $response->assertJsonPath('data.0.data', ['title' => 'Incident record'])
+            ->assertJsonPath('meta.total', count($fallbackKeyRows[$keyId]));
 
-            $graphQl = $this->withToken($fallbackSecret)->postJson('/api/graphql', [
-                'query' => 'query { items(collection: "incident-files") { data { id data } meta { total } } }',
-            ])->assertOk()->assertJsonMissingPath('errors');
-            expect(array_map(intval(...), array_column($graphQl->json('data.items.data'), 'id')))->toBe($fallbackKeyRows[$keyId]);
-            $graphQl->assertJsonPath('data.items.data.0.data', ['title' => 'Incident record'])
-                ->assertJsonPath('data.items.meta.total', count($fallbackKeyRows[$keyId]));
-
-        }
-    } finally {
-        config(['access.resource_grants.enabled' => false]);
+        $graphQl = $this->withToken($fallbackSecret)->postJson('/api/graphql', [
+            'query' => 'query { items(collection: "incident-files") { data { id data } meta { total } } }',
+        ])->assertOk()->assertJsonMissingPath('errors');
+        expect(array_map(intval(...), array_column($graphQl->json('data.items.data'), 'id')))->toBe($fallbackKeyRows[$keyId]);
+        $graphQl->assertJsonPath('data.items.data.0.data', ['title' => 'Incident record'])
+            ->assertJsonPath('data.items.meta.total', count($fallbackKeyRows[$keyId]));
     }
 
     expect(DB::table('activity_log')->where('event', 'api_key_spatie_fallback_imported')->count())->toBe(2);
@@ -503,13 +498,8 @@ test('super-admin group upgrades preserve released permissions and archive compe
         }
     }
 
-    config(['access.resource_grants.enabled' => true]);
-
-    try {
-        $this->withToken($fallbackSecrets[$revokedKey->id])->getJson('/api/v1/collections/incident-files/items')->assertForbidden();
-    } finally {
-        config(['access.resource_grants.enabled' => false]);
-    }
+    expect(DB::table('access_rollback_denials')->where('source_public_id', $revokedKey->uuid)->count())->toBe(3);
+    $this->withToken($fallbackSecrets[$revokedKey->id])->getJson('/api/v1/collections/incident-files/items')->assertForbidden();
 
     $principal = Principal::query()->where('user_id', $ordinaryUser)->sole();
     expect($principal->organisation_id)->toBe(Organisation::DEFAULT_ID);
@@ -538,6 +528,16 @@ test('super-admin group upgrades preserve released permissions and archive compe
     expect(Artisan::call('externa:restore-access-assignments', ['userId' => $directSuperAdmin]))->toBe(0);
     expect($resolver->permissionsFor(User::query()->findOrFail($directSuperAdmin)))->toBe([PermissionEnum::CanShowUsers->value]);
     expect(DB::table('activity_log')->where('event', 'access_assignment_restored')->count())->toBe(3);
+
+    // The later activation release would publish this epoch after fencing its writers.
+    DB::table('access_rollout_state')->where('id', 1)->update(['cutover_epoch' => 1]);
+    $unrevokedKeyId = array_values(array_diff(array_keys($fallbackSecrets), [$revokedKey->id]))[0];
+    $this->withToken($fallbackSecrets[$revokedKey->id])->getJson('/api/v1/collections/incident-files/items')->assertForbidden();
+    $this->withToken($fallbackSecrets[$unrevokedKeyId])->getJson('/api/v1/collections/incident-files/items')
+        ->assertOk()->assertJsonPath('data.0.data', ['title' => 'Incident record'])->assertJsonPath('meta.total', 1);
+    $this->postJson('/api/graphql', [
+        'query' => 'query { items(collection: "incident-files") { data { id data } meta { total } } }',
+    ])->assertOk()->assertJsonMissingPath('errors')->assertJsonPath('data.items.meta.total', 1);
 
     Schema::table('user_groups', fn ($table) => $table->dropUnique('user_groups_name_unique'));
     (new AssertsGroupTablesSchema(DB::connection(), Organisation::DEFAULT_ID))->assertShape();

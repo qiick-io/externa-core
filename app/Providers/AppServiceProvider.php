@@ -34,6 +34,7 @@ use App\Services\Authorization\ImportedResourceGrantGovernanceService;
 use App\Services\Authorization\OrganisationScopeService;
 use App\Services\Authorization\RequestActorResolverService;
 use App\Services\Authorization\ResourceGrantImportContextService;
+use App\Services\Authorization\ResourceGrantRollbackService;
 use App\Services\Http\CurlSseStreamerService;
 use App\Services\Settings\Project\ProjectSecuritySettingsService;
 use App\Services\Settings\ProjectSettingsService;
@@ -115,6 +116,7 @@ class AppServiceProvider extends ServiceProvider
         $this->app->bind(TwoFactorResponderContract::class, AccessResponseService::class);
         $this->app->bind(AuthorizationResponderContract::class, AccessResponseService::class);
         $this->app->scoped(ResourceGrantImportContextService::class);
+        $this->app->scoped(ResourceGrantRollbackService::class);
         $this->app->scoped(CollectionItemFilterCompilerService::class);
         $this->app->scoped(OrganisationScopeService::class);
         $this->app->bind(ResourceGrantGovernanceContract::class, ImportedResourceGrantGovernanceService::class);

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Api;
 
+use App\Services\Authorization\ResourceGrantRollbackService;
 use Illuminate\Support\Facades\Cache;
 
 /**
@@ -120,7 +121,7 @@ final class PublicApiResponseCacheService
      */
     public function remember(string $key, callable $callback, bool $isCacheable = true): mixed
     {
-        if (! $isCacheable || config()->boolean('access.resource_grants.enabled')) {
+        if (! $isCacheable || app(ResourceGrantRollbackService::class)->requiresIntersection()) {
             return $callback();
         }
 

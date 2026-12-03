@@ -15,6 +15,7 @@ use App\Models\Organisation;
 use App\Models\User;
 use App\Services\Authorization\EffectivePermissionResolverService;
 use App\Services\Authorization\OrganisationScopeService;
+use App\Services\Authorization\ResourceGrantRollbackService;
 use App\Services\Mcp\McpAccessTokenAuthenticatorService;
 use Illuminate\Http\Request;
 use Qiick\Access\Principals\PrincipalDirectory;
@@ -182,7 +183,7 @@ final class ApiKeyAuthenticatorService
         }
 
         if ($apiKey->owner_id === null) {
-            if ($isOwnerRequired || config()->boolean('access.resource_grants.enabled')) {
+            if ($isOwnerRequired || app(ResourceGrantRollbackService::class)->requiresIntersection()) {
                 throw ApiKeyRejectedException::unusableKey($isOwnerRequired
                     ? __('MCP requires an API key with an owner.') : $inactiveOwner);
             }

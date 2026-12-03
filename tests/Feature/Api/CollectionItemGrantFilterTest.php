@@ -114,19 +114,37 @@ it('evaluates typed role conditions consistently across item and field reads', f
     $surface = $restIndex->uri();
     $path = '/'.str_replace('{slug}', $collection->slug, $surface).'?locale=en&per_page=1';
     $visibleId = $items[$expected['en'][0]];
+    $graphQlSurface = Route::getRoutes()->getByName('graphql')->uri();
+    $observation = ['count' => 1, 'values' => ['title' => 'Example'], 'record' => $visibleId];
+
+    DB::table('access_rollout_state')->where('id', 1)->update(['cutover_epoch' => 1]);
 
     (new PerimeterConformanceService)->assertHiddenRowsAreUnobservable(
-        [$surface],
-        [$surface => function () use ($path, $issued): array {
-            $response = $this->withToken($issued->plainTextKey)->getJson($path)->assertOk();
+        [$surface, $graphQlSurface],
+        [
+            $surface => function () use ($path, $issued): array {
+                $response = $this->withToken($issued->plainTextKey)->getJson($path)->assertOk();
 
-            return [
-                'count' => $response->json('meta.total'),
-                'values' => $response->json('data.0.data'),
-                'record' => $response->json('data.0.id'),
-            ];
-        }],
-        [$surface => ['count' => 1, 'values' => ['title' => 'Example'], 'record' => $visibleId]],
+                return [
+                    'count' => $response->json('meta.total'),
+                    'values' => $response->json('data.0.data'),
+                    'record' => $response->json('data.0.id'),
+                ];
+            },
+            $graphQlSurface => function () use ($graphQlSurface, $collection, $issued): array {
+                $response = $this->withToken($issued->plainTextKey)->postJson('/'.$graphQlSurface.'?locale=en', [
+                    'query' => 'query ($slug: String!) { items(collection: $slug, perPage: 1) { data { id data } meta { total } } }',
+                    'variables' => ['slug' => $collection->slug],
+                ])->assertOk()->assertJsonMissingPath('errors');
+
+                return [
+                    'count' => $response->json('data.items.meta.total'),
+                    'values' => $response->json('data.items.data.0.data'),
+                    'record' => (int) $response->json('data.items.data.0.id'),
+                ];
+            },
+        ],
+        [$surface => $observation, $graphQlSurface => $observation],
         function () use ($writer, $collection): void {
             $newHiddenRow = CollectionItem::factory()->for($collection)->create();
             $writer->sync($newHiddenRow, $collection, [

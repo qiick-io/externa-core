@@ -80,7 +80,7 @@ class CollectionItemResource extends JsonResource
             $data = app(RelationIncludeHydratorService::class)->hydrate($data, $item->collection, $include, $request);
         }
 
-        if ($item->collection !== null && ! $perimeter->isEnabled()) {
+        if ($item->collection !== null) {
             $data = app(CollectionPermissionEnforcerService::class)
                 ->stripData($request, $item->collection, $data);
         }

@@ -50,7 +50,9 @@ final class ReportApiKeyUpgradeCommand extends Command
                 $this->line(json_encode($impact, JSON_THROW_ON_ERROR));
             }
 
-            foreach ($report->prospectiveWrites() as $write) {
+            $serviceRoot = $report->defaultOrganisationServiceRoot();
+
+            foreach ($report->prospectiveWrites($serviceRoot?->rootUserId) as $write) {
                 $this->line(json_encode(['operation' => 'checkProposedValues', ...$write], JSON_THROW_ON_ERROR));
             }
 
@@ -65,8 +67,6 @@ final class ReportApiKeyUpgradeCommand extends Command
                     ...$grant,
                 ], JSON_THROW_ON_ERROR));
             }
-
-            $serviceRoot = $report->defaultOrganisationServiceRoot();
 
             if ($serviceRoot !== null && $serviceRoot->rootUserId === null) {
                 $this->error('Default organisation: active ownerless API keys require an active verified administrator.');

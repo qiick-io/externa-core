@@ -1,5 +1,8 @@
 <?php
 
+declare(strict_types=1);
+
+use App\Actions\Roles\ImportRoleResourceGrantsAction;
 use App\Enums\CollectionPermissionActionEnum;
 use App\Enums\FieldTypeEnum;
 use App\Enums\FilePermissionActionEnum;
@@ -13,6 +16,7 @@ use App\Models\CollectionPermission;
 use App\Models\File;
 use App\Models\Role;
 use App\Services\Api\CollectionPermissionGuardService;
+use App\Services\Authorization\ExternaResourceRegistryService;
 use App\Services\Collections\CollectionItemValuesWriterService;
 use App\Services\FileService;
 use App\Services\FileTransformService;
@@ -20,6 +24,7 @@ use App\Services\Settings\SettingsRepositoryService;
 use Database\Seeders\PermissionSeeder;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 
@@ -91,6 +96,31 @@ it('searches files via backend query param', function (): void {
         ->assertOk()
         ->assertJsonCount(1, 'data')
         ->assertJsonPath('data.0.filename', 'alpha.jpg');
+});
+
+it('keeps rollback file listings, metadata and delivery inside the live grants', function (): void {
+    grantPublicFileActions([FilePermissionActionEnum::Read]);
+    $public = makeStoredFile('published.jpg');
+    $private = makeStoredFile('restricted.jpg');
+    $private->update(['access' => 'private']);
+    app(ImportRoleResourceGrantsAction::class)->execute();
+
+    grantPublicFileActions([FilePermissionActionEnum::ReadPrivate]);
+    $this->getJson("/api/v1/files/{$private->id}")->assertOk();
+    DB::table('access_rollout_state')->where('id', 1)->update(['cutover_epoch' => 1]);
+
+    $this->getJson('/api/v1/files')->assertOk()->assertJsonPath('meta.total', 1)
+        ->assertJsonPath('data.0.id', $public->id);
+    $this->getJson("/api/v1/files/{$private->id}")->assertForbidden();
+    $this->getJson("/api/v1/files/{$private->id}/content")->assertForbidden();
+    $this->getJson("/api/v1/files/{$private->id}/transforms/thumbnail")->assertForbidden();
+    $this->get("/api/v1/files/{$public->id}/content")->assertOk();
+    $this->postJson('/api/v1/files')->assertServiceUnavailable();
+
+    DB::table('resource_grants')->where('source', ExternaResourceRegistryService::FILE_ROLE_SOURCE)
+        ->where('action_key', 'content')->update(['revoked_at' => now()]);
+    $this->getJson("/api/v1/files/{$public->id}/content")->assertForbidden();
+    $this->getJson("/api/v1/files/{$public->id}")->assertOk();
 });
 
 it('gates create update delete independently', function (): void {

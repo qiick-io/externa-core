@@ -93,7 +93,7 @@ class CollectionItemQueryService
         $fieldsByName = $collection->fields->keyBy('name');
         $locale ??= $this->localeResolver->resolve();
         $perimeter = $request === null ? null : app(CollectionReadPerimeterService::class);
-        $fieldRules = $request !== null && $perimeter?->isEnabled() !== true
+        $fieldRules = $request !== null
             ? app(CollectionPermissionEnforcerService::class)->resolveRules($request, $collection)
             : null;
 

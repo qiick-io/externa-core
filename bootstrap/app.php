@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 use App\Http\Exceptions\RenderNotFoundResponse;
 use App\Http\Middleware\AssignRequestIdMiddleware;
 use App\Http\Middleware\ConfigurePublicApiCorsMiddleware;
@@ -8,6 +10,7 @@ use App\Http\Middleware\EnsureMemberEmailIsVerifiedMiddleware;
 use App\Http\Middleware\EnsureSidebarModuleEnabledMiddleware;
 use App\Http\Middleware\EnsureTwoFactorIsEnabledMiddleware;
 use App\Http\Middleware\EnsureUserHasPermissionMiddleware;
+use App\Http\Middleware\FenceResourceRollbackMiddleware;
 use App\Http\Middleware\HandleAppearance;
 use App\Http\Middleware\HandleInertiaRequests;
 use App\Http\Middleware\SelectMemberOrganisationMiddleware;
@@ -71,7 +74,8 @@ return Application::configure(basePath: dirname(__DIR__))
             'auth/oidc/backchannel-logout',
         ]);
 
-        $middleware->web(append: [
+        $middleware->api(prepend: [FenceResourceRollbackMiddleware::class]);
+        $middleware->web(prepend: [FenceResourceRollbackMiddleware::class], append: [
             HandleAppearance::class,
             SetLocaleMiddleware::class,
             SelectMemberOrganisationMiddleware::class,
