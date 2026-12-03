@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Services\Api;
 
 use App\Services\Collections\FieldConditionEvaluatorService;
@@ -131,17 +133,7 @@ class CollectionPermissionRulesService
      */
     public function isMatchingItem(array $normalized, array $data): bool
     {
-        $filter = $normalized['item_filter'];
-        if ($filter === null) {
-            return true;
-        }
-
-        $rules = $filter['rules'] ?? [];
-        if (! is_array($rules) || $rules === []) {
-            return true;
-        }
-
-        return $this->conditionEvaluator->isMatchingRules($rules, $data);
+        return $this->conditionEvaluator->isMatchingRules(self::filterRules($normalized['item_filter'] ?? []), $data);
     }
 
     /**
@@ -208,25 +200,37 @@ class CollectionPermissionRulesService
      */
     public function isMatchingMergedItem(array $normalized, array $data): bool
     {
-        $filter = $normalized['item_filter'];
-        if ($filter === null) {
-            return true;
+        return array_any(
+            self::itemFilterRuleGroups($normalized['item_filter']),
+            fn (array $rules): bool => $this->conditionEvaluator->isMatchingRules($rules, $data),
+        );
+    }
+
+    /**
+     * Detail and list reads use the same OR across grants and AND within each grant.
+     * Keep conditions in order so multiple conditions on one field all survive.
+     *
+     * @param  array<string, mixed>|null  $itemFilter
+     * @return list<list<mixed>>
+     */
+    public static function itemFilterRuleGroups(?array $itemFilter): array
+    {
+        $roleFilters = $itemFilter['_or'] ?? null;
+        if (! is_array($roleFilters)) {
+            return [self::filterRules($itemFilter ?? [])];
         }
 
-        if (isset($filter['_or']) && is_array($filter['_or'])) {
-            foreach ($filter['_or'] as $candidate) {
-                if (! is_array($candidate)) {
-                    continue;
-                }
-                $rules = $candidate['rules'] ?? [];
-                if (! is_array($rules) || $rules === [] || $this->conditionEvaluator->isMatchingRules($rules, $data)) {
-                    return true;
-                }
-            }
+        return array_values(array_map(self::filterRules(...), array_filter($roleFilters, 'is_array')));
+    }
 
-            return false;
-        }
+    /**
+     * @param  array<mixed>  $itemFilter
+     * @return list<mixed>
+     */
+    private static function filterRules(array $itemFilter): array
+    {
+        $rules = $itemFilter['rules'] ?? null;
 
-        return $this->isMatchingItem($normalized, $data);
+        return is_array($rules) ? array_values($rules) : [];
     }
 }

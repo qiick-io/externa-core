@@ -553,12 +553,6 @@ parameters:
 			path: app/Services/Api/CollectionPermissionGuardService.php
 
 		-
-			message: '#^Parameter \#1 \$rules of method App\\Services\\Collections\\FieldConditionEvaluatorService\:\:isMatchingRules\(\) expects list\<mixed\>, non\-empty\-array\<mixed, mixed\> given\.$#'
-			identifier: argument.type
-			count: 2
-			path: app/Services/Api/CollectionPermissionRulesService.php
-
-		-
 			message: '#^Cannot cast App\\Enums\\FieldTypeEnum to string\.$#'
 			identifier: cast.string
 			count: 1
