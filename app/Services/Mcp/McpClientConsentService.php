@@ -12,6 +12,7 @@ use App\Models\Role;
 use App\Models\User;
 use App\Services\Api\CollectionPermissionEnforcerService;
 use App\Services\Authorization\EffectivePermissionResolverService;
+use App\Services\Authorization\OrganisationScopeService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection as SupportCollection;
 use Laravel\Passport\Bridge\Client as BridgeClient;
@@ -45,6 +46,7 @@ final class McpClientConsentService
 {
     public function __construct(
         private readonly EffectivePermissionResolverService $permissionResolver,
+        private readonly OrganisationScopeService $organisations,
         private readonly CollectionPermissionEnforcerService $collectionPermissionEnforcer,
     ) {}
 
@@ -110,6 +112,7 @@ final class McpClientConsentService
     public function grantableRoles(User $user): SupportCollection
     {
         $roleQuery = Role::query()
+            ->where('organisation_id', $this->organisations->organisation($user))
             ->whereNotIn('name', [RoleEnum::SuperAdmin->value, RoleEnum::Public->value])
             ->orderBy('name');
 
@@ -127,7 +130,14 @@ final class McpClientConsentService
      */
     public function readableCollections(Request $request): SupportCollection
     {
+        $user = $request->user();
+
+        if (! $user instanceof User) {
+            return new SupportCollection;
+        }
+
         return Collection::query()
+            ->where('organisation_id', $this->organisations->organisation($user))
             ->active()
             ->orderBy('name')
             ->get()
@@ -143,7 +153,8 @@ final class McpClientConsentService
      */
     public function canGrant(User $user, array $offeredScopes): bool
     {
-        if (! $this->permissionResolver->hasPermission($user, PermissionEnum::CanUseAi->value)) {
+        if (! $user->is_active || $user->email_verified_at === null
+            || ! $this->permissionResolver->hasPermission($user, PermissionEnum::CanUseAi->value)) {
             return false;
         }
 

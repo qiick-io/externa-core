@@ -146,10 +146,11 @@ class RoleController extends Controller
     public static function uniqueDuplicateRoleName(string $sourceName): string
     {
         $guard = config('auth.defaults.guard', 'web');
+        $organisation = app(TeamContextContract::class)->currentId();
         $candidate = $sourceName.'-copy';
         $suffix = 2;
 
-        while (Role::query()->where('guard_name', $guard)->where('name', $candidate)->exists()) {
+        while (Role::query()->where('organisation_id', $organisation)->where('guard_name', $guard)->where('name', $candidate)->exists()) {
             $candidate = $sourceName.'-copy-'.$suffix;
             $suffix++;
         }

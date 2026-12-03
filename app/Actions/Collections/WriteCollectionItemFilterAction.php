@@ -24,12 +24,13 @@ final readonly class WriteCollectionItemFilterAction
     public function execute(Collection $collection, array $rules): string
     {
         $collection->loadMissing('fields');
+        $fields = $collection->fields->keyBy('name');
         $conditions = [];
 
         foreach ($rules as $position => $rule) {
             $name = is_array($rule) ? ($rule['field'] ?? null) : null;
             $operator = is_array($rule) ? ($rule['operator'] ?? null) : null;
-            $field = is_string($name) ? $collection->fields->firstWhere('name', $name) : null;
+            $field = is_string($name) ? $fields->get($name) : null;
             $isSupported = $field instanceof CollectionField && ! $field->type->isNoData()
                 && in_array($operator, ['equals', 'not_equals', 'empty', 'not_empty'], true);
             $kind = $isSupported ? $this->conditions->valueKind($field->type) : null;

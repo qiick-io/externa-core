@@ -4,13 +4,16 @@ declare(strict_types=1);
 
 namespace App\Actions\Mcp;
 
+use App\Actions\ApiKeys\BindHumanApiKeyAction;
 use App\Data\Mcp\McpClientGrantData;
 use App\Enums\ApiKeyScopeEnum;
 use App\Models\ApiKey;
+use App\Models\User;
 use App\Services\Mcp\McpClientCredentialsService;
 use App\Services\Mcp\McpOAuthRedirectUriService;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Qiick\Access\SuperAdminMutex;
 
 /**
  * Record what a user approved for a remote MCP client (#802): the grant row every access token
@@ -32,11 +35,20 @@ final class GrantMcpClientAccessAction
 {
     public function __construct(
         private readonly McpClientCredentialsService $clientCredentials,
+        private readonly BindHumanApiKeyAction $bind,
     ) {}
 
     public function execute(McpClientGrantData $grantData): ApiKey
     {
-        return DB::transaction(function () use ($grantData): ApiKey {
+        $database = DB::connection();
+        SuperAdminMutex::assertCommittedIsolation($database);
+
+        return $database->transaction(function () use ($grantData, $database): ApiKey {
+            SuperAdminMutex::acquire($database);
+            $owner = User::query()->where('is_active', true)->whereNotNull('email_verified_at')->lockForUpdate()
+                ->find($grantData->user->id);
+            abort_if($owner === null, 403);
+
             $previousGrant = ApiKey::query()
                 ->where('oauth_client_id', $grantData->client->getKey())
                 ->where('owner_id', $grantData->user->id)
@@ -60,6 +72,7 @@ final class GrantMcpClientAccessAction
                 'created_by' => $grantData->user->id,
             ]);
 
+            $this->bind->execute($grant, $owner);
             $this->clientCredentials->revokeIssuedCredentials((string) $grantData->client->getKey(), $grantData->user->id);
 
             activity('api-keys')

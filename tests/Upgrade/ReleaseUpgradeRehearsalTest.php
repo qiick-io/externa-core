@@ -35,6 +35,7 @@ use Qiick\Access\Testing\AssertsGroupTablesSchema;
 use Qiick\Access\Testing\AssertsPrincipalsSchema;
 use Qiick\Access\Testing\AssertsRolesSchema;
 use Qiick\Access\Testing\AssertsSpatieTeamSchema;
+use Qiick\Access\Testing\PerimeterConformanceService;
 use Qiick\Oidc\Testing\FakeIdentityProvider;
 use Tests\Support\ReleaseUpgradeFixtures;
 
@@ -340,6 +341,7 @@ test('super-admin group upgrades preserve released permissions and archive compe
     }
 
     (new AssertsSpatieTeamSchema(app('config'), DB::connection()))->assertWhenTeamsEnabled();
+    (new PerimeterConformanceService)->assertGuardedUserGroupRelation((new User)->groups());
     (new AssertsRolesSchema(DB::connection()))->assertShape();
     $principalsSchema = new AssertsPrincipalsSchema(
         DB::connection(),

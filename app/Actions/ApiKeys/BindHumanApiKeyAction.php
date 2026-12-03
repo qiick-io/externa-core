@@ -49,6 +49,7 @@ final readonly class BindHumanApiKeyAction
             $binding = [
                 'owner_principal_id' => $principal->id,
                 'ceiling_principal_id' => $profile->id,
+                'ceiling_version' => (int) $key->getRawOriginal('ceiling_version', 1),
                 'has_legacy_unverified_owner' => $hasLegacyUnverifiedOwner,
             ];
             ApiKey::query()->whereKey($key->id)->toBase()->update($binding);

@@ -17,11 +17,14 @@ use App\Models\Role;
 use App\Services\Api\CollectionPermissionSyncService;
 use App\Services\Api\FilePermissionSyncService;
 use App\Services\Authorization\EffectivePermissionResolverService;
+use App\Services\Authorization\OrganisationScopeService;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Gate;
 use Laravel\Ai\Contracts\Approvable;
 use Laravel\Ai\Contracts\Tool;
 use Laravel\Ai\Tools\Request;
+use Qiick\Access\Contracts\TeamContextContract;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\PermissionRegistrar;
 use Stringable;
@@ -141,7 +144,7 @@ class ManageRoles implements Approvable, ClassifiesToolActionsContract, Tool
 
         $guard = config('auth.defaults.guard', 'web');
 
-        if (Role::query()->where('name', $name)->where('guard_name', $guard)->exists()) {
+        if (Role::query()->where('organisation_id', app(TeamContextContract::class)->currentId())->where('name', $name)->where('guard_name', $guard)->exists()) {
             return 'Error: A role with this name already exists.';
         }
 
@@ -178,7 +181,7 @@ class ManageRoles implements Approvable, ClassifiesToolActionsContract, Tool
     private function findRoleForDuplicate(Request $request): Role|string
     {
         if ($request->filled('role_id')) {
-            $role = Role::query()->find($request->integer('role_id'));
+            $role = $this->visibleRoles(canInspectProtectedRole: true)->find($request->integer('role_id'));
 
             return $role ?? 'Error: Role not found.';
         }
@@ -188,7 +191,7 @@ class ManageRoles implements Approvable, ClassifiesToolActionsContract, Tool
             return 'Error: role_id or source_name is required to identify the source role.';
         }
 
-        $role = Role::query()
+        $role = $this->visibleRoles(canInspectProtectedRole: true)
             ->where('name', $sourceName)
             ->where('guard_name', config('auth.defaults.guard', 'web'))
             ->first();
@@ -203,7 +206,7 @@ class ManageRoles implements Approvable, ClassifiesToolActionsContract, Tool
         }
 
         $limit = min(max($request->integer('limit', 50), 1), 100);
-        $query = Role::query()->withCount('permissions')->orderBy('name');
+        $query = $this->visibleRoles()->withCount('permissions')->orderBy('name');
 
         if ($request->filled('query')) {
             $term = '%'.trim((string) $request->string('query')).'%';
@@ -250,7 +253,7 @@ class ManageRoles implements Approvable, ClassifiesToolActionsContract, Tool
 
         $guard = config('auth.defaults.guard', 'web');
 
-        $existing = Role::query()->where('name', $name)->where('guard_name', $guard)->first();
+        $existing = Role::query()->where('organisation_id', app(TeamContextContract::class)->currentId())->where('name', $name)->where('guard_name', $guard)->first();
 
         // ponytail: upsert when the model retries create after a partial success
         $role = $existing ?? Role::query()->create([
@@ -285,7 +288,7 @@ class ManageRoles implements Approvable, ClassifiesToolActionsContract, Tool
             return $error;
         }
 
-        $role = $this->findRole($request);
+        $role = $this->findRole($request, canInspectProtectedRole: true);
 
         if (is_string($role)) {
             return $role;
@@ -312,7 +315,7 @@ class ManageRoles implements Approvable, ClassifiesToolActionsContract, Tool
 
             $guard = $role->guard_name ?: config('auth.defaults.guard', 'web');
 
-            if (Role::query()->where('name', $name)->where('guard_name', $guard)->whereKeyNot($role->id)->exists()) {
+            if (Role::query()->where('organisation_id', $role->organisation_id)->where('name', $name)->where('guard_name', $guard)->whereKeyNot($role->id)->exists()) {
                 return 'Error: A role with this name already exists.';
             }
 
@@ -348,7 +351,7 @@ class ManageRoles implements Approvable, ClassifiesToolActionsContract, Tool
             return $error;
         }
 
-        $role = Role::query()->find($roleId);
+        $role = $this->visibleRoles(canInspectProtectedRole: true)->find($roleId);
 
         if ($role === null) {
             return 'Error: Role not found.';
@@ -419,10 +422,10 @@ class ManageRoles implements Approvable, ClassifiesToolActionsContract, Tool
         ], JSON_PRETTY_PRINT) ?: '[]';
     }
 
-    private function findRole(Request $request): Role|string
+    private function findRole(Request $request, bool $canInspectProtectedRole = false): Role|string
     {
         if ($request->filled('role_id')) {
-            $role = Role::query()->find($request->integer('role_id'));
+            $role = $this->visibleRoles($canInspectProtectedRole)->find($request->integer('role_id'));
 
             return $role ?? 'Error: Role not found.';
         }
@@ -433,12 +436,29 @@ class ManageRoles implements Approvable, ClassifiesToolActionsContract, Tool
             return 'Error: role_id or name is required.';
         }
 
-        $role = Role::query()
+        $role = $this->visibleRoles($canInspectProtectedRole)
             ->where('name', $name)
             ->where('guard_name', config('auth.defaults.guard', 'web'))
             ->first();
 
         return $role ?? 'Error: Role not found.';
+    }
+
+    /** @return Builder<Role> */
+    private function visibleRoles(bool $canInspectProtectedRole = false): Builder
+    {
+        $viewer = $this->authenticatedUser();
+        $organisations = app(OrganisationScopeService::class);
+
+        if ($viewer === null || ! $canInspectProtectedRole || app(EffectivePermissionResolverService::class)->isSuperAdmin($viewer)) {
+            return $organisations->restrict(Role::query(), $viewer);
+        }
+
+        // Retain the reserved role's existing policy errors on attempted writes.
+        return Role::query()->where(function (Builder $allowed) use ($organisations, $viewer): void {
+            $allowed->where('organisation_id', $organisations->organisation($viewer))
+                ->orWhere(fn (Builder $reserved) => $reserved->whereNull('organisation_id')->where('name', RoleEnum::SuperAdmin->value));
+        });
     }
 
     private function syncPermissionsFromRequest(Role $role, Request $request, bool $required): ?string

@@ -2,10 +2,14 @@
 
 declare(strict_types=1);
 
+use App\Actions\ApiKeys\CreateApiKeyAction;
 use App\Actions\Roles\ImportRoleResourceGrantsAction;
+use App\Data\Api\ApiAccessData;
+use App\Data\Api\ApiKeyData;
 use App\Enums\CollectionPermissionActionEnum;
 use App\Enums\FieldTypeEnum;
 use App\Enums\RoleEnum;
+use App\Http\Controllers\Api\V1\CollectionItemController;
 use App\Models\Collection;
 use App\Models\CollectionField;
 use App\Models\CollectionItem;
@@ -21,10 +25,12 @@ use App\Services\Settings\SettingsRepositoryService;
 use Database\Seeders\PermissionSeeder;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Route;
 use Qiick\Access\Data\PerimeterRequestData;
 use Qiick\Access\Data\ResourceScopeData;
 use Qiick\Access\Principals\PrincipalDirectory;
 use Qiick\Access\Resources\PerimeterEvaluatorService;
+use Qiick\Access\Testing\PerimeterConformanceService;
 
 it('evaluates typed role conditions consistently across item and field reads', function (string $operator, array $expected): void {
     $this->seed([PermissionSeeder::class, RoleSeeder::class]);
@@ -76,18 +82,59 @@ it('evaluates typed role conditions consistently across item and field reads', f
     $itemRead = new PerimeterRequestData(ExternaResourceRegistryService::ITEMS, 'read', Organisation::DEFAULT_ID, $scope);
     $fieldRead = new PerimeterRequestData(ExternaResourceRegistryService::FIELDS, 'read', Organisation::DEFAULT_ID, $scope);
 
-    foreach ($expected as $locale => $visible) {
-        request()->query->set('locale', $locale);
-        $released = app(CollectionItemQueryService::class)
-            ->applyPermissionItemFilter($collection->items()->getQuery(), $collection, $legacy->rules['item_filter'], $locale);
-        expect($released->pluck('id')->all())->toEqualCanonicalizing(array_values(array_intersect_key($items, array_flip($visible))));
-        expect($perimeter->allowsMany($itemRead, array_values($items)))->toEqualCanonicalizing(array_values(array_intersect_key($items, array_flip($visible))));
+    $issued = app(CreateApiKeyAction::class)->execute(ApiKeyData::fromValidated($reader, [
+        'name' => 'Read-only content',
+        'role_id' => $role->id,
+        'scopes' => ['collections:read'],
+        'collection_slugs' => [$collection->slug],
+    ]));
 
-        foreach ($items as $name => $itemId) {
-            expect($perimeter->allows($itemRead, $itemId))->toBe(in_array($name, $visible, true))
-                ->and($perimeter->fieldsFor($fieldRead, $itemId))->toBe(in_array($name, $visible, true) ? ['title'] : []);
+    foreach ([null, new ApiAccessData('api_key', $role, $issued->apiKey)] as $access) {
+        request()->attributes->set('apiAccess', $access);
+
+        foreach ($expected as $locale => $visible) {
+            request()->query->set('locale', $locale);
+            $released = app(CollectionItemQueryService::class)
+                ->applyPermissionItemFilter($collection->items()->getQuery(), $collection, $legacy->rules['item_filter'], $locale);
+            expect($released->pluck('id')->all())->toEqualCanonicalizing(array_values(array_intersect_key($items, array_flip($visible))));
+            expect($perimeter->allowsMany($itemRead, array_values($items)))->toEqualCanonicalizing(array_values(array_intersect_key($items, array_flip($visible))));
+
+            foreach ($items as $name => $itemId) {
+                expect($perimeter->allows($itemRead, $itemId))->toBe(in_array($name, $visible, true))
+                    ->and($perimeter->fieldsFor($fieldRead, $itemId))->toBe(in_array($name, $visible, true) ? ['title'] : []);
+            }
         }
     }
+
+    $indexAction = CollectionItemController::class.'@index';
+    $restIndex = collect(Route::getRoutes()->getRoutesByMethod()['GET'])
+        ->first(fn (Illuminate\Routing\Route $route): bool => $route->getActionName() === $indexAction);
+    expect($restIndex)->not->toBeNull();
+
+    $surface = $restIndex->uri();
+    $path = '/'.str_replace('{slug}', $collection->slug, $surface).'?locale=en&per_page=1';
+    $visibleId = $items[$expected['en'][0]];
+
+    (new PerimeterConformanceService)->assertHiddenRowsAreUnobservable(
+        [$surface],
+        [$surface => function () use ($path, $issued): array {
+            $response = $this->withToken($issued->plainTextKey)->getJson($path)->assertOk();
+
+            return [
+                'count' => $response->json('meta.total'),
+                'values' => $response->json('data.0.data'),
+                'record' => $response->json('data.0.id'),
+            ];
+        }],
+        [$surface => ['count' => 1, 'values' => ['title' => 'Example'], 'record' => $visibleId]],
+        function () use ($writer, $collection): void {
+            $newHiddenRow = CollectionItem::factory()->for($collection)->create();
+            $writer->sync($newHiddenRow, $collection, [
+                'status' => ['en' => 'ready', 'it' => 'draft'],
+                'title' => 'Hidden row',
+            ]);
+        },
+    );
 })->with([
     'equals' => ['equals', ['en' => ['ready'], 'it' => ['ready']]],
     'not equals' => ['not_equals', ['en' => ['draft'], 'it' => ['draft']]],
