@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Services\Collections;
 
 use App\Enums\FieldTypeEnum;
@@ -541,88 +543,57 @@ class CollectionItemQueryService
         ?array $itemFilter,
         ?string $locale = null,
     ): Builder {
-        if ($itemFilter === null) {
+        $ruleGroups = CollectionPermissionRulesService::itemFilterRuleGroups($itemFilter);
+        if (in_array([], $ruleGroups, true)) {
             return $query;
+        }
+
+        if ($ruleGroups === []) {
+            return $query->whereRaw('1 = 0');
         }
 
         $locale ??= $this->localeResolver->resolve();
 
-        if (isset($itemFilter['_or']) && is_array($itemFilter['_or'])) {
-            $orGroups = [];
-            foreach ($itemFilter['_or'] as $candidate) {
-                if (! is_array($candidate)) {
-                    continue;
-                }
-                $dialect = $this->permissionRulesToDialect($candidate['rules'] ?? []);
-                if ($dialect === []) {
-                    // Empty rules = match-all for that role → unrestricted OR wins
-                    return $query;
-                }
-                $orGroups[] = $dialect;
+        return $query->where(function (Builder $alternatives) use ($ruleGroups, $collection, $locale): void {
+            foreach ($ruleGroups as $roleRules) {
+                $alternatives->orWhere(function (Builder $conditions) use ($roleRules, $collection, $locale): void {
+                    foreach ($roleRules as $rule) {
+                        $filter = $this->permissionRuleToDialect($rule);
+                        if ($filter === []) {
+                            $conditions->whereRaw('1 = 0');
+
+                            return;
+                        }
+
+                        $this->applyFilters($conditions, $collection, $filter, $locale);
+                    }
+                });
             }
-
-            if ($orGroups === []) {
-                return $query;
-            }
-
-            if (count($orGroups) === 1) {
-                return $this->applyFilters($query, $collection, $orGroups[0], $locale);
-            }
-
-            $query->where(function (Builder $outer) use ($orGroups, $collection, $locale): void {
-                foreach ($orGroups as $index => $dialect) {
-                    $method = $index === 0 ? 'where' : 'orWhere';
-                    $outer->{$method}(function (Builder $inner) use ($dialect, $collection, $locale): void {
-                        $this->applyFilters($inner, $collection, $dialect, $locale);
-                    });
-                }
-            });
-
-            return $query;
-        }
-
-        $dialect = $this->permissionRulesToDialect($itemFilter['rules'] ?? []);
-        if ($dialect === []) {
-            return $query;
-        }
-
-        return $this->applyFilters($query, $collection, $dialect, $locale);
+        });
     }
 
     /**
-     * Map permission condition rules to the listing filter dialect.
+     * Map one role condition to SQL without merging it with other conditions on the field.
      *
-     * @param  list<mixed>  $rules
      * @return array<string, mixed>
      */
-    public function permissionRulesToDialect(array $rules): array
+    private function permissionRuleToDialect(mixed $rule): array
     {
-        $filters = [];
-
-        foreach ($rules as $rule) {
-            if (! is_array($rule)) {
-                continue;
-            }
-
-            $field = $rule['field'] ?? null;
-            if (! is_string($field) || $field === '') {
-                continue;
-            }
-
-            $operator = (string) ($rule['operator'] ?? 'equals');
-            $dialectOp = self::PERMISSION_OPERATOR_MAP[$operator] ?? null;
-            if ($dialectOp === null) {
-                continue;
-            }
-
-            if ($dialectOp === '_null' || $dialectOp === '_nnull') {
-                $filters[$field] = [$dialectOp => true];
-            } else {
-                $filters[$field] = [$dialectOp => $rule['value'] ?? null];
-            }
+        if (! is_array($rule)) {
+            return [];
         }
 
-        return $filters;
+        $fieldName = $rule['field'] ?? null;
+        $operator = (string) ($rule['operator'] ?? 'equals');
+        $listingOperator = self::PERMISSION_OPERATOR_MAP[$operator] ?? null;
+
+        if (! is_string($fieldName) || $fieldName === '' || $listingOperator === null) {
+            return [];
+        }
+
+        $operand = in_array($listingOperator, ['_null', '_nnull'], true) ? true : ($rule['value'] ?? null);
+
+        return [$fieldName => [$listingOperator => $operand]];
     }
 
     /**

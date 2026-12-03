@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Services\Api;
 
 use Illuminate\Support\Facades\Cache;
@@ -140,7 +142,8 @@ final class PublicApiResponseCacheService
 
     public function itemsKey(string $slug, int $version, string $hash): string
     {
-        return "public.api.v1.items.{$slug}.v{$version}.{$hash}";
+        // Discard cached lists produced before every role condition was enforced.
+        return "public.api.v1.items.{$slug}.v{$version}.rules2.{$hash}";
     }
 
     public function itemKey(string $slug, int|string $id, int $version, string $hash): string
