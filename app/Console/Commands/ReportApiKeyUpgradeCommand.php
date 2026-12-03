@@ -7,6 +7,7 @@ namespace App\Console\Commands;
 use App\Services\Api\ApiKeyUpgradeReportService;
 use App\Services\Authorization\AccessGroupUpgradePlanService;
 use App\Services\Authorization\ExternaResourceRegistryService;
+use App\Services\Authorization\ResourceGrantRollbackService;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Schema;
@@ -17,7 +18,8 @@ use Spatie\Permission\PermissionRegistrar;
  */
 final class ReportApiKeyUpgradeCommand extends Command
 {
-    protected $signature = 'externa:report-api-key-upgrade';
+    protected $signature = 'externa:report-api-key-upgrade
+        {--shadow : Compare compatibility and staged collection reads on the upgraded schema}';
 
     protected $description = 'Report API-key access changes and the proposed legacy service-account administrator';
 
@@ -36,6 +38,20 @@ final class ReportApiKeyUpgradeCommand extends Command
         $registrar->initializeCache();
 
         try {
+            if ($this->option('shadow') === true) {
+                if (! Schema::hasTable('access_rollout_state') || app(ResourceGrantRollbackService::class)->requiresIntersection()) {
+                    $this->error('Shadow comparison requires the upgraded schema before live activation.');
+
+                    return self::FAILURE;
+                }
+
+                foreach ($report->shadowCollectionReads() as $comparison) {
+                    $this->line(json_encode(['operation' => 'compareCollectionReads', ...$comparison], JSON_THROW_ON_ERROR));
+                }
+
+                return self::SUCCESS;
+            }
+
             $groupPlan = $groups->plan();
 
             foreach ($groupPlan->groups as $group) {

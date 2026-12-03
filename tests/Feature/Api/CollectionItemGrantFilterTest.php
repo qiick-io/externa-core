@@ -117,6 +117,15 @@ it('evaluates typed role conditions consistently across item and field reads', f
     $graphQlSurface = Route::getRoutes()->getByName('graphql')->uri();
     $observation = ['count' => 1, 'values' => ['title' => 'Example'], 'record' => $visibleId];
 
+    $itemGrant = DB::table('resource_grants')->where('source_public_id', $legacy->public_id)
+        ->where('resource_type', ExternaResourceRegistryService::ITEMS);
+    $itemGrant->update(['revoked_at' => now()]);
+    $this->artisan('externa:report-api-key-upgrade --shadow')
+        ->expectsOutputToContain('"locale":"en","compatibilityOnly":1,"stagedOnly":0')
+        ->assertSuccessful();
+    $this->withToken($issued->plainTextKey)->getJson($path)->assertOk()->assertJsonPath('meta.total', 1);
+    $itemGrant->update(['revoked_at' => null]);
+
     DB::table('access_rollout_state')->where('id', 1)->update(['cutover_epoch' => 1]);
 
     (new PerimeterConformanceService)->assertHiddenRowsAreUnobservable(

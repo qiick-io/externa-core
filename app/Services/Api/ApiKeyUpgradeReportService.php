@@ -14,7 +14,10 @@ use App\Models\Collection;
 use App\Models\CollectionPermission;
 use App\Models\Role;
 use App\Models\User;
+use App\Services\Authorization\CollectionReadPerimeterService;
 use App\Services\Authorization\EffectivePermissionResolverService;
+use App\Services\Authorization\OrganisationScopeService;
+use App\Services\Collections\CollectionLocaleResolverService;
 use Generator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
@@ -33,6 +36,68 @@ final class ApiKeyUpgradeReportService
         private readonly ApiKeyServiceRootSelectionService $serviceRoots,
         private readonly LegacyApiKeyCollectionGrantsService $legacyCollectionGrants,
     ) {}
+
+    /**
+     * Compare row sets without returning protected item contents or updating key usage.
+     *
+     * @return Generator<int, array{keyPublicId: string, collectionSlug: string, locale: string, compatibilityOnly: int, stagedOnly: int}>
+     */
+    public function shadowCollectionReads(): Generator
+    {
+        $request = app(Request::class);
+        $previousAccess = $request->attributes->get('apiAccess');
+        $organisations = app(OrganisationScopeService::class);
+        $perimeter = app(CollectionReadPerimeterService::class);
+        $locales = app(CollectionLocaleResolverService::class)->allowedLocales();
+
+        foreach ($this->activeKeys()->with(['role', 'owner'])->lazyById(250) as $key) {
+            if (! $key->role instanceof Role || $key->organisation_id === null
+                || ! $key->allowsCollectionAction(CollectionPermissionActionEnum::Read)) {
+                continue;
+            }
+
+            $collections = Collection::query()->active()->where('organisation_id', $key->organisation_id)->lazyById(250);
+
+            foreach ($collections as $collection) {
+                if (! $key->allowsCollectionSlug($collection->slug)) {
+                    continue;
+                }
+
+                foreach ($locales as $locale) {
+                    $request->attributes->set('apiAccess', new ApiAccessData('api_key', $key->role, $key));
+
+                    try {
+                        [$compatibilityOnly, $stagedOnly] = $organisations->runInOrganisation(
+                            $key->organisation_id,
+                            function () use ($request, $perimeter, $collection, $locale): array {
+                                $legacy = $collection->items()->getQuery()->useWritePdo()->select('collections_items.id');
+                                $typed = clone $legacy;
+                                $this->permissionEnforcer->constrainReadableItems($request, $collection, $legacy, $locale);
+                                $perimeter->constrainItems($typed, $collection, $locale);
+
+                                return [
+                                    (clone $legacy)->whereNotIn('collections_items.id', $typed)->count(),
+                                    (clone $typed)->whereNotIn('collections_items.id', $legacy)->count(),
+                                ];
+                            },
+                        );
+                    } finally {
+                        $request->attributes->set('apiAccess', $previousAccess);
+                    }
+
+                    if ($compatibilityOnly !== 0 || $stagedOnly !== 0) {
+                        yield [
+                            'keyPublicId' => $key->uuid,
+                            'collectionSlug' => $collection->slug,
+                            'locale' => $locale,
+                            'compatibilityOnly' => $compatibilityOnly,
+                            'stagedOnly' => $stagedOnly,
+                        ];
+                    }
+                }
+            }
+        }
+    }
 
     /** @return Generator<int, ApiKeyFilterImpactData> */
     public function filterImpacts(): Generator

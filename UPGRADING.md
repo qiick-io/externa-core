@@ -73,8 +73,10 @@ its existing token.
 1.6 is the expansion release. Run the preflight on the old database, fence web nodes
 and workers during the schema upgrade, then deploy 1.6 with its teams-aware schema,
 imported grants, and denial mirror. The live policy stays in compatibility mode.
-Compare the staged evaluator's decisions with the current reader before scheduling
-activation. A later release will activate it after 1.6 is deployed and the
+Run `php artisan externa:report-api-key-upgrade --shadow` after migrating. It reports
+differences between the compatibility reader and the staged evaluator for collection
+items, with counts per key, collection, and locale. It leaves access and key usage
+unchanged. A later release will activate the evaluator after 1.6 is deployed and the
 synchronous narrowing mirror is available for every principal and grant transition.
 
 After that later activation, use the deployed 1.6 build as the rollback target.
