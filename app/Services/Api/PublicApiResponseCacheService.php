@@ -120,7 +120,7 @@ final class PublicApiResponseCacheService
      */
     public function remember(string $key, callable $callback, bool $isCacheable = true): mixed
     {
-        if (! $isCacheable) {
+        if (! $isCacheable || config()->boolean('access.resource_grants.enabled')) {
             return $callback();
         }
 

@@ -454,8 +454,30 @@ test('super-admin group upgrades preserve released permissions and archive compe
         }
     }
 
+    config(['access.resource_grants.enabled' => true]);
+
+    try {
+        foreach ($fallbackSecrets as $keyId => $fallbackSecret) {
+            $response = $this->withToken($fallbackSecret)->getJson('/api/v1/collections/incident-files/items?locale=en')->assertOk();
+            expect(array_column($response->json('data'), 'id'))->toBe($fallbackKeyRows[$keyId]);
+            $response->assertJsonPath('data.0.data', ['title' => 'Incident record'])
+                ->assertJsonPath('meta.total', count($fallbackKeyRows[$keyId]));
+
+            $graphQl = $this->withToken($fallbackSecret)->postJson('/api/graphql', [
+                'query' => 'query { items(collection: "incident-files") { data { id data } meta { total } } }',
+            ])->assertOk()->assertJsonMissingPath('errors');
+            expect(array_map(intval(...), array_column($graphQl->json('data.items.data'), 'id')))->toBe($fallbackKeyRows[$keyId]);
+            $graphQl->assertJsonPath('data.items.data.0.data', ['title' => 'Incident record'])
+                ->assertJsonPath('data.items.meta.total', count($fallbackKeyRows[$keyId]));
+
+        }
+    } finally {
+        config(['access.resource_grants.enabled' => false]);
+    }
+
     expect(DB::table('activity_log')->where('event', 'api_key_spatie_fallback_imported')->count())->toBe(2);
     expect(app(ImportSpatieFallbackGrantsAction::class)->execute())->toBe(0);
+    request()->attributes->remove('apiAccess');
     $this->actingAs(User::query()->findOrFail($fallbackOwner));
     expect($perimeter->allows($itemRead, $approvedItem))->toBeFalse();
     auth()->forgetGuards();
@@ -479,6 +501,14 @@ test('super-admin group upgrades preserve released permissions and archive compe
         } finally {
             request()->attributes->remove('apiAccess');
         }
+    }
+
+    config(['access.resource_grants.enabled' => true]);
+
+    try {
+        $this->withToken($fallbackSecrets[$revokedKey->id])->getJson('/api/v1/collections/incident-files/items')->assertForbidden();
+    } finally {
+        config(['access.resource_grants.enabled' => false]);
     }
 
     $principal = Principal::query()->where('user_id', $ordinaryUser)->sole();

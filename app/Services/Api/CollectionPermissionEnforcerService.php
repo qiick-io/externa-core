@@ -10,6 +10,7 @@ use App\Enums\PermissionEnum;
 use App\Models\Collection;
 use App\Models\CollectionItem;
 use App\Models\User;
+use App\Services\Authorization\CollectionReadPerimeterService;
 use App\Services\Authorization\EffectivePermissionResolverService;
 use App\Services\Collections\CollectionItemQueryService;
 use App\Services\Collections\CollectionLocaleResolverService;
@@ -27,6 +28,7 @@ class CollectionPermissionEnforcerService
         private CollectionPermissionRulesService $rulesService,
         private CollectionItemQueryService $itemQueryService,
         private CollectionLocaleResolverService $locales,
+        private CollectionReadPerimeterService $readPerimeter,
     ) {}
 
     /**
@@ -126,6 +128,10 @@ class CollectionPermissionEnforcerService
         Collection $collection,
         CollectionPermissionActionEnum $action,
     ): bool {
+        if ($this->readPerimeter->isEnabled() && $action === CollectionPermissionActionEnum::Read) {
+            return $this->readPerimeter->allowsCollection($collection);
+        }
+
         $access = $request->attributes->get('apiAccess');
         if ($access instanceof ApiAccessData) {
             if (! $this->guard->allows($access->roleId(), (int) $collection->id, $action)) {
@@ -196,6 +202,12 @@ class CollectionPermissionEnforcerService
      */
     public function constrainReadableItems(Request $request, Collection $collection, Builder $query, ?string $locale = null): void
     {
+        if ($this->readPerimeter->isEnabled()) {
+            $this->readPerimeter->constrainItems($query, $collection, $locale);
+
+            return;
+        }
+
         if (! $this->isCollectionReadable($request, $collection)) {
             $query->whereKey([]);
 
@@ -290,6 +302,12 @@ class CollectionPermissionEnforcerService
      */
     public function applyItemFilterToQuery(Request $request, Collection $collection, Builder $query, ?string $locale = null): void
     {
+        if ($this->readPerimeter->isEnabled()) {
+            $this->readPerimeter->constrainItems($query, $collection, $locale);
+
+            return;
+        }
+
         $rules = $this->resolveRules($request, $collection);
         if ($rules === null) {
             $this->abortIfAclScopedWithoutRules($request);

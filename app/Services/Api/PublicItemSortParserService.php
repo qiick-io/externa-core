@@ -107,7 +107,7 @@ final class PublicItemSortParserService
         }
 
         $collection->loadMissing('fields');
-        $rules = $this->permissionEnforcer->resolveRules($request, $collection);
+        $rules = config()->boolean('access.resource_grants.enabled') ? null : $this->permissionEnforcer->resolveRules($request, $collection);
         $keys = [];
 
         foreach ($tokens as $token) {

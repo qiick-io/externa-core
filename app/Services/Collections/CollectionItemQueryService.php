@@ -12,6 +12,7 @@ use App\Models\CollectionItemValue;
 use App\Services\Api\CollectionPermissionEnforcerService;
 use App\Services\Api\CollectionPermissionRulesService;
 use App\Services\Api\PublicItemSortParserService;
+use App\Services\Authorization\CollectionReadPerimeterService;
 use App\Services\Validation\FilterQueryLimitsService;
 use App\Services\Validation\StringLimitsService;
 use Illuminate\Database\Eloquent\Builder;
@@ -91,7 +92,8 @@ class CollectionItemQueryService
         $collection->loadMissing('fields');
         $fieldsByName = $collection->fields->keyBy('name');
         $locale ??= $this->localeResolver->resolve();
-        $fieldRules = $request !== null
+        $perimeter = $request === null ? null : app(CollectionReadPerimeterService::class);
+        $fieldRules = $request !== null && $perimeter?->isEnabled() !== true
             ? app(CollectionPermissionEnforcerService::class)->resolveRules($request, $collection)
             : null;
 
@@ -113,6 +115,10 @@ class CollectionItemQueryService
                 $query->whereRaw('1 = 0');
 
                 continue;
+            }
+
+            if ($perimeter?->isEnabled() === true && ! $isSystemColumn && $fieldsByName->has($rootFieldName)) {
+                $perimeter->constrainForField($query, $collection, $rootFieldName, $locale);
             }
 
             if (str_contains($fieldName, '.')) {
@@ -1021,6 +1027,11 @@ class CollectionItemQueryService
                     $sub->whereNull('locale');
                 }
 
+                $perimeter = app(CollectionReadPerimeterService::class);
+                if ($perimeter->isEnabled()) {
+                    $perimeter->constrainFieldValues($sub, $collection, $field->name, $locale);
+                }
+
                 $query->orderBy($sub, $direction)->orderBy('id', 'desc');
 
                 return ['sort' => $sort, 'direction' => $direction];
@@ -1071,6 +1082,11 @@ class CollectionItemQueryService
                     $sub->where('locale', $locale);
                 } else {
                     $sub->whereNull('locale');
+                }
+
+                $perimeter = app(CollectionReadPerimeterService::class);
+                if ($perimeter->isEnabled()) {
+                    $perimeter->constrainFieldValues($sub, $collection, $field->name, $locale);
                 }
 
                 // Nulls last: missing translation / empty value after the keyed rows.

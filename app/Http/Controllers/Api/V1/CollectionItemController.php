@@ -19,6 +19,7 @@ use App\Services\Api\PublicApiResponseCacheService;
 use App\Services\Api\PublicItemSortParserService;
 use App\Services\Api\RelationIncludeHydratorService;
 use App\Services\Api\UserRelationColumnService;
+use App\Services\Authorization\CollectionReadPerimeterService;
 use App\Services\Collections\CollectionItemQueryService;
 use App\Services\Collections\CollectionLocaleResolverService;
 use Illuminate\Http\JsonResponse;
@@ -99,17 +100,26 @@ class CollectionItemController extends Controller
             $query = CollectionItem::query()
                 ->where('collection_id', $collection->id)
                 ->with([
-                    'fieldValues',
+
                     'userCreated:'.app(UserRelationColumnService::class)->selectList(),
                     'userUpdated:'.app(UserRelationColumnService::class)->selectList(),
                     'collection' => fn ($q) => $q->with(['fields' => fn ($fq) => $fq->ordered()]),
                 ]);
+            $perimeter = app(CollectionReadPerimeterService::class);
+            if (! $perimeter->isEnabled()) {
+                $query->with('fieldValues');
+            }
+
             $this->itemQueryService->applyFilters($query, $collection, $stringFilters, null, $request);
             $this->permissionEnforcer->applyItemFilterToQuery($request, $collection, $query, $locale);
             $this->itemQueryService->applyPublicSort($query, $collection, $sortKeys, $locale);
 
             $paginator = $query->paginate($perPage, ['*'], 'page', $page);
             $pageItems = $paginator->getCollection();
+            if ($perimeter->isEnabled()) {
+                $perimeter->loadFields($pageItems, $collection, $locale);
+            }
+
             if ($include !== []) {
                 $hydrator->prewarm($pageItems, $collection, $include, $request);
             }
@@ -158,7 +168,7 @@ class CollectionItemController extends Controller
                 ->where('collection_id', $collection->id)
                 ->whereKey($item)
                 ->with([
-                    'fieldValues',
+
                     'userCreated:'.app(UserRelationColumnService::class)->selectList(),
                     'userUpdated:'.app(UserRelationColumnService::class)->selectList(),
                     'collection' => fn ($q) => $q->with(['fields' => fn ($fq) => $fq->ordered()]),

@@ -26,6 +26,7 @@ use App\Services\Authorization\AccessActiveUsersService;
 use App\Services\Authorization\AccessResponseService;
 use App\Services\Authorization\AccessRoleCatalogService;
 use App\Services\Authorization\AccessTwoFactorPolicyService;
+use App\Services\Authorization\CollectionItemFilterCompilerService;
 use App\Services\Authorization\EffectivePermissionResolverService;
 use App\Services\Authorization\ExternaPerimeterActorResolverService;
 use App\Services\Authorization\ExternaResourceRegistryService;
@@ -114,6 +115,7 @@ class AppServiceProvider extends ServiceProvider
         $this->app->bind(TwoFactorResponderContract::class, AccessResponseService::class);
         $this->app->bind(AuthorizationResponderContract::class, AccessResponseService::class);
         $this->app->scoped(ResourceGrantImportContextService::class);
+        $this->app->scoped(CollectionItemFilterCompilerService::class);
         $this->app->scoped(OrganisationScopeService::class);
         $this->app->bind(ResourceGrantGovernanceContract::class, ImportedResourceGrantGovernanceService::class);
         $this->app->bind(PerimeterActorResolverContract::class, ExternaPerimeterActorResolverService::class);
