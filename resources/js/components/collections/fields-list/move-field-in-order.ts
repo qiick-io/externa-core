@@ -11,7 +11,7 @@ import type { CollectionFieldRow } from '@/types';
 /**
  * Indexes of fields that share the same group parent in the flat order.
  */
-export function siblingIndexesInGroup(
+function siblingIndexesInGroup(
     fields: CollectionFieldRow[],
     groups: Map<number, string | null>,
     fieldId: number,
