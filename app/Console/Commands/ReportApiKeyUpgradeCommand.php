@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Console\Commands;
 
 use App\Services\Api\ApiKeyUpgradeReportService;
+use App\Services\Authorization\AccessGroupUpgradePlanService;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Cache;
 
@@ -17,13 +18,23 @@ final class ReportApiKeyUpgradeCommand extends Command
 
     protected $description = 'Report API-key access changes and the proposed legacy service-account administrator';
 
-    public function handle(ApiKeyUpgradeReportService $report): int
+    public function handle(ApiKeyUpgradeReportService $report, AccessGroupUpgradePlanService $groups): int
     {
         // Legacy ACL reads memoise lookups. Keep those cache writes in this process only.
         $cacheDriver = Cache::getDefaultDriver();
         Cache::setDefaultDriver('array');
 
         try {
+            $groupPlan = $groups->plan();
+
+            foreach ($groupPlan->groups as $group) {
+                $this->line(json_encode(['operation' => 'protectGroup', ...$group], JSON_THROW_ON_ERROR));
+            }
+
+            foreach ($groupPlan->assignments as $assignment) {
+                $this->line(json_encode(['operation' => 'archiveAssignment', ...$assignment], JSON_THROW_ON_ERROR));
+            }
+
             foreach ($report->filterImpacts() as $impact) {
                 $this->line(json_encode($impact, JSON_THROW_ON_ERROR));
             }

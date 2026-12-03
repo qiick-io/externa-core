@@ -29,6 +29,28 @@ access. Review the report and deliberately adjust that person's grants before up
 if those clients need to retain access. In 2.0, service accounts must always keep an active
 human root.
 
+#### Super-admin groups and restoration
+
+Run `php artisan externa:report-api-key-upgrade` before migrating. Review the
+`protectGroup` rows for each group that will be protected, including each planned split,
+and the `archiveAssignment` rows for the affected user, group or direct role IDs.
+
+A mixed group retains its ID, name, regular roles and member records. The migration
+copies its members to a protected `<original name> (super-admin)` group with the
+super-admin role and records the original group ID. The report shows the final name
+if the original name needs shortening or the suffix is already used. A super-admin-only
+group becomes protected in place. Super-admins retain the same effective permissions.
+Their competing memberships are expired in place and competing direct roles are moved
+to the archive. The activity log records each split and archive operation.
+
+To reinstate regular access for a former super-admin, remove all of that user's direct
+and group super-admin assignments first. Review the former assignments in the activity
+log and run `php artisan externa:restore-access-assignments <user-id>`. The command
+restores the recorded membership windows and direct role rows and logs each restore.
+If the group or role was removed or the membership changed, the command rolls back;
+review the current group permissions and reassign manually. Keep the forward schema
+to preserve the archives and provenance.
+
 `php artisan externa:upgrade` now clears any on-disk configuration cache before migrate and
 ends with `queue:restart`. It does **not** run `config:cache`. Rebuild the cache in your
 deploy pipeline only when process `APP_ENV` matches production boots (see

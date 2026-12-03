@@ -8,6 +8,9 @@ use App\Enums\ApiKeyScopeEnum;
 use App\Enums\PermissionEnum;
 use App\Enums\RoleEnum;
 use App\Models\User;
+use Illuminate\Database\Query\Builder;
+use Illuminate\Support\Facades\Date;
+use Illuminate\Support\Facades\Schema;
 use Spatie\Permission\Models\Permission;
 
 /**
@@ -19,6 +22,8 @@ class EffectivePermissionResolverService
      * @var array<int, array{permissions: list<string>, role_names: list<string>, role_ids: list<int>}>
      */
     private array $cache = [];
+
+    private ?bool $hasMembershipExpiry = null;
 
     /**
      * Flat list of permission names effective for the user.
@@ -92,6 +97,7 @@ class EffectivePermissionResolverService
     {
         if ($user === null) {
             $this->cache = [];
+            $this->hasMembershipExpiry = null;
 
             return;
         }
@@ -109,8 +115,10 @@ class EffectivePermissionResolverService
         }
 
         $directRoles = $user->roles()->select('roles.id', 'roles.name')->get();
-        $groupRoles = $user->groups()
-            ->with('roles:id,name')
+        $groups = $user->groups();
+        $this->restrictExpiredMemberships($groups->getQuery()->getQuery());
+
+        $groupRoles = $groups->with('roles:id,name')
             ->get()
             ->flatMap(fn ($group) => $group->roles);
 
@@ -150,6 +158,7 @@ class EffectivePermissionResolverService
                             ->join('user_groups', 'user_groups.id', '=', 'user_group_user.user_group_id')
                             ->whereNull('user_groups.deleted_at')
                             ->where('user_group_user.user_id', $user->id);
+                        $this->restrictExpiredMemberships($subQuery);
                     });
                 })
                 ->pluck('name');
@@ -167,5 +176,18 @@ class EffectivePermissionResolverService
             'role_names' => $roleNames,
             'role_ids' => $roleIds,
         ];
+    }
+
+    /** The preflight can also run before the expansion migration. */
+    private function restrictExpiredMemberships(Builder $memberships): void
+    {
+        $this->hasMembershipExpiry ??= Schema::hasColumn('user_group_user', 'expires_at');
+
+        if ($this->hasMembershipExpiry) {
+            $memberships->where(function (Builder $window): void {
+                $window->whereNull('user_group_user.expires_at')
+                    ->orWhere('user_group_user.expires_at', '>', Date::now('UTC'));
+            });
+        }
     }
 }

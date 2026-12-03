@@ -2,7 +2,10 @@
 
 declare(strict_types=1);
 
+use App\Enums\PermissionEnum;
+use App\Enums\RoleEnum;
 use App\Models\User;
+use App\Services\Authorization\EffectivePermissionResolverService;
 use App\Services\Settings\ProjectSettingsService;
 use App\Services\Settings\SettingsRepositoryService;
 use Illuminate\Support\Facades\Artisan;
@@ -112,4 +115,116 @@ test('a populated install of the last release upgrades without losing or rewriti
     ]))->assertRedirect();
 
     $this->assertAuthenticatedAs($legacyUser);
+});
+
+test('super-admin group upgrades preserve released permissions and archive competing assignments', function () {
+    $releaseTree = sys_get_temp_dir().'/externa-release-'.bin2hex(random_bytes(4));
+    File::ensureDirectoryExists($releaseTree);
+
+    try {
+        Process::path(base_path())
+            ->run('git archive v1.5.5 database/migrations | tar -x -C '.escapeshellarg($releaseTree))
+            ->throw();
+
+        expect(Artisan::call('migrate:fresh', [
+            '--path' => $releaseTree.'/database/migrations',
+            '--realpath' => true,
+            '--force' => true,
+        ]))->toBe(0, Artisan::output());
+    } finally {
+        File::deleteDirectory($releaseTree);
+    }
+
+    $groupSuperAdmin = DB::table('users')->insertGetId(['first_name' => 'Incident lead', 'email' => 'lead@example.test', 'password' => 'unused']);
+    $directSuperAdmin = DB::table('users')->insertGetId(['first_name' => 'Operator', 'email' => 'operator@example.test', 'password' => 'unused']);
+    $ordinaryUser = DB::table('users')->insertGetId(['first_name' => 'Editor', 'email' => 'editor@example.test', 'password' => 'unused']);
+    $superAdminRole = DB::table('roles')->insertGetId(['name' => RoleEnum::SuperAdmin->value, 'guard_name' => 'web']);
+    $editorRole = DB::table('roles')->insertGetId(['name' => 'editor', 'guard_name' => 'web']);
+    $editorPermission = DB::table('permissions')->insertGetId(['name' => PermissionEnum::CanShowUsers->value, 'guard_name' => 'web']);
+    DB::table('role_has_permissions')->insert(['role_id' => $editorRole, 'permission_id' => $editorPermission]);
+
+    $mixedGroup = DB::table('user_groups')->insertGetId(['name' => 'Incident responders']);
+    $superAdminGroup = DB::table('user_groups')->insertGetId(['name' => 'Instance operators']);
+    $ordinaryGroup = DB::table('user_groups')->insertGetId(['name' => 'Editors']);
+    DB::table('user_group_role')->insert([
+        ['user_group_id' => $mixedGroup, 'role_id' => $superAdminRole],
+        ['user_group_id' => $mixedGroup, 'role_id' => $editorRole],
+        ['user_group_id' => $superAdminGroup, 'role_id' => $superAdminRole],
+        ['user_group_id' => $ordinaryGroup, 'role_id' => $editorRole],
+    ]);
+    $joinedAt = '2025-08-02 18:25:00';
+    DB::table('user_group_user')->insert([
+        ['user_group_id' => $mixedGroup, 'user_id' => $groupSuperAdmin, 'created_at' => $joinedAt],
+        ['user_group_id' => $superAdminGroup, 'user_id' => $directSuperAdmin, 'created_at' => $joinedAt],
+        ['user_group_id' => $ordinaryGroup, 'user_id' => $groupSuperAdmin, 'created_at' => $joinedAt],
+        ['user_group_id' => $ordinaryGroup, 'user_id' => $ordinaryUser, 'created_at' => $joinedAt],
+    ]);
+    DB::table('model_has_roles')->insert([
+        ['model_id' => $directSuperAdmin, 'model_type' => (new User)->getMorphClass(), 'role_id' => $superAdminRole],
+        ['model_id' => $directSuperAdmin, 'model_type' => (new User)->getMorphClass(), 'role_id' => $editorRole],
+    ]);
+
+    $resolver = app(EffectivePermissionResolverService::class);
+    $userIds = [$groupSuperAdmin, $directSuperAdmin, $ordinaryUser];
+    $effectivePermissions = static fn (): array => array_map(
+        static fn (int $id): array => $resolver->permissionsFor(User::query()->findOrFail($id)),
+        $userIds,
+    );
+    $before = $effectivePermissions();
+    expect($before)->toBe([PermissionEnum::values(), PermissionEnum::values(), [PermissionEnum::CanShowUsers->value]]);
+
+    expect(Artisan::call('externa:report-api-key-upgrade'))->toBe(0);
+    expect(Artisan::output())->toContain(
+        'Incident responders (super-admin)',
+        json_encode(['operation' => 'archiveAssignment', 'userId' => $groupSuperAdmin, 'groupId' => $mixedGroup, 'roleId' => null], JSON_THROW_ON_ERROR),
+        json_encode(['operation' => 'archiveAssignment', 'userId' => $directSuperAdmin, 'groupId' => null, 'roleId' => $editorRole], JSON_THROW_ON_ERROR),
+    );
+    expect(DB::table('user_groups')->count())->toBe(3);
+
+    expect(Artisan::call('migrate', ['--force' => true]))->toBe(0, Artisan::output());
+    expect($effectivePermissions())->toBe($before);
+
+    foreach ([$groupSuperAdmin, $directSuperAdmin] as $userId) {
+        expect($resolver->roleNamesFor(User::query()->findOrFail($userId)))->toBe([RoleEnum::SuperAdmin->value]);
+    }
+
+    $protectedGroup = DB::table('user_groups')->where('split_from_group_id', $mixedGroup)->firstOrFail();
+    expect($protectedGroup->name)->toBe('Incident responders (super-admin)');
+    expect((bool) $protectedGroup->is_instance)->toBeTrue();
+    expect((bool) DB::table('user_groups')->where('id', $superAdminGroup)->value('is_instance'))->toBeTrue();
+    expect(DB::table('user_groups')->where('id', $mixedGroup)->value('name'))->toBe('Incident responders');
+    expect(DB::table('user_group_role')->where('user_group_id', $mixedGroup)->pluck('role_id')->map(intval(...))->all())->toBe([$editorRole]);
+    expect(DB::table('user_group_role')->where('user_group_id', $protectedGroup->id)->pluck('role_id')->map(intval(...))->all())->toBe([$superAdminRole]);
+    expect(DB::table('user_group_user')->where('user_group_id', $protectedGroup->id)->value('created_at'))->toBe($joinedAt);
+    expect(DB::table('user_group_user')->where('user_group_id', $mixedGroup)->value('created_at'))->toBe($joinedAt);
+    expect(DB::table('archived_access_assignments')->count())->toBe(3);
+    expect(DB::table('activity_log')->where('event', 'access_group_split')->count())->toBe(1);
+    expect(DB::table('activity_log')->where('event', 'access_assignment_archived')->count())->toBe(3);
+
+    $archivedMembership = DB::table('archived_access_assignments')->where('user_id', $groupSuperAdmin)
+        ->where('source_key', 'group:'.$mixedGroup)->value('original_assignment');
+    expect(json_decode((string) $archivedMembership, true, flags: JSON_THROW_ON_ERROR))->toMatchArray([
+        'user_group_id' => $mixedGroup,
+        'user_id' => $groupSuperAdmin,
+        'created_at' => $joinedAt,
+        'expires_at' => null,
+    ]);
+
+    expect(Artisan::call('externa:backfill-access-groups'))->toBe(0);
+    expect(DB::table('user_groups')->count())->toBe(4);
+    expect(DB::table('archived_access_assignments')->count())->toBe(3);
+    expect(Artisan::call('externa:restore-access-assignments', ['userId' => $groupSuperAdmin]))->toBe(1);
+
+    DB::table('user_group_user')->where('user_group_id', $protectedGroup->id)->where('user_id', $groupSuperAdmin)->delete();
+    $resolver->forget();
+    expect($resolver->permissionsFor(User::query()->findOrFail($groupSuperAdmin)))->toBe([]);
+    expect(Artisan::call('externa:restore-access-assignments', ['userId' => $groupSuperAdmin]))->toBe(0);
+    expect($resolver->permissionsFor(User::query()->findOrFail($groupSuperAdmin)))->toBe([PermissionEnum::CanShowUsers->value]);
+    expect(DB::table('archived_access_assignments')->where('user_id', $groupSuperAdmin)->whereNotNull('restored_at')->count())->toBe(2);
+
+    DB::table('user_group_user')->where('user_group_id', $superAdminGroup)->where('user_id', $directSuperAdmin)->delete();
+    DB::table('model_has_roles')->where('role_id', $superAdminRole)->where('model_id', $directSuperAdmin)->delete();
+    expect(Artisan::call('externa:restore-access-assignments', ['userId' => $directSuperAdmin]))->toBe(0);
+    expect($resolver->permissionsFor(User::query()->findOrFail($directSuperAdmin)))->toBe([PermissionEnum::CanShowUsers->value]);
+    expect(DB::table('activity_log')->where('event', 'access_assignment_restored')->count())->toBe(3);
 });
