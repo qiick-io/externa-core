@@ -20,8 +20,13 @@ deliberately widen the key role's filter if those clients should retain access.
 
 If the legacy installation has active ownerless keys and no eligible active, verified
 administrator for the default organisation, the report exits with an error. Verify an
-eligible administrator before attempting the API-key migration. In 2.0, service
-accounts must always keep an active human root.
+eligible administrator before attempting the API-key migration. The report proposes the
+first eligible human whose grants cover every row visible to the affected keys. It considers
+the organisation owner first, followed by active administrators in seniority order. If no
+one covers all rows, it reports the fallback root and each key and row that would lose
+access. Review the report and deliberately adjust that person's grants before upgrading
+if those clients need to retain access. In 2.0, service accounts must always keep an active
+human root.
 
 `php artisan externa:upgrade` now clears any on-disk configuration cache before migrate and
 ends with `queue:restart`. It does **not** run `config:cache`. Rebuild the cache in your

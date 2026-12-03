@@ -6,6 +6,7 @@ namespace App\Services\Api;
 
 use App\Data\Api\ApiAccessData;
 use App\Data\Api\ApiKeyFilterImpactData;
+use App\Data\Api\ApiKeyServiceRootPlanData;
 use App\Enums\CollectionPermissionActionEnum;
 use App\Enums\RoleEnum;
 use App\Models\ApiKey;
@@ -35,6 +36,7 @@ final class ApiKeyUpgradeReportService
         private readonly CollectionItemValuesAssemblerService $itemValues,
         private readonly CollectionLocaleResolverService $locales,
         private readonly EffectivePermissionResolverService $userPermissions,
+        private readonly ApiKeyServiceRootSelectionService $serviceRoots,
     ) {}
 
     /** @return Generator<int, ApiKeyFilterImpactData> */
@@ -82,16 +84,25 @@ final class ApiKeyUpgradeReportService
     /**
      * Externa 1.5.5 has one installation boundary, which becomes the default organisation.
      */
-    public function isDefaultOrganisationMissingApiKeyAdministrator(): bool
+    public function defaultOrganisationServiceRoot(): ?ApiKeyServiceRootPlanData
     {
-        if (! $this->activeKeys()->whereNull('owner_id')->exists()) {
-            return false;
+        $keys = $this->activeKeys()->whereNull('owner_id')->with('role')->orderBy('id')->get();
+
+        if ($keys->isEmpty()) {
+            return null;
         }
 
-        $eligibleUsers = User::query()->where('is_active', true)->whereNotNull('email_verified_at')->lazyById();
         $adminRoles = [RoleEnum::SuperAdmin->value, RoleEnum::Admin->value];
+        $administrators = User::query()
+            ->where('is_active', true)
+            ->whereNotNull('email_verified_at')
+            ->orderBy('created_at')
+            ->orderBy('id')
+            ->lazy()
+            ->filter(fn (User $user): bool => array_intersect($adminRoles, $this->userPermissions->roleNamesFor($user)) !== []);
 
-        return ! $eligibleUsers->contains(fn (User $user): bool => array_intersect($adminRoles, $this->userPermissions->roleNamesFor($user)) !== []);
+        // The released schema has no organisation owner row to prioritise.
+        return $this->serviceRoots->select(array_values($keys->all()), null, $administrators);
     }
 
     /** @return Builder<ApiKey> */

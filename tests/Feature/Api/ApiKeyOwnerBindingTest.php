@@ -5,12 +5,14 @@ declare(strict_types=1);
 use App\Data\Api\ApiAccessData;
 use App\Enums\CollectionPermissionActionEnum;
 use App\Enums\FieldTypeEnum;
+use App\Enums\FilePermissionActionEnum;
 use App\Enums\PermissionEnum;
 use App\Enums\RoleEnum;
 use App\Models\ApiKey;
 use App\Models\Collection;
 use App\Models\CollectionField;
 use App\Models\CollectionItem;
+use App\Models\File;
 use App\Models\Role;
 use App\Models\User;
 use App\Services\Api\ApiKeyOwnerService;
@@ -270,6 +272,60 @@ it('reports when the legacy default organisation has no eligible administrator f
     $this->artisan('externa:report-api-key-upgrade')->assertSuccessful();
     expect($credential['key']->fresh()->owner_id)->toBeNull();
 });
+
+it('chooses a root covering all ownerless keys or reports the fallback and lost rows', function (bool $hasParityRoot): void {
+    $collection = makePostsCollection();
+    CollectionField::factory()->for($collection)->create(['name' => 'department', 'type' => FieldTypeEnum::String]);
+    $credential = makeApiKeyForRole();
+    grantRoleActions($credential['role'], $collection, [CollectionPermissionActionEnum::Read]);
+    grantFileActions($credential['role'], [FilePermissionActionEnum::Read, FilePermissionActionEnum::ReadPrivate]);
+    $oldestAdmin = makeAclOwner($collection, [CollectionPermissionActionEnum::Read]);
+    $oldestAdmin['user']->assignRole(RoleEnum::Admin->value);
+    grantFileActions($oldestAdmin['role'], [FilePermissionActionEnum::Read]);
+    app(CollectionPermissionSyncService::class)->sync($oldestAdmin['role'], [$collection->id => [
+        'read' => true,
+        'rules' => ['item_filter' => ['logic' => 'and', 'rules' => [
+            ['field' => 'department', 'operator' => 'equals', 'value' => 'sales'],
+        ]]],
+    ]]);
+
+    $salesItem = CollectionItem::factory()->for($collection)->create();
+    $financeItem = CollectionItem::factory()->for($collection)->create();
+    $writer = app(CollectionItemValuesWriterService::class);
+    $writer->sync($salesItem, $collection, ['department' => 'sales']);
+    $writer->sync($financeItem, $collection, ['department' => 'finance']);
+    $privateFile = File::factory()->private()->create();
+    $publicFile = File::factory()->public()->create();
+
+    $candidate = $oldestAdmin['user'];
+
+    if ($hasParityRoot) {
+        $youngerAdmin = makeAclOwner($collection, [CollectionPermissionActionEnum::Read]);
+        $youngerAdmin['user']->assignRole(RoleEnum::Admin->value);
+        grantFileActions($youngerAdmin['role'], [FilePermissionActionEnum::Read, FilePermissionActionEnum::ReadPrivate]);
+        $candidate = $youngerAdmin['user'];
+    }
+
+    $report = $this->artisan('externa:report-api-key-upgrade')
+        ->expectsOutput("Default organisation: proposed service root user ID {$candidate->id}.");
+
+    if ($hasParityRoot) {
+        $report->doesntExpectOutputToContain('candidateRootUserId');
+    } else {
+        $report->expectsOutputToContain('"candidateRootUserId":'.$candidate->id)
+            ->expectsOutputToContain('"keyPublicId":"'.$credential['key']->uuid.'"')
+            ->expectsOutputToContain('"collectionSlug":"posts"')
+            ->expectsOutputToContain('"resource":"collection-items","rowIds":['.$financeItem->id.']')
+            ->expectsOutputToContain('"resource":"files","rowIds":['.$privateFile->id.']')
+            ->doesntExpectOutputToContain('"resource":"files","rowIds":['.$privateFile->id.','.$publicFile->id.']');
+    }
+
+    $report->assertSuccessful();
+    expect($credential['key']->fresh()->owner_id)->toBeNull();
+})->with([
+    'later admin covers the legacy rows' => [true],
+    'fallback admin would narrow the key' => [false],
+]);
 
 it('owned key cannot exceed owner collection ACL on REST and GraphQL', function (): void {
     $posts = makePostsCollection();

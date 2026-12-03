@@ -15,7 +15,7 @@ final class ReportApiKeyUpgradeCommand extends Command
 {
     protected $signature = 'externa:report-api-key-upgrade';
 
-    protected $description = 'Report API keys that will lose visible rows and missing legacy service-account administrators';
+    protected $description = 'Report API-key access changes and the proposed legacy service-account administrator';
 
     public function handle(ApiKeyUpgradeReportService $report): int
     {
@@ -28,10 +28,20 @@ final class ReportApiKeyUpgradeCommand extends Command
                 $this->line(json_encode($impact, JSON_THROW_ON_ERROR));
             }
 
-            if ($report->isDefaultOrganisationMissingApiKeyAdministrator()) {
+            $serviceRoot = $report->defaultOrganisationServiceRoot();
+
+            if ($serviceRoot !== null && $serviceRoot->rootUserId === null) {
                 $this->error('Default organisation: active ownerless API keys require an active verified administrator.');
 
                 return self::FAILURE;
+            }
+
+            if ($serviceRoot !== null) {
+                $this->info("Default organisation: proposed service root user ID {$serviceRoot->rootUserId}.");
+
+                foreach ($serviceRoot->losses as $loss) {
+                    $this->line(json_encode(['candidateRootUserId' => $serviceRoot->rootUserId, ...$loss], JSON_THROW_ON_ERROR));
+                }
             }
 
             return self::SUCCESS;
