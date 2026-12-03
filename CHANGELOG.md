@@ -84,6 +84,16 @@ Version source of truth: `composer.json` `version` (mirrored in `package.json`).
 - Replace the local Socialite OIDC client with `qiick/laravel-oidc` `^1.0@beta` (1.0.0-beta.4): settings-backed provider, JIT, auto-link, SSO-only + break-glass, domain allowlist, button label; identity key is `(issuer, subject)` in `user_identities` (#827).
 - `laravel/mcp` 1.1.2 → 1.2.1, ahead of OAuth for remote MCP clients (#802). Two effects on the `/mcp` endpoint: a request whose `Origin` header is neither `APP_URL` nor `localhost` is refused with `403` before authentication (DNS-rebinding protection; requests without an `Origin` header, which is what server-side clients send, are unaffected), and `ping` is answered only for clients on the legacy `initialize` handshake, so a 2026-07-28 client probes with `server/discover` instead. API keys, scopes and tools are unchanged.
 
+## [1.5.7] - 2026-12-03
+
+### Security
+
+- GHSA-7rvj-q8x5-37h6: 1.5.7 is the installable release of the 1.5.6 fix.
+
+### Fixed
+
+- The package version in `composer.json` and `package.json` now matches the tag, so Packagist publishes the release (1.5.6 was skipped).
+
 ## [1.5.6] - 2026-12-03
 
 ### Security
