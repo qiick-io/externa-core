@@ -585,21 +585,25 @@ export function HashFieldInput({
 }
 
 export function SliderFieldInput({
+    id,
     name,
     settings,
     defaultValue,
     readonly,
 }: {
+    id?: string;
     name: string;
     settings?: Record<string, unknown> | null;
     defaultValue: number;
     readonly: boolean;
 }) {
+    const { t } = useTranslation();
     const sliderSettings = parseSliderFieldSettings(settings);
     const initialValue = Number.isFinite(defaultValue)
         ? defaultValue
         : sliderSettings.defaultValue;
     const [value, setValue] = useState(initialValue);
+    const labelledBy = id ? `${id}-label` : undefined;
 
     return (
         <div className={cn(fieldControlChromeSingle, 'gap-2')}>
@@ -618,6 +622,8 @@ export function SliderFieldInput({
                 step={sliderSettings.step}
                 value={[value]}
                 disabled={readonly}
+                aria-labelledby={labelledBy}
+                aria-label={t('a11y.sliderValue')}
                 onValueChange={(next) =>
                     setValue(next[0] ?? sliderSettings.min)
                 }
@@ -947,12 +953,14 @@ export function RadioWithOtherInput({
 }
 
 export function MultiselectWithOtherInput({
+    id,
     name,
     options,
     defaultValues,
     readonly,
     allowOther,
 }: {
+    id?: string;
     name: string;
     options: { value: string; label: string }[];
     defaultValues: string[];
@@ -992,6 +1000,8 @@ export function MultiselectWithOtherInput({
                         variant="outline"
                         role="combobox"
                         aria-expanded={open}
+                        aria-labelledby={id ? `${id}-label` : undefined}
+                        aria-label={t('a11y.multiselectOptions')}
                         disabled={readonly}
                         className={cn(
                             'h-auto min-h-control w-full justify-between font-normal focus-visible:ring-offset-0',

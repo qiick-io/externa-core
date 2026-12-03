@@ -288,7 +288,21 @@
         "selectRow": "Seleziona {{name}}",
         "scrollableTable": "Tabella scorrevole",
         "collapseSidebar": "Comprimi barra laterale",
-        "expandSidebar": "Espandi barra laterale"
+        "expandSidebar": "Espandi barra laterale",
+        "moveUp": "Sposta su",
+        "moveDown": "Sposta giù",
+        "hexColour": "Colore esadecimale",
+        "multiselectOptions": "Seleziona opzioni",
+        "codeEditor": "Editor di codice",
+        "sliderValue": "Valore dello slider",
+        "movedToPosition": "Spostato in posizione {{position}}",
+        "movedToColumn": "Spostato in {{column}}, posizione {{position}}",
+        "movedToDate": "Spostato a {{date}}",
+        "movedInList": "Spostato nell’elenco",
+        "movedIntoGroup": "Spostato in {{group}}, posizione {{position}}",
+        "movedOutOfGroup": "Spostato fuori dal gruppo, posizione {{position}}",
+        "moveToPreviousColumn": "Sposta alla colonna precedente",
+        "moveToNextColumn": "Sposta alla colonna successiva"
     },
     "auth": {
         "login": {
@@ -1286,7 +1300,8 @@
             "removeLast": "Rimuovi ultimo punto",
             "addPoint": "Aggiungi punto",
             "delete": "Elimina",
-            "clear": "Svuota"
+            "clear": "Svuota",
+            "incompleteCoordinates": "Inserisci latitudine e longitudine, oppure svuota entrambe."
         },
         "fileField": {
             "dragAndDrop": "Trascina e rilascia il file qui",
@@ -2443,7 +2458,11 @@
         "statStaleUploads": "Upload stagnanti",
         "statStaleContext": "Scaduti prima di finire",
         "statFailedJobsHeadline": "Job falliti: {{count}}",
-        "healthWorkloadWaitSeconds": "{{seconds}}s"
+        "healthWorkloadWaitSeconds": "{{seconds}}s",
+        "chartDataSummary": "Dati del grafico",
+        "chartCategory": "Categoria",
+        "chartCount": "Conteggio",
+        "chartDataSummaryNamed": "Dati del grafico: {{label}}"
     },
     "realtime": {
         "connected": "Realtime connesso",

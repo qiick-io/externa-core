@@ -128,7 +128,7 @@ export function DashboardInsightsSection({
                     </CardDescription>
                 </CardHeader>
                 <CardContent>
-                    <div className="h-56 w-full">
+                    <div className="flex min-h-56 w-full flex-col">
                         {activityLast7.every((row) => row.count === 0) ? (
                             <PageEmptyState
                                 icon={Activity}
@@ -137,16 +137,21 @@ export function DashboardInsightsSection({
                                     'emptyState.dashboard.activityDescription',
                                 )}
                                 compact
-                                className="h-full border-0"
+                                className="h-56 border-0"
                             />
                         ) : (
-                            <DashboardBarChart
-                                data={activityLast7}
-                                categoryKey="date"
-                                label={t('dashboard.events')}
-                                color="var(--color-primary)"
-                                tickFormatter={(value) => value.slice(5)}
-                            />
+                            <div className="h-80 w-full">
+                                <DashboardBarChart
+                                    data={activityLast7}
+                                    categoryKey="date"
+                                    label={t('dashboard.events')}
+                                    summaryTitle={t(
+                                        'dashboard.insightsActivity',
+                                    )}
+                                    color="var(--color-primary)"
+                                    tickFormatter={(value) => value.slice(5)}
+                                />
+                            </div>
                         )}
                     </div>
                 </CardContent>
@@ -160,7 +165,7 @@ export function DashboardInsightsSection({
                     </CardDescription>
                 </CardHeader>
                 <CardContent>
-                    <div className="h-56 w-full">
+                    <div className="flex min-h-56 w-full flex-col">
                         {eventBreakdownChart.every((row) => row.count === 0) ? (
                             <PageEmptyState
                                 icon={Inbox}
@@ -169,15 +174,18 @@ export function DashboardInsightsSection({
                                     'emptyState.dashboard.genericDescription',
                                 )}
                                 compact
-                                className="h-full border-0"
+                                className="h-56 border-0"
                             />
                         ) : (
-                            <DashboardBarChart
-                                data={eventBreakdownChart}
-                                categoryKey="event"
-                                label={t('dashboard.events')}
-                                color="var(--color-chart-2, var(--color-primary))"
-                            />
+                            <div className="h-80 w-full">
+                                <DashboardBarChart
+                                    data={eventBreakdownChart}
+                                    categoryKey="event"
+                                    label={t('dashboard.events')}
+                                    summaryTitle={t('dashboard.contentEvents')}
+                                    color="var(--color-chart-2, var(--color-primary))"
+                                />
+                            </div>
                         )}
                     </div>
                 </CardContent>

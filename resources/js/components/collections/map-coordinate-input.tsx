@@ -14,8 +14,10 @@ import { useTranslation } from 'react-i18next';
 // Tailwind v4 @import of leaflet.css in app.css is dropped from the Vite CSS
 // pipeline — load styles with the map component so tiles/panes position correctly.
 import 'leaflet/dist/leaflet.css';
+import { MapLatLngFields } from '@/components/collections/map-lat-lng-fields';
 import { Button } from '@/components/ui/button';
 import { ButtonGroup } from '@/components/ui/button-group';
+import { FieldError } from '@/components/ui/field';
 import { Toggle } from '@/components/ui/toggle';
 import {
     Tooltip,
@@ -56,7 +58,8 @@ type MapCoordinateInputProps = {
 
 /**
  * Leaflet OSM picker for map fields (Point or MultiPoint GeoJSON).
- * : left toolbar, click-to-add, no lat/lng inputs.
+ * Left toolbar + click-to-add, with editable lat/lng inputs beside the map
+ * so keyboard users are not pointer-only (KI-06).
  * LineString/Polygon draw deferred — no leaflet-geoman/draw dep yet.
  */
 export function MapCoordinateInput({
@@ -78,6 +81,13 @@ export function MapCoordinateInput({
         [defaultValue],
     );
     const [positions, setPositions] = useState<LatLng[]>(initialPositions);
+    const completePositions = useMemo(
+        () =>
+            positions.filter(
+                ({ lat, lng }) => Number.isFinite(lat) && Number.isFinite(lng),
+            ),
+        [positions],
+    );
     const [tool, setTool] = useState<MapTool>('add');
     const [locating, setLocating] = useState(false);
 
@@ -93,8 +103,10 @@ export function MapCoordinateInput({
     toolRef.current = tool;
     readonlyRef.current = readonly;
 
-    const centerLat = positions[0]?.lat ?? mapSettings.defaultLat ?? 45.4642;
-    const centerLng = positions[0]?.lng ?? mapSettings.defaultLng ?? 9.19;
+    const centerLat =
+        completePositions[0]?.lat ?? mapSettings.defaultLat ?? 45.4642;
+    const centerLng =
+        completePositions[0]?.lng ?? mapSettings.defaultLng ?? 9.19;
 
     useEffect(() => {
         let cancelled = false;
@@ -190,7 +202,15 @@ export function MapCoordinateInput({
 
         const icon = pointDivIcon(L);
 
+        // Keep each marker's original row index for drag and delete actions.
         positions.forEach((position, index) => {
+            if (
+                !Number.isFinite(position.lat) ||
+                !Number.isFinite(position.lng)
+            ) {
+                return;
+            }
+
             const marker = L.marker([position.lat, position.lng], {
                 icon,
                 draggable: !readonly && tool !== 'delete',
@@ -239,11 +259,11 @@ export function MapCoordinateInput({
         const map = mapRef.current;
         const L = leafletRef.current;
 
-        if (!mapReady || !map || !L || positions.length === 0) {
+        if (!mapReady || !map || !L || completePositions.length === 0) {
             return;
         }
 
-        const key = positions
+        const key = completePositions
             .map((p) => `${p.lat.toFixed(5)},${p.lng.toFixed(5)}`)
             .join('|');
 
@@ -252,22 +272,24 @@ export function MapCoordinateInput({
         }
 
         // Only auto-fit on initial hydrate (empty → has points), not every click-add.
-        if (fittedKeyRef.current === '' && positions.length > 0) {
-            if (positions.length === 1) {
+        if (fittedKeyRef.current === '') {
+            if (completePositions.length === 1) {
                 map.setView(
-                    [positions[0].lat, positions[0].lng],
+                    [completePositions[0].lat, completePositions[0].lng],
                     map.getZoom() || mapSettings.defaultZoom,
                 );
             } else {
                 const bounds = L.latLngBounds(
-                    positions.map((p) => [p.lat, p.lng] as [number, number]),
+                    completePositions.map(
+                        (p) => [p.lat, p.lng] as [number, number],
+                    ),
                 );
                 map.fitBounds(bounds.pad(0.2));
             }
         }
 
         fittedKeyRef.current = key;
-    }, [mapReady, positions, mapSettings.defaultZoom]);
+    }, [mapReady, completePositions, mapSettings.defaultZoom]);
 
     const zoomBy = (delta: number) => {
         mapRef.current?.setZoom((mapRef.current.getZoom() ?? 0) + delta);
@@ -281,7 +303,7 @@ export function MapCoordinateInput({
             return;
         }
 
-        if (positions.length === 0) {
+        if (completePositions.length === 0) {
             map.setView(
                 [
                     mapSettings.defaultLat ?? 45.4642,
@@ -293,9 +315,9 @@ export function MapCoordinateInput({
             return;
         }
 
-        if (positions.length === 1) {
+        if (completePositions.length === 1) {
             map.setView(
-                [positions[0].lat, positions[0].lng],
+                [completePositions[0].lat, completePositions[0].lng],
                 Math.max(map.getZoom(), 14),
             );
 
@@ -303,7 +325,7 @@ export function MapCoordinateInput({
         }
 
         const bounds = L.latLngBounds(
-            positions.map((p) => [p.lat, p.lng] as [number, number]),
+            completePositions.map((p) => [p.lat, p.lng] as [number, number]),
         );
         map.fitBounds(bounds.pad(0.2));
     };
@@ -345,7 +367,49 @@ export function MapCoordinateInput({
 
     const clearAll = () => setPositions([]);
 
+    const updatePosition = (
+        index: number,
+        key: 'lat' | 'lng',
+        raw: string,
+    ): void => {
+        // Empty / non-numeric stays NaN so the axis is empty in the UI and is
+        // not serialised as a silent default (KI-06 / Codex review).
+        const parsed = raw === '' ? Number.NaN : Number(raw);
+        const nextValue = Number.isFinite(parsed) ? parsed : Number.NaN;
+
+        setPositions((previous) => {
+            const next = [...previous];
+            const current = next[index] ?? {
+                lat: Number.NaN,
+                lng: Number.NaN,
+            };
+            next[index] = {
+                ...current,
+                [key]: nextValue,
+            };
+
+            return next;
+        });
+    };
+
+    const removePosition = (index: number): void => {
+        setPositions((previous) =>
+            previous.filter((_, positionIndex) => positionIndex !== index),
+        );
+    };
+
+    const addPosition = (): void => {
+        setPositions((previous) => [
+            ...previous,
+            { lat: centerLat, lng: centerLng },
+        ]);
+    };
+
     const geoType = isMulti ? 'MultiPoint' : 'Point';
+    const hasIncompleteCoordinates = positions.some(
+        (position) =>
+            Number.isFinite(position.lat) !== Number.isFinite(position.lng),
+    );
 
     return (
         <div className="space-y-2">
@@ -451,20 +515,41 @@ export function MapCoordinateInput({
                 </p>
             )}
 
-            {/* Hidden GeoJSON form fields for traditional POST / Inertia forms.
-                Always send type so clears reach the server (empty → null). */}
+            <MapLatLngFields
+                idPrefix={idPrefix}
+                isMulti={isMulti}
+                positions={positions}
+                readonly={readonly}
+                onUpdatePosition={updatePosition}
+                onRemovePosition={removePosition}
+                onAddPosition={addPosition}
+            />
+
+            {hasIncompleteCoordinates ? (
+                <FieldError id={`${idPrefix}-incomplete-error`}>
+                    {t('collections.map.incompleteCoordinates')}
+                </FieldError>
+            ) : null}
+
+            {/* Keep half-filled MultiPoint rows so server validation can reject
+                them if native validation is bypassed. */}
             <input type="hidden" name={`${nameBase}[type]`} value={geoType} />
             {isMulti ? (
-                positions.map((position, index) => (
-                    <FragmentHiddenCoords
-                        key={`${nameBase}-mp-${index}`}
-                        nameBase={nameBase}
-                        index={index}
-                        lat={position.lat}
-                        lng={position.lng}
-                    />
-                ))
-            ) : positions[0] ? (
+                positions.map((position, index) =>
+                    Number.isFinite(position.lat) ||
+                    Number.isFinite(position.lng) ? (
+                        <FragmentHiddenCoords
+                            key={`${nameBase}-mp-${index}`}
+                            nameBase={nameBase}
+                            index={index}
+                            lat={position.lat}
+                            lng={position.lng}
+                        />
+                    ) : null,
+                )
+            ) : positions[0] &&
+              Number.isFinite(positions[0].lat) &&
+              Number.isFinite(positions[0].lng) ? (
                 <>
                     <input
                         type="hidden"
@@ -549,12 +634,12 @@ function FragmentHiddenCoords({
             <input
                 type="hidden"
                 name={`${nameBase}[coordinates][${index}][0]`}
-                value={lng}
+                value={Number.isFinite(lng) ? lng : ''}
             />
             <input
                 type="hidden"
                 name={`${nameBase}[coordinates][${index}][1]`}
-                value={lat}
+                value={Number.isFinite(lat) ? lat : ''}
             />
         </>
     );

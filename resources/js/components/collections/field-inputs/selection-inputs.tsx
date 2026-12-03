@@ -136,6 +136,7 @@ export function SelectFieldEntry({
 
 export function MultiselectFieldEntry({
     field,
+    id,
     name,
     readonly,
     defaultValue,
@@ -144,6 +145,7 @@ export function MultiselectFieldEntry({
 
     return (
         <MultiselectWithOtherInput
+            id={id}
             name={name}
             options={filledOptions(field)}
             defaultValues={toStringArray(defaultValue)}

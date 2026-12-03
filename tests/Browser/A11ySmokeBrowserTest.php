@@ -1,12 +1,18 @@
 <?php
 
+declare(strict_types=1);
+
 use App\Enums\FieldTypeEnum;
 use App\Enums\RoleEnum;
 use App\Models\Collection;
 use App\Models\CollectionField;
 use App\Models\User;
+use App\Services\Collections\CollectionItemValuesAssemblerService;
+use App\Services\Collections\CollectionItemValuesWriterService;
+use App\Services\Settings\ProjectSettingsService;
 use Database\Seeders\PermissionSeeder;
 use Database\Seeders\RoleSeeder;
+use Illuminate\Support\Facades\Cache;
 
 /**
  * Required axe smoke for admin key routes (#255).
@@ -117,4 +123,353 @@ it('has no critical/serious axe issues on dashboard with high-contrast', functio
         ->assertPresent('#main-content')
         ->assertNoAccessibilityIssues(1)
         ->assertNoJavaScriptErrors();
+});
+
+it('has no critical/serious axe issues on item edit with every field type in light and dark', function () {
+    $user = User::factory()->create();
+    $user->assignRole(RoleEnum::SuperAdmin->value);
+    $this->actingAs($user);
+
+    $related = Collection::factory()->create([
+        'name' => 'A11y Related',
+        'slug' => 'a11y-related',
+        'is_singleton' => false,
+    ]);
+    CollectionField::factory()->for($related)->create([
+        'name' => 'title',
+        'type' => FieldTypeEnum::String,
+    ]);
+
+    $collection = Collection::factory()->create([
+        'name' => 'A11y All Fields',
+        'slug' => 'a11y-all-fields',
+        'is_singleton' => false,
+    ]);
+
+    $choiceOptions = [
+        'options' => [
+            ['value' => 'one', 'label' => 'One'],
+            ['value' => 'two', 'label' => 'Two'],
+        ],
+    ];
+    $relationSettings = [
+        'related_collection_id' => $related->id,
+        'display_field' => 'title',
+    ];
+
+    $fieldDefinitions = [
+        ['f_string', FieldTypeEnum::String, null],
+        ['f_autocomplete', FieldTypeEnum::Autocomplete, null],
+        ['f_api_autocomplete', FieldTypeEnum::ApiAutocomplete, ['url' => 'https://example.test/search']],
+        ['f_number', FieldTypeEnum::Number, null],
+        ['f_boolean', FieldTypeEnum::Boolean, null],
+        ['f_textarea', FieldTypeEnum::Textarea, null],
+        ['f_wysiwyg', FieldTypeEnum::Wysiwyg, null],
+        ['f_markdown', FieldTypeEnum::Markdown, null],
+        ['f_code', FieldTypeEnum::Code, ['language' => 'json']],
+        ['f_select', FieldTypeEnum::Select, $choiceOptions],
+        ['f_multiselect', FieldTypeEnum::Multiselect, $choiceOptions],
+        ['f_checkbox_group', FieldTypeEnum::CheckboxGroup, $choiceOptions],
+        ['f_checkbox_group_tree', FieldTypeEnum::CheckboxGroupTree, [
+            'options' => [
+                ['value' => 'root', 'label' => 'Root', 'children' => [
+                    ['value' => 'child', 'label' => 'Child'],
+                ]],
+            ],
+        ]],
+        ['f_radio_group', FieldTypeEnum::RadioGroup, $choiceOptions],
+        ['f_date', FieldTypeEnum::Date, null],
+        ['f_map', FieldTypeEnum::Map, null],
+        ['f_color', FieldTypeEnum::Color, null],
+        ['f_tag', FieldTypeEnum::Tag, null],
+        ['f_image', FieldTypeEnum::Image, null],
+        ['f_files', FieldTypeEnum::Files, null],
+        ['f_m2o', FieldTypeEnum::ManyToOne, $relationSettings],
+        ['f_o2m', FieldTypeEnum::OneToMany, $relationSettings],
+        ['f_m2m', FieldTypeEnum::ManyToMany, $relationSettings],
+        ['f_m2a', FieldTypeEnum::M2a, [
+            'allowed_collection_ids' => [$related->id],
+        ]],
+        ['f_blocks', FieldTypeEnum::Blocks, [
+            'block_types' => [
+                [
+                    'key' => 'text',
+                    'label' => 'Text',
+                    'fields' => [
+                        ['name' => 'body', 'type' => 'string', 'translatable' => false, 'settings' => []],
+                    ],
+                ],
+            ],
+        ]],
+        ['f_hash', FieldTypeEnum::Hash, null],
+        ['f_slider', FieldTypeEnum::Slider, ['min' => 0, 'max' => 10, 'step' => 1]],
+    ];
+
+    foreach ($fieldDefinitions as [$name, $type, $settings]) {
+        CollectionField::factory()->for($collection)->create([
+            'name' => $name,
+            'type' => $type,
+            'settings' => $settings,
+        ]);
+    }
+
+    $item = $collection->items()->create([]);
+    $path = route('collections.items.show', [$collection, $item], false);
+
+    foreach (['light', 'dark'] as $mode) {
+        $page = visitA11y($path, $mode)
+            ->assertPresent('#main-content')
+            ->assertPresent('#data_f_code-label')
+            ->assertPresent('#data_f_slider-label')
+            ->assertPresent('#data_f_multiselect-label')
+            ->assertPresent('#data_f_markdown-label')
+            ->assertPresent('#data_f_color-label')
+            ->assertPresent('#data_f_map_lat')
+            ->assertAttribute('.cm-content', 'aria-label', 'Code editor')
+            ->assertAttribute('[data-slot="slider-thumb"]', 'aria-label', 'Slider value')
+            ->assertAttribute('#data_f_multiselect-label ~ * button[role="combobox"], button[aria-label="Select options"]', 'aria-label', 'Select options')
+            ->assertAttribute('input[aria-label="Hex colour"]', 'aria-label', 'Hex colour')
+            ->assertScript(
+                <<<'JS'
+() => {
+  const accessibleName = (element) => {
+    if (!(element instanceof HTMLElement)) {
+      return '';
+    }
+
+    const labelledBy = element.getAttribute('aria-labelledby');
+
+    if (labelledBy) {
+      return labelledBy
+        .split(/\s+/)
+        .map((id) => document.getElementById(id)?.textContent ?? '')
+        .join(' ')
+        .trim();
+    }
+
+    return (element.getAttribute('aria-label') ?? '').trim();
+  };
+
+  const markdownLabel = document.getElementById('data_f_markdown-label');
+  const markdownControl =
+    document.getElementById('data_f_markdown-textarea')
+    ?? [...document.querySelectorAll('[aria-labelledby]')].find(
+      (element) => (element.getAttribute('aria-labelledby') ?? '')
+        .split(/\s+/)
+        .includes('data_f_markdown-label'),
+    );
+  const code = document.querySelector('.cm-content');
+  const slider = document.querySelector('[data-slot="slider-thumb"]');
+  const colour = document.querySelector('input[aria-label="Hex colour"]');
+
+  // AccName prefers aria-labelledby over aria-label, so computed names are the
+  // visible FieldLabel texts (f_*), not the fallback aria-label strings.
+  return (
+    markdownLabel instanceof HTMLElement
+    && markdownControl instanceof HTMLElement
+    && accessibleName(markdownControl) === 'f_markdown'
+    && accessibleName(code) === 'f_code'
+    && accessibleName(slider) === 'f_slider'
+    && accessibleName(colour) === 'f_color'
+  );
+}
+JS,
+                true,
+            )
+            ->assertNoAccessibilityIssues(1)
+            ->assertNoJavaScriptErrors();
+
+        $page->page()->waitForSelector('[data-map-field="data_f_map"].leaflet-container');
+
+        // Partial map axes must not serialise defaults or throw into Leaflet.
+        $page->assertScript(
+            <<<'JS'
+() => {
+  const lat = document.querySelector('#data_f_map_lat');
+  const lng = document.querySelector('#data_f_map_lng');
+
+  if (!(lat instanceof HTMLInputElement) || !(lng instanceof HTMLInputElement)) {
+    return false;
+  }
+
+  const setNative = (input, value) => {
+    const descriptor = Object.getOwnPropertyDescriptor(
+      window.HTMLInputElement.prototype,
+      'value',
+    );
+    descriptor?.set?.call(input, value);
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+  };
+
+  setNative(lat, '45.5');
+  setNative(lng, '');
+
+  const hidden = [...document.querySelectorAll('input[type="hidden"][name*="[coordinates]"]')];
+  const incompleteError = document.getElementById('data_f_map-incomplete-error');
+
+  return lat.value === '45.5'
+    && lng.value === ''
+    && hidden.length === 0
+    && incompleteError instanceof HTMLElement
+    && (incompleteError.textContent ?? '').trim().length > 0;
+}
+JS,
+            true,
+        )
+            ->click('button[aria-label="Fit to points"]')
+            ->assertNoJavaScriptErrors();
+    }
+});
+
+it('keeps partially edited map rows from being lost on save', function (): void {
+    $user = User::factory()->create();
+    $user->assignRole(RoleEnum::SuperAdmin->value);
+    $this->actingAs($user);
+
+    $collection = Collection::factory()->create(['versioning' => false]);
+    CollectionField::factory()->for($collection)->create([
+        'name' => 'places',
+        'type' => FieldTypeEnum::Map,
+        'settings' => ['geometry_mode' => 'multipoint'],
+    ]);
+    $item = $collection->items()->create([]);
+    $geometry = ['type' => 'MultiPoint', 'coordinates' => [[9.19, 45.46], [12.49, 41.89]]];
+    app(CollectionItemValuesWriterService::class)->sync($item, $collection, ['places' => $geometry]);
+
+    $save = '[data-test="item-save-split"] button[type="submit"]';
+    $page = visitA11y(route('collections.items.show', [$collection, $item], false), 'light');
+    $page->page()->waitForSelector('[data-map-field="data_places"].leaflet-container');
+    $page->clear('#data_places_lng_0')
+        ->assertSeeIn('#data_places-incomplete-error', 'Enter both latitude and longitude, or clear both.')
+        ->assertAttribute('#data_places_lng_0', 'aria-describedby', 'data_places-incomplete-error')
+        ->assertScript("new FormData(document.getElementById('collection-item-form')).get('data[places][coordinates][0][0]') === ''")
+        ->click('button[aria-label="Fit to points"]')
+        ->click($save)
+        ->assertPresent('#data_places_lng_0:focus')
+        ->assertNoJavaScriptErrors();
+
+    $values = app(CollectionItemValuesAssemblerService::class);
+    expect($values->assemble($item->fresh())['places'])->toEqual($geometry);
+
+    $page->fill('#data_places_lng_0', '10.5')
+        ->assertMissing('#data_places-incomplete-error')
+        ->click($save);
+    $page->page()->getByText('Item updated.', true)->waitFor();
+    $page->assertNoJavaScriptErrors();
+
+    $geometry['coordinates'][0][0] = 10.5;
+    expect($values->assemble($item->fresh())['places'])->toEqual($geometry);
+});
+
+it('keeps keyboard focus on the calendar when a move leaves the visible day', function (): void {
+    $user = User::factory()->create();
+    $user->assignRole(RoleEnum::SuperAdmin->value);
+    $this->actingAs($user);
+
+    $collection = Collection::factory()->create(['versioning' => false]);
+    CollectionField::factory()->for($collection)->create([
+        'name' => 'event_date',
+        'type' => FieldTypeEnum::Date,
+        'settings' => ['date_mode' => 'date'],
+    ]);
+    $item = $collection->items()->create([]);
+    app(CollectionItemValuesWriterService::class)->sync($item, $collection, ['event_date' => '2026-10-11']);
+    $calendar = route('collections.items.index', [
+        'collection' => $collection,
+        'layout' => 'calendar',
+        'calendar_field' => 'event_date',
+        'calendar_month' => '2026-10',
+    ], false);
+    $reorder = sprintf('[data-reorder-item="calendar-%d"]', $item->id);
+
+    $page = visitA11y($calendar, 'dark')
+        ->click('[data-test="calendar-day"][data-day="2026-10-11"] [data-test="calendar-day-number"]')
+        ->assertAttribute('[data-test="items-calendar"]', 'data-view', 'day')
+        ->keys($reorder.' [data-reorder-dir="down"]', 'Enter');
+    $page->page()->waitForSelector('[data-test="calendar-next"]:focus');
+    $page->page()->waitForSelector('#app-live-polite:text-is("Moved to October 12, 2026")');
+    $page->page()->getByText('Item updated.', true)->waitFor();
+    $page->assertNotPresent($reorder)
+        ->assertPresent('[data-test="calendar-next"]:focus')
+        ->assertNoJavaScriptErrors();
+
+    expect(app(CollectionItemValuesAssemblerService::class)->assemble($item->fresh())['event_date'])
+        ->toBe('2026-10-12');
+});
+
+it('names dashboard chart summaries and keeps reorder focus with a live announcement', function () {
+    $user = User::factory()->create();
+    $user->assignRole(RoleEnum::SuperAdmin->value);
+    $this->actingAs($user);
+
+    $collection = Collection::factory()->create([
+        'name' => 'A11y Dashboard Charts',
+        'slug' => 'a11y-dashboard-charts',
+        'is_singleton' => false,
+    ]);
+    CollectionField::factory()->for($collection)->create([
+        'name' => 'title',
+        'type' => FieldTypeEnum::String,
+    ]);
+    $item = $collection->items()->create([]);
+
+    Cache::forget('dashboard:activity-over-time:30d');
+    Cache::forget('dashboard:content-event-breakdown:30d');
+
+    activity()
+        ->causedBy($user)
+        ->performedOn($item)
+        ->event('created')
+        ->log('Created item for chart seed');
+
+    activity()
+        ->causedBy($user)
+        ->performedOn($item)
+        ->event('updated')
+        ->log('Updated item for chart seed');
+
+    visitA11y('/dashboard', 'light')
+        ->assertPresent('#main-content')
+        ->assertPresent('[data-test="dashboard-chart-summary"]')
+        ->assertScript(
+            <<<'JS'
+() => {
+  const regions = [...document.querySelectorAll('[data-test="dashboard-chart-summary"]')];
+
+  if (regions.length < 2) {
+    return false;
+  }
+
+  const labels = regions.map((region) => region.getAttribute('aria-label') ?? '');
+  const unique = new Set(labels);
+  const named = labels.every((label) => label.startsWith('Chart data:') && label.length > 'Chart data:'.length);
+  const rowsOk = regions.every((region) => region.querySelectorAll('tbody tr').length > 0);
+
+  return named && unique.size === labels.length && rowsOk;
+}
+JS,
+            true,
+        )
+        ->assertNoAccessibilityIssues(1);
+
+    $settings = app(ProjectSettingsService::class);
+    $expectedOrder = array_column($settings->raw()['sidebar_modules'], 'id');
+    $lastModule = array_pop($expectedOrder);
+    $movedModule = array_pop($expectedOrder);
+    $expectedOrder[] = $lastModule;
+    $expectedOrder[] = $movedModule;
+    $reorder = sprintf('[data-reorder-item="sidebar-%s"]', $movedModule);
+    $save = '[data-test="appearance-sidebar-settings-save"]';
+
+    $page = visitA11y(route('appearance.sidebar.edit', absolute: false), 'light')
+        ->keys($reorder.' [data-reorder-dir="down"]', 'Enter');
+    $page->page()->waitForSelector($reorder.' [data-reorder-dir="up"]:focus');
+    $page->page()->waitForSelector('#app-live-polite:text("Moved to position")');
+    $page->click($save);
+    $page->page()->waitForSelector('[role="status"]:has('.$save.') :text-is("Saved")');
+    $page->assertNoJavaScriptErrors();
+
+    $settings->forgetRawCache();
+    expect(array_column($settings->raw()['sidebar_modules'], 'id'))->toBe($expectedOrder);
 });

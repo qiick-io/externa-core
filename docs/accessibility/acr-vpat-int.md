@@ -43,16 +43,16 @@ Tables cover WCAG 2.0, 2.1, and 2.2 success criteria at Levels A and AA. Criteri
 
 | Criteria | Conformance Level | Remarks and Explanations |
 | --- | --- | --- |
-| **1.1.1 Non-text Content** | Partially Supports | Decorative icons use `aria-hidden`; file-type glyphs are decorative (`docs/a11y-third-party-limits.md`). Dashboard bar charts (`resources/js/components/dashboard/dashboard-bar-chart.tsx:30`) expose Recharts `accessibilityLayer` but lack an adjacent data table/summary ([KI-08](./known-issues.md)). |
+| **1.1.1 Non-text Content** | Supports | Decorative icons use `aria-hidden`; file-type glyphs are decorative (`docs/a11y-third-party-limits.md`). Dashboard bar charts expose Recharts `accessibilityLayer` and an adjacent textual data table ([KI-08](./known-issues.md) fixed). |
 | **1.2.1 Audio-only and Video-only (Prerecorded)** | Not Applicable | Product UI does not ship prerecorded audio-only or video-only media. |
 | **1.2.2 Captions (Prerecorded)** | Not Applicable | No prerecorded synchronized media in the product UI. |
 | **1.2.3 Audio Description or Media Alternative (Prerecorded)** | Not Applicable | No prerecorded synchronized media in the product UI. |
-| **1.3.1 Info and Relationships** | Partially Supports | Shell forms and admin lists use labels, table headers, and field wrappers. Item-edit gaps: CodeMirror unnamed textbox ([KI-01](./known-issues.md), `item-field-rich-inputs.tsx:158`), slider thumb unnamed ([KI-02](./known-issues.md), `ui/slider.tsx:50`), markdown textarea not tied to label ([KI-04](./known-issues.md), `markdown-field-input.tsx:419`), color hex input unlabeled ([KI-05](./known-issues.md), `item-field-rich-inputs.tsx:337`). |
+| **1.3.1 Info and Relationships** | Supports | Shell forms and admin lists use labels, table headers, and field wrappers. Item-edit CodeMirror, slider, markdown textarea and colour hex inputs are labelled ([KI-01](./known-issues.md)–[KI-05](./known-issues.md) fixed). TipTap residual AT behaviour remains under [KI-09](./known-issues.md). |
 | **1.3.2 Meaningful Sequence** | Supports | Document order matches reading order in shell layouts; skip link targets `#main-content` (`skip-to-content.tsx:11`). |
 | **1.3.3 Sensory Characteristics** | Supports | Instructions do not rely on shape, size, or location alone; status uses text and semantic tokens. |
 | **1.4.1 Use of Color** | Supports | Status badges/alerts combine colour with text; nav active state uses non-colour cues (`docs/a11y-contrast-pairs.md`). |
 | **1.4.2 Audio Control** | Not Applicable | No auto-playing audio. |
-| **2.1.1 Keyboard** | Partially Supports | Primary admin flows are keyboard operable (smoke + code review). Map point placement is pointer-oriented with only hidden lat/lng ([KI-06](./known-issues.md), `map-coordinate-input.tsx:454`). Several SortableJS surfaces lack move-up/down alternatives ([KI-07](./known-issues.md), `field-tree.tsx:87`). |
+| **2.1.1 Keyboard** | Supports | Primary admin flows are keyboard operable. Map fields expose editable lat/lng ([KI-06](./known-issues.md) fixed). Sortable surfaces provide Move up / Move down beside drag handles ([KI-07](./known-issues.md) fixed). TipTap residual limits: [KI-09](./known-issues.md). |
 | **2.1.2 No Keyboard Trap** | Supports | Dialogs, sheets, menus dismiss with Escape; reduce-motion overlay unmount covered by `A11yFocusAnnouncementsBrowserTest`. |
 | **2.1.4 Character Key Shortcuts** (2.1 and 2.2) | Supports | No single-character shortcuts that activate without modifiers in product chrome. |
 | **2.2.1 Timing Adjustable** | Supports | No short session timeouts that cannot be extended for essential reading/input beyond platform auth. |
@@ -64,17 +64,17 @@ Tables cover WCAG 2.0, 2.1, and 2.2 success criteria at Levels A and AA. Criteri
 | **2.4.4 Link Purpose (In Context)** | Supports | Icon-only controls use translated `aria-label` / `a11y.*` keys. |
 | **2.5.1 Pointer Gestures** (2.1 and 2.2) | Supports | No multipoint or path-based gestures required. |
 | **2.5.2 Pointer Cancellation** (2.1 and 2.2) | Supports | Standard click/tap activation on controls. |
-| **2.5.3 Label in Name** (2.1 and 2.2) | Partially Supports | Most controls match visible text. Multiselect combobox failed axe `button-name` on item edit ([KI-03](./known-issues.md), `item-field-choice-inputs.tsx:990`). |
+| **2.5.3 Label in Name** (2.1 and 2.2) | Supports | Most controls match visible text. Multiselect combobox trigger carries an explicit accessible name ([KI-03](./known-issues.md) fixed). |
 | **2.5.4 Motion Actuation** (2.1 and 2.2) | Not Applicable | No device-motion actuation. |
 | **3.1.1 Language of Page** | Supports | `<html lang>` follows UI locale. |
 | **3.2.1 On Focus** | Supports | Focus does not trigger unexpected context changes. |
 | **3.2.2 On Input** | Supports | Changing inputs does not unexpectedly change context without user action. |
 | **3.2.6 Consistent Help** (2.2 only) | Supports | Help/documentation entry points, when present, keep consistent placement across authenticated layouts. |
 | **3.3.1 Error Identification** | Supports | Validation surfaces `aria-invalid` / field errors on auth and admin forms (ARIA browser tests). |
-| **3.3.2 Labels or Instructions** | Partially Supports | Shell and most fields labelled. Item markdown/color/code/slider naming gaps: [KI-01](./known-issues.md)–[KI-05](./known-issues.md). |
+| **3.3.2 Labels or Instructions** | Supports | Shell and item fields are labelled, including code, slider, markdown, colour and multiselect ([KI-01](./known-issues.md)–[KI-05](./known-issues.md) fixed). TipTap residual AT behaviour: [KI-09](./known-issues.md). |
 | **3.3.7 Redundant Entry** (2.2 only) | Supports | Multi-step auth (e.g. 2FA) does not re-ask previously entered username/password. |
 | **4.1.1 Parsing** | Supports | WCAG 2.2 notes parsing obsolete for modern browsers; markup is well-formed React/HTML. |
-| **4.1.2 Name, Role, Value** | Partially Supports | Landmarks and native controls support name/role/value. Failures on item edit: CodeMirror, slider thumb, multiselect trigger, markdown textarea, color hex ([KI-01](./known-issues.md)–[KI-05](./known-issues.md)). |
+| **4.1.2 Name, Role, Value** | Supports | Landmarks and native controls support name/role/value. Item-edit CodeMirror, slider, multiselect, markdown and colour inputs are named ([KI-01](./known-issues.md)–[KI-05](./known-issues.md) fixed). TipTap residual: [KI-09](./known-issues.md). |
 
 ### Table 2: Success Criteria, Level AA
 
@@ -92,10 +92,10 @@ Tables cover WCAG 2.0, 2.1, and 2.2 success criteria at Levels A and AA. Criteri
 | **1.4.12 Text Spacing** (2.1 and 2.2) | Supports | Content remains usable with increased text spacing. |
 | **1.4.13 Content on Hover or Focus** (2.1 and 2.2) | Supports | Tooltips/hover cards are dismissible and do not obscure pointer-only content permanently. |
 | **2.4.5 Multiple Ways** | Supports | Navigation via sidebar, command/search patterns, and direct URLs. |
-| **2.4.6 Headings and Labels** | Partially Supports | Page headings and field labels generally present; item-edit naming gaps [KI-01](./known-issues.md)–[KI-05](./known-issues.md). |
+| **2.4.6 Headings and Labels** | Supports | Page headings and field labels generally present; item-edit naming gaps closed ([KI-01](./known-issues.md)–[KI-05](./known-issues.md) fixed). |
 | **2.4.7 Focus Visible** | Supports | Visible focus rings on controls (`ring` tokens). |
 | **2.4.11 Focus Not Obscured (Minimum)** (2.2 only) | Supports | Sticky chrome and overlays reviewed via shared WCAG 2.2 practices; focus returns from dialogs/sheets. |
-| **2.5.7 Dragging Movements** (2.2 only) | Partially Supports | Blocks settings provide move up/down. Collection field layout, kanban, calendar, and some appearance lists rely on drag without equivalent ([KI-07](./known-issues.md)). Map marker placement is pointer-first ([KI-06](./known-issues.md)). |
+| **2.5.7 Dragging Movements** (2.2 only) | Supports | Sortable surfaces provide Move up / Move down beside drag handles ([KI-07](./known-issues.md) fixed). Map fields expose editable lat/lng as a non-drag path ([KI-06](./known-issues.md) fixed). |
 | **2.5.8 Target Size (Minimum)** (2.2 only) | Supports | Extra axe `target-size` coverage in `A11yAxeRulesBrowserTest`; control scale defaults to 32px. |
 | **3.1.2 Language of Parts** | Supports | Content-locale switches carry `lang` where applicable. |
 | **3.2.3 Consistent Navigation** | Supports | Sidebar/settings nav consistent across pages. |
@@ -125,7 +125,7 @@ Tables cover WCAG 2.0, 2.1, and 2.2 success criteria at Levels A and AA. Criteri
 | 302.4 Without Hearing | Supports | No hearing-required content in admin UI. |
 | 302.5 With Limited Hearing | Supports | No audio-dependent UI. |
 | 302.6 Without Speech | Supports | Speech not required. |
-| 302.7 With Limited Manipulation | Partially Supports | Keyboard supported for primary tasks; drag-only and map pointer gaps ([KI-06](./known-issues.md), [KI-07](./known-issues.md)). |
+| 302.7 With Limited Manipulation | Supports | Keyboard supported for primary tasks, including map numeric entry and sortable move controls ([KI-06](./known-issues.md), [KI-07](./known-issues.md) fixed). |
 | 302.8 With Limited Reach and Strength | Supports | Standard pointer/keyboard targets. |
 | 302.9 With Limited Language, Cognitive, and Learning Abilities | Partially Supports | Clear labels and errors generally; complex editors remain demanding (TipTap/CodeMirror). |
 
@@ -142,7 +142,7 @@ Externa is a web application accessed through browsers. Criteria that apply only
 | 501.1 Scope – Incorporation of WCAG 2.0 AA | Partially Supports | See WCAG 2.x tables (product targets WCAG 2.2 AA; residual gaps listed in [known-issues.md](./known-issues.md)). |
 | 502 Interoperability with Assistive Technology | Not Applicable | Web content, not platform software. |
 | 503 Applications | Not Applicable | Web content, not platform software. |
-| 504 Authoring Tools | Partially Supports | Externa is an authoring tool for collections/items/media. Output accessibility depends on operator content. Authoring UI gaps: unnamed rich editors, drag-only reorder, map without numeric inputs ([KI-01](./known-issues.md)–[KI-07](./known-issues.md)). |
+| 504 Authoring Tools | Partially Supports | Externa is an authoring tool for collections/items/media. Output accessibility depends on operator content. Authoring UI naming and drag alternatives for KI-01–KI-08 are fixed; TipTap residual AT behaviour and missing in-app font preferences remain ([KI-09](./known-issues.md), [KI-10](./known-issues.md)). |
 
 ### Chapter 6: Support Documentation and Services
 
@@ -164,7 +164,7 @@ Chapter 9 maps to WCAG 2.1 Level AA (EN 301 549 V3.2.1). Externa is evaluated to
 
 | Clause | Conformance Level | Remarks and Explanations |
 | --- | --- | --- |
-| 9.1–9.4 WCAG 2.1 Level A and AA success criteria | Partially Supports | See WCAG Tables 1–2. Open gaps [KI-01](./known-issues.md)–[KI-10](./known-issues.md). |
+| 9.1–9.4 WCAG 2.1 Level A and AA success criteria | Partially Supports | See WCAG Tables 1–2. Remaining open/mitigated gaps: [KI-09](./known-issues.md) (TipTap residual), [KI-10](./known-issues.md) (in-app text size / font). |
 
 ### Chapter 10: Non-web documents
 

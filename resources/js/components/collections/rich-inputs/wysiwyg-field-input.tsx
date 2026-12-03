@@ -314,6 +314,11 @@ export function WysiwygFieldInput({
         editorProps: {
             attributes: {
                 id,
+                // contenteditable divs need a role before aria-labelledby is
+                // permitted; role=textbox + labelledby names the surface (KI-09).
+                role: 'textbox',
+                'aria-multiline': 'true',
+                'aria-labelledby': `${id}-label`,
                 class: 'externa-tiptap-editor prose prose-sm dark:prose-invert max-w-none min-h-[160px] px-3 py-2 focus:outline-none',
             },
         },

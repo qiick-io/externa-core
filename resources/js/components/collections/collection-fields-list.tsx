@@ -1,5 +1,6 @@
 import { useMemo, useRef } from 'react';
 import { rowBreakFieldIdsFromFields } from '@/components/collections/fields-list/field-list-layout';
+import { FieldReorderProvider } from '@/components/collections/fields-list/field-reorder-context';
 import {
     FieldTreeNodes,
     FlatFieldList,
@@ -82,29 +83,33 @@ function SortableFieldsList({
         fieldsForTree,
         hasGroups,
         fieldTree,
+        moveField,
+        canMoveField,
     } = useSortableFields(collectionId, fields, rootRef);
 
     return (
-        <div ref={rootRef} data-fields-dnd>
-            {hasGroups && fieldTree ? (
-                <FieldTreeNodes
-                    nodes={fieldTree}
-                    collectionId={collectionId}
-                    onEdit={onEdit}
-                    allFields={orderedFields}
-                    reorderEnabled
-                    rowBreakFieldIds={rowBreakFieldIds}
-                />
-            ) : (
-                <FlatFieldList
-                    fields={fieldsForTree}
-                    collectionId={collectionId}
-                    onEdit={onEdit}
-                    reorderEnabled
-                    rowBreakFieldIds={rowBreakFieldIds}
-                />
-            )}
-        </div>
+        <FieldReorderProvider value={{ moveField, canMoveField }}>
+            <div ref={rootRef} data-fields-dnd>
+                {hasGroups && fieldTree ? (
+                    <FieldTreeNodes
+                        nodes={fieldTree}
+                        collectionId={collectionId}
+                        onEdit={onEdit}
+                        allFields={orderedFields}
+                        reorderEnabled
+                        rowBreakFieldIds={rowBreakFieldIds}
+                    />
+                ) : (
+                    <FlatFieldList
+                        fields={fieldsForTree}
+                        collectionId={collectionId}
+                        onEdit={onEdit}
+                        reorderEnabled
+                        rowBreakFieldIds={rowBreakFieldIds}
+                    />
+                )}
+            </div>
+        </FieldReorderProvider>
     );
 }
 

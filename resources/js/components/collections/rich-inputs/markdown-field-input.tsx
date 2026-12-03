@@ -427,6 +427,7 @@ export function MarkdownFieldInput({
                             id: `${id}-textarea`,
                             readOnly: readonly,
                             maxLength: textareaSettings.maxLength ?? undefined,
+                            'aria-labelledby': `${id}-label`,
                             placeholder: resolveTranslatedText(
                                 textareaSettings.placeholder,
                                 locales,

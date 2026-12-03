@@ -19,6 +19,8 @@ import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import ItemBoardController from '@/actions/App/Http/Controllers/Collections/ItemBoardController';
 import ItemController from '@/actions/App/Http/Controllers/Collections/ItemController';
+import { ReorderButtons } from '@/components/reorder-buttons';
+import { announce } from '@/lib/live-announcer';
 import { Button } from '@/components/ui/button';
 import { ButtonGroup } from '@/components/ui/button-group';
 import {
@@ -293,6 +295,8 @@ export function ItemsCalendar({
     const [error, setError] = useState<string | null>(null);
     const requestIdRef = useRef(0);
     const boardRef = useRef<HTMLDivElement | null>(null);
+    const previousDateButtonRef = useRef<HTMLButtonElement>(null);
+    const nextDateButtonRef = useRef<HTMLButtonElement>(null);
     const [sortableEpoch, setSortableEpoch] = useState(0);
     const itemsRef = useRef(items);
     useLayoutEffect(() => {
@@ -811,7 +815,27 @@ export function ItemsCalendar({
         );
     }
 
-    const renderChip = (item: ItemRow, compact = true): ReactNode => (
+    const moveChip = (
+        itemId: number,
+        dayKey: string,
+        direction: -1 | 1,
+    ): void => {
+        const nextDay = shiftDay(dayKey, direction);
+        persistMove(itemId, nextDay);
+        announce(
+            t('a11y.movedToDate', {
+                date: parseDayKey(nextDay).toLocaleDateString(i18n.language, {
+                    dateStyle: 'long',
+                }),
+            }),
+        );
+    };
+
+    const renderChip = (
+        item: ItemRow,
+        dayKey: string,
+        compact = true,
+    ): ReactNode => (
         <div
             key={item.id}
             data-calendar-chip
@@ -825,14 +849,33 @@ export function ItemsCalendar({
             )}
         >
             {canEdit && !isTrashed ? (
-                <span
-                    data-calendar-handle
-                    data-test="calendar-drag-handle"
-                    className="shrink-0 cursor-grab touch-none text-muted-foreground active:cursor-grabbing"
-                    aria-hidden
-                >
-                    <GripVertical className={compact ? 'size-3' : 'size-3.5'} />
-                </span>
+                <div className="flex shrink-0 items-center gap-0.5">
+                    <span
+                        data-calendar-handle
+                        data-test="calendar-drag-handle"
+                        className="cursor-grab touch-none text-muted-foreground active:cursor-grabbing"
+                        aria-hidden
+                    >
+                        <GripVertical
+                            className={compact ? 'size-3' : 'size-3.5'}
+                        />
+                    </span>
+                    <ReorderButtons
+                        size="icon-sm"
+                        canMoveUp
+                        canMoveDown
+                        focusKey={`calendar-${item.id}`}
+                        getFallbackFocus={(direction) =>
+                            direction === -1
+                                ? previousDateButtonRef.current
+                                : nextDateButtonRef.current
+                        }
+                        onMoveUp={() => moveChip(item.id, dayKey, -1)}
+                        onMoveDown={() => moveChip(item.id, dayKey, 1)}
+                        moveUpLabel={t('a11y.moveUp')}
+                        moveDownLabel={t('a11y.moveDown')}
+                    />
+                </div>
             ) : null}
             <Tooltip>
                 <TooltipTrigger asChild>
@@ -897,7 +940,7 @@ export function ItemsCalendar({
                     data-day={key}
                     className="min-h-[2rem] flex-1 space-y-0.5 overflow-y-auto"
                 >
-                    {visible.map((item) => renderChip(item))}
+                    {visible.map((item) => renderChip(item, key))}
                     {overflow > 0 ? (
                         <Popover>
                             <PopoverTrigger asChild>
@@ -915,7 +958,7 @@ export function ItemsCalendar({
                                 <ul className="max-h-64 space-y-1 overflow-y-auto">
                                     {dayItems.map((item) => (
                                         <li key={item.id}>
-                                            {renderChip(item, false)}
+                                            {renderChip(item, key, false)}
                                         </li>
                                     ))}
                                 </ul>
@@ -972,6 +1015,7 @@ export function ItemsCalendar({
                             variant="outline"
                             size="icon"
                             aria-label={t('collections.itemsList.calendarPrev')}
+                            ref={previousDateButtonRef}
                             data-test="calendar-prev"
                             onClick={goPrev}
                         >
@@ -982,6 +1026,7 @@ export function ItemsCalendar({
                             variant="outline"
                             size="icon"
                             aria-label={t('collections.itemsList.calendarNext')}
+                            ref={nextDateButtonRef}
                             data-test="calendar-next"
                             onClick={goNext}
                         >
@@ -1139,7 +1184,7 @@ export function ItemsCalendar({
                                 </p>
                             ) : (
                                 (byDay.get(focusDay) ?? []).map((item) =>
-                                    renderChip(item, false),
+                                    renderChip(item, focusDay, false),
                                 )
                             )}
                         </div>
