@@ -14,10 +14,9 @@ import { useTranslation } from 'react-i18next';
 // Tailwind v4 @import of leaflet.css in app.css is dropped from the Vite CSS
 // pipeline — load styles with the map component so tiles/panes position correctly.
 import 'leaflet/dist/leaflet.css';
+import { MapLatLngFields } from '@/components/collections/map-lat-lng-fields';
 import { Button } from '@/components/ui/button';
 import { ButtonGroup } from '@/components/ui/button-group';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 import { Toggle } from '@/components/ui/toggle';
 import {
     Tooltip,
@@ -489,138 +488,15 @@ export function MapCoordinateInput({
                 </p>
             )}
 
-            {isMulti ? (
-                <div className="space-y-3">
-                    {positions.map((position, index) => (
-                        <div
-                            key={`${idPrefix}-pt-${index}`}
-                            className="grid gap-3 sm:grid-cols-[1fr_1fr_auto]"
-                        >
-                            <div className="grid gap-2">
-                                <Label htmlFor={`${idPrefix}_lat_${index}`}>
-                                    {t('collections.map.latitudeN', {
-                                        n: index + 1,
-                                    })}
-                                </Label>
-                                <Input
-                                    id={`${idPrefix}_lat_${index}`}
-                                    type="number"
-                                    step="any"
-                                    min={-90}
-                                    max={90}
-                                    value={
-                                        Number.isFinite(position.lat)
-                                            ? position.lat
-                                            : ''
-                                    }
-                                    readOnly={readonly}
-                                    onChange={(event) =>
-                                        updatePosition(
-                                            index,
-                                            'lat',
-                                            event.target.value,
-                                        )
-                                    }
-                                />
-                            </div>
-                            <div className="grid gap-2">
-                                <Label htmlFor={`${idPrefix}_lng_${index}`}>
-                                    {t('collections.map.longitudeN', {
-                                        n: index + 1,
-                                    })}
-                                </Label>
-                                <Input
-                                    id={`${idPrefix}_lng_${index}`}
-                                    type="number"
-                                    step="any"
-                                    min={-180}
-                                    max={180}
-                                    value={
-                                        Number.isFinite(position.lng)
-                                            ? position.lng
-                                            : ''
-                                    }
-                                    readOnly={readonly}
-                                    onChange={(event) =>
-                                        updatePosition(
-                                            index,
-                                            'lng',
-                                            event.target.value,
-                                        )
-                                    }
-                                />
-                            </div>
-                            {!readonly ? (
-                                <div className="flex items-end">
-                                    <Button
-                                        type="button"
-                                        variant="outline"
-                                        onClick={() => removePosition(index)}
-                                    >
-                                        {t('collections.map.remove')}
-                                    </Button>
-                                </div>
-                            ) : null}
-                        </div>
-                    ))}
-                    {!readonly ? (
-                        <Button
-                            type="button"
-                            variant="outline"
-                            onClick={addPosition}
-                        >
-                            {t('collections.map.addPoint')}
-                        </Button>
-                    ) : null}
-                </div>
-            ) : (
-                <div className="grid gap-3 sm:grid-cols-2">
-                    <div className="grid gap-2">
-                        <Label htmlFor={`${idPrefix}_lat`}>
-                            {t('collections.map.latitude')}
-                        </Label>
-                        <Input
-                            id={`${idPrefix}_lat`}
-                            type="number"
-                            step="any"
-                            min={-90}
-                            max={90}
-                            value={
-                                positions[0] &&
-                                Number.isFinite(positions[0].lat)
-                                    ? positions[0].lat
-                                    : ''
-                            }
-                            readOnly={readonly}
-                            onChange={(event) =>
-                                updatePosition(0, 'lat', event.target.value)
-                            }
-                        />
-                    </div>
-                    <div className="grid gap-2">
-                        <Label htmlFor={`${idPrefix}_lng`}>
-                            {t('collections.map.longitude')}
-                        </Label>
-                        <Input
-                            id={`${idPrefix}_lng`}
-                            type="number"
-                            step="any"
-                            min={-180}
-                            max={180}
-                            value={
-                                positions[0] &&
-                                Number.isFinite(positions[0].lng)
-                                    ? positions[0].lng
-                                    : ''
-                            }
-                            readOnly={readonly}
-                            onChange={(event) =>
-                                updatePosition(0, 'lng', event.target.value)
-                            }
-                        />
-                    </div>
-                </div>
-            )}
+            <MapLatLngFields
+                idPrefix={idPrefix}
+                isMulti={isMulti}
+                positions={positions}
+                readonly={readonly}
+                onUpdatePosition={updatePosition}
+                onRemovePosition={removePosition}
+                onAddPosition={addPosition}
+            />
 
             {/* Hidden GeoJSON form fields for traditional POST / Inertia forms.
                 Always send type so clears reach the server (empty → null). */}
