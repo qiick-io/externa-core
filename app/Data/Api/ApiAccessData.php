@@ -98,7 +98,7 @@ final readonly class ApiAccessData
                 ),
                 'owner_id' => $apiKey->owner_id !== null ? (int) $apiKey->owner_id : null,
                 'owner_principal_id' => $apiKey->owner_principal_id,
-                'ceiling_version' => $apiKey->ceiling_version,
+                'ceiling_version' => (int) $apiKey->getRawOriginal('ceiling_version', 1),
                 'filter_version' => 2,
             ],
         ];
