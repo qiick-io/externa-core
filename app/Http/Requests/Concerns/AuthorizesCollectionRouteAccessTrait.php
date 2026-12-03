@@ -57,11 +57,11 @@ trait AuthorizesCollectionRouteAccessTrait
      * `abort_unless` keeps the empty 404 message: the policy's not-found denial would render
      * "Not Found" instead.
      */
-    protected function authorizeItemRead(): void
+    protected function authorizeItemRead(?string $locale = null): void
     {
         $this->authorizeCollectionAction(CollectionPermissionActionEnum::Read);
         abort_unless(
-            Gate::forUser($this->user())->allows('view', [$this->routeItem(), $this->routeCollection()]),
+            Gate::forUser($this->user())->allows('view', [$this->routeItem(), $this->routeCollection(), $locale]),
             404,
         );
     }

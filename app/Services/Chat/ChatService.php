@@ -586,9 +586,7 @@ class ChatService
     }
 
     /**
-     * Filter item chats the current user can actually read.
-     *
-     * ponytail: O(n) readability scan; upgrade to SQL when chat counts grow.
+     * Filter item chats with one shared authorization query per collection.
      *
      * @param  SupportCollection<int, Chat>  $chats
      * @return SupportCollection<int, Chat>
@@ -600,19 +598,23 @@ class ChatService
             return collect();
         }
 
-        return $chats->filter(function (Chat $chat) use ($request, $user): bool {
-            $collection = $chat->collection;
-            $item = $chat->item;
-            if (! $collection instanceof Collection || ! $item instanceof CollectionItem) {
-                return false;
+        $readableIdsByCollection = [];
+
+        foreach ($chats->groupBy('collection_id') as $collectionChats) {
+            $collection = $collectionChats->first()?->collection;
+            if (! $collection instanceof Collection || ! $this->canUserReadCollection($user, $collection)) {
+                continue;
             }
 
-            if (! $this->canUserReadCollection($user, $collection)) {
-                return false;
-            }
+            $itemIds = $collectionChats->pluck('collection_item_id')->filter()->unique()->values()->all();
+            $query = CollectionItem::query()->whereKey($itemIds);
+            $this->permissionEnforcer->constrainReadableItems($request, $collection, $query);
+            $readableIdsByCollection[$collection->id] = array_fill_keys($query->pluck('id')->all(), true);
+        }
 
-            return $this->permissionEnforcer->isItemReadable($request, $collection, $item);
-        })->values();
+        return $chats
+            ->filter(fn (Chat $chat): bool => isset($readableIdsByCollection[$chat->collection_id][$chat->collection_item_id]))
+            ->values();
     }
 
     /**

@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 use App\Enums\CollectionPermissionActionEnum;
 use App\Enums\FieldTypeEnum;
 use App\Enums\PermissionEnum;
@@ -272,6 +274,36 @@ it('updates filtered GraphQL list when item leaves the filter', function (): voi
 
     $fresh = gql($query, ['c' => $slug, 'f' => ['title' => 'keep-me']]);
     expect($fresh['items']['meta']['total'])->toBe(0);
+});
+
+it('uses the resolved request locale for cached list and detail translations', function (): void {
+    app(SettingsRepositoryService::class)->setMany(
+        SettingsRepositoryService::SCOPE_PROJECT,
+        'project',
+        [
+            'content_locales' => ['en', 'it'],
+            'default_content_locale' => 'en',
+            'fallback_content_locales' => ['en'],
+        ],
+    );
+
+    $collection = Collection::factory()->create();
+    CollectionField::factory()->for($collection)->create([
+        'name' => 'title',
+        'type' => FieldTypeEnum::String,
+        'translatable' => true,
+    ]);
+    grantPublicActions($collection, [CollectionPermissionActionEnum::Read]);
+    $item = $collection->items()->create([]);
+    syncItemValues($item, $collection, ['title' => ['en' => 'Library', 'it' => 'Biblioteca']]);
+
+    $list = "/api/v1/collections/{$collection->slug}/items";
+    $detail = "{$list}/{$item->id}";
+
+    $this->getJson($list, ['Accept-Language' => 'en'])->assertOk()->assertJsonPath('data.0.data.title', 'Library');
+    $this->getJson($list, ['Accept-Language' => 'it'])->assertOk()->assertJsonPath('data.0.data.title', 'Biblioteca');
+    $this->getJson($detail, ['Accept-Language' => 'en'])->assertOk()->assertJsonPath('data.data.title', 'Library');
+    $this->getJson($detail, ['Accept-Language' => 'it'])->assertOk()->assertJsonPath('data.data.title', 'Biblioteca');
 });
 
 it('keeps locale and include_all_translations reads fresh after translation update', function (): void {

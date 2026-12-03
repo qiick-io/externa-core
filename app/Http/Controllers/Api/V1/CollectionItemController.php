@@ -68,6 +68,9 @@ class CollectionItemController extends Controller
         $perPage = min(max($request->integer('per_page', 15), 1), $maxPerPage);
         $page = max($request->integer('page', 1), 1);
         $sortKeys = $this->sortParser->parseRest($request, $collection);
+        $locale = app(CollectionLocaleResolverService::class)->resolve();
+        $include = app(PublicApiIncludeParserService::class)->parse($request->query('include'));
+        $hydrator = app(RelationIncludeHydratorService::class);
 
         $version = $this->responseCache->version((int) $collection->id);
         $access = $this->apiAccess($request);
@@ -78,9 +81,11 @@ class CollectionItemController extends Controller
             'per_page' => $perPage,
             'sort' => $this->sortParser->cacheKey($sortKeys),
             'locale' => $request->query('locale'),
+            'effective_locale' => $locale,
             'include_all_translations' => $request->boolean('include_all_translations'),
-            'include' => app(PublicApiIncludeParserService::class)->parse($request->query('include')),
+            'include' => $include,
             'role_id' => $roleId,
+            'collection_rules' => $this->permissionEnforcer->resolveRules($request, $collection),
             // File field expansion depends on file grants, not only role_id.
             'file_grants' => $roleId === null ? [] : app(FilePermissionGuardService::class)->grantsForRole($roleId),
             ...$access->responseCacheScopeFactors(),
@@ -88,12 +93,8 @@ class CollectionItemController extends Controller
         ]);
         $key = $this->responseCache->itemsKey($slug, $version, $hash);
 
-        $payload = $this->responseCache->remember($key, function () use ($request, $collection, $stringFilters, $perPage, $page, $sortKeys): array {
-            $collection->load(['fields' => fn ($q) => $q->ordered()]);
-
-            $queryLocale = $request->query('locale');
-            $localeOverride = is_string($queryLocale) && $queryLocale !== '' ? $queryLocale : null;
-            $locale = app(CollectionLocaleResolverService::class)->resolve($localeOverride);
+        $payload = $this->responseCache->remember($key, function () use ($request, $collection, $stringFilters, $perPage, $page, $sortKeys, $locale, $include, $hydrator): array {
+            $collection->loadMissing('fields');
 
             $query = CollectionItem::query()
                 ->where('collection_id', $collection->id)
@@ -104,14 +105,13 @@ class CollectionItemController extends Controller
                     'collection' => fn ($q) => $q->with(['fields' => fn ($fq) => $fq->ordered()]),
                 ]);
             $this->itemQueryService->applyFilters($query, $collection, $stringFilters, null, $request);
-            $this->permissionEnforcer->applyItemFilterToQuery($request, $collection, $query);
+            $this->permissionEnforcer->applyItemFilterToQuery($request, $collection, $query, $locale);
             $this->itemQueryService->applyPublicSort($query, $collection, $sortKeys, $locale);
 
             $paginator = $query->paginate($perPage, ['*'], 'page', $page);
             $pageItems = $paginator->getCollection();
-            $include = app(PublicApiIncludeParserService::class)->parse($request->query('include'));
             if ($include !== []) {
-                app(RelationIncludeHydratorService::class)->prewarm($pageItems, $collection, $include, $request);
+                $hydrator->prewarm($pageItems, $collection, $include, $request);
             }
 
             return [
@@ -126,7 +126,7 @@ class CollectionItemController extends Controller
                     'total' => $paginator->total(),
                 ],
             ];
-        });
+        }, isCacheable: ! $hydrator->hasRelationIncludes($collection, $include));
 
         return response()->json($payload);
     }
@@ -139,11 +139,14 @@ class CollectionItemController extends Controller
         $version = $this->responseCache->version((int) $collection->id);
         $access = $this->apiAccess($request);
         $roleId = $access->roleId();
+        $include = app(PublicApiIncludeParserService::class)->parse($request->query('include'));
         $hash = $this->responseCache->hash([
             'locale' => $request->query('locale'),
+            'effective_locale' => app(CollectionLocaleResolverService::class)->resolve(),
             'include_all_translations' => $request->boolean('include_all_translations'),
-            'include' => app(PublicApiIncludeParserService::class)->parse($request->query('include')),
+            'include' => $include,
             'role_id' => $roleId,
+            'collection_rules' => $this->permissionEnforcer->resolveRules($request, $collection),
             'file_grants' => $roleId === null ? [] : app(FilePermissionGuardService::class)->grantsForRole($roleId),
             ...$access->responseCacheScopeFactors(),
             'surface' => 'rest',
@@ -171,7 +174,7 @@ class CollectionItemController extends Controller
             return [
                 'data' => (new CollectionItemResource($model))->toArray($request),
             ];
-        });
+        }, isCacheable: ! app(RelationIncludeHydratorService::class)->hasRelationIncludes($collection, $include));
 
         return response()->json($payload);
     }

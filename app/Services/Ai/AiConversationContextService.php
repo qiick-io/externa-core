@@ -113,10 +113,6 @@ class AiConversationContextService
             }
 
             foreach ($query->limit($limit)->get() as $item) {
-                if (! $this->permissionEnforcer->isItemReadable($request, $collection, $item)) {
-                    continue;
-                }
-
                 $data = $this->permissionEnforcer->stripData(
                     $request,
                     $collection,

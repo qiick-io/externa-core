@@ -361,24 +361,6 @@ parameters:
 			path: app/Http/Controllers/Chat/ChatHubController.php
 
 		-
-			message: '#^Parameter \#1 \$relatedCollection of method App\\Services\\Collections\\CollectionItemOptionsService\:\:paginateForCollection\(\) expects App\\Models\\Collection, App\\Models\\Collection\|Illuminate\\Database\\Eloquent\\Collection\<int, App\\Models\\Collection\> given\.$#'
-			identifier: argument.type
-			count: 1
-			path: app/Http/Controllers/Chat/ChatItemOptionController.php
-
-		-
-			message: '#^Parameter \#2 \$collection of method App\\Services\\Api\\CollectionPermissionEnforcerService\:\:isItemReadable\(\) expects App\\Models\\Collection, App\\Models\\Collection\|Illuminate\\Database\\Eloquent\\Collection\<int, App\\Models\\Collection\> given\.$#'
-			identifier: argument.type
-			count: 1
-			path: app/Http/Controllers/Chat/ChatItemOptionController.php
-
-		-
-			message: '#^Parameter \#2 \$collection of method App\\Services\\Chat\\ChatService\:\:canUserReadCollection\(\) expects App\\Models\\Collection, App\\Models\\Collection\|Illuminate\\Database\\Eloquent\\Collection\<int, App\\Models\\Collection\> given\.$#'
-			identifier: argument.type
-			count: 1
-			path: app/Http/Controllers/Chat/ChatItemOptionController.php
-
-		-
 			message: '#^Parameter \#1 \$rows of method App\\Http\\Controllers\\Chat\\ChatRecipientOptionController\:\:paginateRows\(\) expects list\<array\<string, mixed\>\>, array\<int, array\{type\: string, id\: int, name\: string, email\: string, first_name\: string, last_name\: string\}\|array\{type\: string, id\: int, name\: string\}\> given\.$#'
 			identifier: argument.type
 			count: 1
@@ -573,18 +555,6 @@ parameters:
 		-
 			message: '#^Method App\\Services\\Api\\RelationIncludeHydratorService\:\:fieldType\(\) never returns null so it can be removed from the return type\.$#'
 			identifier: return.unusedType
-			count: 1
-			path: app/Services/Api/RelationIncludeHydratorService.php
-
-		-
-			message: '#^Parameter \#4 \$serializedCache of method App\\Services\\Api\\RelationIncludeHydratorService\:\:hydrateFieldValue\(\) expects array\<int, array\<string, mixed\>\>, array\<int\|string, array\<string, mixed\>\> given\.$#'
-			identifier: argument.type
-			count: 1
-			path: app/Services/Api/RelationIncludeHydratorService.php
-
-		-
-			message: '#^Parameter &\$serializedCache by\-ref type of method App\\Services\\Api\\RelationIncludeHydratorService\:\:serializeNested\(\) expects array\<int, array\<string, mixed\>\>, array\<int\|string, array\<string, mixed\>\> given\.$#'
-			identifier: parameterByRef.type
 			count: 1
 			path: app/Services/Api/RelationIncludeHydratorService.php
 

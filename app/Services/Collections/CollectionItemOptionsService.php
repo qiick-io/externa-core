@@ -1,12 +1,16 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Services\Collections;
 
 use App\Models\Collection;
 use App\Models\CollectionField;
 use App\Models\CollectionItem;
+use App\Services\Api\CollectionPermissionEnforcerService;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -65,12 +69,17 @@ class CollectionItemOptionsService
         array $filter = [],
         ?string $search = null,
         int $perPage = 20,
+        ?Request $readableBy = null,
     ): LengthAwarePaginator {
         $query = CollectionItem::query()
             ->where('collection_id', $relatedCollection->id)
             ->latest('id');
 
         $this->applyRelationFilter($query, $relatedCollection, $filter);
+
+        if ($readableBy !== null) {
+            app(CollectionPermissionEnforcerService::class)->constrainReadableItems($readableBy, $relatedCollection, $query);
+        }
 
         if ($search !== null && $search !== '') {
             $pattern = '%'.mb_strtolower($search).'%';

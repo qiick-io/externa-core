@@ -118,8 +118,12 @@ final class PublicApiResponseCacheService
      * @param  callable(): T  $callback
      * @return T
      */
-    public function remember(string $key, callable $callback): mixed
+    public function remember(string $key, callable $callback, bool $isCacheable = true): mixed
     {
+        if (! $isCacheable) {
+            return $callback();
+        }
+
         if (Cache::has($key)) {
             $this->incrementStat('hits');
 
@@ -142,13 +146,13 @@ final class PublicApiResponseCacheService
 
     public function itemsKey(string $slug, int $version, string $hash): string
     {
-        // Discard cached lists produced before every role condition was enforced.
-        return "public.api.v1.items.{$slug}.v{$version}.rules2.{$hash}";
+        // Discard cached payloads that predate typed role conditions.
+        return "public.api.v1.items.{$slug}.v{$version}.rules3.{$hash}";
     }
 
     public function itemKey(string $slug, int|string $id, int $version, string $hash): string
     {
-        return "public.api.v1.item.{$slug}.{$id}.v{$version}.{$hash}";
+        return "public.api.v1.item.{$slug}.{$id}.v{$version}.rules3.{$hash}";
     }
 
     /**
