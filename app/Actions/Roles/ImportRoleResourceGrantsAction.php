@@ -13,6 +13,7 @@ use App\Models\CollectionPermission;
 use App\Models\FilePermission;
 use App\Models\Organisation;
 use App\Models\Role;
+use App\Services\Api\CollectionPermissionGuardService;
 use App\Services\Authorization\ExternaPerimeterActorResolverService;
 use App\Services\Authorization\ExternaResourceRegistryService;
 use App\Services\Authorization\ResourceGrantImportContextService;
@@ -33,6 +34,7 @@ final readonly class ImportRoleResourceGrantsAction
     public function __construct(
         private WriteResourceGrantAction $grants,
         private WriteCollectionItemFilterAction $itemFilters,
+        private CollectionPermissionGuardService $collectionPermissions,
         private ResourceGrantImportContextService $context,
         private PrincipalDirectory $principals,
     ) {}
@@ -90,22 +92,14 @@ final readonly class ImportRoleResourceGrantsAction
             throw new RuntimeException("Collection permission {$permission->getKey()} has an invalid source boundary or action.");
         }
 
-        $rule = $permission->rules;
-        $rawFilter = $rule['item_filter'] ?? null;
+        $rule = $this->collectionPermissions->rulesFor((int) $role->id, $collection->id);
+        $conditions = $rule['item_filter']['rules'] ?? [];
         $constraints = [];
 
-        if ($rawFilter !== null) {
-            $conditions = is_array($rawFilter) ? ($rawFilter['rules'] ?? null) : null;
-
-            if (! is_array($conditions) || ! array_is_list($conditions) || ($rawFilter['logic'] ?? 'and') !== 'and') {
-                throw new RuntimeException("Collection permission {$permission->getKey()} has an invalid item filter.");
-            }
-
-            if ($conditions !== []) {
-                $constraints[ExternaResourceRegistryService::ITEM_FILTER] = [
-                    'version' => 1, 'operator' => 'equals', 'value' => $this->itemFilters->execute($collection, $conditions),
-                ];
-            }
+        if ($conditions !== []) {
+            $constraints[ExternaResourceRegistryService::ITEM_FILTER] = [
+                'version' => 1, 'operator' => 'equals', 'value' => $this->itemFilters->execute($collection, $conditions),
+            ];
         }
 
         $scope = new ResourceScopeData('collection', $collection->public_id);

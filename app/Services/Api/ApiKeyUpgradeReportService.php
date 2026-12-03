@@ -64,7 +64,10 @@ final class ApiKeyUpgradeReportService
                     continue;
                 }
 
-                $lost = $this->itemImpact->rowsLost($collection, $ownerFilter ?? $keyFilter, [$keyFilter, $ownerFilter]);
+                $legacyOwnerRules = $this->collectionPermissions->rulesForUser($key->owner, $collection->id, isLegacy: true);
+                $legacyKeyRules = $this->collectionPermissions->rulesFor($key->role_id, $collection->id, isLegacy: true);
+                $legacyFilter = $legacyOwnerRules['item_filter'] ?? $legacyKeyRules['item_filter'] ?? null;
+                $lost = $this->itemImpact->rowsLost($collection, $legacyFilter, [$keyFilter, $ownerFilter]);
 
                 if ($lost['listing'] !== [] || $lost['detail'] !== []) {
                     yield new ApiKeyFilterImpactData(

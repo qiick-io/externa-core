@@ -455,7 +455,7 @@ it('combines repeated field conditions in role filters consistently', function (
         ->assertFailed();
 });
 
-it('reports affected rows for a localized role condition by request locale', function (string $operator, string $reportField): void {
+it('reports affected rows for a localized role condition by request locale', function (string $operator, string $reportField, string $firstLocale): void {
     app(SettingsRepositoryService::class)->setMany(SettingsRepositoryService::SCOPE_PROJECT, 'project', [
         'content_locales' => ['en', 'it'],
         'default_content_locale' => 'en',
@@ -479,11 +479,11 @@ it('reports affected rows for a localized role condition by request locale', fun
 
     $this->artisan('externa:report-api-key-upgrade')
         ->expectsOutputToContain('"keyPublicId":"'.$credential['key']->uuid.'"')
-        ->expectsOutputToContain('"'.$reportField.'":{"it":['.$item->id.']')
+        ->expectsOutputToContain('"'.$reportField.'":{"'.$firstLocale.'":['.$item->id.']')
         ->assertFailed();
 })->with([
-    'equals' => ['equals', 'detailRowIdsLostByLocale'],
-    'not equals' => ['not_equals', 'listingRowIdsLostByLocale'],
+    'equals' => ['equals', 'detailRowIdsLostByLocale', 'en'],
+    'not equals' => ['not_equals', 'listingRowIdsLostByLocale', 'it'],
 ]);
 
 it('owned key cannot exceed owner collection ACL on REST and GraphQL', function (): void {

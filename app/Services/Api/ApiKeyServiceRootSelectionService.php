@@ -182,7 +182,9 @@ final class ApiKeyServiceRootSelectionService
         }
 
         $rootFilter = $this->rules->merge($rootRules);
-        $lost = $this->itemImpact->rowsLost($collection, $keyRules['item_filter'], $rootFilter === null ? null : [$rootFilter['item_filter']]);
+        $legacy = $this->collectionPermissions->rulesFor($keyRoleId, $collection->id, isLegacy: true);
+        $futureFilters = $rootFilter === null ? null : [$keyRules['item_filter'], $rootFilter['item_filter']];
+        $lost = $this->itemImpact->rowsLost($collection, $legacy['item_filter'] ?? null, $futureFilters);
         $lostIds = array_values(array_unique(array_merge(...array_values($lost['listing']), ...array_values($lost['detail']))));
         sort($lostIds);
 

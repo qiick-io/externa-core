@@ -6,6 +6,7 @@ namespace App\Services\Api;
 
 use App\Models\Collection;
 use App\Services\Collections\CollectionItemQueryService;
+use App\Services\Collections\FieldConditionEvaluatorService;
 
 /**
  * Normalize and evaluate collection_permissions.rules (field ACL + item_filter).
@@ -22,13 +23,14 @@ class CollectionPermissionRulesService
 {
     public function __construct(
         private CollectionItemQueryService $itemQueryService,
+        private FieldConditionEvaluatorService $legacyConditions,
     ) {}
 
     /**
      * @param  array<string, mixed>|null  $rules
      * @return array{fields: array<string, array{read: bool, create: bool, update: bool}>, item_filter: array{logic: string, rules: list<array{field: string, operator: string, value?: mixed}>}|null}
      */
-    public function normalize(?array $rules): array
+    public function normalize(?array $rules, bool $isLegacy = false): array
     {
         $fields = [];
         $rawFields = is_array($rules) ? ($rules['fields'] ?? null) : null;
@@ -47,9 +49,13 @@ class CollectionPermissionRulesService
             }
         }
 
+        $rawFilter = $rules['item_filter'] ?? null;
+
         return [
             'fields' => $fields,
-            'item_filter' => $this->normalizeItemFilter($rules['item_filter'] ?? null),
+            'item_filter' => $isLegacy
+                ? $this->legacyConditions->normalizeSettings(is_array($rawFilter) ? $rawFilter : null)
+                : $this->normalizeItemFilter($rawFilter),
         ];
     }
 

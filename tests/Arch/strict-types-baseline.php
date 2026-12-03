@@ -205,7 +205,6 @@ return [
     'App\Services\Ai\AiConversationMessagePresenterService',
     'App\Services\Ai\AiConversationMutationService',
     'App\Services\Ai\EmbeddingSimilarityService',
-    'App\Services\Api\CollectionPermissionGuardService',
     'App\Services\Api\FileFieldExpanderService',
     'App\Services\Api\FilePermissionGuardService',
     'App\Services\Chat\ChatUnreadService',

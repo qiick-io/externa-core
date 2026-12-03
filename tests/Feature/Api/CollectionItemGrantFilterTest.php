@@ -14,6 +14,7 @@ use App\Models\Organisation;
 use App\Models\Role;
 use App\Models\User;
 use App\Services\Authorization\ExternaResourceRegistryService;
+use App\Services\Collections\CollectionItemQueryService;
 use App\Services\Collections\CollectionItemValuesWriterService;
 use App\Services\Settings\ProjectSettingsService;
 use App\Services\Settings\SettingsRepositoryService;
@@ -77,6 +78,9 @@ it('evaluates typed role conditions consistently across item and field reads', f
 
     foreach ($expected as $locale => $visible) {
         request()->query->set('locale', $locale);
+        $released = app(CollectionItemQueryService::class)
+            ->applyPermissionItemFilter($collection->items()->getQuery(), $collection, $legacy->rules['item_filter'], $locale);
+        expect($released->pluck('id')->all())->toEqualCanonicalizing(array_values(array_intersect_key($items, array_flip($visible))));
         expect($perimeter->allowsMany($itemRead, array_values($items)))->toEqualCanonicalizing(array_values(array_intersect_key($items, array_flip($visible))));
 
         foreach ($items as $name => $itemId) {
@@ -85,6 +89,6 @@ it('evaluates typed role conditions consistently across item and field reads', f
         }
     }
 })->with([
-    'equals' => ['equals', ['en' => ['localized', 'ready'], 'it' => ['ready']]],
+    'equals' => ['equals', ['en' => ['ready'], 'it' => ['ready']]],
     'not equals' => ['not_equals', ['en' => ['draft'], 'it' => ['draft']]],
 ]);
