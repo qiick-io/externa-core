@@ -186,6 +186,9 @@ export function DashboardHealthPanel({ health }: { health?: HealthMetrics }) {
                                         data={pulseChart}
                                         categoryKey="metric"
                                         label={t('dashboard.events')}
+                                        summaryTitle={t(
+                                            'dashboard.healthPulseChartTitle',
+                                        )}
                                         color="var(--color-primary)"
                                     />
                                 </div>

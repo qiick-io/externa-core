@@ -299,6 +299,8 @@
         "movedToColumn": "Spostato in {{column}}, posizione {{position}}",
         "movedToDate": "Spostato a {{date}}",
         "movedInList": "Spostato nell’elenco",
+        "movedIntoGroup": "Spostato in {{group}}, posizione {{position}}",
+        "movedOutOfGroup": "Spostato fuori dal gruppo, posizione {{position}}",
         "moveToPreviousColumn": "Sposta alla colonna precedente",
         "moveToNextColumn": "Sposta alla colonna successiva"
     },
@@ -1298,7 +1300,8 @@
             "removeLast": "Rimuovi ultimo punto",
             "addPoint": "Aggiungi punto",
             "delete": "Elimina",
-            "clear": "Svuota"
+            "clear": "Svuota",
+            "incompleteCoordinates": "Inserisci latitudine e longitudine, oppure svuota entrambe."
         },
         "fileField": {
             "dragAndDrop": "Trascina e rilascia il file qui",

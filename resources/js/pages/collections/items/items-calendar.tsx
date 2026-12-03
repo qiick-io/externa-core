@@ -822,6 +822,7 @@ export function ItemsCalendar({
             key={item.id}
             data-calendar-chip
             data-item-id={item.id}
+            data-reorder-item={`calendar-${item.id}`}
             data-test="calendar-item-chip"
             className={cn(
                 'group flex items-center gap-0.5 rounded border border-border bg-muted text-foreground',

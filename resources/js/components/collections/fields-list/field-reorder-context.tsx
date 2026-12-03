@@ -1,9 +1,21 @@
 import { createContext, useContext } from 'react';
 import type { ReactNode } from 'react';
 
+/** Outcome of a keyboard nest / exit / sibling swap for live announcements. */
+export type FieldMoveOutcome = {
+    kind: 'nested' | 'exited' | 'swapped';
+    /** Display name of the group entered (kind === 'nested'). */
+    groupName?: string;
+    /** 1-based position among siblings after the move. */
+    position: number;
+};
+
 export type FieldReorderApi = {
-    /** Swap a field with its previous/next sibling in the same group. */
-    moveField: (fieldId: number, direction: -1 | 1) => void;
+    /**
+     * Nest into / exit a group, or swap with a sibling.
+     * Returns the outcome for a live announcement, or null when nothing moved.
+     */
+    moveField: (fieldId: number, direction: -1 | 1) => FieldMoveOutcome | null;
     /** Whether the field has a sibling in that direction. */
     canMoveField: (fieldId: number, direction: -1 | 1) => boolean;
 };

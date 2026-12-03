@@ -145,6 +145,9 @@ export function DashboardInsightsSection({
                                     data={activityLast7}
                                     categoryKey="date"
                                     label={t('dashboard.events')}
+                                    summaryTitle={t(
+                                        'dashboard.insightsActivity',
+                                    )}
                                     color="var(--color-primary)"
                                     tickFormatter={(value) => value.slice(5)}
                                 />
@@ -179,6 +182,7 @@ export function DashboardInsightsSection({
                                     data={eventBreakdownChart}
                                     categoryKey="event"
                                     label={t('dashboard.events')}
+                                    summaryTitle={t('dashboard.contentEvents')}
                                     color="var(--color-chart-2, var(--color-primary))"
                                 />
                             </div>

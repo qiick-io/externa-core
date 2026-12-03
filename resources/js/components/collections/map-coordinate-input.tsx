@@ -17,6 +17,7 @@ import 'leaflet/dist/leaflet.css';
 import { MapLatLngFields } from '@/components/collections/map-lat-lng-fields';
 import { Button } from '@/components/ui/button';
 import { ButtonGroup } from '@/components/ui/button-group';
+import { FieldError } from '@/components/ui/field';
 import { Toggle } from '@/components/ui/toggle';
 import {
     Tooltip,
@@ -192,7 +193,16 @@ export function MapCoordinateInput({
 
         const icon = pointDivIcon(L);
 
+        // Never hand Leaflet a partial / NaN point — keep the previous marker
+        // set until both axes are finite (Codex review regression).
         positions.forEach((position, index) => {
+            if (
+                !Number.isFinite(position.lat) ||
+                !Number.isFinite(position.lng)
+            ) {
+                return;
+            }
+
             const marker = L.marker([position.lat, position.lng], {
                 icon,
                 draggable: !readonly && tool !== 'delete',
@@ -241,11 +251,16 @@ export function MapCoordinateInput({
         const map = mapRef.current;
         const L = leafletRef.current;
 
-        if (!mapReady || !map || !L || positions.length === 0) {
+        const validPositions = positions.filter(
+            (position) =>
+                Number.isFinite(position.lat) && Number.isFinite(position.lng),
+        );
+
+        if (!mapReady || !map || !L || validPositions.length === 0) {
             return;
         }
 
-        const key = positions
+        const key = validPositions
             .map((p) => `${p.lat.toFixed(5)},${p.lng.toFixed(5)}`)
             .join('|');
 
@@ -254,15 +269,17 @@ export function MapCoordinateInput({
         }
 
         // Only auto-fit on initial hydrate (empty → has points), not every click-add.
-        if (fittedKeyRef.current === '' && positions.length > 0) {
-            if (positions.length === 1) {
+        if (fittedKeyRef.current === '' && validPositions.length > 0) {
+            if (validPositions.length === 1) {
                 map.setView(
-                    [positions[0].lat, positions[0].lng],
+                    [validPositions[0].lat, validPositions[0].lng],
                     map.getZoom() || mapSettings.defaultZoom,
                 );
             } else {
                 const bounds = L.latLngBounds(
-                    positions.map((p) => [p.lat, p.lng] as [number, number]),
+                    validPositions.map(
+                        (p) => [p.lat, p.lng] as [number, number],
+                    ),
                 );
                 map.fitBounds(bounds.pad(0.2));
             }
@@ -386,6 +403,12 @@ export function MapCoordinateInput({
     };
 
     const geoType = isMulti ? 'MultiPoint' : 'Point';
+    // One axis filled and the other empty / invalid — show an error; keep the
+    // previous Leaflet markers until both axes are finite.
+    const hasIncompleteCoordinates = positions.some(
+        (position) =>
+            Number.isFinite(position.lat) !== Number.isFinite(position.lng),
+    );
 
     return (
         <div className="space-y-2">
@@ -500,6 +523,12 @@ export function MapCoordinateInput({
                 onRemovePosition={removePosition}
                 onAddPosition={addPosition}
             />
+
+            {hasIncompleteCoordinates ? (
+                <FieldError id={`${idPrefix}-incomplete-error`}>
+                    {t('collections.map.incompleteCoordinates')}
+                </FieldError>
+            ) : null}
 
             {/* Hidden GeoJSON form fields for traditional POST / Inertia forms.
                 Always send type so clears reach the server (empty → null). */}

@@ -6,6 +6,7 @@ import {
     fieldsWithRowBreakOverrides,
     groupTreeNodesIntoLayoutRows,
 } from '@/components/collections/fields-list/field-list-layout';
+import type { FieldMoveOutcome } from '@/components/collections/fields-list/field-reorder-context';
 import { useFieldReorder } from '@/components/collections/fields-list/field-reorder-context';
 import {
     CollectionFieldRowActions,
@@ -32,8 +33,48 @@ import {
     isFieldHiddenInForm,
     isFieldRequired,
 } from '@/lib/collection-field-types';
+import { announce } from '@/lib/live-announcer';
 import { cn } from '@/lib/utils';
 import type { CollectionFieldRow } from '@/types';
+
+/**
+ * Live region copy for a keyboard field move (nest / exit / sibling swap).
+ */
+function announceFieldMoveOutcome(
+    outcome: FieldMoveOutcome | null,
+    translate: (key: string, options?: Record<string, unknown>) => string,
+): void {
+    if (!outcome) {
+        return;
+    }
+
+    if (outcome.kind === 'nested') {
+        announce(
+            translate('a11y.movedIntoGroup', {
+                group: outcome.groupName,
+                position: outcome.position,
+            }),
+        );
+
+        return;
+    }
+
+    if (outcome.kind === 'exited') {
+        announce(
+            translate('a11y.movedOutOfGroup', {
+                position: outcome.position,
+            }),
+        );
+
+        return;
+    }
+
+    announce(
+        translate('a11y.movedToPosition', {
+            position: outcome.position,
+        }),
+    );
+}
 
 /*
  * Rendering of the collection fields board: one field row, its sortable
@@ -109,10 +150,19 @@ function CollectionFieldRow({
                     <ReorderButtons
                         canMoveUp={fieldReorder.canMoveField(field.id, -1)}
                         canMoveDown={fieldReorder.canMoveField(field.id, 1)}
-                        onMoveUp={() => fieldReorder.moveField(field.id, -1)}
-                        onMoveDown={() => fieldReorder.moveField(field.id, 1)}
+                        onMoveUp={() =>
+                            announceFieldMoveOutcome(
+                                fieldReorder.moveField(field.id, -1),
+                                t,
+                            )
+                        }
+                        onMoveDown={() =>
+                            announceFieldMoveOutcome(
+                                fieldReorder.moveField(field.id, 1),
+                                t,
+                            )
+                        }
                         focusKey={`field-${field.id}`}
-                        announceMoved={() => t('a11y.movedInList')}
                     />
                 </div>
             ) : null}

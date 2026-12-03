@@ -20,13 +20,52 @@ type ReorderButtonsProps = {
     /** Compact icon buttons for dense lists (cards, chips). */
     size?: 'icon' | 'icon-sm';
     /**
-     * Stable key for the moved row/chip. After a move, focus returns to the
-     * same direction control under `[data-reorder-item=…]`.
+     * Stable key for the moved row/chip. After a move, focus returns to an
+     * enabled control under `[data-reorder-item=…]` (same direction when still
+     * available, otherwise the opposite / any enabled control).
      */
     focusKey?: string;
     /** Live announcement after a successful move (new position / date / column). */
     announceMoved?: (direction: -1 | 1) => string;
 };
+
+/**
+ * Prefer the same-direction control when it stays enabled; at a list boundary
+ * land on the opposite (still enabled) control instead of a disabled button.
+ */
+function focusAfterReorder(focusKey: string, direction: -1 | 1): void {
+    const root = document.querySelector(
+        `[data-reorder-item="${CSS.escape(focusKey)}"]`,
+    );
+
+    if (!(root instanceof HTMLElement)) {
+        return;
+    }
+
+    const preferred =
+        direction === -1
+            ? '[data-reorder-dir="up"]'
+            : '[data-reorder-dir="down"]';
+    const opposite =
+        direction === -1
+            ? '[data-reorder-dir="down"]'
+            : '[data-reorder-dir="up"]';
+
+    const sameDirection = root.querySelector<HTMLButtonElement>(
+        `${preferred}:not([disabled])`,
+    );
+    const oppositeDirection = root.querySelector<HTMLButtonElement>(
+        `${opposite}:not([disabled])`,
+    );
+    const anyEnabled = root.querySelector<HTMLButtonElement>(
+        '[data-reorder-dir]:not([disabled])',
+    );
+    const target = sameDirection ?? oppositeDirection ?? anyEnabled ?? root;
+
+    if (typeof target.focus === 'function') {
+        target.focus();
+    }
+}
 
 /**
  * Keyboard alternative to a Sortable drag handle: Move up / Move down.
@@ -65,17 +104,11 @@ export function ReorderButtons({
             return;
         }
 
+        // Double rAF waits for React remounts (calendar chips move to a new day).
         window.requestAnimationFrame(() => {
-            const root = document.querySelector(
-                `[data-reorder-item="${CSS.escape(focusKey)}"]`,
-            );
-            const selector =
-                direction === -1
-                    ? '[data-reorder-dir="up"]'
-                    : '[data-reorder-dir="down"]';
-            const button = root?.querySelector<HTMLButtonElement>(selector);
-
-            button?.focus();
+            window.requestAnimationFrame(() => {
+                focusAfterReorder(focusKey, direction);
+            });
         });
     };
 

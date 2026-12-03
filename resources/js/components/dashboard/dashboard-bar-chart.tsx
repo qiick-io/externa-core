@@ -25,17 +25,21 @@ export function DashboardBarChart({
     data,
     categoryKey,
     label,
+    summaryTitle,
     color,
     tickFormatter,
 }: {
     data: Array<Record<string, unknown>>;
     categoryKey: string;
     label: string;
+    /** Distinct summary-region name (card title); falls back to `label`. */
+    summaryTitle?: string;
     color: string;
     tickFormatter?: (value: string) => string;
 }) {
     const { t } = useTranslation();
     const chartConfig = { count: { label, color } } satisfies ChartConfig;
+    const summaryName = summaryTitle || label || t('dashboard.chartCount');
 
     return (
         <div className="flex h-full min-h-0 w-full flex-col gap-3">
@@ -68,7 +72,7 @@ export function DashboardBarChart({
             <div
                 role="region"
                 aria-label={t('dashboard.chartDataSummaryNamed', {
-                    label: label || t('dashboard.chartCount'),
+                    label: summaryName,
                 })}
                 data-test="dashboard-chart-summary"
                 tabIndex={0}

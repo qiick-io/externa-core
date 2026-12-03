@@ -7,6 +7,7 @@ use App\Models\CollectionField;
 use App\Models\User;
 use Database\Seeders\PermissionSeeder;
 use Database\Seeders\RoleSeeder;
+use Illuminate\Support\Facades\Cache;
 
 /**
  * Required axe smoke for admin key routes (#255).
@@ -223,10 +224,57 @@ it('has no critical/serious axe issues on item edit with every field type in lig
             ->assertAttribute('[data-slot="slider-thumb"]', 'aria-label', 'Slider value')
             ->assertAttribute('#data_f_multiselect-label ~ * button[role="combobox"], button[aria-label="Select options"]', 'aria-label', 'Select options')
             ->assertAttribute('input[aria-label="Hex colour"]', 'aria-label', 'Hex colour')
+            ->assertScript(
+                <<<'JS'
+() => {
+  const accessibleName = (element) => {
+    if (!(element instanceof HTMLElement)) {
+      return '';
+    }
+
+    const labelledBy = element.getAttribute('aria-labelledby');
+
+    if (labelledBy) {
+      return labelledBy
+        .split(/\s+/)
+        .map((id) => document.getElementById(id)?.textContent ?? '')
+        .join(' ')
+        .trim();
+    }
+
+    return (element.getAttribute('aria-label') ?? '').trim();
+  };
+
+  const markdownLabel = document.getElementById('data_f_markdown-label');
+  const markdownControl =
+    document.getElementById('data_f_markdown-textarea')
+    ?? [...document.querySelectorAll('[aria-labelledby]')].find(
+      (element) => (element.getAttribute('aria-labelledby') ?? '')
+        .split(/\s+/)
+        .includes('data_f_markdown-label'),
+    );
+  const code = document.querySelector('.cm-content');
+  const slider = document.querySelector('[data-slot="slider-thumb"]');
+  const colour = document.querySelector('input[aria-label="Hex colour"]');
+
+  // AccName prefers aria-labelledby over aria-label, so computed names are the
+  // visible FieldLabel texts (f_*), not the fallback aria-label strings.
+  return (
+    markdownLabel instanceof HTMLElement
+    && markdownControl instanceof HTMLElement
+    && accessibleName(markdownControl) === 'f_markdown'
+    && accessibleName(code) === 'f_code'
+    && accessibleName(slider) === 'f_slider'
+    && accessibleName(colour) === 'f_color'
+  );
+}
+JS,
+                true,
+            )
             ->assertNoAccessibilityIssues(1)
             ->assertNoJavaScriptErrors();
 
-        // Emptying one map axis must not serialise a silent default for that axis.
+        // Partial map axes must not serialise defaults or throw into Leaflet.
         $page->assertScript(
             <<<'JS'
 () => {
@@ -251,12 +299,18 @@ it('has no critical/serious axe issues on item edit with every field type in lig
   setNative(lng, '');
 
   const hidden = [...document.querySelectorAll('input[type="hidden"][name*="[coordinates]"]')];
+  const incompleteError = document.getElementById('data_f_map-incomplete-error');
 
-  return lat.value === '45.5' && lng.value === '' && hidden.length === 0;
+  return lat.value === '45.5'
+    && lng.value === ''
+    && hidden.length === 0
+    && incompleteError instanceof HTMLElement
+    && (incompleteError.textContent ?? '').trim().length > 0;
 }
 JS,
             true,
-        );
+        )
+            ->assertNoJavaScriptErrors();
     }
 });
 
@@ -265,23 +319,50 @@ it('names dashboard chart summaries and keeps reorder focus with a live announce
     $user->assignRole(RoleEnum::SuperAdmin->value);
     $this->actingAs($user);
 
+    $collection = Collection::factory()->create([
+        'name' => 'A11y Dashboard Charts',
+        'slug' => 'a11y-dashboard-charts',
+        'is_singleton' => false,
+    ]);
+    CollectionField::factory()->for($collection)->create([
+        'name' => 'title',
+        'type' => FieldTypeEnum::String,
+    ]);
+    $item = $collection->items()->create([]);
+
+    Cache::forget('dashboard:activity-over-time:30d');
+    Cache::forget('dashboard:content-event-breakdown:30d');
+
+    activity()
+        ->causedBy($user)
+        ->performedOn($item)
+        ->event('created')
+        ->log('Created item for chart seed');
+
+    activity()
+        ->causedBy($user)
+        ->performedOn($item)
+        ->event('updated')
+        ->log('Updated item for chart seed');
+
     visitA11y('/dashboard', 'light')
         ->assertPresent('#main-content')
+        ->assertPresent('[data-test="dashboard-chart-summary"]')
         ->assertScript(
             <<<'JS'
 () => {
   const regions = [...document.querySelectorAll('[data-test="dashboard-chart-summary"]')];
 
-  if (regions.length === 0) {
-    return true;
+  if (regions.length < 2) {
+    return false;
   }
 
-  return regions.every((region) => {
-    const label = region.getAttribute('aria-label') ?? '';
-    const rows = region.querySelectorAll('tbody tr').length;
+  const labels = regions.map((region) => region.getAttribute('aria-label') ?? '');
+  const unique = new Set(labels);
+  const named = labels.every((label) => label.startsWith('Chart data:') && label.length > 'Chart data:'.length);
+  const rowsOk = regions.every((region) => region.querySelectorAll('tbody tr').length > 0);
 
-    return label.startsWith('Chart data:') && rows >= 0;
-  });
+  return named && unique.size === labels.length && rowsOk;
 }
 JS,
             true,
@@ -294,30 +375,66 @@ JS,
         ->assertScript(
             <<<'JS'
 () => {
-  const button = document.querySelector(
-    '[data-reorder-item^="sidebar-"] [data-reorder-dir="down"]:not([disabled])',
-  );
+  const orderBefore = [...document.querySelectorAll('[data-reorder-item^="sidebar-"]')]
+    .map((element) => element.getAttribute('data-reorder-item'));
 
-  if (!(button instanceof HTMLButtonElement)) {
-    return false;
-  }
+  const stepUntilBoundary = () => new Promise((resolve) => {
+    const step = () => {
+      const downs = [...document.querySelectorAll(
+        '[data-reorder-item^="sidebar-"] [data-reorder-dir="down"]:not([disabled])',
+      )];
+      const button = downs[downs.length - 1];
 
-  button.click();
+      if (!(button instanceof HTMLButtonElement)) {
+        resolve({ ok: false, reason: 'no-down' });
 
-  return new Promise((resolve) => {
-    window.requestAnimationFrame(() => {
+        return;
+      }
+
+      const root = button.closest('[data-reorder-item]');
+      const key = root?.getAttribute('data-reorder-item') ?? '';
+      button.click();
+
       window.requestAnimationFrame(() => {
-        const active = document.activeElement;
-        const live = document.getElementById('app-live-polite');
-        const focusedDown = active instanceof HTMLElement
-          && active.getAttribute('data-reorder-dir') === 'down';
-        const announced = typeof live?.textContent === 'string'
-          && live.textContent.includes('Moved');
+        window.requestAnimationFrame(() => {
+          const movedRoot = document.querySelector(
+            `[data-reorder-item="${CSS.escape(key)}"]`,
+          );
+          const downStillEnabled = movedRoot?.querySelector(
+            '[data-reorder-dir="down"]:not([disabled])',
+          );
+          const active = document.activeElement;
+          const live = document.getElementById('app-live-polite');
+          const announced = typeof live?.textContent === 'string'
+            && live.textContent.includes('Moved');
+          const focusedEnabled = active instanceof HTMLButtonElement
+            && !active.disabled
+            && active.hasAttribute('data-reorder-dir');
 
-        resolve(focusedDown && announced);
+          if (downStillEnabled) {
+            step();
+
+            return;
+          }
+
+          const focusedUp = active instanceof HTMLButtonElement
+            && active.getAttribute('data-reorder-dir') === 'up'
+            && !active.disabled;
+          const orderAfter = [...document.querySelectorAll('[data-reorder-item^="sidebar-"]')]
+            .map((element) => element.getAttribute('data-reorder-item'));
+          const orderChanged = orderAfter.join('|') !== orderBefore.join('|');
+
+          resolve({
+            ok: focusedUp && focusedEnabled && announced && orderChanged,
+          });
+        });
       });
-    });
+    };
+
+    step();
   });
+
+  return stepUntilBoundary().then((result) => result.ok === true);
 }
 JS,
             true,
