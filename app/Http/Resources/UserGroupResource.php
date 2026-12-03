@@ -38,6 +38,7 @@ class UserGroupResource extends JsonResource
             'roles' => $this->whenLoaded(
                 'roles',
                 fn () => $group->roles
+                    ->whereInstanceOf(Role::class)
                     ->map(fn (Role $role): array => [
                         'id' => $role->id,
                         'name' => $role->name,

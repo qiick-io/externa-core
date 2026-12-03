@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Actions\Roles\BackfillAccessPrincipalsAction;
 use App\Enums\PermissionEnum;
 use App\Enums\RoleEnum;
 use App\Models\Organisation;
@@ -15,6 +16,12 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Schema;
+use Qiick\Access\EffectivePermissionResolver as AccessPermissionResolver;
+use Qiick\Access\Principals\Principal;
+use Qiick\Access\Testing\AssertsGroupTablesSchema;
+use Qiick\Access\Testing\AssertsPrincipalsSchema;
+use Qiick\Access\Testing\AssertsRolesSchema;
+use Qiick\Access\Testing\AssertsSpatieTeamSchema;
 use Qiick\Oidc\Testing\FakeIdentityProvider;
 use Tests\Support\ReleaseUpgradeFixtures;
 
@@ -139,7 +146,9 @@ test('super-admin group upgrades preserve released permissions and archive compe
 
     $groupSuperAdmin = DB::table('users')->insertGetId(['first_name' => 'Incident lead', 'email' => 'lead@example.test', 'password' => 'unused']);
     $directSuperAdmin = DB::table('users')->insertGetId(['first_name' => 'Operator', 'email' => 'operator@example.test', 'password' => 'unused']);
-    $ordinaryUser = DB::table('users')->insertGetId(['first_name' => 'Editor', 'email' => 'editor@example.test', 'password' => 'unused']);
+    $ordinaryUser = DB::table('users')->insertGetId([
+        'first_name' => 'Editor', 'email' => 'editor@example.test', 'password' => 'unused', 'email_verified_at' => '2025-08-03 15:00:00',
+    ]);
     $superAdminRole = DB::table('roles')->insertGetId(['name' => RoleEnum::SuperAdmin->value, 'guard_name' => 'web']);
     $editorRole = DB::table('roles')->insertGetId(['name' => 'editor', 'guard_name' => 'web']);
     $editorPermission = DB::table('permissions')->insertGetId(['name' => PermissionEnum::CanShowUsers->value, 'guard_name' => 'web']);
@@ -261,6 +270,31 @@ test('super-admin group upgrades preserve released permissions and archive compe
     $resolver->forget();
     expect($effectivePermissions())->toBe($before);
 
+    $accessPermissions = app(AccessPermissionResolver::class);
+
+    foreach ($userIds as $index => $userId) {
+        $actual = $accessPermissions->permissionsFor(User::query()->findOrFail($userId));
+        expect($actual)->toEqualCanonicalizing($before[$index]);
+    }
+
+    (new AssertsSpatieTeamSchema(app('config'), DB::connection()))->assertWhenTeamsEnabled();
+    (new AssertsRolesSchema(DB::connection()))->assertShape();
+    $principalsSchema = new AssertsPrincipalsSchema(
+        DB::connection(),
+        fn (): int => User::factory()->create()->id,
+        fn (): string => (string) Organisation::query()->forceCreate(['name' => 'Rehearsal sibling'])->getKey(),
+        fn (string $organisationId): int => Organisation::query()->whereKey($organisationId)->delete(),
+    );
+    $principalsSchema->assertShape();
+    $principalsSchema->assertConstraints();
+    expect(Artisan::call('access:check'))->toBe(0, Artisan::output());
+
+    $principal = Principal::query()->where('user_id', $ordinaryUser)->sole();
+    expect($principal->organisation_id)->toBe(Organisation::DEFAULT_ID);
+    expect(Principal::query()->whereIn('user_id', [$groupSuperAdmin, $directSuperAdmin])->doesntExist())->toBeTrue();
+    app(BackfillAccessPrincipalsAction::class)->execute();
+    expect(Principal::query()->where('user_id', $ordinaryUser)->sole()->id)->toBe($principal->id);
+
     expect(Artisan::call('externa:restore-access-assignments', ['userId' => $groupSuperAdmin]))->toBe(1);
 
     DB::table('user_group_user')->where('user_group_id', $protectedGroup->id)->where('user_id', $groupSuperAdmin)->delete();
@@ -275,4 +309,7 @@ test('super-admin group upgrades preserve released permissions and archive compe
     expect(Artisan::call('externa:restore-access-assignments', ['userId' => $directSuperAdmin]))->toBe(0);
     expect($resolver->permissionsFor(User::query()->findOrFail($directSuperAdmin)))->toBe([PermissionEnum::CanShowUsers->value]);
     expect(DB::table('activity_log')->where('event', 'access_assignment_restored')->count())->toBe(3);
+
+    Schema::table('user_groups', fn ($table) => $table->dropUnique('user_groups_name_unique'));
+    (new AssertsGroupTablesSchema(DB::connection(), Organisation::DEFAULT_ID))->assertShape();
 });

@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 use App\Actions\Roles\BackfillSpatieTeamsAction;
 use App\Exceptions\IrreversibleMigrationException;
+use Database\Migrations\Support\SqliteAccessTableRebuildService;
 use Illuminate\Database\Migrations\Migration;
-use Illuminate\Database\Query\Builder;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -133,6 +133,8 @@ return new class extends Migration
 
     private function rebuildSqlite(): void
     {
+        require_once __DIR__.'/support/SqliteAccessTableRebuildService.php';
+
         $alreadyRebuilt = Schema::hasColumn('roles', 'organisation_key');
 
         if (! $alreadyRebuilt) {
@@ -143,16 +145,7 @@ return new class extends Migration
 
             Schema::withoutForeignKeyConstraints(function (): void {
                 DB::transaction(function (): void {
-                    $sequence = DB::table('sqlite_sequence')->where('name', 'roles')->value('seq');
                     $this->rebuildSqliteRoles();
-
-                    if ($sequence !== null) {
-                        $currentSequence = DB::table('sqlite_sequence')->where('name', 'roles')->value('seq');
-
-                        if ($currentSequence === null || (int) $currentSequence < (int) $sequence) {
-                            DB::table('sqlite_sequence')->updateOrInsert(['name' => 'roles'], ['seq' => $sequence]);
-                        }
-                    }
 
                     foreach (self::PIVOT_REFERENCES as $tableName => [$subjectColumn, $parentTable]) {
                         $this->rebuildSqlitePivot($tableName, $subjectColumn, $parentTable);
@@ -185,7 +178,7 @@ return new class extends Migration
             $table->string('organisation_key', 36)->storedAs("COALESCE(organisation_id, '')");
         });
 
-        $this->swapSqliteTable('roles', $columns, 'roles_name_guard_name_unique');
+        (new SqliteAccessTableRebuildService)->replace('roles', $columns, 'roles_name_guard_name_unique');
         Schema::table('roles', function (Blueprint $table): void {
             $table->unique('public_id');
             $table->unique(['organisation_key', 'name', 'guard_name'], 'roles_organisation_name_guard_unique');
@@ -204,51 +197,8 @@ return new class extends Migration
             $table->foreign($subjectColumn)->references('id')->on($parentTable)->cascadeOnDelete();
         });
 
-        $this->swapSqliteTable($tableName, $columns);
+        (new SqliteAccessTableRebuildService)->replace($tableName, $columns);
         Schema::table($tableName, fn (Blueprint $table) => $table->index($subjectColumn, $tableName.'_subject_index'));
-    }
-
-    /** @param list<string> $columns */
-    private function swapSqliteTable(string $tableName, array $columns, ?string $droppedIndex = null): void
-    {
-        $indexesAndTriggers = DB::table('sqlite_master')->where('tbl_name', $tableName)
-            ->whereIn('type', ['index', 'trigger'])->whereNotNull('sql')->orderBy('type')->get(['name', 'sql']);
-        $shadowName = 'access_rebuild_'.$tableName;
-
-        if (array_diff(Schema::getColumnListing($tableName), $columns) !== []) {
-            throw new RuntimeException("The {$tableName} table has unexpected columns. Review the rebuild before proceeding.");
-        }
-
-        $before = DB::table($tableName);
-        $after = DB::table($shadowName);
-        $after->insertUsing($columns, (clone $before)->select($columns));
-
-        if ($before->count() !== $after->count()
-            || $this->hasSqliteRowDifferences($tableName, $shadowName, $columns)
-            || $this->hasSqliteRowDifferences($shadowName, $tableName, $columns)) {
-            throw new RuntimeException("Copied rows differ from the original {$tableName} rows.");
-        }
-
-        Schema::drop($tableName);
-        Schema::rename($shadowName, $tableName);
-
-        foreach ($indexesAndTriggers as $definition) {
-            if ($definition->name !== $droppedIndex) {
-                DB::unprepared((string) $definition->sql);
-            }
-        }
-    }
-
-    /** @param list<string> $columns */
-    private function hasSqliteRowDifferences(string $tableName, string $comparedTable, array $columns): bool
-    {
-        return DB::table($tableName, 'source_rows')->whereNotExists(function (Builder $comparison) use ($comparedTable, $columns): void {
-            $comparison->from($comparedTable, 'copied_rows');
-
-            foreach ($columns as $column) {
-                $comparison->whereRaw('"copied_rows"."'.$column.'" IS "source_rows"."'.$column.'"');
-            }
-        })->exists();
     }
 
     private function assertSqliteReferences(): void

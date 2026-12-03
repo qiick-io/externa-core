@@ -28,3 +28,5 @@ jobs:
     with:
       package: qiick/externa-core
       command: externa
+      # Use the published package baseline for the 1.6 migration rehearsal.
+      previous-tag: v1.5.5

@@ -7,17 +7,17 @@ namespace App\Models;
 use App\Traits\LogsApplicationActivityTrait;
 use Database\Factories\UserGroupFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
-use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
-use Illuminate\Database\Eloquent\SoftDeletes;
+use Qiick\Access\Groups\UserGroup as AccessUserGroup;
+use Spatie\Permission\PermissionRegistrar;
 
 /**
  * Named group of users that can carry attached Spatie roles.
  */
-class UserGroup extends Model
+class UserGroup extends AccessUserGroup
 {
     /** @use HasFactory<UserGroupFactory> */
-    use HasFactory, LogsApplicationActivityTrait, SoftDeletes;
+    use HasFactory, LogsApplicationActivityTrait;
 
     /**
      * @var list<string>
@@ -27,6 +27,24 @@ class UserGroup extends Model
         'description',
     ];
 
+    protected static function booted(): void
+    {
+        static::creating(function (UserGroup $group): void {
+            if ($group->is_instance === true) {
+                return;
+            }
+
+            $teamId = app(PermissionRegistrar::class)->getPermissionsTeamId();
+            $group->organisation_id ??= is_string($teamId) ? $teamId : Organisation::DEFAULT_ID;
+        });
+    }
+
+    /** Existing links use numeric IDs. Access UUIDs identify the group in audit events. */
+    public function getRouteKeyName(): string
+    {
+        return 'id';
+    }
+
     /**
      * @return BelongsToMany<User, $this, UserGroupUser>
      */
@@ -35,14 +53,6 @@ class UserGroup extends Model
         return $this->belongsToMany(User::class, 'user_group_user')
             ->using(UserGroupUser::class)
             ->withTimestamps();
-    }
-
-    /**
-     * @return BelongsToMany<Role, $this>
-     */
-    public function roles(): BelongsToMany
-    {
-        return $this->belongsToMany(Role::class, 'user_group_role')->withTimestamps();
     }
 
     /**

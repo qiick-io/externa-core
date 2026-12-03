@@ -11,6 +11,7 @@ use App\Models\User;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\Schema;
+use Qiick\Access\EffectivePermissionResolver as AccessPermissionResolver;
 use Spatie\Permission\Models\Permission;
 
 /**
@@ -25,6 +26,10 @@ class EffectivePermissionResolverService
 
     private ?bool $hasMembershipExpiry = null;
 
+    private ?bool $hasAccessGroupSchema = null;
+
+    public function __construct(private readonly AccessPermissionResolver $access) {}
+
     /**
      * Flat list of permission names effective for the user.
      *
@@ -32,6 +37,10 @@ class EffectivePermissionResolverService
      */
     public function permissionsFor(User $user): array
     {
+        if ($this->hasAccessGroupSchema()) {
+            return $this->access->permissionsFor($user);
+        }
+
         return $this->resolve($user)['permissions'];
     }
 
@@ -40,6 +49,10 @@ class EffectivePermissionResolverService
      */
     public function hasPermission(User $user, string $permission): bool
     {
+        if ($this->hasAccessGroupSchema()) {
+            return $this->access->hasPermission($user, $permission);
+        }
+
         if ($this->isSuperAdmin($user)) {
             return true;
         }
@@ -52,6 +65,10 @@ class EffectivePermissionResolverService
      */
     public function roleNamesFor(User $user): array
     {
+        if ($this->hasAccessGroupSchema()) {
+            return $this->access->roleNamesFor($user);
+        }
+
         return $this->resolve($user)['role_names'];
     }
 
@@ -62,6 +79,10 @@ class EffectivePermissionResolverService
      */
     public function effectiveRoleIds(User $user): array
     {
+        if ($this->hasAccessGroupSchema()) {
+            return array_map(intval(...), $this->access->effectiveRoleIds($user));
+        }
+
         return $this->resolve($user)['role_ids'];
     }
 
@@ -87,6 +108,10 @@ class EffectivePermissionResolverService
      */
     public function isSuperAdmin(User $user): bool
     {
+        if ($this->hasAccessGroupSchema()) {
+            return $this->access->isSuperAdmin($user);
+        }
+
         return in_array(RoleEnum::SuperAdmin->value, $this->roleNamesFor($user), true);
     }
 
@@ -95,14 +120,23 @@ class EffectivePermissionResolverService
      */
     public function forget(?User $user = null): void
     {
+        $this->access->forget($user);
+
         if ($user === null) {
             $this->cache = [];
             $this->hasMembershipExpiry = null;
+            $this->hasAccessGroupSchema = null;
 
             return;
         }
 
         unset($this->cache[$user->id]);
+    }
+
+    /** Preflight uses the legacy tables when run before the group rebuild. */
+    private function hasAccessGroupSchema(): bool
+    {
+        return $this->hasAccessGroupSchema ??= Schema::hasColumn('user_groups', 'organisation_key');
     }
 
     /**

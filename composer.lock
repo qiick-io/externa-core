@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "d29c535352969f3ae77cf61397f6d5a0",
+    "content-hash": "773656284feddd66ef41eb1090efe718",
     "packages": [
         {
             "name": "aws/aws-crt-php",
@@ -7391,6 +7391,79 @@
             },
             "time": "2026-08-07T12:47:11+00:00",
             "published-time": "2026-08-07T12:47:27+00:00"
+        },
+        {
+            "name": "qiick/laravel-access",
+            "version": "dev-develop",
+            "source": {
+                "type": "git",
+                "url": "https://github.com/qiick-io/laravel-access.git",
+                "reference": "5ce3170fa617cc54f2fa299bc0447a9c7f80232b"
+            },
+            "dist": {
+                "type": "zip",
+                "url": "https://api.github.com/repos/qiick-io/laravel-access/zipball/5ce3170fa617cc54f2fa299bc0447a9c7f80232b",
+                "reference": "5ce3170fa617cc54f2fa299bc0447a9c7f80232b",
+                "shasum": ""
+            },
+            "require": {
+                "illuminate/auth": "^12.0 || ^13.0",
+                "illuminate/contracts": "^12.0 || ^13.0",
+                "illuminate/database": "^12.0 || ^13.0",
+                "illuminate/http": "^12.0 || ^13.0",
+                "illuminate/support": "^12.0 || ^13.0",
+                "php": "^8.4",
+                "spatie/laravel-permission": "^8.0"
+            },
+            "require-dev": {
+                "larastan/larastan": "^3.3",
+                "laravel/pint": "^1.30",
+                "nunomaduro/collision": "^8.5",
+                "orchestra/testbench": "^10.0 || ^11.0",
+                "pestphp/pest": "^4.0",
+                "pestphp/pest-plugin-mutate": "^4.0",
+                "phpstan/phpstan": "^2.1"
+            },
+            "default-branch": true,
+            "type": "library",
+            "extra": {
+                "laravel": {
+                    "providers": [
+                        "Qiick\\Access\\Laravel\\AccessServiceProvider"
+                    ]
+                }
+            },
+            "autoload": {
+                "psr-4": {
+                    "Qiick\\Access\\": "src/"
+                }
+            },
+            "notification-url": "https://packagist.org/downloads/",
+            "license": [
+                "MIT"
+            ],
+            "authors": [
+                {
+                    "name": "Qiick",
+                    "homepage": "https://qiick.io"
+                }
+            ],
+            "description": "Shared authorization core for qiick Laravel products: Gate::before, effective permissions, actor context, and enforced 2FA.",
+            "homepage": "https://github.com/qiick-io/laravel-access",
+            "keywords": [
+                "authorization",
+                "gate",
+                "laravel",
+                "permissions",
+                "qiick",
+                "two-factor"
+            ],
+            "support": {
+                "issues": "https://github.com/qiick-io/laravel-access/issues",
+                "source": "https://github.com/qiick-io/laravel-access"
+            },
+            "time": "2026-12-03T11:28:15+00:00",
+            "published-time": "2026-12-03T11:28:21+00:00"
         },
         {
             "name": "qiick/laravel-oidc",
@@ -18612,6 +18685,7 @@
     "aliases": [],
     "minimum-stability": "stable",
     "stability-flags": {
+        "qiick/laravel-access": 20,
         "qiick/laravel-oidc": 10
     },
     "prefer-stable": true,

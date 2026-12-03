@@ -22,6 +22,9 @@ use App\Services\Auth\OidcBreakGlassPolicyService;
 use App\Services\Auth\OidcSecondFactorChallengeService;
 use App\Services\Auth\OidcSettingsRepositoryService;
 use App\Services\Auth\OidcUserProvisioningService;
+use App\Services\Authorization\AccessResponseService;
+use App\Services\Authorization\AccessRoleCatalogService;
+use App\Services\Authorization\AccessTwoFactorPolicyService;
 use App\Services\Authorization\EffectivePermissionResolverService;
 use App\Services\Authorization\RequestActorResolverService;
 use App\Services\Http\CurlSseStreamerService;
@@ -56,6 +59,13 @@ use Laravel\Ai\Events\ToolApprovalResolved;
 use Laravel\Ai\Models\Conversation;
 use Laravel\Fortify\Actions\DisableTwoFactorAuthentication;
 use Laravel\Passkeys\Actions\DeletePasskey;
+use Qiick\Access\Contracts\ActorResolverContract;
+use Qiick\Access\Contracts\AuthorizationResponderContract;
+use Qiick\Access\Contracts\RoleCatalogContract;
+use Qiick\Access\Contracts\TeamContextContract;
+use Qiick\Access\Contracts\TwoFactorPolicyContract;
+use Qiick\Access\Contracts\TwoFactorResponderContract;
+use Qiick\Access\Laravel\SpatieTeamContext;
 use Qiick\Oidc\Contracts\BreakGlassPolicyContract;
 use Qiick\Oidc\Contracts\ProviderConfigurationRepositoryContract;
 use Qiick\Oidc\Contracts\SecondFactorChallengeContract;
@@ -76,7 +86,7 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        $this->app->singleton(EffectivePermissionResolverService::class);
+        $this->app->scoped(EffectivePermissionResolverService::class);
         $this->app->singleton(ProjectSettingsService::class);
         $this->app->singleton(AiToolArgumentRedactorService::class);
         $this->app->singleton(AiToolWriteGateService::class);
@@ -86,6 +96,12 @@ class AppServiceProvider extends ServiceProvider
         // Request / job scoped: Octane and the queue worker flush scoped instances between units of work.
         $this->app->scoped(UserRelationColumnService::class);
         $this->app->scoped(SettingsScopeRefService::class);
+        $this->app->scoped(ActorResolverContract::class, RequestActorResolverService::class);
+        $this->app->bind(RoleCatalogContract::class, AccessRoleCatalogService::class);
+        $this->app->bind(TeamContextContract::class, SpatieTeamContext::class);
+        $this->app->bind(TwoFactorPolicyContract::class, AccessTwoFactorPolicyService::class);
+        $this->app->bind(TwoFactorResponderContract::class, AccessResponseService::class);
+        $this->app->bind(AuthorizationResponderContract::class, AccessResponseService::class);
         $this->registerOidcBindings();
     }
 
@@ -249,29 +265,6 @@ class AppServiceProvider extends ServiceProvider
     {
         // laravel/ai's model is outside App\Models, so policy auto-discovery cannot find it.
         Gate::policy(Conversation::class, AiConversationPolicy::class);
-
-        // Super-admin bypass for permission-name and string abilities only. Model policies
-        // decide for themselves (they keep invariants that bind super-admins too), and API
-        // actors never bypass: an MCP key owned by a super-admin keeps its key scopes.
-        Gate::before(function (?User $user, string $ability, array $arguments): ?bool {
-            if ($user === null) {
-                return null;
-            }
-
-            if (app(RequestActorResolverService::class)->hasApiAccess()) {
-                return null;
-            }
-
-            if ($arguments !== [] && Gate::getPolicyFor($arguments[0]) !== null) {
-                return null;
-            }
-
-            if (app(EffectivePermissionResolverService::class)->isSuperAdmin($user)) {
-                return true;
-            }
-
-            return null;
-        });
 
         Gate::define('viewPulse', function (?User $user = null): bool {
             if ($user === null) {

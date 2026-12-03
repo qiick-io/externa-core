@@ -12,6 +12,7 @@ use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use LogicException;
+use Qiick\Access\EffectivePermissionResolver as AccessPermissionResolver;
 use Spatie\Permission\PermissionRegistrar;
 
 /** Reinstates archived access after removal of every live or scheduled super-admin assignment. */
@@ -73,6 +74,7 @@ final class RestoreArchivedAccessAssignmentsAction
 
         app(PermissionRegistrar::class)->forgetCachedPermissions();
         app(EffectivePermissionResolverService::class)->forget();
+        app(AccessPermissionResolver::class)->flush();
 
         return $restored;
     }

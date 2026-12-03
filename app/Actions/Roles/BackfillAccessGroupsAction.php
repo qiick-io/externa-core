@@ -10,6 +10,9 @@ use App\Services\Authorization\AccessGroupUpgradePlanService;
 use App\Services\Authorization\EffectivePermissionResolverService;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Str;
+use Qiick\Access\EffectivePermissionResolver as AccessPermissionResolver;
 use Spatie\Permission\PermissionRegistrar;
 
 /** Reclassifies existing groups and archives competing assignments under the upgrade writer fence. */
@@ -44,6 +47,7 @@ final readonly class BackfillAccessGroupsAction
 
         app(PermissionRegistrar::class)->forgetCachedPermissions();
         app(EffectivePermissionResolverService::class)->forget();
+        app(AccessPermissionResolver::class)->flush();
     }
 
     private function splitGroup(int $groupId, string $protectedName): void
@@ -56,7 +60,7 @@ final readonly class BackfillAccessGroupsAction
             return;
         }
 
-        $protectedGroupId = DB::table('user_groups')->insertGetId([
+        $attributes = [
             'name' => $protectedName,
             'description' => $original->description,
             'is_instance' => true,
@@ -64,7 +68,13 @@ final readonly class BackfillAccessGroupsAction
             'created_at' => $original->created_at,
             'updated_at' => $original->updated_at,
             'deleted_at' => $original->deleted_at,
-        ]);
+        ];
+
+        if (Schema::hasColumn('user_groups', 'public_id')) {
+            $attributes['public_id'] = (string) Str::uuid7();
+        }
+
+        $protectedGroupId = DB::table('user_groups')->insertGetId($attributes);
 
         $members = DB::table('user_group_user')->where('user_group_id', $groupId)->orderBy('user_id');
 
