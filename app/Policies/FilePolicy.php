@@ -109,7 +109,7 @@ final class FilePolicy
         PermissionEnum $sessionPermission,
         ?File $file = null,
     ): Response {
-        if ($apiAction !== FilePermissionActionEnum::Read && $this->rollback->requiresIntersection()) {
+        if ($apiAction !== FilePermissionActionEnum::Read && $this->rollback->requiresHttpIntersection()) {
             return $this->apiDecision(false);
         }
 

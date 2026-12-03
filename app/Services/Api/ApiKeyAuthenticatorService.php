@@ -183,7 +183,7 @@ final class ApiKeyAuthenticatorService
         }
 
         if ($apiKey->owner_id === null) {
-            if ($isOwnerRequired || app(ResourceGrantRollbackService::class)->requiresIntersection()) {
+            if ($isOwnerRequired || app(ResourceGrantRollbackService::class)->requiresHttpIntersection()) {
                 throw ApiKeyRejectedException::unusableKey($isOwnerRequired
                     ? __('MCP requires an API key with an owner.') : $inactiveOwner);
             }

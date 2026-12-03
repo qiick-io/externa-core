@@ -41,8 +41,8 @@ final readonly class FenceResourceRollbackListener
 
     public function beforeGraphQlOperation(StartExecution $event): void
     {
-        if ($this->rollback->requiresIntersection()
-            && AST::getOperationAST($event->query, $event->operationName)?->operation !== 'query') {
+        if ($this->rollback->requiresIntersection() && (! $this->rollback->requiresHttpIntersection()
+            || AST::getOperationAST($event->query, $event->operationName)?->operation !== 'query')) {
             throw new Error(__('This interface is temporarily unavailable during resource access rollback.'));
         }
     }

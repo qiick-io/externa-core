@@ -34,12 +34,15 @@ final readonly class FenceResourceRollbackMiddleware
     /** @param Closure(Request): Response $next */
     public function handle(Request $request, Closure $next): Response
     {
-        if ($this->rollback->requiresIntersection()) {
-            $action = $request->route()?->getActionName();
-            $isRead = in_array($request->method(), ['GET', 'HEAD'], true) && in_array($action, self::READ_ACTIONS, true);
-            abort_unless($isRead, 503, __('This interface is temporarily unavailable during resource access rollback.'));
-        }
+        return $this->rollback->duringHttpRequest(function () use ($request, $next): Response {
+            // Lighthouse checks each parsed operation, including batched queries.
+            if ($this->rollback->requiresHttpIntersection() && ! $request->routeIs('graphql')) {
+                $action = $request->route()?->getActionName();
+                $isRead = in_array($request->method(), ['GET', 'HEAD'], true) && in_array($action, self::READ_ACTIONS, true);
+                abort_unless($isRead, 503, __('This interface is temporarily unavailable during resource access rollback.'));
+            }
 
-        return $next($request);
+            return $next($request);
+        });
     }
 }

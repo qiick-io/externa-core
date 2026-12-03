@@ -121,7 +121,7 @@ final class PublicApiResponseCacheService
      */
     public function remember(string $key, callable $callback, bool $isCacheable = true): mixed
     {
-        if (! $isCacheable || app(ResourceGrantRollbackService::class)->requiresIntersection()) {
+        if (! $isCacheable || app(ResourceGrantRollbackService::class)->requiresHttpIntersection()) {
             return $callback();
         }
 

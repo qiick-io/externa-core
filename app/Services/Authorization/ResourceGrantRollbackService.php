@@ -7,6 +7,7 @@ namespace App\Services\Authorization;
 use App\Enums\CollectionPermissionActionEnum;
 use App\Models\ApiKey;
 use App\Models\Collection;
+use Closure;
 use Illuminate\Database\Connection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -17,6 +18,8 @@ final class ResourceGrantRollbackService
 {
     private bool $hasRolloutSchema = false;
 
+    private ?bool $httpDecision = null;
+
     public function requiresIntersection(): bool
     {
         if (! $this->hasRolloutSchema()) {
@@ -26,6 +29,32 @@ final class ResourceGrantRollbackService
         $epoch = DB::table('access_rollout_state')->useWritePdo()->where('id', 1)->value('cutover_epoch');
 
         return $epoch === null || (int) $epoch !== 0;
+    }
+
+    /**
+     * Reuse the primary decision only while a guarded HTTP request is being handled.
+     * Queue, scheduler and GraphQL-operation fences use the fresh decision above.
+     *
+     * @template Result
+     *
+     * @param  Closure(): Result  $handle
+     * @return Result
+     */
+    public function duringHttpRequest(Closure $handle): mixed
+    {
+        $previousDecision = $this->httpDecision;
+        $this->httpDecision = $this->requiresIntersection();
+
+        try {
+            return $handle();
+        } finally {
+            $this->httpDecision = $previousDecision;
+        }
+    }
+
+    public function requiresHttpIntersection(): bool
+    {
+        return $this->httpDecision ?? $this->requiresIntersection();
     }
 
     /** @param array<array-key, mixed> $grant The original grant while the package's writer lock is held. */

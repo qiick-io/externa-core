@@ -22,7 +22,7 @@ final readonly class FileReadPerimeterService
 
     public function allows(File $file, string $action): bool
     {
-        if (! $this->rollback->requiresIntersection()) {
+        if (! $this->rollback->requiresHttpIntersection()) {
             return true;
         }
 
@@ -43,7 +43,7 @@ final readonly class FileReadPerimeterService
     /** @param Builder<File> $files */
     public function constrain(Builder $files): void
     {
-        if (! $this->rollback->requiresIntersection()) {
+        if (! $this->rollback->requiresHttpIntersection()) {
             return;
         }
 

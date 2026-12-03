@@ -28,7 +28,7 @@ final readonly class CollectionReadPerimeterService
 
     public function isEnabled(): bool
     {
-        return $this->rollback->requiresIntersection();
+        return $this->rollback->requiresHttpIntersection();
     }
 
     public function allowsCollection(Collection $collection): bool

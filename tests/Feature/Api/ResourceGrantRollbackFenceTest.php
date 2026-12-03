@@ -24,8 +24,14 @@ it('observes cutover in the same process and fences queue attempts, schedules an
         ->and($schedules)->toHaveCount(2)
         ->and($schedules->every(fn ($schedule): bool => $schedule->filtersPass(app())))->toBeTrue();
 
-    DB::table('access_rollout_state')->where('id', 1)->update(['cutover_epoch' => 7]);
+    $rollback->duringHttpRequest(function () use ($rollback): void {
+        expect($rollback->requiresHttpIntersection())->toBeFalse();
+        DB::table('access_rollout_state')->where('id', 1)->update(['cutover_epoch' => 7]);
+        expect($rollback->requiresIntersection())->toBeTrue();
+    });
+
     expect($rollback->requiresIntersection())->toBeTrue()
+        ->and($rollback->requiresHttpIntersection())->toBeTrue()
         ->and(Event::until(new Looping('database', 'default')))->toBeFalse()
         ->and($schedules->every(fn ($schedule): bool => ! $schedule->filtersPass(app())))->toBeTrue();
     expect(fn () => Event::dispatch(new JobPopping('database', 'default')))->toThrow(HttpException::class);
