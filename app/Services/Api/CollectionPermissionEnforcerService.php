@@ -12,7 +12,7 @@ use App\Models\CollectionItem;
 use App\Models\User;
 use App\Services\Authorization\EffectivePermissionResolverService;
 use App\Services\Collections\CollectionItemQueryService;
-use App\Services\Collections\CollectionItemValuesAssemblerService;
+use App\Services\Collections\CollectionLocaleResolverService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
@@ -25,8 +25,8 @@ class CollectionPermissionEnforcerService
     public function __construct(
         private CollectionPermissionGuardService $guard,
         private CollectionPermissionRulesService $rulesService,
-        private CollectionItemValuesAssemblerService $assembler,
         private CollectionItemQueryService $itemQueryService,
+        private CollectionLocaleResolverService $locales,
     ) {}
 
     /**
@@ -179,23 +179,52 @@ class CollectionPermissionEnforcerService
     /**
      * Soft readability check (collection Read grant + item_filter). Does not abort.
      */
-    public function isItemReadable(Request $request, Collection $collection, CollectionItem $item): bool
+    public function isItemReadable(Request $request, Collection $collection, CollectionItem $item, ?string $locale = null): bool
+    {
+        if ($item->collection_id !== $collection->id || ! $item->exists) {
+            return false;
+        }
+
+        $query = $item->newQuery()->whereKey($item->id);
+        $this->constrainReadableItems($request, $collection, $query, $locale);
+
+        return $query->exists();
+    }
+
+    /**
+     * Apply the collection Read gate and item filter together before loading a batch of items.
+     *
+     * @param  Builder<CollectionItem>  $query
+     */
+    public function constrainReadableItems(Request $request, Collection $collection, Builder $query, ?string $locale = null): void
     {
         if (! $this->isCollectionReadable($request, $collection)) {
-            return false;
+            $query->whereKey([]);
+
+            return;
         }
 
         $rules = $this->resolveRules($request, $collection);
-        // No resolvable rules with an actor that passed collection Read:
-        // Spatie-only / super-admin get unrestricted rules from rulesForUser.
-        // Remaining null (no actor, or ACL user without grant) → deny.
         if ($rules === null) {
-            return false;
+            $query->whereKey([]);
+
+            return;
         }
 
-        $data = $this->assembler->assemble($item);
+        $query->where($query->getModel()->qualifyColumn('collection_id'), $collection->id);
+        $this->applyResolvedItemFilter($query, $collection, $rules['item_filter'], $locale);
+    }
 
-        return $this->rulesService->isMatchingMergedItem($rules, $data);
+    /**
+     * @param  array<string, mixed>  $normalizedDraft
+     */
+    public function isDraftReadable(Request $request, Collection $collection, array $normalizedDraft, string $locale): bool
+    {
+        $rules = $this->resolveRules($request, $collection);
+
+        return $rules !== null
+            && $this->isCollectionReadable($request, $collection)
+            && $this->rulesService->isMatchingMergedItem($rules, $collection, $normalizedDraft, $locale);
     }
 
     public function assertItemWritable(Request $request, Collection $collection, CollectionItem $item): void
@@ -221,8 +250,13 @@ class CollectionPermissionEnforcerService
                 : null;
         }
 
-        $data = $this->assembler->assemble($item);
-        if (! $this->rulesService->isMatchingMergedItem($rules, $data)) {
+        if ($rules['item_filter'] === null) {
+            return null;
+        }
+
+        $query = $item->newQuery()->withTrashed()->whereKey($item->id)->where('collection_id', $collection->id);
+        $this->applyResolvedItemFilter($query, $collection, $rules['item_filter']);
+        if (! $query->exists()) {
             return __('This item is outside your permission filter.');
         }
 
@@ -256,7 +290,7 @@ class CollectionPermissionEnforcerService
      *
      * @param  Builder<CollectionItem>  $query
      */
-    public function applyItemFilterToQuery(Request $request, Collection $collection, Builder $query): void
+    public function applyItemFilterToQuery(Request $request, Collection $collection, Builder $query, ?string $locale = null): void
     {
         $rules = $this->resolveRules($request, $collection);
         if ($rules === null) {
@@ -265,13 +299,18 @@ class CollectionPermissionEnforcerService
             return;
         }
 
-        if (($rules['item_filter'] ?? null) === null) {
-            return;
-        }
+        $this->applyResolvedItemFilter($query, $collection, $rules['item_filter'], $locale);
+    }
 
-        /** @var array<string, mixed> $itemFilter */
-        $itemFilter = $rules['item_filter'];
-        $this->itemQueryService->applyPermissionItemFilter($query, $collection, $itemFilter);
+    /**
+     * @param  Builder<CollectionItem>  $query
+     * @param  array<string, mixed>|null  $itemFilter
+     */
+    private function applyResolvedItemFilter(Builder $query, Collection $collection, ?array $itemFilter, ?string $locale = null): void
+    {
+        if ($itemFilter !== null) {
+            $this->itemQueryService->applyPermissionItemFilter($query, $collection, $itemFilter, $locale ?? $this->locales->resolve());
+        }
     }
 
     /**

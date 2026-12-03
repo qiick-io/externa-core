@@ -29,13 +29,13 @@ final class CollectionItemPolicy
     /**
      * Collection Read grant and item_filter; an unreadable item is answered as not found.
      */
-    public function view(?User $user, CollectionItem $item, Collection $collection): Response
+    public function view(?User $user, CollectionItem $item, Collection $collection, ?string $locale = null): Response
     {
         if (! $this->belongsToCollection($item, $collection)) {
             return Response::denyAsNotFound();
         }
 
-        return $this->enforcer->isItemReadable($this->requestResolver->forUser($user), $collection, $item)
+        return $this->enforcer->isItemReadable($this->requestResolver->forUser($user), $collection, $item, $locale)
             ? Response::allow()
             : Response::denyAsNotFound();
     }

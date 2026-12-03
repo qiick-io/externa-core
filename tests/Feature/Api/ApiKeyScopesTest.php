@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 use App\Data\Api\ApiAccessData;
 use App\Enums\ApiKeyScopeEnum;
 use App\Enums\CollectionPermissionActionEnum;
@@ -17,6 +19,7 @@ use App\Services\Api\FilePermissionGuardService;
 use App\Services\Api\PublicApiResponseCacheService;
 use App\Services\Collections\CollectionItemDataNormalizerService;
 use App\Services\Collections\CollectionItemValuesWriterService;
+use App\Services\Collections\CollectionLocaleResolverService;
 use Database\Seeders\PermissionSeeder;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Http\UploadedFile;
@@ -54,8 +57,10 @@ function graphqlItemCacheKey(Collection $collection, string $itemId, ApiAccessDa
     $roleId = $access->roleId();
     $hash = $cache->hash([
         'locale' => request()->query('locale'),
+        'effective_locale' => app(CollectionLocaleResolverService::class)->resolve(),
         'include_all_translations' => request()->boolean('include_all_translations'),
         'role_id' => $roleId,
+        'collection_rules' => ['fields' => [], 'item_filter' => null],
         'file_grants' => app(FilePermissionGuardService::class)->grantsForRole($roleId),
         ...$access->responseCacheScopeFactors(),
         'surface' => 'graphql',
@@ -82,8 +87,10 @@ function graphqlItemsCacheKey(Collection $collection, ApiAccessData $access): st
         'per_page' => min(15, max(1, (int) config('api.max_per_page', 100))),
         'sort' => '',
         'locale' => request()->query('locale'),
+        'effective_locale' => app(CollectionLocaleResolverService::class)->resolve(),
         'include_all_translations' => request()->boolean('include_all_translations'),
         'role_id' => $roleId,
+        'collection_rules' => ['fields' => [], 'item_filter' => null],
         'file_grants' => app(FilePermissionGuardService::class)->grantsForRole($roleId),
         ...$access->responseCacheScopeFactors(),
         'surface' => 'graphql',
@@ -105,8 +112,10 @@ function graphqlItemCacheKeyWithoutScopes(Collection $collection, string $itemId
     $roleId = $access->roleId();
     $hash = $cache->hash([
         'locale' => request()->query('locale'),
+        'effective_locale' => app(CollectionLocaleResolverService::class)->resolve(),
         'include_all_translations' => request()->boolean('include_all_translations'),
         'role_id' => $roleId,
+        'collection_rules' => ['fields' => [], 'item_filter' => null],
         'file_grants' => app(FilePermissionGuardService::class)->grantsForRole($roleId),
         'surface' => 'graphql',
     ]);
@@ -132,8 +141,10 @@ function graphqlItemsCacheKeyWithoutScopes(Collection $collection, ApiAccessData
         'per_page' => min(15, max(1, (int) config('api.max_per_page', 100))),
         'sort' => '',
         'locale' => request()->query('locale'),
+        'effective_locale' => app(CollectionLocaleResolverService::class)->resolve(),
         'include_all_translations' => request()->boolean('include_all_translations'),
         'role_id' => $roleId,
+        'collection_rules' => ['fields' => [], 'item_filter' => null],
         'file_grants' => app(FilePermissionGuardService::class)->grantsForRole($roleId),
         'surface' => 'graphql',
     ]);
