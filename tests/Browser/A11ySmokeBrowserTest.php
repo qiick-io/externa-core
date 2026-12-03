@@ -1,10 +1,15 @@
 <?php
 
+declare(strict_types=1);
+
 use App\Enums\FieldTypeEnum;
 use App\Enums\RoleEnum;
 use App\Models\Collection;
 use App\Models\CollectionField;
 use App\Models\User;
+use App\Services\Collections\CollectionItemValuesAssemblerService;
+use App\Services\Collections\CollectionItemValuesWriterService;
+use App\Services\Settings\ProjectSettingsService;
 use Database\Seeders\PermissionSeeder;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Support\Facades\Cache;
@@ -274,6 +279,8 @@ JS,
             ->assertNoAccessibilityIssues(1)
             ->assertNoJavaScriptErrors();
 
+        $page->page()->waitForSelector('[data-map-field="data_f_map"].leaflet-container');
+
         // Partial map axes must not serialise defaults or throw into Leaflet.
         $page->assertScript(
             <<<'JS'
@@ -310,8 +317,85 @@ JS,
 JS,
             true,
         )
+            ->click('button[aria-label="Fit to points"]')
             ->assertNoJavaScriptErrors();
     }
+});
+
+it('keeps partially edited map rows from being lost on save', function (): void {
+    $user = User::factory()->create();
+    $user->assignRole(RoleEnum::SuperAdmin->value);
+    $this->actingAs($user);
+
+    $collection = Collection::factory()->create(['versioning' => false]);
+    CollectionField::factory()->for($collection)->create([
+        'name' => 'places',
+        'type' => FieldTypeEnum::Map,
+        'settings' => ['geometry_mode' => 'multipoint'],
+    ]);
+    $item = $collection->items()->create([]);
+    $geometry = ['type' => 'MultiPoint', 'coordinates' => [[9.19, 45.46], [12.49, 41.89]]];
+    app(CollectionItemValuesWriterService::class)->sync($item, $collection, ['places' => $geometry]);
+
+    $save = '[data-test="item-save-split"] button[type="submit"]';
+    $page = visitA11y(route('collections.items.show', [$collection, $item], false), 'light');
+    $page->page()->waitForSelector('[data-map-field="data_places"].leaflet-container');
+    $page->clear('#data_places_lng_0')
+        ->assertSeeIn('#data_places-incomplete-error', 'Enter both latitude and longitude, or clear both.')
+        ->assertAttribute('#data_places_lng_0', 'aria-describedby', 'data_places-incomplete-error')
+        ->assertScript("new FormData(document.getElementById('collection-item-form')).get('data[places][coordinates][0][0]') === ''")
+        ->click('button[aria-label="Fit to points"]')
+        ->click($save)
+        ->assertPresent('#data_places_lng_0:focus')
+        ->assertNoJavaScriptErrors();
+
+    $values = app(CollectionItemValuesAssemblerService::class);
+    expect($values->assemble($item->fresh())['places'])->toEqual($geometry);
+
+    $page->fill('#data_places_lng_0', '10.5')
+        ->assertMissing('#data_places-incomplete-error')
+        ->click($save);
+    $page->page()->getByText('Item updated.', true)->waitFor();
+    $page->assertNoJavaScriptErrors();
+
+    $geometry['coordinates'][0][0] = 10.5;
+    expect($values->assemble($item->fresh())['places'])->toEqual($geometry);
+});
+
+it('keeps keyboard focus on the calendar when a move leaves the visible day', function (): void {
+    $user = User::factory()->create();
+    $user->assignRole(RoleEnum::SuperAdmin->value);
+    $this->actingAs($user);
+
+    $collection = Collection::factory()->create(['versioning' => false]);
+    CollectionField::factory()->for($collection)->create([
+        'name' => 'event_date',
+        'type' => FieldTypeEnum::Date,
+        'settings' => ['date_mode' => 'date'],
+    ]);
+    $item = $collection->items()->create([]);
+    app(CollectionItemValuesWriterService::class)->sync($item, $collection, ['event_date' => '2026-10-11']);
+    $calendar = route('collections.items.index', [
+        'collection' => $collection,
+        'layout' => 'calendar',
+        'calendar_field' => 'event_date',
+        'calendar_month' => '2026-10',
+    ], false);
+    $reorder = sprintf('[data-reorder-item="calendar-%d"]', $item->id);
+
+    $page = visitA11y($calendar, 'dark')
+        ->click('[data-test="calendar-day"][data-day="2026-10-11"] [data-test="calendar-day-number"]')
+        ->assertAttribute('[data-test="items-calendar"]', 'data-view', 'day')
+        ->keys($reorder.' [data-reorder-dir="down"]', 'Enter');
+    $page->page()->waitForSelector('[data-test="calendar-next"]:focus');
+    $page->page()->waitForSelector('#app-live-polite:text-is("Moved to October 12, 2026")');
+    $page->page()->getByText('Item updated.', true)->waitFor();
+    $page->assertNotPresent($reorder)
+        ->assertPresent('[data-test="calendar-next"]:focus')
+        ->assertNoJavaScriptErrors();
+
+    expect(app(CollectionItemValuesAssemblerService::class)->assemble($item->fresh())['event_date'])
+        ->toBe('2026-10-12');
 });
 
 it('names dashboard chart summaries and keeps reorder focus with a live announcement', function () {
@@ -369,75 +453,23 @@ JS,
         )
         ->assertNoAccessibilityIssues(1);
 
-    visitA11y('/settings/appearance/sidebar', 'light')
-        ->assertPresent('#main-content')
-        ->assertPresent('[data-reorder-dir="down"]')
-        ->assertScript(
-            <<<'JS'
-() => {
-  const orderBefore = [...document.querySelectorAll('[data-reorder-item^="sidebar-"]')]
-    .map((element) => element.getAttribute('data-reorder-item'));
+    $settings = app(ProjectSettingsService::class);
+    $expectedOrder = array_column($settings->raw()['sidebar_modules'], 'id');
+    $lastModule = array_pop($expectedOrder);
+    $movedModule = array_pop($expectedOrder);
+    $expectedOrder[] = $lastModule;
+    $expectedOrder[] = $movedModule;
+    $reorder = sprintf('[data-reorder-item="sidebar-%s"]', $movedModule);
+    $save = '[data-test="appearance-sidebar-settings-save"]';
 
-  const stepUntilBoundary = () => new Promise((resolve) => {
-    const step = () => {
-      const downs = [...document.querySelectorAll(
-        '[data-reorder-item^="sidebar-"] [data-reorder-dir="down"]:not([disabled])',
-      )];
-      const button = downs[downs.length - 1];
+    $page = visitA11y(route('appearance.sidebar.edit', absolute: false), 'light')
+        ->keys($reorder.' [data-reorder-dir="down"]', 'Enter');
+    $page->page()->waitForSelector($reorder.' [data-reorder-dir="up"]:focus');
+    $page->page()->waitForSelector('#app-live-polite:text("Moved to position")');
+    $page->click($save);
+    $page->page()->waitForSelector('[role="status"]:has('.$save.') :text-is("Saved")');
+    $page->assertNoJavaScriptErrors();
 
-      if (!(button instanceof HTMLButtonElement)) {
-        resolve({ ok: false, reason: 'no-down' });
-
-        return;
-      }
-
-      const root = button.closest('[data-reorder-item]');
-      const key = root?.getAttribute('data-reorder-item') ?? '';
-      button.click();
-
-      window.requestAnimationFrame(() => {
-        window.requestAnimationFrame(() => {
-          const movedRoot = document.querySelector(
-            `[data-reorder-item="${CSS.escape(key)}"]`,
-          );
-          const downStillEnabled = movedRoot?.querySelector(
-            '[data-reorder-dir="down"]:not([disabled])',
-          );
-          const active = document.activeElement;
-          const live = document.getElementById('app-live-polite');
-          const announced = typeof live?.textContent === 'string'
-            && live.textContent.includes('Moved');
-          const focusedEnabled = active instanceof HTMLButtonElement
-            && !active.disabled
-            && active.hasAttribute('data-reorder-dir');
-
-          if (downStillEnabled) {
-            step();
-
-            return;
-          }
-
-          const focusedUp = active instanceof HTMLButtonElement
-            && active.getAttribute('data-reorder-dir') === 'up'
-            && !active.disabled;
-          const orderAfter = [...document.querySelectorAll('[data-reorder-item^="sidebar-"]')]
-            .map((element) => element.getAttribute('data-reorder-item'));
-          const orderChanged = orderAfter.join('|') !== orderBefore.join('|');
-
-          resolve({
-            ok: focusedUp && focusedEnabled && announced && orderChanged,
-          });
-        });
-      });
-    };
-
-    step();
-  });
-
-  return stepUntilBoundary().then((result) => result.ok === true);
-}
-JS,
-            true,
-        )
-        ->assertNoJavaScriptErrors();
+    $settings->forgetRawCache();
+    expect(array_column($settings->raw()['sidebar_modules'], 'id'))->toBe($expectedOrder);
 });

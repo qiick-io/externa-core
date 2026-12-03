@@ -14,6 +14,25 @@ type MapLatLngFieldsProps = {
     onAddPosition: () => void;
 };
 
+/** A coordinate is optional until the other axis in its pair has a value. */
+function coordinateInputProps(
+    coordinate: number | undefined,
+    otherCoordinate: number | undefined,
+    readonly: boolean,
+    errorId: string,
+) {
+    const hasCoordinate = Number.isFinite(coordinate);
+    const isMissing =
+        !readonly && !hasCoordinate && Number.isFinite(otherCoordinate);
+
+    return {
+        value: hasCoordinate ? coordinate : '',
+        required: isMissing,
+        'aria-invalid': isMissing || undefined,
+        'aria-describedby': isMissing ? errorId : undefined,
+    };
+}
+
 /**
  * Editable latitude / longitude inputs beside the map picker (KI-06).
  * Keeps coordinate entry keyboard-reachable without relying on the Leaflet canvas.
@@ -28,6 +47,7 @@ export function MapLatLngFields({
     onAddPosition,
 }: MapLatLngFieldsProps) {
     const { t } = useTranslation();
+    const errorId = `${idPrefix}-incomplete-error`;
 
     if (isMulti) {
         return (
@@ -49,11 +69,12 @@ export function MapLatLngFields({
                                 step="any"
                                 min={-90}
                                 max={90}
-                                value={
-                                    Number.isFinite(position.lat)
-                                        ? position.lat
-                                        : ''
-                                }
+                                {...coordinateInputProps(
+                                    position.lat,
+                                    position.lng,
+                                    readonly,
+                                    errorId,
+                                )}
                                 readOnly={readonly}
                                 onChange={(event) =>
                                     onUpdatePosition(
@@ -76,11 +97,12 @@ export function MapLatLngFields({
                                 step="any"
                                 min={-180}
                                 max={180}
-                                value={
-                                    Number.isFinite(position.lng)
-                                        ? position.lng
-                                        : ''
-                                }
+                                {...coordinateInputProps(
+                                    position.lng,
+                                    position.lat,
+                                    readonly,
+                                    errorId,
+                                )}
                                 readOnly={readonly}
                                 onChange={(event) =>
                                     onUpdatePosition(
@@ -129,11 +151,12 @@ export function MapLatLngFields({
                     step="any"
                     min={-90}
                     max={90}
-                    value={
-                        positions[0] && Number.isFinite(positions[0].lat)
-                            ? positions[0].lat
-                            : ''
-                    }
+                    {...coordinateInputProps(
+                        positions[0]?.lat,
+                        positions[0]?.lng,
+                        readonly,
+                        errorId,
+                    )}
                     readOnly={readonly}
                     onChange={(event) =>
                         onUpdatePosition(0, 'lat', event.target.value)
@@ -150,11 +173,12 @@ export function MapLatLngFields({
                     step="any"
                     min={-180}
                     max={180}
-                    value={
-                        positions[0] && Number.isFinite(positions[0].lng)
-                            ? positions[0].lng
-                            : ''
-                    }
+                    {...coordinateInputProps(
+                        positions[0]?.lng,
+                        positions[0]?.lat,
+                        readonly,
+                        errorId,
+                    )}
                     readOnly={readonly}
                     onChange={(event) =>
                         onUpdatePosition(0, 'lng', event.target.value)

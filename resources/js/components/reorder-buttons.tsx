@@ -22,9 +22,11 @@ type ReorderButtonsProps = {
     /**
      * Stable key for the moved row/chip. After a move, focus returns to an
      * enabled control under `[data-reorder-item=…]` (same direction when still
-     * available, otherwise the opposite / any enabled control).
+     * available, otherwise the opposite control).
      */
     focusKey?: string;
+    /** Fallback when the moved item has no rendered control to receive focus. */
+    getFallbackFocus?: (direction: -1 | 1) => HTMLElement | null;
     /** Live announcement after a successful move (new position / date / column). */
     announceMoved?: (direction: -1 | 1) => string;
 };
@@ -33,14 +35,14 @@ type ReorderButtonsProps = {
  * Prefer the same-direction control when it stays enabled; at a list boundary
  * land on the opposite (still enabled) control instead of a disabled button.
  */
-function focusAfterReorder(focusKey: string, direction: -1 | 1): void {
+function focusAfterReorder(
+    focusKey: string,
+    direction: -1 | 1,
+    getFallbackFocus: ReorderButtonsProps['getFallbackFocus'],
+): void {
     const root = document.querySelector(
         `[data-reorder-item="${CSS.escape(focusKey)}"]`,
     );
-
-    if (!(root instanceof HTMLElement)) {
-        return;
-    }
 
     const preferred =
         direction === -1
@@ -51,19 +53,17 @@ function focusAfterReorder(focusKey: string, direction: -1 | 1): void {
             ? '[data-reorder-dir="down"]'
             : '[data-reorder-dir="up"]';
 
-    const sameDirection = root.querySelector<HTMLButtonElement>(
+    const sameDirection = root?.querySelector<HTMLButtonElement>(
         `${preferred}:not([disabled])`,
     );
-    const oppositeDirection = root.querySelector<HTMLButtonElement>(
+    const oppositeDirection = root?.querySelector<HTMLButtonElement>(
         `${opposite}:not([disabled])`,
     );
-    const anyEnabled = root.querySelector<HTMLButtonElement>(
-        '[data-reorder-dir]:not([disabled])',
-    );
-    const target = sameDirection ?? oppositeDirection ?? anyEnabled ?? root;
+    const target = sameDirection ?? oppositeDirection;
+    target?.focus();
 
-    if (typeof target.focus === 'function') {
-        target.focus();
+    if (document.activeElement !== target) {
+        getFallbackFocus?.(direction)?.focus();
     }
 }
 
@@ -83,6 +83,7 @@ export function ReorderButtons({
     className,
     size = 'icon-sm',
     focusKey,
+    getFallbackFocus,
     announceMoved,
 }: ReorderButtonsProps) {
     const { t } = useTranslation();
@@ -107,7 +108,7 @@ export function ReorderButtons({
         // Double rAF waits for React remounts (calendar chips move to a new day).
         window.requestAnimationFrame(() => {
             window.requestAnimationFrame(() => {
-                focusAfterReorder(focusKey, direction);
+                focusAfterReorder(focusKey, direction, getFallbackFocus);
             });
         });
     };

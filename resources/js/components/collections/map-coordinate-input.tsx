@@ -81,6 +81,13 @@ export function MapCoordinateInput({
         [defaultValue],
     );
     const [positions, setPositions] = useState<LatLng[]>(initialPositions);
+    const completePositions = useMemo(
+        () =>
+            positions.filter(
+                ({ lat, lng }) => Number.isFinite(lat) && Number.isFinite(lng),
+            ),
+        [positions],
+    );
     const [tool, setTool] = useState<MapTool>('add');
     const [locating, setLocating] = useState(false);
 
@@ -96,8 +103,10 @@ export function MapCoordinateInput({
     toolRef.current = tool;
     readonlyRef.current = readonly;
 
-    const centerLat = positions[0]?.lat ?? mapSettings.defaultLat ?? 45.4642;
-    const centerLng = positions[0]?.lng ?? mapSettings.defaultLng ?? 9.19;
+    const centerLat =
+        completePositions[0]?.lat ?? mapSettings.defaultLat ?? 45.4642;
+    const centerLng =
+        completePositions[0]?.lng ?? mapSettings.defaultLng ?? 9.19;
 
     useEffect(() => {
         let cancelled = false;
@@ -193,8 +202,7 @@ export function MapCoordinateInput({
 
         const icon = pointDivIcon(L);
 
-        // Never hand Leaflet a partial / NaN point — keep the previous marker
-        // set until both axes are finite (Codex review regression).
+        // Keep each marker's original row index for drag and delete actions.
         positions.forEach((position, index) => {
             if (
                 !Number.isFinite(position.lat) ||
@@ -251,16 +259,11 @@ export function MapCoordinateInput({
         const map = mapRef.current;
         const L = leafletRef.current;
 
-        const validPositions = positions.filter(
-            (position) =>
-                Number.isFinite(position.lat) && Number.isFinite(position.lng),
-        );
-
-        if (!mapReady || !map || !L || validPositions.length === 0) {
+        if (!mapReady || !map || !L || completePositions.length === 0) {
             return;
         }
 
-        const key = validPositions
+        const key = completePositions
             .map((p) => `${p.lat.toFixed(5)},${p.lng.toFixed(5)}`)
             .join('|');
 
@@ -269,15 +272,15 @@ export function MapCoordinateInput({
         }
 
         // Only auto-fit on initial hydrate (empty → has points), not every click-add.
-        if (fittedKeyRef.current === '' && validPositions.length > 0) {
-            if (validPositions.length === 1) {
+        if (fittedKeyRef.current === '') {
+            if (completePositions.length === 1) {
                 map.setView(
-                    [validPositions[0].lat, validPositions[0].lng],
+                    [completePositions[0].lat, completePositions[0].lng],
                     map.getZoom() || mapSettings.defaultZoom,
                 );
             } else {
                 const bounds = L.latLngBounds(
-                    validPositions.map(
+                    completePositions.map(
                         (p) => [p.lat, p.lng] as [number, number],
                     ),
                 );
@@ -286,7 +289,7 @@ export function MapCoordinateInput({
         }
 
         fittedKeyRef.current = key;
-    }, [mapReady, positions, mapSettings.defaultZoom]);
+    }, [mapReady, completePositions, mapSettings.defaultZoom]);
 
     const zoomBy = (delta: number) => {
         mapRef.current?.setZoom((mapRef.current.getZoom() ?? 0) + delta);
@@ -300,7 +303,7 @@ export function MapCoordinateInput({
             return;
         }
 
-        if (positions.length === 0) {
+        if (completePositions.length === 0) {
             map.setView(
                 [
                     mapSettings.defaultLat ?? 45.4642,
@@ -312,9 +315,9 @@ export function MapCoordinateInput({
             return;
         }
 
-        if (positions.length === 1) {
+        if (completePositions.length === 1) {
             map.setView(
-                [positions[0].lat, positions[0].lng],
+                [completePositions[0].lat, completePositions[0].lng],
                 Math.max(map.getZoom(), 14),
             );
 
@@ -322,7 +325,7 @@ export function MapCoordinateInput({
         }
 
         const bounds = L.latLngBounds(
-            positions.map((p) => [p.lat, p.lng] as [number, number]),
+            completePositions.map((p) => [p.lat, p.lng] as [number, number]),
         );
         map.fitBounds(bounds.pad(0.2));
     };
@@ -403,8 +406,6 @@ export function MapCoordinateInput({
     };
 
     const geoType = isMulti ? 'MultiPoint' : 'Point';
-    // One axis filled and the other empty / invalid — show an error; keep the
-    // previous Leaflet markers until both axes are finite.
     const hasIncompleteCoordinates = positions.some(
         (position) =>
             Number.isFinite(position.lat) !== Number.isFinite(position.lng),
@@ -530,12 +531,12 @@ export function MapCoordinateInput({
                 </FieldError>
             ) : null}
 
-            {/* Hidden GeoJSON form fields for traditional POST / Inertia forms.
-                Always send type so clears reach the server (empty → null). */}
+            {/* Keep half-filled MultiPoint rows so server validation can reject
+                them if native validation is bypassed. */}
             <input type="hidden" name={`${nameBase}[type]`} value={geoType} />
             {isMulti ? (
                 positions.map((position, index) =>
-                    Number.isFinite(position.lat) &&
+                    Number.isFinite(position.lat) ||
                     Number.isFinite(position.lng) ? (
                         <FragmentHiddenCoords
                             key={`${nameBase}-mp-${index}`}
@@ -633,12 +634,12 @@ function FragmentHiddenCoords({
             <input
                 type="hidden"
                 name={`${nameBase}[coordinates][${index}][0]`}
-                value={lng}
+                value={Number.isFinite(lng) ? lng : ''}
             />
             <input
                 type="hidden"
                 name={`${nameBase}[coordinates][${index}][1]`}
-                value={lat}
+                value={Number.isFinite(lat) ? lat : ''}
             />
         </>
     );

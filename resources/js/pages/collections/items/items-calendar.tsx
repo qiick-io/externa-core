@@ -295,6 +295,8 @@ export function ItemsCalendar({
     const [error, setError] = useState<string | null>(null);
     const requestIdRef = useRef(0);
     const boardRef = useRef<HTMLDivElement | null>(null);
+    const previousDateButtonRef = useRef<HTMLButtonElement>(null);
+    const nextDateButtonRef = useRef<HTMLButtonElement>(null);
     const [sortableEpoch, setSortableEpoch] = useState(0);
     const itemsRef = useRef(items);
     useLayoutEffect(() => {
@@ -813,6 +815,22 @@ export function ItemsCalendar({
         );
     }
 
+    const moveChip = (
+        itemId: number,
+        dayKey: string,
+        direction: -1 | 1,
+    ): void => {
+        const nextDay = shiftDay(dayKey, direction);
+        persistMove(itemId, nextDay);
+        announce(
+            t('a11y.movedToDate', {
+                date: parseDayKey(nextDay).toLocaleDateString(i18n.language, {
+                    dateStyle: 'long',
+                }),
+            }),
+        );
+    };
+
     const renderChip = (
         item: ItemRow,
         dayKey: string,
@@ -822,7 +840,6 @@ export function ItemsCalendar({
             key={item.id}
             data-calendar-chip
             data-item-id={item.id}
-            data-reorder-item={`calendar-${item.id}`}
             data-test="calendar-item-chip"
             className={cn(
                 'group flex items-center gap-0.5 rounded border border-border bg-muted text-foreground',
@@ -848,16 +865,13 @@ export function ItemsCalendar({
                         canMoveUp
                         canMoveDown
                         focusKey={`calendar-${item.id}`}
-                        onMoveUp={() => {
-                            const nextDay = shiftDay(dayKey, -1);
-                            persistMove(item.id, nextDay);
-                            announce(t('a11y.movedToDate', { date: nextDay }));
-                        }}
-                        onMoveDown={() => {
-                            const nextDay = shiftDay(dayKey, 1);
-                            persistMove(item.id, nextDay);
-                            announce(t('a11y.movedToDate', { date: nextDay }));
-                        }}
+                        getFallbackFocus={(direction) =>
+                            direction === -1
+                                ? previousDateButtonRef.current
+                                : nextDateButtonRef.current
+                        }
+                        onMoveUp={() => moveChip(item.id, dayKey, -1)}
+                        onMoveDown={() => moveChip(item.id, dayKey, 1)}
                         moveUpLabel={t('a11y.moveUp')}
                         moveDownLabel={t('a11y.moveDown')}
                     />
@@ -1001,6 +1015,7 @@ export function ItemsCalendar({
                             variant="outline"
                             size="icon"
                             aria-label={t('collections.itemsList.calendarPrev')}
+                            ref={previousDateButtonRef}
                             data-test="calendar-prev"
                             onClick={goPrev}
                         >
@@ -1011,6 +1026,7 @@ export function ItemsCalendar({
                             variant="outline"
                             size="icon"
                             aria-label={t('collections.itemsList.calendarNext')}
+                            ref={nextDateButtonRef}
                             data-test="calendar-next"
                             onClick={goNext}
                         >
