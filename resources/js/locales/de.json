@@ -288,7 +288,13 @@
         "selectRow": "{{name}} auswählen",
         "scrollableTable": "Scrollbare Tabelle",
         "collapseSidebar": "Seitenleiste einklappen",
-        "expandSidebar": "Seitenleiste ausklappen"
+        "expandSidebar": "Seitenleiste ausklappen",
+        "moveUp": "Nach oben",
+        "moveDown": "Nach unten",
+        "hexColour": "Hex-Farbe",
+        "multiselectOptions": "Optionen auswählen",
+        "codeEditor": "Code-Editor",
+        "sliderValue": "Schiebereglerwert"
     },
     "auth": {
         "login": {
@@ -2443,7 +2449,10 @@
         "statStaleUploads": "Veraltete Uploads",
         "statStaleContext": "Vor dem Abschluss abgelaufen",
         "statFailedJobsHeadline": "Fehlgeschlagene Jobs: {{count}}",
-        "healthWorkloadWaitSeconds": "{{seconds}} s"
+        "healthWorkloadWaitSeconds": "{{seconds}} s",
+        "chartDataSummary": "Diagrammdaten",
+        "chartCategory": "Kategorie",
+        "chartCount": "Anzahl"
     },
     "realtime": {
         "connected": "Realtime verbunden",

@@ -13,6 +13,12 @@ type KanbanColumnProps = {
     approvalsRequired: boolean;
     /** Fetches the column's next page; a no-op when there is none left. */
     onLoadMore: (columnValue: string) => Promise<void>;
+    /** Keyboard alternative to dragging a card within this column. */
+    onMoveCard?: (
+        columnValue: string,
+        itemId: number,
+        direction: -1 | 1,
+    ) => void;
 };
 
 /**
@@ -27,6 +33,7 @@ export function KanbanColumn({
     versioningEnabled,
     approvalsRequired,
     onLoadMore,
+    onMoveCard,
 }: KanbanColumnProps) {
     const { t } = useTranslation();
     const hasMore = column.current_page < column.last_page;
@@ -50,7 +57,7 @@ export function KanbanColumn({
                 data-kanban-column
                 data-column-value={column.value}
             >
-                {column.items.map((item) => (
+                {column.items.map((item, itemIndex) => (
                     <KanbanCard
                         key={item.id}
                         item={item}
@@ -59,6 +66,18 @@ export function KanbanColumn({
                         isTrashed={isTrashed}
                         versioningEnabled={versioningEnabled}
                         approvalsRequired={approvalsRequired}
+                        canMoveUp={itemIndex > 0}
+                        canMoveDown={itemIndex < column.items.length - 1}
+                        onMoveUp={
+                            onMoveCard
+                                ? () => onMoveCard(column.value, item.id, -1)
+                                : undefined
+                        }
+                        onMoveDown={
+                            onMoveCard
+                                ? () => onMoveCard(column.value, item.id, 1)
+                                : undefined
+                        }
                     />
                 ))}
                 {hasMore ? (

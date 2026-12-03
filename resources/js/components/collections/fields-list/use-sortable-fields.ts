@@ -1,5 +1,12 @@
 import { router } from '@inertiajs/react';
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import {
+    useCallback,
+    useEffect,
+    useLayoutEffect,
+    useMemo,
+    useRef,
+    useState,
+} from 'react';
 import type { RefObject } from 'react';
 import Sortable from 'sortablejs';
 import type { MoveEvent } from 'sortablejs';
@@ -29,6 +36,22 @@ import {
     wouldCreateGroupCycle,
 } from '@/lib/collection-field-groups';
 import type { CollectionFieldRow } from '@/types';
+
+/**
+ * Indexes of fields that share the same group parent in the flat order.
+ */
+function siblingIndexesInGroup(
+    fields: CollectionFieldRow[],
+    groups: Map<number, string | null>,
+    fieldId: number,
+): number[] {
+    const group = groups.get(fieldId) ?? null;
+
+    return fields
+        .map((field, index) => ({ field, index }))
+        .filter(({ field }) => (groups.get(field.id) ?? null) === group)
+        .map(({ index }) => index);
+}
 
 const SORTABLE_OPTIONS = {
     group: 'fields' as const,
@@ -491,11 +514,102 @@ export function useSortableFields(
         // rootRef is the caller's stable ref object; listing it never re-runs the effect.
     }, [collectionId, rootRef, treeSignature, sortableEpoch]);
 
+    const canMoveField = useCallback(
+        (fieldId: number, direction: -1 | 1): boolean => {
+            const siblingIndexes = siblingIndexesInGroup(
+                orderedFieldsRef.current,
+                fieldGroupsRef.current,
+                fieldId,
+            );
+            const position = siblingIndexes.findIndex(
+                (index) => orderedFieldsRef.current[index]?.id === fieldId,
+            );
+
+            if (position === -1) {
+                return false;
+            }
+
+            const nextPosition = position + direction;
+
+            return nextPosition >= 0 && nextPosition < siblingIndexes.length;
+        },
+        [],
+    );
+
+    const moveField = useCallback(
+        (fieldId: number, direction: -1 | 1): void => {
+            if (draggingRef.current || !canMoveField(fieldId, direction)) {
+                return;
+            }
+
+            const fields = [...orderedFieldsRef.current];
+            const groups = new Map(fieldGroupsRef.current);
+            const breaks = new Set(rowBreakFieldIdsRef.current);
+            const siblingIndexes = siblingIndexesInGroup(
+                fields,
+                groups,
+                fieldId,
+            );
+            const position = siblingIndexes.findIndex(
+                (index) => fields[index]?.id === fieldId,
+            );
+            const nextPosition = position + direction;
+            const fromIndex = siblingIndexes[position];
+            const toIndex = siblingIndexes[nextPosition];
+
+            if (
+                fromIndex === undefined ||
+                toIndex === undefined ||
+                fields[fromIndex] === undefined ||
+                fields[toIndex] === undefined
+            ) {
+                return;
+            }
+
+            const swapped = [...fields];
+            const moving = swapped[fromIndex]!;
+            swapped[fromIndex] = swapped[toIndex]!;
+            swapped[toIndex] = moving;
+
+            orderedFieldsRef.current = swapped;
+            setOrderedFields(swapped);
+
+            const scrollParent = rootRef.current
+                ? findOverflowScrollParent(rootRef.current)
+                : null;
+            const savedScrollTop = scrollParent?.scrollTop ?? 0;
+
+            router.post(
+                FieldLayoutController.reorder.url(collectionId),
+                {
+                    ids: swapped.map((field) => field.id),
+                    starts_new_row_ids: Array.from(breaks).sort(
+                        (left, right) => left - right,
+                    ),
+                    groups: {},
+                },
+                {
+                    preserveScroll: true,
+                    preserveState: true,
+                    only: ['collection'],
+                    onFinish: () => {
+                        if (scrollParent) {
+                            scrollParent.scrollTop = savedScrollTop;
+                        }
+                    },
+                },
+            );
+        },
+        [canMoveField, collectionId, rootRef],
+    );
+
     return {
         orderedFields,
         rowBreakFieldIds,
         fieldsForTree,
         hasGroups,
         fieldTree,
+        moveField,
+        canMoveField,
     };
 }

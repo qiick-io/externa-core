@@ -119,10 +119,17 @@ export function CodeFieldInput({
         return isJson ? prettyPrintJson(initial) : initial;
     });
 
+    const { t } = useTranslation();
+
     const extensions = useMemo((): Extension[] => {
         const next: Extension[] = [
             codeLanguageExtension(codeSettings.language),
             bracketMatching(),
+            // CodeMirror's role="textbox" (.cm-content) needs a name (KI-01).
+            EditorView.contentAttributes.of({
+                'aria-labelledby': `${id}-label`,
+                'aria-label': t('a11y.codeEditor'),
+            }),
         ];
 
         if (codeSettings.lineWrapping) {
@@ -139,7 +146,7 @@ export function CodeFieldInput({
         }
 
         return next;
-    }, [codeSettings.language, codeSettings.lineWrapping, readonly]);
+    }, [codeSettings.language, codeSettings.lineWrapping, id, readonly, t]);
 
     const formatJsonOnBlur = useCallback((): void => {
         if (!isJson || readonly) {
@@ -310,6 +317,7 @@ export function ColorFieldInput({
     defaultValue: string;
     readonly: boolean;
 }) {
+    const { t } = useTranslation();
     const colorSettings = parseColorFieldSettings(settings);
     const initialHex = defaultValue.startsWith('#')
         ? defaultValue.slice(0, 7)
@@ -335,6 +343,7 @@ export function ColorFieldInput({
                 type="color"
                 value={hex}
                 disabled={readonly}
+                aria-labelledby={id ? `${id}-label` : undefined}
                 className="h-7 w-7 shrink-0 cursor-pointer border-0 p-0 shadow-none focus-visible:ring-0 disabled:cursor-default disabled:opacity-100 [&::-webkit-color-swatch]:rounded-[3px] [&::-webkit-color-swatch]:border-0 [&::-webkit-color-swatch-wrapper]:p-0"
                 onChange={(event) => setHex(event.target.value)}
             />
@@ -342,6 +351,8 @@ export function ColorFieldInput({
                 type="text"
                 value={storedValue}
                 readOnly
+                aria-label={t('a11y.hexColour')}
+                aria-labelledby={id ? `${id}-label` : undefined}
                 className="h-7 min-w-0 flex-1 border-0 bg-transparent px-0 font-mono text-sm shadow-none read-only:bg-transparent focus-visible:ring-0"
             />
         </>

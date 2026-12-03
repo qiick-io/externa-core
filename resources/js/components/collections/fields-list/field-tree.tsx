@@ -6,10 +6,12 @@ import {
     fieldsWithRowBreakOverrides,
     groupTreeNodesIntoLayoutRows,
 } from '@/components/collections/fields-list/field-list-layout';
+import { useFieldReorder } from '@/components/collections/fields-list/field-reorder-context';
 import {
     CollectionFieldRowActions,
     PanelAddSectionControl,
 } from '@/components/collections/fields-list/field-row-actions';
+import { ReorderButtons } from '@/components/reorder-buttons';
 import {
     Item,
     ItemActions,
@@ -64,10 +66,12 @@ function CollectionFieldRow({
     fillHeight = true,
 }: FieldRowProps) {
     const { t } = useTranslation();
+    const fieldReorder = useFieldReorder();
     const Icon = FIELD_TYPE_ICONS[field.type] ?? Type;
     const hiddenInForm = isFieldHiddenInForm(field.settings);
     const layoutWidth = getFieldLayoutWidth(field.settings);
     const isGroup = isLayoutGroupType(field.type);
+    const showKeyboardReorder = reorderEnabled && fieldReorder !== null;
 
     // Pattern: the field title is a stretched native <button> (its ::after
     // covers the row) that opens edit; the drag handle and the overflow menu
@@ -91,13 +95,25 @@ function CollectionFieldRow({
                         ? 'cursor-grab active:cursor-grabbing'
                         : 'pointer-events-none opacity-40',
                 )}
-                aria-hidden={!reorderEnabled}
+                aria-hidden={showKeyboardReorder || !reorderEnabled}
                 aria-label={
-                    reorderEnabled ? t('a11y.dragToReorder') : undefined
+                    reorderEnabled && !showKeyboardReorder
+                        ? t('a11y.dragToReorder')
+                        : undefined
                 }
             >
                 <GripVertical className="size-4" aria-hidden="true" />
             </ItemMedia>
+            {showKeyboardReorder ? (
+                <div className="relative z-10 self-center">
+                    <ReorderButtons
+                        canMoveUp={fieldReorder.canMoveField(field.id, -1)}
+                        canMoveDown={fieldReorder.canMoveField(field.id, 1)}
+                        onMoveUp={() => fieldReorder.moveField(field.id, -1)}
+                        onMoveDown={() => fieldReorder.moveField(field.id, 1)}
+                    />
+                </div>
+            ) : null}
 
             <ItemMedia
                 variant="icon"

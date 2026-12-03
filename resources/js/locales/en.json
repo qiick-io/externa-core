@@ -288,7 +288,13 @@
         "selectRow": "Select {{name}}",
         "scrollableTable": "Scrollable table",
         "collapseSidebar": "Collapse sidebar",
-        "expandSidebar": "Expand sidebar"
+        "expandSidebar": "Expand sidebar",
+        "moveUp": "Move up",
+        "moveDown": "Move down",
+        "hexColour": "Hex colour",
+        "multiselectOptions": "Select options",
+        "codeEditor": "Code editor",
+        "sliderValue": "Slider value"
     },
     "auth": {
         "login": {
@@ -2443,7 +2449,10 @@
         "statStaleUploads": "Stale uploads",
         "statStaleContext": "Expired before they finished",
         "statFailedJobsHeadline": "Failed jobs: {{count}}",
-        "healthWorkloadWaitSeconds": "{{seconds}}s"
+        "healthWorkloadWaitSeconds": "{{seconds}}s",
+        "chartDataSummary": "Chart data",
+        "chartCategory": "Category",
+        "chartCount": "Count"
     },
     "realtime": {
         "connected": "Realtime connected",

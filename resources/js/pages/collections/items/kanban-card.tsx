@@ -2,6 +2,7 @@ import { Link } from '@inertiajs/react';
 import type { TFunction } from 'i18next';
 import { GripVertical } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import { ReorderButtons } from '@/components/reorder-buttons';
 import { Badge } from '@/components/ui/badge';
 import { itemRowTitle } from '@/lib/item-list-views';
 import { currentPathWithQuery, withReturnParam } from '@/lib/safe-return-url';
@@ -53,6 +54,10 @@ type KanbanCardProps = {
     versioningEnabled: boolean;
     /** Collection approvals: shows the approval badge when the item has a status. */
     approvalsRequired: boolean;
+    canMoveUp?: boolean;
+    canMoveDown?: boolean;
+    onMoveUp?: () => void;
+    onMoveDown?: () => void;
 };
 
 /**
@@ -66,6 +71,10 @@ export function KanbanCard({
     isTrashed,
     versioningEnabled,
     approvalsRequired,
+    canMoveUp = false,
+    canMoveDown = false,
+    onMoveUp,
+    onMoveDown,
 }: KanbanCardProps) {
     const { t } = useTranslation();
     const updated = formatUpdatedAt(item.updated_at);
@@ -77,6 +86,11 @@ export function KanbanCard({
         approvalStatus !== null &&
         approvalStatus !== '' &&
         approvalStatus !== 'draft';
+    const showKeyboardReorder =
+        canEdit &&
+        !isTrashed &&
+        onMoveUp !== undefined &&
+        onMoveDown !== undefined;
 
     return (
         <li
@@ -86,14 +100,29 @@ export function KanbanCard({
         >
             <div className="flex items-start gap-2">
                 {canEdit && !isTrashed ? (
-                    <button
-                        type="button"
-                        data-kanban-handle
-                        className="mt-0.5 shrink-0 cursor-grab text-muted-foreground active:cursor-grabbing"
-                        aria-label={t('a11y.dragToReorder')}
-                    >
-                        <GripVertical className="size-3.5" />
-                    </button>
+                    <div className="mt-0.5 flex shrink-0 items-center gap-1">
+                        <button
+                            type="button"
+                            data-kanban-handle
+                            className="cursor-grab text-muted-foreground active:cursor-grabbing"
+                            aria-hidden={showKeyboardReorder}
+                            aria-label={
+                                showKeyboardReorder
+                                    ? undefined
+                                    : t('a11y.dragToReorder')
+                            }
+                        >
+                            <GripVertical className="size-3.5" />
+                        </button>
+                        {showKeyboardReorder ? (
+                            <ReorderButtons
+                                canMoveUp={canMoveUp}
+                                canMoveDown={canMoveDown}
+                                onMoveUp={onMoveUp}
+                                onMoveDown={onMoveDown}
+                            />
+                        ) : null}
+                    </div>
                 ) : null}
                 <div className="min-w-0 flex-1 space-y-2">
                     <div className="flex items-start justify-between gap-2">

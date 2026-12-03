@@ -526,7 +526,10 @@ function NonTranslatableItemField({
             <div className="flex min-h-control flex-wrap items-center justify-between gap-2">
                 <div className="flex min-w-0 flex-1 items-center gap-0.5">
                     {labelText ? (
-                        <FieldLabel htmlFor={`data_${field.name}`}>
+                        <FieldLabel
+                            id={`data_${field.name}-label`}
+                            htmlFor={`data_${field.name}`}
+                        >
                             {labelText}
                         </FieldLabel>
                     ) : null}

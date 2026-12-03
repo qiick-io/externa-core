@@ -29,12 +29,14 @@ export function HashFieldEntry({
 
 export function SliderFieldEntry({
     field,
+    id,
     name,
     readonly,
     defaultValue,
 }: FieldInputProps) {
     return (
         <SliderFieldInput
+            id={id}
             name={name}
             settings={field.settings}
             defaultValue={Number(defaultValue ?? 0)}

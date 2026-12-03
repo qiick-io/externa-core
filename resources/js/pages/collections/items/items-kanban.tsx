@@ -1,6 +1,8 @@
+import { router } from '@inertiajs/react';
 import { Columns3 } from 'lucide-react';
-import { useMemo, useRef } from 'react';
+import { useCallback, useMemo, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
+import ItemController from '@/actions/App/Http/Controllers/Collections/ItemController';
 import {
     Empty,
     EmptyDescription,
@@ -8,10 +10,11 @@ import {
     EmptyMedia,
 } from '@/components/ui/empty';
 import { buildItemListQuery } from '@/lib/item-list-views';
+import { currentPathWithQuery } from '@/lib/safe-return-url';
 import type { CollectionView } from '@/types';
 import { KanbanColumn } from './kanban-column';
 import { useKanbanColumnPaging } from './use-kanban-column-paging';
-import { useKanbanColumns } from './use-kanban-columns';
+import { applyCardMove, useKanbanColumns } from './use-kanban-columns';
 import type { KanbanBoard } from './use-kanban-columns';
 import { useKanbanDrag } from './use-kanban-drag';
 
@@ -81,6 +84,63 @@ export function ItemsKanban({
         sortableEpoch,
     });
 
+    const moveCardWithinColumn = useCallback(
+        (columnValue: string, itemId: number, direction: -1 | 1): void => {
+            if (!fieldName) {
+                return;
+            }
+
+            const column = columnsRef.current.find(
+                (entry) => entry.value === columnValue,
+            );
+            const currentIndex =
+                column?.items.findIndex((item) => item.id === itemId) ?? -1;
+            const newIndex = currentIndex + direction;
+
+            if (
+                column === undefined ||
+                currentIndex < 0 ||
+                newIndex < 0 ||
+                newIndex >= column.items.length
+            ) {
+                return;
+            }
+
+            const result = applyCardMove(columnsRef.current, {
+                itemId,
+                fromValue: columnValue,
+                toValue: columnValue,
+                newIndex,
+            });
+
+            if (result === null) {
+                return;
+            }
+
+            setColumns(result.columns);
+            bumpSortableEpoch();
+
+            router.put(
+                ItemController.update.url({
+                    collection: collection.id,
+                    item: itemId,
+                }),
+                {
+                    data: {
+                        [fieldName]: columnValue === '' ? null : columnValue,
+                    },
+                    board_move: true,
+                    after_item_id: result.afterItemId,
+                    before_item_id: result.beforeItemId,
+                    save_action: 'stay',
+                    return: currentPathWithQuery(),
+                },
+                { preserveScroll: true },
+            );
+        },
+        [bumpSortableEpoch, collection.id, columnsRef, fieldName, setColumns],
+    );
+
     if (!board || !fieldName) {
         return (
             <Empty
@@ -119,6 +179,7 @@ export function ItemsKanban({
                     versioningEnabled={versioningEnabled}
                     approvalsRequired={approvalsRequired}
                     onLoadMore={loadMore}
+                    onMoveCard={moveCardWithinColumn}
                 />
             ))}
         </div>

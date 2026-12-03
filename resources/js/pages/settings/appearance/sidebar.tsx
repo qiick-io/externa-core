@@ -5,6 +5,7 @@ import type { Dispatch, ReactNode, SetStateAction } from 'react';
 import { useTranslation } from 'react-i18next';
 import AppearanceSidebarSettingsController from '@/actions/App/Http/Controllers/Settings/AppearanceSidebarSettingsController';
 import Heading from '@/components/heading';
+import { ReorderButtons } from '@/components/reorder-buttons';
 import { SettingsFormActions } from '@/components/settings-form-actions';
 import { Button } from '@/components/ui/button';
 import { Field, FieldError, FieldLabel } from '@/components/ui/field';
@@ -42,6 +43,32 @@ function pinSidebarModules(
     );
 
     return [...pinned, ...rest];
+}
+
+function moveSortableModule(
+    modules: SidebarModuleSetting[],
+    moduleId: string,
+    direction: -1 | 1,
+): SidebarModuleSetting[] {
+    const pinned = modules.filter((entry) =>
+        PINNED_SIDEBAR_MODULE_IDS.has(entry.id),
+    );
+    const sortable = modules.filter(
+        (entry) => !PINNED_SIDEBAR_MODULE_IDS.has(entry.id),
+    );
+    const index = sortable.findIndex((entry) => entry.id === moduleId);
+    const nextIndex = index + direction;
+
+    if (index < 0 || nextIndex < 0 || nextIndex >= sortable.length) {
+        return modules;
+    }
+
+    const next = [...sortable];
+    const moving = next[index]!;
+    next[index] = next[nextIndex]!;
+    next[nextIndex] = moving;
+
+    return pinSidebarModules([...pinned, ...next]);
 }
 
 function ModuleRowContent({
@@ -116,13 +143,19 @@ function ModuleRow({
     module,
     label,
     onToggle,
+    canMoveUp,
+    canMoveDown,
+    onMoveUp,
+    onMoveDown,
 }: {
     module: SidebarModuleSetting;
     label: string;
     onToggle: (enabled: boolean) => void;
+    canMoveUp: boolean;
+    canMoveDown: boolean;
+    onMoveUp: () => void;
+    onMoveDown: () => void;
 }) {
-    const { t } = useTranslation();
-
     return (
         <Item data-id={module.id} role="listitem" variant="outline" size="sm">
             <ModuleRowContent
@@ -130,15 +163,23 @@ function ModuleRow({
                 label={label}
                 onToggle={onToggle}
                 dragHandle={
-                    <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon-sm"
-                        className="drag-handle cursor-grab touch-none text-muted-foreground"
-                        aria-label={t('a11y.reorder')}
-                    >
-                        <GripVertical />
-                    </Button>
+                    <div className="flex items-center gap-1">
+                        <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon-sm"
+                            className="drag-handle cursor-grab touch-none text-muted-foreground"
+                            aria-hidden
+                        >
+                            <GripVertical />
+                        </Button>
+                        <ReorderButtons
+                            canMoveUp={canMoveUp}
+                            canMoveDown={canMoveDown}
+                            onMoveUp={onMoveUp}
+                            onMoveDown={onMoveDown}
+                        />
+                    </div>
                 }
             />
         </Item>
@@ -327,21 +368,57 @@ export default function AppearanceSidebarSettingsPage({ project }: Props) {
                                             role="presentation"
                                             className="flex flex-col gap-2"
                                         >
-                                            {sortableModules.map((module) => (
-                                                <ModuleRow
-                                                    key={module.id}
-                                                    module={module}
-                                                    label={moduleLabel(
-                                                        module.id,
-                                                    )}
-                                                    onToggle={(enabled) =>
-                                                        toggleModule(
+                                            {sortableModules.map(
+                                                (module, moduleIndex) => (
+                                                    <ModuleRow
+                                                        key={module.id}
+                                                        module={module}
+                                                        label={moduleLabel(
                                                             module.id,
-                                                            enabled,
-                                                        )
-                                                    }
-                                                />
-                                            ))}
+                                                        )}
+                                                        onToggle={(enabled) =>
+                                                            toggleModule(
+                                                                module.id,
+                                                                enabled,
+                                                            )
+                                                        }
+                                                        canMoveUp={
+                                                            moduleIndex > 0
+                                                        }
+                                                        canMoveDown={
+                                                            moduleIndex <
+                                                            sortableModules.length -
+                                                                1
+                                                        }
+                                                        onMoveUp={() => {
+                                                            setForm(
+                                                                (current) => ({
+                                                                    ...current,
+                                                                    sidebar_modules:
+                                                                        moveSortableModule(
+                                                                            current.sidebar_modules,
+                                                                            module.id,
+                                                                            -1,
+                                                                        ),
+                                                                }),
+                                                            );
+                                                        }}
+                                                        onMoveDown={() => {
+                                                            setForm(
+                                                                (current) => ({
+                                                                    ...current,
+                                                                    sidebar_modules:
+                                                                        moveSortableModule(
+                                                                            current.sidebar_modules,
+                                                                            module.id,
+                                                                            1,
+                                                                        ),
+                                                                }),
+                                                            );
+                                                        }}
+                                                    />
+                                                ),
+                                            )}
                                         </div>
                                     </ItemGroup>
                                     <FieldError id="sidebar-modules-error">
