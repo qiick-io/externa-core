@@ -39,12 +39,15 @@ final readonly class ReplaceApiKeyServicePrincipalAction
     public function execute(User $manager, string $servicePrincipalId, int $proposedRootId, ?string $confirmation = null): ApiKeyServicePrincipalReplacementData
     {
         $connection = DB::connection();
-        SuperAdminMutex::assertCommittedIsolation($connection);
+        $execute = function () use ($manager, $servicePrincipalId, $proposedRootId, $confirmation, $connection): ApiKeyServicePrincipalReplacementData {
+            $lock = $confirmation === null ? null : true;
+            if ($lock !== null) {
+                SuperAdminMutex::assertCommittedIsolation($connection);
+                SuperAdminMutex::acquire($connection);
+            }
 
-        return $connection->transaction(function () use ($manager, $servicePrincipalId, $proposedRootId, $confirmation, $connection): ApiKeyServicePrincipalReplacementData {
-            SuperAdminMutex::acquire($connection, shouldAdvance: $confirmation !== null);
             $this->permissions->forget();
-            $service = Principal::query()->where('type', 'service')->lockForUpdate()->findOrFail($servicePrincipalId);
+            $service = Principal::query()->where('type', 'service')->useWritePdo()->lock($lock)->findOrFail($servicePrincipalId);
             $organisation = $service->organisation_id;
 
             abort_unless(is_string($organisation) && ($service->metadata['provenance'] ?? null) === self::PROVENANCE, 404);
@@ -58,14 +61,14 @@ final readonly class ReplaceApiKeyServicePrincipalAction
             $this->permissions->forget();
 
             try {
-                $priorRoot = Principal::query()->where('type', 'user')->forOrganisation($organisation)->lockForUpdate()->findOrFail($service->owner_principal_id);
+                $priorRoot = Principal::query()->where('type', 'user')->forOrganisation($organisation)->useWritePdo()->lock($lock)->findOrFail($service->owner_principal_id);
                 $newRoot = Principal::query()->where('type', 'user')->forOrganisation($organisation)->where('user_id', $proposedRootId)
-                    ->active()->lockForUpdate()->firstOrFail();
-                $previousUser = User::query()->lockForUpdate()->findOrFail($priorRoot->user_id);
-                $rootUser = User::query()->where('is_active', true)->whereNotNull('email_verified_at')->lockForUpdate()->findOrFail($newRoot->user_id);
+                    ->active()->useWritePdo()->lock($lock)->firstOrFail();
+                $previousUser = User::query()->useWritePdo()->lock($lock)->findOrFail($priorRoot->user_id);
+                $rootUser = User::query()->where('is_active', true)->whereNotNull('email_verified_at')->useWritePdo()->lock($lock)->findOrFail($newRoot->user_id);
                 $this->assertReplacementAuthority($previousUser, $rootUser, $priorRoot, $newRoot);
 
-                $keys = ApiKey::query()->where('owner_principal_id', $service->id)->orderBy('id')->lockForUpdate()->with('role')->get();
+                $keys = ApiKey::query()->where('owner_principal_id', $service->id)->orderBy('id')->useWritePdo()->lock($lock)->with('role')->get();
                 abort_if($keys->isEmpty() || $keys->contains(fn (ApiKey $key): bool => $key->organisation_id !== $organisation
                     || $key->ceiling_principal_id === null || $key->isOAuthGrant()), 409, 'The service principal has an unsupported credential binding.');
 
@@ -74,11 +77,11 @@ final readonly class ReplaceApiKeyServicePrincipalAction
                 foreach ($keys as $key) {
                     $profile = Principal::query()->where('type', 'ceiling')->forOrganisation($organisation)
                         ->where('owner_principal_id', $priorRoot->id)->whereNull('user_id')->whereNull('deactivated_at')
-                        ->lockForUpdate()->findOrFail($key->ceiling_principal_id);
+                        ->useWritePdo()->lock($lock)->findOrFail($key->ceiling_principal_id);
                     $arms = DB::table('resource_grants')->where('principal_id', $profile->id)->whereNull('revoked_at')
-                        ->orderBy('id')->lockForUpdate()->get();
+                        ->orderBy('id')->useWritePdo()->lock($lock)->get();
                     $terms = DB::table('resource_grant_terms')->whereIn('grant_id', $arms->pluck('id'))
-                        ->orderBy('grant_id')->orderBy('branch')->orderBy('requirement')->orderBy('position')->lockForUpdate()->get();
+                        ->orderBy('grant_id')->orderBy('branch')->orderBy('requirement')->orderBy('position')->useWritePdo()->lock($lock)->get();
                     $profiles[$key->id] = ['ceiling' => $profile, 'arms' => array_values($arms->all()), 'terms' => array_values($terms->all())];
                 }
 
@@ -129,7 +132,9 @@ final readonly class ReplaceApiKeyServicePrincipalAction
                 $this->teams->switchTo($priorTeam);
                 $this->permissions->forget();
             }
-        });
+        };
+
+        return $confirmation === null ? $execute() : $connection->transaction($execute);
     }
 
     /** Preserve the complete role witness across all actions, including writes and future rows. */

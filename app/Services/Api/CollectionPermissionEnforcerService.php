@@ -479,7 +479,7 @@ class CollectionPermissionEnforcerService
         $ownerFilter = $b['item_filter'];
 
         // Keep the filters separate so an owner's OR across roles stays grouped.
-        $itemFilter = $keyFilter !== null && $ownerFilter !== null
+        $itemFilter = $keyFilter !== null && $ownerFilter !== null && $keyFilter !== $ownerFilter
             ? ['_and' => [$keyFilter, $ownerFilter]]
             : ($keyFilter ?? $ownerFilter);
 

@@ -8,6 +8,7 @@ use App\Actions\Fortify\DisableTwoFactorAuthenticationAction;
 use App\Console\Commands\ImportLegacyOidcSubjectsCommand;
 use App\Listeners\AddQueueJobLogContextListener;
 use App\Listeners\Ai\LogAiToolApprovalEventsListener;
+use App\Listeners\FenceResourceRollbackListener;
 use App\Models\ApiKey;
 use App\Models\User;
 use App\Policies\AiConversationPolicy;
@@ -51,8 +52,10 @@ use Illuminate\Database\Events\MigrationsStarted;
 use Illuminate\Http\Request;
 use Illuminate\Queue\Events\JobExceptionOccurred;
 use Illuminate\Queue\Events\JobFailed;
+use Illuminate\Queue\Events\JobPopping;
 use Illuminate\Queue\Events\JobProcessed;
 use Illuminate\Queue\Events\JobProcessing;
+use Illuminate\Queue\Events\Looping;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
@@ -67,6 +70,7 @@ use Laravel\Ai\Events\ToolApprovalResolved;
 use Laravel\Ai\Models\Conversation;
 use Laravel\Fortify\Actions\DisableTwoFactorAuthentication;
 use Laravel\Passkeys\Actions\DeletePasskey;
+use Nuwave\Lighthouse\Events\StartExecution;
 use Qiick\Access\Contracts\ActiveUsersContract;
 use Qiick\Access\Contracts\ActorResolverContract;
 use Qiick\Access\Contracts\AuthorizationResponderContract;
@@ -183,6 +187,7 @@ class AppServiceProvider extends ServiceProvider
         $this->registerAuthActivityListeners();
         $this->registerAiToolApprovalListeners();
         $this->registerQueueJobLogContextListeners();
+        $this->registerResourceRollbackFence();
         $this->registerSpatieMigrationListener();
         if (! config()->boolean('access.resource_grants.enabled')) {
             $this->loadMigrationsFrom(base_path('vendor/qiick/laravel-access/database/migrations/resources'));
@@ -214,6 +219,15 @@ class AppServiceProvider extends ServiceProvider
         Event::listen(JobProcessed::class, [$listener, 'handleFinished']);
         Event::listen(JobFailed::class, [$listener, 'handleFinished']);
         Event::listen(JobExceptionOccurred::class, [$listener, 'handleFinished']);
+    }
+
+    /** A rollback worker leaves jobs queued and GraphQL retains only its guarded queries. */
+    private function registerResourceRollbackFence(): void
+    {
+        Event::listen(Looping::class, static fn (): ?bool => app(ResourceGrantRollbackService::class)->requiresIntersection() ? false : null);
+        Event::listen(JobPopping::class, FenceResourceRollbackListener::class.'@beforeQueuePop');
+        Event::listen(JobProcessing::class, FenceResourceRollbackListener::class.'@beforeJob');
+        Event::listen(StartExecution::class, FenceResourceRollbackListener::class.'@beforeGraphQlOperation');
     }
 
     protected function configureRateLimiting(): void

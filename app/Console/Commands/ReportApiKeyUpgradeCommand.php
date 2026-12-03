@@ -7,10 +7,12 @@ namespace App\Console\Commands;
 use App\Services\Api\ApiKeyUpgradeReportService;
 use App\Services\Authorization\AccessGroupUpgradePlanService;
 use App\Services\Authorization\ExternaResourceRegistryService;
+use App\Services\Authorization\LegacyAclStagingService;
 use App\Services\Authorization\ResourceGrantRollbackService;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Schema;
+use RuntimeException;
 use Spatie\Permission\PermissionRegistrar;
 
 /**
@@ -39,7 +41,7 @@ final class ReportApiKeyUpgradeCommand extends Command
 
         try {
             if ($this->option('shadow') === true) {
-                if (! Schema::hasTable('access_rollout_state') || app(ResourceGrantRollbackService::class)->requiresIntersection()) {
+                if (! Schema::hasColumn('access_rollout_state', 'staged_acl_digest') || app(ResourceGrantRollbackService::class)->requiresIntersection()) {
                     $this->error('Shadow comparison requires the upgraded schema before live activation.');
 
                     return self::FAILURE;
@@ -47,6 +49,14 @@ final class ReportApiKeyUpgradeCommand extends Command
 
                 foreach ($report->shadowCollectionReads() as $comparison) {
                     $this->line(json_encode(['operation' => 'compareCollectionReads', ...$comparison], JSON_THROW_ON_ERROR));
+                }
+
+                try {
+                    app(LegacyAclStagingService::class)->assertCurrent();
+                } catch (RuntimeException $exception) {
+                    $this->error($exception->getMessage());
+
+                    return self::FAILURE;
                 }
 
                 return self::SUCCESS;
@@ -69,7 +79,8 @@ final class ReportApiKeyUpgradeCommand extends Command
             $serviceRoot = $report->defaultOrganisationServiceRoot();
 
             foreach ($report->prospectiveWrites($serviceRoot?->rootUserId) as $write) {
-                $this->line(json_encode(['operation' => 'checkProposedValues', ...$write], JSON_THROW_ON_ERROR));
+                $operation = isset($write['actionLost']) ? 'checkWriteAction' : 'checkProposedValues';
+                $this->line(json_encode(['operation' => $operation, ...$write], JSON_THROW_ON_ERROR));
             }
 
             foreach ($report->unverifiedOwners() as $key) {

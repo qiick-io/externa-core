@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Api;
 
+use App\Actions\ApiKeys\ReplaceApiKeyServicePrincipalAction;
 use App\Data\Api\ApiAccessData;
 use App\Data\Api\ApiKeyFilterImpactData;
 use App\Data\Api\ApiKeyServiceRootPlanData;
@@ -12,6 +13,7 @@ use App\Enums\RoleEnum;
 use App\Models\ApiKey;
 use App\Models\Collection;
 use App\Models\CollectionPermission;
+use App\Models\Organisation;
 use App\Models\Role;
 use App\Models\User;
 use App\Services\Authorization\CollectionReadPerimeterService;
@@ -22,6 +24,8 @@ use Generator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Schema;
+use Qiick\Access\Principals\Principal;
+use RuntimeException;
 
 /**
  * Compares legacy API visibility with filter intersection without modifying keys or grants.
@@ -146,10 +150,10 @@ final class ApiKeyUpgradeReportService
         }
     }
 
-    /** @return Generator<int, array{keyPublicId: string, collectionSlug: string, action: string, filter: array<string, mixed>}> */
+    /** @return Generator<int, array{keyPublicId: string, collectionSlug: string, action: string, filter?: array<string, mixed>, actionLost?: true}> */
     public function prospectiveWrites(?int $plannedRootId): Generator
     {
-        $actions = [CollectionPermissionActionEnum::Create, CollectionPermissionActionEnum::Update];
+        $actions = [CollectionPermissionActionEnum::Create, CollectionPermissionActionEnum::Update, CollectionPermissionActionEnum::Delete];
         $plannedRoot = $plannedRootId === null ? null : User::query()->find($plannedRootId);
 
         foreach ($this->activeKeys()->with(['role', 'owner'])->lazyById(250) as $key) {
@@ -158,14 +162,16 @@ final class ApiKeyUpgradeReportService
                 continue;
             }
 
+            $current = new Request;
+            $current->attributes->set('apiAccess', new ApiAccessData('api_key', $key->role, $key));
+            $proposed = clone $key;
             if ($plannedRoot instanceof User && $key->owner_id === null && $key->getRawOriginal('owner_principal_id') === null) {
-                // Project the same human ceiling as a migrated service key without persisting it.
-                $key->owner_id = $plannedRoot->id;
-                $key->setRelation('owner', $plannedRoot);
+                $proposed->owner_id = $plannedRoot->id;
+                $proposed->setRelation('owner', $plannedRoot);
             }
 
             $request = new Request;
-            $request->attributes->set('apiAccess', new ApiAccessData('api_key', $key->role, $key));
+            $request->attributes->set('apiAccess', new ApiAccessData('api_key', $key->role, $proposed));
             $permissions = CollectionPermission::query()->where('role_id', $key->role_id)->where('allowed', true)
                 ->whereIn('action', array_column($actions, 'value'))->with('collection')->lazyById(250);
 
@@ -174,18 +180,18 @@ final class ApiKeyUpgradeReportService
                 $action = $permission->getAttribute('action');
 
                 if (! $collection instanceof Collection || ! $collection->isActive() || ! $action instanceof CollectionPermissionActionEnum
-                    || ! $this->permissionEnforcer->allowsCollectionAction($request, $collection, $action)) {
+                    || ! $this->permissionEnforcer->allowsCollectionAction($current, $collection, $action)) {
                     continue;
                 }
 
-                $filter = $this->permissionEnforcer->credentialWriteFilter($collection, $request);
-                if ($filter !== null) {
-                    yield [
-                        'keyPublicId' => $key->uuid,
-                        'collectionSlug' => $collection->slug,
-                        'action' => $action->value,
-                        'filter' => $filter,
-                    ];
+                $entry = ['keyPublicId' => $key->uuid, 'collectionSlug' => $collection->slug, 'action' => $action->value];
+                if (! $this->permissionEnforcer->allowsCollectionAction($request, $collection, $action)) {
+                    yield [...$entry, 'actionLost' => true];
+                } elseif ($action !== CollectionPermissionActionEnum::Delete) {
+                    $filter = $this->permissionEnforcer->credentialWriteFilter($collection, $request);
+                    if ($filter !== null) {
+                        yield [...$entry, 'filter' => $filter];
+                    }
                 }
             }
         }
@@ -196,9 +202,28 @@ final class ApiKeyUpgradeReportService
      */
     public function defaultOrganisationServiceRoot(): ?ApiKeyServiceRootPlanData
     {
-        $keys = $this->activeKeys()->whereNull('owner_id')->with('role')->orderBy('id')->get();
+        $pending = $this->activeKeys()->whereNull('owner_id')->with('role');
+        $existing = null;
+        if (Schema::hasColumn('api_keys', 'owner_principal_id')) {
+            $pending->whereNull('owner_principal_id');
+            $existing = $this->importedServicePrincipal(Organisation::DEFAULT_ID);
+        }
 
-        return $this->serviceRootForKeys(array_values($keys->all()));
+        $keys = $pending->lazyById(100);
+        if ($keys->isEmpty()) {
+            return null;
+        }
+
+        if ($existing === null) {
+            return $this->serviceRootForKeys($keys);
+        }
+
+        $principal = $existing->owner()->active()->first();
+        $root = $principal?->user_id === null ? null : $this->usersInOrganisation(Organisation::DEFAULT_ID)->find($principal->user_id);
+
+        return $root === null || ! $this->isEligibleServiceRoot($root)
+            ? new ApiKeyServiceRootPlanData(null)
+            : $this->serviceRoots->select($keys, $root, []);
     }
 
     /** @return Generator<int, array{keyPublicId: string, collectionSlug: string, action: string}> */
@@ -233,24 +258,50 @@ final class ApiKeyUpgradeReportService
         }
     }
 
-    /** @param list<ApiKey> $keys Keys from the released installation's single default boundary. */
-    public function serviceRootForKeys(array $keys): ?ApiKeyServiceRootPlanData
+    /** @param iterable<ApiKey> $keys Re-iterable active keys from one organisation. */
+    public function serviceRootForKeys(iterable $keys, string $organisation = Organisation::DEFAULT_ID, bool $shouldReportLosses = true): ApiKeyServiceRootPlanData
     {
-        if ($keys === []) {
-            return null;
-        }
-
-        $adminRoles = [RoleEnum::SuperAdmin->value, RoleEnum::Admin->value];
-        $administrators = User::query()
+        $administrators = $this->usersInOrganisation($organisation)
             ->where('is_active', true)
             ->whereNotNull('email_verified_at')
             ->orderBy('created_at')
             ->orderBy('id')
             ->lazy()
-            ->filter(fn (User $user): bool => array_intersect($adminRoles, $this->userPermissions->roleNamesFor($user)) !== []);
+            ->filter($this->isEligibleServiceRoot(...));
 
         // The released schema has no organisation owner row to prioritise.
-        return $this->serviceRoots->select($keys, null, $administrators);
+        return $this->serviceRoots->select($keys, null, $administrators, $shouldReportLosses);
+    }
+
+    /** @return Builder<User> */
+    public function usersInOrganisation(string $organisation): Builder
+    {
+        $users = User::query();
+        if (Schema::hasColumn('users', 'organisation_id')) {
+            $users->where('organisation_id', $organisation);
+        } elseif ($organisation !== Organisation::DEFAULT_ID) {
+            $users->whereKey([]);
+        }
+
+        return $users;
+    }
+
+    public function isEligibleServiceRoot(User $user): bool
+    {
+        return $user->is_active && ! $user->trashed() && $user->email_verified_at !== null
+            && array_intersect([RoleEnum::SuperAdmin->value, RoleEnum::Admin->value], $this->userPermissions->roleNamesFor($user)) !== [];
+    }
+
+    public function importedServicePrincipal(string $organisation): ?Principal
+    {
+        $services = Principal::query()->forOrganisation($organisation)->where('type', 'service')->active()
+            ->where('metadata->provenance', ReplaceApiKeyServicePrincipalAction::PROVENANCE)->limit(2)->get();
+
+        if ($services->count() > 1) {
+            throw new RuntimeException("Organisation {$organisation} already has more than one imported API key service principal.");
+        }
+
+        return $services->first();
     }
 
     /** @return Builder<ApiKey> */

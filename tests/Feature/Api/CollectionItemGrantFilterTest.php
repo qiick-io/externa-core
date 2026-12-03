@@ -8,6 +8,7 @@ use App\Data\Api\ApiAccessData;
 use App\Data\Api\ApiKeyData;
 use App\Enums\CollectionPermissionActionEnum;
 use App\Enums\FieldTypeEnum;
+use App\Enums\FilePermissionActionEnum;
 use App\Enums\RoleEnum;
 use App\Http\Controllers\Api\V1\CollectionItemController;
 use App\Models\Collection;
@@ -17,7 +18,10 @@ use App\Models\CollectionPermission;
 use App\Models\Organisation;
 use App\Models\Role;
 use App\Models\User;
+use App\Services\Api\CollectionPermissionSyncService;
+use App\Services\Api\FilePermissionSyncService;
 use App\Services\Authorization\ExternaResourceRegistryService;
+use App\Services\Authorization\LegacyAclStagingService;
 use App\Services\Collections\CollectionItemQueryService;
 use App\Services\Collections\CollectionItemValuesWriterService;
 use App\Services\Settings\ProjectSettingsService;
@@ -119,6 +123,9 @@ it('evaluates typed role conditions consistently across item and field reads', f
 
     $itemGrant = DB::table('resource_grants')->where('source_public_id', $legacy->public_id)
         ->where('resource_type', ExternaResourceRegistryService::ITEMS);
+    DB::table('access_rollout_state')->where('id', 1)->update([
+        'staged_acl_digest' => app(LegacyAclStagingService::class)->fingerprint(DB::connection()),
+    ]);
     $itemGrant->update(['revoked_at' => now()]);
     $this->artisan('externa:report-api-key-upgrade --shadow')
         ->expectsOutputToContain('"locale":"en","compatibilityOnly":1,"stagedOnly":0')
@@ -166,3 +173,28 @@ it('evaluates typed role conditions consistently across item and field reads', f
     'equals' => ['equals', ['en' => ['ready'], 'it' => ['ready']]],
     'not equals' => ['not_equals', ['en' => ['draft'], 'it' => ['draft']]],
 ]);
+
+it('flags live role ACL changes as requiring a new derivation before activation', function (bool $isFileEdit): void {
+    $role = Role::factory()->create();
+    $collection = Collection::factory()->create();
+    $collections = app(CollectionPermissionSyncService::class);
+    $files = app(FilePermissionSyncService::class);
+    $collections->sync($role, [$collection->id => ['read' => true]]);
+    $files->sync($role, [FilePermissionActionEnum::Read->value => true]);
+    app(ImportRoleResourceGrantsAction::class)->execute();
+
+    $staging = app(LegacyAclStagingService::class);
+    DB::table('access_rollout_state')->where('id', 1)->update(['staged_acl_digest' => $staging->fingerprint(DB::connection())]);
+    $this->artisan('externa:report-api-key-upgrade --shadow')->assertSuccessful();
+
+    if ($isFileEdit) {
+        $files->sync($role, []);
+    } else {
+        $collections->sync($role, []);
+    }
+
+    $this->artisan('externa:report-api-key-upgrade --shadow')
+        ->expectsOutputToContain('Re-derive and diff grants before publishing the cutover epoch.')
+        ->assertFailed();
+    expect(DB::table('access_rollout_state')->value('cutover_epoch'))->toEqual(0);
+})->with(['collection role ACL' => [false], 'file role ACL' => [true]]);

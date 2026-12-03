@@ -11,9 +11,9 @@ Version source of truth: `composer.json` `version` (mirrored in `package.json`).
 
 ### Behaviour changes
 
-- **Collection item filters for owned API keys** now require each row to match both the key role's filter and the owner's effective filter. In 1.5.5, the owner's filter took precedence when both were configured. Before upgrading, run `php artisan externa:report-api-key-upgrade` against the legacy database to see which keys and collections will return fewer rows and which filters to review. The report also identifies a legacy default organisation with active ownerless keys and no eligible human administrator. See [the upgrade guide](UPGRADING.md#behaviour-changes).
+- **Collection item filters for owned API keys** now require each row to match both the key role's filter and the owner's effective filter. Through 1.5.8, the owner's filter took precedence when both were configured. Before upgrading, run `php artisan externa:report-api-key-upgrade` against your current 1.5.8 database. The report lists affected filters and keys, and identifies whether the default organisation has active ownerless keys and lacks an eligible human administrator. See [the upgrade guide](UPGRADING.md#behaviour-changes).
 - **Writes are now checked against item filters.** Filtered API keys must match the proposed values on create and both the current and proposed values on update or move. Preflight lists the affected keys, actions, collections and filters.
-- **Root selection for migrated ownerless keys.** The upgrade report identifies the first eligible organisation owner or administrator who covers every legacy row. If no candidate covers all rows, it provides the fallback root and the key, collection, and row IDs that would lose access so administrators can review and adjust that person's grants before the migration.
+- **Root selection for migrated ownerless keys.** The upgrade report identifies the first eligible organisation owner or administrator who covers the keys' existing collection actions, fields, rows, and file access. If no candidate covers all access, it lists the fallback root and the proposed restrictions so administrators can review grants before migrating.
 - **Ownership for active legacy API keys.** The migration preserves their tokens and binds each key to a service account with its own ceiling. Administrators can review the row impact before replacing the service principal and its root-bound ceilings. The operation retains token material and records both sets of identities in the activity log.
 - **Existing keys with Spatie-only collection owners.** The migration preserves their collection access through explicit grants tied to the original key, with the same scopes and filters. Preflight lists the affected keys and the activity log records the grants.
 - **Verified owners for new API keys.** Existing keys with active unverified owners retain their limits and are flagged in the preflight and API keys list.
@@ -679,7 +679,7 @@ Backport the Composer advisory fixes from [#848](https://github.com/qiick-io/ext
 
 [GitHub Release](https://github.com/qiick-io/externa-core/releases/tag/v1.0.0-beta.1)
 
-[Unreleased]: https://github.com/qiick-io/externa-core/compare/v1.5.5...HEAD
+[Unreleased]: https://github.com/qiick-io/externa-core/compare/v1.5.8...HEAD
 [1.5.5]: https://github.com/qiick-io/externa-core/compare/v1.5.4...v1.5.5
 [1.5.4]: https://github.com/qiick-io/externa-core/compare/v1.5.3...v1.5.4
 [1.5.3]: https://github.com/qiick-io/externa-core/compare/v1.5.2...v1.5.3

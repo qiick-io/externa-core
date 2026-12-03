@@ -37,6 +37,10 @@ type ReplacementPreview = {
             collectionSlug: string | null;
             resource: string;
             rowIds: number[];
+            action: 'create' | 'read' | 'read_private' | 'update' | 'delete';
+            actionLost?: true;
+            fields?: string[];
+            filter?: Record<string, unknown> | null;
         }[];
     };
 };
@@ -151,31 +155,81 @@ export function ApiKeyServiceReplacementDialog({
                         {preview !== null &&
                             (preview.impact.losses.length === 0 ? (
                                 <p>
-                                    {t('settings.apiKeys.service.noRowsLost')}
+                                    {t('settings.apiKeys.service.noAccessLost')}
                                 </p>
                             ) : (
                                 <ul className="max-h-64 space-y-2 overflow-auto text-sm">
-                                    {preview.impact.losses.map((loss) => (
-                                        <li
-                                            key={`${loss.keyPublicId}-${loss.resource}-${loss.collectionSlug}`}
-                                            className="wrap-anywhere"
-                                        >
-                                            {t(
-                                                'settings.apiKeys.service.rowsLost',
-                                                {
-                                                    key: loss.keyPublicId,
-                                                    resource:
-                                                        loss.collectionSlug ??
-                                                        t(
-                                                            'settings.apiKeys.service.files',
+                                    {preview.impact.losses.map((loss) => {
+                                        const action =
+                                            loss.action === 'read_private'
+                                                ? 'readPrivate'
+                                                : loss.action;
+
+                                        return (
+                                            <li
+                                                key={`${loss.keyPublicId}-${loss.resource}-${loss.collectionSlug}-${loss.action}`}
+                                                className="wrap-anywhere"
+                                            >
+                                                {t(
+                                                    'settings.apiKeys.service.accessChange',
+                                                    {
+                                                        key: loss.keyPublicId,
+                                                        resource:
+                                                            loss.collectionSlug ??
+                                                            t(
+                                                                'settings.apiKeys.service.files',
+                                                            ),
+                                                        action: t(
+                                                            `roles.form.actions.${action}`,
                                                         ),
-                                                    rows: loss.rowIds.join(
-                                                        ', ',
-                                                    ),
-                                                },
-                                            )}
-                                        </li>
-                                    ))}
+                                                    },
+                                                )}
+                                                {loss.actionLost && (
+                                                    <p>
+                                                        {t(
+                                                            'settings.apiKeys.service.actionLost',
+                                                        )}
+                                                    </p>
+                                                )}
+                                                {loss.rowIds.length > 0 && (
+                                                    <p>
+                                                        {t(
+                                                            'settings.apiKeys.service.rowsLost',
+                                                            {
+                                                                rows: loss.rowIds.join(
+                                                                    ', ',
+                                                                ),
+                                                            },
+                                                        )}
+                                                    </p>
+                                                )}
+                                                {loss.fields && (
+                                                    <p>
+                                                        {t(
+                                                            'settings.apiKeys.service.fieldsLost',
+                                                            {
+                                                                fields: loss.fields.join(
+                                                                    ', ',
+                                                                ),
+                                                            },
+                                                        )}
+                                                    </p>
+                                                )}
+                                                {loss.filter && (
+                                                    <p>
+                                                        {t(
+                                                            'settings.apiKeys.service.proposedFilter',
+                                                            {
+                                                                filter: JSON.stringify(
+                                                                    loss.filter,
+                                                                ),
+                                                            },
+                                                        )}
+                                                    </p>
+                                                )}
+                                            </li>
+                                        );
+                                    })}
                                 </ul>
                             ))}
                     </div>

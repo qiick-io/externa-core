@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 /**
  * Console commands and scheduled maintenance tasks.
  *
@@ -7,6 +9,7 @@
  * and collection item revisions past retention limits, and warn about expiring API keys.
  */
 
+use App\Services\Authorization\ResourceGrantRollbackService;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Schedule;
@@ -15,15 +18,17 @@ Artisan::command('inspire', function () {
     $this->comment(Inspiring::quote());
 })->purpose('Display an inspiring quote');
 
-Schedule::command('activitylog:clean')->daily();
-Schedule::command('files:cleanup-uploads')->hourly();
-Schedule::command('files:cleanup-zips')->hourly();
-Schedule::command('ai:cleanup-attachments')->daily();
-Schedule::command('ai:prune-tool-audit')->daily();
-// Hourly: orphans live at most TTL + 1h instead of TTL + 24h (chat attachments fill the local disk).
-Schedule::command('chat:cleanup-attachments')->hourly();
-Schedule::command('ai:run-sync-sources')->everyMinute()->withoutOverlapping()->onOneServer();
-Schedule::command('collections:process-schedules')->everyMinute()->withoutOverlapping()->onOneServer();
-Schedule::command('collections:prune-revisions')->daily();
-Schedule::command('api-keys:notify-expiring')->daily()->onOneServer();
-Schedule::command('mcp:prune-unused-oauth-clients')->hourly()->onOneServer();
+Schedule::when(static fn (): bool => ! app(ResourceGrantRollbackService::class)->requiresIntersection())->group(function (): void {
+    Schedule::command('activitylog:clean')->daily();
+    Schedule::command('files:cleanup-uploads')->hourly();
+    Schedule::command('files:cleanup-zips')->hourly();
+    Schedule::command('ai:cleanup-attachments')->daily();
+    Schedule::command('ai:prune-tool-audit')->daily();
+    // Hourly: orphans live at most TTL + 1h instead of TTL + 24h (chat attachments fill the local disk).
+    Schedule::command('chat:cleanup-attachments')->hourly();
+    Schedule::command('ai:run-sync-sources')->everyMinute()->withoutOverlapping()->onOneServer();
+    Schedule::command('collections:process-schedules')->everyMinute()->withoutOverlapping()->onOneServer();
+    Schedule::command('collections:prune-revisions')->daily();
+    Schedule::command('api-keys:notify-expiring')->daily()->onOneServer();
+    Schedule::command('mcp:prune-unused-oauth-clients')->hourly()->onOneServer();
+});

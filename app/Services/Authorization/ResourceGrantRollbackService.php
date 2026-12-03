@@ -8,7 +8,6 @@ use App\Enums\CollectionPermissionActionEnum;
 use App\Models\ApiKey;
 use App\Models\Collection;
 use Illuminate\Database\Connection;
-use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use LogicException;
@@ -16,8 +15,6 @@ use LogicException;
 /** Keeps the legacy view within live grants after cutover and retains explicit revocations before it. */
 final class ResourceGrantRollbackService
 {
-    private const string INTERSECTION_ATTRIBUTE = 'externa.requiresResourceIntersection';
-
     private bool $hasRolloutSchema = false;
 
     public function requiresIntersection(): bool
@@ -26,18 +23,9 @@ final class ResourceGrantRollbackService
             return false;
         }
 
-        $request = app()->bound('request') ? app(Request::class) : null;
-        $knownMode = $request?->attributes->get(self::INTERSECTION_ATTRIBUTE);
-
-        if (is_bool($knownMode)) {
-            return $knownMode;
-        }
-
         $epoch = DB::table('access_rollout_state')->useWritePdo()->where('id', 1)->value('cutover_epoch');
-        $shouldIntersect = $epoch === null || (int) $epoch !== 0;
-        $request?->attributes->set(self::INTERSECTION_ATTRIBUTE, $shouldIntersect);
 
-        return $shouldIntersect;
+        return $epoch === null || (int) $epoch !== 0;
     }
 
     /** @param array<array-key, mixed> $grant The original grant while the package's writer lock is held. */

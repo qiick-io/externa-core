@@ -27,7 +27,7 @@ it('requires a separate review before replacing the service account', function (
         ->click('[role="dialog"] [role="combobox"]')
         ->click('[role="option"]:has-text("Morgan Admin")')
         ->click('Review changes')
-        ->assertSee('No existing rows will lose access.')
+        ->assertSee('No access changes were found.')
         ->assertSee('Confirm replacement');
 
     expect($key->refresh()->owner_principal_id)->toBe($originalPrincipalId);

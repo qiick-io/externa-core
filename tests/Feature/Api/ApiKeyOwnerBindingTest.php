@@ -426,6 +426,56 @@ it('chooses a root covering all ownerless keys or reports the fallback and lost 
     'fallback admin would narrow the key' => [false],
 ]);
 
+it('requires action and field parity even when an ownerless key keeps every readable row', function (): void {
+    $collection = makePostsCollection();
+    CollectionField::factory()->for($collection)->create(['name' => 'title', 'type' => FieldTypeEnum::String]);
+    CollectionField::factory()->for($collection)->create(['name' => 'notes', 'type' => FieldTypeEnum::String]);
+    $credential = makeApiKeyForRole();
+    grantRoleActions($credential['role'], $collection, CollectionPermissionActionEnum::cases());
+    grantFileActions($credential['role'], [FilePermissionActionEnum::Create, FilePermissionActionEnum::Update, FilePermissionActionEnum::Delete]);
+    $reader = makeAclOwner($collection, [CollectionPermissionActionEnum::Read]);
+    $reader['user']->assignRole(RoleEnum::Admin->value);
+    app(CollectionPermissionSyncService::class)->sync($reader['role'], [$collection->id => [
+        'read' => true, 'rules' => ['fields' => ['title' => ['read' => true]]],
+    ]]);
+    $item = CollectionItem::factory()->for($collection)->create();
+    app(CollectionItemValuesWriterService::class)->sync($item, $collection, ['title' => 'Overview', 'notes' => 'Release notes']);
+
+    $this->artisan('externa:report-api-key-upgrade')
+        ->expectsOutput("Default organisation: proposed service root user ID {$reader['user']->id}.")
+        ->expectsOutputToContain('"action":"read","fields":["notes"]')
+        ->expectsOutputToContain('"action":"create","actionLost":true')
+        ->expectsOutputToContain('"action":"update","actionLost":true')
+        ->expectsOutputToContain('"action":"delete","actionLost":true')
+        ->expectsOutputToContain('"operation":"checkWriteAction","keyPublicId":"'.$credential['key']->uuid.'","collectionSlug":"posts","action":"delete"')
+        ->expectsOutputToContain('"resource":"files","rowIds":[],"action":"create","actionLost":true')
+        ->expectsOutputToContain('"resource":"files","rowIds":[],"action":"update","actionLost":true')
+        ->expectsOutputToContain('"resource":"files","rowIds":[],"action":"delete","actionLost":true')
+        ->assertSuccessful();
+
+    $later = makeAclOwner($collection, CollectionPermissionActionEnum::cases());
+    $later['user']->assignRole(RoleEnum::Admin->value);
+    grantFileActions($later['role'], [FilePermissionActionEnum::Create, FilePermissionActionEnum::Update, FilePermissionActionEnum::Delete]);
+    $this->artisan('externa:report-api-key-upgrade')
+        ->expectsOutput("Default organisation: proposed service root user ID {$later['user']->id}.")
+        ->doesntExpectOutputToContain('candidateRootUserId')
+        ->assertSuccessful();
+});
+
+it('treats a Spatie-only administrator with unrestricted collection read as a parity root', function (): void {
+    $collection = makePostsCollection();
+    $credential = makeApiKeyForRole();
+    $credential['key']->update(['scopes' => [ApiKeyScopeEnum::CollectionsRead->value]]);
+    grantRoleActions($credential['role'], $collection, [CollectionPermissionActionEnum::Read]);
+    CollectionItem::factory()->for($collection)->create();
+    $administrator = User::factory()->create()->assignRole(RoleEnum::Admin->value);
+
+    $this->artisan('externa:report-api-key-upgrade')
+        ->expectsOutput("Default organisation: proposed service root user ID {$administrator->id}.")
+        ->doesntExpectOutputToContain('candidateRootUserId')
+        ->assertSuccessful();
+});
+
 it('combines repeated field conditions in role filters consistently', function (): void {
     $collection = makePostsCollection();
     CollectionField::factory()->for($collection)->create(['name' => 'department', 'type' => FieldTypeEnum::String]);

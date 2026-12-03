@@ -20,6 +20,7 @@ use App\Services\Authorization\ExternaResourceRegistryService;
 use App\Services\Authorization\ResourceGrantImportContextService;
 use Database\Seeders\PermissionSeeder;
 use Database\Seeders\RoleSeeder;
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Support\Facades\DB;
 use Qiick\Access\Data\PerimeterRequestData;
 use Qiick\Access\Data\ResourceGrantData;
@@ -108,10 +109,14 @@ it('confirms the row-loss report and replaces an immutable service principal wit
     expect($visibleRows())->toEqualCanonicalizing([$item->id, $retainedItem->id]);
 
     $action = app(ReplaceApiKeyServicePrincipalAction::class);
+    DB::enableQueryLog();
     $firstPreview = $action->execute($previousRoot, $original->id, $newRoot->id);
+    $previewQueries = array_column(DB::getQueryLog(), 'query');
+    DB::disableQueryLog();
+    expect(implode("\n", $previewQueries))->not->toContain('access_locks', 'for update');
     $secondPreview = $action->execute($previousRoot, $original->id, $newRoot->id);
     expect($firstPreview->impact->losses)->toBe([
-        ['keyPublicId' => $key->uuid, 'collectionSlug' => $collection->slug, 'resource' => 'collection-items', 'rowIds' => [$item->id]],
+        ['keyPublicId' => $key->uuid, 'collectionSlug' => $collection->slug, 'resource' => 'collection-items', 'rowIds' => [$item->id], 'action' => 'read', 'actionLost' => true],
     ]);
     expect($firstPreview->confirmation)->toBe($secondPreview->confirmation);
     expect($key->fresh()->owner_principal_id)->toBe($original->id);
@@ -232,8 +237,38 @@ it('stops the ownerless import before changing credentials if the organisation h
     $previousGrants = DB::table('resource_grants')->get()->all();
 
     expect(fn () => app(ImportOwnerlessApiKeysAction::class)->execute())
-        ->toThrow(RuntimeException::class, 'Default organisation: active ownerless API keys require an active verified administrator.');
+        ->toThrow(RuntimeException::class, 'Organisation '.Organisation::DEFAULT_ID.': active ownerless API keys require an active verified administrator.');
     expect($key->fresh()->owner_principal_id)->toBeNull()
         ->and(Principal::query()->where('type', 'service')->doesntExist())->toBeTrue()
         ->and(DB::table('resource_grants')->get()->all())->toEqual($previousGrants);
+});
+
+it('resumes after a committed key without selecting a new root or repeating its audit entry', function (): void {
+    $root = User::factory()->create()->assignRole(RoleEnum::Admin->value);
+    [$first, $second] = ApiKey::factory()->count(2)->withScopes(ApiKeyScopeEnum::FilesRead)->create()->values()->all();
+    $auditWrites = 0;
+    DB::listen(static function (QueryExecuted $query) use (&$auditWrites): void {
+        if (in_array('api_key_service_owner_imported', $query->bindings, true) && ++$auditWrites === 2) {
+            throw new RuntimeException('Interrupted on the second key.');
+        }
+    });
+
+    $import = app(ImportOwnerlessApiKeysAction::class);
+    expect(fn () => $import->execute())->toThrow(RuntimeException::class, 'Interrupted on the second key.');
+    $first->refresh();
+    $service = $first->ownerPrincipal()->firstOrFail();
+    $firstCeiling = $first->ceiling_principal_id;
+    expect($service->owner()->firstOrFail()->user_id)->toBe($root->id)
+        ->and($second->fresh()->owner_principal_id)->toBeNull()
+        ->and(DB::table('activity_log')->where('event', 'api_key_service_owner_imported')->count())->toBe(1);
+
+    User::factory()->create(['created_at' => now()->subYear()])->assignRole(RoleEnum::SuperAdmin->value);
+    $this->artisan('externa:report-api-key-upgrade')
+        ->expectsOutput("Default organisation: proposed service root user ID {$root->id}.")
+        ->assertSuccessful();
+    expect($import->execute())->toBe(1)
+        ->and($import->execute())->toBe(0)
+        ->and($first->fresh()->ceiling_principal_id)->toBe($firstCeiling)
+        ->and($second->fresh()->owner_principal_id)->toBe($service->id)
+        ->and(DB::table('activity_log')->where('event', 'api_key_service_owner_imported')->count())->toBe(2);
 });

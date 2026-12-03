@@ -7,12 +7,12 @@ extra warning gets a short section here; the full upgrade steps stay in `CHANGEL
 
 ### Behaviour changes
 
-**Owned API keys must satisfy both collection item filters.** In 1.5.5, an owned key
+**Owned API keys must satisfy both collection item filters.** Through 1.5.8, an owned key
 with an item filter on both its role and its owner's roles used the owner's effective
 filter alone. In 1.6, both filters must match.
 
 With the 1.6 code available, run `php artisan externa:report-api-key-upgrade` against
-the 1.5.5 database before running migrations. It prints the affected key's public ID,
+your current 1.5.8 database before running migrations. It prints the affected key's public ID,
 collection slug, both filters, and the affected list and detail row IDs by locale.
 Role conditions are evaluated consistently across list and detail. The report does not write
 to the database or print token secrets. The filters themselves may contain private values.
@@ -23,26 +23,30 @@ should retain access.
 must match its effective filter on create. On update or move, the current and proposed
 values must both match. Review the preflight's `checkProposedValues` entries for the
 affected key UUID, action, collection slug, and filter before upgrading. An `update`
-entry also covers moves that use that grant.
+entry also covers moves that use that grant. The report lists any lost write action
+under `checkWriteAction`, including delete.
 
 If the legacy installation has active ownerless keys and no eligible active, verified
 administrator for the default organisation, the report exits with an error. Verify an
 eligible administrator before attempting the API-key migration. The report proposes the
-first eligible human whose grants cover every row visible to the affected keys. It considers
+first eligible human whose grants cover the affected keys' actions, fields, and rows,
+including file access. It considers
 the organisation owner first, followed by active administrators in seniority order. If no
-one covers all rows, it reports the fallback root and each key and row that would lose
-access. Review the report and deliberately adjust that person's grants before upgrading
+one covers all access, it reports the fallback root and the actions, fields, filters,
+and row IDs affected for each key. Review the report and adjust that person's grants before upgrading
 if those clients need to retain access. In 2.0, service accounts must always keep an active
 human root.
 
 The import gives each active ownerless key a service principal and a separate resource
 ceiling. It preserves the token, revocation state, expiry, translated file scopes, read-only
-limit and collection allowlist. You can resume an interrupted import with
-`php artisan externa:backfill-ownerless-api-keys` while the upgrade writer fence is held.
+limit and collection allowlist. Each key commits with its ceiling and audit entry.
+You can resume an interrupted import with `php artisan externa:backfill-ownerless-api-keys`
+while the upgrade writer fence is held. A partially imported organisation keeps its
+originally selected root, and the command skips keys that already committed.
 
 Settings → API keys identifies imported credentials and their responsible administrator.
 To change the responsible administrator, choose an eligible person and review the affected
-rows before confirming. Externa replaces the service and its root-bound ceiling identities
+actions, fields, and rows before confirming. Externa replaces the service and its root-bound ceiling identities
 in one audited transaction. Existing tokens retain the copied limits intersected with the new
 administrator's permissions. If a key or its ceiling changes during review, run the preview
 again. The activity log records both service IDs and the old and new ceiling IDs for each key.
@@ -77,8 +81,16 @@ imported grants, and denial mirror. The live policy stays in compatibility mode.
 Run `php artisan externa:report-api-key-upgrade --shadow` after migrating. It reports
 differences between the compatibility reader and the staged evaluator for collection
 items, with counts per key, collection, and locale. It leaves access and key usage
-unchanged. A later release will activate the evaluator after 1.6 is deployed and the
-synchronous narrowing mirror is available for every principal and grant transition.
+unchanged and exits with an error when the live role or file ACLs have changed since
+staging.
+
+1.6 role and file ACL edits continue to write the compatibility tables. The later
+activation release must fence writers, re-derive the role, file, and dependent
+compatibility grants from the live 1.6 state, and record denials for superseded
+grants. Preserve existing revocations. That release must diff the resulting grants,
+record their live ACL digest, and check that digest under the same lock as the
+cutover epoch update. The synchronous narrowing mirror must also be available for
+every principal and grant transition before activation.
 
 After that later activation, use the deployed 1.6 build as the rollback target.
 Keep the forward database and its cutover epoch. The guarded REST and GraphQL readers
@@ -102,8 +114,8 @@ group becomes protected in place. Super-admins retain the same effective permiss
 Their competing memberships are expired in place and competing direct roles are moved
 to the archive. The activity log records each split and archive operation.
 
-To reinstate regular access for a former super-admin, remove all of that user's direct
-and group super-admin assignments first. Review the former assignments in the activity
+To reinstate regular access for an active former super-admin, remove all of that user's
+direct and group super-admin assignments first. Review the former assignments in the activity
 log and run `php artisan externa:restore-access-assignments <user-id>`. The command
 restores the recorded membership windows and direct role rows and logs each restore.
 If the group or role was removed or the membership changed, the command rolls back;

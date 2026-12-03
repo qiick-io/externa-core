@@ -26,7 +26,11 @@ final class RestoreArchivedAccessAssignmentsAction
     public function execute(int $userId): int
     {
         $restored = DB::transaction(function () use ($userId): int {
-            $user = User::query()->lockForUpdate()->findOrFail($userId);
+            $user = User::query()->where('is_active', true)->lockForUpdate()->find($userId);
+
+            if ($user === null) {
+                throw new LogicException('Restore archived assignments only for an active user.');
+            }
             $superAdminRoles = DB::table('roles')->where('name', RoleEnum::SuperAdmin->value)->select('id');
             $direct = DB::table('model_has_roles')->where('model_id', $userId)
                 ->where('model_type', $user->getMorphClass())->whereIn('role_id', clone $superAdminRoles);

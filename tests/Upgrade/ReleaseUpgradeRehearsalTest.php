@@ -519,6 +519,10 @@ test('super-admin group upgrades preserve released permissions and archive compe
     DB::table('user_group_user')->where('user_group_id', $protectedGroup->id)->where('user_id', $groupSuperAdmin)->delete();
     $resolver->forget();
     expect($resolver->permissionsFor(User::query()->findOrFail($groupSuperAdmin)))->toBe([]);
+    DB::table('users')->where('id', $groupSuperAdmin)->update(['is_active' => false]);
+    expect(Artisan::call('externa:restore-access-assignments', ['userId' => $groupSuperAdmin]))->toBe(1)
+        ->and(Artisan::output())->toContain('only for an active user');
+    DB::table('users')->where('id', $groupSuperAdmin)->update(['is_active' => true]);
     expect(Artisan::call('externa:restore-access-assignments', ['userId' => $groupSuperAdmin]))->toBe(0);
     expect($resolver->permissionsFor(User::query()->findOrFail($groupSuperAdmin)))->toBe([PermissionEnum::CanShowUsers->value]);
     expect(DB::table('archived_access_assignments')->where('user_id', $groupSuperAdmin)->whereNotNull('restored_at')->count())->toBe(2);
