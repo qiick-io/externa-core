@@ -16,6 +16,8 @@ final class ResourceGrantImportContextService
 
     private ?string $compatibilityKeyPublicId = null;
 
+    private bool $isReconciliation = false;
+
     /**
      * @template Result
      *
@@ -27,6 +29,7 @@ final class ResourceGrantImportContextService
         Closure $import,
         ?int $replacementManagerId = null,
         ?string $compatibilityKeyPublicId = null,
+        bool $isReconciliation = false,
     ): mixed {
         if ($this->organisationId !== null) {
             throw new LogicException('A resource grant import is already in progress.');
@@ -35,6 +38,7 @@ final class ResourceGrantImportContextService
         $this->organisationId = $organisationId;
         $this->replacementManagerId = $replacementManagerId;
         $this->compatibilityKeyPublicId = $compatibilityKeyPublicId;
+        $this->isReconciliation = $isReconciliation;
 
         try {
             return $import();
@@ -42,12 +46,18 @@ final class ResourceGrantImportContextService
             $this->organisationId = null;
             $this->replacementManagerId = null;
             $this->compatibilityKeyPublicId = null;
+            $this->isReconciliation = false;
         }
     }
 
     public function isProvisioning(?string $organisationId): bool
     {
         return $organisationId !== null && $this->organisationId === $organisationId;
+    }
+
+    public function isReconciling(?string $organisationId): bool
+    {
+        return $this->isReconciliation && $this->isProvisioning($organisationId);
     }
 
     public function replacementManager(?string $organisationId): ?int

@@ -39,7 +39,7 @@ final readonly class WriteApiKeyCeilingAction
         }
 
         $slot = 0;
-        $roleBinding = ['access.role-binding' => ['version' => 1, 'mode' => 'allowlist', 'values' => [$role->public_id]]];
+        $roleBinding = ResourceGrantData::roleBinding($role->public_id);
 
         foreach (CollectionPermissionActionEnum::cases() as $action) {
             if (! $key->allowsCollectionAction($action)) {

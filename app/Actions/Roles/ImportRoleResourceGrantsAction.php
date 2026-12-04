@@ -17,7 +17,7 @@ use App\Services\Api\CollectionPermissionGuardService;
 use App\Services\Authorization\ExternaPerimeterActorResolverService;
 use App\Services\Authorization\ExternaResourceRegistryService;
 use App\Services\Authorization\ResourceGrantImportContextService;
-use Illuminate\Support\Facades\DB;
+use Closure;
 use Qiick\Access\Data\ResourceGrantData;
 use Qiick\Access\Data\ResourceScopeData;
 use Qiick\Access\Enums\GrantEffectEnum;
@@ -25,7 +25,6 @@ use Qiick\Access\Enums\GrantSubjectEnum;
 use Qiick\Access\Principals\Principal;
 use Qiick\Access\Principals\PrincipalDirectory;
 use Qiick\Access\Resources\WriteResourceGrantAction;
-use Qiick\Access\SuperAdminMutex;
 use RuntimeException;
 
 /** Stages action, item and field grants with one complete role witness per legacy rule. */
@@ -39,43 +38,49 @@ final readonly class ImportRoleResourceGrantsAction
         private PrincipalDirectory $principals,
     ) {}
 
-    /** The caller fences the released role editor for the duration of the restartable import. */
-    public function execute(): void
+    /**
+     * The caller fences the released role editor for the duration of the restartable import.
+     *
+     * @param  (Closure(ResourceGrantData): void)|null  $reconcile  Handles derived role arms during activation.
+     */
+    public function execute(?Closure $reconcile = null): void
     {
-        $database = DB::connection();
-        SuperAdminMutex::assertCommittedIsolation($database);
-
-        $this->context->run(Organisation::DEFAULT_ID, function () use ($database): void {
-            $database->transaction(function () use ($database): void {
-                SuperAdminMutex::acquire($database);
-                $this->writeBaselines();
-            });
+        $import = function () use ($reconcile): void {
+            $write = $reconcile ?? function (ResourceGrantData $grant): void {
+                $this->grants->create($grant, isProvisioning: true);
+            };
+            $this->grants->withinTransaction($this->writeBaselines(...));
 
             CollectionPermission::query()->where('allowed', true)->with(['role', 'collection' => fn ($relation) => $relation->withTrashed(), 'collection.fields'])
-                ->chunkById(100, function ($permissions) use ($database): void {
-                    $database->transaction(function () use ($database, $permissions): void {
-                        SuperAdminMutex::acquire($database);
-
+                ->chunkById(100, function ($permissions) use ($write): void {
+                    $this->grants->withinTransaction(function () use ($permissions, $write): void {
                         foreach ($permissions as $permission) {
-                            $this->writeCollection($permission);
+                            $this->writeCollection($permission, $write);
                         }
                     });
                 });
 
             FilePermission::query()->where('allowed', true)->with('role')
-                ->chunkById(100, function ($permissions) use ($database): void {
-                    $database->transaction(function () use ($database, $permissions): void {
-                        SuperAdminMutex::acquire($database);
-
+                ->chunkById(100, function ($permissions) use ($write): void {
+                    $this->grants->withinTransaction(function () use ($permissions, $write): void {
                         foreach ($permissions as $permission) {
-                            $this->writeFile($permission);
+                            $this->writeFile($permission, $write);
                         }
                     });
                 });
-        });
+        };
+
+        if ($reconcile === null) {
+            $this->context->run(Organisation::DEFAULT_ID, $import);
+
+            return;
+        }
+
+        $import();
     }
 
-    private function writeCollection(CollectionPermission $permission): void
+    /** @param Closure(ResourceGrantData): void $write */
+    private function writeCollection(CollectionPermission $permission, Closure $write): void
     {
         $role = $permission->role;
         $collection = $permission->collection;
@@ -104,8 +109,8 @@ final readonly class ImportRoleResourceGrantsAction
 
         $scope = new ResourceScopeData('collection', $collection->public_id);
         $source = ExternaResourceRegistryService::COLLECTION_ROLE_SOURCE;
-        $this->writeRole($role, ExternaResourceRegistryService::COLLECTIONS, $scope, $action->value, [], $source, $permission->public_id, 0);
-        $this->writeRole($role, ExternaResourceRegistryService::ITEMS, $scope, $action->value, $constraints, $source, $permission->public_id, 2);
+        $this->writeRole($write, $role, ExternaResourceRegistryService::COLLECTIONS, $scope, $action->value, [], $source, $permission->public_id, 0);
+        $this->writeRole($write, $role, ExternaResourceRegistryService::ITEMS, $scope, $action->value, $constraints, $source, $permission->public_id, 2);
 
         if ($action === CollectionPermissionActionEnum::Delete) {
             return;
@@ -139,11 +144,12 @@ final readonly class ImportRoleResourceGrantsAction
         }
 
         foreach ($fieldFilters as $index => $filter) {
-            $this->writeRole($role, ExternaResourceRegistryService::FIELDS, $scope, $action->value, [...$constraints, ...$filter], $source, $permission->public_id, 4 + 2 * $index);
+            $this->writeRole($write, $role, ExternaResourceRegistryService::FIELDS, $scope, $action->value, [...$constraints, ...$filter], $source, $permission->public_id, 4 + 2 * $index);
         }
     }
 
-    private function writeFile(FilePermission $permission): void
+    /** @param Closure(ResourceGrantData): void $write */
+    private function writeFile(FilePermission $permission, Closure $write): void
     {
         $role = $permission->role;
         $rawAction = $permission->getRawOriginal('action');
@@ -165,18 +171,28 @@ final readonly class ImportRoleResourceGrantsAction
         $actions = $action === FilePermissionActionEnum::Read ? ['read', 'content', 'transform'] : [$action->value];
 
         foreach ($actions as $index => $actionKey) {
-            $this->writeRole($role, ExternaResourceRegistryService::FILES, new ResourceScopeData('boundary'), $actionKey, $constraints,
+            $this->writeRole($write, $role, ExternaResourceRegistryService::FILES, new ResourceScopeData('boundary'), $actionKey, $constraints,
                 ExternaResourceRegistryService::FILE_ROLE_SOURCE, $permission->public_id, 2 * $index);
         }
     }
 
-    /** @param array<string, mixed> $constraints */
-    private function writeRole(Role $role, string $resource, ResourceScopeData $scope, string $action, array $constraints, string $source, string $sourceId, int $slot): void
+    /**
+     * @param  Closure(ResourceGrantData): void  $write
+     * @param  array<string, mixed>  $constraints
+     */
+    private function writeRole(Closure $write, Role $role, string $resource, ResourceScopeData $scope, string $action, array $constraints, string $source, string $sourceId, int $slot): void
     {
-        $this->write(GrantSubjectEnum::Role, $role->id, $resource, $scope, $action, $constraints, $source, $sourceId, $slot);
+        $write(new ResourceGrantData(
+            GrantSubjectEnum::Role, $role->id, Organisation::DEFAULT_ID, $resource, $scope, $action, GrantEffectEnum::Allow, $constraints,
+            source: $source, sourcePublicId: $sourceId, sourceSlot: $slot, sourceRevision: 1,
+        ));
 
         if ($role->name === RoleEnum::Public->value) {
-            $this->write(GrantSubjectEnum::Audience, ExternaResourceRegistryService::PUBLIC_AUDIENCE, $resource, $scope, $action, $constraints, $source, $sourceId, $slot + 1);
+            $write(new ResourceGrantData(
+                GrantSubjectEnum::Audience, ExternaResourceRegistryService::PUBLIC_AUDIENCE, Organisation::DEFAULT_ID,
+                $resource, $scope, $action, GrantEffectEnum::Allow, $constraints,
+                source: $source, sourcePublicId: $sourceId, sourceSlot: $slot + 1, sourceRevision: 1,
+            ));
         }
     }
 

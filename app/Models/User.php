@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Models;
 
 use App\Services\Api\ApiKeyOwnerService;
@@ -18,12 +20,15 @@ use Illuminate\Database\Eloquent\Relations\Pivot;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
 use Laravel\Ai\Concerns\HasConversations;
 use Laravel\Fortify\Contracts\PasskeyUser;
 use Laravel\Fortify\PasskeyAuthenticatable;
 use Laravel\Fortify\TwoFactorAuthenticatable;
+use Qiick\Access\Resources\GuardsResourceRoleWritesTrait;
 use Spatie\Activitylog\Support\LogOptions;
+use Spatie\Permission\Contracts\Role as RoleContract;
 use Spatie\Permission\Traits\HasRoles;
 
 #[Fillable([
@@ -51,8 +56,48 @@ use Spatie\Permission\Traits\HasRoles;
  */
 class User extends Authenticatable implements PasskeyUser
 {
+    use GuardsResourceRoleWritesTrait, HasRoles {
+        GuardsResourceRoleWritesTrait::assignRole insteadof HasRoles;
+        GuardsResourceRoleWritesTrait::removeRole insteadof HasRoles;
+        GuardsResourceRoleWritesTrait::syncRoles insteadof HasRoles;
+        GuardsResourceRoleWritesTrait::assignRole as private assignGuardedResourceRole;
+        GuardsResourceRoleWritesTrait::removeRole as private removeGuardedResourceRole;
+        GuardsResourceRoleWritesTrait::syncRoles as private syncGuardedResourceRoles;
+        HasRoles::assignRole as private assignCompatibilityRole;
+        HasRoles::removeRole as private removeCompatibilityRole;
+        HasRoles::syncRoles as private syncCompatibilityRoles;
+    }
+
     /** @use HasFactory<UserFactory> */
-    use HasConversations, HasFactory, HasRoles, HasUuids, LogsApplicationActivityTrait, NormalisesUserEmailTrait, Notifiable, PasskeyAuthenticatable, SoftDeletes, TwoFactorAuthenticatable;
+    use HasConversations, HasFactory, HasUuids, LogsApplicationActivityTrait, NormalisesUserEmailTrait, Notifiable, PasskeyAuthenticatable, SoftDeletes, TwoFactorAuthenticatable;
+
+    /**
+     * Compatibility can still edit roles before the resource module is enabled.
+     *
+     * @param  string|int|array<array-key, mixed>|RoleContract|Collection<array-key, mixed>|\BackedEnum  ...$roles
+     */
+    public function assignRole(...$roles): static
+    {
+        return config()->boolean('access.resource_grants.enabled')
+            ? $this->assignGuardedResourceRole(...$roles)
+            : $this->assignCompatibilityRole(...$roles);
+    }
+
+    /** @param string|int|array<array-key, mixed>|RoleContract|Collection<array-key, mixed>|\BackedEnum ...$role */
+    public function removeRole(...$role): static
+    {
+        return config()->boolean('access.resource_grants.enabled')
+            ? $this->removeGuardedResourceRole(...$role)
+            : $this->removeCompatibilityRole(...$role);
+    }
+
+    /** @param string|int|array<array-key, mixed>|RoleContract|Collection<array-key, mixed>|\BackedEnum ...$roles */
+    public function syncRoles(...$roles): static
+    {
+        return config()->boolean('access.resource_grants.enabled')
+            ? $this->syncGuardedResourceRoles(...$roles)
+            : $this->syncCompatibilityRoles(...$roles);
+    }
 
     /**
      * The column defaults a freshly created user does not read back from the

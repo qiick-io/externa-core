@@ -15,6 +15,7 @@ use App\Models\Organisation;
 use App\Models\User;
 use App\Services\Api\ApiKeyAuthenticatorService;
 use App\Services\Api\CollectionPermissionEnforcerService;
+use App\Services\Api\CollectionPermissionGuardService;
 use App\Services\Authorization\EffectivePermissionResolverService;
 use App\Services\Authorization\ExternaResourceRegistryService;
 use App\Services\Collections\CollectionItemQueryService;
@@ -31,14 +32,17 @@ use Illuminate\Support\Str;
 use Qiick\Access\Data\PerimeterRequestData;
 use Qiick\Access\Data\ResourceScopeData;
 use Qiick\Access\EffectivePermissionResolver as AccessPermissionResolver;
+use Qiick\Access\Enums\GrantSubjectEnum;
 use Qiick\Access\Principals\Principal;
 use Qiick\Access\Resources\PerimeterEvaluatorService;
+use Qiick\Access\Resources\ResourceGrantInventoryService;
 use Qiick\Access\Testing\AssertsGroupTablesSchema;
 use Qiick\Access\Testing\AssertsPrincipalsSchema;
 use Qiick\Access\Testing\AssertsRolesSchema;
 use Qiick\Access\Testing\AssertsSpatieTeamSchema;
 use Qiick\Access\Testing\PerimeterConformanceService;
 use Qiick\Oidc\Testing\FakeIdentityProvider;
+use Symfony\Component\Console\Output\BufferedOutput;
 use Tests\Support\ReleaseUpgradeFixtures;
 
 /**
@@ -411,7 +415,8 @@ test('super-admin group upgrades preserve released permissions and archive compe
     expect($service->owner()->firstOrFail()->user_id)->toBe($groupSuperAdmin)
         ->and($service->owner_principal_id)->toBe($ceiling->owner_principal_id)
         ->and($service->user_id)->toBeNull();
-    expect(DB::table('resource_grants')->where('principal_id', $ceiling->id)->orderBy('action_key')->pluck('action_key')->unique()->values()->all())
+    $ceilingArms = app(ResourceGrantInventoryService::class)->forSubjects(Organisation::DEFAULT_ID, GrantSubjectEnum::Principal, [$ceiling->id]);
+    expect($ceilingArms->pluck('grant.actionKey')->unique()->sort()->values()->all())
         ->toBe(['content', 'read', 'transform']);
     expect(DB::table('collections_items_values')->orderBy('id')->get()->all())->toEqual($originalValues)
         ->and(DB::table('collection_permissions')->where('id', $legacyCollectionGrantId)->exists())->toBeTrue();
@@ -548,4 +553,56 @@ test('super-admin group upgrades preserve released permissions and archive compe
 
     Schema::table('user_groups', fn ($table) => $table->dropUnique('user_groups_name_unique'));
     (new AssertsGroupTablesSchema(DB::connection(), Organisation::DEFAULT_ID))->assertShape();
+
+    // Reset the simulated epoch above to rehearse publication against the changed live ACLs.
+    DB::table('access_rollout_state')->where('id', 1)->update(['cutover_epoch' => 0]);
+    $itemFilter['rules'][0]['value'] = 'pending';
+    DB::table('collection_permissions')->where('id', $legacyCollectionGrantId)->update([
+        'rules' => json_encode(['item_filter' => $itemFilter, 'fields' => ['title' => ['read' => true]]], JSON_THROW_ON_ERROR),
+    ]);
+    DB::table('collection_permissions')->where('collection_id', $archiveCollectionId)->where('role_id', $editorRole)->delete();
+    app(CollectionPermissionGuardService::class)->forget($editorRole);
+
+    config()->set('app.maintenance.driver', 'array');
+    app()->maintenanceMode()->activate([]);
+    $rehearse = static function (string $step): array {
+        $output = new BufferedOutput;
+        $status = Artisan::call('externa:rehearse-resource-activation', ['step' => $step], $output);
+
+        return [$status, $output->fetch()];
+    };
+
+    try {
+        expect($rehearse('fence')[0])->toBe(1);
+        [$status, $output] = $rehearse('stage');
+        expect($status)->toBe(0, $output);
+        expect($output)->toMatch('/"created":[1-9]/')->toMatch('/"retired":[1-9]/');
+        [$status, $output] = $rehearse('stage');
+        expect($status)->toBe(0, $output);
+        expect($output)->toContain('{"created":0,"retired":0}');
+        [$status, $output] = $rehearse('fence');
+        expect($status)->toBe(0, $output);
+        config()->set('access.resource_grants.enabled', true);
+        expect(Artisan::call('access:check'))->toBe(0, Artisan::output());
+        [$status, $output] = $rehearse('shadow');
+        expect($status)->toBe(0, $output);
+        expect($output)->toContain('no unexplained differences');
+        [$status, $output] = $rehearse('activate');
+        expect($status)->toBe(0, $output);
+    } finally {
+        app()->maintenanceMode()->deactivate();
+    }
+
+    $itemPath = '/api/v1/collections/incident-files/items';
+    $this->withToken($fallbackSecrets[$unrevokedKeyId])->getJson($itemPath)->assertOk()
+        ->assertJsonPath('data.0.id', $pendingItem)->assertJsonPath('data.0.data', ['title' => 'Draft record'])->assertJsonPath('meta.total', 1);
+    $this->withToken($fallbackSecrets[$revokedKey->id])->getJson($itemPath)->assertForbidden();
+    $this->withToken($fallbackSecrets[$unrevokedKeyId])->getJson('/api/v1/collections/release-archive/items')->assertForbidden();
+    $this->withToken($secret['plain'])->getJson($itemPath.'/'.$pendingItem)->assertOk()
+        ->assertJsonPath('data.data', ['title' => 'Draft record']);
+
+    config()->set('access.resource_grants.enabled', false);
+    $this->withToken($fallbackSecrets[$unrevokedKeyId])->getJson($itemPath)->assertForbidden();
+    $this->withToken($fallbackSecrets[$revokedKey->id])->getJson($itemPath)->assertForbidden();
+    $this->withToken($secret['plain'])->getJson($itemPath)->assertOk()->assertJsonPath('data.0.id', $pendingItem);
 });

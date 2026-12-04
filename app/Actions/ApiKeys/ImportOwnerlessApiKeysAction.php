@@ -11,10 +11,9 @@ use App\Services\Authorization\EffectivePermissionResolverService;
 use App\Services\Authorization\OrganisationScopeService;
 use App\Services\Authorization\ResourceGrantImportContextService;
 use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Support\Facades\DB;
 use Qiick\Access\Principals\Principal;
 use Qiick\Access\Principals\PrincipalDirectory;
-use Qiick\Access\SuperAdminMutex;
+use Qiick\Access\Resources\WriteResourceGrantAction;
 use RuntimeException;
 
 /** Imports active released keys with an auditable owner and separate enumerated ceiling for each key. */
@@ -27,13 +26,12 @@ final readonly class ImportOwnerlessApiKeysAction
         private PrincipalDirectory $principals,
         private ResourceGrantImportContextService $context,
         private WriteApiKeyCeilingAction $writeCeiling,
+        private WriteResourceGrantAction $grants,
     ) {}
 
     /** Each key commits separately. A resumed organisation keeps the root selected on its first commit. */
     public function execute(): int
     {
-        $database = DB::connection();
-        SuperAdminMutex::assertCommittedIsolation($database);
         $organisationIds = $this->pendingKeys()->whereNotNull('organisation_id')->distinct()->orderBy('organisation_id')->pluck('organisation_id');
         $imported = 0;
 
@@ -53,12 +51,10 @@ final readonly class ImportOwnerlessApiKeysAction
             ? $this->report->serviceRootForKeys($keys->lazyById(100), $organisation, shouldReportLosses: false)->rootUserId
             : null;
 
-        $database = DB::connection();
         $imported = 0;
 
         foreach ($keys->lazyById(100) as $record) {
-            $imported += $database->transaction(function () use ($database, $record, $organisation, $proposedRootId): int {
-                SuperAdminMutex::acquire($database);
+            $imported += $this->grants->withinTransaction(function () use ($record, $organisation, $proposedRootId): int {
                 $key = $this->pendingKeys()->where('organisation_id', $organisation)->lockForUpdate()->find($record->id);
 
                 if ($key === null) {
