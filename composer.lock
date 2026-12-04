@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "b32de953fc888f2765aaf0a649c7ab2d",
+    "content-hash": "1e43f95d2ea872853fe4ac56e70900ed",
     "packages": [
         {
             "name": "aws/aws-crt-php",
@@ -7398,12 +7398,12 @@
             "source": {
                 "type": "git",
                 "url": "https://github.com/qiick-io/laravel-access.git",
-                "reference": "7e68ae0b135995bef30c235ca46897f5dcf59253"
+                "reference": "4a5f402bde283bf1f3f083c23c2b6a361a34d2f5"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/qiick-io/laravel-access/zipball/7e68ae0b135995bef30c235ca46897f5dcf59253",
-                "reference": "7e68ae0b135995bef30c235ca46897f5dcf59253",
+                "url": "https://api.github.com/repos/qiick-io/laravel-access/zipball/4a5f402bde283bf1f3f083c23c2b6a361a34d2f5",
+                "reference": "4a5f402bde283bf1f3f083c23c2b6a361a34d2f5",
                 "shasum": ""
             },
             "require": {
