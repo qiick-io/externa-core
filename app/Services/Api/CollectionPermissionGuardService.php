@@ -6,7 +6,6 @@ namespace App\Services\Api;
 
 use App\Enums\CollectionPermissionActionEnum;
 use App\Enums\PermissionEnum;
-use App\Models\CollectionPermission;
 use App\Models\User;
 use App\Services\Authorization\EffectivePermissionResolverService;
 use Illuminate\Support\Facades\Cache;
@@ -20,6 +19,7 @@ class CollectionPermissionGuardService
 
     public function __construct(
         private CollectionPermissionRulesService $rulesService,
+        private CollectionPermissionSourceService $source,
     ) {}
 
     public function allows(int $roleId, int $collectionId, CollectionPermissionActionEnum|string $action): bool
@@ -121,37 +121,7 @@ class CollectionPermissionGuardService
         return Cache::remember(
             $this->cacheKey($roleId),
             self::CACHE_TTL_SECONDS,
-            function () use ($roleId): array {
-                $rows = CollectionPermission::query()
-                    ->where('role_id', $roleId)
-                    ->where('allowed', true)
-                    ->get(['collection_id', 'action', 'rules']);
-
-                $matrix = [];
-                $rules = [];
-
-                foreach ($rows as $row) {
-                    $collectionId = (int) $row->collection_id;
-                    $action = $row->action instanceof CollectionPermissionActionEnum
-                        ? $row->action->value
-                        : (string) $row->action;
-                    $matrix[$collectionId][$action] = true;
-
-                    // Prefer the richest non-null rules blob for the collection
-                    if (! isset($rules[$collectionId]) && is_array($row->rules)) {
-                        $rules[$collectionId] = $row->rules;
-                    } elseif (is_array($row->rules) && ($rules[$collectionId] ?? null) === null) {
-                        $rules[$collectionId] = $row->rules;
-                    } elseif (is_array($row->rules) && empty($rules[$collectionId])) {
-                        $rules[$collectionId] = $row->rules;
-                    }
-                }
-
-                return [
-                    'matrix' => $matrix,
-                    'rules' => $rules,
-                ];
-            }
+            fn (): array => $this->source->bundleForRole($roleId),
         );
     }
 

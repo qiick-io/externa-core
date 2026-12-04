@@ -1,0 +1,101 @@
+name: Historical upgrade gate
+
+on:
+  workflow_dispatch:
+  # GitHub registers workflow_dispatch only after the workflow reaches the
+  # default branch. The maintainer can request the same gate on harness PRs.
+  pull_request:
+    types: [labeled]
+    paths:
+      - .github/workflows/upgrade-gate.yml
+      - scripts/upgrade-gate/**
+      - tests/Support/ReleaseUpgradeFixtures.php
+
+permissions:
+  contents: read
+
+jobs:
+  historical-upgrades:
+    if: github.event_name == 'workflow_dispatch' || github.event.label.name == 'github_actions'
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    env:
+      UPGRADE_GATE_DB_PASSWORD: fixture-database-only
+    steps:
+      - name: Checkout the candidate and release tags
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Set up PHP
+        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        with:
+          php-version: '8.4'
+          extensions: pdo_sqlite, pdo_mysql, pdo_pgsql
+          tools: composer:v2
+          coverage: none
+          ini-values: memory_limit=2G
+
+      - name: Set up Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+          cache: npm
+
+      - name: Build candidate assets and prepare Chromium
+        run: |
+          composer install --prefer-dist --no-interaction --no-progress
+          cp .env.example .env
+          php artisan key:generate
+          npm ci
+          npm run build
+          npx playwright install --with-deps chromium
+
+      - name: Rehearse SQLite, MySQL and PostgreSQL serially
+        env:
+          GATE_EVIDENCE: ${{ runner.temp }}/externa-upgrade-gate
+        run: |
+          result=0
+          scripts/upgrade-gate/run.sh sqlite "$GATE_EVIDENCE" --full || result=1
+
+          run_mysql() (
+            docker run -d --rm --name externa-gate-mysql -p 127.0.0.1:3306:3306 \
+                -e MYSQL_ROOT_PASSWORD="$UPGRADE_GATE_DB_PASSWORD" -e MYSQL_ROOT_HOST=% mysql:8.4 || exit
+            trap 'docker stop externa-gate-mysql' EXIT
+            timeout 90s bash -c 'until docker exec externa-gate-mysql mysqladmin ping --silent -h 127.0.0.1; do sleep 2; done' || exit
+            scripts/upgrade-gate/run.sh mysql "$GATE_EVIDENCE" --full
+          )
+          run_mysql || result=1
+
+          run_postgres() (
+            docker run -d --rm --name externa-gate-postgres -p 127.0.0.1:5432:5432 \
+                -e POSTGRES_PASSWORD="$UPGRADE_GATE_DB_PASSWORD" postgres:17 || exit
+            trap 'docker stop externa-gate-postgres' EXIT
+            timeout 90s bash -c 'until docker exec externa-gate-postgres pg_isready -h 127.0.0.1 -U postgres; do sleep 2; done' || exit
+            UPGRADE_GATE_DB_USER=postgres scripts/upgrade-gate/run.sh pgsql "$GATE_EVIDENCE" --full
+          )
+          run_postgres || result=1
+          exit "$result"
+
+      - name: Run frontend unit tests
+        if: always()
+        run: npm run test:unit
+
+      - name: Upload fixture evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: historical-upgrade-gate
+          path: |
+            ${{ runner.temp }}/externa-upgrade-gate/**/*.log
+            ${{ runner.temp }}/externa-upgrade-gate/**/*.tsv
+            ${{ runner.temp }}/externa-upgrade-gate/**/*.txt
+            ${{ runner.temp }}/externa-upgrade-gate/**/browser-*.png
+            ${{ runner.temp }}/externa-upgrade-gate/**/inventory-*.json
+            ${{ runner.temp }}/externa-upgrade-gate/**/files-*.json
+            ${{ runner.temp }}/externa-upgrade-gate/**/permissions-*.json
+            ${{ runner.temp }}/externa-upgrade-gate/**/responses-*.json
+            ${{ runner.temp }}/externa-upgrade-gate/**/ownerless-*.json
+          retention-days: 7

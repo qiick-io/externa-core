@@ -3,7 +3,7 @@
 declare(strict_types=1);
 
 use App\Exceptions\IrreversibleMigrationException;
-use App\Models\Organisation;
+use Database\Migrations\Support\ReleasedAccessDefaults;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
@@ -34,7 +34,7 @@ return new class extends Migration
             Schema::table('api_keys', fn (Blueprint $table) => $table->unsignedBigInteger('ceiling_version')->default(1));
         }
 
-        DB::table('api_keys')->whereNull('organisation_id')->update(['organisation_id' => Organisation::DEFAULT_ID]);
+        DB::table('api_keys')->whereNull('organisation_id')->update(['organisation_id' => ReleasedAccessDefaults::ORGANISATION_ID]);
     }
 
     public function down(): void

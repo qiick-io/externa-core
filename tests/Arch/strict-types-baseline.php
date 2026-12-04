@@ -184,7 +184,6 @@ return [
     'App\Models\FileUpload',
     'App\Models\FileVersion',
     'App\Models\Setting',
-    'App\Models\User',
     'App\Models\UserGroupUser',
     'App\Notifications\Concerns\BroadcastsWithDatabaseTrait',
     'App\Notifications\FileDuplicationCompletedNotification',

@@ -234,7 +234,7 @@ class FileTreeService
      */
     private function syncEffectiveAccess(File $file): void
     {
-        $service = app(FileEffectiveAccessService::class);
+        $service = app(FileAccessPropagationService::class);
         $service->apply($file);
         File::query()->whereKey($file->id)->update([
             'effective_access' => $file->effective_access,

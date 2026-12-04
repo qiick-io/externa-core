@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Middleware;
 
 use App\Models\User;
-use App\Services\Api\ApiKeyOwnerService;
+use App\Services\Api\ApiKeyOwnerLifecycleService;
 use Closure;
 use Illuminate\Auth\Middleware\EnsureEmailIsVerified;
 use Illuminate\Support\Facades\Redirect;
@@ -18,7 +18,7 @@ final class EnsureMemberEmailIsVerifiedMiddleware extends EnsureEmailIsVerified
     {
         $user = $request->user();
 
-        if ($user instanceof User && $user->email_verified_at === null && app(ApiKeyOwnerService::class)->isKeyOnlyOwner($user)) {
+        if ($user instanceof User && $user->email_verified_at === null && app(ApiKeyOwnerLifecycleService::class)->isKeyOnlyOwner($user)) {
             return $request->expectsJson()
                 ? abort(403, __('Your email address is not verified.'))
                 : Redirect::guest(URL::route($redirectToRoute ?: 'verification.notice'));

@@ -6,7 +6,7 @@ namespace App\Models;
 
 use App\Enums\FileAccessEnum;
 use App\Enums\FileTypeEnum;
-use App\Services\Files\FileEffectiveAccessService;
+use App\Services\Files\FileAccessPropagationService;
 use App\Traits\LogsApplicationActivityTrait;
 use Carbon\CarbonImmutable;
 use Database\Factories\FileFactory;
@@ -134,7 +134,7 @@ class File extends Model
                 return;
             }
 
-            app(FileEffectiveAccessService::class)->apply($file);
+            app(FileAccessPropagationService::class)->apply($file);
         });
 
         static::saved(function (File $file): void {
@@ -146,7 +146,7 @@ class File extends Model
                 return;
             }
 
-            app(FileEffectiveAccessService::class)->refreshDescendants($file);
+            app(FileAccessPropagationService::class)->refreshDescendants($file);
         });
     }
 
@@ -237,7 +237,7 @@ class File extends Model
             return FileAccessEnum::from($stored);
         }
 
-        return app(FileEffectiveAccessService::class)->compute($this);
+        return app(FileAccessPropagationService::class)->compute($this);
     }
 
     public function isEffectivelyPrivate(): bool

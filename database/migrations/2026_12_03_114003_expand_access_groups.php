@@ -3,7 +3,7 @@
 declare(strict_types=1);
 
 use App\Exceptions\IrreversibleMigrationException;
-use App\Models\Organisation;
+use Database\Migrations\Support\ReleasedAccessDefaults;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\MySqlConnection;
 use Illuminate\Database\Schema\Blueprint;
@@ -59,7 +59,7 @@ return new class extends Migration
             DB::table('user_groups')->where('id', $group->id)->whereNull('public_id')->update(['public_id' => (string) Str::uuid7()]);
         });
         DB::table('user_groups')->where('is_instance', false)->whereNull('organisation_id')
-            ->update(['organisation_id' => Organisation::DEFAULT_ID]);
+            ->update(['organisation_id' => ReleasedAccessDefaults::ORGANISATION_ID]);
     }
 
     public function down(): void

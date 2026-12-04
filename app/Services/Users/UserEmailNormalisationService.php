@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Services\Users;
 
 use App\Exceptions\UserEmailCaseDuplicatesException;
-use App\Models\User;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use RuntimeException;
@@ -77,7 +76,7 @@ final class UserEmailNormalisationService
 
     /**
      * Accounts that would share an address once normalised, by either comparison that
-     * decides it: the canonical form (PHP, the model's rule) and the database's own
+     * decides it: the released canonical form (PHP) and the database's own
      * comparison of `LOWER(TRIM(email))` (MySQL's `_ci` collations also fold accents).
      *
      * @return list<list<array{id: int, public_id: string|null}>>
@@ -94,7 +93,7 @@ final class UserEmailNormalisationService
                 'id' => (int) $userRow->id,
                 'public_id' => $userRow->public_id === null ? null : (string) $userRow->public_id,
             ];
-            $userIdsByCanonicalEmail[User::normaliseEmail((string) $userRow->email)][] = (int) $userRow->id;
+            $userIdsByCanonicalEmail[self::canonicalEmail((string) $userRow->email)][] = (int) $userRow->id;
         }
 
         $userIdGroups = array_filter($userIdsByCanonicalEmail, static fn (array $userIds): bool => count($userIds) > 1);
@@ -134,7 +133,7 @@ final class UserEmailNormalisationService
 
         foreach (DB::table('users')->select(['id', 'email'])->orderBy('id')->get() as $userRow) {
             $storedEmail = (string) $userRow->email;
-            $canonicalEmail = User::normaliseEmail($storedEmail);
+            $canonicalEmail = self::canonicalEmail($storedEmail);
 
             if ($canonicalEmail === $storedEmail) {
                 continue;
@@ -158,6 +157,12 @@ final class UserEmailNormalisationService
         }
 
         return $writtenCount;
+    }
+
+    /** The historical rewrite keeps the original trim and casing rules on future installs. */
+    private static function canonicalEmail(string $email): string
+    {
+        return mb_strtolower(trim($email));
     }
 
     /**

@@ -228,7 +228,7 @@ final class ReleaseUpgradeFixtures
      * @param  array<string, mixed>  $snapshot  what {@see seed()} returned before the upgrade
      * @return list<string>
      */
-    public static function violations(array $snapshot): array
+    public static function violations(array $snapshot, bool $shouldCheckUpgradeWrittenColumns = false): array
     {
         /** @var list<string> $seededGroups */
         $seededGroups = $snapshot['seededGroups'];
@@ -291,7 +291,7 @@ final class ReleaseUpgradeFixtures
                     continue;
                 }
 
-                if (in_array($table, self::TABLES_WRITTEN_BY_THE_UPGRADE, true)) {
+                if (! $shouldCheckUpgradeWrittenColumns && in_array($table, self::TABLES_WRITTEN_BY_THE_UPGRADE, true)) {
                     continue;
                 }
 
@@ -383,7 +383,7 @@ final class ReleaseUpgradeFixtures
         if (in_array(self::SETTINGS_SCOPE_REF_MIGRATION, $seededGroups, true)) {
             /** @var array{keeperId: string, droppedIds: list<string>, expectedValue: string, userSettingId: string, userScopeId: string} $scopeRefExpectations */
             $scopeRefExpectations = $expectations[self::SETTINGS_SCOPE_REF_MIGRATION];
-            array_push($violations, ...self::settingsScopeRefViolations($scopeRefExpectations));
+            array_push($violations, ...self::settingsScopeRefViolations($scopeRefExpectations, $tablesBefore['settings']['rows']));
         }
 
         return $violations;
@@ -673,9 +673,10 @@ final class ReleaseUpgradeFixtures
 
     /**
      * @param  array{keeperId: string, droppedIds: list<string>, expectedValue: string, userSettingId: string, userScopeId: string}  $expectations
+     * @param  array<string, array<string, string|null>>  $originalSettings
      * @return list<string>
      */
-    private static function settingsScopeRefViolations(array $expectations): array
+    private static function settingsScopeRefViolations(array $expectations, array $originalSettings): array
     {
         $violations = [];
 
@@ -692,8 +693,12 @@ final class ReleaseUpgradeFixtures
                 $violations[] = "settings row {$droppedId}: duplicate instance row should have been dropped.";
             }
 
-            if (Schema::hasTable('settings_dedupe_archive') && ! DB::table('settings_dedupe_archive')->where('id', $droppedId)->exists()) {
-                $violations[] = "settings_dedupe_archive is missing dropped settings id {$droppedId}.";
+            if (Schema::hasTable('settings_dedupe_archive')) {
+                $archive = DB::table('settings_dedupe_archive')->where('id', $droppedId)->first();
+
+                if ($archive === null || self::findProjection($originalSettings[$droppedId], [array_map(self::normalizedValue(...), (array) $archive)]) === null) {
+                    $violations[] = "settings_dedupe_archive did not retain the contents of dropped settings id {$droppedId}.";
+                }
             }
         }
 
@@ -1210,7 +1215,7 @@ final class ReleaseUpgradeFixtures
             }
 
             if ($expectedPreset === null) {
-                if ($rowAfter !== $rowBefore) {
+                if (array_intersect_key($rowAfter, $rowBefore) !== $rowBefore) {
                     $violations[] = "settings row {$settingId}: a project with a custom brand hex must be left alone, got value {$rowAfter['value']} updated at {$rowAfter['updated_at']}.";
                 }
 

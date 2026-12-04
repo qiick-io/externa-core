@@ -18,6 +18,7 @@ use App\Models\User;
 use App\Services\Api\ApiKeyAuthenticatorService;
 use App\Services\Authorization\ExternaResourceRegistryService;
 use App\Services\Authorization\ResourceGrantImportContextService;
+use Database\Migrations\Support\ReleasedOwnerlessKeyImportAction;
 use Database\Seeders\PermissionSeeder;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Database\Events\QueryExecuted;
@@ -188,7 +189,7 @@ it('refuses a root with wider authority and retains the live principal and key c
         ->and(DB::table('activity_log')->where('event', 'api_key_service_principal_replaced')->doesntExist())->toBeTrue();
 });
 
-it('imports each active ownerless key once with its own scope and role ceiling', function (): void {
+it('imports each active ownerless key once with its own scope and role ceiling', function (string $importAction): void {
     $root = User::factory()->create()->assignRole(RoleEnum::SuperAdmin->value);
     $secret = ApiKey::generateSecret();
     $restrictedCollection = Collection::factory()->create();
@@ -201,7 +202,7 @@ it('imports each active ownerless key once with its own scope and role ceiling',
     $expired = ApiKey::factory()->expired()->create(['organisation_id' => Organisation::DEFAULT_ID]);
     $revoked = ApiKey::factory()->revoked()->create(['organisation_id' => Organisation::DEFAULT_ID]);
 
-    $import = app(ImportOwnerlessApiKeysAction::class);
+    $import = app($importAction);
     expect($import->execute())->toBe(2)
         ->and($import->execute())->toBe(0);
 
@@ -229,21 +230,21 @@ it('imports each active ownerless key once with its own scope and role ceiling',
     expect(DB::table('resource_grants')->where('principal_id', $otherKey->ceiling_principal_id)->orderBy('action_key')->pluck('action_key')->all())
         ->toBe(['content', 'read', 'transform']);
     expect(DB::table('activity_log')->where('event', 'api_key_service_owner_imported')->count())->toBe(2);
-});
+})->with([ImportOwnerlessApiKeysAction::class, ReleasedOwnerlessKeyImportAction::class]);
 
-it('stops the ownerless import before changing credentials if the organisation has no eligible administrator', function (): void {
+it('stops the ownerless import before changing credentials if the organisation has no eligible administrator', function (string $importAction): void {
     $key = ApiKey::factory()->create(['organisation_id' => Organisation::DEFAULT_ID]);
 
     $previousGrants = DB::table('resource_grants')->get()->all();
 
-    expect(fn () => app(ImportOwnerlessApiKeysAction::class)->execute())
+    expect(fn () => app($importAction)->execute())
         ->toThrow(RuntimeException::class, 'Organisation '.Organisation::DEFAULT_ID.': active ownerless API keys require an active verified administrator.');
     expect($key->fresh()->owner_principal_id)->toBeNull()
         ->and(Principal::query()->where('type', 'service')->doesntExist())->toBeTrue()
         ->and(DB::table('resource_grants')->get()->all())->toEqual($previousGrants);
-});
+})->with([ImportOwnerlessApiKeysAction::class, ReleasedOwnerlessKeyImportAction::class]);
 
-it('resumes after a committed key without selecting a new root or repeating its audit entry', function (): void {
+it('resumes after a committed key without selecting a new root or repeating its audit entry', function (string $importAction): void {
     $root = User::factory()->create()->assignRole(RoleEnum::Admin->value);
     [$first, $second] = ApiKey::factory()->count(2)->withScopes(ApiKeyScopeEnum::FilesRead)->create()->values()->all();
     $auditWrites = 0;
@@ -253,7 +254,7 @@ it('resumes after a committed key without selecting a new root or repeating its 
         }
     });
 
-    $import = app(ImportOwnerlessApiKeysAction::class);
+    $import = app($importAction);
     expect(fn () => $import->execute())->toThrow(RuntimeException::class, 'Interrupted on the second key.');
     $first->refresh();
     $service = $first->ownerPrincipal()->firstOrFail();
@@ -271,4 +272,4 @@ it('resumes after a committed key without selecting a new root or repeating its 
         ->and($first->fresh()->ceiling_principal_id)->toBe($firstCeiling)
         ->and($second->fresh()->owner_principal_id)->toBe($service->id)
         ->and(DB::table('activity_log')->where('event', 'api_key_service_owner_imported')->count())->toBe(2);
-});
+})->with([ImportOwnerlessApiKeysAction::class, ReleasedOwnerlessKeyImportAction::class]);

@@ -5,9 +5,8 @@ declare(strict_types=1);
 namespace App\Actions\Roles;
 
 use App\Enums\RoleEnum;
-use App\Models\User;
 use App\Services\Authorization\AccessGroupUpgradePlanService;
-use App\Services\Authorization\EffectivePermissionResolverService;
+use App\Services\Authorization\LegacyPermissionCacheService;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -46,7 +45,7 @@ final readonly class BackfillAccessGroupsAction
         });
 
         app(PermissionRegistrar::class)->forgetCachedPermissions();
-        app(EffectivePermissionResolverService::class)->forget();
+        app(LegacyPermissionCacheService::class)->forget();
         app(AccessPermissionResolver::class)->flush();
     }
 
@@ -110,7 +109,7 @@ final readonly class BackfillAccessGroupsAction
 
     private function archiveDirectRole(int $userId, int $roleId): void
     {
-        $assignment = DB::table('model_has_roles')->where('model_type', (new User)->getMorphClass())
+        $assignment = DB::table('model_has_roles')->where('model_type', AccessGroupUpgradePlanService::RELEASED_USER_MORPH_TYPE)
             ->where('model_id', $userId)->where('role_id', $roleId);
 
         foreach ($assignment->lockForUpdate()->get() as $original) {

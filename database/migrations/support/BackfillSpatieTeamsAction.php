@@ -2,10 +2,8 @@
 
 declare(strict_types=1);
 
-namespace App\Actions\Roles;
+namespace Database\Migrations\Support;
 
-use App\Enums\RoleEnum;
-use App\Models\Organisation;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
@@ -20,8 +18,8 @@ final class BackfillSpatieTeamsAction
                 ->update(['public_id' => (string) Str::uuid7()]);
         });
 
-        DB::table('roles')->whereNull('organisation_id')->where('name', '!=', RoleEnum::SuperAdmin->value)
-            ->update(['organisation_id' => Organisation::DEFAULT_ID]);
+        DB::table('roles')->whereNull('organisation_id')->where('name', '!=', 'super-admin')
+            ->update(['organisation_id' => ReleasedAccessDefaults::ORGANISATION_ID]);
 
         foreach (['model_has_roles' => 'role_id', 'model_has_permissions' => 'permission_id'] as $tableName => $subjectColumn) {
             $unassigned = DB::table($tableName)->whereNull('organisation_id');
@@ -29,7 +27,7 @@ final class BackfillSpatieTeamsAction
             (clone $unassigned)->select($subjectColumn)->distinct()->lazyById(500, $subjectColumn)->each(
                 function (object $assignment) use ($unassigned, $subjectColumn): void {
                     (clone $unassigned)->where($subjectColumn, $assignment->{$subjectColumn})
-                        ->update(['organisation_id' => Organisation::DEFAULT_ID]);
+                        ->update(['organisation_id' => ReleasedAccessDefaults::ORGANISATION_ID]);
                 },
             );
         }

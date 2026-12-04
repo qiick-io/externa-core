@@ -4,9 +4,8 @@ declare(strict_types=1);
 
 namespace App\Actions\Collections;
 
-use App\Models\Collection;
-use App\Models\CollectionField;
 use App\Services\Collections\CollectionRoleConditionService;
+use Database\Migrations\Support\ReleasedCollectionFieldSnapshot;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use RuntimeException;
@@ -21,17 +20,16 @@ final readonly class WriteCollectionItemFilterAction
      *
      * @param  list<mixed>  $rules
      */
-    public function execute(Collection $collection, array $rules): string
+    public function execute(int $collectionId, array $rules): string
     {
-        $collection->loadMissing('fields');
-        $fields = $collection->fields->keyBy('name');
+        $fields = ReleasedCollectionFieldSnapshot::query()->where('collection_id', $collectionId)->orderBy('sort_order')->get()->keyBy('name');
         $conditions = [];
 
         foreach ($rules as $position => $rule) {
             $name = is_array($rule) ? ($rule['field'] ?? null) : null;
             $operator = is_array($rule) ? ($rule['operator'] ?? null) : null;
             $field = is_string($name) ? $fields->get($name) : null;
-            $isSupported = $field instanceof CollectionField && ! $field->type->isNoData()
+            $isSupported = $field instanceof ReleasedCollectionFieldSnapshot && ! $field->type->isNoData()
                 && in_array($operator, ['equals', 'not_equals', 'empty', 'not_empty'], true);
             $kind = $isSupported ? $this->conditions->valueKind($field->type) : null;
             $operand = $kind !== null && in_array($operator, ['equals', 'not_equals'], true)
@@ -54,7 +52,7 @@ final readonly class WriteCollectionItemFilterAction
             throw new RuntimeException('An unrestricted item filter must omit the filter operand.');
         }
 
-        $digest = hash('sha256', json_encode([$collection->id, $conditions], JSON_THROW_ON_ERROR));
+        $digest = hash('sha256', json_encode([$collectionId, $conditions], JSON_THROW_ON_ERROR));
         $existing = DB::table('access_item_filters')->where('digest', $digest)->value('id');
 
         if (is_string($existing)) {
@@ -63,7 +61,7 @@ final readonly class WriteCollectionItemFilterAction
 
         $filterId = (string) Str::uuid7();
         DB::table('access_item_filters')->insert([
-            'id' => $filterId, 'collection_id' => $collection->id, 'condition_count' => count($conditions), 'digest' => $digest,
+            'id' => $filterId, 'collection_id' => $collectionId, 'condition_count' => count($conditions), 'digest' => $digest,
         ]);
         DB::table('access_item_filter_conditions')->insert(array_map(fn (array $condition): array => ['filter_id' => $filterId, ...$condition], $conditions));
 
