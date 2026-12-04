@@ -54,7 +54,7 @@ class DashboardController
                 'storage',
             ),
             'storageTrend' => $this->metrics->storageTrend($now),
-            'collectionCounts' => $this->metrics->collectionCounts($now),
+            'collectionCounts' => fn (): array => $this->metrics->collectionCounts($request),
             'activityOverTime' => $this->metrics->activityOverTime($now),
             'contentEventBreakdown' => $this->metrics->contentEventBreakdown($now),
         ]);

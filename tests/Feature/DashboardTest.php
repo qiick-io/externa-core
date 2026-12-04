@@ -1,10 +1,13 @@
 <?php
 
+declare(strict_types=1);
+
 use App\Enums\FileTypeEnum;
 use App\Enums\PermissionEnum;
 use App\Enums\RoleEnum;
 use App\Models\Collection;
 use App\Models\CollectionItem;
+use App\Models\CollectionPermission;
 use App\Models\File;
 use App\Models\FileUpload;
 use App\Models\User;
@@ -188,23 +191,41 @@ test('dashboard health props include pulse and horizon aggregates', function () 
             ->missing('health.can_view_horizon'));
 });
 
-test('dashboard insights include collection item counts', function () {
-    $user = grantDashboardPermissions(User::factory()->create(), [
-        PermissionEnum::CanShowDashboard->value,
-    ]);
-    $this->actingAs($user);
+test('dashboard insights show all collection counts to an admin and only readable counts to a reader', function () {
+    $admin = User::factory()->create();
+    $admin->assignRole(RoleEnum::Admin->value);
+    $reader = User::factory()->create();
+    $reader->assignRole(RoleEnum::Reader->value);
 
-    $collection = Collection::factory()->create(['name' => 'Places', 'slug' => 'places']);
-    CollectionItem::factory()->count(2)->create(['collection_id' => $collection->id]);
+    $places = Collection::factory()->create(['name' => 'Places', 'slug' => 'places']);
+    $venues = Collection::factory()->create(['name' => 'Venues', 'slug' => 'venues']);
+    CollectionItem::factory()->count(2)->for($places)->create();
+    CollectionItem::factory()->for($venues)->create();
+    CollectionPermission::factory()->for($reader->roles()->firstOrFail())->for($venues)->create();
 
-    $this->get(route('dashboard'))
+    $this->actingAs($admin)->get(route('dashboard'))
         ->assertOk()
         ->assertInertia(fn (AssertableInertia $page) => $page
-            ->component('dashboard')
-            ->has('collectionCounts', fn (AssertableInertia $items) => $items
-                ->where('0.name', 'Places')
-                ->where('0.items_count', 2)
-                ->etc()));
+            ->where('collectionCounts', [
+                ['id' => $places->id, 'name' => 'Places', 'slug' => 'places', 'items_count' => 2],
+                ['id' => $venues->id, 'name' => 'Venues', 'slug' => 'venues', 'items_count' => 1],
+            ]));
+
+    $this->actingAs($reader)->get(route('dashboard'))
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('collectionCounts', [
+                ['id' => $venues->id, 'name' => 'Venues', 'slug' => 'venues', 'items_count' => 1],
+            ]));
+});
+
+test('dashboard insights require the collections page permission even with a collection read grant', function () {
+    $user = grantDashboardPermissions(User::factory()->create(), [PermissionEnum::CanShowDashboard->value]);
+    CollectionPermission::factory()->for($user->roles()->firstOrFail())->create();
+
+    $this->actingAs($user)->get(route('dashboard'))
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page->where('collectionCounts', []));
 });
 
 test('super-admin can visit the dashboard', function () {
