@@ -27,6 +27,23 @@ use Throwable;
  */
 class PerformanceSettingsController extends Controller
 {
+    /** Old global entries are still cleared when operators flush caches after upgrading. */
+    private const array LEGACY_DASHBOARD_CACHE_KEYS = [
+        'dashboard:latest-activity',
+        'dashboard:file-stats',
+        'dashboard:upload-health',
+        'dashboard:most-active-users:24h',
+        'dashboard:suspicious-events:1h',
+        'dashboard:stuck-orphan-uploads',
+        'dashboard:health',
+        'dashboard:largest-files',
+        'dashboard:file-stats-by-disk',
+        'dashboard:storage-trend:14d',
+        'dashboard:collection-counts',
+        'dashboard:activity-over-time:30d',
+        'dashboard:content-event-breakdown:30d',
+    ];
+
     public function __construct(
         private readonly PublicApiResponseCacheService $publicApiResponseCache,
         private readonly CollectionPermissionGuardService $collectionPermissionGuard,
@@ -114,6 +131,10 @@ class PerformanceSettingsController extends Controller
     public function flushDashboardMetrics(): RedirectResponse
     {
         Cache::forever(DashboardOverviewMetricsService::HEALTH_CACHE_GENERATION, (string) Str::uuid());
+
+        foreach (self::LEGACY_DASHBOARD_CACHE_KEYS as $key) {
+            Cache::forget($key);
+        }
 
         return to_route('performance.edit')
             ->with('success', __('Dashboard metrics cache flushed.'));

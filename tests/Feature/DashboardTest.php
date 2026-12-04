@@ -435,6 +435,16 @@ test('dashboard health caches are isolated by operational permissions', function
     $this->actingAs($reader)->get(route('dashboard'))
         ->assertOk()
         ->assertInertia(fn (AssertableInertia $page) => $page->where('health.pending_jobs', 0));
+
+    DB::table('jobs')->delete();
+    $this->actingAs($operator)->get(route('dashboard'))
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page->where('health.pending_jobs', 1));
+
+    $this->post(route('performance.flush-dashboard-metrics'))->assertRedirect(route('performance.edit'));
+    $this->get(route('dashboard'))
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page->where('health.pending_jobs', 0));
 });
 
 test('dashboard item and event totals respect item filters inside a readable collection', function () {
