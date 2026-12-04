@@ -222,7 +222,6 @@ return [
     'App\Services\Collections\PackFieldCreatorService',
     'App\Services\Collections\RepairRenamedFieldSnapshotsService',
     'App\Services\Collections\WysiwygHtmlSanitizerService',
-    'App\Services\Dashboard\DashboardHealthMetricsService',
     'App\Services\Deploy\DeployHookStatusService',
     'App\Services\FileChunkUploadService',
     'App\Services\Files\FileWhereUsedScannerService',

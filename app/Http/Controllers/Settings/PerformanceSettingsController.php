@@ -11,10 +11,12 @@ use App\Models\User;
 use App\Services\Api\CollectionPermissionGuardService;
 use App\Services\Api\FilePermissionGuardService;
 use App\Services\Api\PublicApiResponseCacheService;
+use App\Services\Dashboard\DashboardOverviewMetricsService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Redis;
+use Illuminate\Support\Str;
 use Inertia\Inertia;
 use Inertia\Response;
 use Spatie\Permission\PermissionRegistrar;
@@ -25,26 +27,6 @@ use Throwable;
  */
 class PerformanceSettingsController extends Controller
 {
-    /**
-     * Dashboard metric keys cached by DashboardOverviewMetricsService.
-     *
-     * @var list<string>
-     */
-    public const DASHBOARD_CACHE_KEYS = [
-        'dashboard:latest-activity',
-        'dashboard:file-stats',
-        'dashboard:upload-health',
-        'dashboard:most-active-users:24h',
-        'dashboard:suspicious-events:1h',
-        'dashboard:stuck-orphan-uploads',
-        'dashboard:health',
-        'dashboard:largest-files',
-        'dashboard:file-stats-by-disk',
-        'dashboard:storage-trend:14d',
-        'dashboard:activity-over-time:30d',
-        'dashboard:content-event-breakdown:30d',
-    ];
-
     public function __construct(
         private readonly PublicApiResponseCacheService $publicApiResponseCache,
         private readonly CollectionPermissionGuardService $collectionPermissionGuard,
@@ -127,13 +109,11 @@ class PerformanceSettingsController extends Controller
     }
 
     /**
-     * Forget dashboard metric cache keys.
+     * Invalidate every permission profile of the dashboard health cache.
      */
     public function flushDashboardMetrics(): RedirectResponse
     {
-        foreach (self::DASHBOARD_CACHE_KEYS as $key) {
-            Cache::forget($key);
-        }
+        Cache::forever(DashboardOverviewMetricsService::HEALTH_CACHE_GENERATION, (string) Str::uuid());
 
         return to_route('performance.edit')
             ->with('success', __('Dashboard metrics cache flushed.'));
