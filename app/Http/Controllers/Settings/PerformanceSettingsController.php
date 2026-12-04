@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Http\Controllers\Settings;
 
 use App\Enums\PermissionEnum;
@@ -9,10 +11,12 @@ use App\Models\User;
 use App\Services\Api\CollectionPermissionGuardService;
 use App\Services\Api\FilePermissionGuardService;
 use App\Services\Api\PublicApiResponseCacheService;
+use App\Services\Dashboard\DashboardOverviewMetricsService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Redis;
+use Illuminate\Support\Str;
 use Inertia\Inertia;
 use Inertia\Response;
 use Spatie\Permission\PermissionRegistrar;
@@ -23,12 +27,8 @@ use Throwable;
  */
 class PerformanceSettingsController extends Controller
 {
-    /**
-     * Dashboard metric keys cached by DashboardOverviewMetricsService.
-     *
-     * @var list<string>
-     */
-    public const DASHBOARD_CACHE_KEYS = [
+    /** Old global entries are still cleared when operators flush caches after upgrading. */
+    private const array LEGACY_DASHBOARD_CACHE_KEYS = [
         'dashboard:latest-activity',
         'dashboard:file-stats',
         'dashboard:upload-health',
@@ -126,11 +126,13 @@ class PerformanceSettingsController extends Controller
     }
 
     /**
-     * Forget dashboard metric cache keys.
+     * Invalidate every permission profile of the dashboard health cache.
      */
     public function flushDashboardMetrics(): RedirectResponse
     {
-        foreach (self::DASHBOARD_CACHE_KEYS as $key) {
+        Cache::forever(DashboardOverviewMetricsService::HEALTH_CACHE_GENERATION, (string) Str::uuid());
+
+        foreach (self::LEGACY_DASHBOARD_CACHE_KEYS as $key) {
             Cache::forget($key);
         }
 
