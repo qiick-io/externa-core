@@ -108,13 +108,26 @@ function ownerlessGateSnapshot(array $keyPublicIds): array
                 ->where('source_slot', $grant->source_slot)->value('highest_applied_revision');
             $audit = DB::table('activity_log')->where('event', 'resource_grant_imported')
                 ->where('properties->grant_public_id', $grant->public_id);
+            $grantAuditRows = $audit->get(['description', 'properties'])->map(function (object $entry) use ($grant): array {
+                $properties = json_decode((string) $entry->properties, true, flags: JSON_THROW_ON_ERROR);
+                $properties['grant_public_id'] = ($properties['grant_public_id'] ?? null) === $grant->public_id ? 'this-grant' : null;
+
+                return ['description' => $entry->description, 'properties' => $properties];
+            })->all();
             $grants[] = [
                 'grant' => array_diff_key((array) $grant, array_fill_keys(['id', 'public_id', 'principal_id', 'created_at', 'updated_at'], true)),
-                'terms' => $terms, 'sourceRevision' => $source, 'auditEvents' => $audit->count(), 'auditDescription' => $audit->value('description'),
+                'terms' => $terms, 'sourceRevision' => $source, 'auditEvents' => $grantAuditRows,
             ];
         }
 
         $audits = DB::table('activity_log')->where('event', 'api_key_service_owner_imported')->where('properties->api_key_public_id', $key->uuid);
+        $auditRows = $audits->get(['description', 'properties'])->map(function (object $entry) use ($service, $ceiling): array {
+            $properties = json_decode((string) $entry->properties, true, flags: JSON_THROW_ON_ERROR);
+            $properties['service_principal_id'] = ($properties['service_principal_id'] ?? null) === $service->id ? 'this-service' : null;
+            $properties['ceiling_principal_id'] = ($properties['ceiling_principal_id'] ?? null) === $ceiling->id ? 'this-ceiling' : null;
+
+            return ['description' => $entry->description, 'properties' => $properties];
+        })->all();
         $epoch = DB::table('resource_grant_epochs')->where('boundary_key', $ceiling->organisation_id)
             ->where('subject_key', hash('sha256', "principal:{$ceiling->id}"))->value('version');
         $results['keys'][$key->uuid] = [
@@ -122,7 +135,7 @@ function ownerlessGateSnapshot(array $keyPublicIds): array
             'ceilingRootUserId' => (int) $ceilingRoot->user_id,
             'service' => ownerlessGatePrincipal($service),
             'ceiling' => ownerlessGatePrincipal($ceiling),
-            'epoch' => $epoch, 'grants' => $grants, 'auditEvents' => $audits->count(), 'auditDescription' => $audits->value('description'),
+            'epoch' => $epoch, 'grants' => $grants, 'auditEvents' => $auditRows,
         ];
     }
 

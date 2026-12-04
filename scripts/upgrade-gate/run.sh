@@ -165,7 +165,16 @@ test_fresh_installation() {
     # PHPUnit owns its database lifecycle, as it does in the ordinary CI suite.
     local tests=()
     if [[ "$mode" == --focused ]]; then
-        tests=(tests/Feature/Console/UpgradeCommandTest.php tests/Unit/Upgrade/UpgradeCacheWorkflowTest.php)
+        tests=(
+            tests/Feature/Console/UpgradeCommandTest.php
+            tests/Unit/Upgrade/UpgradeCacheWorkflowTest.php
+            tests/Feature/Api/ApiKeyOwnerBindingTest.php
+            tests/Feature/Api/ApiKeyServicePrincipalReplacementTest.php
+        )
+    elif [[ "${CI:-}" == true ]]; then
+        # CI's parallel test databases are derived from this disposable name.
+        export LARAVEL_PARALLEL_TESTING_DROP_DATABASES=1
+        tests=(--parallel --processes=4)
     fi
     in_checkout env APP_ENV=testing QUEUE_CONNECTION=sync vendor/bin/pest "${tests[@]}"
 }
