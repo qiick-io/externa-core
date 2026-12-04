@@ -97,7 +97,6 @@ return [
     'App\Http\Controllers\Settings\Concerns\LogsProjectSettingsUpdateTrait',
     'App\Http\Controllers\Settings\LocaleController',
     'App\Http\Controllers\Settings\NotificationPreferencesController',
-    'App\Http\Controllers\Settings\PerformanceSettingsController',
     'App\Http\Controllers\Settings\ProfileController',
     'App\Http\Controllers\Settings\ProjectContentSettingsController',
     'App\Http\Controllers\Settings\ProjectFilesSettingsController',
