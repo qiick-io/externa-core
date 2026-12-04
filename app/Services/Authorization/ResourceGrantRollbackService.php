@@ -141,8 +141,8 @@ final class ResourceGrantRollbackService
             ->where('source_public_id', $key->uuid)->where('organisation_id', $organisationId)
             ->where('scope_public_id', $collectionId)->where('action_key', $action->value)
             ->when($this->shouldIgnoreSupersededDenials, function (Builder $denials) use ($key, $organisationId): void {
-                $superseded = $this->inventory->forSource(ExternaResourceRegistryService::SPATIE_FALLBACK_SOURCE, [$key->uuid])
-                    ->where('grant.organisationId', $organisationId)->where('revocationReason', ReconcileLegacyResourceGrantsAction::SUPERSEDED)
+                $superseded = $this->inventory->forSource($organisationId, ExternaResourceRegistryService::SPATIE_FALLBACK_SOURCE, [$key->uuid])
+                    ->where('revocationReason', ReconcileLegacyResourceGrantsAction::SUPERSEDED)
                     ->pluck('publicId')->all();
                 $denials->whereNotIn('grant_public_id', $superseded);
             })->exists();

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Actions\ApiKeys;
 
+use App\Models\ApiKey;
 use App\Services\Authorization\ExternaResourceRegistryService;
 use App\Services\Authorization\ResourceGrantImportContextService;
 use Illuminate\Support\Collection;
@@ -23,18 +24,22 @@ final readonly class RevokeSpatieFallbackGrantsAction
     /** @return list<string> Public IDs of the compatibility grants found or revoked. */
     public function execute(string $keyPublicId, bool $isDryRun): array
     {
-        if ($isDryRun) {
-            return array_values($this->activeGrants($keyPublicId)->map(static fn (ResourceGrantInventoryData $arm): string => $arm->publicId)->all());
+        $organisationId = ApiKey::query()->useWritePdo()->where('uuid', $keyPublicId)->value('organisation_id');
+
+        if (! is_string($organisationId)) {
+            return [];
         }
 
-        return $this->grants->withinTransaction(function () use ($keyPublicId): array {
+        if ($isDryRun) {
+            return array_values($this->activeGrants($organisationId, $keyPublicId)->map(static fn (ResourceGrantInventoryData $arm): string => $arm->publicId)->all());
+        }
+
+        return $this->grants->withinTransaction(function () use ($organisationId, $keyPublicId): array {
             $revoked = [];
 
-            foreach ($this->activeGrants($keyPublicId) as $arm) {
-                $organisationId = $arm->grant->organisationId;
-
+            foreach ($this->activeGrants($organisationId, $keyPublicId) as $arm) {
                 if ($this->context->run(
-                    (string) $organisationId,
+                    $organisationId,
                     fn (): bool => $this->grants->revoke($arm->publicId, $organisationId, 'legacy-key-compatibility-retired'),
                     compatibilityKeyPublicId: $keyPublicId,
                 )) {
@@ -47,9 +52,9 @@ final readonly class RevokeSpatieFallbackGrantsAction
     }
 
     /** @return Collection<int, ResourceGrantInventoryData> */
-    private function activeGrants(string $keyPublicId): Collection
+    private function activeGrants(string $organisationId, string $keyPublicId): Collection
     {
-        return $this->inventory->forSource(ExternaResourceRegistryService::SPATIE_FALLBACK_SOURCE, [$keyPublicId])
-            ->whereNotNull('grant.organisationId')->whereNull('revokedAt');
+        return $this->inventory->forSource($organisationId, ExternaResourceRegistryService::SPATIE_FALLBACK_SOURCE, [$keyPublicId])
+            ->whereNull('revokedAt');
     }
 }

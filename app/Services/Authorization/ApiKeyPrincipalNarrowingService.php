@@ -62,9 +62,9 @@ final readonly class ApiKeyPrincipalNarrowingService implements PrincipalNarrowi
 
         $this->context->run($organisationId, function () use ($organisationId, $principalIds, $keyPublicIds): void {
             $grantIds = $this->inventory->forSubjects($organisationId, GrantSubjectEnum::Principal, $principalIds)
-                ->concat($this->inventory->forSource(ExternaResourceRegistryService::SPATIE_FALLBACK_SOURCE, $keyPublicIds))
-                ->concat($this->inventory->forSource(ExternaResourceRegistryService::CREDENTIAL_SOURCE, $keyPublicIds))
-                ->where('grant.organisationId', $organisationId)->whereNull('revokedAt')->pluck('publicId')->unique();
+                ->concat($this->inventory->forSource($organisationId, ExternaResourceRegistryService::SPATIE_FALLBACK_SOURCE, $keyPublicIds))
+                ->concat($this->inventory->forSource($organisationId, ExternaResourceRegistryService::CREDENTIAL_SOURCE, $keyPublicIds))
+                ->whereNull('revokedAt')->pluck('publicId')->unique();
 
             foreach ($grantIds as $publicId) {
                 if (! $this->grants->revoke($publicId, $organisationId, 'principal-narrowed')) {

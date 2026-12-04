@@ -39,8 +39,8 @@ final readonly class ReconcileLegacyResourceGrantsAction
 
         $this->context->run(Organisation::DEFAULT_ID, function () use (&$changes): void {
             $roleSources = [ExternaResourceRegistryService::COLLECTION_ROLE_SOURCE, ExternaResourceRegistryService::FILE_ROLE_SOURCE];
-            $roleArms = $this->inventory->forSource($roleSources[0])->concat($this->inventory->forSource($roleSources[1]))
-                ->where('grant.organisationId', Organisation::DEFAULT_ID)->sortBy('grant.sourceRevision')
+            $roleArms = $this->inventory->forSource(Organisation::DEFAULT_ID, $roleSources[0])
+                ->concat($this->inventory->forSource(Organisation::DEFAULT_ID, $roleSources[1]))->sortBy('grant.sourceRevision')
                 ->keyBy(fn (ResourceGrantInventoryData $arm): string => $this->identity($arm->grant));
             $roleSlots = [];
 
@@ -77,7 +77,7 @@ final readonly class ReconcileLegacyResourceGrantsAction
             }
 
             $source = ExternaResourceRegistryService::SPATIE_FALLBACK_SOURCE;
-            $fallbackArms = $this->inventory->forSource($source)->where('grant.organisationId', Organisation::DEFAULT_ID)->groupBy('grant.sourcePublicId');
+            $fallbackArms = $this->inventory->forSource(Organisation::DEFAULT_ID, $source)->groupBy('grant.sourcePublicId');
             $fallbackSlots = $this->inventory->sourceSlots($source);
 
             foreach ($fallbackArms as $keyId => $previousGrants) {

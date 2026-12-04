@@ -88,9 +88,9 @@ final readonly class LegacyApiKeyCollectionGrantsService
             return;
         }
 
-        $roleArms = $this->inventory->forSource(ExternaResourceRegistryService::COLLECTION_ROLE_SOURCE, array_values($permissions->pluck('public_id')->all()))
-            ->whereNull('revokedAt')->filter(static fn (ResourceGrantInventoryData $arm): bool => $arm->grant->organisationId === $organisation
-                && $arm->grant->subjectKind === GrantSubjectEnum::Role && $arm->grant->subject === $key->role_id
+        $roleArms = $this->inventory->forSource($organisation, ExternaResourceRegistryService::COLLECTION_ROLE_SOURCE, array_values($permissions->pluck('public_id')->all()))
+            ->whereNull('revokedAt')->filter(static fn (ResourceGrantInventoryData $arm): bool => $arm->grant->subjectKind === GrantSubjectEnum::Role
+                && $arm->grant->subject === $key->role_id
                 && $arm->grant->effect === GrantEffectEnum::Allow)->values();
 
         $armsByPermission = $roleArms->groupBy('grant.sourcePublicId');
