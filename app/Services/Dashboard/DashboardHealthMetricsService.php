@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Services\Dashboard;
 
 use Illuminate\Support\Facades\DB;
@@ -19,23 +21,21 @@ class DashboardHealthMetricsService
     /**
      * @return array<string, mixed>
      */
-    public function summary(): array
+    public function summary(bool $canViewJobs = true, bool $canViewPulse = true, bool $canViewHorizon = true): array
     {
-        $horizon = $this->horizonMetrics();
-
         return [
             'queue_connection' => (string) config('queue.default'),
             'broadcast_connection' => (string) config('broadcasting.default'),
-            'pulse_enabled' => (bool) config('pulse.enabled'),
-            'pulse_ingest' => (string) config('pulse.ingest.driver', 'storage'),
-            'pulse_available' => $this->pulseAvailable(),
+            'pulse_enabled' => $canViewPulse && (bool) config('pulse.enabled'),
+            'pulse_ingest' => $canViewPulse ? (string) config('pulse.ingest.driver', 'storage') : '',
+            'pulse_available' => $canViewPulse && $this->pulseAvailable(),
             'redis_ok' => $this->redisOk(),
-            'failed_jobs' => $this->failedJobsCount(),
-            'pending_jobs' => $this->pendingJobsCount(),
-            'exceptions_24h' => $this->pulseTypeCount('exception', 24),
-            'slow_jobs_24h' => $this->pulseTypeCount('slow_job', 24),
-            'slow_queries_24h' => $this->pulseTypeCount('slow_query', 24),
-            'horizon' => $horizon,
+            'failed_jobs' => $canViewJobs ? $this->failedJobsCount() : 0,
+            'pending_jobs' => $canViewJobs ? $this->pendingJobsCount() : 0,
+            'exceptions_24h' => $canViewPulse ? $this->pulseTypeCount('exception', 24) : 0,
+            'slow_jobs_24h' => $canViewPulse ? $this->pulseTypeCount('slow_job', 24) : 0,
+            'slow_queries_24h' => $canViewPulse ? $this->pulseTypeCount('slow_query', 24) : 0,
+            'horizon' => $this->horizonMetrics($canViewHorizon),
         ];
     }
 
@@ -88,7 +88,7 @@ class DashboardHealthMetricsService
      *     workloads: list<array{name: string, length: int, wait: int, processes: int}>
      * }
      */
-    protected function horizonMetrics(): array
+    protected function horizonMetrics(bool $canViewHorizon): array
     {
         $empty = [
             'available' => false,
@@ -102,7 +102,7 @@ class DashboardHealthMetricsService
             'workloads' => [],
         ];
 
-        if (! interface_exists(MetricsRepository::class)) {
+        if (! $canViewHorizon || ! interface_exists(MetricsRepository::class)) {
             return $empty;
         }
 

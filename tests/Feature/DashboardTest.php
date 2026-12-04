@@ -2,19 +2,29 @@
 
 declare(strict_types=1);
 
+use App\Enums\FieldTypeEnum;
 use App\Enums\FileTypeEnum;
 use App\Enums\PermissionEnum;
 use App\Enums\RoleEnum;
 use App\Models\Collection;
+use App\Models\CollectionField;
 use App\Models\CollectionItem;
+use App\Models\CollectionPermission;
 use App\Models\File;
 use App\Models\FileUpload;
 use App\Models\Role;
 use App\Models\User;
+use App\Services\Collections\CollectionItemDataNormalizerService;
+use App\Services\Collections\CollectionItemValuesWriterService;
+use App\Services\Dashboard\DashboardOverviewMetricsService;
 use Database\Seeders\PermissionSeeder;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia;
+use Spatie\Activitylog\Models\Activity;
 
 function grantDashboardPermissions(User $user, array $permissions): User
 {
@@ -26,6 +36,20 @@ function grantDashboardPermissions(User $user, array $permissions): User
     $user->syncRoles([$role]);
 
     return $user;
+}
+
+/** @param list<string> $permissions */
+function createDashboardCollectionReader(Collection $collection, array $permissions = []): User
+{
+    $reader = grantDashboardPermissions(User::factory()->create(), [
+        PermissionEnum::CanShowDashboard->value,
+        PermissionEnum::CanShowCollections->value,
+        ...$permissions,
+    ]);
+
+    CollectionPermission::factory()->for($reader->roles()->firstOrFail())->for($collection)->create();
+
+    return $reader;
 }
 
 beforeEach(function () {
@@ -48,16 +72,21 @@ test('authenticated users without permission cannot visit the dashboard', functi
 test('authorized users can visit the dashboard', function () {
     $user = grantDashboardPermissions(User::factory()->create(), [
         PermissionEnum::CanShowDashboard->value,
+        PermissionEnum::CanShowActivityLogs->value,
+        PermissionEnum::CanShowUsers->value,
+        PermissionEnum::CanShowFiles->value,
     ]);
     $this->actingAs($user);
 
     activity()
         ->causedBy($user)
-        ->event('created')
-        ->log('Created something');
+        ->useLog('auth')
+        ->event('login')
+        ->log('User logged in');
 
     activity()
         ->causedBy($user)
+        ->useLog('auth')
         ->event('failed')
         ->log('Failed login');
 
@@ -67,22 +96,6 @@ test('authorized users can visit the dashboard', function () {
         'path' => '/largest-file.bin',
         'disk' => 'assets',
         'size' => 123456789,
-    ]);
-
-    // forceCreate: the backdated timestamps are not mass assignable.
-    FileUpload::query()->forceCreate([
-        'upload_id' => 'test-upload-1',
-        'file_name' => 'orphan-upload.txt',
-        'mime_type' => 'text/plain',
-        'total_size' => 1234,
-        'total_chunks' => 10,
-        'uploaded_chunks' => 2,
-        'disk' => 'assets',
-        'parent_id' => null,
-        'chunks_info' => null,
-        'expires_at' => now()->addMinutes(10),
-        'created_at' => now()->subHours(2),
-        'updated_at' => now()->subHours(2),
     ]);
 
     $this->get(route('dashboard'))
@@ -110,17 +123,7 @@ test('authorized users can visit the dashboard', function () {
                     ->has('description')
                     ->has('created_at')
                     ->etc()))
-            ->has('stuckOrphanUploads', fn (AssertableInertia $items) => $items
-                ->each(fn (AssertableInertia $item) => $item
-                    ->has('id')
-                    ->has('upload_id')
-                    ->has('file_name')
-                    ->has('disk')
-                    ->has('uploaded_chunks')
-                    ->has('total_chunks')
-                    ->has('expires_at')
-                    ->has('created_at')
-                    ->etc()))
+            ->where('stuckOrphanUploads', [])
             ->has('largestFiles', fn (AssertableInertia $items) => $items
                 ->each(fn (AssertableInertia $item) => $item
                     ->has('id')
@@ -190,23 +193,41 @@ test('dashboard health props include pulse and horizon aggregates', function () 
             ->missing('health.can_view_horizon'));
 });
 
-test('dashboard insights include collection item counts', function () {
-    $user = grantDashboardPermissions(User::factory()->create(), [
-        PermissionEnum::CanShowDashboard->value,
-    ]);
-    $this->actingAs($user);
+test('dashboard insights show all collection counts to an admin and only readable counts to a reader', function () {
+    $admin = User::factory()->create();
+    $admin->assignRole(RoleEnum::Admin->value);
+    $reader = User::factory()->create();
+    $reader->assignRole(RoleEnum::Reader->value);
 
-    $collection = Collection::factory()->create(['name' => 'Places', 'slug' => 'places']);
-    CollectionItem::factory()->count(2)->create(['collection_id' => $collection->id]);
+    $places = Collection::factory()->create(['name' => 'Places', 'slug' => 'places']);
+    $venues = Collection::factory()->create(['name' => 'Venues', 'slug' => 'venues']);
+    CollectionItem::factory()->count(2)->for($places)->create();
+    CollectionItem::factory()->for($venues)->create();
+    CollectionPermission::factory()->for($reader->roles()->firstOrFail())->for($venues)->create();
 
-    $this->get(route('dashboard'))
+    $this->actingAs($admin)->get(route('dashboard'))
         ->assertOk()
         ->assertInertia(fn (AssertableInertia $page) => $page
-            ->component('dashboard')
-            ->has('collectionCounts', fn (AssertableInertia $items) => $items
-                ->where('0.name', 'Places')
-                ->where('0.items_count', 2)
-                ->etc()));
+            ->where('collectionCounts', [
+                ['id' => $places->id, 'name' => 'Places', 'slug' => 'places', 'items_count' => 2],
+                ['id' => $venues->id, 'name' => 'Venues', 'slug' => 'venues', 'items_count' => 1],
+            ]));
+
+    $this->actingAs($reader)->get(route('dashboard'))
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('collectionCounts', [
+                ['id' => $venues->id, 'name' => 'Venues', 'slug' => 'venues', 'items_count' => 1],
+            ]));
+});
+
+test('dashboard insights require the collections page permission even with a collection read grant', function () {
+    $user = grantDashboardPermissions(User::factory()->create(), [PermissionEnum::CanShowDashboard->value]);
+    CollectionPermission::factory()->for($user->roles()->firstOrFail())->create();
+
+    $this->actingAs($user)->get(route('dashboard'))
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page->where('collectionCounts', []));
 });
 
 test('super-admin can visit the dashboard', function () {
@@ -264,6 +285,7 @@ test('the deferred file stats by disk load under strict models', function () {
 
     $user = grantDashboardPermissions(User::factory()->create(), [
         PermissionEnum::CanShowDashboard->value,
+        PermissionEnum::CanShowFiles->value,
     ]);
     $this->actingAs($user);
 
@@ -285,4 +307,202 @@ test('the deferred file stats by disk load under strict models', function () {
                 ->where('fileStatsByDisk', [
                     ['disk' => 'assets', 'files_count' => 2, 'files_size_sum' => 150],
                 ])));
+});
+
+test('a dashboard reader without file access cannot see storage metadata or totals', function () {
+    $this->freezeTime();
+    $reader = createDashboardCollectionReader(Collection::factory()->create());
+    $admin = User::factory()->create();
+    $admin->assignRole(RoleEnum::Admin->value);
+    $folder = File::factory()->folder()->create();
+    $file = File::factory()->inFolder($folder)->private()->create(['size' => 450]);
+
+    $this->actingAs($admin)->get(route('dashboard'))
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('fileStats', ['files_count' => 1, 'folders_count' => 1, 'files_size_sum' => 450])
+            ->where('largestFiles.0.name', $file->name)
+            ->where('storageTrend.13.bytes_added', 450));
+
+    $this->actingAs($reader)->get(route('dashboard'))
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('fileStats', ['files_count' => 0, 'folders_count' => 0, 'files_size_sum' => 0])
+            ->where('largestFiles', [])
+            ->where('storageTrend.13.bytes_added', 0)
+            ->loadDeferredProps('storage', fn (AssertableInertia $reload) => $reload->where('fileStatsByDisk', [])));
+});
+
+test('a dashboard reader cannot see upload metadata or totals from the operator queue', function () {
+    $reader = createDashboardCollectionReader(Collection::factory()->create(), [
+        PermissionEnum::CanShowFiles->value,
+        PermissionEnum::CanCreateFiles->value,
+    ]);
+    $operator = User::factory()->create();
+    $operator->assignRole(RoleEnum::SuperAdmin->value);
+    $upload = FileUpload::query()->create([
+        'upload_id' => (string) Str::uuid(),
+        'file_name' => 'operator-upload.txt',
+        'disk' => 'assets',
+        'total_size' => 100,
+        'total_chunks' => 2,
+        'uploaded_chunks' => 1,
+        'expires_at' => now()->subMinute(),
+    ]);
+
+    $this->actingAs($operator)->get(route('dashboard'))
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('uploadHealth', ['in_progress_count' => 1, 'stale_count' => 1])
+            ->has('stuckOrphanUploads', 1)
+            ->has('stuckOrphanUploads.0', fn (AssertableInertia $item) => $item
+                ->where('id', $upload->id)
+                ->where('upload_id', $upload->upload_id)
+                ->where('file_name', $upload->file_name)
+                ->where('disk', $upload->disk)
+                ->where('uploaded_chunks', 1)
+                ->where('total_chunks', 2)
+                ->has('expires_at')
+                ->has('created_at')
+                ->etc()));
+
+    $this->actingAs($reader)->get(route('dashboard'))
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('uploadHealth', ['in_progress_count' => 0, 'stale_count' => 0])
+            ->where('stuckOrphanUploads', []));
+});
+
+test('dashboard file metrics honor the live resource perimeter after cutover', function () {
+    $reader = createDashboardCollectionReader(Collection::factory()->create(), [PermissionEnum::CanShowFiles->value]);
+    $file = File::factory()->private()->create(['size' => 130]);
+    $this->actingAs($reader)->get(route('dashboard'))
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page->where('largestFiles.0.id', $file->id));
+
+    DB::table('access_rollout_state')->where('id', 1)->update(['cutover_epoch' => 1]);
+
+    $this->get(route('dashboard'))->assertServiceUnavailable();
+
+    $reader->refresh();
+    $this->actingAs($reader);
+    $request = Request::create(route('dashboard'));
+    $request->setUserResolver(fn (): User => $reader);
+    $metrics = app(DashboardOverviewMetricsService::class);
+
+    expect($metrics->fileStats($request))->toBe(['files_count' => 0, 'folders_count' => 0, 'files_size_sum' => 0])
+        ->and($metrics->largestFiles($request))->toBe([])
+        ->and($metrics->storageTrend($request, now())[13]['bytes_added'])->toBe(0)
+        ->and($metrics->fileStatsByDisk($request))->toBe([]);
+});
+
+test('dashboard audit and content widgets exclude unreadable collections and free-text references', function () {
+    $this->freezeTime();
+    $readableCollection = Collection::factory()->create(['name' => 'Readable collection']);
+    $hiddenCollection = Collection::factory()->create(['name' => 'Hidden collection']);
+    $reader = createDashboardCollectionReader($readableCollection, [
+        PermissionEnum::CanShowActivityLogs->value,
+        PermissionEnum::CanShowUsers->value,
+    ]);
+    $admin = User::factory()->create();
+    $admin->assignRole(RoleEnum::Admin->value);
+    $readableItem = CollectionItem::factory()->for($readableCollection)->create();
+    $hiddenItem = CollectionItem::factory()->for($hiddenCollection)->create();
+    Activity::query()->delete();
+
+    activity()->performedOn($readableItem)->causedBy($admin)->event('created')->log('Created item');
+    activity()->performedOn($hiddenItem)->causedBy($admin)->event('created')->log('Created item');
+    activity()->performedOn($hiddenCollection)->causedBy($admin)->event('failed')->log('Failed activity');
+    activity()->performedOn($readableCollection)->causedBy($admin)->event('failed')->log('Failed activity');
+    activity()->useLog('ai')->performedOn($hiddenCollection)->causedBy($admin)->event('ai_mutation')->log('AI mutation');
+    activity()->useLog('ai')->performedOn($readableCollection)->causedBy($admin)->event('ai_mutation')
+        ->log('Compared with '.$hiddenCollection->name);
+
+    $this->actingAs($admin)->get(route('dashboard'))
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->has('latestActivity', 6)
+            ->has('suspiciousEvents', 2)
+            ->where('activityOverTime.29.count', 6)
+            ->where('mostActiveUsers.0.activity_count', 6)
+            ->where('contentEventBreakdown.created', 2));
+
+    $this->actingAs($reader)->get(route('dashboard'))
+        ->assertOk()
+        ->assertDontSee($hiddenCollection->name)
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->has('latestActivity', 3)
+            ->where('latestActivity.0.subject.label', $readableCollection->name)
+            ->where('latestActivity.0.description', 'AI mutation')
+            ->has('suspiciousEvents', 1)
+            ->where('activityOverTime.29.count', 3)
+            ->where('mostActiveUsers.0.activity_count', 3)
+            ->where('contentEventBreakdown', ['created' => 1, 'updated' => 0, 'deleted' => 0]));
+});
+
+test('dashboard health caches are isolated by operational permissions', function () {
+    $reader = createDashboardCollectionReader(Collection::factory()->create());
+    $operator = User::factory()->create();
+    $operator->assignRole(RoleEnum::SuperAdmin->value);
+    config(['queue.default' => 'database']);
+    DB::table('jobs')->insert([
+        'queue' => 'default',
+        'payload' => '{}',
+        'attempts' => 0,
+        'available_at' => now()->timestamp,
+        'created_at' => now()->timestamp,
+    ]);
+
+    $this->actingAs($operator)->get(route('dashboard'))
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page->where('health.pending_jobs', 1));
+
+    $this->actingAs($reader)->get(route('dashboard'))
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page->where('health.pending_jobs', 0));
+
+    DB::table('jobs')->delete();
+    $this->actingAs($operator)->get(route('dashboard'))
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page->where('health.pending_jobs', 1));
+
+    $this->post(route('performance.flush-dashboard-metrics'))->assertRedirect(route('performance.edit'));
+    $this->get(route('dashboard'))
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page->where('health.pending_jobs', 0));
+});
+
+test('dashboard item and event totals respect item filters inside a readable collection', function () {
+    $collection = Collection::factory()->create();
+    CollectionField::factory()->for($collection)->create([
+        'name' => 'status',
+        'type' => FieldTypeEnum::String,
+    ]);
+
+    $reader = grantDashboardPermissions(User::factory()->create(), [
+        PermissionEnum::CanShowDashboard->value,
+        PermissionEnum::CanShowCollections->value,
+    ]);
+    CollectionPermission::factory()->for($reader->roles()->firstOrFail())->for($collection)->create([
+        'rules' => [
+            'item_filter' => [
+                'logic' => 'and',
+                'rules' => [['field' => 'status', 'operator' => 'equals', 'value' => 'published']],
+            ],
+        ],
+    ]);
+
+    foreach (['published', 'draft'] as $status) {
+        $item = CollectionItem::factory()->for($collection)->create();
+        $normalized = app(CollectionItemDataNormalizerService::class)
+            ->normalize($collection, ['status' => $status], true);
+        app(CollectionItemValuesWriterService::class)->sync($item, $collection, $normalized);
+    }
+
+    $this->actingAs($reader)->get(route('dashboard'))
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('collectionCounts.0.items_count', 1)
+            ->where('contentEventBreakdown.created', 1)
+            ->where('latestActivity', []));
 });

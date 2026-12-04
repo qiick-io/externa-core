@@ -41,22 +41,22 @@ class DashboardController
 
         return Inertia::render('dashboard', [
             'view' => $view ?? 'overview',
-            'latestActivity' => $this->metrics->latestActivity($now),
-            'fileStats' => $this->metrics->fileStats($now),
-            'uploadHealth' => $this->metrics->uploadHealth($now),
-            'mostActiveUsers' => $this->metrics->mostActiveUsers($now),
-            'suspiciousEvents' => $this->metrics->suspiciousEvents($now),
-            'stuckOrphanUploads' => $this->metrics->stuckOrphanUploads($now),
-            'health' => $this->metrics->health($now),
-            'largestFiles' => $this->metrics->largestFiles($now),
+            'latestActivity' => fn (): array => $this->metrics->latestActivity($request),
+            'fileStats' => fn (): array => $this->metrics->fileStats($request),
+            'uploadHealth' => fn (): array => $this->metrics->uploadHealth($request, $now),
+            'mostActiveUsers' => fn (): array => $this->metrics->mostActiveUsers($request, $now),
+            'suspiciousEvents' => fn (): array => $this->metrics->suspiciousEvents($request, $now),
+            'stuckOrphanUploads' => fn (): array => $this->metrics->stuckOrphanUploads($request, $now),
+            'health' => fn (): array => $this->metrics->health($request, $now),
+            'largestFiles' => fn (): array => $this->metrics->largestFiles($request),
             'fileStatsByDisk' => Inertia::defer(
-                fn (): array => $this->metrics->fileStatsByDisk($now),
+                fn (): array => $this->metrics->fileStatsByDisk($request),
                 'storage',
             ),
-            'storageTrend' => $this->metrics->storageTrend($now),
-            'collectionCounts' => $this->metrics->collectionCounts($now),
-            'activityOverTime' => $this->metrics->activityOverTime($now),
-            'contentEventBreakdown' => $this->metrics->contentEventBreakdown($now),
+            'storageTrend' => fn (): array => $this->metrics->storageTrend($request, $now),
+            'collectionCounts' => fn (): array => $this->metrics->collectionCounts($request),
+            'activityOverTime' => fn (): array => $this->metrics->activityOverTime($request, $now),
+            'contentEventBreakdown' => fn (): array => $this->metrics->contentEventBreakdown($request, $now),
         ]);
     }
 }
