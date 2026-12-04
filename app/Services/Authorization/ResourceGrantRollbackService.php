@@ -15,6 +15,7 @@ use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use LogicException;
+use Qiick\Access\Resources\ResourceGrantInventoryService;
 
 /** Keeps the legacy view within live grants after cutover and retains explicit revocations before it. */
 final class ResourceGrantRollbackService
@@ -24,6 +25,8 @@ final class ResourceGrantRollbackService
     private ?bool $httpDecision = null;
 
     private bool $shouldIgnoreSupersededDenials = false;
+
+    public function __construct(private readonly ResourceGrantInventoryService $inventory) {}
 
     public function requiresIntersection(): bool
     {
@@ -96,20 +99,30 @@ final class ResourceGrantRollbackService
     /** @param array<array-key, mixed> $grant The original grant while the package's writer lock is held. */
     public function recordDenial(Connection $database, array $grant): void
     {
-        if ($database->transactionLevel() === 0 || ! is_string($grant['public_id'] ?? null)) {
+        if ($database !== DB::connection() || $database->transactionLevel() === 0
+            || ! is_string($grant['public_id'] ?? null) || ! is_string($grant['organisation_id'] ?? null)) {
             throw new LogicException('A grant denial must be mirrored inside the grant transaction.');
         }
 
-        $grantReference = $database->table('resource_grants')->useWritePdo()->where('public_id', $grant['public_id'])
-            ->first(['organisation_id', 'source', 'source_public_id', 'scope_public_id', 'action_key']);
+        // Erasure audit deliberately carries only the public reference and provenance.
+        if (! array_key_exists('scope_public_id', $grant)) {
+            $snapshot = $this->inventory->find($grant['public_id'], $grant['organisation_id']);
 
-        if ($grantReference === null) {
-            throw new LogicException('The grant must still exist when recording its rollback denial.');
+            if ($snapshot === null) {
+                throw new LogicException('The grant must still exist when recording its rollback denial.');
+            }
+
+            $grant['scope_public_id'] = $snapshot->grant->scope->publicId;
+            $grant['action_key'] = $snapshot->grant->actionKey;
         }
 
         $database->table('access_rollback_denials')->insertOrIgnore([
             'grant_public_id' => $grant['public_id'],
-            ...((array) $grantReference),
+            'organisation_id' => $grant['organisation_id'],
+            'source' => $grant['source'],
+            'source_public_id' => $grant['source_public_id'],
+            'scope_public_id' => $grant['scope_public_id'],
+            'action_key' => $grant['action_key'],
             'recorded_at' => now('UTC'),
         ]);
     }
@@ -127,12 +140,11 @@ final class ResourceGrantRollbackService
             ->where('source', ExternaResourceRegistryService::SPATIE_FALLBACK_SOURCE)
             ->where('source_public_id', $key->uuid)->where('organisation_id', $organisationId)
             ->where('scope_public_id', $collectionId)->where('action_key', $action->value)
-            ->when($this->shouldIgnoreSupersededDenials, static function (Builder $denials): void {
-                $denials->whereNotExists(static function (Builder $grants): void {
-                    $grants->from('resource_grants')->select('public_id')
-                        ->whereColumn('resource_grants.public_id', 'access_rollback_denials.grant_public_id')
-                        ->where('revocation_reason', ReconcileLegacyResourceGrantsAction::SUPERSEDED);
-                });
+            ->when($this->shouldIgnoreSupersededDenials, function (Builder $denials) use ($key, $organisationId): void {
+                $superseded = $this->inventory->forSource(ExternaResourceRegistryService::SPATIE_FALLBACK_SOURCE, [$key->uuid])
+                    ->where('grant.organisationId', $organisationId)->where('revocationReason', ReconcileLegacyResourceGrantsAction::SUPERSEDED)
+                    ->pluck('publicId')->all();
+                $denials->whereNotIn('grant_public_id', $superseded);
             })->exists();
     }
 

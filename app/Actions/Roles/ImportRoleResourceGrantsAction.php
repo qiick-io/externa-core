@@ -18,7 +18,6 @@ use App\Services\Authorization\ExternaPerimeterActorResolverService;
 use App\Services\Authorization\ExternaResourceRegistryService;
 use App\Services\Authorization\ResourceGrantImportContextService;
 use Closure;
-use Illuminate\Support\Facades\DB;
 use Qiick\Access\Data\ResourceGrantData;
 use Qiick\Access\Data\ResourceScopeData;
 use Qiick\Access\Enums\GrantEffectEnum;
@@ -26,7 +25,6 @@ use Qiick\Access\Enums\GrantSubjectEnum;
 use Qiick\Access\Principals\Principal;
 use Qiick\Access\Principals\PrincipalDirectory;
 use Qiick\Access\Resources\WriteResourceGrantAction;
-use Qiick\Access\SuperAdminMutex;
 use RuntimeException;
 
 /** Stages action, item and field grants with one complete role witness per legacy rule. */
@@ -47,23 +45,15 @@ final readonly class ImportRoleResourceGrantsAction
      */
     public function execute(?Closure $reconcile = null): void
     {
-        $database = DB::connection();
-        SuperAdminMutex::assertCommittedIsolation($database);
-
-        $import = function () use ($database, $reconcile): void {
+        $import = function () use ($reconcile): void {
             $write = $reconcile ?? function (ResourceGrantData $grant): void {
                 $this->grants->create($grant, isProvisioning: true);
             };
-            $database->transaction(function () use ($database): void {
-                SuperAdminMutex::acquire($database);
-                $this->writeBaselines();
-            });
+            $this->grants->withinTransaction($this->writeBaselines(...));
 
             CollectionPermission::query()->where('allowed', true)->with(['role', 'collection' => fn ($relation) => $relation->withTrashed(), 'collection.fields'])
-                ->chunkById(100, function ($permissions) use ($database, $write): void {
-                    $database->transaction(function () use ($database, $permissions, $write): void {
-                        SuperAdminMutex::acquire($database);
-
+                ->chunkById(100, function ($permissions) use ($write): void {
+                    $this->grants->withinTransaction(function () use ($permissions, $write): void {
                         foreach ($permissions as $permission) {
                             $this->writeCollection($permission, $write);
                         }
@@ -71,10 +61,8 @@ final readonly class ImportRoleResourceGrantsAction
                 });
 
             FilePermission::query()->where('allowed', true)->with('role')
-                ->chunkById(100, function ($permissions) use ($database, $write): void {
-                    $database->transaction(function () use ($database, $permissions, $write): void {
-                        SuperAdminMutex::acquire($database);
-
+                ->chunkById(100, function ($permissions) use ($write): void {
+                    $this->grants->withinTransaction(function () use ($permissions, $write): void {
                         foreach ($permissions as $permission) {
                             $this->writeFile($permission, $write);
                         }

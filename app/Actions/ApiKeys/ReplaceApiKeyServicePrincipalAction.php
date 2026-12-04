@@ -11,14 +11,19 @@ use App\Models\ApiKey;
 use App\Models\User;
 use App\Services\Api\ApiKeyServiceRootSelectionService;
 use App\Services\Authorization\EffectivePermissionResolverService;
+use App\Services\Authorization\ExternaResourceRegistryService;
 use App\Services\Authorization\RequestActorResolverService;
 use App\Services\Authorization\ResourceGrantImportContextService;
-use Illuminate\Support\Facades\DB;
+use InvalidArgumentException;
 use Qiick\Access\Contracts\TeamContextContract;
+use Qiick\Access\Data\ResourceGrantInventoryData;
 use Qiick\Access\Enums\DeactivationReasonEnum;
 use Qiick\Access\Principals\Principal;
 use Qiick\Access\Principals\PrincipalDirectory;
-use Qiick\Access\SuperAdminMutex;
+use Qiick\Access\Resources\CredentialCeilingService;
+use Qiick\Access\Resources\ResourceRegistryService;
+use Qiick\Access\Resources\WriteResourceGrantAction;
+use RuntimeException;
 
 /** Replaces an immutable service identity and keeps existing key material and ceilings. */
 final readonly class ReplaceApiKeyServicePrincipalAction
@@ -33,18 +38,15 @@ final readonly class ReplaceApiKeyServicePrincipalAction
         private ApiKeyServiceRootSelectionService $plans,
         private ReplaceApiKeyCeilingAction $ceilings,
         private ResourceGrantImportContextService $context,
+        private CredentialCeilingService $ceilingProfiles,
+        private WriteResourceGrantAction $grants,
     ) {}
 
     /** A null confirmation previews the change. Confirmation rechecks the authority under the writer lock. */
     public function execute(User $manager, string $servicePrincipalId, int $proposedRootId, ?string $confirmation = null): ApiKeyServicePrincipalReplacementData
     {
-        $connection = DB::connection();
-        $execute = function () use ($manager, $servicePrincipalId, $proposedRootId, $confirmation, $connection): ApiKeyServicePrincipalReplacementData {
+        $execute = function () use ($manager, $servicePrincipalId, $proposedRootId, $confirmation): ApiKeyServicePrincipalReplacementData {
             $lock = $confirmation === null ? null : true;
-            if ($lock !== null) {
-                SuperAdminMutex::assertCommittedIsolation($connection);
-                SuperAdminMutex::acquire($connection);
-            }
 
             $this->permissions->forget();
             $service = Principal::query()->where('type', 'service')->useWritePdo()->lock($lock)->findOrFail($servicePrincipalId);
@@ -78,11 +80,7 @@ final readonly class ReplaceApiKeyServicePrincipalAction
                     $profile = Principal::query()->where('type', 'ceiling')->forOrganisation($organisation)
                         ->where('owner_principal_id', $priorRoot->id)->whereNull('user_id')->whereNull('deactivated_at')
                         ->useWritePdo()->lock($lock)->findOrFail($key->ceiling_principal_id);
-                    $arms = DB::table('resource_grants')->where('principal_id', $profile->id)->whereNull('revoked_at')
-                        ->orderBy('id')->useWritePdo()->lock($lock)->get();
-                    $terms = DB::table('resource_grant_terms')->whereIn('grant_id', $arms->pluck('id'))
-                        ->orderBy('grant_id')->orderBy('branch')->orderBy('requirement')->orderBy('position')->useWritePdo()->lock($lock)->get();
-                    $profiles[$key->id] = ['ceiling' => $profile, 'arms' => array_values($arms->all()), 'terms' => array_values($terms->all())];
+                    $profiles[$key->id] = ['ceiling' => $profile, 'arms' => $this->inspectCeiling($key, $profile)];
                 }
 
                 $activeKeys = array_values($keys->filter(fn (ApiKey $key): bool => $key->isActive())->all());
@@ -108,7 +106,7 @@ final readonly class ReplaceApiKeyServicePrincipalAction
 
                     foreach ($keys as $key) {
                         $profile = $profiles[$key->id];
-                        $newCeiling = $this->ceilings->execute($key, $profile['ceiling'], $newRoot, $profile['arms'], $profile['terms']);
+                        $newCeiling = $this->ceilings->execute($key, $profile['ceiling'], $newRoot);
                         $updated = ApiKey::query()->whereKey($key->id)->where('owner_principal_id', $service->id)
                             ->where('ceiling_principal_id', $profile['ceiling']->id)->where('ceiling_version', $key->ceiling_version)->toBase()
                             ->increment('ceiling_version', extra: ['owner_principal_id' => $replacement->id, 'ceiling_principal_id' => $newCeiling->id]);
@@ -138,7 +136,25 @@ final readonly class ReplaceApiKeyServicePrincipalAction
             }
         };
 
-        return $confirmation === null ? $execute() : $connection->transaction($execute);
+        return $confirmation === null ? $execute() : $this->grants->withinTransaction($execute);
+    }
+
+    /** @return list<ResourceGrantInventoryData> Verified arms used in the replacement confirmation. */
+    private function inspectCeiling(ApiKey $key, Principal $ceiling): array
+    {
+        try {
+            $arms = $this->ceilingProfiles->inspect($ceiling->id, $ceiling->organisation_id);
+        } catch (RuntimeException|InvalidArgumentException) {
+            abort(409, 'The key ceiling terms no longer match their grant.');
+        }
+
+        foreach ($arms as $arm) {
+            abort_unless($arm->grant->source === ExternaResourceRegistryService::CREDENTIAL_SOURCE
+                && $arm->grant->sourcePublicId === $key->uuid
+                && $arm->grant->resourceType !== ResourceRegistryService::OWNER_EQUIVALENT, 409, 'The key ceiling has an unsupported grant.');
+        }
+
+        return $arms;
     }
 
     /** Preserve the complete role witness across all actions, including writes and future rows. */

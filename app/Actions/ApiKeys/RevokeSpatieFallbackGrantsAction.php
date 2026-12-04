@@ -6,11 +6,10 @@ namespace App\Actions\ApiKeys;
 
 use App\Services\Authorization\ExternaResourceRegistryService;
 use App\Services\Authorization\ResourceGrantImportContextService;
-use Illuminate\Database\Query\Builder;
-use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Collection;
+use Qiick\Access\Data\ResourceGrantInventoryData;
+use Qiick\Access\Resources\ResourceGrantInventoryService;
 use Qiick\Access\Resources\WriteResourceGrantAction;
-use Qiick\Access\SuperAdminMutex;
-use RuntimeException;
 
 /** Retires only the compatibility arms from the specified API key through Access's audited writer. */
 final readonly class RevokeSpatieFallbackGrantsAction
@@ -18,35 +17,28 @@ final readonly class RevokeSpatieFallbackGrantsAction
     public function __construct(
         private WriteResourceGrantAction $grants,
         private ResourceGrantImportContextService $context,
+        private ResourceGrantInventoryService $inventory,
     ) {}
 
     /** @return list<string> Public IDs of the compatibility grants found or revoked. */
     public function execute(string $keyPublicId, bool $isDryRun): array
     {
         if ($isDryRun) {
-            return array_values($this->activeGrants($keyPublicId)->pluck('public_id')->map(static function (mixed $grantId): string {
-                if (! is_string($grantId)) {
-                    throw new RuntimeException('An imported compatibility grant is missing its public UUID.');
-                }
-
-                return $grantId;
-            })->all());
+            return array_values($this->activeGrants($keyPublicId)->map(static fn (ResourceGrantInventoryData $arm): string => $arm->publicId)->all());
         }
 
-        $database = DB::connection();
-        SuperAdminMutex::assertCommittedIsolation($database);
-
-        return $database->transaction(function () use ($database, $keyPublicId): array {
-            SuperAdminMutex::acquire($database);
+        return $this->grants->withinTransaction(function () use ($keyPublicId): array {
             $revoked = [];
 
-            foreach ($this->activeGrants($keyPublicId)->lockForUpdate()->get(['organisation_id', 'public_id']) as $grant) {
+            foreach ($this->activeGrants($keyPublicId) as $arm) {
+                $organisationId = $arm->grant->organisationId;
+
                 if ($this->context->run(
-                    $grant->organisation_id,
-                    fn (): bool => $this->grants->revoke($grant->public_id, $grant->organisation_id, 'legacy-key-compatibility-retired'),
+                    (string) $organisationId,
+                    fn (): bool => $this->grants->revoke($arm->publicId, $organisationId, 'legacy-key-compatibility-retired'),
                     compatibilityKeyPublicId: $keyPublicId,
                 )) {
-                    $revoked[] = $grant->public_id;
+                    $revoked[] = $arm->publicId;
                 }
             }
 
@@ -54,9 +46,10 @@ final readonly class RevokeSpatieFallbackGrantsAction
         });
     }
 
-    private function activeGrants(string $keyPublicId): Builder
+    /** @return Collection<int, ResourceGrantInventoryData> */
+    private function activeGrants(string $keyPublicId): Collection
     {
-        return DB::table('resource_grants')->where('source', ExternaResourceRegistryService::SPATIE_FALLBACK_SOURCE)
-            ->where('source_public_id', $keyPublicId)->whereNotNull('organisation_id')->whereNull('revoked_at')->orderBy('id');
+        return $this->inventory->forSource(ExternaResourceRegistryService::SPATIE_FALLBACK_SOURCE, [$keyPublicId])
+            ->whereNotNull('grant.organisationId')->whereNull('revokedAt');
     }
 }

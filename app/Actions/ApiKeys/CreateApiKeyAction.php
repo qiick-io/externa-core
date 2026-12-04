@@ -9,9 +9,8 @@ use App\Data\Api\IssuedApiKeyData;
 use App\Enums\ApiKeyScopeEnum;
 use App\Models\ApiKey;
 use App\Models\User;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
-use Qiick\Access\SuperAdminMutex;
+use Qiick\Access\Resources\WriteResourceGrantAction;
 
 /**
  * Issue a new API key. Only the SHA-256 of the token is stored; the plain token is returned
@@ -22,15 +21,14 @@ use Qiick\Access\SuperAdminMutex;
  */
 final class CreateApiKeyAction
 {
-    public function __construct(private readonly BindHumanApiKeyAction $bind) {}
+    public function __construct(
+        private readonly BindHumanApiKeyAction $bind,
+        private readonly WriteResourceGrantAction $grants,
+    ) {}
 
     public function execute(ApiKeyData $apiKeyData): IssuedApiKeyData
     {
-        $database = DB::connection();
-        SuperAdminMutex::assertCommittedIsolation($database);
-
-        return $database->transaction(function () use ($apiKeyData, $database): IssuedApiKeyData {
-            SuperAdminMutex::acquire($database);
+        return $this->grants->withinTransaction(function () use ($apiKeyData): IssuedApiKeyData {
             $owner = User::query()->where('is_active', true)->whereNotNull('email_verified_at')->lockForUpdate()
                 ->find($apiKeyData->ownerId ?? $apiKeyData->creator->id);
 

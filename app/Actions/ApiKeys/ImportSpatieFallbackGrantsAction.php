@@ -8,15 +8,13 @@ use App\Models\ApiKey;
 use App\Services\Api\LegacyApiKeyCollectionGrantsService;
 use App\Services\Authorization\ExternaResourceRegistryService;
 use App\Services\Authorization\ResourceGrantImportContextService;
-use Illuminate\Database\Connection;
 use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Support\Facades\DB;
 use Qiick\Access\Data\ResourceGrantData;
-use Qiick\Access\Data\ResourceScopeData;
+use Qiick\Access\Data\ResourceGrantInventoryData;
 use Qiick\Access\Enums\GrantEffectEnum;
 use Qiick\Access\Enums\GrantSubjectEnum;
+use Qiick\Access\Resources\ResourceGrantInventoryService;
 use Qiick\Access\Resources\WriteResourceGrantAction;
-use Qiick\Access\SuperAdminMutex;
 use RuntimeException;
 
 /** Captures a released key's fallback arms in the owner's lane without granting the session those arms. */
@@ -26,33 +24,30 @@ final readonly class ImportSpatieFallbackGrantsAction
         private LegacyApiKeyCollectionGrantsService $legacyGrants,
         private ResourceGrantImportContextService $context,
         private WriteResourceGrantAction $grants,
+        private ResourceGrantInventoryService $inventory,
     ) {}
 
     /** Run under the upgrade writer fence. A transaction covers the entire key and its audit. */
     public function execute(): int
     {
-        $database = DB::connection();
-        SuperAdminMutex::assertCommittedIsolation($database);
         $imported = 0;
 
         foreach (ApiKey::query()->issuedKeys()->whereNotNull('owner_id')->whereNotNull('owner_principal_id')
             ->whereNull('revoked_at')->where(fn (Builder $window) => $window->whereNull('expires_at')->orWhere('expires_at', '>=', now()))
             ->lazyById(250) as $key) {
-            $imported += $database->transaction(function () use ($database, $key): int {
-                SuperAdminMutex::acquire($database);
-
-                return $this->importKey($database, ApiKey::query()->lockForUpdate()->findOrFail($key->id));
+            $imported += $this->grants->withinTransaction(function () use ($key): int {
+                return $this->importKey(ApiKey::query()->lockForUpdate()->findOrFail($key->id));
             });
         }
 
         return $imported;
     }
 
-    private function importKey(Connection $database, ApiKey $key): int
+    private function importKey(ApiKey $key): int
     {
         $source = ExternaResourceRegistryService::SPATIE_FALLBACK_SOURCE;
         // A retired arm retains its source slot, so a migration retry cannot resurrect it.
-        if ($database->table('resource_grant_source_slots')->where('source', $source)->where('source_public_id', $key->uuid)->exists()) {
+        if ($this->inventory->sourceSlots($source, $key->uuid) !== []) {
             return 0;
         }
 
@@ -63,10 +58,10 @@ final readonly class ImportSpatieFallbackGrantsAction
             return 0;
         }
 
-        return $this->context->run($organisation, function () use ($database, $key, $owner, $source): int {
+        return $this->context->run($organisation, function () use ($key, $owner, $source): int {
             $grantIds = [];
 
-            foreach ($this->derive($database, $key) as $grant) {
+            foreach ($this->derive($key) as $grant) {
                 $grantIds[] = $this->grants->create($grant, isProvisioning: true);
             }
 
@@ -84,7 +79,7 @@ final readonly class ImportSpatieFallbackGrantsAction
     }
 
     /** @return \Generator<int, ResourceGrantData> */
-    public function derive(Connection $database, ApiKey $key): \Generator
+    public function derive(ApiKey $key): \Generator
     {
         $source = ExternaResourceRegistryService::SPATIE_FALLBACK_SOURCE;
         $permissions = $this->legacyGrants->forKey($key);
@@ -95,16 +90,15 @@ final readonly class ImportSpatieFallbackGrantsAction
             return;
         }
 
-        $roleArms = $database->table('resource_grants')->where('source', ExternaResourceRegistryService::COLLECTION_ROLE_SOURCE)
-            ->whereIn('source_public_id', $permissions->pluck('public_id')->all())
-            ->where('organisation_id', $organisation)->where('role_id', $key->role_id)
-            ->where('subject_kind', GrantSubjectEnum::Role->value)->where('effect', GrantEffectEnum::Allow->value)
-            ->whereNull('revoked_at')->orderBy('id')->get();
+        $roleArms = $this->inventory->forSource(ExternaResourceRegistryService::COLLECTION_ROLE_SOURCE, array_values($permissions->pluck('public_id')->all()))
+            ->whereNull('revokedAt')->filter(static fn (ResourceGrantInventoryData $arm): bool => $arm->grant->organisationId === $organisation
+                && $arm->grant->subjectKind === GrantSubjectEnum::Role && $arm->grant->subject === $key->role_id
+                && $arm->grant->effect === GrantEffectEnum::Allow)->values();
 
-        $armsByPermission = $roleArms->groupBy('source_public_id');
+        $armsByPermission = $roleArms->groupBy('grant.sourcePublicId');
 
         foreach ($permissions as $permission) {
-            $resourceTypes = $armsByPermission->get($permission->public_id)?->pluck('resource_type')->all() ?? [];
+            $resourceTypes = $armsByPermission->get($permission->public_id)?->pluck('grant.resourceType')->all() ?? [];
 
             if (! in_array(ExternaResourceRegistryService::COLLECTIONS, $resourceTypes, true)
                 || ! in_array(ExternaResourceRegistryService::ITEMS, $resourceTypes, true)) {
@@ -113,8 +107,9 @@ final readonly class ImportSpatieFallbackGrantsAction
         }
 
         foreach ($roleArms as $slot => $roleArm) {
-            $constraints = json_decode((string) $roleArm->constraints, true, flags: JSON_THROW_ON_ERROR);
-            if (! is_array($constraints) || $roleArm->scope_kind !== 'collection' || $roleArm->action_kind !== 'single') {
+            $grant = $roleArm->grant;
+
+            if ($grant->scope->kind !== 'collection' || $grant->bundleVersion !== null) {
                 throw new RuntimeException("Invalid staged role grant for API key {$key->uuid}.");
             }
 
@@ -122,11 +117,11 @@ final readonly class ImportSpatieFallbackGrantsAction
                 GrantSubjectEnum::Principal,
                 $owner,
                 $organisation,
-                (string) $roleArm->resource_type,
-                new ResourceScopeData('collection', $roleArm->scope_public_id),
-                (string) $roleArm->action_key,
+                $grant->resourceType,
+                $grant->scope,
+                $grant->actionKey,
                 GrantEffectEnum::Allow,
-                [...$constraints, ExternaResourceRegistryService::COMPATIBILITY_KEY => ['version' => 1, 'operator' => 'equals', 'value' => $key->uuid]],
+                [...$grant->constraints, ExternaResourceRegistryService::COMPATIBILITY_KEY => ['version' => 1, 'operator' => 'equals', 'value' => $key->uuid]],
                 source: $source,
                 sourcePublicId: $key->uuid,
                 sourceSlot: $slot,

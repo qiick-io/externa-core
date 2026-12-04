@@ -9,6 +9,8 @@ use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 use LogicException;
 use Qiick\Access\Contracts\PrincipalNarrowingContract;
+use Qiick\Access\Enums\GrantSubjectEnum;
+use Qiick\Access\Resources\ResourceGrantInventoryService;
 use Qiick\Access\Resources\WriteResourceGrantAction;
 
 /**
@@ -21,6 +23,7 @@ final readonly class ApiKeyPrincipalNarrowingService implements PrincipalNarrowi
     public function __construct(
         private ResourceGrantImportContextService $context,
         private WriteResourceGrantAction $grants,
+        private ResourceGrantInventoryService $inventory,
     ) {}
 
     /**
@@ -47,7 +50,8 @@ final readonly class ApiKeyPrincipalNarrowingService implements PrincipalNarrowi
             ->where(function (Builder $bindings) use ($principalIds): void {
                 $bindings->whereIn('owner_principal_id', $principalIds)->orWhereIn('ceiling_principal_id', $principalIds);
             });
-        $keyPublicIds = (clone $keys)->orderBy('id')->lockForUpdate()->pluck('uuid')->all();
+        $keyPublicIds = array_values((clone $keys)->orderBy('id')->lockForUpdate()->pluck('uuid')
+            ->map(static fn (mixed $publicId): string => is_string($publicId) ? $publicId : throw new LogicException('A credential is missing its public UUID.'))->all());
 
         $keys->whereNull('revoked_at')->update([
             'revoked_at' => now(),
@@ -56,14 +60,11 @@ final readonly class ApiKeyPrincipalNarrowingService implements PrincipalNarrowi
             'updated_at' => now(),
         ]);
 
-        $this->context->run($organisationId, function () use ($connection, $organisationId, $principalIds, $keyPublicIds): void {
-            $grantIds = $connection->table('resource_grants')->where('organisation_id', $organisationId)
-                ->whereNull('revoked_at')->where(function (Builder $grants) use ($principalIds, $keyPublicIds): void {
-                    $grants->whereIn('principal_id', $principalIds)->orWhere(function (Builder $fallbacks) use ($keyPublicIds): void {
-                        $fallbacks->whereIn('source', [ExternaResourceRegistryService::SPATIE_FALLBACK_SOURCE, ExternaResourceRegistryService::CREDENTIAL_SOURCE])
-                            ->whereIn('source_public_id', $keyPublicIds);
-                    });
-                })->orderBy('id')->lockForUpdate()->pluck('public_id');
+        $this->context->run($organisationId, function () use ($organisationId, $principalIds, $keyPublicIds): void {
+            $grantIds = $this->inventory->forSubjects($organisationId, GrantSubjectEnum::Principal, $principalIds)
+                ->concat($this->inventory->forSource(ExternaResourceRegistryService::SPATIE_FALLBACK_SOURCE, $keyPublicIds))
+                ->concat($this->inventory->forSource(ExternaResourceRegistryService::CREDENTIAL_SOURCE, $keyPublicIds))
+                ->where('grant.organisationId', $organisationId)->whereNull('revokedAt')->pluck('publicId')->unique();
 
             foreach ($grantIds as $publicId) {
                 if (! $this->grants->revoke($publicId, $organisationId, 'principal-narrowed')) {

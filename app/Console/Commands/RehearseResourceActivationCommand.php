@@ -9,9 +9,9 @@ use App\Services\Api\ApiKeyUpgradeReportService;
 use App\Services\Authorization\LegacyAclStagingService;
 use App\Services\Authorization\ResourceGrantRollbackService;
 use Illuminate\Console\Command;
+use Illuminate\Database\Connection;
 use Illuminate\Support\Facades\Cache;
-use Illuminate\Support\Facades\DB;
-use Qiick\Access\SuperAdminMutex;
+use Qiick\Access\Resources\WriteResourceGrantAction;
 use RuntimeException;
 
 /** Rehearses the stage, fence, and publish sequence on a drained installation. */
@@ -26,6 +26,7 @@ final class RehearseResourceActivationCommand extends Command
         LegacyAclStagingService $staging,
         ApiKeyUpgradeReportService $report,
         ResourceGrantRollbackService $rollback,
+        WriteResourceGrantAction $grants,
     ): int {
         if (! app()->isDownForMaintenance()) {
             $this->error('Enter maintenance mode and stop workers and schedulers before rehearsing activation.');
@@ -33,14 +34,11 @@ final class RehearseResourceActivationCommand extends Command
             return self::FAILURE;
         }
 
-        $database = DB::connection();
-        SuperAdminMutex::assertCommittedIsolation($database);
         $cacheDriver = Cache::getDefaultDriver();
         Cache::setDefaultDriver('array');
 
         try {
-            return $database->transaction(function () use ($database, $reconcile, $staging, $report, $rollback): int {
-                SuperAdminMutex::acquire($database, shouldAdvance: false);
+            return $grants->withinTransaction(function (Connection $database) use ($reconcile, $staging, $report, $rollback): int {
                 $checkpoint = $database->table('access_rollout_state')->where('id', 1);
                 $state = $checkpoint->lockForUpdate()->first();
                 $step = $this->argument('step');

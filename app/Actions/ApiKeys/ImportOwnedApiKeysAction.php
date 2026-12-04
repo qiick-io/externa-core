@@ -8,27 +8,26 @@ use App\Enums\RoleEnum;
 use App\Models\ApiKey;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Support\Facades\DB;
-use Qiick\Access\SuperAdminMutex;
+use Qiick\Access\Resources\WriteResourceGrantAction;
 
 /** Backfills existing active API keys with their unchanged human owners and ceilings. */
 final readonly class ImportOwnedApiKeysAction
 {
-    public function __construct(private BindHumanApiKeyAction $bind) {}
+    public function __construct(
+        private BindHumanApiKeyAction $bind,
+        private WriteResourceGrantAction $grants,
+    ) {}
 
     /** Each committed key is skipped on retry. Revoked and expired records stay intact. */
     public function execute(): int
     {
-        $database = DB::connection();
-        SuperAdminMutex::assertCommittedIsolation($database);
         $imported = 0;
         ApiKey::query()->whereNotNull('owner_id')->whereNull('owner_principal_id')->whereNull('revoked_at')
             ->where(fn (Builder $window) => $window->whereNull('expires_at')->orWhere('expires_at', '>=', now()))
             ->whereHas('owner', fn (Builder $owner) => $owner->where('is_active', true))
             ->whereHas('role', fn (Builder $role) => $role->where('name', '!=', RoleEnum::SuperAdmin->value))
-            ->lazyById(250)->each(function (ApiKey $record) use ($database, &$imported): void {
-                $imported += $database->transaction(function () use ($database, $record): int {
-                    SuperAdminMutex::acquire($database);
+            ->lazyById(250)->each(function (ApiKey $record) use (&$imported): void {
+                $imported += $this->grants->withinTransaction(function () use ($record): int {
                     $key = ApiKey::query()->lockForUpdate()->findOrFail($record->id);
 
                     if ($key->owner_principal_id !== null || ! $key->isActive()) {

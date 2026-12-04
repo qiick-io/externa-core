@@ -41,7 +41,7 @@
         "league/flysystem-aws-s3-v3": "^3.25",
         "nuwave/lighthouse": "^6.69",
         "phpoffice/phpspreadsheet": "^5.9",
-        "qiick/laravel-access": "dev-develop#54c0a6a9530e566d1f078065db12fe36323dabb0",
+        "qiick/laravel-access": "dev-develop#7e68ae0b135995bef30c235ca46897f5dcf59253",
         "qiick/laravel-oidc": "^1.0@beta",
         "smalot/pdfparser": "^2.12",
         "spatie/eloquent-sortable": "^5.0",
