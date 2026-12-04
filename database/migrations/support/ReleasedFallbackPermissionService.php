@@ -6,19 +6,15 @@ namespace Database\Migrations\Support;
 
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
-use Qiick\Access\Contracts\TeamContextContract;
 
 /** Reads the installed role and permission tables for the one-time Spatie fallback import. */
-final readonly class ReleasedFallbackPermissionService
+final class ReleasedFallbackPermissionService
 {
     private const string USER_MORPH_TYPE = 'App\\Models\\User';
 
-    public function __construct(private TeamContextContract $teams) {}
-
-    /** @return array{isSuperAdmin: bool, roleIds: list<int>, permissionNames: list<string>} */
-    public function forMember(int $userId): array
+    /** @return array{isSuperAdmin: bool, roleIds: list<int>, roleNames: list<string>, permissionNames: list<string>} */
+    public function forMember(int $userId, int|string|null $team): array
     {
-        $team = $this->teams->currentId();
         $directRoles = DB::table('model_has_roles')
             ->join('roles', 'roles.id', '=', 'model_has_roles.role_id')
             ->where('model_has_roles.model_type', self::USER_MORPH_TYPE)->where('model_has_roles.model_id', $userId);
@@ -50,9 +46,17 @@ final readonly class ReleasedFallbackPermissionService
             ->union(DB::table('role_has_permissions')->whereIn('role_id', $nonSuperAdminRoles)->select('permission_id'));
         $permissions = DB::table('permissions')->whereIn('id', $permissionIds)->pluck('name')->filter(static fn (mixed $name): bool => is_string($name));
 
+        $roleIds = array_values($roles->pluck('id')->map(static fn (mixed $id): int => (int) $id)->all());
+        sort($roleIds, SORT_STRING);
+        $roleNames = $roles->pluck('name')->filter(static fn (mixed $name): bool => is_string($name))->all();
+        if ($isSuperAdmin) {
+            $roleNames[] = 'super-admin';
+        }
+
         return [
             'isSuperAdmin' => $isSuperAdmin,
-            'roleIds' => array_values($roles->pluck('id')->map(static fn (mixed $id): int => (int) $id)->all()),
+            'roleIds' => $roleIds,
+            'roleNames' => array_values(array_unique($roleNames)),
             'permissionNames' => array_values($permissions->all()),
         ];
     }

@@ -31,6 +31,11 @@ if (DB::getDriverName() !== getenv('DB_CONNECTION') || DB::connection()->getData
     throw new RuntimeException('The application is connected to a database outside this rehearsal.');
 }
 
+if ($phase === 'upgrade') {
+    require __DIR__.'/ownerless.php';
+    exit(upgradeWithOwnerlessParity($application->make(ConsoleKernel::class), $evidence));
+}
+
 if ($phase === 'seed') {
     $fixture = seedUpgradeInstallation();
     $availableMigrations = array_map(fn (string $file): string => basename($file, '.php'), glob($repository.'/database/migrations/*.php'));

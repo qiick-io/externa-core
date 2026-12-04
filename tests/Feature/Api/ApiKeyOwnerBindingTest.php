@@ -22,6 +22,7 @@ use App\Models\Role;
 use App\Models\User;
 use App\Services\Api\ApiKeyAuthenticatorService;
 use App\Services\Api\ApiKeyOwnerService;
+use App\Services\Api\ApiKeyUpgradeReportService;
 use App\Services\Api\CollectionPermissionGuardService;
 use App\Services\Api\CollectionPermissionSyncService;
 use App\Services\Authorization\EffectivePermissionResolverService;
@@ -30,6 +31,7 @@ use App\Services\Authorization\ExternaResourceRegistryService;
 use App\Services\Collections\CollectionItemValuesWriterService;
 use App\Services\Settings\ProjectSettingsService;
 use App\Services\Settings\SettingsRepositoryService;
+use Database\Migrations\Support\ReleasedOwnerlessKeySelectorService;
 use Database\Seeders\PermissionSeeder;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Http\Request;
@@ -420,6 +422,9 @@ it('chooses a root covering all ownerless keys or reports the fallback and lost 
     }
 
     $report->assertSuccessful();
+    $livePlan = app(ApiKeyUpgradeReportService::class)->defaultOrganisationServiceRoot();
+    expect(app(ReleasedOwnerlessKeySelectorService::class)->select(Organisation::DEFAULT_ID, shouldReportLosses: true))
+        ->toBe(['rootUserId' => $candidate->id, 'losses' => $livePlan->losses]);
     expect($credential['key']->fresh()->owner_id)->toBeNull();
 })->with([
     'later admin covers the legacy rows' => [true],
@@ -452,6 +457,10 @@ it('requires action and field parity even when an ownerless key keeps every read
         ->expectsOutputToContain('"resource":"files","rowIds":[],"action":"update","actionLost":true')
         ->expectsOutputToContain('"resource":"files","rowIds":[],"action":"delete","actionLost":true')
         ->assertSuccessful();
+
+    $livePlan = app(ApiKeyUpgradeReportService::class)->defaultOrganisationServiceRoot();
+    expect(app(ReleasedOwnerlessKeySelectorService::class)->select(Organisation::DEFAULT_ID, shouldReportLosses: true))
+        ->toBe(['rootUserId' => $reader['user']->id, 'losses' => $livePlan->losses]);
 
     $later = makeAclOwner($collection, CollectionPermissionActionEnum::cases());
     $later['user']->assignRole(RoleEnum::Admin->value);

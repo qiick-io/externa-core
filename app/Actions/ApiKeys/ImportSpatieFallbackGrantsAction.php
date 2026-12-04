@@ -15,6 +15,7 @@ use Illuminate\Database\Connection;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Qiick\Access\Contracts\TeamContextContract;
 use Qiick\Access\Data\ResourceGrantData;
 use Qiick\Access\Data\ResourceScopeData;
 use Qiick\Access\Enums\GrantEffectEnum;
@@ -28,6 +29,7 @@ final readonly class ImportSpatieFallbackGrantsAction
 {
     public function __construct(
         private ReleasedFallbackPermissionService $legacyPermissions,
+        private TeamContextContract $teams,
         private ResourceGrantImportContextService $context,
         private WriteResourceGrantAction $grants,
     ) {}
@@ -142,7 +144,7 @@ final readonly class ImportSpatieFallbackGrantsAction
             return collect();
         }
 
-        $authority = $this->legacyPermissions->forMember($key->owner_id);
+        $authority = $this->legacyPermissions->forMember($key->owner_id, $this->teams->currentId());
         $organisation = $key->organisation_id ?? ReleasedAccessDefaults::ORGANISATION_ID;
 
         if ($authority['isSuperAdmin'] || ! in_array('can-show-collections', $authority['permissionNames'], true)

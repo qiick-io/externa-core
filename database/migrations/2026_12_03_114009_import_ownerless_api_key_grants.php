@@ -2,8 +2,8 @@
 
 declare(strict_types=1);
 
-use App\Actions\ApiKeys\ImportOwnerlessApiKeysAction;
 use App\Exceptions\IrreversibleMigrationException;
+use Database\Migrations\Support\ReleasedOwnerlessKeyImportAction;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Support\Facades\DB;
 
@@ -15,7 +15,7 @@ return new class extends Migration
     public function up(): void
     {
         if (! DB::connection()->pretending()) {
-            app(ImportOwnerlessApiKeysAction::class)->execute();
+            app(ReleasedOwnerlessKeyImportAction::class)->execute();
         }
     }
 

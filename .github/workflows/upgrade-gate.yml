@@ -97,4 +97,5 @@ jobs:
             ${{ runner.temp }}/externa-upgrade-gate/**/files-*.json
             ${{ runner.temp }}/externa-upgrade-gate/**/permissions-*.json
             ${{ runner.temp }}/externa-upgrade-gate/**/responses-*.json
+            ${{ runner.temp }}/externa-upgrade-gate/**/ownerless-*.json
           retention-days: 7

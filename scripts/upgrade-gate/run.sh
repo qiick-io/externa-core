@@ -132,7 +132,7 @@ rehearse() {
     stage before in_checkout env LIGHTHOUSE_QUERY_CACHE_ENABLE=false php "$gate/probe.php" before "$case_evidence" "$root" || failed=1
     stage switch git -C "$checkout" switch --quiet --detach "$destination" || return
     stage destination-dependencies install_dependencies || return
-    stage upgrade in_checkout php artisan externa:upgrade --force --no-interaction || return
+    stage upgrade in_checkout php "$gate/probe.php" upgrade "$case_evidence" "$root" || return
     stage after in_checkout env LIGHTHOUSE_QUERY_CACHE_ENABLE=false php "$gate/probe.php" after "$case_evidence" "$root" || failed=1
     stage ui in_checkout php "$gate/probe.php" ui "$case_evidence" "$root" || failed=1
 
