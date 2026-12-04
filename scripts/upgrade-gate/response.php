@@ -270,6 +270,10 @@ function compareGateResponses(array $before, array $after, array $permissionsBef
     $allowlist = require __DIR__.'/intended-differences.php';
     $sourceVersion = ltrim($sourceTag, 'v');
 
+    foreach (array_keys(array_diff_key($permissionsAfter, $permissionsBefore)) as $actor) {
+        $violations[] = "Unexpected actor {$actor} in upgraded permission matrix.";
+    }
+
     foreach ($permissionsBefore as $actor => $permissions) {
         $current = $permissionsAfter[$actor] ?? [];
         $gained = $lost = [];
@@ -323,6 +327,11 @@ function compareGateResponses(array $before, array $after, array $permissionsBef
             }
 
             $bearer = $allowlist['bearer'][$actor] ?? null;
+
+            if (in_array($actor, ['key:ownerless-filtered', 'key:mcp-only'], true)
+                && preg_match('/^rest:(?:files|(?:file|content):(?:public|private))$/D', $label) === 1) {
+                $bearer = $allowlist['bearer']['files_scope'];
+            }
 
             if ($bearer !== null && version_compare($sourceVersion, $bearer[0], '<')
                 && canonicalGateResponse($response) === canonicalGateResponse($bearer[2])

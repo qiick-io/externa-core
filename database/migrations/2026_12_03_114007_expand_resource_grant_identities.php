@@ -3,14 +3,12 @@
 declare(strict_types=1);
 
 use App\Exceptions\IrreversibleMigrationException;
-use Database\Migrations\Support\ReleasedAccessDefaults;
+use App\Support\Upgrade\ReleasedAccessDefaults;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
-
-require_once __DIR__.'/support/ReleasedAccessDefaults.php';
 
 /** Allocates stable source identities and tenant boundaries before resource-grant import. */
 return new class extends Migration

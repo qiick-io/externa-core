@@ -32,6 +32,7 @@ use App\Services\Authorization\EffectivePermissionResolverService;
 use App\Services\Authorization\ExternaPerimeterActorResolverService;
 use App\Services\Authorization\ExternaResourceRegistryService;
 use App\Services\Authorization\ImportedResourceGrantGovernanceService;
+use App\Services\Authorization\LegacyPermissionCacheService;
 use App\Services\Authorization\OrganisationScopeService;
 use App\Services\Authorization\RequestActorResolverService;
 use App\Services\Authorization\ResourceGrantImportContextService;
@@ -103,6 +104,7 @@ class AppServiceProvider extends ServiceProvider
     public function register(): void
     {
         $this->app->scoped(EffectivePermissionResolverService::class);
+        $this->app->scoped(LegacyPermissionCacheService::class);
         $this->app->singleton(ProjectSettingsService::class);
         $this->app->singleton(AiToolArgumentRedactorService::class);
         $this->app->singleton(AiToolWriteGateService::class);

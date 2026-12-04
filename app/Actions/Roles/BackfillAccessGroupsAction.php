@@ -6,7 +6,7 @@ namespace App\Actions\Roles;
 
 use App\Enums\RoleEnum;
 use App\Services\Authorization\AccessGroupUpgradePlanService;
-use App\Services\Authorization\EffectivePermissionResolverService;
+use App\Services\Authorization\LegacyPermissionCacheService;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -45,7 +45,7 @@ final readonly class BackfillAccessGroupsAction
         });
 
         app(PermissionRegistrar::class)->forgetCachedPermissions();
-        app(EffectivePermissionResolverService::class)->forget();
+        app(LegacyPermissionCacheService::class)->forget();
         app(AccessPermissionResolver::class)->flush();
     }
 

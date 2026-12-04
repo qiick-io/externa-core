@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace App\Actions\Roles;
 
+use App\Support\Upgrade\ReleasedAccessDefaults;
 use App\Support\Upgrade\ReleasedMemberSnapshot;
-use Database\Migrations\Support\ReleasedAccessDefaults;
 use Illuminate\Database\Query\Builder;
 use Qiick\Access\Principals\PrincipalDirectory;
 
@@ -17,8 +17,6 @@ final readonly class BackfillAccessPrincipalsAction
     /** Existing principals, including disabled ones, survive retries without lifecycle changes. */
     public function execute(): void
     {
-        require_once database_path('migrations/support/ReleasedAccessDefaults.php');
-
         ReleasedMemberSnapshot::query()->where('is_active', true)->whereNotNull('email_verified_at')
             ->whereNotExists(function (Builder $existing): void {
                 $existing->from('principals')->whereColumn('principals.user_id', 'users.id')

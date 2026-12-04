@@ -33,7 +33,7 @@ return [
             ['status' => 401, 'body' => ['message' => 'Invalid or inactive API key.']],
             ['status' => 401, 'body' => ['message' => 'The API key has been revoked.', 'error' => 'invalid_token']],
         ],
-        'key:ownerless-filtered' => [
+        'files_scope' => [
             '1.5.0', 'CHANGELOG.md#150---2026-11-18 (#781)',
             ['status' => 403, 'body' => ['message' => 'This action is unauthorized for files.']],
             ['status' => 403, 'body' => ['message' => 'The API key lacks the files:read scope.', 'error' => 'insufficient_scope', 'scope' => 'files:read']],

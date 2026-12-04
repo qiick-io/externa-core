@@ -4,8 +4,6 @@ declare(strict_types=1);
 
 namespace App\Enums;
 
-use App\Policies\CollectionPolicy;
-
 /**
  * CRUD actions for per-collection CMS API access.
  */
@@ -17,7 +15,7 @@ enum CollectionPermissionActionEnum: string
     case Delete = 'delete';
 
     /**
-     * The {@see CollectionPolicy} ability that gates this action on a collection's items.
+     * The collection policy's ability that gates this action on items.
      */
     public function itemsAbility(): string
     {

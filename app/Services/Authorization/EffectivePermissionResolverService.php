@@ -10,7 +10,6 @@ use App\Enums\RoleEnum;
 use App\Models\User;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\Date;
-use Illuminate\Support\Facades\Schema;
 use Qiick\Access\EffectivePermissionResolver as AccessPermissionResolver;
 use Spatie\Permission\Models\Permission;
 
@@ -19,16 +18,10 @@ use Spatie\Permission\Models\Permission;
  */
 class EffectivePermissionResolverService
 {
-    /**
-     * @var array<int, array{permissions: list<string>, role_names: list<string>, role_ids: list<int>}>
-     */
-    private array $cache = [];
-
-    private ?bool $hasMembershipExpiry = null;
-
-    private ?bool $hasAccessGroupSchema = null;
-
-    public function __construct(private readonly AccessPermissionResolver $access) {}
+    public function __construct(
+        private readonly AccessPermissionResolver $access,
+        private readonly LegacyPermissionCacheService $legacyCache,
+    ) {}
 
     /**
      * Flat list of permission names effective for the user.
@@ -37,7 +30,7 @@ class EffectivePermissionResolverService
      */
     public function permissionsFor(User $user): array
     {
-        if ($this->hasAccessGroupSchema()) {
+        if ($this->legacyCache->hasAccessGroupSchema()) {
             return $this->access->permissionsFor($user);
         }
 
@@ -49,7 +42,7 @@ class EffectivePermissionResolverService
      */
     public function hasPermission(User $user, string $permission): bool
     {
-        if ($this->hasAccessGroupSchema()) {
+        if ($this->legacyCache->hasAccessGroupSchema()) {
             return $this->access->hasPermission($user, $permission);
         }
 
@@ -65,7 +58,7 @@ class EffectivePermissionResolverService
      */
     public function roleNamesFor(User $user): array
     {
-        if ($this->hasAccessGroupSchema()) {
+        if ($this->legacyCache->hasAccessGroupSchema()) {
             return $this->access->roleNamesFor($user);
         }
 
@@ -79,7 +72,7 @@ class EffectivePermissionResolverService
      */
     public function effectiveRoleIds(User $user): array
     {
-        if ($this->hasAccessGroupSchema()) {
+        if ($this->legacyCache->hasAccessGroupSchema()) {
             return array_map(intval(...), $this->access->effectiveRoleIds($user));
         }
 
@@ -108,7 +101,7 @@ class EffectivePermissionResolverService
      */
     public function isSuperAdmin(User $user): bool
     {
-        if ($this->hasAccessGroupSchema()) {
+        if ($this->legacyCache->hasAccessGroupSchema()) {
             return $this->access->isSuperAdmin($user);
         }
 
@@ -123,20 +116,10 @@ class EffectivePermissionResolverService
         $this->access->forget($user);
 
         if ($user === null) {
-            $this->cache = [];
-            $this->hasMembershipExpiry = null;
-            $this->hasAccessGroupSchema = null;
-
-            return;
+            $this->legacyCache->forget();
+        } elseif ($user->exists) {
+            $this->legacyCache->forget($user->id);
         }
-
-        unset($this->cache[$user->id]);
-    }
-
-    /** Preflight uses the legacy tables when run before the group rebuild. */
-    private function hasAccessGroupSchema(): bool
-    {
-        return $this->hasAccessGroupSchema ??= Schema::hasColumn('user_groups', 'organisation_key');
     }
 
     /**
@@ -144,8 +127,10 @@ class EffectivePermissionResolverService
      */
     private function resolve(User $user): array
     {
-        if (isset($this->cache[$user->id])) {
-            return $this->cache[$user->id];
+        $cached = $this->legacyCache->forUser($user->id);
+
+        if ($cached !== null) {
+            return $cached;
         }
 
         $directRoles = $user->roles()->select('roles.id', 'roles.name')->get();
@@ -163,6 +148,7 @@ class EffectivePermissionResolverService
 
         $roleNames = $mergedRoles
             ->pluck('name')
+            ->filter(static fn (mixed $name): bool => is_string($name))
             ->unique()
             ->sort()
             ->values()
@@ -199,25 +185,24 @@ class EffectivePermissionResolverService
 
             $permissions = $directPermissionNames
                 ->merge($groupPermissionNames)
+                ->filter(static fn (mixed $name): bool => is_string($name))
                 ->unique()
                 ->sort()
                 ->values()
                 ->all();
         }
 
-        return $this->cache[$user->id] = [
-            'permissions' => $permissions,
-            'role_names' => $roleNames,
-            'role_ids' => $roleIds,
-        ];
+        return $this->legacyCache->put($user->id, [
+            'permissions' => array_values($permissions),
+            'role_names' => array_values($roleNames),
+            'role_ids' => array_values($roleIds),
+        ]);
     }
 
     /** The preflight can also run before the expansion migration. */
     private function restrictExpiredMemberships(Builder $memberships): void
     {
-        $this->hasMembershipExpiry ??= Schema::hasColumn('user_group_user', 'expires_at');
-
-        if ($this->hasMembershipExpiry) {
+        if ($this->legacyCache->hasMembershipExpiry()) {
             $memberships->where(function (Builder $window): void {
                 $window->whereNull('user_group_user.expires_at')
                     ->orWhere('user_group_user.expires_at', '>', Date::now('UTC'));

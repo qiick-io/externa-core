@@ -3,15 +3,13 @@
 declare(strict_types=1);
 
 use App\Exceptions\IrreversibleMigrationException;
-use Database\Migrations\Support\ReleasedAccessDefaults;
+use App\Support\Upgrade\ReleasedAccessDefaults;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\MySqlConnection;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
-
-require_once __DIR__.'/support/ReleasedAccessDefaults.php';
 
 /** Adds Access identity, boundary and membership fields around the released group keys. */
 return new class extends Migration

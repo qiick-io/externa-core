@@ -9,14 +9,11 @@ use App\Enums\CollectionPermissionActionEnum;
 use App\Enums\FileAccessEnum;
 use App\Enums\FilePermissionActionEnum;
 use App\Enums\RoleEnum;
-use App\Models\CollectionPermission;
-use App\Models\FilePermission;
-use App\Models\Organisation;
-use App\Models\Role;
-use App\Services\Api\CollectionPermissionGuardService;
-use App\Services\Authorization\ExternaPerimeterActorResolverService;
+use App\Services\Api\CollectionPermissionRuleNormalizationService;
+use App\Services\Api\CollectionPermissionSourceService;
 use App\Services\Authorization\ExternaResourceRegistryService;
 use App\Services\Authorization\ResourceGrantImportContextService;
+use App\Support\Upgrade\ReleasedAccessDefaults;
 use Illuminate\Support\Facades\DB;
 use Qiick\Access\Data\ResourceGrantData;
 use Qiick\Access\Data\ResourceScopeData;
@@ -34,7 +31,8 @@ final readonly class ImportRoleResourceGrantsAction
     public function __construct(
         private WriteResourceGrantAction $grants,
         private WriteCollectionItemFilterAction $itemFilters,
-        private CollectionPermissionGuardService $collectionPermissions,
+        private CollectionPermissionSourceService $collectionPermissions,
+        private CollectionPermissionRuleNormalizationService $normalization,
         private ResourceGrantImportContextService $context,
         private PrincipalDirectory $principals,
     ) {}
@@ -45,24 +43,31 @@ final readonly class ImportRoleResourceGrantsAction
         $database = DB::connection();
         SuperAdminMutex::assertCommittedIsolation($database);
 
-        $this->context->run(Organisation::DEFAULT_ID, function () use ($database): void {
+        $this->context->run(ReleasedAccessDefaults::ORGANISATION_ID, function () use ($database): void {
             $database->transaction(function () use ($database): void {
                 SuperAdminMutex::acquire($database);
                 $this->writeBaselines();
             });
 
-            CollectionPermission::query()->where('allowed', true)->with(['role', 'collection' => fn ($relation) => $relation->withTrashed(), 'collection.fields'])
-                ->chunkById(100, function ($permissions) use ($database): void {
-                    $database->transaction(function () use ($database, $permissions): void {
+            $rulesByRole = [];
+            $database->table('collection_permissions')->where('collection_permissions.allowed', true)
+                ->leftJoin('roles', 'roles.id', '=', 'collection_permissions.role_id')
+                ->leftJoin('collections', 'collections.id', '=', 'collection_permissions.collection_id')
+                ->select('collection_permissions.*', 'roles.name as role_name', 'roles.organisation_id as role_organisation_id',
+                    'collections.public_id as collection_public_id', 'collections.organisation_id as collection_organisation_id')
+                ->chunkById(100, function ($permissions) use ($database, &$rulesByRole): void {
+                    $database->transaction(function () use ($database, $permissions, &$rulesByRole): void {
                         SuperAdminMutex::acquire($database);
 
                         foreach ($permissions as $permission) {
-                            $this->writeCollection($permission);
+                            $this->writeCollection($permission, $rulesByRole);
                         }
                     });
-                });
+                }, 'collection_permissions.id', 'id');
 
-            FilePermission::query()->where('allowed', true)->with('role')
+            $database->table('file_permissions')->where('file_permissions.allowed', true)
+                ->leftJoin('roles', 'roles.id', '=', 'file_permissions.role_id')
+                ->select('file_permissions.*', 'roles.name as role_name', 'roles.organisation_id as role_organisation_id')
                 ->chunkById(100, function ($permissions) use ($database): void {
                     $database->transaction(function () use ($database, $permissions): void {
                         SuperAdminMutex::acquire($database);
@@ -71,51 +76,48 @@ final readonly class ImportRoleResourceGrantsAction
                             $this->writeFile($permission);
                         }
                     });
-                });
+                }, 'file_permissions.id', 'id');
         });
     }
 
-    private function writeCollection(CollectionPermission $permission): void
+    /** @param array<int, array<int, array<string, mixed>|null>> $rulesByRole */
+    private function writeCollection(\stdClass $permission, array &$rulesByRole): void
     {
-        $role = $permission->role;
-        $collection = $permission->collection;
-
-        if ($role?->name === RoleEnum::SuperAdmin->value) {
+        if ($permission->role_name === RoleEnum::SuperAdmin->value) {
             return;
         }
 
-        $rawAction = $permission->getRawOriginal('action');
+        $rawAction = $permission->action;
         $action = is_string($rawAction) ? CollectionPermissionActionEnum::tryFrom($rawAction) : null;
 
-        if ($role === null || $role->organisation_id !== Organisation::DEFAULT_ID || $action === null || $permission->public_id === null
-            || $collection?->public_id === null || $collection->organisation_id !== Organisation::DEFAULT_ID) {
-            throw new RuntimeException("Collection permission {$permission->getKey()} has an invalid source boundary or action.");
+        if ($permission->role_name === null || $permission->role_organisation_id !== ReleasedAccessDefaults::ORGANISATION_ID || $action === null || $permission->public_id === null
+            || $permission->collection_public_id === null || $permission->collection_organisation_id !== ReleasedAccessDefaults::ORGANISATION_ID) {
+            throw new RuntimeException("Collection permission {$permission->id} has an invalid source boundary or action.");
         }
 
-        $rule = $this->collectionPermissions->rulesFor((int) $role->id, $collection->id);
-        $conditions = $rule['item_filter']['rules'] ?? [];
+        $roleId = (int) $permission->role_id;
+        $collectionId = (int) $permission->collection_id;
+        $roleRules = $rulesByRole[$roleId] ??= $this->collectionPermissions->bundleForRole($roleId)['rules'];
+        $rule = $roleRules[$collectionId] ?? null;
+        $conditions = $this->normalization->normalizeItemFilter($rule['item_filter'] ?? null)['rules'] ?? [];
         $constraints = [];
 
         if ($conditions !== []) {
             $constraints[ExternaResourceRegistryService::ITEM_FILTER] = [
-                'version' => 1, 'operator' => 'equals', 'value' => $this->itemFilters->execute($collection, $conditions),
+                'version' => 1, 'operator' => 'equals', 'value' => $this->itemFilters->execute($collectionId, $conditions),
             ];
         }
 
-        $scope = new ResourceScopeData('collection', $collection->public_id);
+        $scope = new ResourceScopeData('collection', $permission->collection_public_id);
         $source = ExternaResourceRegistryService::COLLECTION_ROLE_SOURCE;
-        $this->writeRole($role, ExternaResourceRegistryService::COLLECTIONS, $scope, $action->value, [], $source, $permission->public_id, 0);
-        $this->writeRole($role, ExternaResourceRegistryService::ITEMS, $scope, $action->value, $constraints, $source, $permission->public_id, 2);
+        $this->writeRole($roleId, $permission->role_name, ExternaResourceRegistryService::COLLECTIONS, $scope, $action->value, [], $source, $permission->public_id, 0);
+        $this->writeRole($roleId, $permission->role_name, ExternaResourceRegistryService::ITEMS, $scope, $action->value, $constraints, $source, $permission->public_id, 2);
 
         if ($action === CollectionPermissionActionEnum::Delete) {
             return;
         }
 
-        $fields = $rule['fields'] ?? [];
-
-        if (! is_array($fields)) {
-            throw new RuntimeException("Collection permission {$permission->getKey()} has an invalid field allowlist.");
-        }
+        $fields = $this->normalization->normalizeFields($rule);
 
         $fieldFilters = [[]];
 
@@ -124,7 +126,7 @@ final readonly class ImportRoleResourceGrantsAction
 
             foreach ($fields as $name => $operations) {
                 if (! is_string($name) || ! is_array($operations)) {
-                    throw new RuntimeException("Collection permission {$permission->getKey()} has an invalid field allowlist entry.");
+                    throw new RuntimeException("Collection permission {$permission->id} has an invalid field allowlist entry.");
                 }
 
                 if ((bool) ($operations[$action->value] ?? false)) {
@@ -139,25 +141,25 @@ final readonly class ImportRoleResourceGrantsAction
         }
 
         foreach ($fieldFilters as $index => $filter) {
-            $this->writeRole($role, ExternaResourceRegistryService::FIELDS, $scope, $action->value, [...$constraints, ...$filter], $source, $permission->public_id, 4 + 2 * $index);
+            $this->writeRole($roleId, $permission->role_name, ExternaResourceRegistryService::FIELDS, $scope, $action->value, [...$constraints, ...$filter], $source, $permission->public_id, 4 + 2 * $index);
         }
     }
 
-    private function writeFile(FilePermission $permission): void
+    private function writeFile(\stdClass $permission): void
     {
-        $role = $permission->role;
-        $rawAction = $permission->getRawOriginal('action');
+        $rawAction = $permission->action;
         $action = is_string($rawAction) ? FilePermissionActionEnum::tryFrom($rawAction) : null;
 
-        if ($role?->name === RoleEnum::SuperAdmin->value || $action === FilePermissionActionEnum::ReadPrivate) {
+        if ($permission->role_name === RoleEnum::SuperAdmin->value || $action === FilePermissionActionEnum::ReadPrivate) {
             return;
         }
 
-        if ($role === null || $role->organisation_id !== Organisation::DEFAULT_ID || $permission->public_id === null || $action === null) {
-            throw new RuntimeException("File permission {$permission->getKey()} has an invalid source boundary or action.");
+        if ($permission->role_name === null || $permission->role_organisation_id !== ReleasedAccessDefaults::ORGANISATION_ID || $permission->public_id === null || $action === null) {
+            throw new RuntimeException("File permission {$permission->id} has an invalid source boundary or action.");
         }
 
-        $hasPrivateWitness = FilePermission::query()->where('role_id', $role->id)
+        $roleId = (int) $permission->role_id;
+        $hasPrivateWitness = DB::table('file_permissions')->where('role_id', $roleId)
             ->where('action', FilePermissionActionEnum::ReadPrivate->value)->where('allowed', true)->exists();
         $constraints = $hasPrivateWitness || $action === FilePermissionActionEnum::Create ? [] : [
             'visibility' => ['version' => 1, 'operator' => 'equals', 'value' => FileAccessEnum::Public->value],
@@ -165,32 +167,32 @@ final readonly class ImportRoleResourceGrantsAction
         $actions = $action === FilePermissionActionEnum::Read ? ['read', 'content', 'transform'] : [$action->value];
 
         foreach ($actions as $index => $actionKey) {
-            $this->writeRole($role, ExternaResourceRegistryService::FILES, new ResourceScopeData('boundary'), $actionKey, $constraints,
+            $this->writeRole($roleId, $permission->role_name, ExternaResourceRegistryService::FILES, new ResourceScopeData('boundary'), $actionKey, $constraints,
                 ExternaResourceRegistryService::FILE_ROLE_SOURCE, $permission->public_id, 2 * $index);
         }
     }
 
     /** @param array<string, mixed> $constraints */
-    private function writeRole(Role $role, string $resource, ResourceScopeData $scope, string $action, array $constraints, string $source, string $sourceId, int $slot): void
+    private function writeRole(int $roleId, string $roleName, string $resource, ResourceScopeData $scope, string $action, array $constraints, string $source, string $sourceId, int $slot): void
     {
-        $this->write(GrantSubjectEnum::Role, $role->id, $resource, $scope, $action, $constraints, $source, $sourceId, $slot);
+        $this->write(GrantSubjectEnum::Role, $roleId, $resource, $scope, $action, $constraints, $source, $sourceId, $slot);
 
-        if ($role->name === RoleEnum::Public->value) {
+        if ($roleName === RoleEnum::Public->value) {
             $this->write(GrantSubjectEnum::Audience, ExternaResourceRegistryService::PUBLIC_AUDIENCE, $resource, $scope, $action, $constraints, $source, $sourceId, $slot + 1);
         }
     }
 
     private function writeBaselines(): void
     {
-        $publicPrincipals = Principal::query()->forOrganisation(Organisation::DEFAULT_ID)
-            ->where('type', ExternaPerimeterActorResolverService::PUBLIC_PRINCIPAL_TYPE)->active()->count();
+        $publicPrincipals = Principal::query()->forOrganisation(ReleasedAccessDefaults::ORGANISATION_ID)
+            ->where('type', 'public-api')->active()->count();
 
         if ($publicPrincipals > 1) {
             throw new RuntimeException('The organisation has multiple active public API principals.');
         }
 
         if ($publicPrincipals === 0) {
-            $this->principals->createService(ExternaPerimeterActorResolverService::PUBLIC_PRINCIPAL_TYPE, Organisation::DEFAULT_ID, 'Public API');
+            $this->principals->createService('public-api', ReleasedAccessDefaults::ORGANISATION_ID, 'Public API');
         }
 
         $slots = 0;
@@ -205,7 +207,7 @@ final readonly class ImportRoleResourceGrantsAction
             foreach ($resources as $resource => $actions) {
                 foreach ($actions as $action) {
                     $this->write(GrantSubjectEnum::Audience, $audience, $resource, new ResourceScopeData('boundary'),
-                        $action, [], ExternaResourceRegistryService::BASELINE_SOURCE, Organisation::DEFAULT_ID, $slots++);
+                        $action, [], ExternaResourceRegistryService::BASELINE_SOURCE, ReleasedAccessDefaults::ORGANISATION_ID, $slots++);
                 }
             }
         }
@@ -216,7 +218,7 @@ final readonly class ImportRoleResourceGrantsAction
         string $source, string $sourceId, int $slot): void
     {
         $this->grants->create(new ResourceGrantData(
-            $subjectKind, $subject, Organisation::DEFAULT_ID, $resource, $scope, $action, GrantEffectEnum::Allow, $constraints,
+            $subjectKind, $subject, ReleasedAccessDefaults::ORGANISATION_ID, $resource, $scope, $action, GrantEffectEnum::Allow, $constraints,
             source: $source, sourcePublicId: $sourceId, sourceSlot: $slot, sourceRevision: 1,
         ), isProvisioning: true);
     }

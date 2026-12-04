@@ -4,10 +4,9 @@ declare(strict_types=1);
 
 namespace Database\Migrations\Support;
 
+use App\Support\Upgrade\ReleasedAccessDefaults;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
-
-require_once __DIR__.'/ReleasedAccessDefaults.php';
 
 /** Allocates stable role UUIDs and the legacy installation's team keys before the rebuild. */
 final class BackfillSpatieTeamsAction
