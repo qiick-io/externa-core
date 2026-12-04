@@ -5,6 +5,7 @@ declare(strict_types=1);
 use App\Enums\FieldTypeEnum;
 use App\Models\ApiKey;
 use App\Models\User;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Schema;
@@ -302,9 +303,17 @@ function seedUpgradeKeys(array $roles, array $users, array $timestamps): array
  */
 function seedUpgradeHistory(array $users, int $item, array $timestamps): void
 {
-    foreach (['webhook_url' => 'https://receiver.example.test/edited', 'webhook_secret' => encrypt('fixture-signing-value')] as $key => $value) {
+    $projectSettings = [
+        'content_locales' => ['en', 'it', 'de'],
+        'default_content_locale' => 'en',
+        'fallback_content_locales' => ['en'],
+        'webhook_url' => 'https://receiver.example.test/edited',
+        'webhook_secret' => Crypt::encryptString('fixture-signing-value'),
+    ];
+
+    foreach ($projectSettings as $key => $value) {
         DB::table('settings')->insert([
-            'scope' => 'project', 'group' => 'integrations', 'key' => $key,
+            'scope' => 'project', 'group' => 'project', 'key' => $key,
             'value' => json_encode($value, JSON_THROW_ON_ERROR), ...$timestamps,
         ]);
     }

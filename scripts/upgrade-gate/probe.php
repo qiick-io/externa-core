@@ -5,6 +5,7 @@ declare(strict_types=1);
 use App\Models\User;
 use Illuminate\Contracts\Console\Kernel as ConsoleKernel;
 use Illuminate\Contracts\Http\Kernel as HttpKernel;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
@@ -116,6 +117,22 @@ if (! ($permissions['anonymous']['graphql:collections'] ?? false)
     || ($permissions['key:revoked']['rest:newsroom:list:en'] ?? true)
     || ($permissions['anonymous']['rest:content:private'] ?? true)) {
     $violations[] = 'Fixture controls: expected anonymous and owned reads, private denial and revoked credential rejection.';
+}
+
+foreach (['en' => 'Editorial ', 'it' => 'Redazione ', 'de' => 'Redaktion '] as $locale => $prefix) {
+    $title = $responses['anonymous']["rest:newsroom:list:{$locale}"]['body']['data'][0]['data']['title'] ?? null;
+
+    if (! is_string($title) || ! str_starts_with($title, $prefix)) {
+        $violations[] = "Fixture controls: {$locale} did not return its stored translation.";
+    }
+}
+
+$webhookSecret = DB::table('settings')->where('scope', 'project')->where('group', 'project')
+    ->where('key', 'webhook_secret')->value('value');
+
+if (! is_string($webhookSecret)
+    || Crypt::decryptString(json_decode($webhookSecret, true, flags: JSON_THROW_ON_ERROR)) !== 'fixture-signing-value') {
+    $violations[] = 'Fixture webhook signing secret is no longer decryptable with the installation key.';
 }
 
 if ($phase === 'after') {
