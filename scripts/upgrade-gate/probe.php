@@ -297,13 +297,13 @@ function verifyGateLegacyTransforms(array $tables): array
         $isReadOnly = ($original['read_only'] ?? '0') === '1';
         $expected = [$isReadOnly ? 'collections:read' : 'collections:write'];
         $filesScope = $original['files_scope'] ?? 'all';
-        $legacy = (array) json_decode($original['scopes'] ?? '[]', true, flags: JSON_THROW_ON_ERROR);
+        $legacy = json_decode($original['scopes'] ?? '[]', true, flags: JSON_THROW_ON_ERROR);
 
         if (in_array($filesScope, ['all', 'read'], true)) {
             $expected[] = $isReadOnly || $filesScope === 'read' ? 'files:read' : 'files:write';
         }
 
-        if (array_is_list($legacy) && in_array('mcp:read', $legacy, true)) {
+        if (is_array($legacy) && array_is_list($legacy) && in_array('mcp:read', $legacy, true)) {
             $expected[] = ! $isReadOnly && in_array('mcp:write', $legacy, true) ? 'mcp:write' : 'mcp:read';
         }
 
