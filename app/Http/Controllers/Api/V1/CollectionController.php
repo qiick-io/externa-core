@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Http\Controllers\Api\V1;
 
 use App\Enums\CollectionPermissionActionEnum;
@@ -11,6 +13,7 @@ use App\Models\CollectionField;
 use App\Services\Api\CollectionPermissionEnforcerService;
 use App\Services\Api\CollectionPermissionGuardService;
 use App\Services\Api\PublicApiResponseCacheService;
+use App\Services\Authorization\CollectionReadPerimeterService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -27,30 +30,20 @@ class CollectionController extends Controller
 
     public function index(Request $request): JsonResponse
     {
-        $access = $this->apiAccess($request);
-        $matrix = app(CollectionPermissionGuardService::class)->matrixForRole($access->roleId());
-        $readableIds = [];
-        foreach ($matrix as $collectionId => $actions) {
-            if (($actions['read'] ?? false) === true) {
-                $readableIds[] = (int) $collectionId;
-            }
+        $query = Collection::query()->active()->orderBy('sort_order')->orderBy('name');
+        $perimeter = app(CollectionReadPerimeterService::class);
+
+        if ($perimeter->isEnabled()) {
+            $perimeter->constrainCollections($query);
         }
 
-        $collections = Collection::query()
-            ->active()
-            ->whereIn('id', $readableIds !== [] ? $readableIds : [-1])
-            ->orderBy('sort_order')
-            ->orderBy('name')
-            ->get(['id', 'name', 'slug', 'is_singleton', 'sort_order', 'description', 'status', 'icon', 'color']);
-
+        $access = $this->apiAccess($request);
+        $matrix = app(CollectionPermissionGuardService::class)->matrixForRole($access->roleId());
+        $readableIds = array_keys(array_filter($matrix, fn (array $actions): bool => ($actions['read'] ?? false) === true));
         $enforcer = app(CollectionPermissionEnforcerService::class);
-        $collections = $collections->filter(
-            fn (Collection $collection): bool => $enforcer->allowsCollectionAction(
-                $request,
-                $collection,
-                CollectionPermissionActionEnum::Read,
-            ),
-        )->values();
+        $collections = $query->whereIn('id', $readableIds)
+            ->get(['id', 'public_id', 'organisation_id', 'name', 'slug', 'is_singleton', 'sort_order', 'description', 'status', 'icon', 'color'])
+            ->filter(fn (Collection $collection): bool => $enforcer->isCollectionReadable($request, $collection));
 
         return response()->json([
             'data' => $collections->map(fn (Collection $collection): array => [

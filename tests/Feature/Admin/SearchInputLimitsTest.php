@@ -1,10 +1,12 @@
 <?php
 
+declare(strict_types=1);
+
 use App\Enums\PermissionEnum;
+use App\Models\Role;
 use App\Models\User;
 use App\Services\Validation\StringLimitsService;
 use Database\Seeders\PermissionSeeder;
-use Spatie\Permission\Models\Role;
 
 beforeEach(function () {
     $this->seed(PermissionSeeder::class);

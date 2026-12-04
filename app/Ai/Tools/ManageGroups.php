@@ -13,8 +13,10 @@ use App\Enums\PermissionEnum;
 use App\Models\Role;
 use App\Models\User;
 use App\Models\UserGroup;
+use App\Services\Authorization\OrganisationScopeService;
 use App\Services\Authorization\SuperAdminGuardService;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Gate;
 use Laravel\Ai\Contracts\Approvable;
 use Laravel\Ai\Contracts\Tool;
@@ -112,8 +114,8 @@ class ManageGroups implements Approvable, ClassifiesToolActionsContract, Tool
 
         $limit = min(max($request->integer('limit', 50), 1), 100);
         $query = $request->boolean('include_trashed')
-            ? UserGroup::query()->withTrashed()
-            : UserGroup::query();
+            ? $this->visibleGroups()->withTrashed()
+            : $this->visibleGroups();
 
         $query->with(['roles:id,name'])->withCount(['users', 'roles'])->latest('id');
 
@@ -136,7 +138,7 @@ class ManageGroups implements Approvable, ClassifiesToolActionsContract, Tool
             return $error;
         }
 
-        $group = UserGroup::query()->withTrashed()->with(['roles:id,name', 'users:id,first_name,last_name,email'])->find($groupId);
+        $group = $this->visibleGroups()->withTrashed()->with(['roles:id,name', 'users:id,first_name,last_name,email'])->find($groupId);
 
         if ($group === null) {
             return 'Error: Group not found.';
@@ -198,7 +200,7 @@ class ManageGroups implements Approvable, ClassifiesToolActionsContract, Tool
             return $error;
         }
 
-        $group = UserGroup::query()->find($request->integer('group_id'));
+        $group = $this->visibleGroups()->find($request->integer('group_id'));
 
         if ($group === null) {
             return 'Error: Group not found.';
@@ -257,7 +259,7 @@ class ManageGroups implements Approvable, ClassifiesToolActionsContract, Tool
             return $error;
         }
 
-        $group = UserGroup::query()->find($groupId);
+        $group = $this->visibleGroups()->find($groupId);
 
         if ($group === null) {
             return 'Error: Group not found.';
@@ -280,7 +282,7 @@ class ManageGroups implements Approvable, ClassifiesToolActionsContract, Tool
             return $error;
         }
 
-        $group = UserGroup::query()->onlyTrashed()->find($groupId);
+        $group = $this->visibleGroups()->onlyTrashed()->find($groupId);
 
         if ($group === null) {
             return 'Error: Trashed group not found.';
@@ -303,7 +305,7 @@ class ManageGroups implements Approvable, ClassifiesToolActionsContract, Tool
             return $error;
         }
 
-        $group = UserGroup::query()->onlyTrashed()->find($groupId);
+        $group = $this->visibleGroups()->onlyTrashed()->find($groupId);
 
         if ($group === null) {
             return 'Error: Trashed group not found.';
@@ -376,7 +378,7 @@ class ManageGroups implements Approvable, ClassifiesToolActionsContract, Tool
             return 'Error: user_ids_json must contain only integer user ids.';
         }
 
-        $found = User::query()->whereIn('id', $ids->all())->pluck('id');
+        $found = User::query()->when($group->organisation_id !== null, fn (Builder $users) => $users->where('organisation_id', $group->organisation_id))->whereIn('id', $ids->all())->pluck('id');
 
         if ($found->count() !== $ids->count()) {
             return 'Error: One or more user ids are invalid.';
@@ -406,7 +408,7 @@ class ManageGroups implements Approvable, ClassifiesToolActionsContract, Tool
         }
 
         $names = collect($decoded)->map(fn (string $value): string => trim($value))->unique()->values();
-        $roles = Role::query()->whereIn('name', $names->all())->where('is_assignable', true)->get();
+        $roles = Role::query()->where('organisation_id', $group->organisation_id)->whereIn('name', $names->all())->where('is_assignable', true)->get();
 
         if ($roles->count() !== $names->count()) {
             $missing = $names->diff($roles->pluck('name'))->values()->all();
@@ -417,6 +419,12 @@ class ManageGroups implements Approvable, ClassifiesToolActionsContract, Tool
         $group->roles()->sync($roles->modelKeys());
 
         return null;
+    }
+
+    /** @return Builder<UserGroup> */
+    private function visibleGroups(): Builder
+    {
+        return app(OrganisationScopeService::class)->restrict(UserGroup::query(), $this->authenticatedUser());
     }
 
     private function nullableString(Request $request, string $key): ?string

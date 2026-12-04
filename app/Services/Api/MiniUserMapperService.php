@@ -6,8 +6,10 @@ namespace App\Services\Api;
 
 use App\Data\Api\ApiAccessData;
 use App\Enums\PermissionEnum;
+use App\Models\Organisation;
 use App\Models\User;
 use App\Services\Authorization\EffectivePermissionResolverService;
+use App\Services\Authorization\OrganisationScopeService;
 use Illuminate\Http\Request;
 
 /**
@@ -27,6 +29,20 @@ final class MiniUserMapperService
     public function toArray(?User $user, Request $request): ?array
     {
         if ($user === null) {
+            return null;
+        }
+
+        $organisations = app(OrganisationScopeService::class);
+        $access = $request->attributes->get('apiAccess');
+        $actor = $request->user();
+        $targetOrganisation = $organisations->organisation($user);
+        $canSeeUser = match (true) {
+            $access instanceof ApiAccessData => $targetOrganisation === ($access->apiKey->organisation_id ?? Organisation::DEFAULT_ID),
+            $actor instanceof User => $organisations->canAccess($actor, $targetOrganisation),
+            default => $targetOrganisation === Organisation::DEFAULT_ID,
+        };
+
+        if (! $canSeeUser) {
             return null;
         }
 
@@ -66,12 +82,11 @@ final class MiniUserMapperService
      */
     private function ownerCanSeeEmails(ApiAccessData $access): bool
     {
-        $apiKey = $access->apiKey;
-        if ($apiKey === null || $apiKey->owner_id === null) {
+        if (! $access->hasResourceOwner()) {
             return true;
         }
 
-        $owner = $apiKey->relationLoaded('owner') ? $apiKey->owner : $apiKey->owner()->first();
+        $owner = $access->resourceOwner();
 
         return $owner instanceof User
             && $owner->is_active

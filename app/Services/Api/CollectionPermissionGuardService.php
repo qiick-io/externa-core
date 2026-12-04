@@ -1,10 +1,11 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Services\Api;
 
 use App\Enums\CollectionPermissionActionEnum;
 use App\Enums\PermissionEnum;
-use App\Models\CollectionPermission;
 use App\Models\User;
 use App\Services\Authorization\EffectivePermissionResolverService;
 use Illuminate\Support\Facades\Cache;
@@ -18,6 +19,7 @@ class CollectionPermissionGuardService
 
     public function __construct(
         private CollectionPermissionRulesService $rulesService,
+        private CollectionPermissionSourceService $source,
     ) {}
 
     public function allows(int $roleId, int $collectionId, CollectionPermissionActionEnum|string $action): bool
@@ -33,7 +35,7 @@ class CollectionPermissionGuardService
      *
      * @return array{fields: array<string, array{read: bool, create: bool, update: bool}>, item_filter: array<string, mixed>|null}|null
      */
-    public function rulesFor(int $roleId, int $collectionId): ?array
+    public function rulesFor(int $roleId, int $collectionId, bool $isLegacy = false): ?array
     {
         $bundle = $this->bundleForRole($roleId);
         if (! isset($bundle['matrix'][$collectionId])) {
@@ -42,7 +44,7 @@ class CollectionPermissionGuardService
 
         $raw = $bundle['rules'][$collectionId] ?? null;
 
-        return $this->rulesService->normalize(is_array($raw) ? $raw : null);
+        return $this->rulesService->normalize(is_array($raw) ? $raw : null, $isLegacy);
     }
 
     /**
@@ -61,7 +63,7 @@ class CollectionPermissionGuardService
      *
      * @return array{fields: array<string, array{read: bool, create: bool, update: bool}>, item_filter: array<string, mixed>|null}|null
      */
-    public function rulesForUser(?User $user, int $collectionId): ?array
+    public function rulesForUser(?User $user, int $collectionId, bool $isLegacy = false): ?array
     {
         if ($user === null) {
             return null;
@@ -89,7 +91,7 @@ class CollectionPermissionGuardService
 
             $hasGrant = true;
             $raw = $bundle['rules'][$collectionId] ?? null;
-            $sets[] = $this->rulesService->normalize(is_array($raw) ? $raw : null);
+            $sets[] = $this->rulesService->normalize(is_array($raw) ? $raw : null, $isLegacy);
         }
 
         if (! $hasGrant) {
@@ -119,37 +121,7 @@ class CollectionPermissionGuardService
         return Cache::remember(
             $this->cacheKey($roleId),
             self::CACHE_TTL_SECONDS,
-            function () use ($roleId): array {
-                $rows = CollectionPermission::query()
-                    ->where('role_id', $roleId)
-                    ->where('allowed', true)
-                    ->get(['collection_id', 'action', 'rules']);
-
-                $matrix = [];
-                $rules = [];
-
-                foreach ($rows as $row) {
-                    $collectionId = (int) $row->collection_id;
-                    $action = $row->action instanceof CollectionPermissionActionEnum
-                        ? $row->action->value
-                        : (string) $row->action;
-                    $matrix[$collectionId][$action] = true;
-
-                    // Prefer the richest non-null rules blob for the collection
-                    if (! isset($rules[$collectionId]) && is_array($row->rules)) {
-                        $rules[$collectionId] = $row->rules;
-                    } elseif (is_array($row->rules) && ($rules[$collectionId] ?? null) === null) {
-                        $rules[$collectionId] = $row->rules;
-                    } elseif (is_array($row->rules) && empty($rules[$collectionId])) {
-                        $rules[$collectionId] = $row->rules;
-                    }
-                }
-
-                return [
-                    'matrix' => $matrix,
-                    'rules' => $rules,
-                ];
-            }
+            fn (): array => $this->source->bundleForRole($roleId),
         );
     }
 

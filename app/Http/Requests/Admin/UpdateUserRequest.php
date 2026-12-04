@@ -7,6 +7,8 @@ namespace App\Http\Requests\Admin;
 use App\Http\Requests\Concerns\GuardsSuperAdminGrantsTrait;
 use App\Models\User;
 use App\Services\Auth\OidcBreakGlassContinuityService;
+use App\Services\Authorization\EffectivePermissionResolverService;
+use App\Services\Authorization\OrganisationScopeService;
 use App\Traits\NormalisesEmailInputTrait;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
@@ -85,6 +87,11 @@ class UpdateUserRequest extends FormRequest
     {
         /** @var User $user */
         $user = $this->route('user');
+        $actor = $this->user();
+        abort_unless($actor instanceof User, 403);
+        $organisations = app(OrganisationScopeService::class);
+        $organisation = $organisations->organisation($user);
+        $isInstanceAdmin = app(EffectivePermissionResolverService::class)->isSuperAdmin($actor);
 
         return [
             'first_name' => ['sometimes', 'required', 'string', 'max:255'],
@@ -94,9 +101,9 @@ class UpdateUserRequest extends FormRequest
             'password' => ['nullable', 'string', Password::defaults()],
             'is_active' => ['sometimes', 'boolean'],
             'role_ids' => ['sometimes', 'array'],
-            'role_ids.*' => ['integer', Rule::exists('roles', 'id')->where('is_assignable', true)],
+            'role_ids.*' => ['integer', $organisations->existsInOrganisation('roles', $organisation, $isInstanceAdmin)->where('is_assignable', true)],
             'group_ids' => ['sometimes', 'array'],
-            'group_ids.*' => ['integer', Rule::exists('user_groups', 'id')],
+            'group_ids.*' => ['integer', $organisations->existsInOrganisation('user_groups', $organisation, $isInstanceAdmin)],
         ];
     }
 }

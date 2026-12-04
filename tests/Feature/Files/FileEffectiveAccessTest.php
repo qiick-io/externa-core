@@ -1,9 +1,12 @@
 <?php
 
+declare(strict_types=1);
+
 use App\Enums\FileAccessEnum;
 use App\Enums\FilePermissionActionEnum;
 use App\Enums\FileTypeEnum;
 use App\Models\File;
+use App\Services\Files\FileAccessPropagationService;
 use App\Services\Files\FileEffectiveAccessService;
 use App\Services\FileService;
 use Database\Seeders\PermissionSeeder;
@@ -155,7 +158,7 @@ it('refreshes a folder subtree with one update per access value', function (): v
     File::query()->whereKey($folder->id)->update(['access' => FileAccessEnum::Private->value]);
 
     DB::enableQueryLog();
-    app(FileEffectiveAccessService::class)->refreshDescendants($folder->fresh());
+    app(FileAccessPropagationService::class)->refreshDescendants($folder->fresh());
     $updates = collect(DB::getQueryLog())->filter(fn (array $query): bool => str_starts_with(strtolower($query['query']), 'update'));
     DB::disableQueryLog();
 

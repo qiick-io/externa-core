@@ -1,9 +1,14 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Http\Requests\Admin;
 
 use App\Enums\PermissionEnum;
 use App\Http\Requests\Concerns\AuthorizesWithPermissionTrait;
+use App\Models\User;
+use App\Services\Authorization\EffectivePermissionResolverService;
+use App\Services\Authorization\OrganisationScopeService;
 use App\Services\Authorization\SuperAdminGuardService;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
@@ -38,10 +43,15 @@ class BulkUserGroupActionRequest extends FormRequest
      */
     public function rules(): array
     {
+        $actor = $this->user();
+        abort_unless($actor instanceof User, 403);
+        $isInstanceAdmin = app(EffectivePermissionResolverService::class)->isSuperAdmin($actor);
+        $organisations = app(OrganisationScopeService::class);
+
         return [
             'action' => ['required', 'string', Rule::in(['delete', 'restore', 'force_delete'])],
             'ids' => ['required', 'array', 'min:1'],
-            'ids.*' => ['integer', Rule::exists('user_groups', 'id')],
+            'ids.*' => ['integer', $isInstanceAdmin ? Rule::exists('user_groups', 'id') : $organisations->existsInOrganisation('user_groups', $organisations->organisation($actor))],
         ];
     }
 
@@ -53,6 +63,10 @@ class BulkUserGroupActionRequest extends FormRequest
     public function after(): array
     {
         return [function (Validator $validator): void {
+            if ($validator->errors()->isNotEmpty()) {
+                return;
+            }
+
             $superAdminGuard = app(SuperAdminGuardService::class);
 
             if (

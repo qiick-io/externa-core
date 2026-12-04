@@ -57,6 +57,33 @@ final class MoveCollectionItemAction
         ?int $afterItemId = null,
         ?int $beforeItemId = null,
     ): CollectionItem {
+        $filter = $this->permissionEnforcer->credentialWriteFilter($collection, $request);
+
+        if ($filter === null) {
+            return $this->move($request, $collection, $item, $incoming, $source, $afterItemId, $beforeItemId, null);
+        }
+
+        return $collection->getConnection()->transaction(function () use ($request, $collection, $item, $incoming, $source, $afterItemId, $beforeItemId, $filter): CollectionItem {
+            $lockedItem = $collection->items()->whereKey($item->id)->lockForUpdate()->firstOrFail();
+
+            return $this->move($request, $collection, $lockedItem, $incoming, $source, $afterItemId, $beforeItemId, $filter);
+        });
+    }
+
+    /**
+     * @param  self::SOURCE_*  $source
+     * @param  array<string, mixed>|null  $filter
+     */
+    private function move(
+        Request $request,
+        Collection $collection,
+        CollectionItem $item,
+        mixed $incoming,
+        string $source,
+        ?int $afterItemId,
+        ?int $beforeItemId,
+        ?array $filter,
+    ): CollectionItem {
         $isCalendarMove = $source === self::SOURCE_CALENDAR;
 
         $collection->loadMissing('fields');
@@ -98,6 +125,16 @@ final class MoveCollectionItemAction
             $data[$key] = $value;
         }
 
+        $draft = $item->draft_data;
+        if (is_array($draft)) {
+            $movedDraft = $this->itemDataNormalizer->normalize($collection, array_replace($draft, $incoming), false);
+
+            if ($filter !== null) {
+                $this->permissionEnforcer->assertProposedItemMatchesFilter($collection, $filter, $draft);
+                $this->permissionEnforcer->assertProposedItemMatchesFilter($collection, $filter, $movedDraft);
+            }
+        }
+
         $item = $this->updateCollectionItemAction->execute(new CollectionItemWriteData(
             collection: $collection,
             data: $data,
@@ -107,16 +144,13 @@ final class MoveCollectionItemAction
             shouldValidate: false,
             shouldMergeIncoming: false,
             shouldEnforceVersioningGuard: false,
+            request: $request,
             revisionMeta: ['source' => $source],
         ));
 
-        $hasDraft = is_array($item->draft_data);
+        $hasDraft = isset($movedDraft);
         if ($hasDraft) {
-            $draft = $item->draft_data;
-            foreach ($incoming as $key => $value) {
-                $draft[$key] = $value;
-            }
-            $item->draft_data = $this->itemDataNormalizer->normalize($collection, $draft, false);
+            $item->draft_data = $movedDraft;
         }
 
         if ($isCalendarMove) {

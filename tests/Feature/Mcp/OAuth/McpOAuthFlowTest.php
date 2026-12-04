@@ -53,12 +53,24 @@ describe('the connector flow', function (): void {
         expect($grant->isOAuthGrant())->toBeTrue()
             ->and($grant->name)->toBe('Claude')
             ->and($grant->owner_id)->toBe($this->user->id)
+            ->and($grant->owner_principal_id)->not->toBeNull()
+            ->and($grant->ceiling_principal_id)->not->toBeNull()
             ->and($grant->role_id)->toBe($this->role->id)
             ->and($grant->scopes)->toBe(['collections:read', 'mcp:read'])
             ->and($grant->collection_slugs)->toBeNull()
             ->and(ApiKey::publicPrefixOf($grant->key_prefix))->toBeNull()
             ->and($token->getAttribute('audience'))->toBe(OAuth::resource())
             ->and($token->scopes)->toBe(['mcp:use']);
+    });
+
+    it('requires a verified owner for new client grants', function (): void {
+        $clientId = OAuth::registerClient($this);
+        $consentPage = OAuth::openConsent($this, $this->user, $clientId, OAuth::pkcePair()['challenge']);
+        $this->user->forceFill(['email_verified_at' => null])->save();
+
+        OAuth::approve($this, $consentPage, ['scopes' => ['mcp:read'], 'role_id' => $this->role->id])->assertForbidden();
+
+        expect(ApiKey::query()->where('oauth_client_id', $clientId)->exists())->toBeFalse();
     });
 
     it('sends a guest to the login page before the consent screen', function (): void {

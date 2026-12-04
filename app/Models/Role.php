@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Models;
 
 use App\Enums\RoleEnum;
@@ -7,13 +9,19 @@ use App\Traits\LogsApplicationActivityTrait;
 use Database\Factories\RoleFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Str;
 use Spatie\Permission\Models\Role as SpatieRole;
+use Spatie\Permission\PermissionRegistrar;
+use Stringable;
 
 /**
  * Application role with system/assignable flags for CMS API access.
  *
  * @property bool $is_system
  * @property bool $is_assignable
+ * @property string|null $public_id
+ * @property string|null $organisation_id
  */
 class Role extends SpatieRole
 {
@@ -22,8 +30,26 @@ class Role extends SpatieRole
 
     use LogsApplicationActivityTrait;
 
+    protected static function booted(): void
+    {
+        static::creating(function (Role $role): void {
+            if (! Schema::hasColumn('roles', 'public_id')) {
+                return;
+            }
+
+            $role->public_id ??= (string) Str::uuid7();
+
+            if ($role->name === RoleEnum::SuperAdmin->value) {
+                $role->organisation_id = null;
+            } else {
+                $teamId = app(PermissionRegistrar::class)->getPermissionsTeamId();
+                $role->organisation_id ??= is_string($teamId) ? $teamId : Organisation::DEFAULT_ID;
+            }
+        });
+    }
+
     /**
-     * @return array<string, string>
+     * @return array<string, string|Stringable>
      */
     protected function casts(): array
     {

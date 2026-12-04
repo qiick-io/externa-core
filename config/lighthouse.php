@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Http\Middleware\ApiRequestCostMiddleware;
 use App\Http\Middleware\EnforcePublicApiOriginMiddleware;
+use App\Http\Middleware\FenceResourceRollbackMiddleware;
 use App\Http\Middleware\ResolveApiAccessMiddleware;
 use GraphQL\Error\DebugFlag;
 use GraphQL\Validator\Rules\DisableIntrospection;
@@ -52,6 +53,7 @@ return [
          */
         'middleware' => [
             AcceptJson::class,
+            FenceResourceRollbackMiddleware::class,
             'throttle:api',
             EnforcePublicApiOriginMiddleware::class,
             ResolveApiAccessMiddleware::class,

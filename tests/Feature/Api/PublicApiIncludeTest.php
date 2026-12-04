@@ -1,5 +1,8 @@
 <?php
 
+declare(strict_types=1);
+
+use App\Actions\Roles\ImportRoleResourceGrantsAction;
 use App\Enums\CollectionPermissionActionEnum;
 use App\Enums\FieldTypeEnum;
 use App\Enums\FilePermissionActionEnum;
@@ -16,6 +19,7 @@ use App\Models\User;
 use App\Services\Api\FilePermissionGuardService;
 use App\Services\Api\PublicApiResponseCacheService;
 use App\Services\Authorization\EffectivePermissionResolverService;
+use App\Services\Authorization\ExternaResourceRegistryService;
 use App\Services\Collections\CollectionItemDataNormalizerService;
 use App\Services\Collections\CollectionItemValuesWriterService;
 use Database\Seeders\PermissionSeeder;
@@ -274,6 +278,16 @@ it('hydrates m2o and m2m relations only when field names are included', function
         ->and($m2m->json('data.data.categories.0.item.id'))->toBe($tag->id)
         ->and($m2m->json('data.data.categories.0.item.data.label'))->toBe('news')
         ->and($m2m->json('data.data.categories.0.meta.sort'))->toBe(2);
+
+    app(ImportRoleResourceGrantsAction::class)->execute();
+    DB::table('resource_grants')->where('scope_public_id', $authors->public_id)
+        ->where('resource_type', ExternaResourceRegistryService::FIELDS)->update(['revoked_at' => now()]);
+    DB::table('access_rollout_state')->where('id', 1)->update(['cutover_epoch' => 1]);
+
+    $this->getJson("/api/v1/collections/include-posts/items/{$post->id}?include=author")->assertOk()
+        ->assertJsonPath('data.data.author.id', $author->id)->assertJsonMissingPath('data.data.author.data.name');
+    $this->getJson('/api/v1/collections/include-posts/items?include=author')->assertOk()
+        ->assertJsonPath('data.0.data.author.id', $author->id)->assertJsonMissingPath('data.0.data.author.data.name');
 });
 
 it('does not leak full payload for unreadable related items', function (): void {

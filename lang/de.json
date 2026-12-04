@@ -161,6 +161,7 @@
     "Schedule saved.": "Zeitplan gespeichert.",
     "Scheduled publish failed": "Geplante Veröffentlichung fehlgeschlagen",
     "Scheduled publish for an item in :collection failed: :error": "Geplante Veröffentlichung eines Elements in :collection fehlgeschlagen: :error",
+    "Select an active owner with a verified email address.": "Wählen Sie einen aktiven Inhaber mit bestätigter E-Mail-Adresse.",
     "Select at least one collection, or explicitly allow every collection.": "Wähle mindestens eine Collection oder erlaube ausdrücklich alle Collections.",
     "Select at least one role.": "Wählen Sie mindestens eine Rolle.",
     "Select mcp:read or mcp:write: without one the client cannot use MCP.": "Wähle mcp:read oder mcp:write: ohne einen davon kann der Client MCP nicht nutzen.",
@@ -206,6 +207,7 @@
     "The API key lacks the :scope scope.": "Dem API-Schlüssel fehlt der Bereich :scope.",
     "The API key owner can no longer grant the key's scopes.": "Der Eigentümer des API-Schlüssels kann die Scopes des Schlüssels nicht mehr vergeben.",
     "The API key owner is no longer active.": "Der Eigentümer des API-Schlüssels ist nicht mehr aktiv.",
+    "The API key owner must verify their email address.": "Der Inhaber des API-Schlüssels muss seine E-Mail-Adresse bestätigen.",
     "The API key owner no longer holds the key's role.": "Der Eigentümer des API-Schlüssels besitzt die Rolle des Schlüssels nicht mehr.",
     "The client redirect host is blocked on this server.": "Der Redirect-Host des Clients ist auf diesem Server gesperrt.",
     "The client this access token was issued to has been revoked.": "Der Client, für den dieses Zugriffstoken ausgestellt wurde, wurde widerrufen.",
@@ -231,6 +233,7 @@
     "This file type is blocked by the security floor and cannot be enabled.": "Dieser Dateityp ist durch die Sicherheitsuntergrenze gesperrt und kann nicht aktiviert werden.",
     "This file type is not allowed.": "Dieser Dateityp ist nicht erlaubt.",
     "This file type is not in the project upload allowlist.": "Dieser Dateityp steht nicht auf der Upload-Allowlist des Projekts.",
+    "This interface is temporarily unavailable during resource access rollback.": "Diese Schnittstelle ist während der Rücknahme der Änderungen am Ressourcenzugriff vorübergehend nicht verfügbar.",
     "This item is outside your permission filter.": "Dieses Element liegt außerhalb Ihres Berechtigungsfilters.",
     "This migration cannot be rolled back: it would erase every recorded API key owner. Restore the pre-upgrade backup instead.": "Diese Migration kann nicht rückgängig gemacht werden: sie würde jeden gespeicherten API-Schlüssel-Besitzer löschen. Stellen Sie stattdessen das Backup vor dem Upgrade wieder her.",
     "This role cannot be deleted.": "Diese Rolle kann nicht gelöscht werden.",
@@ -269,5 +272,6 @@
     "You cannot issue a key with the :scope scope: you do not hold it yourself.": "Sie können keinen Schlüssel mit dem Bereich :scope ausstellen: Sie haben ihn selbst nicht.",
     "You cannot write fields: :fields": "Sie können diese Felder nicht schreiben: :fields",
     "You do not have permission to approve this tool call.": "Sie haben keine Berechtigung, diesen Tool-Aufruf zu genehmigen.",
-    "You do not have permission to reject this tool call.": "Sie haben keine Berechtigung, diesen Tool-Aufruf abzulehnen."
+    "You do not have permission to reject this tool call.": "Sie haben keine Berechtigung, diesen Tool-Aufruf abzulehnen.",
+    "Your email address is not verified.": "Ihre E-Mail-Adresse ist nicht bestätigt."
 }

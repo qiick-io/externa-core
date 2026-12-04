@@ -6,10 +6,13 @@ import {
     fieldsWithRowBreakOverrides,
     groupTreeNodesIntoLayoutRows,
 } from '@/components/collections/fields-list/field-list-layout';
+import type { FieldMoveOutcome } from '@/components/collections/fields-list/field-reorder-context';
+import { useFieldReorder } from '@/components/collections/fields-list/field-reorder-context';
 import {
     CollectionFieldRowActions,
     PanelAddSectionControl,
 } from '@/components/collections/fields-list/field-row-actions';
+import { ReorderButtons } from '@/components/reorder-buttons';
 import {
     Item,
     ItemActions,
@@ -30,8 +33,48 @@ import {
     isFieldHiddenInForm,
     isFieldRequired,
 } from '@/lib/collection-field-types';
+import { announce } from '@/lib/live-announcer';
 import { cn } from '@/lib/utils';
 import type { CollectionFieldRow } from '@/types';
+
+/**
+ * Live region copy for a keyboard field move (nest / exit / sibling swap).
+ */
+function announceFieldMoveOutcome(
+    outcome: FieldMoveOutcome | null,
+    translate: (key: string, options?: Record<string, unknown>) => string,
+): void {
+    if (!outcome) {
+        return;
+    }
+
+    if (outcome.kind === 'nested') {
+        announce(
+            translate('a11y.movedIntoGroup', {
+                group: outcome.groupName,
+                position: outcome.position,
+            }),
+        );
+
+        return;
+    }
+
+    if (outcome.kind === 'exited') {
+        announce(
+            translate('a11y.movedOutOfGroup', {
+                position: outcome.position,
+            }),
+        );
+
+        return;
+    }
+
+    announce(
+        translate('a11y.movedToPosition', {
+            position: outcome.position,
+        }),
+    );
+}
 
 /*
  * Rendering of the collection fields board: one field row, its sortable
@@ -64,10 +107,12 @@ function CollectionFieldRow({
     fillHeight = true,
 }: FieldRowProps) {
     const { t } = useTranslation();
+    const fieldReorder = useFieldReorder();
     const Icon = FIELD_TYPE_ICONS[field.type] ?? Type;
     const hiddenInForm = isFieldHiddenInForm(field.settings);
     const layoutWidth = getFieldLayoutWidth(field.settings);
     const isGroup = isLayoutGroupType(field.type);
+    const showKeyboardReorder = reorderEnabled && fieldReorder !== null;
 
     // Pattern: the field title is a stretched native <button> (its ::after
     // covers the row) that opens edit; the drag handle and the overflow menu
@@ -91,13 +136,36 @@ function CollectionFieldRow({
                         ? 'cursor-grab active:cursor-grabbing'
                         : 'pointer-events-none opacity-40',
                 )}
-                aria-hidden={!reorderEnabled}
+                aria-hidden={showKeyboardReorder || !reorderEnabled}
                 aria-label={
-                    reorderEnabled ? t('a11y.dragToReorder') : undefined
+                    reorderEnabled && !showKeyboardReorder
+                        ? t('a11y.dragToReorder')
+                        : undefined
                 }
             >
                 <GripVertical className="size-4" aria-hidden="true" />
             </ItemMedia>
+            {showKeyboardReorder ? (
+                <div className="relative z-10 self-center">
+                    <ReorderButtons
+                        canMoveUp={fieldReorder.canMoveField(field.id, -1)}
+                        canMoveDown={fieldReorder.canMoveField(field.id, 1)}
+                        onMoveUp={() =>
+                            announceFieldMoveOutcome(
+                                fieldReorder.moveField(field.id, -1),
+                                t,
+                            )
+                        }
+                        onMoveDown={() =>
+                            announceFieldMoveOutcome(
+                                fieldReorder.moveField(field.id, 1),
+                                t,
+                            )
+                        }
+                        focusKey={`field-${field.id}`}
+                    />
+                </div>
+            ) : null}
 
             <ItemMedia
                 variant="icon"

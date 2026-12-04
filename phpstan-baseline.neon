@@ -283,12 +283,6 @@ parameters:
 			path: app/Http/Controllers/Admin/UserGroupTrashController.php
 
 		-
-			message: '#^Match expression does not handle remaining value\: mixed$#'
-			identifier: match.unhandled
-			count: 1
-			path: app/Http/Controllers/Admin/UserTrashController.php
-
-		-
 			message: '#^Parameter \#3 \$itemIds of method App\\Services\\Ai\\AiConversationContextService\:\:resolveForSend\(\) expects list\<int\>, array\<int\> given\.$#'
 			identifier: argument.type
 			count: 1
@@ -523,12 +517,6 @@ parameters:
 			path: app/Services/Api/CollectionPermissionEnforcerService.php
 
 		-
-			message: '#^Offset int on array\<int, array\<mixed, mixed\>\> on left side of \?\? always exists and is not nullable\.$#'
-			identifier: nullCoalesce.offset
-			count: 1
-			path: app/Services/Api/CollectionPermissionGuardService.php
-
-		-
 			message: '#^Cannot cast App\\Enums\\FieldTypeEnum to string\.$#'
 			identifier: cast.string
 			count: 1
@@ -557,18 +545,6 @@ parameters:
 			identifier: return.unusedType
 			count: 1
 			path: app/Services/Api/RelationIncludeHydratorService.php
-
-		-
-			message: '#^Method App\\Services\\Authorization\\EffectivePermissionResolverService\:\:resolve\(\) should return array\{permissions\: list\<string\>, role_names\: list\<string\>, role_ids\: list\<int\>\} but returns array\{permissions\: array\<int, mixed\>, role_names\: array\<int, mixed\>, role_ids\: array\<int, int\>\}\.$#'
-			identifier: return.type
-			count: 1
-			path: app/Services/Authorization/EffectivePermissionResolverService.php
-
-		-
-			message: '#^Property App\\Services\\Authorization\\EffectivePermissionResolverService\:\:\$cache \(array\<int, array\{permissions\: list\<string\>, role_names\: list\<string\>, role_ids\: list\<int\>\}\>\) does not accept non\-empty\-array\<int, array\{permissions\: array\<int, mixed\>, role_names\: array\<int, mixed\>, role_ids\: array\<int, int\>\}\>\.$#'
-			identifier: assign.propertyType
-			count: 1
-			path: app/Services/Authorization/EffectivePermissionResolverService.php
 
 		-
 			message: '#^Method App\\Services\\Authorization\\PermissionGrouperService\:\:permissionPayload\(\) should return array\{id\: int, name\: string\} but returns array\{id\: int\|string, name\: string\}\.$#'

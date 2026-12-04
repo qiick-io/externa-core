@@ -288,7 +288,21 @@
         "selectRow": "Seleziona {{name}}",
         "scrollableTable": "Tabella scorrevole",
         "collapseSidebar": "Comprimi barra laterale",
-        "expandSidebar": "Espandi barra laterale"
+        "expandSidebar": "Espandi barra laterale",
+        "moveUp": "Sposta su",
+        "moveDown": "Sposta giù",
+        "hexColour": "Colore esadecimale",
+        "multiselectOptions": "Seleziona opzioni",
+        "codeEditor": "Editor di codice",
+        "sliderValue": "Valore dello slider",
+        "movedToPosition": "Spostato in posizione {{position}}",
+        "movedToColumn": "Spostato in {{column}}, posizione {{position}}",
+        "movedToDate": "Spostato a {{date}}",
+        "movedInList": "Spostato nell’elenco",
+        "movedIntoGroup": "Spostato in {{group}}, posizione {{position}}",
+        "movedOutOfGroup": "Spostato fuori dal gruppo, posizione {{position}}",
+        "moveToPreviousColumn": "Sposta alla colonna precedente",
+        "moveToNextColumn": "Sposta alla colonna successiva"
     },
     "auth": {
         "login": {
@@ -410,7 +424,8 @@
             "collectionSlugs": "Allowlist collezioni (opzionale, slug separati da virgola)",
             "collectionSlugsHelp": "Lascia vuoto per consentire ogni collezione a cui il ruolo ha accesso. Gli scope restringono soltanto.",
             "owner": "Proprietario",
-            "ownerHelp": "Limite di permesso: la chiave non può fare più di questo utente. Predefinito: tu.",
+            "ownerHelp": "Il proprietario deve avere un indirizzo email verificato. La chiave non può superare i permessi del proprietario.",
+            "ownerUnverified": "Email del proprietario non verificata",
             "readOnly": "Sola lettura (blocca create, update e delete)",
             "scopes": "Scope",
             "filesScope": "Accesso file",
@@ -418,6 +433,24 @@
             "filesScopeNone": "Nessuno",
             "filesScopeRead": "Lettura",
             "filesScopeAll": "Tutto",
+            "service": {
+                "imported": "Account di servizio importato",
+                "assignOrReissue": "Assegna un amministratore responsabile o riemetti la chiave a un proprietario umano.",
+                "replaceKey": "Cambia amministratore responsabile per {{name}}",
+                "replaceTitle": "Cambia amministratore responsabile",
+                "replaceDescription": "Esamina le chiavi e le righe interessate prima di sostituire questo account di servizio. I token esistenti continueranno a funzionare nei limiti dell’accesso del nuovo amministratore.",
+                "responsibleAdmin": "Amministratore responsabile",
+                "replacementFailed": "Impossibile completare la sostituzione. Verifica l’amministratore selezionato e visualizza di nuovo l’anteprima.",
+                "noAccessLost": "Non sono state rilevate modifiche all’accesso.",
+                "accessChange": "Chiave {{key}} · {{resource}} · {{action}}",
+                "actionLost": "Questa azione non sarà più consentita.",
+                "rowsLost": "Perderà l’accesso alle righe {{rows}}.",
+                "fieldsLost": "Perderà l’accesso ai campi {{fields}}.",
+                "proposedFilter": "Nuovo filtro per i valori proposti {{filter}}.",
+                "files": "File",
+                "review": "Esamina le modifiche",
+                "confirm": "Conferma la sostituzione"
+            },
             "confirm": {
                 "revokeTitle": "Revocare la API key “{{name}}”?",
                 "revokeDescription": "Questa chiave smetterà di funzionare immediatamente.",
@@ -1267,7 +1300,8 @@
             "removeLast": "Rimuovi ultimo punto",
             "addPoint": "Aggiungi punto",
             "delete": "Elimina",
-            "clear": "Svuota"
+            "clear": "Svuota",
+            "incompleteCoordinates": "Inserisci latitudine e longitudine, oppure svuota entrambe."
         },
         "fileField": {
             "dragAndDrop": "Trascina e rilascia il file qui",
@@ -2424,7 +2458,11 @@
         "statStaleUploads": "Upload stagnanti",
         "statStaleContext": "Scaduti prima di finire",
         "statFailedJobsHeadline": "Job falliti: {{count}}",
-        "healthWorkloadWaitSeconds": "{{seconds}}s"
+        "healthWorkloadWaitSeconds": "{{seconds}}s",
+        "chartDataSummary": "Dati del grafico",
+        "chartCategory": "Categoria",
+        "chartCount": "Conteggio",
+        "chartDataSummaryNamed": "Dati del grafico: {{label}}"
     },
     "realtime": {
         "connected": "Realtime connesso",

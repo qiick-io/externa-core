@@ -1,8 +1,10 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Models;
 
-use App\Services\Api\ApiKeyOwnerService;
+use App\Services\Api\ApiKeyOwnerLifecycleService;
 use App\Services\Api\UserRelationColumnService;
 use App\Traits\LogsApplicationActivityTrait;
 use App\Traits\NormalisesUserEmailTrait;
@@ -14,6 +16,7 @@ use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\Pivot;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
@@ -143,28 +146,39 @@ class User extends Authenticatable implements PasskeyUser
     {
         static::updated(function (User $user): void {
             if ($user->wasChanged('is_active') && $user->is_active === false) {
-                app(ApiKeyOwnerService::class)->revokeForOwner($user, 'deactivated');
+                app(ApiKeyOwnerLifecycleService::class)->revokeForOwner($user, 'deactivated');
+            }
+
+            if ($user->wasChanged('email_verified_at') && $user->email_verified_at !== null) {
+                app(ApiKeyOwnerLifecycleService::class)->promoteVerifiedOwner($user);
             }
         });
 
         static::deleted(function (User $user): void {
-            app(ApiKeyOwnerService::class)->revokeForOwner($user, 'deleted');
+            app(ApiKeyOwnerLifecycleService::class)->revokeForOwner($user, 'deleted');
         });
 
         // Before row removal: owner_id is nullOnDelete, so revoke must run first.
         static::forceDeleting(function (User $user): void {
-            app(ApiKeyOwnerService::class)->revokeForOwner($user, 'deleted');
+            app(ApiKeyOwnerLifecycleService::class)->revokeForOwner($user, 'deleted');
         });
     }
 
     /**
-     * @return BelongsToMany<UserGroup, $this, UserGroupUser>
+     * @return BelongsToMany<UserGroup, $this, covariant Pivot>
      */
     public function groups(): BelongsToMany
     {
-        return $this->belongsToMany(UserGroup::class, 'user_group_user')
-            ->using(UserGroupUser::class)
-            ->withTimestamps();
+        // The preflight also runs before the membership columns exist.
+        if (! config()->boolean('permission.teams') && ! config()->boolean('access.resource_grants.enabled')) {
+            return $this->belongsToMany(UserGroup::class, 'user_group_user')->using(UserGroupUser::class)->withTimestamps();
+        }
+
+        $groups = UserGroup::groupsFor($this);
+
+        return config()->boolean('access.resource_grants.enabled')
+            ? $groups
+            : $groups->using(UserGroupUser::class);
     }
 
     /**

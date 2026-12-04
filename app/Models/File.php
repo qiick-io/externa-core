@@ -1,10 +1,12 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Models;
 
 use App\Enums\FileAccessEnum;
 use App\Enums\FileTypeEnum;
-use App\Services\Files\FileEffectiveAccessService;
+use App\Services\Files\FileAccessPropagationService;
 use App\Traits\LogsApplicationActivityTrait;
 use Carbon\CarbonImmutable;
 use Database\Factories\FileFactory;
@@ -16,6 +18,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Str;
+use Spatie\Permission\PermissionRegistrar;
 use Spatie\Tags\HasTags;
 use Spatie\Tags\Tag;
 
@@ -24,6 +27,7 @@ use Spatie\Tags\Tag;
  *
  * @property int $id
  * @property string $uuid
+ * @property string|null $organisation_id
  * @property int|null $parent_id
  * @property FileTypeEnum $type
  * @property FileAccessEnum|null $access null = inherit from nearest ancestor
@@ -114,6 +118,11 @@ class File extends Model
             if (empty($file->uuid)) {
                 $file->uuid = (string) Str::uuid();
             }
+
+            if ($file->getConnection()->getSchemaBuilder()->hasColumn($file->getTable(), 'organisation_id')) {
+                $teamId = app(PermissionRegistrar::class)->getPermissionsTeamId();
+                $file->organisation_id ??= is_string($teamId) ? $teamId : Organisation::DEFAULT_ID;
+            }
         });
 
         static::saving(function (File $file): void {
@@ -125,7 +134,7 @@ class File extends Model
                 return;
             }
 
-            app(FileEffectiveAccessService::class)->apply($file);
+            app(FileAccessPropagationService::class)->apply($file);
         });
 
         static::saved(function (File $file): void {
@@ -137,7 +146,7 @@ class File extends Model
                 return;
             }
 
-            app(FileEffectiveAccessService::class)->refreshDescendants($file);
+            app(FileAccessPropagationService::class)->refreshDescendants($file);
         });
     }
 
@@ -228,7 +237,7 @@ class File extends Model
             return FileAccessEnum::from($stored);
         }
 
-        return app(FileEffectiveAccessService::class)->compute($this);
+        return app(FileAccessPropagationService::class)->compute($this);
     }
 
     public function isEffectivelyPrivate(): bool

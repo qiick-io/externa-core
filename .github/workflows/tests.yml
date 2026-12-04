@@ -818,4 +818,6 @@ jobs:
 
       - name: Install, then upgrade the previous release like an operator
         # The script writes its own .env per tree; the job's DB_* would override them.
+        env:
+          SMOKE_PREVIOUS_TAG: v1.5.5
         run: env -u DB_CONNECTION -u DB_HOST -u DB_PORT -u DB_DATABASE -u DB_USERNAME -u DB_PASSWORD scripts/e2e/install-upgrade.sh "${{ matrix.connection }}"

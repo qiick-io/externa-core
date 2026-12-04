@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Admin;
 
+use App\Actions\Users\ApplyBulkUserAction;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\BulkUserActionRequest;
 use App\Models\User;
@@ -49,16 +50,13 @@ class UserTrashController extends Controller
     /**
      * Run a bulk delete, restore, or force-delete action on selected users.
      */
-    public function bulkActions(BulkUserActionRequest $request): RedirectResponse
+    public function bulkActions(BulkUserActionRequest $request, ApplyBulkUserAction $apply): RedirectResponse
     {
         $action = $request->validated('action');
         $ids = $request->validated('ids');
-
-        match ($action) {
-            'delete' => User::query()->whereIn('id', $ids)->delete(),
-            'restore' => User::query()->onlyTrashed()->whereIn('id', $ids)->restore(),
-            'force_delete' => User::query()->onlyTrashed()->whereIn('id', $ids)->forceDelete(),
-        };
+        $viewer = $request->user();
+        abort_unless($viewer instanceof User, 403);
+        $apply->execute($viewer, $action, array_values(array_map(intval(...), $ids)));
 
         return redirect()
             ->back()

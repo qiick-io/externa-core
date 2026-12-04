@@ -288,7 +288,21 @@
         "selectRow": "Select {{name}}",
         "scrollableTable": "Scrollable table",
         "collapseSidebar": "Collapse sidebar",
-        "expandSidebar": "Expand sidebar"
+        "expandSidebar": "Expand sidebar",
+        "moveUp": "Move up",
+        "moveDown": "Move down",
+        "hexColour": "Hex colour",
+        "multiselectOptions": "Select options",
+        "codeEditor": "Code editor",
+        "sliderValue": "Slider value",
+        "movedToPosition": "Moved to position {{position}}",
+        "movedToColumn": "Moved to {{column}}, position {{position}}",
+        "movedToDate": "Moved to {{date}}",
+        "movedInList": "Moved in list",
+        "movedIntoGroup": "Moved into {{group}}, position {{position}}",
+        "movedOutOfGroup": "Moved out of group, position {{position}}",
+        "moveToPreviousColumn": "Move to previous column",
+        "moveToNextColumn": "Move to next column"
     },
     "auth": {
         "login": {
@@ -410,7 +424,8 @@
             "collectionSlugs": "Collection allowlist (optional, comma-separated slugs)",
             "collectionSlugsHelp": "Leave empty to allow every collection the role can access. Scopes only narrow access.",
             "owner": "Owner",
-            "ownerHelp": "Permission ceiling: the key cannot do more than this user. Defaults to you.",
+            "ownerHelp": "The owner must have a verified email address. The key cannot exceed the owner's permissions.",
+            "ownerUnverified": "Owner email unverified",
             "readOnly": "Read-only (block create, update, and delete)",
             "scopes": "Scopes",
             "filesScope": "File access",
@@ -418,6 +433,24 @@
             "filesScopeNone": "None",
             "filesScopeRead": "Read",
             "filesScopeAll": "All",
+            "service": {
+                "imported": "Imported service account",
+                "assignOrReissue": "Assign a responsible administrator or reissue the key to a human owner.",
+                "replaceKey": "Change responsible administrator for {{name}}",
+                "replaceTitle": "Change responsible administrator",
+                "replaceDescription": "Review the affected keys and rows before replacing this service account. Existing tokens will continue to work within the new administrator’s access.",
+                "responsibleAdmin": "Responsible administrator",
+                "replacementFailed": "The replacement could not be completed. Review the selected administrator and preview the change again.",
+                "noAccessLost": "No access changes were found.",
+                "accessChange": "Key {{key}} · {{resource}} · {{action}}",
+                "actionLost": "This action will no longer be allowed.",
+                "rowsLost": "Loses access to rows {{rows}}.",
+                "fieldsLost": "Loses access to fields {{fields}}.",
+                "proposedFilter": "New item filter for proposed values {{filter}}.",
+                "files": "Files",
+                "review": "Review changes",
+                "confirm": "Confirm replacement"
+            },
             "confirm": {
                 "revokeTitle": "Revoke API key “{{name}}”?",
                 "revokeDescription": "This key will stop working immediately.",
@@ -1267,7 +1300,8 @@
             "removeLast": "Remove last point",
             "addPoint": "Add point",
             "delete": "Delete",
-            "clear": "Clear"
+            "clear": "Clear",
+            "incompleteCoordinates": "Enter both latitude and longitude, or clear both."
         },
         "fileField": {
             "dragAndDrop": "Drag and drop the file here",
@@ -2424,7 +2458,11 @@
         "statStaleUploads": "Stale uploads",
         "statStaleContext": "Expired before they finished",
         "statFailedJobsHeadline": "Failed jobs: {{count}}",
-        "healthWorkloadWaitSeconds": "{{seconds}}s"
+        "healthWorkloadWaitSeconds": "{{seconds}}s",
+        "chartDataSummary": "Chart data",
+        "chartCategory": "Category",
+        "chartCount": "Count",
+        "chartDataSummaryNamed": "Chart data: {{label}}"
     },
     "realtime": {
         "connected": "Realtime connected",

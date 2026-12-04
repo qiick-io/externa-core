@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace App\Http\Resources\Admin;
 
+use App\Actions\ApiKeys\ReplaceApiKeyServicePrincipalAction;
 use App\Enums\ApiKeyScopeEnum;
 use App\Models\ApiKey;
+use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -39,6 +41,25 @@ class ApiKeyResource extends JsonResource
                 'name' => $this->owner->name,
                 'email' => $this->owner->email,
             ]),
+            'is_owner_unverified' => $this->whenLoaded('owner', fn (): bool => $this->owner !== null && $this->owner->email_verified_at === null),
+            'legacy_service' => $this->whenLoaded('ownerPrincipal', function (): ?array {
+                $service = $this->ownerPrincipal;
+
+                if ($service?->type !== 'service' || ($service->metadata['provenance'] ?? null) !== ReplaceApiKeyServicePrincipalAction::PROVENANCE) {
+                    return null;
+                }
+
+                $root = $service->owner;
+                $user = $root?->user;
+
+                return [
+                    'id' => $service->id,
+                    'responsible_name' => $root?->name,
+                    'responsible_user_id' => $root?->user_id,
+                    'requires_responsible_admin' => $root === null || $root->deactivated_at !== null
+                        || ! $user instanceof User || ! $user->is_active || $user->email_verified_at === null,
+                ];
+            }),
             'collection_slugs' => $this->collection_slugs,
             'scopes' => array_map(
                 static fn (ApiKeyScopeEnum $scope): string => $scope->value,

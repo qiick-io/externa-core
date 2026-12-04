@@ -1,14 +1,16 @@
 <?php
 
+declare(strict_types=1);
+
 use App\Enums\FileTypeEnum;
 use App\Enums\PermissionEnum;
 use App\Models\File;
+use App\Models\Role;
 use App\Models\Setting;
 use App\Models\User;
 use App\Services\Settings\SettingsRepositoryService;
 use Database\Seeders\PermissionSeeder;
 use Inertia\Testing\AssertableInertia;
-use Spatie\Permission\Models\Role;
 
 function grantAppearancePermissions(User $user, array $permissions): User
 {

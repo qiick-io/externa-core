@@ -1,0 +1,518 @@
+<?php
+
+declare(strict_types=1);
+
+use App\Models\User;
+use Illuminate\Contracts\Http\Kernel;
+use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Route;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
+use Symfony\Component\HttpFoundation\Request as SymfonyRequest;
+use Symfony\Component\HttpFoundation\StreamedResponse;
+
+/**
+ * Dispatch through the release's real HTTP middleware in-process. Each probe
+ * rolls back writes, usage timestamps, and audit entries before the next one.
+ *
+ * @param  array<string, string>  $headers
+ * @param  array<string, mixed>|null  $payload
+ * @return array{status: int, body: mixed}
+ */
+function gateRequest(Kernel $kernel, string $method, string $path, string $ip, ?string $token, ?int $userId, array $headers = [], ?array $payload = null): array
+{
+    Auth::forgetGuards();
+    Auth::shouldUse('web');
+
+    if ($userId !== null) {
+        Auth::guard('web')->setUser(User::query()->findOrFail($userId));
+    }
+
+    $server = ['HTTP_ACCEPT' => 'application/json', 'REMOTE_ADDR' => $ip, ...$headers];
+
+    if ($token !== null) {
+        $server['HTTP_AUTHORIZATION'] = 'Bearer '.$token;
+    }
+
+    if ($payload !== null) {
+        $server['CONTENT_TYPE'] = 'application/json';
+    }
+
+    $request = Request::createFromBase(SymfonyRequest::create('http://localhost'.$path, $method, server: $server,
+        content: $payload === null ? null : json_encode($payload, JSON_THROW_ON_ERROR)));
+    $level = DB::transactionLevel();
+    DB::beginTransaction();
+
+    try {
+        $response = $kernel->handle($request);
+        $content = $response->getContent();
+
+        if ($response instanceof BinaryFileResponse) {
+            $content = file_get_contents($response->getFile()->getPathname());
+        } elseif ($response instanceof StreamedResponse) {
+            ob_start();
+
+            try {
+                $response->sendContent();
+                $content = ob_get_contents();
+            } finally {
+                ob_end_clean();
+            }
+        }
+
+        $content = (string) $content;
+        $body = $content === '' ? null : (
+            str_contains((string) $response->headers->get('content-type'), 'json')
+                ? json_decode($content, true, flags: JSON_THROW_ON_ERROR)
+                : ['bodySha256' => hash('sha256', $content)]
+        );
+        $kernel->terminate($request, $response);
+
+        return ['status' => $response->getStatusCode(), 'body' => $body];
+    } finally {
+        DB::rollBack($level);
+        Auth::forgetGuards();
+    }
+}
+
+/**
+ * @param  array{users: array<string, int>, collections: array<string, list<int>>, files: array<string, int>, keys: array<string, string>}  $fixture
+ * @return array{array<string, array<string, mixed>>, array<string, array<string, bool>>}
+ */
+function captureGateResponses(Kernel $kernel, array $fixture): array
+{
+    $actors = ['anonymous' => ['user' => null, 'token' => null]];
+
+    foreach (DB::table('users')->whereNull('deleted_at')->orderBy('id')->pluck('id') as $userId) {
+        $name = array_search($userId, $fixture['users'], false);
+        $actors['user:'.($name === false ? $userId : $name)] = ['user' => (int) $userId, 'token' => null];
+    }
+
+    foreach ($fixture['keys'] as $name => $token) {
+        $actors['key:'.$name] = ['user' => null, 'token' => $token];
+    }
+
+    $requests = ['rest:collections' => ['GET', '/api/v1/collections', null, 'en']];
+    $requests['graphql:collections'] = ['POST', '/api/graphql', ['query' => '{ collections { id name slug } }'], 'en'];
+    $requests['rest:files'] = ['GET', '/api/v1/files', null, 'en'];
+
+    foreach ($fixture['collections'] as $slug => $items) {
+        $path = '/api/v1/collections/'.$slug;
+        $requests["rest:{$slug}"] = ['GET', $path, null, 'en'];
+
+        foreach (['en', 'it', 'de-DE'] as $locale) {
+            $requests["rest:{$slug}:list:{$locale}"] = ['GET', $path.'/items?locale='.$locale, null, $locale];
+            $requests["graphql:{$slug}:list:{$locale}"] = ['POST', '/api/graphql?locale='.$locale, [
+                'query' => '{ items(collection: "'.$slug.'") { data { id data } meta { total } } }',
+            ], $locale];
+        }
+
+        foreach ($items as $item) {
+            $requests["rest:{$slug}:detail:{$item}"] = ['GET', $path.'/items/'.$item, null, 'en'];
+            $requests["graphql:{$slug}:detail:{$item}"] = ['POST', '/api/graphql', [
+                'query' => '{ item(collection: "'.$slug.'", id: "'.$item.'") { id data } }',
+            ], 'en'];
+        }
+    }
+
+    foreach ($fixture['files'] as $access => $fileId) {
+        $requests["rest:file:{$access}"] = ['GET', "/api/v1/files/{$fileId}", null, 'en'];
+        $requests["rest:content:{$access}"] = ['GET', "/api/v1/files/{$fileId}/content", null, 'en'];
+    }
+
+    $responses = $permissions = [];
+    $actorNumber = 0;
+    $permissionNames = DB::table('permissions')->where('guard_name', 'web')->orderBy('name')->pluck('name')->all();
+    // This route only exists in the probe process. Use each release's normal
+    // web middleware so the session matrix includes organisation selection.
+    Route::get('/__release-upgrade-gate/session', static function (Request $request) use ($permissionNames) {
+        $actorGate = Gate::forUser($request->user());
+
+        return response()->json([
+            'permissions' => array_combine($permissionNames, array_map($actorGate->allows(...), $permissionNames)),
+            'isAdmin' => $request->user()->hasAnyRole(['admin', 'super-admin']),
+        ]);
+    })->middleware(['web', 'auth']);
+
+    foreach ($actors as $name => $actor) {
+        $actorNumber++;
+        $actorResponses = [];
+        $matrix = [];
+
+        if ($actor['user'] !== null) {
+            $session = gateRequest($kernel, 'GET', '/__release-upgrade-gate/session',
+                "127.23.0.{$actorNumber}", null, $actor['user']);
+
+            foreach ($permissionNames as $permission) {
+                $matrix['session:'.$permission] = ($session['body']['permissions'][$permission] ?? false) === true;
+            }
+            $matrix['session:administrator'] = ($session['body']['isAdmin'] ?? false) === true;
+
+            $sessionPaths = ['/dashboard', '/collections'];
+            $collectionIds = DB::table('collections')->whereIn('slug', array_keys($fixture['collections']))->pluck('id', 'slug');
+
+            foreach ($fixture['collections'] as $slug => $items) {
+                $path = '/collections/'.$collectionIds[$slug].'/items';
+                $sessionPaths[] = $path;
+
+                foreach ($items as $item) {
+                    $sessionPaths[] = "{$path}/{$item}";
+                }
+            }
+
+            foreach ($fixture['files'] as $file) {
+                $sessionPaths[] = "/files/{$file}/download";
+            }
+
+            foreach ($sessionPaths as $path) {
+                // Downloads use a browser navigation, which does not send an Inertia header.
+                $headers = str_ends_with($path, '/download') ? [] : ['HTTP_X_INERTIA' => 'true'];
+                $result = gateRequest($kernel, 'GET', $path, "127.23.0.{$actorNumber}", null, $actor['user'], $headers);
+                $matrix['session:'.$path] = gateAllows($result);
+                $actorResponses['session:'.$path] = $result;
+            }
+        }
+
+        foreach ($requests as $label => [$method, $path, $payload, $locale]) {
+            $response = gateRequest($kernel, $method, $path, "127.21.0.{$actorNumber}", $actor['token'], $actor['user'],
+                ['HTTP_ACCEPT_LANGUAGE' => $locale], $payload);
+            $actorResponses[$label] = $response;
+            $isAllowed = gateAllows($response);
+            $matrix[$label] = $isAllowed;
+
+            if ($isAllowed && is_array($response['body'])) {
+                $matrix += gateVisibleFields($label, $response['body']);
+            }
+        }
+
+        if ($actor['token'] !== null) {
+            $item = $fixture['collections']['newsroom'][0];
+            $path = '/api/v1/collections/newsroom/items';
+            $values = ['title' => 'Temporary upgrade verification', 'status' => 'held'];
+
+            foreach ([
+                'rest:create-nonmatching' => ['POST', $path, ['data' => $values]],
+                'rest:update-nonmatching' => ['PATCH', "{$path}/{$item}", ['data' => $values]],
+                'rest:delete' => ['DELETE', "{$path}/{$item}", null],
+                'graphql:create-nonmatching' => ['POST', '/api/graphql', [
+                    'query' => 'mutation Create($values: JSON!) { createItem(collection: "newsroom", data: $values) { id } }',
+                    'variables' => ['values' => $values],
+                ]],
+            ] as $label => [$method, $target, $payload]) {
+                $response = gateRequest($kernel, $method, $target, "127.22.0.{$actorNumber}", $actor['token'], null, payload: $payload);
+                $matrix[$label] = gateAllows($response);
+            }
+        }
+
+        $responses[$name] = $actorResponses;
+        $permissions[$name] = $matrix;
+    }
+
+    return [$responses, $permissions];
+}
+
+/** @param array{status: int, body: mixed} $response */
+function gateAllows(array $response): bool
+{
+    $data = $response['body']['data'] ?? null;
+
+    return $response['status'] >= 200 && $response['status'] < 300
+        && ! isset($response['body']['errors'])
+        && (! is_array($data) || ! array_key_exists('item', $data) || $data['item'] !== null);
+}
+
+/**
+ * Track visible fields by record ID instead of array index so a filtered list
+ * can shrink without masking a newly disclosed row or value.
+ *
+ * @param  array<mixed>  $value
+ * @return array<string, true>
+ */
+function gateVisibleFields(string $prefix, array $value): array
+{
+    $visible = [];
+
+    foreach ($value as $key => $child) {
+        if (in_array((string) $key, ['meta', 'links'], true)) {
+            continue;
+        }
+
+        $segment = is_int($key) && is_array($child) && isset($child['id']) ? 'id='.$child['id'] : (string) $key;
+        $path = "{$prefix}/{$segment}";
+
+        if (is_array($child)) {
+            $visible += gateVisibleFields($path, $child);
+        } elseif ($child !== null) {
+            $visible[$path] = true;
+        }
+    }
+
+    return $visible;
+}
+
+/**
+ * Compare the decoded payloads and matrix independently. UPGRADING.md documents
+ * filter intersections and checked proposed values; only the named fixture keys
+ * with that role can narrow under that contract.
+ *
+ * @param  array<string, array<string, mixed>>  $before
+ * @param  array<string, array<string, mixed>>  $after
+ * @param  array<string, array<string, bool>>  $permissionsBefore
+ * @param  array<string, array<string, bool>>  $permissionsAfter
+ * @return list<string>
+ */
+function compareGateResponses(array $before, array $after, array $permissionsBefore, array $permissionsAfter, string $sourceTag): array
+{
+    $violations = [];
+    $allowlist = require __DIR__.'/intended-differences.php';
+    $sourceVersion = ltrim($sourceTag, 'v');
+
+    foreach (array_keys(array_diff_key($permissionsAfter, $permissionsBefore)) as $actor) {
+        $violations[] = "Unexpected actor {$actor} in upgraded permission matrix.";
+    }
+
+    foreach ($permissionsBefore as $actor => $permissions) {
+        $current = $permissionsAfter[$actor] ?? [];
+        $gained = $lost = [];
+
+        foreach (array_keys($permissions + $current) as $ability) {
+            if (! ($permissions[$ability] ?? false) && ($current[$ability] ?? false)) {
+                $gained[] = $ability;
+            }
+
+            if (($permissions[$ability] ?? false) && ! ($current[$ability] ?? false)) {
+                $lost[] = $ability;
+            }
+        }
+
+        foreach ($gained as $ability) {
+            $documented = $allowlist['session'][$ability] ?? null;
+
+            if ($documented !== null && version_compare($sourceVersion, $documented[0], '<')
+                && ($permissions['session:administrator'] ?? false) && ($current['session:administrator'] ?? false)) {
+                printf("DOCUMENTED GAIN %s %s %s\n", $actor, $ability, $documented[1]);
+
+                continue;
+            }
+
+            $introducedField = gateItemFieldNote($ability, $sourceVersion, $permissions, $allowlist);
+
+            if ($introducedField !== null) {
+                printf("DOCUMENTED FIELD %s %s %s\n", $actor, $ability, $introducedField);
+
+                continue;
+            }
+
+            $violations[] = "{$actor} gained {$ability}.";
+        }
+
+        foreach ($lost as $ability) {
+            printf("NARROWED %s %s\n", $actor, $ability);
+        }
+    }
+
+    foreach ($before as $actor => $responses) {
+        foreach ($responses as $label => $response) {
+            $current = $after[$actor][$label] ?? null;
+
+            if (str_starts_with($label, 'session:')) {
+                continue;
+            }
+
+            if (canonicalGateResponse($response) === canonicalGateResponse($current)) {
+                continue;
+            }
+
+            $bearer = $allowlist['bearer'][$actor] ?? null;
+
+            if (in_array($actor, ['key:ownerless-filtered', 'key:mcp-only'], true)
+                && preg_match('/^rest:(?:files|(?:file|content):(?:public|private))$/D', $label) === 1) {
+                $bearer = $allowlist['bearer']['files_scope'];
+            }
+
+            if ($bearer !== null && version_compare($sourceVersion, $bearer[0], '<')
+                && canonicalGateResponse($response) === canonicalGateResponse($bearer[2])
+                && canonicalGateResponse($current) === canonicalGateResponse($bearer[3])) {
+                printf("DOCUMENTED API %s %s %s\n", $actor, $label, $bearer[1]);
+
+                continue;
+            }
+
+            $documentedAdditions = [];
+
+            if (is_array($current)) {
+                [$current, $documentedAdditions] = removeDocumentedItemAdditions($label, $response, $current, $sourceVersion, $allowlist);
+            }
+
+            $filterNote = $allowlist['filter_intersection'];
+            $isFiltered = version_compare($sourceVersion, $filterNote[0], '<')
+                && in_array($actor, ['key:filtered', 'key:ownerless-filtered'], true)
+                && str_contains($label, ':newsroom:');
+
+            if (canonicalGateResponse($response) === canonicalGateResponse($current)
+                || ($isFiltered && is_array($current) && isDocumentedFilterNarrowing($label, $response, $current))) {
+                foreach ($documentedAdditions as $addition) {
+                    printf("DOCUMENTED API FIELD %s %s %s\n", $actor, $label, $addition);
+                }
+
+                if (canonicalGateResponse($response) !== canonicalGateResponse($current)) {
+                    printf("DOCUMENTED API FILTER %s %s %s\n", $actor, $label, $filterNote[1]);
+                }
+
+                continue;
+            }
+
+            $violations[] = "{$actor} response changed for {$label} ({$response['status']} → ".($current['status'] ?? 'missing').').';
+        }
+    }
+
+    return $violations;
+}
+
+/**
+ * Public metadata can only be added to an item identity the actor could already read.
+ * The response comparison verifies the corresponding field value against the upgraded row.
+ *
+ * @param  array<string, bool>  $permissions
+ * @param  array<string, mixed>  $allowlist
+ */
+function gateItemFieldNote(string $ability, string $sourceVersion, array $permissions, array $allowlist): ?string
+{
+    if (preg_match('~^(rest:[^/]+:(?:list|detail):[^/]+/data(?:/id=[0-9]+)?)/'
+        .'(published_at|user_created_public_id|user_updated_public_id)$~D', $ability, $matches) !== 1
+        || ! ($permissions[$matches[1].'/id'] ?? false)) {
+        return null;
+    }
+
+    $entry = $allowlist[$matches[2] === 'published_at' ? 'published_at' : 'item_user_ids'];
+
+    return version_compare($sourceVersion, $entry[0], '<') ? $entry[1] : null;
+}
+
+/**
+ * Remove only documented fields newly added at the REST item envelope. Check
+ * their values against the upgraded database and preserve user-authored data.
+ *
+ * @param  array{status: int, body: mixed}  $before
+ * @param  array{status: int, body: mixed}  $after
+ * @param  array<string, mixed>  $allowlist
+ * @return array{array{status: int, body: mixed}, list<string>}
+ */
+function removeDocumentedItemAdditions(string $label, array $before, array $after, string $sourceVersion, array $allowlist): array
+{
+    if (preg_match('/^rest:[^:]+:(list|detail):[^:]+$/D', $label, $matches) !== 1
+        || ! gateAllows($before) || ! gateAllows($after)) {
+        return [$after, []];
+    }
+
+    $isList = $matches[1] === 'list';
+    $items = $isList ? ($after['body']['data'] ?? []) : [$after['body']['data'] ?? []];
+    $oldItems = $isList ? ($before['body']['data'] ?? []) : [$before['body']['data'] ?? []];
+    $oldItemsById = array_column($oldItems, null, 'id');
+    $documentedAdditions = [];
+
+    foreach ($items as &$item) {
+        $oldItem = $oldItemsById[$item['id'] ?? ''] ?? null;
+
+        if ($oldItem === null) {
+            continue;
+        }
+
+        if (version_compare($sourceVersion, $allowlist['published_at'][0], '<')
+            && array_key_exists('published_at', $item) && ! array_key_exists('published_at', $oldItem)) {
+            $publishedAt = DB::table('collections_items')->where('id', $item['id'])->value('published_at');
+            $expected = $publishedAt === null ? null : Carbon::parse($publishedAt)->toIso8601String();
+
+            if ($item['published_at'] === $expected) {
+                unset($item['published_at']);
+                $documentedAdditions['published_at'] = $allowlist['published_at'][1];
+            }
+        }
+
+        foreach (['created', 'updated'] as $action) {
+            $publicColumn = "user_{$action}_public_id";
+            $legacyColumn = "user_{$action}_id";
+
+            if (version_compare($sourceVersion, $allowlist['item_user_ids'][0], '<')
+                && array_key_exists($publicColumn, $item) && ! array_key_exists($publicColumn, $oldItem)
+                && array_key_exists($legacyColumn, $oldItem) && array_key_exists($legacyColumn, $item)
+                && $oldItem[$legacyColumn] === $item[$legacyColumn]) {
+                $userId = $item[$legacyColumn];
+                $user = $userId === null ? null : DB::table('users')->where('id', $userId)->value('public_id');
+
+                if ($user === $item[$publicColumn]) {
+                    unset($item[$publicColumn]);
+                    $documentedAdditions['item_user_ids'] = $allowlist['item_user_ids'][1];
+                }
+            }
+        }
+    }
+
+    $after['body']['data'] = $isList ? $items : $items[0];
+
+    return [$after, array_values($documentedAdditions)];
+}
+
+/**
+ * Accept the removal of the held row only. A filter may not change surviving
+ * row content or turn a successful list into an error.
+ *
+ * @param  array{status: int, body: mixed}  $before
+ * @param  array{status: int, body: mixed}  $after
+ */
+function isDocumentedFilterNarrowing(string $label, array $before, array $after): bool
+{
+    $original = $before['body'];
+    $current = $after['body'];
+    $isGraphql = str_starts_with($label, 'graphql:');
+
+    if (str_contains($label, ':detail:')) {
+        $item = $isGraphql ? ($original['data']['item'] ?? null) : ($original['data'] ?? null);
+
+        return gateAllows($before) && ($item['data']['status'] ?? null) === 'held'
+            && ($after['status'] === 404 || ($after['status'] === 200 && ! gateAllows($after)));
+    }
+
+    if (! str_contains($label, ':list:') || ! gateAllows($before) || ! gateAllows($after)) {
+        return false;
+    }
+
+    $originalList = $isGraphql ? $original['data']['items'] : $original;
+    $currentList = $isGraphql ? $current['data']['items'] : $current;
+    $originalRows = $originalList['data'] ?? [];
+    $expectedRows = array_values(array_filter($originalRows, fn (array $row): bool => ($row['data']['status'] ?? null) !== 'held'));
+    $expected = $original;
+
+    if ($isGraphql) {
+        $expected['data']['items']['data'] = $expectedRows;
+        $expected['data']['items']['meta']['total'] = count($expectedRows);
+    } else {
+        $expected['data'] = $expectedRows;
+        $expected['meta']['total'] = count($expectedRows);
+
+        if (array_key_exists('to', $expected['meta'])) {
+            $expected['meta']['to'] = count($expectedRows);
+        }
+    }
+
+    return count($expectedRows) < count($originalRows)
+        && ($currentList['meta']['total'] ?? null) === count($expectedRows)
+        && canonicalGateResponse($expected) === canonicalGateResponse($current);
+}
+
+/** Sort JSON object keys while keeping array order and scalar types intact. */
+function canonicalGateResponse(mixed $value): mixed
+{
+    if (! is_array($value)) {
+        return $value;
+    }
+
+    if (! array_is_list($value)) {
+        ksort($value);
+    }
+
+    return array_map(canonicalGateResponse(...), $value);
+}

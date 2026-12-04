@@ -6,6 +6,7 @@ namespace App\Http\Requests\Admin;
 
 use App\Http\Requests\Concerns\GuardsSuperAdminGrantsTrait;
 use App\Models\UserGroup;
+use App\Services\Authorization\OrganisationScopeService;
 use App\Services\Validation\StringLimitsService;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Facades\Gate;
@@ -47,14 +48,16 @@ class UpdateUserGroupRequest extends FormRequest
     {
         /** @var UserGroup $group */
         $group = $this->route('group');
+        $organisations = app(OrganisationScopeService::class);
+        $members = $group->is_instance ? Rule::exists('users', 'id') : $organisations->existsInOrganisation('users', $group->organisation_id);
 
         return [
             'name' => ['required', 'string', 'max:'.StringLimitsService::NAME, Rule::unique('user_groups', 'name')->ignore($group->id)],
             'description' => ['nullable', 'string', 'max:'.StringLimitsService::DESCRIPTION],
             'user_ids' => ['sometimes', 'array'],
-            'user_ids.*' => ['integer', 'exists:users,id'],
+            'user_ids.*' => ['integer', $members],
             'role_ids' => ['sometimes', 'array'],
-            'role_ids.*' => ['integer', 'exists:roles,id,is_assignable,1'],
+            'role_ids.*' => ['integer', $organisations->existsInOrganisation('roles', $group->organisation_id)->where('is_assignable', true)],
         ];
     }
 }

@@ -13,6 +13,7 @@ use App\Http\Resources\Admin\UserResource;
 use App\Models\Role;
 use App\Models\User;
 use App\Services\Auth\OidcBreakGlassContinuityService;
+use App\Services\Authorization\OrganisationScopeService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -29,6 +30,8 @@ class UserController extends Controller
 {
     use ValidatesListPerPageTrait;
     use ValidatesSearchQueryTrait;
+
+    public function __construct(private readonly OrganisationScopeService $organisations) {}
 
     /**
      * @var list<string>
@@ -50,11 +53,13 @@ class UserController extends Controller
     public function index(Request $request): Response|JsonResponse
     {
         abort_unless(Gate::allows('viewAny', User::class), 403);
+        $viewer = $request->user();
+        abort_unless($viewer instanceof User, 403);
 
         $search = $this->validatedSearch($request);
         $wantsJson = $request->expectsJson();
 
-        $query = User::query();
+        $query = $this->organisations->restrict(User::query(), $viewer);
 
         if (! $wantsJson) {
             $query->with(['roles', 'groups']);
@@ -109,17 +114,20 @@ class UserController extends Controller
     public function store(StoreUserRequest $request): RedirectResponse
     {
         $data = $request->validated();
+        $actor = $request->user();
+        abort_unless($actor instanceof User, 403);
 
-        $user = User::query()->create([
+        $user = User::query()->forceCreate([
             'first_name' => $data['first_name'],
             'last_name' => $data['last_name'] ?? null,
             'email' => $data['email'],
             'username' => $data['username'] ?? null,
             'password' => $data['password'],
             'is_active' => $data['is_active'] ?? true,
+            'organisation_id' => $this->organisations->organisation($actor),
         ]);
 
-        $this->syncRolesAndGroups($user, $data);
+        $this->organisations->runInOrganisation($this->organisations->organisation($user), fn () => $this->syncRolesAndGroups($user, $data));
 
         return redirect()
             ->route('users.index')
@@ -147,7 +155,7 @@ class UserController extends Controller
 
         $user->update($attributes);
 
-        $this->syncRolesAndGroups($user, $data);
+        $this->organisations->runInOrganisation($this->organisations->organisation($user), fn () => $this->syncRolesAndGroups($user, $data));
 
         return redirect()
             ->route('users.index')

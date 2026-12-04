@@ -11,6 +11,7 @@ use App\Enums\PermissionEnum;
 use App\Http\Controllers\Admin\ActivityLogController;
 use App\Http\Controllers\Admin\ApiKeyController;
 use App\Http\Controllers\Admin\ApiKeyRotationController;
+use App\Http\Controllers\Admin\ApiKeyServicePrincipalReplacementController;
 use App\Http\Controllers\Admin\FileAttachmentController;
 use App\Http\Controllers\Admin\FileChunkUploadController;
 use App\Http\Controllers\Admin\FileController;
@@ -132,6 +133,11 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::post('api-keys', [ApiKeyController::class, 'store'])
             ->middleware('permission:'.PermissionEnum::CanManageApiKeys->value)
             ->name('api-keys.store');
+
+        Route::post('api-keys/service-principals/{servicePrincipal}/replacement', ApiKeyServicePrincipalReplacementController::class)
+            ->whereUuid('servicePrincipal')
+            ->middleware('permission:'.PermissionEnum::CanManageApiKeys->value)
+            ->name('api-keys.service-principal.replace');
 
         Route::post('api-keys/{apiKey}/rotate', ApiKeyRotationController::class)
             ->middleware('permission:'.PermissionEnum::CanManageApiKeys->value)

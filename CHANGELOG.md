@@ -9,6 +9,18 @@ Version source of truth: `composer.json` `version` (mirrored in `package.json`).
 
 ## [Unreleased]
 
+### Behaviour changes
+
+- **Collection item filters for owned API keys** now require each row to match both the key role's filter and the owner's effective filter. Through 1.5.8, the owner's filter took precedence when both were configured. Before upgrading, run `php artisan externa:report-api-key-upgrade` against your current 1.5.8 database. The report lists affected filters and keys, and identifies whether the default organisation has active ownerless keys and lacks an eligible human administrator. See [the upgrade guide](UPGRADING.md#behaviour-changes).
+- **Writes are now checked against item filters.** Filtered API keys must match the proposed values on create and both the current and proposed values on update or move. Preflight lists the affected keys, actions, collections and filters.
+- **Root selection for migrated ownerless keys.** The upgrade report identifies the first eligible organisation owner or administrator who covers the keys' existing collection actions, fields, rows, and file access. If no candidate covers all access, it lists the fallback root and the proposed restrictions so administrators can review grants before migrating.
+- **Ownership for active legacy API keys.** The migration preserves their tokens and binds each key to a service account with its own ceiling. Administrators can review the row impact before replacing the service principal and its root-bound ceilings. The operation retains token material and records both sets of identities in the activity log.
+- **Existing keys with Spatie-only collection owners.** The migration preserves their collection access through explicit grants tied to the original key, with the same scopes and filters. Preflight lists the affected keys and the activity log records the grants.
+- **Verified owners for new API keys.** Existing keys with active unverified owners retain their limits and are flagged in the preflight and API keys list.
+- Role conditions are evaluated consistently across list and detail. The upgrade report includes affected row IDs by locale.
+- **Super-admin group assignments.** The upgrade protects super-admin-only groups in place and splits mixed groups into an ordinary group and a protected group. Competing assignments are archived with an activity-log record and can be restored after demotion. The pre-upgrade report lists each group and assignment involved. See [the upgrade guide](UPGRADING.md#super-admin-groups-and-restoration).
+- **Planned for 2.0:** service accounts must always keep an active human root.
+
 ### Deprecated
 
 - **Standalone direct and group chats** (the `/chat` hub, starting direct and group chats, adding participants) are deprecated in 1.6 and **removed in 2.0**. Item comment threads and the AI assistant stay. A new `externa.chat.standalone` flag (`EXTERNA_CHAT_STANDALONE`) turns the hub off: it leaves the navigation and nobody can start a direct chat, add people to one or list the people directory, and joining a group no longer opens the group's direct chats to the new member, while existing chats stay readable by link and exportable. New installs start with it off; the migration `2026_12_02_100000_keep_standalone_chat_on_for_existing_installs` keeps it on for installs that already have users (a `chat.standalone` project setting; the environment value wins when set). The hub shows a deprecation notice, and hub and direct-chat responses carry `Deprecation` (RFC 9745), `Sunset` (RFC 8594, the same date as the other 1.6 deprecations) and `Link rel=deprecation` headers; item thread responses do not. `php artisan chat:export-direct --user=<id|public id|email>` or `--all` writes every direct and group chat (soft-deleted messages and chats, participants, reactions and attachment metadata included) to an owner-only JSON file (published only when complete, never over an existing file) so the data can be kept before 2.0. See `UPGRADING.md`.
@@ -20,6 +32,8 @@ Version source of truth: `composer.json` `version` (mirrored in `package.json`).
 
 ### Fixed
 
+- Restore the 40px minimum row height in dashboard chart summary tables after #904.
+- **VPAT known-issues KI-01–KI-08 (and KI-09 mitigated)** (#903): item-edit CodeMirror, slider, multiselect, markdown and colour inputs get accessible names; map fields expose editable lat/lng; sortable field layout, kanban, calendar and appearance sidebar gain Move up / Move down beside drag handles; dashboard bar charts include a textual data table; TipTap gets a labelled textbox role. KI-10 (in-app text size / font) stays open until app-ui supports it. Browser axe smoke covers item edit with every non-layout field type in light and dark.
 - **SQLite upgrades never reuse a deleted user's id** (#876): the unreleased `users.public_id` migration made the column NOT NULL through a SQLite table rebuild that ran as separate statements, restarted the AUTOINCREMENT counter at the highest surviving id (so the next user got the id of a permanently deleted newest user, and activity log causers or sessions pointed at them), and could lose a concurrent write or the table itself on an interruption. The rebuild now runs in one transaction with foreign keys off and checked before commit, and puts the counter back to the previous high-water mark. The release upgrade rehearsal deletes the newest user on SQLite to prove it.
 - **The filter bar never disappears on an empty list** (#866, qiick-io/app-ui#333): users, collections and collection items no longer hide the bar while the list is empty, so nothing jumps when the first record arrives and the trash stays reachable from Filters. A search or filter that matches nothing keeps every control enabled and shows "No results for these filters" with **Clear all filters** (collection fields too). Before the first field the fields search stays in place, disabled (`aria-disabled`). The `@qiick` registry pin moves to app-ui#333.
 
@@ -30,6 +44,8 @@ Version source of truth: `composer.json` `version` (mirrored in `package.json`).
 - **`externa:upgrade` clear-first configuration cache (F35 / app-ui #301):** the command never trusts a build-time `config:cache` this process did not build. It clears the on-disk cache first (verified), re-checks immediately before migrate, runs its steps, then `queue:restart`. It never rebuilds `config:cache` / route / event / view caches — leave that to the deploy pipeline (`docker/entrypoint.sh`, Forge `optimize`, Laravel Cloud build) with a real process `APP_ENV`. Operator script: `scripts/clear-config-cache.php`. Runbook: `docs/runbooks/deploy.md`. Standards pin moves to app-ui `bb41916b62ac332147a2f8c24f8a788e1f2af396`. No breaking change for self-hosters: same migrate / permissions / cache-clear behaviour, plus a safer clear and an explicit final queue restart.
 
 ### Upgrade notes
+
+- **Access resource grants.** 1.6 expands the schema and stages the grants and rollback mirror. Live activation is a later release. The deployed 1.6 build can roll back on the forward database while its guarded readers intersect the legacy decision with the live grants. See [the staged rollout](UPGRADING.md#staged-resource-grant-rollout).
 
 - **`qiick/laravel-oidc` 1.0.0-beta.6** (from beta.5). Package schema changes edit or add `create_…` migrations (pre-1.0): enriched `user_identities` columns and a new `oidc_logout_revocations` table for durable logout `jti` storage. Recreate beta databases that already ran an older package create migration (`php artisan migrate:fresh` locally, or restore from backup then upgrade). Fresh installs / a plain `migrate` on a database that never ran the old create pick up both tables. This app loads the package migrations (not published) and now also requires `qiick/laravel-outbound` for IdP SSRF. Package also adds `at_hash` checks when present, versioned SSO session payloads, optional front-channel logout, and `oidc.routes.except`.
 
@@ -665,7 +681,7 @@ Backport the Composer advisory fixes from [#848](https://github.com/qiick-io/ext
 
 [GitHub Release](https://github.com/qiick-io/externa-core/releases/tag/v1.0.0-beta.1)
 
-[Unreleased]: https://github.com/qiick-io/externa-core/compare/v1.5.5...HEAD
+[Unreleased]: https://github.com/qiick-io/externa-core/compare/v1.5.8...HEAD
 [1.5.5]: https://github.com/qiick-io/externa-core/compare/v1.5.4...v1.5.5
 [1.5.4]: https://github.com/qiick-io/externa-core/compare/v1.5.3...v1.5.4
 [1.5.3]: https://github.com/qiick-io/externa-core/compare/v1.5.2...v1.5.3

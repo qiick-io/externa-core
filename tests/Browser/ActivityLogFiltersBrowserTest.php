@@ -1,9 +1,11 @@
 <?php
 
+declare(strict_types=1);
+
 use App\Enums\PermissionEnum;
+use App\Models\Role;
 use App\Models\User;
 use Database\Seeders\PermissionSeeder;
-use Spatie\Permission\Models\Role;
 
 /**
  * Activity Log filter bar layout and header export menu (#466, #593).

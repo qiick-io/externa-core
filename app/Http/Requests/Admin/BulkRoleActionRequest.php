@@ -8,6 +8,9 @@ use App\Enums\PermissionEnum;
 use App\Enums\RoleEnum;
 use App\Http\Requests\Concerns\AuthorizesWithPermissionTrait;
 use App\Models\Role;
+use App\Models\User;
+use App\Services\Authorization\EffectivePermissionResolverService;
+use App\Services\Authorization\OrganisationScopeService;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Collection;
@@ -35,10 +38,15 @@ class BulkRoleActionRequest extends FormRequest
      */
     public function rules(): array
     {
+        $viewer = $this->user();
+        abort_unless($viewer instanceof User, 403);
+        $organisations = app(OrganisationScopeService::class);
+        $idsMayBeInAnyOrganisation = app(EffectivePermissionResolverService::class)->isSuperAdmin($viewer);
+
         return [
             'action' => ['required', 'string', Rule::in(['delete'])],
             'ids' => ['required', 'array', 'min:1'],
-            'ids.*' => ['integer', Rule::exists('roles', 'id')],
+            'ids.*' => ['integer', $idsMayBeInAnyOrganisation ? Rule::exists('roles', 'id') : $organisations->existsInOrganisation('roles', $organisations->organisation($viewer), canUseInstance: true)],
         ];
     }
 
@@ -73,7 +81,10 @@ class BulkRoleActionRequest extends FormRequest
         /** @var list<int> $ids */
         $ids = $this->validated('ids');
 
-        return Role::query()
+        $viewer = $this->user();
+        abort_unless($viewer instanceof User, 403);
+
+        return app(OrganisationScopeService::class)->restrict(Role::query(), $viewer)
             ->whereIn('id', $ids)
             ->withCount('apiKeys')
             ->get();

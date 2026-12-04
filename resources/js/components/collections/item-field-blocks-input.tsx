@@ -600,50 +600,63 @@ export function BlocksFieldInput({
                                                             );
                                                         }}
                                                     >
-                                                        {locales.map((code) => (
-                                                            <div
-                                                                key={code}
-                                                                className={
-                                                                    code ===
-                                                                    locale
-                                                                        ? 'grid gap-2'
-                                                                        : 'hidden'
-                                                                }
-                                                            >
-                                                                {renderNestedField(
-                                                                    {
-                                                                        field: nestedFieldDef,
-                                                                        name: `${name}[${index}][data][${nestedField.name}][${code}]`,
-                                                                        id: `${field.name}_${block.id}_${nestedField.name}_${code}`,
-                                                                        collectionId,
-                                                                        locales,
-                                                                        readonly:
-                                                                            fieldReadonly,
-                                                                        relatedCollections,
-                                                                        defaultValue:
-                                                                            nestedDefault &&
-                                                                            typeof nestedDefault ===
-                                                                                'object' &&
-                                                                            !Array.isArray(
-                                                                                nestedDefault,
-                                                                            )
-                                                                                ? ((
-                                                                                      nestedDefault as Record<
-                                                                                          string,
-                                                                                          unknown
-                                                                                      >
-                                                                                  )[
-                                                                                      code
-                                                                                  ] as DefaultValue)
-                                                                                : '',
-                                                                        nestingDepth:
-                                                                            depth +
-                                                                            1,
-                                                                        maxBlocksDepth,
-                                                                    },
-                                                                )}
-                                                            </div>
-                                                        ))}
+                                                        {locales.map((code) => {
+                                                            const nestedId = `${field.name}_${block.id}_${nestedField.name}_${code}`;
+
+                                                            return (
+                                                                <div
+                                                                    key={code}
+                                                                    className={
+                                                                        code ===
+                                                                        locale
+                                                                            ? 'grid gap-2'
+                                                                            : 'hidden'
+                                                                    }
+                                                                >
+                                                                    <span
+                                                                        id={`${nestedId}-label`}
+                                                                        className="sr-only"
+                                                                    >
+                                                                        {
+                                                                            nestedLabel
+                                                                        }{' '}
+                                                                        ({code})
+                                                                    </span>
+                                                                    {renderNestedField(
+                                                                        {
+                                                                            field: nestedFieldDef,
+                                                                            name: `${name}[${index}][data][${nestedField.name}][${code}]`,
+                                                                            id: nestedId,
+                                                                            collectionId,
+                                                                            locales,
+                                                                            readonly:
+                                                                                fieldReadonly,
+                                                                            relatedCollections,
+                                                                            defaultValue:
+                                                                                nestedDefault &&
+                                                                                typeof nestedDefault ===
+                                                                                    'object' &&
+                                                                                !Array.isArray(
+                                                                                    nestedDefault,
+                                                                                )
+                                                                                    ? ((
+                                                                                          nestedDefault as Record<
+                                                                                              string,
+                                                                                              unknown
+                                                                                          >
+                                                                                      )[
+                                                                                          code
+                                                                                      ] as DefaultValue)
+                                                                                    : '',
+                                                                            nestingDepth:
+                                                                                depth +
+                                                                                1,
+                                                                            maxBlocksDepth,
+                                                                        },
+                                                                    )}
+                                                                </div>
+                                                            );
+                                                        })}
                                                     </div>
                                                 )}
                                             </LocalizedField>
@@ -707,6 +720,7 @@ export function BlocksFieldInput({
                                             <div className="flex min-h-control flex-wrap items-center justify-between gap-2">
                                                 <div className="min-w-0 flex-1">
                                                     <Label
+                                                        id={`${field.name}_${block.id}_${nestedField.name}-label`}
                                                         htmlFor={`${field.name}_${block.id}_${nestedField.name}`}
                                                     >
                                                         {nestedLabel}

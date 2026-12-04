@@ -1,6 +1,7 @@
 <?php
 
-use App\Models\User;
+declare(strict_types=1);
+
 use Illuminate\Database\Query\Builder;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Database\Schema\Builder as SchemaBuilder;
@@ -19,6 +20,9 @@ use Laravel\Ai\Migrations\AiMigration;
  */
 return new class extends AiMigration
 {
+    /** Participant discriminator stored by the original conversation upgrade. */
+    private const string USER_PARTICIPANT_TYPE = 'App\\Models\\User';
+
     public function up(): void
     {
         if ($this->schema()->hasColumn($this->conversationsTable(), 'user_id')) {
@@ -63,10 +67,8 @@ return new class extends AiMigration
             $table->string('participant_type')->nullable()->after('conversation_id');
         });
 
-        $participantType = (new User)->getMorphClass();
-
-        $this->query($conversationsTable)->whereNotNull('participant_id')->update(['participant_type' => $participantType]);
-        $this->query($messagesTable)->whereNotNull('participant_id')->update(['participant_type' => $participantType]);
+        $this->query($conversationsTable)->whereNotNull('participant_id')->update(['participant_type' => self::USER_PARTICIPANT_TYPE]);
+        $this->query($messagesTable)->whereNotNull('participant_id')->update(['participant_type' => self::USER_PARTICIPANT_TYPE]);
 
         $this->schema()->table($conversationsTable, function (Blueprint $table) {
             $table->index(['participant_type', 'participant_id', 'updated_at'], 'participant_updated_at_index');

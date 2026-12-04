@@ -13,7 +13,9 @@ use App\Models\User;
 use App\Services\Api\FileAccessEnforcerService;
 use App\Services\Api\FilePermissionGuardService;
 use App\Services\Authorization\EffectivePermissionResolverService;
+use App\Services\Authorization\FileReadPerimeterService;
 use App\Services\Authorization\RequestActorResolverService;
+use App\Services\Authorization\ResourceGrantRollbackService;
 use Illuminate\Auth\Access\Response;
 
 /**
@@ -34,6 +36,8 @@ final class FilePolicy
         private FileAccessEnforcerService $enforcer,
         private EffectivePermissionResolverService $permissionResolver,
         private RequestActorResolverService $actorResolver,
+        private FileReadPerimeterService $readPerimeter,
+        private ResourceGrantRollbackService $rollback,
     ) {}
 
     /**
@@ -49,6 +53,25 @@ final class FilePolicy
      */
     public function view(?User $user, File $file): Response
     {
+        return $this->read($user, $file, 'read');
+    }
+
+    public function viewContent(?User $user, File $file): Response
+    {
+        return $this->read($user, $file, 'content');
+    }
+
+    public function viewTransform(?User $user, File $file): Response
+    {
+        return $this->read($user, $file, 'transform');
+    }
+
+    private function read(?User $user, File $file, string $action): Response
+    {
+        if (! $this->readPerimeter->allows($file, $action)) {
+            return $this->apiDecision(false);
+        }
+
         $access = $this->actorResolver->apiAccess();
         if ($access !== null) {
             return $this->apiDecision($this->enforcer->allowsFileRead($access, $file));
@@ -86,6 +109,10 @@ final class FilePolicy
         PermissionEnum $sessionPermission,
         ?File $file = null,
     ): Response {
+        if ($apiAction !== FilePermissionActionEnum::Read && $this->rollback->requiresHttpIntersection()) {
+            return $this->apiDecision(false);
+        }
+
         $access = $this->actorResolver->apiAccess();
         if ($access !== null) {
             return $this->apiDecision(

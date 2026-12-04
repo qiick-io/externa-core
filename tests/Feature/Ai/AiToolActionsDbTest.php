@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 use App\Ai\Support\AiActivityLogger;
 use App\Ai\Tools\ExportCollection;
 use App\Ai\Tools\ExtractPdfText;
@@ -25,6 +27,7 @@ use App\Models\Collection;
 use App\Models\CollectionField;
 use App\Models\CollectionItem;
 use App\Models\File;
+use App\Models\Role;
 use App\Models\User;
 use App\Models\UserGroup;
 use App\Services\Collections\CollectionItemValuesAssemblerService;
@@ -36,7 +39,6 @@ use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Laravel\Ai\Models\Conversation;
 use Laravel\Ai\Tools\Request;
-use Spatie\Permission\Models\Role;
 
 beforeEach(function () {
     // This test also deletes fields, a destructive action off by default since #766.

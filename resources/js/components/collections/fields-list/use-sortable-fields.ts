@@ -1,5 +1,12 @@
 import { router } from '@inertiajs/react';
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import {
+    useCallback,
+    useEffect,
+    useLayoutEffect,
+    useMemo,
+    useRef,
+    useState,
+} from 'react';
 import type { RefObject } from 'react';
 import Sortable from 'sortablejs';
 import type { MoveEvent } from 'sortablejs';
@@ -20,6 +27,11 @@ import type {
     FieldDragLastMove,
     FieldDragStart,
 } from '@/components/collections/fields-list/resolve-field-drop';
+import type { FieldMoveOutcome } from '@/components/collections/fields-list/field-reorder-context';
+import {
+    canMoveFieldInOrder,
+    computeFieldOrderMove,
+} from '@/components/collections/fields-list/move-field-in-order';
 import {
     buildFieldTree,
     canNestFieldIntoGroup,
@@ -491,11 +503,92 @@ export function useSortableFields(
         // rootRef is the caller's stable ref object; listing it never re-runs the effect.
     }, [collectionId, rootRef, treeSignature, sortableEpoch]);
 
+    const canMoveField = useCallback(
+        (fieldId: number, direction: -1 | 1): boolean =>
+            canMoveFieldInOrder(
+                orderedFieldsRef.current,
+                fieldGroupsRef.current,
+                fieldId,
+                direction,
+            ),
+        [],
+    );
+
+    const moveField = useCallback(
+        (fieldId: number, direction: -1 | 1): FieldMoveOutcome | null => {
+            if (draggingRef.current || !canMoveField(fieldId, direction)) {
+                return null;
+            }
+
+            const fields = [...orderedFieldsRef.current];
+            const groups = new Map(fieldGroupsRef.current);
+            const breaks = new Set(rowBreakFieldIdsRef.current);
+            const computed = computeFieldOrderMove(
+                fields,
+                groups,
+                fieldId,
+                direction,
+            );
+
+            if (!computed) {
+                return null;
+            }
+
+            const { nextFields, nextGroups, groupsChanged, outcome } = computed;
+
+            orderedFieldsRef.current = nextFields;
+            fieldGroupsRef.current = nextGroups;
+            setOrderedFields(nextFields);
+            setFieldGroups(nextGroups);
+
+            const scrollParent = rootRef.current
+                ? findOverflowScrollParent(rootRef.current)
+                : null;
+            const savedScrollTop = scrollParent?.scrollTop ?? 0;
+
+            const groupsPayload: Record<number, string | null> = {};
+
+            if (groupsChanged) {
+                for (const [id, group] of nextGroups.entries()) {
+                    if (groups.get(id) !== group) {
+                        groupsPayload[id] = group;
+                    }
+                }
+            }
+
+            router.post(
+                FieldLayoutController.reorder.url(collectionId),
+                {
+                    ids: nextFields.map((field) => field.id),
+                    starts_new_row_ids: Array.from(breaks).sort(
+                        (left, right) => left - right,
+                    ),
+                    groups: groupsPayload,
+                },
+                {
+                    preserveScroll: true,
+                    preserveState: true,
+                    only: ['collection'],
+                    onFinish: () => {
+                        if (scrollParent) {
+                            scrollParent.scrollTop = savedScrollTop;
+                        }
+                    },
+                },
+            );
+
+            return outcome;
+        },
+        [canMoveField, collectionId, rootRef],
+    );
+
     return {
         orderedFields,
         rowBreakFieldIds,
         fieldsForTree,
         hasGroups,
         fieldTree,
+        moveField,
+        canMoveField,
     };
 }

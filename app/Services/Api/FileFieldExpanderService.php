@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Services\Api;
 
 use App\Data\Api\ApiAccessData;
@@ -7,6 +9,7 @@ use App\Enums\FieldTypeEnum;
 use App\Models\Collection;
 use App\Models\CollectionField;
 use App\Models\File;
+use App\Services\Authorization\FileReadPerimeterService;
 use App\Services\Collections\BlocksFieldSchemaService;
 use App\Services\Files\FileTransformUrlBuilderService;
 
@@ -22,6 +25,7 @@ class FileFieldExpanderService
     public function __construct(
         private FilePermissionGuardService $filePermissionGuard,
         private BlocksFieldSchemaService $blocksFieldSchema,
+        private FileReadPerimeterService $readPerimeter,
     ) {}
 
     /**
@@ -414,7 +418,7 @@ class FileFieldExpanderService
      */
     private function expandOne(int $id, mixed $file, ?int $roleId, ?ApiAccessData $access): array|int|null
     {
-        if (! $file instanceof File || $file->trashed() || ! $file->isFile()) {
+        if (! $file instanceof File || $file->trashed() || ! $file->isFile() || ! $this->readPerimeter->allows($file, 'read')) {
             return null;
         }
 

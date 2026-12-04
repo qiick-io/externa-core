@@ -1,24 +1,134 @@
 <?php
 
+declare(strict_types=1);
+
+use App\Actions\ApiKeys\ImportOwnedApiKeysAction;
+use App\Actions\Roles\ImportRoleResourceGrantsAction;
 use App\Data\Api\ApiAccessData;
+use App\Enums\ApiKeyScopeEnum;
 use App\Enums\CollectionPermissionActionEnum;
+use App\Enums\FieldTypeEnum;
+use App\Enums\FilePermissionActionEnum;
 use App\Enums\PermissionEnum;
 use App\Enums\RoleEnum;
+use App\Exceptions\ApiKeyRejectedException;
 use App\Models\ApiKey;
 use App\Models\Collection;
+use App\Models\CollectionField;
 use App\Models\CollectionItem;
+use App\Models\File;
+use App\Models\Organisation;
 use App\Models\Role;
 use App\Models\User;
+use App\Services\Api\ApiKeyAuthenticatorService;
 use App\Services\Api\ApiKeyOwnerService;
+use App\Services\Api\ApiKeyUpgradeReportService;
 use App\Services\Api\CollectionPermissionGuardService;
+use App\Services\Api\CollectionPermissionSyncService;
 use App\Services\Authorization\EffectivePermissionResolverService;
+use App\Services\Authorization\ExternaPerimeterActorResolverService;
+use App\Services\Authorization\ExternaResourceRegistryService;
+use App\Services\Collections\CollectionItemValuesWriterService;
+use App\Services\Settings\ProjectSettingsService;
+use App\Services\Settings\SettingsRepositoryService;
+use Database\Migrations\Support\ReleasedOwnerlessKeySelectorService;
 use Database\Seeders\PermissionSeeder;
 use Database\Seeders\RoleSeeder;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Inertia\Testing\AssertableInertia as Assert;
+use Qiick\Access\Data\PerimeterRequestData;
+use Qiick\Access\Data\ResourceScopeData;
+use Qiick\Access\Principals\PrincipalDirectory;
+use Qiick\Access\Resources\PerimeterEvaluatorService;
 use Spatie\Activitylog\Models\Activity;
 
 beforeEach(function (): void {
     $this->seed(PermissionSeeder::class);
     $this->seed(RoleSeeder::class);
+});
+
+it('preserves a released key for an unverified owner until verification and disables it with the owner', function (): void {
+    $collection = makePostsCollection();
+    $other = Collection::factory()->create(['slug' => 'restricted']);
+    $ownerRole = makeAclOwner($collection, [CollectionPermissionActionEnum::Read]);
+    $ownerRole['role']->givePermissionTo(PermissionEnum::CanShowUsers->value);
+    $owner = $ownerRole['user'];
+    $owner->forceFill(['email_verified_at' => null])->save();
+    $credential = makeApiKeyForRole();
+    $key = $credential['key'];
+    $key->forceFill(['owner_id' => $owner->id, 'collection_slugs' => [$collection->slug], 'scopes' => [ApiKeyScopeEnum::CollectionsRead->value]])->save();
+    grantRoleActions($credential['role'], $collection, [CollectionPermissionActionEnum::Read]);
+    grantRoleActions($credential['role'], $other, [CollectionPermissionActionEnum::Read]);
+    $visible = CollectionItem::factory()->for($collection)->create();
+    $restricted = CollectionItem::factory()->for($other)->create();
+    app(ImportRoleResourceGrantsAction::class)->execute();
+
+    $this->artisan('externa:report-api-key-upgrade')
+        ->expectsOutputToContain('"operation":"bindUnverifiedOwner","keyPublicId":"'.$key->uuid.'","ownerUserId":'.$owner->id)
+        ->assertSuccessful();
+
+    $import = app(ImportOwnedApiKeysAction::class);
+    expect($import->execute())->toBe(1)->and($import->execute())->toBe(0);
+    $imported = app(ApiKeyAuthenticatorService::class)->authenticate(new Request, $credential['plain']);
+    $principalId = $imported->owner_principal_id;
+    expect($principalId)->not->toBeNull()
+        ->and($imported->has_legacy_unverified_owner)->toBeTrue()
+        ->and($imported->role_id)->toBe($key->role_id)
+        ->and($imported->key_hash)->toBe($key->key_hash)
+        ->and($imported->grantedScopes())->toBe([ApiKeyScopeEnum::CollectionsRead])
+        ->and($imported->collection_slugs)->toBe([$collection->slug]);
+
+    $scope = new ResourceScopeData('boundary');
+    $read = new PerimeterRequestData(ExternaResourceRegistryService::ITEMS, 'read', Organisation::DEFAULT_ID, $scope);
+    $write = new PerimeterRequestData(ExternaResourceRegistryService::ITEMS, 'update', Organisation::DEFAULT_ID, $scope);
+    $this->actingAs($owner->refresh());
+    $this->getJson(route('users.index'))->assertForbidden()->assertJsonPath('message', 'Your email address is not verified.');
+    $actors = app(ExternaPerimeterActorResolverService::class);
+    expect($actors->resolve($read))->toBeNull();
+    request()->attributes->set('apiAccess', new ApiAccessData('api_key', $credential['role'], $imported));
+
+    try {
+        expect($actors->resolve($read)?->isCredential)->toBeTrue()
+            ->and($actors->resolve($read)?->isDelegated)->toBeFalse()
+            ->and(app(PerimeterEvaluatorService::class)->allowsMany($read, [$visible->id, $restricted->id]))->toBe([$visible->id])
+            ->and(app(PerimeterEvaluatorService::class)->allows($write, $visible->id))->toBeFalse();
+    } finally {
+        request()->attributes->remove('apiAccess');
+    }
+
+    $owner->markEmailAsVerified();
+    $this->actingAs($owner->refresh());
+    $this->getJson(route('users.index'))->assertOk();
+    expect($actors->resolve($read)?->principalId)->toBe($principalId)
+        ->and($imported->refresh()->has_legacy_unverified_owner)->toBeFalse()
+        ->and(app(ApiKeyAuthenticatorService::class)->authenticate(new Request, $credential['plain'])->owner_principal_id)->toBe($principalId);
+
+    $owner->forceFill(['is_active' => false])->save();
+    expect(app(PrincipalDirectory::class)->isActive($principalId))->toBeFalse()
+        ->and($imported->refresh()->isRevoked())->toBeTrue();
+    expect(fn () => app(ApiKeyAuthenticatorService::class)->authenticate(new Request, $credential['plain']))
+        ->toThrow(ApiKeyRejectedException::class);
+});
+
+it('flags an unverified key owner in the admin list and rejects new keys for that owner', function (): void {
+    $administrator = User::factory()->create()->assignRole(RoleEnum::SuperAdmin->value);
+    $unverified = User::factory()->unverified()->create();
+    $key = ApiKey::factory()->create(['owner_id' => $unverified->id]);
+    $this->actingAs($administrator);
+
+    $this->get(route('api-keys.index'))->assertOk()
+        ->assertInertia(fn (Assert $page) => $page->where('apiKeys.data.0.is_owner_unverified', true)
+            ->where('apiKeys.data.0.owner.id', $unverified->id)
+            ->where('owners', fn ($owners) => ! collect($owners)->pluck('id')->contains($unverified->id)));
+
+    $this->postJson(route('api-keys.store'), [
+        'name' => 'Pending owner',
+        'owner_id' => $unverified->id,
+        'role_id' => $key->role_id,
+        'scopes' => [ApiKeyScopeEnum::CollectionsRead->value],
+    ])->assertUnprocessable()->assertJsonValidationErrors(['owner_id']);
+    expect(ApiKey::query()->where('name', 'Pending owner')->doesntExist())->toBeTrue();
 });
 
 /**
@@ -186,6 +296,254 @@ it('ownerless keys keep legacy REST behaviour', function (): void {
         ->postJson('/api/v1/collections/posts/items', ['data' => []])
         ->assertCreated();
 });
+
+it('requires owned API keys to match both the key and owner item filters', function (): void {
+    $collection = makePostsCollection();
+    CollectionField::factory()->for($collection)->create(['name' => 'department', 'type' => FieldTypeEnum::String]);
+    CollectionField::factory()->for($collection)->create(['name' => 'status', 'type' => FieldTypeEnum::String]);
+    $owner = makeAclOwner($collection, [CollectionPermissionActionEnum::Read]);
+    $credential = makeApiKeyForRole();
+    $credential['key']->forceFill(['owner_id' => $owner['user']->id])->save();
+
+    $permissions = app(CollectionPermissionSyncService::class);
+    $permissions->sync($credential['role'], [$collection->id => [
+        'read' => true,
+        'rules' => ['item_filter' => ['logic' => 'and', 'rules' => [
+            ['field' => 'department', 'operator' => 'equals', 'value' => 'sales'],
+        ]]],
+    ]]);
+    $permissions->sync($owner['role'], [$collection->id => [
+        'read' => true,
+        'rules' => ['item_filter' => ['logic' => 'and', 'rules' => [
+            ['field' => 'status', 'operator' => 'equals', 'value' => 'published'],
+        ]]],
+    ]]);
+
+    $createItem = function (string $department, string $status) use ($collection): CollectionItem {
+        $item = CollectionItem::factory()->for($collection)->create();
+        app(CollectionItemValuesWriterService::class)->sync($item, $collection, [
+            'department' => $department,
+            'status' => $status,
+        ]);
+
+        return $item;
+    };
+
+    $allowed = $createItem('sales', 'published');
+    $outsideKeyFilter = $createItem('finance', 'published');
+    $outsideOwnerFilter = $createItem('sales', 'draft');
+
+    $this->withToken($credential['plain']);
+    $this->getJson('/api/v1/collections/posts/items')
+        ->assertOk()
+        ->assertJsonCount(1, 'data')
+        ->assertJsonPath('data.0.id', $allowed->id);
+    $this->getJson("/api/v1/collections/posts/items/{$allowed->id}")->assertOk();
+    $this->getJson("/api/v1/collections/posts/items/{$outsideKeyFilter->id}")->assertNotFound();
+    $this->getJson("/api/v1/collections/posts/items/{$outsideOwnerFilter->id}")->assertNotFound();
+
+    $unaffectedKey = ApiKey::factory()->for($owner['role'])->create(['owner_id' => $owner['user']->id]);
+    $expiredKey = ApiKey::factory()->expired()->for($credential['role'])->create(['owner_id' => $owner['user']->id]);
+    config(['cache.default' => 'database']);
+    DB::enableQueryLog();
+
+    $this->artisan('externa:report-api-key-upgrade')
+        ->expectsOutputToContain('"keyPublicId":"'.$credential['key']->uuid.'"')
+        ->expectsOutputToContain('"listingRowsLostByLocale":{"en":1')
+        ->expectsOutputToContain('"detailRowsLost":1')
+        ->doesntExpectOutputToContain($unaffectedKey->uuid)
+        ->doesntExpectOutputToContain($expiredKey->uuid)
+        ->assertSuccessful();
+
+    expect(collect(DB::getQueryLog())->pluck('query')->filter(
+        fn (string $query): bool => preg_match('/^\s*(insert|update|delete|replace)\b/i', $query) === 1,
+    ))->toBeEmpty();
+});
+
+it('reports when the legacy default organisation has no eligible administrator for active ownerless keys', function (): void {
+    $credential = makeApiKeyForRole();
+
+    $this->artisan('externa:report-api-key-upgrade')
+        ->expectsOutput('Default organisation: active ownerless API keys require an active verified administrator.')
+        ->assertFailed();
+
+    $administrator = User::factory()->create(['is_active' => true]);
+    $administrator->assignRole(RoleEnum::Admin->value);
+
+    $this->artisan('externa:report-api-key-upgrade')->assertSuccessful();
+    expect($credential['key']->fresh()->owner_id)->toBeNull();
+});
+
+it('chooses a root covering all ownerless keys or reports the fallback and lost rows', function (bool $hasParityRoot): void {
+    $collection = makePostsCollection();
+    CollectionField::factory()->for($collection)->create(['name' => 'department', 'type' => FieldTypeEnum::String]);
+    $credential = makeApiKeyForRole();
+    grantRoleActions($credential['role'], $collection, [CollectionPermissionActionEnum::Read]);
+    grantFileActions($credential['role'], [FilePermissionActionEnum::Read, FilePermissionActionEnum::ReadPrivate]);
+    $oldestAdmin = makeAclOwner($collection, [CollectionPermissionActionEnum::Read]);
+    $oldestAdmin['user']->assignRole(RoleEnum::Admin->value);
+    grantFileActions($oldestAdmin['role'], [FilePermissionActionEnum::Read]);
+    app(CollectionPermissionSyncService::class)->sync($oldestAdmin['role'], [$collection->id => [
+        'read' => true,
+        'rules' => ['item_filter' => ['logic' => 'and', 'rules' => [
+            ['field' => 'department', 'operator' => 'equals', 'value' => 'sales'],
+        ]]],
+    ]]);
+
+    $salesItem = CollectionItem::factory()->for($collection)->create();
+    $financeItem = CollectionItem::factory()->for($collection)->create();
+    $writer = app(CollectionItemValuesWriterService::class);
+    $writer->sync($salesItem, $collection, ['department' => 'sales']);
+    $writer->sync($financeItem, $collection, ['department' => 'finance']);
+    $privateFile = File::factory()->private()->create();
+    $publicFile = File::factory()->public()->create();
+
+    $candidate = $oldestAdmin['user'];
+
+    if ($hasParityRoot) {
+        $youngerAdmin = makeAclOwner($collection, [CollectionPermissionActionEnum::Read]);
+        $youngerAdmin['user']->assignRole(RoleEnum::Admin->value);
+        grantFileActions($youngerAdmin['role'], [FilePermissionActionEnum::Read, FilePermissionActionEnum::ReadPrivate]);
+        $candidate = $youngerAdmin['user'];
+    }
+
+    $report = $this->artisan('externa:report-api-key-upgrade')
+        ->expectsOutput("Default organisation: proposed service root user ID {$candidate->id}.");
+
+    if ($hasParityRoot) {
+        $report->doesntExpectOutputToContain('candidateRootUserId');
+    } else {
+        $report->expectsOutputToContain('"candidateRootUserId":'.$candidate->id)
+            ->expectsOutputToContain('"keyPublicId":"'.$credential['key']->uuid.'"')
+            ->expectsOutputToContain('"collectionSlug":"posts"')
+            ->expectsOutputToContain('"resource":"collection-items","rowIds":['.$financeItem->id.']')
+            ->expectsOutputToContain('"resource":"files","rowIds":['.$privateFile->id.']')
+            ->doesntExpectOutputToContain('"resource":"files","rowIds":['.$privateFile->id.','.$publicFile->id.']');
+    }
+
+    $report->assertSuccessful();
+    $livePlan = app(ApiKeyUpgradeReportService::class)->defaultOrganisationServiceRoot();
+    expect(app(ReleasedOwnerlessKeySelectorService::class)->select(Organisation::DEFAULT_ID, shouldReportLosses: true))
+        ->toBe(['rootUserId' => $candidate->id, 'losses' => $livePlan->losses]);
+    expect($credential['key']->fresh()->owner_id)->toBeNull();
+})->with([
+    'later admin covers the legacy rows' => [true],
+    'fallback admin would narrow the key' => [false],
+]);
+
+it('requires action and field parity even when an ownerless key keeps every readable row', function (): void {
+    $collection = makePostsCollection();
+    CollectionField::factory()->for($collection)->create(['name' => 'title', 'type' => FieldTypeEnum::String]);
+    CollectionField::factory()->for($collection)->create(['name' => 'notes', 'type' => FieldTypeEnum::String]);
+    $credential = makeApiKeyForRole();
+    grantRoleActions($credential['role'], $collection, CollectionPermissionActionEnum::cases());
+    grantFileActions($credential['role'], [FilePermissionActionEnum::Create, FilePermissionActionEnum::Update, FilePermissionActionEnum::Delete]);
+    $reader = makeAclOwner($collection, [CollectionPermissionActionEnum::Read]);
+    $reader['user']->assignRole(RoleEnum::Admin->value);
+    app(CollectionPermissionSyncService::class)->sync($reader['role'], [$collection->id => [
+        'read' => true, 'rules' => ['fields' => ['title' => ['read' => true]]],
+    ]]);
+    $item = CollectionItem::factory()->for($collection)->create();
+    app(CollectionItemValuesWriterService::class)->sync($item, $collection, ['title' => 'Overview', 'notes' => 'Release notes']);
+
+    $this->artisan('externa:report-api-key-upgrade')
+        ->expectsOutput("Default organisation: proposed service root user ID {$reader['user']->id}.")
+        ->expectsOutputToContain('"action":"read","fields":["notes"]')
+        ->expectsOutputToContain('"action":"create","actionLost":true')
+        ->expectsOutputToContain('"action":"update","actionLost":true')
+        ->expectsOutputToContain('"action":"delete","actionLost":true')
+        ->expectsOutputToContain('"operation":"checkWriteAction","keyPublicId":"'.$credential['key']->uuid.'","collectionSlug":"posts","action":"delete"')
+        ->expectsOutputToContain('"resource":"files","rowIds":[],"action":"create","actionLost":true')
+        ->expectsOutputToContain('"resource":"files","rowIds":[],"action":"update","actionLost":true')
+        ->expectsOutputToContain('"resource":"files","rowIds":[],"action":"delete","actionLost":true')
+        ->assertSuccessful();
+
+    $livePlan = app(ApiKeyUpgradeReportService::class)->defaultOrganisationServiceRoot();
+    expect(app(ReleasedOwnerlessKeySelectorService::class)->select(Organisation::DEFAULT_ID, shouldReportLosses: true))
+        ->toBe(['rootUserId' => $reader['user']->id, 'losses' => $livePlan->losses]);
+
+    $later = makeAclOwner($collection, CollectionPermissionActionEnum::cases());
+    $later['user']->assignRole(RoleEnum::Admin->value);
+    grantFileActions($later['role'], [FilePermissionActionEnum::Create, FilePermissionActionEnum::Update, FilePermissionActionEnum::Delete]);
+    $this->artisan('externa:report-api-key-upgrade')
+        ->expectsOutput("Default organisation: proposed service root user ID {$later['user']->id}.")
+        ->doesntExpectOutputToContain('candidateRootUserId')
+        ->assertSuccessful();
+});
+
+it('treats a Spatie-only administrator with unrestricted collection read as a parity root', function (): void {
+    $collection = makePostsCollection();
+    $credential = makeApiKeyForRole();
+    $credential['key']->update(['scopes' => [ApiKeyScopeEnum::CollectionsRead->value]]);
+    grantRoleActions($credential['role'], $collection, [CollectionPermissionActionEnum::Read]);
+    CollectionItem::factory()->for($collection)->create();
+    $administrator = User::factory()->create()->assignRole(RoleEnum::Admin->value);
+
+    $this->artisan('externa:report-api-key-upgrade')
+        ->expectsOutput("Default organisation: proposed service root user ID {$administrator->id}.")
+        ->doesntExpectOutputToContain('candidateRootUserId')
+        ->assertSuccessful();
+});
+
+it('combines repeated field conditions in role filters consistently', function (): void {
+    $collection = makePostsCollection();
+    CollectionField::factory()->for($collection)->create(['name' => 'department', 'type' => FieldTypeEnum::String]);
+    $credential = makeApiKeyForRole();
+    app(CollectionPermissionSyncService::class)->sync($credential['role'], [$collection->id => [
+        'read' => true,
+        'rules' => ['item_filter' => ['logic' => 'and', 'rules' => [
+            ['field' => 'department', 'operator' => 'not_equals', 'value' => 'sales'],
+            ['field' => 'department', 'operator' => 'not_equals', 'value' => 'finance'],
+        ]]],
+    ]]);
+
+    $salesItem = CollectionItem::factory()->for($collection)->create();
+    $supportItem = CollectionItem::factory()->for($collection)->create();
+    $writer = app(CollectionItemValuesWriterService::class);
+    $writer->sync($salesItem, $collection, ['department' => 'sales']);
+    $writer->sync($supportItem, $collection, ['department' => 'support']);
+
+    $this->withToken($credential['plain'])->getJson('/api/v1/collections/posts/items')
+        ->assertOk()
+        ->assertJsonCount(1, 'data')
+        ->assertJsonPath('data.0.id', $supportItem->id);
+
+    $this->artisan('externa:report-api-key-upgrade')
+        ->expectsOutputToContain('"keyPublicId":"'.$credential['key']->uuid.'"')
+        ->expectsOutputToContain('"listingRowIdsLostByLocale":{"en":['.$salesItem->id.']')
+        ->assertFailed();
+});
+
+it('reports affected rows for a localized role condition by request locale', function (string $operator, string $reportField, string $firstLocale): void {
+    app(SettingsRepositoryService::class)->setMany(SettingsRepositoryService::SCOPE_PROJECT, 'project', [
+        'content_locales' => ['en', 'it'],
+        'default_content_locale' => 'en',
+        'fallback_content_locales' => ['en'],
+    ]);
+    app(ProjectSettingsService::class)->forgetRawCache();
+
+    $collection = makePostsCollection();
+    CollectionField::factory()->for($collection)->create(['name' => 'status', 'type' => FieldTypeEnum::String, 'translatable' => true]);
+    $credential = makeApiKeyForRole();
+    app(CollectionPermissionSyncService::class)->sync($credential['role'], [$collection->id => [
+        'read' => true,
+        'rules' => ['item_filter' => ['logic' => 'and', 'rules' => [
+            ['field' => 'status', 'operator' => $operator, 'value' => 'ready'],
+        ]]],
+    ]]);
+    $item = CollectionItem::factory()->for($collection)->create();
+    app(CollectionItemValuesWriterService::class)->sync($item, $collection, [
+        'status' => ['en' => 'ready', 'it' => 'draft'],
+    ]);
+
+    $this->artisan('externa:report-api-key-upgrade')
+        ->expectsOutputToContain('"keyPublicId":"'.$credential['key']->uuid.'"')
+        ->expectsOutputToContain('"'.$reportField.'":{"'.$firstLocale.'":['.$item->id.']')
+        ->assertFailed();
+})->with([
+    'equals' => ['equals', 'detailRowIdsLostByLocale', 'en'],
+    'not equals' => ['not_equals', 'listingRowIdsLostByLocale', 'it'],
+]);
 
 it('owned key cannot exceed owner collection ACL on REST and GraphQL', function (): void {
     $posts = makePostsCollection();

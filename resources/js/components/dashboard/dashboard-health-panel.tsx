@@ -169,7 +169,7 @@ export function DashboardHealthPanel({ health }: { health?: HealthMetrics }) {
                         </CardDescription>
                     </CardHeader>
                     <CardContent>
-                        <div className="h-44 w-full">
+                        <div className="flex min-h-44 w-full flex-col">
                             {!health.pulse_available || pulseQuiet ? (
                                 <PageEmptyState
                                     icon={Activity}
@@ -178,15 +178,20 @@ export function DashboardHealthPanel({ health }: { health?: HealthMetrics }) {
                                         'emptyState.dashboard.genericDescription',
                                     )}
                                     compact
-                                    className="h-full border-0"
+                                    className="h-44 border-0"
                                 />
                             ) : (
-                                <DashboardBarChart
-                                    data={pulseChart}
-                                    categoryKey="metric"
-                                    label={t('dashboard.events')}
-                                    color="var(--color-primary)"
-                                />
+                                <div className="h-72 w-full">
+                                    <DashboardBarChart
+                                        data={pulseChart}
+                                        categoryKey="metric"
+                                        label={t('dashboard.events')}
+                                        summaryTitle={t(
+                                            'dashboard.healthPulseChartTitle',
+                                        )}
+                                        color="var(--color-primary)"
+                                    />
+                                </div>
                             )}
                         </div>
                     </CardContent>

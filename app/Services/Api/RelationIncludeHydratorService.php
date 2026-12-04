@@ -9,6 +9,7 @@ use App\Enums\FieldTypeEnum;
 use App\Models\Collection;
 use App\Models\CollectionField;
 use App\Models\CollectionItem;
+use App\Services\Authorization\CollectionReadPerimeterService;
 use App\Services\Collections\CollectionItemDataAccessorService;
 use App\Services\Collections\CollectionLocaleResolverService;
 use Illuminate\Http\Request;
@@ -36,6 +37,7 @@ class RelationIncludeHydratorService
         private PublicApiIncludeParserService $includeParser,
         private MiniUserMapperService $miniUserMapper,
         private UserRelationColumnService $userRelationColumns,
+        private CollectionReadPerimeterService $readPerimeter,
     ) {}
 
     /**
@@ -245,19 +247,28 @@ class RelationIncludeHydratorService
         }
 
         $collections = $missingByCollection === [] ? [] : Collection::query()->whereKey(array_keys($missingByCollection))->get();
+        $locale = $this->resolveLocale($request);
         foreach ($collections as $relatedCollection) {
             $userSelect = $this->userRelationColumns->selectList();
             $query = CollectionItem::query()
                 ->whereIn('id', array_keys($missingByCollection[$relatedCollection->id]))
                 ->with([
-                    'fieldValues',
                     'userCreated:'.$userSelect,
                     'userUpdated:'.$userSelect,
                     'collection' => fn ($q) => $q->with(['fields' => fn ($fq) => $fq->ordered()]),
                 ]);
-            $this->permissionEnforcer->constrainReadableItems($request, $relatedCollection, $query);
+            if (! $this->readPerimeter->isEnabled()) {
+                $query->with('fieldValues');
+            }
 
-            foreach ($query->get() as $item) {
+            $this->permissionEnforcer->constrainReadableItems($request, $relatedCollection, $query, $locale);
+            $relatedItems = $query->get();
+
+            if ($this->readPerimeter->isEnabled()) {
+                $this->readPerimeter->loadFields($relatedItems, $relatedCollection, $locale);
+            }
+
+            foreach ($relatedItems as $item) {
                 $itemsById[$item->id] = $item;
             }
         }

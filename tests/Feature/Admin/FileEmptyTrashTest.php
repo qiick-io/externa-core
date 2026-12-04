@@ -1,9 +1,12 @@
 <?php
 
+declare(strict_types=1);
+
 use App\Enums\FileTypeEnum;
 use App\Enums\PermissionEnum;
 use App\Jobs\EmptyFilesTrashJob;
 use App\Models\File;
+use App\Models\Role;
 use App\Models\User;
 use App\Notifications\FilesTrashEmptiedNotification;
 use App\Services\FileService;
@@ -11,7 +14,6 @@ use Database\Seeders\PermissionSeeder;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
-use Spatie\Permission\Models\Role;
 
 function grantEmptyTrashPermissions(User $user, array $permissions): User
 {

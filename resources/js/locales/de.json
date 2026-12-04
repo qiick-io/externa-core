@@ -288,7 +288,21 @@
         "selectRow": "{{name}} auswählen",
         "scrollableTable": "Scrollbare Tabelle",
         "collapseSidebar": "Seitenleiste einklappen",
-        "expandSidebar": "Seitenleiste ausklappen"
+        "expandSidebar": "Seitenleiste ausklappen",
+        "moveUp": "Nach oben",
+        "moveDown": "Nach unten",
+        "hexColour": "Hex-Farbe",
+        "multiselectOptions": "Optionen auswählen",
+        "codeEditor": "Code-Editor",
+        "sliderValue": "Schiebereglerwert",
+        "movedToPosition": "An Position {{position}} verschoben",
+        "movedToColumn": "Nach {{column}}, Position {{position}} verschoben",
+        "movedToDate": "Nach {{date}} verschoben",
+        "movedInList": "In der Liste verschoben",
+        "movedIntoGroup": "In {{group}} verschoben, Position {{position}}",
+        "movedOutOfGroup": "Aus der Gruppe verschoben, Position {{position}}",
+        "moveToPreviousColumn": "Zur vorherigen Spalte verschieben",
+        "moveToNextColumn": "Zur nächsten Spalte verschieben"
     },
     "auth": {
         "login": {
@@ -410,7 +424,8 @@
             "collectionSlugs": "Collection-Allowlist (optional, Slugs kommagetrennt)",
             "collectionSlugsHelp": "Leer lassen, um alle Collections der Rolle zuzulassen. Scopes schränken nur ein.",
             "owner": "Besitzer",
-            "ownerHelp": "Berechtigungsobergrenze: der Schlüssel kann nicht mehr als dieser Benutzer. Standard: Sie.",
+            "ownerHelp": "Der Besitzer muss eine bestätigte E-Mail-Adresse haben. Der Schlüssel kann dessen Berechtigungen nicht überschreiten.",
+            "ownerUnverified": "E-Mail-Adresse des Besitzers unbestätigt",
             "readOnly": "Nur Lesen (Create, Update und Delete blockieren)",
             "scopes": "Scopes",
             "filesScope": "Datei-Zugriff",
@@ -418,6 +433,24 @@
             "filesScopeNone": "Kein",
             "filesScopeRead": "Lesen",
             "filesScopeAll": "Alles",
+            "service": {
+                "imported": "Importiertes Dienstkonto",
+                "assignOrReissue": "Weisen Sie eine verantwortliche Person zu oder stellen Sie den Schlüssel für eine Person neu aus.",
+                "replaceKey": "Verantwortliche Person für {{name}} ändern",
+                "replaceTitle": "Verantwortliche Person ändern",
+                "replaceDescription": "Prüfen Sie die betroffenen Schlüssel und Zeilen, bevor Sie dieses Dienstkonto ersetzen. Vorhandene Tokens funktionieren weiterhin im Rahmen der Zugriffsrechte der neuen verantwortlichen Person.",
+                "responsibleAdmin": "Verantwortliche Person für die Administration",
+                "replacementFailed": "Das Dienstkonto konnte nicht ersetzt werden. Prüfen Sie die ausgewählte Person und rufen Sie die Vorschau erneut auf.",
+                "noAccessLost": "Es wurden keine Zugriffsänderungen gefunden.",
+                "accessChange": "Schlüssel {{key}} · {{resource}} · {{action}}",
+                "actionLost": "Diese Aktion ist künftig nicht mehr zulässig.",
+                "rowsLost": "Verliert den Zugriff auf die Zeilen {{rows}}.",
+                "fieldsLost": "Verliert den Zugriff auf die Felder {{fields}}.",
+                "proposedFilter": "Neuer Filter für vorgeschlagene Werte {{filter}}.",
+                "files": "Dateien",
+                "review": "Änderungen prüfen",
+                "confirm": "Ersetzung bestätigen"
+            },
             "confirm": {
                 "revokeTitle": "API-Schlüssel „{{name}}“ widerrufen?",
                 "revokeDescription": "Dieser Schlüssel funktioniert sofort nicht mehr.",
@@ -1267,7 +1300,8 @@
             "removeLast": "Letzten Punkt entfernen",
             "addPoint": "Punkt hinzufügen",
             "delete": "Löschen",
-            "clear": "Leeren"
+            "clear": "Leeren",
+            "incompleteCoordinates": "Breiten- und Längengrad eingeben oder beide leeren."
         },
         "fileField": {
             "dragAndDrop": "Datei hierher ziehen und ablegen",
@@ -2424,7 +2458,11 @@
         "statStaleUploads": "Veraltete Uploads",
         "statStaleContext": "Vor dem Abschluss abgelaufen",
         "statFailedJobsHeadline": "Fehlgeschlagene Jobs: {{count}}",
-        "healthWorkloadWaitSeconds": "{{seconds}} s"
+        "healthWorkloadWaitSeconds": "{{seconds}} s",
+        "chartDataSummary": "Diagrammdaten",
+        "chartCategory": "Kategorie",
+        "chartCount": "Anzahl",
+        "chartDataSummaryNamed": "Diagrammdaten: {{label}}"
     },
     "realtime": {
         "connected": "Realtime verbunden",

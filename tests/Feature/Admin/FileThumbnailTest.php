@@ -1,15 +1,17 @@
 <?php
 
+declare(strict_types=1);
+
 use App\Enums\FileTypeEnum;
 use App\Enums\PermissionEnum;
 use App\Models\File;
+use App\Models\Role;
 use App\Models\User;
 use App\Services\FileTransformService;
 use App\Services\Settings\SettingsRepositoryService;
 use Database\Seeders\PermissionSeeder;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
-use Spatie\Permission\Models\Role;
 
 function grantThumbnailPermissions(User $user, array $permissions): User
 {

@@ -188,11 +188,38 @@ final class ReleaseUpgradeFixtures
             ];
         }
 
+        if (in_array('2026_12_03_114009_import_ownerless_api_key_grants', $pendingMigrations, true)) {
+            self::seedActiveImportAdministrator();
+        }
+
         return self::roundTripped([
             'seededGroups' => $seededGroups,
             'expectations' => $expectations,
             'tables' => self::snapshotTables(),
         ]);
+    }
+
+    /** A populated upgrade has a responsible human. The no-administrator refusal has its own fixture. */
+    private static function seedActiveImportAdministrator(): void
+    {
+        $role = DB::table('roles')->where('name', 'super-admin')->where('guard_name', 'web');
+        $roleId = $role->value('id') ?? DB::table('roles')->insertGetId(['name' => 'super-admin', 'guard_name' => 'web']);
+        $user = [
+            'first_name' => 'Installation',
+            'last_name' => 'Administrator',
+            'email' => 'legacy-api-import-admin@example.test',
+            'password' => 'fixture-only',
+            'is_active' => true,
+            'email_verified_at' => self::FIXTURE_CREATED_AT,
+            'created_at' => self::FIXTURE_CREATED_AT,
+        ];
+
+        if (Schema::hasColumn('users', 'public_id')) {
+            $user['public_id'] = (string) Str::uuid7();
+        }
+
+        $userId = DB::table('users')->insertGetId($user);
+        DB::table('model_has_roles')->insert(['model_id' => $userId, 'model_type' => 'App\Models\User', 'role_id' => $roleId]);
     }
 
     /**
@@ -201,7 +228,7 @@ final class ReleaseUpgradeFixtures
      * @param  array<string, mixed>  $snapshot  what {@see seed()} returned before the upgrade
      * @return list<string>
      */
-    public static function violations(array $snapshot): array
+    public static function violations(array $snapshot, bool $shouldCheckUpgradeWrittenColumns = false): array
     {
         /** @var list<string> $seededGroups */
         $seededGroups = $snapshot['seededGroups'];
@@ -234,6 +261,11 @@ final class ReleaseUpgradeFixtures
             foreach ($tableBefore['rows'] as $rowKey => $rowBefore) {
                 $rowAfter = $tablesAfter[$table]['rows'][$rowKey] ?? null;
 
+                if ($rowAfter === null && $tableBefore['keyColumn'] === null) {
+                    // A composite pivot can gain new columns during an additive upgrade.
+                    $rowAfter = self::findProjection($rowBefore, $tablesAfter[$table]['rows']);
+                }
+
                 if ($rowAfter === null) {
                     // JSON round-trip may cast numeric id keys to int; droppedIds stay strings.
                     $droppedSettingIds = array_map(
@@ -249,12 +281,17 @@ final class ReleaseUpgradeFixtures
                         continue;
                     }
 
+                    if (in_array('2026_12_03_113725_backfill_access_role_groups', $ranMigrations, true)
+                        && self::hasPreservedAccessAssignment($table, $rowBefore, $tablesAfter[$table]['rows'])) {
+                        continue;
+                    }
+
                     $violations[] = "{$table} row {$rowKey} is lost.";
 
                     continue;
                 }
 
-                if (in_array($table, self::TABLES_WRITTEN_BY_THE_UPGRADE, true)) {
+                if (! $shouldCheckUpgradeWrittenColumns && in_array($table, self::TABLES_WRITTEN_BY_THE_UPGRADE, true)) {
                     continue;
                 }
 
@@ -346,10 +383,64 @@ final class ReleaseUpgradeFixtures
         if (in_array(self::SETTINGS_SCOPE_REF_MIGRATION, $seededGroups, true)) {
             /** @var array{keeperId: string, droppedIds: list<string>, expectedValue: string, userSettingId: string, userScopeId: string} $scopeRefExpectations */
             $scopeRefExpectations = $expectations[self::SETTINGS_SCOPE_REF_MIGRATION];
-            array_push($violations, ...self::settingsScopeRefViolations($scopeRefExpectations));
+            array_push($violations, ...self::settingsScopeRefViolations($scopeRefExpectations, $tablesBefore['settings']['rows']));
         }
 
         return $violations;
+    }
+
+    /**
+     * @param  array<string, string|null>  $projection
+     * @param  array<string, array<string, string|null>>  $candidates
+     * @return array<string, string|null>|null
+     */
+    private static function findProjection(array $projection, array $candidates): ?array
+    {
+        ksort($projection);
+
+        foreach ($candidates as $candidate) {
+            $projected = array_intersect_key($candidate, $projection);
+            ksort($projected);
+
+            if ($projected === $projection) {
+                return $candidate;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Recognize the two documented movements by validating the original tuple against its provenance.
+     *
+     * @param  array<string, string|null>  $original
+     * @param  array<string, array<string, string|null>>  $liveRows
+     */
+    private static function hasPreservedAccessAssignment(string $table, array $original, array $liveRows): bool
+    {
+        if ($table === 'model_has_roles') {
+            $archivedAssignments = DB::table('archived_access_assignments')
+                ->where('user_id', $original['model_id'])->where('source_key', 'like', 'role:'.$original['role_id'].':%')
+                ->whereNull('restored_at')->pluck('original_assignment');
+
+            foreach ($archivedAssignments as $assignment) {
+                $archivedRow = json_decode((string) $assignment, true, flags: JSON_THROW_ON_ERROR);
+
+                if (is_array($archivedRow) && self::findProjection($original, [array_map(self::normalizedValue(...), $archivedRow)]) !== null) {
+                    return true;
+                }
+            }
+        }
+
+        if ($table === 'user_group_role' && DB::table('roles')->where('id', $original['role_id'])->value('name') === 'super-admin') {
+            $protectedId = DB::table('user_groups')->where('split_from_group_id', $original['user_group_id'])
+                ->where('is_instance', true)->value('id');
+
+            return $protectedId !== null
+                && self::findProjection([...$original, 'user_group_id' => (string) $protectedId], $liveRows) !== null;
+        }
+
+        return false;
     }
 
     /**
@@ -582,9 +673,10 @@ final class ReleaseUpgradeFixtures
 
     /**
      * @param  array{keeperId: string, droppedIds: list<string>, expectedValue: string, userSettingId: string, userScopeId: string}  $expectations
+     * @param  array<string, array<string, string|null>>  $originalSettings
      * @return list<string>
      */
-    private static function settingsScopeRefViolations(array $expectations): array
+    private static function settingsScopeRefViolations(array $expectations, array $originalSettings): array
     {
         $violations = [];
 
@@ -601,8 +693,12 @@ final class ReleaseUpgradeFixtures
                 $violations[] = "settings row {$droppedId}: duplicate instance row should have been dropped.";
             }
 
-            if (Schema::hasTable('settings_dedupe_archive') && ! DB::table('settings_dedupe_archive')->where('id', $droppedId)->exists()) {
-                $violations[] = "settings_dedupe_archive is missing dropped settings id {$droppedId}.";
+            if (Schema::hasTable('settings_dedupe_archive')) {
+                $archive = DB::table('settings_dedupe_archive')->where('id', $droppedId)->first();
+
+                if ($archive === null || self::findProjection($originalSettings[$droppedId], [array_map(self::normalizedValue(...), (array) $archive)]) === null) {
+                    $violations[] = "settings_dedupe_archive did not retain the contents of dropped settings id {$droppedId}.";
+                }
             }
         }
 
@@ -1119,7 +1215,7 @@ final class ReleaseUpgradeFixtures
             }
 
             if ($expectedPreset === null) {
-                if ($rowAfter !== $rowBefore) {
+                if (array_intersect_key($rowAfter, $rowBefore) !== $rowBefore) {
                     $violations[] = "settings row {$settingId}: a project with a custom brand hex must be left alone, got value {$rowAfter['value']} updated at {$rowAfter['updated_at']}.";
                 }
 
