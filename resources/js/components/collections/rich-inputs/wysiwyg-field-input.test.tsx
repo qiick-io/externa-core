@@ -37,7 +37,10 @@ afterEach(() => {
 function LinkPopoverHarness() {
     const editor = useEditor({
         immediatelyRender: false,
-        extensions: [StarterKit, Link.configure({ openOnClick: false })],
+        extensions: [
+            StarterKit.configure({ link: false }),
+            Link.configure({ openOnClick: false }),
+        ],
         content: '',
     });
 
@@ -93,6 +96,29 @@ describe('WysiwygLinkPopover', () => {
 });
 
 describe('WysiwygFieldInput', () => {
+    it('renders a link without registering duplicate editor extensions', async () => {
+        const warn = vi.spyOn(console, 'warn');
+
+        render(
+            <WysiwygFieldInput
+                id="body"
+                name="body"
+                locales={['en']}
+                defaultValue='<p><a href="https://example.com">Example</a></p>'
+                readonly
+                placeholder=""
+            />,
+        );
+
+        const link = await screen.findByRole('link', { name: 'Example' });
+        expect(link).toHaveAttribute('href', 'https://example.com');
+        expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+        expect(link).toHaveAttribute('target', '_blank');
+        expect(warn).not.toHaveBeenCalledWith(
+            expect.stringContaining('Duplicate extension names'),
+        );
+    });
+
     it('never writes the raw stored HTML into the DOM when read-only', async () => {
         // React commits dangerouslySetInnerHTML through this setter; the browser runs inline handlers right then.
         const innerHtmlSetter = vi.spyOn(Element.prototype, 'innerHTML', 'set');

@@ -74,7 +74,6 @@ return [
     'App\Events\ItemChatMessageDeletedEvent',
     'App\Events\ItemChatMessageUpdatedEvent',
     'App\Events\ItemChatReactionToggledEvent',
-    'App\GraphQL\Concerns\AuthorizesGraphqlCollectionTrait',
     'App\GraphQL\Concerns\SerializesGraphqlItemTrait',
     'App\GraphQL\Mutations\CreateItem',
     'App\GraphQL\Mutations\DeleteItem',

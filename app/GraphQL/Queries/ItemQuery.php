@@ -62,11 +62,9 @@ final class ItemQuery
                 ])
                 ->first();
 
-            if ($item === null) {
+            if ($item === null || ! $this->isItemReadable($collection, $item)) {
                 return null;
             }
-
-            $this->authorizeItemRead($collection, $item);
 
             return (new CollectionItemResource($item))->toArray($request);
         });

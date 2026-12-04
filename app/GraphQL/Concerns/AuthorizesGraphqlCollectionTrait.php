@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\GraphQL\Concerns;
 
 use App\Enums\CollectionPermissionActionEnum;
@@ -9,6 +11,9 @@ use App\Policies\CollectionItemPolicy;
 use App\Policies\CollectionPolicy;
 use Illuminate\Support\Facades\Gate;
 
+/**
+ * Apply the collection and item policies with authorization errors Lighthouse can render.
+ */
 trait AuthorizesGraphqlCollectionTrait
 {
     protected function findCollection(string $slug): Collection
@@ -24,21 +29,21 @@ trait AuthorizesGraphqlCollectionTrait
     /**
      * Entry gate: role ACL ∩ API key scopes via {@see CollectionPolicy}.
      *
-     * Denials stay an `abort(403, …)`: Lighthouse renders an HttpException differently from the
-     * AuthorizationException `Gate::authorize()` would throw.
+     * Lighthouse converts the policy's AuthorizationException into a client-safe error.
      */
     protected function authorize(Collection $collection, CollectionPermissionActionEnum $action): void
     {
-        $response = Gate::forUser(request()->user())->inspect($action->itemsAbility(), $collection);
-        abort_unless($response->allowed(), 403, (string) $response->message());
+        Gate::forUser(request()->user())->authorize($action->itemsAbility(), $collection);
     }
 
     /**
-     * Item inside the actor's read filter via {@see CollectionItemPolicy::view()} (empty 404 otherwise).
+     * The caller treats items outside the read filter as absent.
+     *
+     * @see CollectionItemPolicy::view()
      */
-    protected function authorizeItemRead(Collection $collection, CollectionItem $item): void
+    protected function isItemReadable(Collection $collection, CollectionItem $item): bool
     {
-        abort_unless(Gate::forUser(request()->user())->allows('view', [$item, $collection]), 404);
+        return Gate::forUser(request()->user())->allows('view', [$item, $collection]);
     }
 
     /**
@@ -46,7 +51,6 @@ trait AuthorizesGraphqlCollectionTrait
      */
     protected function authorizeItemWrite(string $ability, Collection $collection, CollectionItem $item): void
     {
-        $response = Gate::forUser(request()->user())->inspect($ability, [$item, $collection]);
-        abort_unless($response->allowed(), 403, (string) $response->message());
+        Gate::forUser(request()->user())->authorize($ability, [$item, $collection]);
     }
 }
