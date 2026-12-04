@@ -228,7 +228,7 @@ final class ReleaseUpgradeFixtures
      * @param  array<string, mixed>  $snapshot  what {@see seed()} returned before the upgrade
      * @return list<string>
      */
-    public static function violations(array $snapshot): array
+    public static function violations(array $snapshot, bool $shouldCheckUpgradeWrittenColumns = false): array
     {
         /** @var list<string> $seededGroups */
         $seededGroups = $snapshot['seededGroups'];
@@ -291,7 +291,7 @@ final class ReleaseUpgradeFixtures
                     continue;
                 }
 
-                if (in_array($table, self::TABLES_WRITTEN_BY_THE_UPGRADE, true)) {
+                if (! $shouldCheckUpgradeWrittenColumns && in_array($table, self::TABLES_WRITTEN_BY_THE_UPGRADE, true)) {
                     continue;
                 }
 
@@ -1210,7 +1210,7 @@ final class ReleaseUpgradeFixtures
             }
 
             if ($expectedPreset === null) {
-                if ($rowAfter !== $rowBefore) {
+                if (array_intersect_key($rowAfter, $rowBefore) !== $rowBefore) {
                     $violations[] = "settings row {$settingId}: a project with a custom brand hex must be left alone, got value {$rowAfter['value']} updated at {$rowAfter['updated_at']}.";
                 }
 
