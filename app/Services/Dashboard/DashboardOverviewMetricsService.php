@@ -5,19 +5,23 @@ declare(strict_types=1);
 namespace App\Services\Dashboard;
 
 use App\Enums\FileTypeEnum;
+use App\Enums\PermissionEnum;
 use App\Models\Collection;
 use App\Models\CollectionItem;
 use App\Models\File;
 use App\Models\FileUpload;
 use App\Models\User;
+use App\Services\Api\CollectionPermissionEnforcerService;
+use App\Services\Authorization\EffectivePermissionResolverService;
 use Carbon\CarbonInterface;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Spatie\Activitylog\Models\Activity;
 
 /**
- * Cached activity, file, upload, storage and content metrics for the dashboard page.
+ * Activity, file, upload, storage and content metrics for the dashboard page.
  *
- * Each method returns one Inertia prop of the `dashboard` page, cached under a
+ * Each method returns one Inertia prop of the `dashboard` page. Shared metrics are cached under a
  * `dashboard:*` key (listed in PerformanceSettingsController::DASHBOARD_CACHE_KEYS so
  * the cache can be cleared). `$now` is the request time, shared by every metric so
  * the windows (last hour, 24 hours, 14 and 30 days) line up within one page load.
@@ -26,6 +30,8 @@ class DashboardOverviewMetricsService
 {
     public function __construct(
         private readonly DashboardHealthMetricsService $healthMetrics,
+        private readonly CollectionPermissionEnforcerService $collectionPermissionEnforcer,
+        private readonly EffectivePermissionResolverService $permissionResolver,
     ) {}
 
     /**
@@ -344,27 +350,33 @@ class DashboardOverviewMetricsService
     }
 
     /**
-     * Every collection with its item count, ordered by name.
+     * Readable collections and their item counts, ordered by name.
+     * Resolve visibility per request because collection access can change independently of the counts.
      *
      * @return list<array{id: int, name: string, slug: string, items_count: int}>
      */
-    public function collectionCounts(CarbonInterface $now): array
+    public function collectionCounts(Request $request): array
     {
-        return Cache::remember(
-            'dashboard:collection-counts',
-            $now->copy()->addSeconds(60),
-            fn (): array => Collection::query()
-                ->withCount('items')
-                ->orderBy('name')
-                ->get(['id', 'name', 'slug'])
-                ->map(fn (Collection $collection): array => [
-                    'id' => $collection->id,
-                    'name' => $collection->name,
-                    'slug' => $collection->slug,
-                    'items_count' => (int) $collection->items_count,
-                ])
-                ->all(),
-        );
+        $user = $request->user();
+
+        if (! $user instanceof User || ! $this->permissionResolver->hasPermission($user, PermissionEnum::CanShowCollections->value)) {
+            return [];
+        }
+
+        return Collection::query()
+            ->select(['id', 'name', 'slug'])
+            ->withCount('items')
+            ->orderBy('name')
+            ->get()
+            ->filter(fn (Collection $collection): bool => $this->collectionPermissionEnforcer->isCollectionReadable($request, $collection))
+            ->values()
+            ->map(fn (Collection $collection): array => [
+                'id' => $collection->id,
+                'name' => $collection->name,
+                'slug' => $collection->slug,
+                'items_count' => (int) $collection->items_count,
+            ])
+            ->all();
     }
 
     /**

@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Http\Controllers\Settings;
 
 use App\Enums\PermissionEnum;
@@ -39,7 +41,6 @@ class PerformanceSettingsController extends Controller
         'dashboard:largest-files',
         'dashboard:file-stats-by-disk',
         'dashboard:storage-trend:14d',
-        'dashboard:collection-counts',
         'dashboard:activity-over-time:30d',
         'dashboard:content-event-breakdown:30d',
     ];
