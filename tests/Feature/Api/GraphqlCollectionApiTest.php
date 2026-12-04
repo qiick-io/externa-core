@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 use App\Enums\CollectionPermissionActionEnum;
 use App\Enums\FieldTypeEnum;
 use App\Enums\RoleEnum;
@@ -59,24 +61,20 @@ test('graphql items query respects collection permissions', function () {
         ->and($response->json('data.items.data.0.data.title'))->toBe('Hi');
 });
 
-test('graphql denies items without read grant', function () {
-    Collection::query()->create([
-        'name' => 'Secret',
-        'slug' => 'secret',
-        'is_singleton' => false,
-        'sort_order' => 1,
-    ]);
+test('graphql returns the authorization message when a collection grant is missing', function (string $query, string $field) {
+    config(['app.debug' => false]);
+    Collection::factory()->create(['slug' => 'restricted']);
 
-    $response = $this->postJson('/api/graphql', [
-        'query' => 'query { items(collection: "secret") { data { id } meta { total } } }',
-    ]);
-
-    // GraphQL may return 200 with errors or 403 depending on exception handler
-    expect(in_array($response->status(), [200, 403], true))->toBeTrue();
-    if ($response->status() === 200) {
-        expect($response->json('errors'))->not->toBeEmpty();
-    }
-});
+    $this->postJson('/api/graphql', ['query' => $query])
+        ->assertOk()
+        ->assertJsonPath('errors.0.path', [$field])
+        ->assertJsonPath('errors.0.message', 'This action is unauthorized for the collection.')
+        ->assertJsonMissingPath('errors.0.extensions.trace');
+})->with([
+    'collection metadata' => ['{ collection(slug: "restricted") { slug } }', 'collection'],
+    'collection items' => ['{ items(collection: "restricted") { meta { total } } }', 'items'],
+    'collection mutation' => ['mutation { createItem(collection: "restricted", data: {}) { id } }', 'createItem'],
+]);
 
 /**
  * Public collection with title field and the given public-role grants.
@@ -128,6 +126,45 @@ test('graphql item query serves created_at and updated_at as DateTime', function
     expect($response->json('errors'))->toBeNull()
         ->and($response->json('data.item.created_at'))->toBe($item->fresh()->created_at->format('Y-m-d H:i:s'))
         ->and($response->json('data.item.updated_at'))->toBe($item->fresh()->updated_at->format('Y-m-d H:i:s'));
+});
+
+test('graphql hides unreadable items and reports write filter denials', function () {
+    config(['app.debug' => false]);
+    $collection = graphqlDatesCollection([CollectionPermissionActionEnum::Read, CollectionPermissionActionEnum::Delete]);
+    $item = $collection->items()->create([]);
+    $role = publicRole();
+
+    $grant = CollectionPermission::query()
+        ->whereBelongsTo($role)
+        ->whereBelongsTo($collection)
+        ->where('action', CollectionPermissionActionEnum::Read)
+        ->firstOrFail();
+    $grant->update(['rules' => [
+        'fields' => [],
+        'item_filter' => [
+            'logic' => 'and',
+            'rules' => [['field' => 'title', 'operator' => 'equals', 'value' => 'Published']],
+        ],
+    ]]);
+    app(CollectionPermissionGuardService::class)->forget($role->id);
+
+    $this->postJson('/api/graphql', [
+        'query' => 'query ($id: ID!) { item(collection: "gdates", id: $id) { id } }',
+        'variables' => ['id' => (string) $item->id],
+    ])
+        ->assertOk()
+        ->assertJsonPath('data.item', null)
+        ->assertJsonMissingPath('errors');
+
+    $this->postJson('/api/graphql', [
+        'query' => 'mutation ($id: ID!) { deleteItem(collection: "gdates", id: $id) }',
+        'variables' => ['id' => (string) $item->id],
+    ])
+        ->assertOk()
+        ->assertJsonPath('errors.0.path', ['deleteItem'])
+        ->assertJsonPath('errors.0.message', 'This item is outside your permission filter.');
+
+    expect($item->fresh())->not->toBeNull();
 });
 
 test('graphql createItem and updateItem return DateTime timestamps', function () {
