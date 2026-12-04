@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace App\Support\Upgrade;
+namespace Database\Migrations\Support;
 
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;

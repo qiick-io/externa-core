@@ -3,7 +3,7 @@
 declare(strict_types=1);
 
 use App\Exceptions\IrreversibleMigrationException;
-use App\Support\Upgrade\ReleasedAccessDefaults;
+use Database\Migrations\Support\ReleasedAccessDefaults;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\MySqlConnection;
 use Illuminate\Database\Schema\Blueprint;

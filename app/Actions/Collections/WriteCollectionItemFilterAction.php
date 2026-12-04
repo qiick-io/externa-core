@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Actions\Collections;
 
 use App\Services\Collections\CollectionRoleConditionService;
-use App\Support\Upgrade\ReleasedCollectionFieldSnapshot;
+use Database\Migrations\Support\ReleasedCollectionFieldSnapshot;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use RuntimeException;

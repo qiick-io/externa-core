@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace App\Support\Upgrade;
+namespace Database\Migrations\Support;
 
 use App\Enums\FieldTypeEnum;
 use Illuminate\Database\Eloquent\Model;

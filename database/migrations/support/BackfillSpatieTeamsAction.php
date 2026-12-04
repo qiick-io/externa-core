@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Database\Migrations\Support;
 
-use App\Support\Upgrade\ReleasedAccessDefaults;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 

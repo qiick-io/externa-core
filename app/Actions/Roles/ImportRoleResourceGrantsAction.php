@@ -13,7 +13,7 @@ use App\Services\Api\CollectionPermissionRuleNormalizationService;
 use App\Services\Api\CollectionPermissionSourceService;
 use App\Services\Authorization\ExternaResourceRegistryService;
 use App\Services\Authorization\ResourceGrantImportContextService;
-use App\Support\Upgrade\ReleasedAccessDefaults;
+use Database\Migrations\Support\ReleasedAccessDefaults;
 use Illuminate\Support\Facades\DB;
 use Qiick\Access\Data\ResourceGrantData;
 use Qiick\Access\Data\ResourceScopeData;

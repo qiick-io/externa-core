@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace App\Actions\Roles;
 
-use App\Support\Upgrade\ReleasedAccessDefaults;
-use App\Support\Upgrade\ReleasedMemberSnapshot;
+use Database\Migrations\Support\ReleasedAccessDefaults;
+use Database\Migrations\Support\ReleasedMemberSnapshot;
 use Illuminate\Database\Query\Builder;
 use Qiick\Access\Principals\PrincipalDirectory;
 

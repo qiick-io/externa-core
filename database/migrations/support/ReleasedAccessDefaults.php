@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace App\Support\Upgrade;
+namespace Database\Migrations\Support;
 
 /** Persisted defaults used when the single-organisation schema first acquired team keys. */
 final class ReleasedAccessDefaults

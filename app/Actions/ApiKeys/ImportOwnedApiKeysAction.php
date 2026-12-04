@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace App\Actions\ApiKeys;
 
 use App\Services\Authorization\ResourceGrantImportContextService;
-use App\Support\Upgrade\ReleasedCredentialSnapshot;
-use App\Support\Upgrade\ReleasedMemberSnapshot;
+use Database\Migrations\Support\ReleasedCredentialSnapshot;
+use Database\Migrations\Support\ReleasedMemberSnapshot;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 use Qiick\Access\Principals\PrincipalDirectory;
