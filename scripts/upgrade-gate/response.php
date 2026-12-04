@@ -102,7 +102,7 @@ function captureGateResponses(Kernel $kernel, array $fixture): array
         $path = '/api/v1/collections/'.$slug;
         $requests["rest:{$slug}"] = ['GET', $path, null, 'en'];
 
-        foreach (['en', 'it', 'de'] as $locale) {
+        foreach (['en', 'it', 'de-DE'] as $locale) {
             $requests["rest:{$slug}:list:{$locale}"] = ['GET', $path.'/items?locale='.$locale, null, $locale];
             $requests["graphql:{$slug}:list:{$locale}"] = ['POST', '/api/graphql?locale='.$locale, [
                 'query' => '{ items(collection: "'.$slug.'") { data { id data } meta { total } } }',

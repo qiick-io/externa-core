@@ -144,7 +144,7 @@ function seedUpgradeInstallation(): array
 
             foreach ($items as $status => $itemId) {
                 $values = $isTranslated
-                    ? ['en' => "Editorial {$status}", 'it' => "Redazione {$status}", 'de' => "Redaktion {$status}"]
+                    ? ['en' => "Editorial {$status}", 'it' => "Redazione {$status}", 'de-DE' => "Redaktion {$status}"]
                     : ['' => upgradeFieldValue($fieldType, $files, $items['held'])];
 
                 foreach ($values as $locale => $value) {
@@ -304,7 +304,7 @@ function seedUpgradeKeys(array $roles, array $users, array $timestamps): array
 function seedUpgradeHistory(array $users, int $item, array $timestamps): void
 {
     $projectSettings = [
-        'content_locales' => ['en', 'it', 'de'],
+        'content_locales' => ['en', 'it', 'de-DE'],
         'default_content_locale' => 'en',
         'fallback_content_locales' => ['en'],
         'webhook_url' => 'https://receiver.example.test/edited',

@@ -119,7 +119,7 @@ if (! ($permissions['anonymous']['graphql:collections'] ?? false)
     $violations[] = 'Fixture controls: expected anonymous and owned reads, private denial and revoked credential rejection.';
 }
 
-foreach (['en' => 'Editorial ', 'it' => 'Redazione ', 'de' => 'Redaktion '] as $locale => $prefix) {
+foreach (['en' => 'Editorial ', 'it' => 'Redazione ', 'de-DE' => 'Redaktion '] as $locale => $prefix) {
     $title = $responses['anonymous']["rest:newsroom:list:{$locale}"]['body']['data'][0]['data']['title'] ?? null;
 
     if (! is_string($title) || ! str_starts_with($title, $prefix)) {
