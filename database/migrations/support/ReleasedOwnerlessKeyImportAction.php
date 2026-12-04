@@ -245,6 +245,9 @@ final readonly class ReleasedOwnerlessKeyImportAction
 
         $table = (string) config('activitylog.table_name', 'activity_log');
         $now = Carbon::now();
+        // The released activity hook records the console request alongside each import event.
+        $properties['ip'] = request()->ip();
+        $properties['user_agent'] = request()->userAgent();
         $record = ['log_name' => 'access', 'event' => $event, 'description' => $description,
             'properties' => json_encode($properties, JSON_THROW_ON_ERROR), 'created_at' => $now, 'updated_at' => $now];
         if (Schema::hasColumn($table, 'organisation_id')) {
