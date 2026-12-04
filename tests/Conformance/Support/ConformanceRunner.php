@@ -318,16 +318,62 @@ final class ConformanceRunner
             throw new \RuntimeException("{$membershipTable} must UNIQUE({$orgIdColumn}, user_id).");
         }
 
-        // Decision 2026-11-22: with organisations, every principal belongs to one org.
         // Principals may also be the membership table (membershipTable=principals).
         if ($this->hooks->boolean('hasPrincipals', true) && $this->schema->hasTable($principalsTable)) {
             $this->schema->assertColumnExists($principalsTable, 'organisation_id');
 
             if ($this->schema->isNullable($principalsTable, 'organisation_id')) {
-                throw new \RuntimeException(
-                    'principals.organisation_id must be NOT NULL when hasOrganisations is true.',
-                );
+                $this->assertTenantPrincipalsRequireOrganisation($principalsTable);
             }
+        }
+    }
+
+    /**
+     * Exercise membership and, when configured as a tenant type, service writes
+     * against the migrated schema. Access uses CHECK constraints or SQLite triggers.
+     */
+    private function assertTenantPrincipalsRequireOrganisation(string $principalsTable): void
+    {
+        $tenantTypes = ['user'];
+
+        if (in_array('service', Config::array('access.principals.types', []), true)
+            && ! in_array('service', Config::array('access.principals.instance_types', []), true)) {
+            $tenantTypes[] = 'service';
+        }
+
+        foreach ($tenantTypes as $tenantType) {
+            try {
+                $this->schema->isolate(fn () => $this->schema->connection()->table($principalsTable)->insert([
+                    'id' => Str::uuid7()->toString(),
+                    'type' => $tenantType,
+                    'organisation_id' => null,
+                    'name' => 'Conformance principal',
+                    'created_at' => now(),
+                    'updated_at' => now(),
+                ]));
+            } catch (QueryException $exception) {
+                $sqlState = $exception->errorInfo[0] ?? null;
+                $driverCode = (int) ($exception->errorInfo[1] ?? 0);
+                $constraintMessage = strtolower((string) ($exception->errorInfo[2] ?? ''));
+                $isCheckViolation = match ($this->schema->driver()) {
+                    'pgsql' => $sqlState === '23514',
+                    'mysql', 'mariadb' => in_array($driverCode, [3819, 4025], true),
+                    'sqlite' => $driverCode % 256 === 19
+                        && (str_starts_with($constraintMessage, 'check constraint failed:')
+                            || $constraintMessage === 'principal organisation rule violated'),
+                    default => false,
+                };
+
+                if ($isCheckViolation && str_contains($constraintMessage, 'organisation')) {
+                    continue;
+                }
+
+                throw $exception;
+            }
+
+            throw new \RuntimeException(
+                "{$principalsTable} accepted an organisation-scoped {$tenantType} principal without organisation_id.",
+            );
         }
     }
 

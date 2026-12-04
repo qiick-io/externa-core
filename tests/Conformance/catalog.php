@@ -27,7 +27,7 @@ return [
     [
         'id' => 'C2',
         'tag' => 'schema',
-        'description' => 'No users.organisation_id; organisations use UUID PK and membership UNIQUE(organisation_id,user_id); with hasOrganisations, principals.organisation_id is NOT NULL (principals may be the membership table)',
+        'description' => 'No users.organisation_id; organisations use UUID PK and membership UNIQUE(organisation_id,user_id); organisation-scoped principals require an organisation (instance principals may have none)',
         'decision' => 'knowledge/decisions/2026-11-22-principal-organisation-required-in-multi-tenant-products',
     ],
     [
