@@ -75,6 +75,10 @@ final class ReleasedOwnerlessKeySelectorService
     public function select(string $organisation, bool $shouldReportLosses = false, ?int $fixedRootId = null): array
     {
         $keys = $this->pendingKeys()->where('organisation_id', $organisation)->lazyById(100);
+        if ($keys->isEmpty()) {
+            return ['rootUserId' => null, 'losses' => []];
+        }
+
         $candidates = $this->usersInOrganisation($organisation)->orderBy('created_at')->orderBy('id');
         if ($fixedRootId !== null) {
             $candidates->where('id', $fixedRootId);
