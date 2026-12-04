@@ -12,6 +12,8 @@ use App\Models\FileUpload;
 use App\Models\User;
 use App\Services\Api\CollectionPermissionEnforcerService;
 use App\Services\Authorization\EffectivePermissionResolverService;
+use App\Services\Authorization\FileReadPerimeterService;
+use App\Services\Authorization\ResourceGrantRollbackService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection as ModelCollection;
 use Illuminate\Http\Request;
@@ -25,6 +27,8 @@ final readonly class DashboardReadScopeService
     public function __construct(
         private CollectionPermissionEnforcerService $collections,
         private EffectivePermissionResolverService $permissions,
+        private FileReadPerimeterService $fileReadPerimeter,
+        private ResourceGrantRollbackService $rollback,
     ) {}
 
     public function hasPermission(Request $request, PermissionEnum $permission): bool
@@ -42,6 +46,7 @@ final readonly class DashboardReadScopeService
         }
 
         return once(fn () => Collection::query()
+            ->useWritePdo()
             ->orderBy('name')
             ->get()
             ->filter(fn (Collection $collection): bool => $this->collections->isCollectionReadable($request, $collection))
@@ -57,7 +62,7 @@ final readonly class DashboardReadScopeService
     public function items(Request $request, bool $shouldIncludeTrashed = false): Builder
     {
         $collections = $this->collections($request);
-        $items = CollectionItem::query()->withTrashed($shouldIncludeTrashed);
+        $items = CollectionItem::query()->useWritePdo()->withTrashed($shouldIncludeTrashed);
 
         if ($collections->isEmpty()) {
             return $items->whereKey([]);
@@ -78,8 +83,10 @@ final readonly class DashboardReadScopeService
         $files = File::query()->without('currentVersion');
 
         if (! $this->hasPermission($request, PermissionEnum::CanShowFiles)) {
-            $files->whereKey([]);
+            return $files->whereKey([]);
         }
+
+        $this->fileReadPerimeter->constrain($files);
 
         return $files;
     }
@@ -95,7 +102,12 @@ final readonly class DashboardReadScopeService
         $uploads = FileUpload::query();
 
         if (! $user instanceof User || ! $this->permissions->isSuperAdmin($user)) {
-            $uploads->whereKey([]);
+            return $uploads->whereKey([]);
+        }
+
+        if ($this->rollback->requiresHttpIntersection()) {
+            // Only a readable parent can place an ownerless upload inside the live perimeter.
+            $uploads->useWritePdo()->whereIn('parent_id', $this->files($request)->select('id'));
         }
 
         return $uploads;
@@ -105,6 +117,7 @@ final readonly class DashboardReadScopeService
     public function contentEvents(Request $request): Builder
     {
         return Activity::query()
+            ->useWritePdo()
             ->where('subject_type', CollectionItem::class)
             ->whereIn('subject_id', $this->items($request, shouldIncludeTrashed: true)->select('id'));
     }
@@ -117,7 +130,7 @@ final readonly class DashboardReadScopeService
      */
     public function activity(Request $request): Builder
     {
-        $activities = Activity::query();
+        $activities = Activity::query()->useWritePdo();
 
         if (! $this->hasPermission($request, PermissionEnum::CanShowActivityLogs)) {
             return $activities->whereKey([]);

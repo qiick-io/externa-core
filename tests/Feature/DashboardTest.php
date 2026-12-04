@@ -16,9 +16,11 @@ use App\Models\Role;
 use App\Models\User;
 use App\Services\Collections\CollectionItemDataNormalizerService;
 use App\Services\Collections\CollectionItemValuesWriterService;
+use App\Services\Dashboard\DashboardOverviewMetricsService;
 use Database\Seeders\PermissionSeeder;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia;
@@ -371,6 +373,29 @@ test('a dashboard reader cannot see upload metadata or totals from the operator 
             ->where('stuckOrphanUploads', []));
 });
 
+test('dashboard file metrics honor the live resource perimeter after cutover', function () {
+    $reader = createDashboardCollectionReader(Collection::factory()->create(), [PermissionEnum::CanShowFiles->value]);
+    $file = File::factory()->private()->create(['size' => 130]);
+    $this->actingAs($reader)->get(route('dashboard'))
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page->where('largestFiles.0.id', $file->id));
+
+    DB::table('access_rollout_state')->where('id', 1)->update(['cutover_epoch' => 1]);
+
+    $this->get(route('dashboard'))->assertServiceUnavailable();
+
+    $reader->refresh();
+    $this->actingAs($reader);
+    $request = Request::create(route('dashboard'));
+    $request->setUserResolver(fn (): User => $reader);
+    $metrics = app(DashboardOverviewMetricsService::class);
+
+    expect($metrics->fileStats($request))->toBe(['files_count' => 0, 'folders_count' => 0, 'files_size_sum' => 0])
+        ->and($metrics->largestFiles($request))->toBe([])
+        ->and($metrics->storageTrend($request, now())[13]['bytes_added'])->toBe(0)
+        ->and($metrics->fileStatsByDisk($request))->toBe([]);
+});
+
 test('dashboard audit and content widgets exclude unreadable collections and free-text references', function () {
     $this->freezeTime();
     $readableCollection = Collection::factory()->create(['name' => 'Readable collection']);
@@ -433,6 +458,16 @@ test('dashboard health caches are isolated by operational permissions', function
         ->assertInertia(fn (AssertableInertia $page) => $page->where('health.pending_jobs', 1));
 
     $this->actingAs($reader)->get(route('dashboard'))
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page->where('health.pending_jobs', 0));
+
+    DB::table('jobs')->delete();
+    $this->actingAs($operator)->get(route('dashboard'))
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page->where('health.pending_jobs', 1));
+
+    $this->post(route('performance.flush-dashboard-metrics'))->assertRedirect(route('performance.edit'));
+    $this->get(route('dashboard'))
         ->assertOk()
         ->assertInertia(fn (AssertableInertia $page) => $page->where('health.pending_jobs', 0));
 });
