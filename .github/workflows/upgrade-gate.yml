@@ -2,12 +2,21 @@ name: Historical upgrade gate
 
 on:
   workflow_dispatch:
+  # GitHub registers workflow_dispatch only after the workflow reaches the
+  # default branch. The maintainer can request the same gate on harness PRs.
+  pull_request:
+    types: [labeled]
+    paths:
+      - .github/workflows/upgrade-gate.yml
+      - scripts/upgrade-gate/**
+      - tests/Support/ReleaseUpgradeFixtures.php
 
 permissions:
   contents: read
 
 jobs:
   historical-upgrades:
+    if: github.event_name == 'workflow_dispatch' || github.event.label.name == 'github_actions'
     runs-on: ubuntu-latest
     timeout-minutes: 180
     env:
@@ -16,6 +25,7 @@ jobs:
       - name: Checkout the candidate and release tags
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
           fetch-depth: 0
           persist-credentials: false
 
@@ -41,7 +51,6 @@ jobs:
           php artisan key:generate
           npm ci
           npm run build
-          npm run test:unit
           npx playwright install --with-deps chromium
 
       - name: Rehearse SQLite, MySQL and PostgreSQL serially
@@ -69,6 +78,10 @@ jobs:
           )
           run_postgres || result=1
           exit "$result"
+
+      - name: Run frontend unit tests
+        if: always()
+        run: npm run test:unit
 
       - name: Upload fixture evidence
         if: always()
