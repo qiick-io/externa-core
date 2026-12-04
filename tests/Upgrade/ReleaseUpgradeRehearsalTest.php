@@ -563,6 +563,7 @@ test('super-admin group upgrades preserve released permissions and archive compe
     DB::table('collection_permissions')->where('collection_id', $archiveCollectionId)->where('role_id', $editorRole)->delete();
     app(CollectionPermissionGuardService::class)->forget($editorRole);
 
+    config()->set('app.maintenance.driver', 'array');
     app()->maintenanceMode()->activate([]);
     $rehearse = static function (string $step): array {
         $output = new BufferedOutput;

@@ -19,6 +19,7 @@ use Qiick\Access\Resources\ResourceGrantInventoryService;
 
 it('stages an ACL change before fencing and keeps the fence when the ACL changes again', function (): void {
     $permission = CollectionPermission::factory()->for(Collection::factory())->for(Role::factory())->create();
+    config()->set('app.maintenance.driver', 'array');
     app()->maintenanceMode()->activate([]);
 
     try {

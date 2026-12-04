@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace App\Actions\Roles;
 
-use App\Actions\ApiKeys\ImportSpatieFallbackGrantsAction;
 use App\Models\ApiKey;
 use App\Models\Organisation;
+use App\Services\Api\LegacyApiKeyCollectionGrantsService;
 use App\Services\Authorization\ExternaResourceRegistryService;
 use App\Services\Authorization\LegacyAclStagingService;
 use App\Services\Authorization\ResourceGrantImportContextService;
@@ -24,7 +24,7 @@ final readonly class ReconcileLegacyResourceGrantsAction
 
     public function __construct(
         private ImportRoleResourceGrantsAction $roles,
-        private ImportSpatieFallbackGrantsAction $fallbacks,
+        private LegacyApiKeyCollectionGrantsService $fallbacks,
         private LegacyAclStagingService $staging,
         private ResourceGrantImportContextService $context,
         private WriteResourceGrantAction $grants,
@@ -93,7 +93,7 @@ final readonly class ReconcileLegacyResourceGrantsAction
                 $nextSlot = 1 + max(array_keys($slots));
 
                 if ($key !== null) {
-                    foreach ($this->fallbacks->derive($key) as $desired) {
+                    foreach ($this->fallbacks->deriveFallbackArms($key) as $desired) {
                         $wasExplicitlyRevoked = $previousGrants->contains(fn (ResourceGrantInventoryData $arm): bool => $arm->revokedAt !== null
                             && $arm->revocationReason !== self::SUPERSEDED && $arm->grant->scope->publicId === $desired->scope->publicId
                             && $arm->grant->actionKey === $desired->actionKey);
