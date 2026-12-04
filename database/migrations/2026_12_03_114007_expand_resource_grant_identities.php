@@ -3,12 +3,14 @@
 declare(strict_types=1);
 
 use App\Exceptions\IrreversibleMigrationException;
-use App\Models\Organisation;
+use Database\Migrations\Support\ReleasedAccessDefaults;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
+
+require_once __DIR__.'/support/ReleasedAccessDefaults.php';
 
 /** Allocates stable source identities and tenant boundaries before resource-grant import. */
 return new class extends Migration
@@ -36,7 +38,7 @@ return new class extends Migration
                 Schema::table($tableName, fn (Blueprint $table) => $table->uuid('organisation_id')->nullable());
             }
 
-            DB::table($tableName)->whereNull('organisation_id')->update(['organisation_id' => Organisation::DEFAULT_ID]);
+            DB::table($tableName)->whereNull('organisation_id')->update(['organisation_id' => ReleasedAccessDefaults::ORGANISATION_ID]);
 
             if (! Schema::hasIndex($tableName, ['organisation_id'])) {
                 Schema::table($tableName, fn (Blueprint $table) => $table->index('organisation_id'));

@@ -3,11 +3,13 @@
 declare(strict_types=1);
 
 use App\Exceptions\IrreversibleMigrationException;
-use App\Models\Organisation;
+use Database\Migrations\Support\ReleasedAccessDefaults;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+
+require_once __DIR__.'/support/ReleasedAccessDefaults.php';
 
 /** Assigns the released installation's users and history to its stable default organisation. */
 return new class extends Migration
@@ -22,7 +24,7 @@ return new class extends Migration
             }
 
             if (! Schema::hasColumn($name, 'organisation_id')) {
-                Schema::table($name, fn (Blueprint $table) => $table->uuid('organisation_id')->default(Organisation::DEFAULT_ID));
+                Schema::table($name, fn (Blueprint $table) => $table->uuid('organisation_id')->default(ReleasedAccessDefaults::ORGANISATION_ID));
             }
 
             if (! Schema::hasIndex($name, ['organisation_id'])) {
@@ -42,7 +44,7 @@ return new class extends Migration
         $table = $grammar->wrapTable($name);
         $defaultTrigger = $grammar->wrap($name.'_assign_default_organisation');
         $updateTrigger = $grammar->wrap($name.'_require_organisation');
-        $defaultOrganisation = Organisation::DEFAULT_ID;
+        $defaultOrganisation = ReleasedAccessDefaults::ORGANISATION_ID;
 
         if (! Schema::hasColumn($name, 'organisation_id')) {
             DB::statement("ALTER TABLE {$table} ADD COLUMN organisation_id varchar REFERENCES organisations(id) ON DELETE RESTRICT");

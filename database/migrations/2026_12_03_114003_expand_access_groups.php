@@ -3,13 +3,15 @@
 declare(strict_types=1);
 
 use App\Exceptions\IrreversibleMigrationException;
-use App\Models\Organisation;
+use Database\Migrations\Support\ReleasedAccessDefaults;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\MySqlConnection;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
+
+require_once __DIR__.'/support/ReleasedAccessDefaults.php';
 
 /** Adds Access identity, boundary and membership fields around the released group keys. */
 return new class extends Migration
@@ -59,7 +61,7 @@ return new class extends Migration
             DB::table('user_groups')->where('id', $group->id)->whereNull('public_id')->update(['public_id' => (string) Str::uuid7()]);
         });
         DB::table('user_groups')->where('is_instance', false)->whereNull('organisation_id')
-            ->update(['organisation_id' => Organisation::DEFAULT_ID]);
+            ->update(['organisation_id' => ReleasedAccessDefaults::ORGANISATION_ID]);
     }
 
     public function down(): void

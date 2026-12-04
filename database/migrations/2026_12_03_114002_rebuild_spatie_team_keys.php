@@ -2,14 +2,16 @@
 
 declare(strict_types=1);
 
-use App\Actions\Roles\BackfillSpatieTeamsAction;
 use App\Exceptions\IrreversibleMigrationException;
+use Database\Migrations\Support\BackfillSpatieTeamsAction;
 use Database\Migrations\Support\SqliteAccessTableRebuildService;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Spatie\Permission\PermissionRegistrar;
+
+require_once __DIR__.'/support/BackfillSpatieTeamsAction.php';
 
 /** Enforces the expanded team keys and preserves legacy references during a fenced rebuild. */
 return new class extends Migration

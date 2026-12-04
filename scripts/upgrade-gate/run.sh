@@ -129,23 +129,45 @@ rehearse() {
     stage source-dependencies install_dependencies || return
     stage install install_source || return
     stage seed in_checkout php "$gate/probe.php" seed "$case_evidence" "$root" || return
-    stage before in_checkout php "$gate/probe.php" before "$case_evidence" "$root" || failed=1
+    stage before in_checkout env LIGHTHOUSE_QUERY_CACHE_ENABLE=false php "$gate/probe.php" before "$case_evidence" "$root" || failed=1
     stage switch git -C "$checkout" switch --quiet --detach "$destination" || return
     stage destination-dependencies install_dependencies || return
     stage upgrade in_checkout php artisan externa:upgrade --force --no-interaction || return
-    stage after in_checkout php "$gate/probe.php" after "$case_evidence" "$root" || failed=1
+    stage after in_checkout env LIGHTHOUSE_QUERY_CACHE_ENABLE=false php "$gate/probe.php" after "$case_evidence" "$root" || failed=1
     stage ui in_checkout php "$gate/probe.php" ui "$case_evidence" "$root" || failed=1
 
     if [[ "$mode" == --full || ( "${UPGRADE_GATE_BROWSER:-1}" == 1 && -f "$root/public/build/manifest.json" ) ]]; then
         stage browser in_checkout bash "$gate/browser.sh" "$root" "$case_evidence" || failed=1
     fi
-    if [[ "$mode" == --full ]]; then
-        stage full-suite in_checkout env APP_ENV=testing QUEUE_CONNECTION=sync vendor/bin/pest --bootstrap "$gate/test-bootstrap.php" || failed=1
-    else
-        stage focused-tests in_checkout env APP_ENV=testing QUEUE_CONNECTION=sync vendor/bin/pest --bootstrap "$gate/test-bootstrap.php" \
-            tests/Feature/Console/UpgradeCommandTest.php tests/Unit/Upgrade/UpgradeCacheWorkflowTest.php || failed=1
-    fi
     return "$failed"
+}
+
+test_fresh_installation() {
+    git -C "$control_repository" worktree add --quiet --detach "$checkout" "$destination" || return
+    install_dependencies || return
+    if [[ "$engine" == sqlite ]]; then
+        export DB_DATABASE=:memory:
+    else
+        local candidate
+        candidate="externa_gate_$(php -r 'echo bin2hex(random_bytes(8));')"
+        php "$gate/database.php" create "$engine" "$candidate" || return
+        database="$candidate"
+        export DB_DATABASE="$database"
+    fi
+
+    cp "$checkout/.env.example" "$checkout/.env" || return
+    in_checkout php artisan key:generate --no-interaction || return
+
+    if [[ -d "$root/public/build" ]]; then
+        cp -R "$root/public/build" "$checkout/public/" || return
+    fi
+
+    # PHPUnit owns its database lifecycle, as it does in the ordinary CI suite.
+    local tests=()
+    if [[ "$mode" == --focused ]]; then
+        tests=(tests/Feature/Console/UpgradeCommandTest.php tests/Unit/Upgrade/UpgradeCacheWorkflowTest.php)
+    fi
+    in_checkout env APP_ENV=testing QUEUE_CONNECTION=sync vendor/bin/pest "${tests[@]}"
 }
 
 status=0
@@ -157,6 +179,13 @@ for source in "$@"; do
     rehearse || status=1
     cleanup_case || status=1
 done
+
+source=fresh
+case_evidence="$evidence/$source"
+checkout="$scratch/installation-$source"
+mkdir "$case_evidence"
+stage suite test_fresh_installation || status=1
+cleanup_case || status=1
 
 # The frozen migration audit is independent of the database run.
 stage migration-audit php "$gate/audit.php" "$root" || status=1

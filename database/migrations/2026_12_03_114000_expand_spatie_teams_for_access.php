@@ -3,12 +3,14 @@
 declare(strict_types=1);
 
 use App\Exceptions\IrreversibleMigrationException;
-use App\Models\Organisation;
+use Database\Migrations\Support\ReleasedAccessDefaults;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+
+require_once __DIR__.'/support/ReleasedAccessDefaults.php';
 
 /** Adds nullable team UUIDs so old writers remain compatible through expansion. */
 return new class extends Migration
@@ -25,9 +27,9 @@ return new class extends Migration
 
         $createdAt = Date::now('UTC');
 
-        if (! DB::table('organisations')->where('id', Organisation::DEFAULT_ID)->exists()) {
+        if (! DB::table('organisations')->where('id', ReleasedAccessDefaults::ORGANISATION_ID)->exists()) {
             DB::table('organisations')->insert([
-                'id' => Organisation::DEFAULT_ID,
+                'id' => ReleasedAccessDefaults::ORGANISATION_ID,
                 'name' => 'Default',
                 'created_at' => $createdAt,
                 'updated_at' => $createdAt,

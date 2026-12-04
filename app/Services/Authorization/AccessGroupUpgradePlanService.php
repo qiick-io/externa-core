@@ -6,7 +6,6 @@ namespace App\Services\Authorization;
 
 use App\Data\AccessGroupUpgradePlanData;
 use App\Enums\RoleEnum;
-use App\Models\User;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
@@ -15,6 +14,9 @@ use Illuminate\Support\Facades\Schema;
 /** Reads the released assignment tables to plan a permission-preserving group upgrade. */
 final class AccessGroupUpgradePlanService
 {
+    /** Stored discriminator in legacy Spatie assignment rows. */
+    public const string RELEASED_USER_MORPH_TYPE = 'App\\Models\\User';
+
     public function plan(): AccessGroupUpgradePlanData
     {
         $superAdminRoles = DB::table('roles')->where('name', RoleEnum::SuperAdmin->value)->select('id');
@@ -61,7 +63,7 @@ final class AccessGroupUpgradePlanService
             });
         }
 
-        $directAssignments = DB::table('model_has_roles')->where('model_type', (new User)->getMorphClass());
+        $directAssignments = DB::table('model_has_roles')->where('model_type', self::RELEASED_USER_MORPH_TYPE);
         $groupHolders = (clone $memberships)->whereNull('user_groups.deleted_at')
             ->whereExists(clone $groupHasRole)->select('user_group_user.user_id');
         $holders = (clone $directAssignments)->whereIn('role_id', clone $superAdminRoles)->select('model_id')->union($groupHolders);

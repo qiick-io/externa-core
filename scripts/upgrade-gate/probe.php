@@ -139,6 +139,7 @@ if ($phase === 'after') {
     array_push($violations, ...compareGateResponses(
         readGateJson($evidence.'/responses-before.json'), $responses,
         readGateJson($evidence.'/permissions-before.json'), $permissions,
+        basename($evidence),
     ));
 }
 

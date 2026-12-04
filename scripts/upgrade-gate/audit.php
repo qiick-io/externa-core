@@ -18,7 +18,7 @@ function upgradeApplicationReferences(string $file): array
         if (is_array($token) && in_array($token[0], [T_NAME_QUALIFIED, T_NAME_FULLY_QUALIFIED], true)) {
             $name = ltrim($token[1], '\\');
 
-            if (str_starts_with($name, 'App\\')) {
+            if (str_starts_with($name, 'App\\') || str_starts_with($name, 'Database\\Migrations\\Support\\')) {
                 $references[$name] ??= $token[2];
             }
         }
@@ -56,7 +56,9 @@ foreach ($migrations as $migration) {
                 continue;
             }
 
-            $dependency = $repository.'/app/'.str_replace('\\', '/', substr($class, 4)).'.php';
+            $dependency = str_starts_with($class, 'App\\')
+                ? $repository.'/app/'.str_replace('\\', '/', substr($class, 4)).'.php'
+                : $repository.'/database/migrations/support/'.str_replace('\\', '/', substr($class, strlen('Database\\Migrations\\Support\\'))).'.php';
 
             if (is_file($dependency)) {
                 $queue[] = [$dependency, $nextChain];

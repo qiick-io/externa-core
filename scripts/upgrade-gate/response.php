@@ -5,6 +5,7 @@ declare(strict_types=1);
 use App\Models\User;
 use Illuminate\Contracts\Http\Kernel;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -130,7 +131,10 @@ function captureGateResponses(Kernel $kernel, array $fixture): array
     Route::get('/__release-upgrade-gate/session', static function (Request $request) use ($permissionNames) {
         $actorGate = Gate::forUser($request->user());
 
-        return response()->json(array_combine($permissionNames, array_map($actorGate->allows(...), $permissionNames)));
+        return response()->json([
+            'permissions' => array_combine($permissionNames, array_map($actorGate->allows(...), $permissionNames)),
+            'isAdmin' => $request->user()->hasAnyRole(['admin', 'super-admin']),
+        ]);
     })->middleware(['web', 'auth']);
 
     foreach ($actors as $name => $actor) {
@@ -143,8 +147,9 @@ function captureGateResponses(Kernel $kernel, array $fixture): array
                 "127.23.0.{$actorNumber}", null, $actor['user']);
 
             foreach ($permissionNames as $permission) {
-                $matrix['session:'.$permission] = ($session['body'][$permission] ?? false) === true;
+                $matrix['session:'.$permission] = ($session['body']['permissions'][$permission] ?? false) === true;
             }
+            $matrix['session:administrator'] = ($session['body']['isAdmin'] ?? false) === true;
 
             $sessionPaths = ['/dashboard', '/collections'];
             $collectionIds = DB::table('collections')->whereIn('slug', array_keys($fixture['collections']))->pluck('id', 'slug');
@@ -163,8 +168,11 @@ function captureGateResponses(Kernel $kernel, array $fixture): array
             }
 
             foreach ($sessionPaths as $path) {
-                $result = gateRequest($kernel, 'GET', $path, "127.23.0.{$actorNumber}", null, $actor['user'], ['HTTP_X_INERTIA' => 'true']);
+                // Downloads use a browser navigation, which does not send an Inertia header.
+                $headers = str_ends_with($path, '/download') ? [] : ['HTTP_X_INERTIA' => 'true'];
+                $result = gateRequest($kernel, 'GET', $path, "127.23.0.{$actorNumber}", null, $actor['user'], $headers);
                 $matrix['session:'.$path] = gateAllows($result);
+                $actorResponses['session:'.$path] = $result;
             }
         }
 
@@ -228,7 +236,7 @@ function gateVisibleFields(string $prefix, array $value): array
     $visible = [];
 
     foreach ($value as $key => $child) {
-        if (in_array((string) $key, ['meta', 'links', 'user_created_public_id', 'user_updated_public_id'], true)) {
+        if (in_array((string) $key, ['meta', 'links'], true)) {
             continue;
         }
 
@@ -256,9 +264,11 @@ function gateVisibleFields(string $prefix, array $value): array
  * @param  array<string, array<string, bool>>  $permissionsAfter
  * @return list<string>
  */
-function compareGateResponses(array $before, array $after, array $permissionsBefore, array $permissionsAfter): array
+function compareGateResponses(array $before, array $after, array $permissionsBefore, array $permissionsAfter, string $sourceTag): array
 {
     $violations = [];
+    $allowlist = require __DIR__.'/intended-differences.php';
+    $sourceVersion = ltrim($sourceTag, 'v');
 
     foreach ($permissionsBefore as $actor => $permissions) {
         $current = $permissionsAfter[$actor] ?? [];
@@ -275,6 +285,23 @@ function compareGateResponses(array $before, array $after, array $permissionsBef
         }
 
         foreach ($gained as $ability) {
+            $documented = $allowlist['session'][$ability] ?? null;
+
+            if ($documented !== null && version_compare($sourceVersion, $documented[0], '<')
+                && ($permissions['session:administrator'] ?? false) && ($current['session:administrator'] ?? false)) {
+                printf("DOCUMENTED GAIN %s %s %s\n", $actor, $ability, $documented[1]);
+
+                continue;
+            }
+
+            $introducedField = gateItemFieldNote($ability, $sourceVersion, $permissions, $allowlist);
+
+            if ($introducedField !== null) {
+                printf("DOCUMENTED FIELD %s %s %s\n", $actor, $ability, $introducedField);
+
+                continue;
+            }
+
             $violations[] = "{$actor} gained {$ability}.";
         }
 
@@ -287,15 +314,44 @@ function compareGateResponses(array $before, array $after, array $permissionsBef
         foreach ($responses as $label => $response) {
             $current = $after[$actor][$label] ?? null;
 
-            if (canonicalGateResponse(normalizeGateResponse($response)) === canonicalGateResponse(normalizeGateResponse($current))) {
+            if (str_starts_with($label, 'session:')) {
                 continue;
             }
 
-            $isFiltered = in_array($actor, ['key:filtered', 'key:ownerless-filtered'], true)
+            if (canonicalGateResponse($response) === canonicalGateResponse($current)) {
+                continue;
+            }
+
+            $bearer = $allowlist['bearer'][$actor] ?? null;
+
+            if ($bearer !== null && version_compare($sourceVersion, $bearer[0], '<')
+                && canonicalGateResponse($response) === canonicalGateResponse($bearer[2])
+                && canonicalGateResponse($current) === canonicalGateResponse($bearer[3])) {
+                printf("DOCUMENTED API %s %s %s\n", $actor, $label, $bearer[1]);
+
+                continue;
+            }
+
+            $documentedAdditions = [];
+
+            if (is_array($current)) {
+                [$current, $documentedAdditions] = removeDocumentedItemAdditions($label, $response, $current, $sourceVersion, $allowlist);
+            }
+
+            $filterNote = $allowlist['filter_intersection'];
+            $isFiltered = version_compare($sourceVersion, $filterNote[0], '<')
+                && in_array($actor, ['key:filtered', 'key:ownerless-filtered'], true)
                 && str_contains($label, ':newsroom:');
 
-            if ($isFiltered && is_array($current) && isDocumentedFilterNarrowing($label, $response, $current)) {
-                printf("DOCUMENTED 1.6 FILTER %s %s\n", $actor, $label);
+            if (canonicalGateResponse($response) === canonicalGateResponse($current)
+                || ($isFiltered && is_array($current) && isDocumentedFilterNarrowing($label, $response, $current))) {
+                foreach ($documentedAdditions as $addition) {
+                    printf("DOCUMENTED API FIELD %s %s %s\n", $actor, $label, $addition);
+                }
+
+                if (canonicalGateResponse($response) !== canonicalGateResponse($current)) {
+                    printf("DOCUMENTED API FILTER %s %s %s\n", $actor, $label, $filterNote[1]);
+                }
 
                 continue;
             }
@@ -308,6 +364,90 @@ function compareGateResponses(array $before, array $after, array $permissionsBef
 }
 
 /**
+ * Public metadata can only be added to an item identity the actor could already read.
+ * The response comparison verifies the corresponding field value against the upgraded row.
+ *
+ * @param  array<string, bool>  $permissions
+ * @param  array<string, mixed>  $allowlist
+ */
+function gateItemFieldNote(string $ability, string $sourceVersion, array $permissions, array $allowlist): ?string
+{
+    if (preg_match('~^(rest:[^/]+:(?:list|detail):[^/]+/data(?:/id=[0-9]+)?)/'
+        .'(published_at|user_created_public_id|user_updated_public_id)$~D', $ability, $matches) !== 1
+        || ! ($permissions[$matches[1].'/id'] ?? false)) {
+        return null;
+    }
+
+    $entry = $allowlist[$matches[2] === 'published_at' ? 'published_at' : 'item_user_ids'];
+
+    return version_compare($sourceVersion, $entry[0], '<') ? $entry[1] : null;
+}
+
+/**
+ * Remove only documented fields newly added at the REST item envelope. Check
+ * their values against the upgraded database and preserve user-authored data.
+ *
+ * @param  array{status: int, body: mixed}  $before
+ * @param  array{status: int, body: mixed}  $after
+ * @param  array<string, mixed>  $allowlist
+ * @return array{array{status: int, body: mixed}, list<string>}
+ */
+function removeDocumentedItemAdditions(string $label, array $before, array $after, string $sourceVersion, array $allowlist): array
+{
+    if (preg_match('/^rest:[^:]+:(list|detail):[^:]+$/D', $label, $matches) !== 1
+        || ! gateAllows($before) || ! gateAllows($after)) {
+        return [$after, []];
+    }
+
+    $isList = $matches[1] === 'list';
+    $items = $isList ? ($after['body']['data'] ?? []) : [$after['body']['data'] ?? []];
+    $oldItems = $isList ? ($before['body']['data'] ?? []) : [$before['body']['data'] ?? []];
+    $oldItemsById = array_column($oldItems, null, 'id');
+    $documentedAdditions = [];
+
+    foreach ($items as &$item) {
+        $oldItem = $oldItemsById[$item['id'] ?? ''] ?? null;
+
+        if ($oldItem === null) {
+            continue;
+        }
+
+        if (version_compare($sourceVersion, $allowlist['published_at'][0], '<')
+            && array_key_exists('published_at', $item) && ! array_key_exists('published_at', $oldItem)) {
+            $publishedAt = DB::table('collections_items')->where('id', $item['id'])->value('published_at');
+            $expected = $publishedAt === null ? null : Carbon::parse($publishedAt)->toIso8601String();
+
+            if ($item['published_at'] === $expected) {
+                unset($item['published_at']);
+                $documentedAdditions['published_at'] = $allowlist['published_at'][1];
+            }
+        }
+
+        foreach (['created', 'updated'] as $action) {
+            $publicColumn = "user_{$action}_public_id";
+            $legacyColumn = "user_{$action}_id";
+
+            if (version_compare($sourceVersion, $allowlist['item_user_ids'][0], '<')
+                && array_key_exists($publicColumn, $item) && ! array_key_exists($publicColumn, $oldItem)
+                && array_key_exists($legacyColumn, $oldItem) && array_key_exists($legacyColumn, $item)
+                && $oldItem[$legacyColumn] === $item[$legacyColumn]) {
+                $userId = $item[$legacyColumn];
+                $user = $userId === null ? null : DB::table('users')->where('id', $userId)->value('public_id');
+
+                if ($user === $item[$publicColumn]) {
+                    unset($item[$publicColumn]);
+                    $documentedAdditions['item_user_ids'] = $allowlist['item_user_ids'][1];
+                }
+            }
+        }
+    }
+
+    $after['body']['data'] = $isList ? $items : $items[0];
+
+    return [$after, array_values($documentedAdditions)];
+}
+
+/**
  * Accept the removal of the held row only. A filter may not change surviving
  * row content or turn a successful list into an error.
  *
@@ -316,8 +456,8 @@ function compareGateResponses(array $before, array $after, array $permissionsBef
  */
 function isDocumentedFilterNarrowing(string $label, array $before, array $after): bool
 {
-    $original = normalizeGateResponse($before['body']);
-    $current = normalizeGateResponse($after['body']);
+    $original = $before['body'];
+    $current = $after['body'];
     $isGraphql = str_starts_with($label, 'graphql:');
 
     if (str_contains($label, ':detail:')) {
@@ -366,30 +506,4 @@ function canonicalGateResponse(mixed $value): mixed
     }
 
     return array_map(canonicalGateResponse(...), $value);
-}
-
-/**
- * UPGRADING.md documents additive public IDs next to the retained bigint IDs.
- * The raw response in the evidence still carries both fields.
- */
-function normalizeGateResponse(mixed $value): mixed
-{
-    if (! is_array($value)) {
-        return $value;
-    }
-
-    foreach (['created', 'updated'] as $action) {
-        $publicColumn = "user_{$action}_public_id";
-        $legacyColumn = "user_{$action}_id";
-
-        if (array_key_exists($publicColumn, $value) && array_key_exists($legacyColumn, $value)) {
-            $user = $value[$legacyColumn] === null ? null : DB::table('users')->where('id', $value[$legacyColumn])->value('public_id');
-
-            if ($user === $value[$publicColumn]) {
-                unset($value[$publicColumn]);
-            }
-        }
-    }
-
-    return array_map(normalizeGateResponse(...), $value);
 }
