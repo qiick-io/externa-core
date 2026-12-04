@@ -89,7 +89,7 @@ export function DashboardBarChart({
                             </TableHead>
                         </TableRow>
                     </TableHeader>
-                    <TableBody className="[&_td]:h-8">
+                    <TableBody className="[&_td]:h-10">
                         {data.map((row, rowIndex) => {
                             const categoryRaw = row[categoryKey];
                             const categoryText =
