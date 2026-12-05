@@ -27,6 +27,8 @@
         "resources/js/components/keyboard-shortcuts.tsx",
         "resources/js/lib/shortcut-keys.ts",
         "resources/js/components/auth/setup-closed.tsx",
+        "resources/js/components/auth/invitation-flow.tsx",
+        "resources/js/lib/list-per-page.ts",
         "resources/js/lib/route-progress.ts",
         "resources/js/components/error-page.tsx",
         "resources/js/pages/settings/general.tsx",

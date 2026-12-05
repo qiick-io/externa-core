@@ -51,7 +51,7 @@ function toNavUserData(user: User) {
  * Bind the shared user menu to Externa routes, locale, appearance and
  * accessibility preferences, including Report a Bug.
  */
-export function ProductUserMenuContent() {
+function ProductUserMenuContent() {
     const page = usePage();
     const { user } = page.props.auth;
     const { locale, availableLocales, projectSettings } = page.props;
