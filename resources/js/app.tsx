@@ -14,6 +14,7 @@ import type { Appearance } from '@/hooks/use-appearance';
 import { initializeTheme, useAppearance } from '@/hooks/use-appearance';
 import { ensureEcho, isRealtimeEnabled } from '@/lib/echo';
 import { initI18n } from '@/lib/i18n';
+import { routeProgress } from '@/lib/route-progress';
 import type { ProjectAppearance } from '@/types/appearance';
 
 const appName = import.meta.env.VITE_APP_NAME || 'Laravel';
@@ -95,8 +96,5 @@ void createInertiaApp({
             </StrictMode>,
         );
     },
-    progress: {
-        // Theme token, so the bar follows the brand and dark mode.
-        color: 'var(--primary)',
-    },
+    progress: routeProgress,
 });

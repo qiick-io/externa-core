@@ -5,15 +5,27 @@ import {
     AvatarFallback,
     AvatarImage,
 } from '@/components/ui/avatar';
-import {
-    Tooltip,
-    TooltipContent,
-    TooltipTrigger,
-} from '@/components/ui/tooltip';
 import { avatarToneClass } from '@/lib/avatar-tone';
 import { formatUserDisplayName, initialsFromName } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import type { AdminUserRow } from '@/types/admin';
+
+/**
+ * Initials for the registry UserInfo / avatars: first grapheme of the first
+ * and last words, or the fallback when the name is blank.
+ */
+export function getInitials(name: string, fallback = ''): string {
+    const fromName = initialsFromName(name.trim());
+
+    if (fromName !== '') {
+        return fromName;
+    }
+
+    return (
+        initialsFromName(fallback.trim()) ||
+        fallback.trim().charAt(0).toUpperCase()
+    );
+}
 
 type UserAvatarProps = {
     user: Pick<AdminUserRow, 'id' | 'first_name' | 'last_name' | 'email'> & {
@@ -29,6 +41,10 @@ type UserAvatarProps = {
  * Admin-list user avatar: the picture, else per-user colour initials, with an
  * optional presence `AvatarBadge` (bottom-right). Decorative: the row text
  * already names the user. Works as a child of `AvatarGroup`.
+ *
+ * Presence is colour-only (plus native `title`), never a TooltipTrigger: the
+ * badge is far below the WCAG 2.5.8 24px target, and pinning Name on mobile
+ * made axe fail a Tooltip on that dot.
  */
 export function UserAvatar({
     user,
@@ -52,23 +68,14 @@ export function UserAvatar({
                 {initials}
             </AvatarFallback>
             {isOnline === undefined ? null : (
-                <Tooltip>
-                    <TooltipTrigger asChild>
-                        <AvatarBadge
-                            // TooltipTrigger asChild would otherwise replace the slot.
-                            data-slot="avatar-badge"
-                            className={
-                                isOnline ? 'bg-success' : 'bg-muted-foreground'
-                            }
-                            data-test="user-online-dot"
-                            data-online={isOnline ? '1' : '0'}
-                            aria-hidden
-                        />
-                    </TooltipTrigger>
-                    <TooltipContent>
-                        {isOnline ? t('common.online') : t('common.offline')}
-                    </TooltipContent>
-                </Tooltip>
+                <AvatarBadge
+                    data-slot="avatar-badge"
+                    className={isOnline ? 'bg-success' : 'bg-muted-foreground'}
+                    data-test="user-online-dot"
+                    data-online={isOnline ? '1' : '0'}
+                    aria-hidden
+                    title={isOnline ? t('common.online') : t('common.offline')}
+                />
             )}
         </Avatar>
     );

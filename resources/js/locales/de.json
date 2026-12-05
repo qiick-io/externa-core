@@ -226,7 +226,9 @@
         "accessibilityOnCount": "{{count}} an",
         "highContrast": "Hoher Kontrast",
         "reduceMotion": "Bewegung reduzieren",
-        "logOut": "Abmelden"
+        "logOut": "Abmelden",
+        "reportBug": "Bug melden",
+        "buildCommit": "Build {{id}}: Commit öffnen"
     },
     "a11y": {
         "skipToContent": "Zum Inhalt springen",
@@ -2512,7 +2514,7 @@
     },
     "realtime": {
         "connected": "Realtime verbunden",
-        "connecting": "Verbinde…",
+        "connecting": "Realtime verbindet",
         "disabled": "Realtime aus",
         "offline": "Realtime offline"
     },
@@ -3323,5 +3325,36 @@
             "tools": "Werkzeuge",
             "mail": "E-Mail"
         }
+    },
+    "setupClosed": {
+        "title": "Bereits eingerichtet",
+        "description": "Diese Installation hat bereits einen Eigentümer. Melden Sie sich an, um fortzufahren.",
+        "signIn": "Anmelden"
+    },
+    "invitationFlow": {
+        "title": "Einladung",
+        "unavailable": "Diese Einladung ist nicht mehr gültig.",
+        "signInAs": "Melden Sie sich als {{email}} an, um fortzufahren.",
+        "signIn": "Anmelden",
+        "join": "{{name}} beitreten",
+        "accept": "Einladung annehmen",
+        "email": "E-Mail",
+        "password": "Passwort",
+        "confirmPassword": "Passwort bestätigen",
+        "setPassword": "Passwort festlegen",
+        "setPasskey": "Stattdessen Passkey verwenden"
+    },
+    "commandPalette": {
+        "pages": "Seiten",
+        "open": "Befehlspalette öffnen"
+    },
+    "shortcuts": {
+        "title": "Tastenkürzel",
+        "description": "Aktive Kürzel auf diesem Bildschirm.",
+        "singleKeyOff": "Einzelne Tastenkürzel sind in den Barrierefreiheitseinstellungen aus.",
+        "showHelp": "Tastenkürzel anzeigen",
+        "groupGeneral": "Allgemein",
+        "groupNavigation": "Navigation",
+        "groupList": "Liste"
     }
 }

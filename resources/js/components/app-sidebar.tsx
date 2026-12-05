@@ -18,8 +18,8 @@ import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import AppLogo from '@/components/app-logo';
 import { NavFooter } from '@/components/nav-footer';
-import { NavUser } from '@/components/nav-user';
 import { NotificationsBell } from '@/components/notifications/notifications-bell';
+import { ProductNavUser } from '@/components/product-nav-user';
 import { SidebarUnreadBadge } from '@/components/sidebar-unread-badge';
 import { Kbd } from '@/components/ui/kbd';
 import {
@@ -81,8 +81,7 @@ export function AppSidebar() {
     const { t } = useTranslation();
     const { can } = useCan();
     const { isCurrentUrl } = useCurrentUrl();
-    const { projectSettings, appVersion, isStandaloneChatEnabled } =
-        usePage().props;
+    const { projectSettings, isStandaloneChatEnabled } = usePage().props;
     const chatUnread = useChatUnread();
 
     const moduleDefs = useMemo<Record<string, ModuleDef>>(
@@ -292,12 +291,7 @@ export function AppSidebar() {
                 <SidebarFooter>
                     <NavFooter items={footerNavItems} className="mt-auto" />
                     <NotificationsBell />
-                    <NavUser />
-                    {appVersion ? (
-                        <p className="truncate px-2 text-center text-xs leading-none text-muted-foreground group-data-[collapsible=icon]:hidden">
-                            {t('nav.appVersion', { version: appVersion })}
-                        </p>
-                    ) : null}
+                    <ProductNavUser />
                 </SidebarFooter>
             </nav>
         </Sidebar>
