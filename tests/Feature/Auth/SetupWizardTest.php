@@ -60,6 +60,23 @@ it('shares a rate limit between link checks and submissions', function (): void 
     $this->postJson(route('setup.store'))->assertTooManyRequests();
 });
 
+it('uses the trusted client network for the setup rate limit', function (?string $trustedProxies, string $firstClient, string $secondClient, int $expectedStatus): void {
+    config(['trustedproxy.proxies' => $trustedProxies]);
+    $this->withServerVariables(['REMOTE_ADDR' => '10.0.0.5']);
+    $token = app(SetupTokenService::class)->issue();
+
+    for ($attempt = 0; $attempt < 10; $attempt++) {
+        $this->postJson(route('setup.validate'), [], ['X-Forwarded-For' => $firstClient])->assertForbidden();
+    }
+
+    $this->postJson(route('setup.validate'), ['setup_token' => $token], ['X-Forwarded-For' => $secondClient])
+        ->assertStatus($expectedStatus);
+})->with([
+    'distinct clients behind a trusted proxy' => ['10.0.0.5', '203.0.113.7', '203.0.113.8', 204],
+    'clients sharing an IPv6 network' => ['10.0.0.5', '2001:db8:1:2::1', '2001:db8:1:2::2', 429],
+    'forwarded addresses from an untrusted proxy' => [null, '203.0.113.7', '203.0.113.8', 429],
+]);
+
 it('locks setup for an existing account including a soft-deleted account', function (bool $isDeleted): void {
     $token = app(SetupTokenService::class)->issue();
     $organisation = Organisation::query()->findOrFail(Organisation::DEFAULT_ID);
