@@ -279,7 +279,12 @@ export function CommandPalette({
                 onKeyDown={(event) => {
                     // Focus stays in the input while arrows move the
                     // selection, so Enter arrives here before cmdk selects.
-                    if (event.key === 'Enter') {
+                    // Skip IME confirmation Enter (isComposing / keyCode 229).
+                    if (
+                        event.key === 'Enter' &&
+                        !event.isComposing &&
+                        event.keyCode !== 229
+                    ) {
                         shouldOpenInNewTabRef.current =
                             event.metaKey || event.ctrlKey;
                     }

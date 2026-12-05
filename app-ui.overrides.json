@@ -45,5 +45,5 @@
     "resources/js/components/admin/data-table.tsx": "Externa data-table keeps loading and empty-state behaviour used by admin tables; registry empty-row extraction deferred (#917).",
     "resources/js/components/admin/date-range-picker.tsx": "Externa imports isTimePickerValue from @/lib/date-picker to match the local date-picker module path (#917).",
     "resources/js/components/ui/progress.tsx": "Externa progress keeps the value prop wiring required by existing meters (#917).",
-    "resources/js/components/command-palette.tsx": "Externa CommandDialog has no inputLabel prop yet; drop the registry prop until the shared command primitive catches up (#917)."
+    "resources/js/components/command-palette.tsx": "Externa CommandDialog has no inputLabel prop yet; drop the registry prop until the shared command primitive catches up (#917). Also guard Enter with isComposing / keyCode 229 for IME-safe submit (legacy ratchet)."
 }
