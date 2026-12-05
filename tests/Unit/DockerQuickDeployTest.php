@@ -30,3 +30,11 @@ it('gates seed in entrypoint behind RUN_SEED', function () {
         ->and($entrypoint)->toContain('db:seed --force')
         ->and($entrypoint)->toContain('RUN_MIGRATIONS:-false');
 });
+
+it('checks proxy trust on app startup and leaves the production samples explicit', function (): void {
+    $root = dirname(__DIR__, 2);
+
+    expect(file_get_contents($root.'/docker/entrypoint.sh'))->toContain('php artisan externa:check-trusted-proxies')
+        ->and(file_get_contents($root.'/.env.docker.prod.example'))->toContain('# TRUSTED_PROXIES='.PHP_EOL)
+        ->and(file_get_contents($root.'/.env.docker.prod.managed.example'))->toContain('# TRUSTED_PROXIES='.PHP_EOL);
+});

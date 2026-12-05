@@ -118,6 +118,10 @@ if [[ -f artisan ]]; then
     php artisan event:cache || true
   fi
 
+  if [[ "$role" == "app" && "${APP_ENV:-local}" == "production" ]]; then
+    php artisan externa:check-trusted-proxies --no-interaction || true
+  fi
+
   # Gated first-boot: migrate / seed never run unless explicitly enabled.
   # Defaults false so image restarts cannot surprise-mutate a live DB.
   # Compose samples set RUN_MIGRATIONS=true for first bring-up; RUN_SEED stays opt-in.

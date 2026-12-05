@@ -15,6 +15,13 @@ Commands in order, and what success looks like after each one (fleet convention 
       Laravel Cloud does not persist deploy-time cache writes into the running app, so the build must still produce the cache that will ship when you do cache. If Artisan fails to boot on a stale cache before upgrade runs, **prefer deleting** `bootstrap/cache/config.php` (or `clear-config-cache.php`) and retry. `APP_CONFIG_CACHE` pointing at a non-existent path is only a temporary bypass: clear or rebuild the real cache path before normal service.
 5. Check `GET /health/ready` (`200`), then sign in and open one collection.
 
+For a self-hosted production deployment behind a reverse proxy, keep the app
+port private and set `TRUSTED_PROXIES` to the proxy addresses or dedicated
+proxy CIDRs. Run `php artisan externa:check-trusted-proxies` to check for
+wildcard trust. The Docker app runs this check on startup. See the [1.5.x
+upgrade checklist](../../UPGRADING.md#reverse-proxy-trust-on-15x-docker-installations)
+for how to check the published app port.
+
 For a first deployment with an empty users table, run `php artisan externa:setup-link` after
 migrating, then open the printed link in the browser. See [First-run setup](../installation.md).
 
