@@ -15,7 +15,7 @@ namespace App\Traits;
  * standard rejects a second account that differs only by case, so the stored
  * value must be the canonical form. Conformance C78 proves both.
  *
- * Managed by the qiick standards sync (`.qiick/standards/users.md`): do not edit.
+ * Managed by the qiick standards sync (`docs/agents/users.md`): do not edit.
  */
 trait NormalisesUserEmailTrait
 {

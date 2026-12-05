@@ -1,4 +1,4 @@
-<!-- Generated from qiick-io/app-ui standards: do not edit, run the sync. The agent files hold the core of this page and point here. -->
+<!-- Generated from qiick-io/app-ui standards: do not edit, run the sync. -->
 
 # Git, commits and pull requests
 
@@ -10,6 +10,7 @@
 - **Branch protection** (every public repo): `develop` and `main` change only through a pull request with green required checks; admins are not exempt. When a PR is behind its base, update the branch (`gh pr update-branch`) and wait for the checks again. `main` takes **merge commits** only (a ruleset): release PRs, and the merge of `main` back into `develop` after a tag, which is a pull request too.
 - **Reviews** label every comment with Conventional Comments (`suggestion (non-blocking): …`, `issue (blocking): …`; F45 in the repository rules).
 - Never force-push a shared branch, never `--no-verify`, never `--admin` or any branch-protection bypass.
+- Agents never merge pull requests.
 - No attribution or `Co-authored-by` trailers for tools or agents.
 - Never commit `.env`, secrets, tokens, personal phone numbers or email addresses; only `.env.example`.
 - Nothing personal in tracked files: no absolute local paths (`/Users/…`), no one's own editor or agent configuration (keep it in `.gitignore`), and "the maintainer" instead of people's names in code, comments and docs. Describe what code does rather than which product it imitates; naming a product is fine where it is an integration (an importer, a compatible endpoint).

@@ -1,4 +1,4 @@
-<!-- Generated from qiick-io/app-ui standards: do not edit, run the sync. The agent files hold the core of this page and point here. -->
+<!-- Generated from qiick-io/app-ui standards: do not edit, run the sync. -->
 
 # graphify
 

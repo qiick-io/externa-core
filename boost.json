@@ -9,7 +9,7 @@
         "copilot"
     ],
     "cloud": false,
-    "guidelines": true,
+    "guidelines": false,
     "herd_mcp": false,
     "mcp": true,
     "nightwatch_mcp": false,
