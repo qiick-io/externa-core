@@ -250,35 +250,41 @@ export function ManyToManyFieldInput({
                                 <div className="truncate text-sm font-medium">
                                     {label}
                                 </div>
-                                {junctionFields.map((junctionField) => (
-                                    <div
-                                        key={junctionField.name}
-                                        className="grid gap-1"
-                                    >
-                                        <Label className="text-xs">
-                                            {junctionField.name}
-                                        </Label>
-                                        <Input
-                                            type={
-                                                junctionField.type === 'number'
-                                                    ? 'number'
-                                                    : 'text'
-                                            }
-                                            value={
-                                                link.meta[junctionField.name] ??
-                                                ''
-                                            }
-                                            disabled={readonly}
-                                            onChange={(event) =>
-                                                updateMeta(
-                                                    link.related_item_id,
-                                                    junctionField.name,
-                                                    event.target.value,
-                                                )
-                                            }
-                                        />
-                                    </div>
-                                ))}
+                                {junctionFields.map((junctionField) => {
+                                    const isNumeric =
+                                        junctionField.type === 'number';
+
+                                    return (
+                                        <div
+                                            key={junctionField.name}
+                                            className="grid gap-1"
+                                        >
+                                            <Label className="text-xs">
+                                                {junctionField.name}
+                                            </Label>
+                                            <Input
+                                                type={
+                                                    isNumeric
+                                                        ? 'number'
+                                                        : 'text'
+                                                }
+                                                value={
+                                                    link.meta[
+                                                        junctionField.name
+                                                    ] ?? ''
+                                                }
+                                                disabled={readonly}
+                                                onChange={(event) =>
+                                                    updateMeta(
+                                                        link.related_item_id,
+                                                        junctionField.name,
+                                                        event.target.value,
+                                                    )
+                                                }
+                                            />
+                                        </div>
+                                    );
+                                })}
                             </div>
                         );
                     })}
