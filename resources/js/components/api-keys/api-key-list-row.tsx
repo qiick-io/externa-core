@@ -204,6 +204,8 @@ export function useApiKeyColumns<Row extends ApiKeyListRow>({
             },
             {
                 id: 'actions',
+                // Reserve the space for two 24px buttons, their gap and cell padding.
+                size: 72,
                 header: t('apiKeys.list.actions'),
                 meta: {
                     headerClassName: 'w-[1%] text-right',

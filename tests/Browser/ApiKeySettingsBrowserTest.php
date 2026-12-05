@@ -9,7 +9,7 @@ use App\Models\User;
 use Database\Seeders\PermissionSeeder;
 use Database\Seeders\RoleSeeder;
 
-it('issues, rotates and revokes a scoped key using the fleet settings flow', function (string $mode, string $locale, string $expiry, string $revoked): void {
+it('issues, rotates and revokes a scoped key using the fleet settings flow', function (string $mode, string $locale, string $account, string $revoked): void {
     $this->seed([PermissionSeeder::class, RoleSeeder::class]);
     $manager = grantAiPermissions(User::factory()->create(['locale' => $locale]), [
         PermissionEnum::CanShowApiKeys->value,
@@ -25,10 +25,14 @@ it('issues, rotates and revokes a scoped key using the fleet settings flow', fun
     $secret = '[data-test="api-key-secret-value"]';
     $done = '[data-test="api-key-secret-done"]';
     $acknowledge = '[data-test="api-key-secret-acknowledge"]';
+    $expiry = now()->utc()->addDays(120)->setTime(14, 25);
+    $expiryFormat = $locale === 'de' ? 'd.m.Y H:i' : 'm/d/Y H:i';
     $page = $mode === 'dark' ? visit('/settings/api-keys')->inDarkMode() : visit('/settings/api-keys')->inLightMode();
 
     $page->assertPresent('nav a[href="/settings/api-keys"][aria-current="page"]')
         ->assertScript('document.querySelectorAll(\'nav a[href="/settings/api-keys"][aria-current="page"]\').length', 1)
+        ->assertScript('document.querySelector(\'nav a[href="/settings/api-keys"]\').closest(\'[data-sidebar="group"]\').querySelector(\'[data-sidebar="group-label"]\').textContent.trim()', 'CMS')
+        ->assertScript('document.querySelector(\'nav a[href="/settings/connected-apps"]\').closest(\'[data-sidebar="group"]\').querySelector(\'[data-sidebar="group-label"]\').textContent.trim()', $account)
         ->assertScript('document.querySelector(\'nav:has(a[aria-current="page"])\').querySelector(\'[data-sidebar="group"]:last-child a\').target', '_blank')
         ->click('header button:has(svg.lucide-key-round)')
         ->assertPresent('[data-testid="api-key-create-dialog"]')
@@ -44,7 +48,11 @@ it('issues, rotates and revokes a scoped key using the fleet settings flow', fun
         ->keys('[data-slot="popover-content"]', 'Escape')
         ->assertMissing('[role="grid"]')
         ->assertPresent($calendar.':focus')
-        ->type('input[placeholder*="2026"]', $expiry)
+        ->assertPresent('input[placeholder*="2026"][required]')
+        ->type('input[placeholder*="2026"]', now()->utc()->addDays(366)->format($expiryFormat))
+        ->click('[data-testid="api-key-create-submit"]')
+        ->assertPresent('input[placeholder*="2026"]:invalid')
+        ->type('input[placeholder*="2026"]', $expiry->format($expiryFormat))
         ->click('[data-testid="api-key-create-submit"]')
         ->assertPresent($secret)
         ->assertDisabled($done)
@@ -66,7 +74,7 @@ it('issues, rotates and revokes a scoped key using the fleet settings flow', fun
         ->and($key->owner_id)->toBe($manager->id)
         ->and($key->scopes)->toBe(['collections:read'])
         ->and($key->collection_slugs)->toBe(['posts'])
-        ->and($key->expires_at?->toIso8601String())->toBe('2099-12-31T14:25:00+00:00');
+        ->and($key->expires_at?->toIso8601String())->toBe($expiry->toIso8601String());
 
     $page->click('[data-test="api-key-rotate"]')
         ->assertPresent($secret)
@@ -87,6 +95,6 @@ it('issues, rotates and revokes a scoped key using the fleet settings flow', fun
 
     expect($key->fresh()->revoked_at)->not->toBeNull();
 })->with([
-    'light English' => ['light', 'en', '12/31/2099 14:25', 'Revoked'],
-    'dark German' => ['dark', 'de', '31.12.2099 14:25', 'Widerrufen'],
+    'light English' => ['light', 'en', 'Account', 'Revoked'],
+    'dark German' => ['dark', 'de', 'Konto', 'Widerrufen'],
 ]);

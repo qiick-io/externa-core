@@ -96,7 +96,9 @@
         "api-key-secret-dialog",
         "api-key-list-row",
         "api-key-scopes",
-        "date-picker"
+        "date-picker",
+        "date-range-picker",
+        "data-table"
     ],
     "settingsUi": {
         "apiKeys": [
@@ -105,12 +107,12 @@
         ],
         "productDivergences": {
             "account-sessions": {
-                "reason": "Externa has no session-management settings screen. Profile and Security remain the Account entries.",
+                "reason": "Externa has no session-management settings screen. Account contains Profile, Security and Connected apps.",
                 "decision": "https://github.com/qiick-io/externa-core/issues/917",
                 "review_by": "2027-03-01"
             },
             "access-product-pages": {
-                "reason": "Keep jobs and the MCP OAuth client administration beside the instance-wide API keys. Connected apps stays reachable there while OAuth is off so existing grants can still be revoked.",
+                "reason": "Keep jobs and the MCP OAuth client administration under Access. The MCP OAuth client page stays available when OAuth is disabled so existing clients can still be managed.",
                 "decision": "https://github.com/qiick-io/externa-core/issues/917",
                 "review_by": "2027-03-01"
             },
@@ -120,17 +122,24 @@
                 "review_by": "2027-03-01"
             },
             "cms-domain": {
-                "reason": "CMS groups Externa’s Content, Files & Media and API settings below AI. The fleet settings links keep their canonical order.",
+                "reason": "CMS groups Externa’s Content, Files & Media, API and organisation-managed API keys below AI. The original Externa adoption note placed the API keys page in Access.",
                 "decision": "https://github.com/qiick-io/externa-core/issues/917",
                 "review_by": "2027-03-01"
             },
             "api-key-product-fields": {
-                "reason": "Owner, collection allowlist and role carry Externa’s existing key perimeter. Externa keeps these in the shared form slots and preserves imported service-principal repair.",
+                "reason": "Externa administrators issue keys within an organisation; the selected owner is the permission ceiling, not the manager of the key. Keep owner, collection allowlist and role in the shared form and preserve imported service-principal repair.",
                 "decision": "https://github.com/qiick-io/externa-core/issues/917",
                 "review_by": "2027-03-01"
             },
             "time-only-cms-fields": {
                 "reason": "Externa collection fields can store a wall clock with seconds and ranges still commit both bounds together. These controls reuse the shared date picker clock parser with no native picker.",
+                "decision": "https://github.com/qiick-io/externa-core/issues/917",
+                "review_by": "2027-03-01"
+            }
+        },
+        "divergences": {
+            "api-key-expiry-required": {
+                "reason": "New keys require expiry, default to 90 days and cannot exceed 365 days. Credentials issued before this policy keep their recorded expiry.",
                 "decision": "https://github.com/qiick-io/externa-core/issues/917",
                 "review_by": "2027-03-01"
             }

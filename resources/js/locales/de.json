@@ -422,7 +422,9 @@
             "description": "Aktualisieren Sie Ihre Profildaten und E-Mail-Adresse",
             "unverified": "Ihre E-Mail-Adresse ist nicht bestätigt.",
             "resend": "Hier klicken, um die Bestätigungs-E-Mail erneut zu senden.",
-            "linkSent": "Ein neuer Bestätigungslink wurde an Ihre E-Mail-Adresse gesendet."
+            "linkSent": "Ein neuer Bestätigungslink wurde an Ihre E-Mail-Adresse gesendet.",
+            "personalAppearance": "Persönliches Erscheinungsbild",
+            "personalAppearanceDescription": "Wähle den Farbmodus für diesen Browser."
         },
         "apiKeys": {
             "description": "Bearer-Tokens für /api/v1. Berechtigungen kommen von der gewählten Rolle (Public für anonym-äquivalenten Zugriff).",
@@ -3108,7 +3110,9 @@
             "unused": "Ungenutzt"
         },
         "bulkBlock": "Ausgewählte sperren",
-        "pruneUnused": "Unbenutzte Clients bereinigen"
+        "pruneUnused": "Unbenutzte Clients bereinigen",
+        "disabledTitle": "MCP OAuth ist deaktiviert",
+        "disabledDescription": "Du kannst bestehende Clientregistrierungen weiterhin prüfen, sperren und entfernen."
     },
     "connectedApps": {
         "head": "Verbundene Apps",
@@ -3213,7 +3217,8 @@
         "today": "Heute, {{date}}",
         "zonedFormat": "Format: {{example}} ({{timeZone}}).",
         "timeLabel": "Uhrzeit",
-        "timeFormatError": "Gib eine gültige Uhrzeit in diesem Format ein: {{example}}."
+        "timeFormatError": "Geben Sie eine gültige Uhrzeit im 24-Stunden-Format ein, zum Beispiel {{example}}.",
+        "timeFormat": "Verwenden Sie das 24-Stunden-Format, zum Beispiel {{example}}."
     },
     "secretOnce": {
         "description": "Das Geheimnis wird nur dieses eine Mal angezeigt. Es wird nicht im Klartext gespeichert und kann nicht erneut angezeigt werden: Legen Sie es jetzt in Ihrem Passwort- oder Secret-Manager ab.",

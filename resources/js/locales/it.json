@@ -422,7 +422,9 @@
             "description": "Aggiorna i dettagli del profilo e l'indirizzo email",
             "unverified": "Il tuo indirizzo email non è verificato.",
             "resend": "Clicca qui per reinviare l'email di verifica.",
-            "linkSent": "Un nuovo link di verifica è stato inviato al tuo indirizzo email."
+            "linkSent": "Un nuovo link di verifica è stato inviato al tuo indirizzo email.",
+            "personalAppearance": "Aspetto personale",
+            "personalAppearanceDescription": "Scegli la modalità colore per questo browser."
         },
         "apiKeys": {
             "description": "Bearer token per /api/v1. I permessi dipendono dal ruolo selezionato (usa Public per accesso equivalente all’anonimo).",
@@ -3108,7 +3110,9 @@
             "unused": "Non usato"
         },
         "bulkBlock": "Blocca selezionati",
-        "pruneUnused": "Elimina client inutilizzati"
+        "pruneUnused": "Elimina client inutilizzati",
+        "disabledTitle": "OAuth MCP è disattivato",
+        "disabledDescription": "Puoi comunque visualizzare, bloccare e rimuovere le registrazioni dei client esistenti."
     },
     "connectedApps": {
         "head": "App collegate",
@@ -3213,7 +3217,8 @@
         "today": "Oggi, {{date}}",
         "zonedFormat": "Formato: {{example}} ({{timeZone}}).",
         "timeLabel": "Ora",
-        "timeFormatError": "Inserisci un orario valido in questo formato: {{example}}."
+        "timeFormatError": "Inserisci un orario valido nel formato a 24 ore, ad esempio {{example}}.",
+        "timeFormat": "Usa il formato a 24 ore, ad esempio {{example}}."
     },
     "secretOnce": {
         "description": "È l’unica volta in cui il segreto viene mostrato. Non viene salvato in chiaro e non si può più visualizzare: inseriscilo ora nel tuo gestore di password o di segreti.",

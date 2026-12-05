@@ -60,6 +60,8 @@ export type ApiKeyFormProps = {
         isRequired?: boolean;
         hasTime?: boolean;
         timeZone?: string;
+        min?: string;
+        max?: string;
     };
     /** Hide restrictions the issuing endpoint does not accept. */
     hiddenRestrictions?: readonly ('ip_allowlist' | 'rate_limit_per_minute')[];
@@ -209,6 +211,8 @@ export function ApiKeyForm({
                     hasTime={expiry?.hasTime ?? true}
                     required={expiry?.isRequired}
                     timeZone={expiry?.timeZone}
+                    min={expiry?.min}
+                    max={expiry?.max}
                     disabled={isProcessing}
                     error={errors.expires_at}
                 />

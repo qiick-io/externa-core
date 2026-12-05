@@ -27,6 +27,10 @@ use Illuminate\Validation\Rule;
  */
 class StoreApiKeyRequest extends FormRequest
 {
+    public const int DEFAULT_EXPIRY_DAYS = 90;
+
+    public const int MAXIMUM_EXPIRY_DAYS = 365;
+
     public function authorize(): bool
     {
         abort_unless(Gate::allows('create', ApiKey::class), 403);
@@ -58,7 +62,11 @@ class StoreApiKeyRequest extends FormRequest
             'ip_allowlist' => ['nullable', 'array'],
             'ip_allowlist.*' => ['string', 'max:64', new IpAllowlistEntryRule],
             'rate_limit_per_minute' => ['nullable', 'integer', 'min:1', 'max:10000'],
-            'expires_at' => ['nullable', 'date', 'after:now'],
+            'expires_at' => [
+                'required',
+                'string',
+                Rule::date()->after('now')->beforeOrEqual(now()->addDays(self::MAXIMUM_EXPIRY_DAYS)->toIso8601String()),
+            ],
             'owner_id' => [
                 'nullable',
                 'integer',

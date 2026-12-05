@@ -33,6 +33,16 @@ JS)
         ->assertNoJavaScriptErrors();
 });
 
+it('keeps the personal colour mode in Account Profile', function (): void {
+    visit('/settings/profile')->inLightMode()
+        ->select('#personal-appearance', 'dark')
+        ->assertPresent('html.dark')
+        ->click('nav a[href="/settings/appearance"]')
+        ->assertPathIs('/settings/appearance')
+        ->assertPresent('html.dark')
+        ->assertMissing('#personal-appearance');
+});
+
 it('uses the sticky save bar and aligns each checkbox with its tool title', function (): void {
     $page = visit('/settings/ai-tools');
 

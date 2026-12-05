@@ -70,6 +70,10 @@ class ApiKeyController extends Controller
             ]),
             'currentUserId' => $request->user()?->id,
             'statusCheckedAt' => now()->toIso8601String(),
+            'expiryDays' => [
+                'default' => StoreApiKeyRequest::DEFAULT_EXPIRY_DAYS,
+                'maximum' => StoreApiKeyRequest::MAXIMUM_EXPIRY_DAYS,
+            ],
             'grantableScopes' => $actor instanceof User && Gate::allows('create', ApiKey::class)
                 ? collect(ApiKeyScopeEnum::cases())
                     ->filter(fn (ApiKeyScopeEnum $scope): bool => $permissions->canGrantScope($actor, $scope))
@@ -83,7 +87,7 @@ class ApiKeyController extends Controller
     {
         /** @var User $creator */
         $creator = $request->user();
-        $issuedApiKey = $createApiKeyAction->execute(ApiKeyData::fromValidated($creator, $request->validated()));
+        $issuedApiKey = $createApiKeyAction->execute(ApiKeyData::fromValidated($creator, $request->safe()));
 
         Inertia::flash([
             'plain_text_api_key' => $issuedApiKey->plainTextKey,

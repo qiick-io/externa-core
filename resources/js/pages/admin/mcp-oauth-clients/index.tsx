@@ -1,4 +1,4 @@
-import { Head, router, useForm } from '@inertiajs/react';
+import { Head, router, useForm, usePage } from '@inertiajs/react';
 import type { ColumnDef } from '@tanstack/react-table';
 import type { FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -10,6 +10,7 @@ import { Field, FieldError, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import AppLayout from '@/layouts/app-layout';
 import SettingsLayout from '@/layouts/settings/layout';
+import mcpOauthClients from '@/routes/mcp-oauth-clients';
 import { edit as editProfile } from '@/routes/profile';
 import type { BreadcrumbItem } from '@/types';
 
@@ -45,11 +46,12 @@ export default function McpOAuthClientsIndex({
     hasPassportKeys,
 }: Props) {
     const { t } = useTranslation();
+    const { isMcpOAuthEnabled } = usePage().props;
     const breadcrumbs: BreadcrumbItem[] = [
         { title: t('settings.layout.title'), href: editProfile() },
         {
             title: t('mcpOauthClients.title'),
-            href: '/settings/mcp-oauth-clients',
+            href: mcpOauthClients.index.url(),
         },
     ];
     const blockHostForm = useForm({ host: '' });
@@ -142,7 +144,17 @@ export default function McpOAuthClientsIndex({
             <Head title={t('mcpOauthClients.title')} />
             <SettingsLayout wide>
                 <PageLayout description={t('mcpOauthClients.description')}>
-                    {!hasPassportKeys && (
+                    {!isMcpOAuthEnabled && (
+                        <Alert className="mb-6">
+                            <AlertTitle>
+                                {t('mcpOauthClients.disabledTitle')}
+                            </AlertTitle>
+                            <AlertDescription>
+                                {t('mcpOauthClients.disabledDescription')}
+                            </AlertDescription>
+                        </Alert>
+                    )}
+                    {isMcpOAuthEnabled && !hasPassportKeys && (
                         <Alert variant="destructive" className="mb-6">
                             <AlertTitle>
                                 {t('mcpOauthClients.missingKeysTitle')}

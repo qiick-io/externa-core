@@ -41,11 +41,37 @@ function apiKeyCreationPayload(Role $role, array $overrides = []): array
         'name' => 'Website build',
         'role_id' => $role->id,
         'scopes' => ['collections:write'],
+        'expires_at' => now()->addDays(90)->toIso8601String(),
         ...$overrides,
     ];
 }
 
 describe('create', function (): void {
+    it('requires a future expiry no more than 365 days away', function (): void {
+        $this->freezeSecond();
+        $payload = apiKeyCreationPayload($this->keyRole);
+        unset($payload['expires_at']);
+
+        $this->actingAs($this->manager)
+            ->post(route('api-keys.store'), $payload)
+            ->assertSessionHasErrors('expires_at');
+
+        foreach ([now(), now()->addDays(365)->addSecond()] as $invalidExpiry) {
+            $this->post(route('api-keys.store'), [
+                ...$payload, 'expires_at' => $invalidExpiry->toIso8601String(),
+            ])->assertSessionHasErrors('expires_at');
+        }
+
+        expect(ApiKey::query()->count())->toBe(0);
+
+        $maximumExpiry = now()->addDays(365);
+        $this->post(route('api-keys.store'), [
+            ...$payload, 'expires_at' => $maximumExpiry->setTimezone('+02:00')->toIso8601String(),
+        ])->assertSessionHasNoErrors();
+
+        expect(ApiKey::query()->sole()->expires_at->toIso8601String())->toBe($maximumExpiry->toIso8601String());
+    });
+
     it('issues a key with its highest scope per resource and shows the token once', function (): void {
         $this->actingAs($this->manager)
             ->post(route('api-keys.store'), apiKeyCreationPayload($this->keyRole, [

@@ -11,6 +11,10 @@
                 {
                     "id": "security",
                     "label": "Security"
+                },
+                {
+                    "id": "connected-apps",
+                    "label": "Connected apps"
                 }
             ]
         },
@@ -65,14 +69,6 @@
                     "label": "Jobs"
                 },
                 {
-                    "id": "api-keys",
-                    "label": "API keys"
-                },
-                {
-                    "id": "connected-apps",
-                    "label": "Connected apps"
-                },
-                {
                     "id": "mcp-oauth-clients",
                     "label": "MCP OAuth clients"
                 }
@@ -107,6 +103,10 @@
                 {
                     "id": "api",
                     "label": "API"
+                },
+                {
+                    "id": "api-keys",
+                    "label": "API keys"
                 }
             ]
         }
@@ -115,5 +115,5 @@
         "id": "report-a-bug",
         "label": "Report a Bug"
     },
-    "apiKeyLocation": "access"
+    "apiKeyLocation": "domain"
 }

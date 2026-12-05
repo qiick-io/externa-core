@@ -1,6 +1,6 @@
 import { useForm } from '@inertiajs/react';
 import { KeyRound } from 'lucide-react';
-import { useRef } from 'react';
+import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ApiKeyForm } from '@/components/api-keys/api-key-form';
 import type { ApiKeyFormValues } from '@/components/api-keys/api-key-form';
@@ -37,6 +37,7 @@ type ApiKeyCreateDialogProps = {
     owners: { id: number; name: string; email: string }[];
     currentUserId: number | null;
     grantableScopes: string[];
+    expiryDays: { default: number; maximum: number };
     onClose: () => void;
 };
 
@@ -46,11 +47,27 @@ export function ApiKeyCreateDialog({
     owners,
     currentUserId,
     grantableScopes,
+    expiryDays,
     onClose,
 }: ApiKeyCreateDialogProps) {
     const { t } = useTranslation();
     const returnFocus = useReturnFocus();
     const hasIssuedKey = useRef(false);
+    const [expiry] = useState(() => {
+        const now = new Date();
+        const dateAfter = (days: number) => {
+            const date = new Date(now);
+            date.setUTCDate(date.getUTCDate() + days);
+
+            return date.toISOString().slice(0, 16);
+        };
+
+        return {
+            initialValue: dateAfter(expiryDays.default),
+            min: new Date(now.getTime() + 60_000).toISOString().slice(0, 16),
+            max: dateAfter(expiryDays.maximum),
+        };
+    });
     const defaultOwner =
         owners.find(({ id }) => id === currentUserId) ?? owners[0];
     const form = useForm<
@@ -62,7 +79,7 @@ export function ApiKeyCreateDialog({
     >({
         name: '',
         scopes: [],
-        expires_at: '',
+        expires_at: expiry.initialValue,
         ip_allowlist: '',
         rate_limit_per_minute: '',
         role_id: roles[0] ? String(roles[0].id) : '',
@@ -102,7 +119,6 @@ export function ApiKeyCreateDialog({
             rate_limit_per_minute: values.rate_limit_per_minute
                 ? Number(values.rate_limit_per_minute)
                 : null,
-            expires_at: values.expires_at || null,
         }));
         form.post(apiKeys.store.url(), {
             preserveScroll: true,
@@ -158,7 +174,12 @@ export function ApiKeyCreateDialog({
                         }}
                         resources={resources}
                         isProcessing={form.processing}
-                        expiry={{ timeZone: 'UTC' }}
+                        expiry={{
+                            isRequired: true,
+                            timeZone: 'UTC',
+                            min: expiry.min,
+                            max: expiry.max,
+                        }}
                         role={{
                             options: roles.map((role) => ({
                                 value: String(role.id),

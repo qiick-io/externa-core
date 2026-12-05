@@ -16,6 +16,7 @@ import {
     PopoverTrigger,
 } from '@/components/ui/popover';
 import { fieldControlHeight } from '@/lib/field-control-chrome';
+import { parsePickerTime } from '@/lib/date-picker';
 import { cn } from '@/lib/utils';
 
 type DateMode = 'date' | 'time' | 'datetime';
@@ -174,6 +175,7 @@ export function DateFieldInput({
         initialWire(mode, defaultValue, includeSeconds),
     );
     const [open, setOpen] = useState(false);
+    const [timeDraft, setTimeDraft] = useState<string | null>(null);
     const hiddenRef = useRef<HTMLInputElement>(null);
 
     const selected = parseWireDate(wire, mode);
@@ -190,7 +192,23 @@ export function DateFieldInput({
     };
 
     const commitDate = (next: Date | undefined): void => {
+        setTimeDraft(null);
         syncHidden(next ? toWire(next, mode, includeSeconds) : '');
+    };
+
+    const updateTime = (draft: string) => {
+        const time = draft === '' ? '' : parsePickerTime(draft, includeSeconds);
+        setTimeDraft(time === null ? draft : null);
+
+        if (time === null) {
+            return;
+        }
+
+        if (mode === 'time') {
+            syncHidden(time);
+        } else if (selected) {
+            commitDate(applyTimeToDate(selected, time, includeSeconds));
+        }
     };
 
     if (mode === 'time') {
@@ -201,10 +219,10 @@ export function DateFieldInput({
                     label={t('datePicker.timeLabel')}
                     isLabelHidden
                     hasSeconds={includeSeconds}
-                    value={wire}
+                    value={timeDraft ?? wire}
                     readOnly={readonly}
                     hasError={hasError}
-                    onChange={syncHidden}
+                    onChange={updateTime}
                 />
                 <input ref={hiddenRef} type="hidden" name={name} value={wire} />
             </div>
@@ -277,25 +295,16 @@ export function DateFieldInput({
                                 label={t('datePicker.timeLabel')}
                                 hasSeconds={includeSeconds}
                                 value={
-                                    selected
+                                    timeDraft ??
+                                    (selected
                                         ? timePartFromDate(
                                               selected,
                                               includeSeconds,
                                           )
-                                        : ''
+                                        : '')
                                 }
                                 disabled={readonly || !selected}
-                                onChange={(clock) => {
-                                    if (selected) {
-                                        commitDate(
-                                            applyTimeToDate(
-                                                selected,
-                                                clock,
-                                                includeSeconds,
-                                            ),
-                                        );
-                                    }
-                                }}
+                                onChange={updateTime}
                             />
                         </div>
                     ) : null}

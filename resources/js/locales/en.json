@@ -422,7 +422,9 @@
             "description": "Update your profile details and email address",
             "unverified": "Your email address is unverified.",
             "resend": "Click here to resend the verification email.",
-            "linkSent": "A new verification link has been sent to your email address."
+            "linkSent": "A new verification link has been sent to your email address.",
+            "personalAppearance": "Personal appearance",
+            "personalAppearanceDescription": "Choose the colour mode for this browser."
         },
         "apiKeys": {
             "description": "Bearer tokens for /api/v1. Permissions come from the selected role (use Public for anonymous-equivalent access).",
@@ -3108,7 +3110,9 @@
             "unused": "Unused"
         },
         "bulkBlock": "Block selected",
-        "pruneUnused": "Prune unused clients"
+        "pruneUnused": "Prune unused clients",
+        "disabledTitle": "MCP OAuth is off",
+        "disabledDescription": "You can still review, block and remove existing client registrations."
     },
     "connectedApps": {
         "head": "Connected apps",
@@ -3213,7 +3217,8 @@
         "today": "Today, {{date}}",
         "zonedFormat": "Format: {{example}} ({{timeZone}}).",
         "timeLabel": "Time",
-        "timeFormatError": "Enter a valid time in this format: {{example}}."
+        "timeFormatError": "Enter a valid 24-hour time such as {{example}}.",
+        "timeFormat": "Use a 24-hour time such as {{example}}."
     },
     "secretOnce": {
         "description": "This is the only time the secret is shown. It is not stored in plain text and cannot be shown again: put it in your password manager or secret store now.",

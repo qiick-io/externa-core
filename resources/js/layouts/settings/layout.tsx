@@ -69,7 +69,7 @@ export default function SettingsLayout({
     const { t } = useTranslation();
     const { can } = useCan();
     const { isCurrentUrl } = useCurrentUrl();
-    const { projectSettings, isMcpOAuthEnabled } = usePage().props;
+    const { projectSettings } = usePage().props;
     const mobileScrollRef = useScrollRegion<HTMLDivElement>();
     const desktopScrollRef = useScrollRegion<HTMLDivElement>();
     const navigationScrollRef = useScrollRegion<HTMLElement>();
@@ -114,10 +114,9 @@ export default function SettingsLayout({
             : undefined,
         // Existing grants stay revocable when OAuth is disabled.
         'connected-apps': link(connectedApps.index.url(), Cable),
-        'mcp-oauth-clients':
-            can(PermissionEnum.CanManageApiKeys) && isMcpOAuthEnabled
-                ? link(mcpOauthClients.index.url(), Workflow)
-                : undefined,
+        'mcp-oauth-clients': can(PermissionEnum.CanManageApiKeys)
+            ? link(mcpOauthClients.index.url(), Workflow)
+            : undefined,
         'tool-approvals': can(PermissionEnum.CanUseAi)
             ? link(pendingToolCalls.index.url(), ClipboardCheck)
             : undefined,

@@ -1,16 +1,17 @@
 import { CalendarIcon } from 'lucide-react';
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 import type { DateRange } from 'react-day-picker';
 import { de, enUS, it } from 'react-day-picker/locale';
 import { useTranslation } from 'react-i18next';
+import { TimePicker } from '@/components/admin/time-picker';
 import { Button } from '@/components/ui/button';
 import { Calendar } from '@/components/ui/calendar';
-import { TimePicker } from '@/components/admin/time-picker';
 import {
     Popover,
     PopoverContent,
     PopoverTrigger,
 } from '@/components/ui/popover';
+import { isTimePickerValue } from '@/lib/date-picker';
 import { cn } from '@/lib/utils';
 
 /**
@@ -114,7 +115,6 @@ export function DateRangePicker({
     const [hoveredDay, setHoveredDay] = useState<Date | undefined>();
     // With time: the days and times being edited, committed by Apply.
     const [draft, setDraft] = useState<DateRange | undefined>();
-    const timeFields = useRef<HTMLDivElement>(null);
     const [startTime, setStartTime] = useState(DEFAULT_START_TIME);
     const [endTime, setEndTime] = useState(DEFAULT_END_TIME);
 
@@ -143,7 +143,12 @@ export function DateRangePicker({
         ...(min ? [{ before: min }] : []),
         ...(max ? [{ after: max }] : []),
     ];
-    const canApply = draft?.from !== undefined && draft.to !== undefined;
+    const startTimeValue = startTime || DEFAULT_START_TIME;
+    const endTimeValue = endTime || DEFAULT_END_TIME;
+    const hasValidTimes =
+        isTimePickerValue(startTimeValue) && isTimePickerValue(endTimeValue);
+    const canApply =
+        draft?.from !== undefined && draft.to !== undefined && hasValidTimes;
 
     const resetPending = (): void => {
         setPendingStart(undefined);
@@ -185,25 +190,14 @@ export function DateRangePicker({
     };
 
     const apply = (): void => {
-        if (!draft?.from || !draft.to) {
-            return;
-        }
-
-        const invalidTime =
-            timeFields.current?.querySelector<HTMLInputElement>(
-                'input:invalid',
-            );
-
-        if (invalidTime) {
-            invalidTime.reportValidity();
-
+        if (!draft?.from || !draft.to || !hasValidTimes) {
             return;
         }
 
         setIsOpen(false);
         onChange({
-            from: `${toWireDate(draft.from)}T${startTime || DEFAULT_START_TIME}`,
-            to: `${toWireDate(draft.to)}T${endTime || DEFAULT_END_TIME}`,
+            from: `${toWireDate(draft.from)}T${startTimeValue}`,
+            to: `${toWireDate(draft.to)}T${endTimeValue}`,
         });
     };
 
@@ -251,10 +245,7 @@ export function DateRangePicker({
                     onDayMouseLeave={() => setHoveredDay(undefined)}
                 />
                 {withTime ? (
-                    <div
-                        ref={timeFields}
-                        className="grid grid-cols-2 gap-3 border-t p-3"
-                    >
+                    <div className="grid grid-cols-2 gap-3 border-t p-3">
                         <TimePicker
                             label={t('dateRangePicker.startTime')}
                             value={startTime}

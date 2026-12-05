@@ -86,7 +86,8 @@ export type DataTableProps<TData> = {
     /** Shown in the table body when `data` is empty. */
     emptyState?: ReactNode;
     /**
-     * Columns that stay in view while a wide table scrolls sideways, by column id
+     * Columns that stay in view while a wide table scrolls sideways, by column id.
+     * Defaults to `name` on the left and `actions` on the right when present.
      * (`{ left: ['select', 'name'], right: ['actions'] }`). Left offsets add up the `size` of
      * the pinned columns before each one, so every left-pinned column but the last needs a
      * fixed width equal to its `size` (the select and expand columns set both).
@@ -94,6 +95,8 @@ export type DataTableProps<TData> = {
     columnPinning?: ColumnPinningState;
     className?: string;
 };
+
+const DEFAULT_COLUMN_PINNING = { left: ['name'], right: ['actions'] };
 
 /**
  * Sticky-cell props of a pinned column (docs/list-page.md, "Pinned columns"): native
@@ -103,7 +106,7 @@ export type DataTableProps<TData> = {
  *
  * Every left-pinned column but the last renders at exactly its `size` (so the next column's
  * `left` offset matches the painted width). The last left-pinned column (the primary) is
- * capped with `min(32rem, 50vw - rightPinnedWidth)` so it never covers the right-pinned
+ * capped by half the panel width minus `rightPinnedWidth`, so it leaves room for the right-pinned
  * actions on a phone; `rightPinnedWidth` is the sum of the right-pinned columns' `size`.
  */
 function pinnedCellProps<TData>(
@@ -137,8 +140,8 @@ function pinnedCellProps<TData>(
     }
 
     if (side === 'left' && isEdge) {
-        // Leave room for the right-pinned actions; 50vw alone overlaps them on a phone.
-        style.maxWidth = `min(32rem, max(0px, calc(50vw - ${rightPinnedWidth}px)))`;
+        // The panel may be a narrow settings column even on a wide viewport.
+        style.maxWidth = `min(32rem, max(0px, calc(50cqw - ${rightPinnedWidth}px)))`;
     }
 
     if (side === 'right' && !isEdge) {
@@ -223,7 +226,7 @@ export function DataTable<TData>({
         state: {
             sorting,
             rowSelection: rowSelection ?? {},
-            columnPinning: columnPinning ?? {},
+            columnPinning: columnPinning ?? DEFAULT_COLUMN_PINNING,
         },
         onSortingChange: handleSortingChange,
         onRowSelectionChange,
@@ -231,7 +234,15 @@ export function DataTable<TData>({
 
     const rightPinnedWidth = table
         .getRightLeafColumns()
-        .reduce((total, pinnedColumn) => total + pinnedColumn.getSize(), 0);
+        .reduce(
+            (total, pinnedColumn) =>
+                total +
+                (pinnedColumn.id === 'actions' &&
+                pinnedColumn.columnDef.size === undefined
+                    ? 72
+                    : pinnedColumn.getSize()),
+            0,
+        );
 
     return (
         <TablePanel
@@ -249,7 +260,8 @@ export function DataTable<TData>({
                     })}
                 </span>
             ) : null}
-            <Table>
+            {/* Keep the header and borderless last row at the same minimum as other rows. */}
+            <Table className="[&_tr]:h-[41px] in-data-[density=compact]:[&_tr]:h-auto">
                 <TableHeader>
                     {table.getHeaderGroups().map((headerGroup) => (
                         <TableRow key={headerGroup.id}>

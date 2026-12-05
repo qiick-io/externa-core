@@ -46,7 +46,7 @@ type ApiKeyIssuanceFlash = {
     } | null;
 };
 
-/** Manage issued keys under Access while keeping imported-key repair available. */
+/** Manage organisation-issued CMS keys and preserve imported-key repair. */
 export default function ApiKeysSettings({
     apiKeys: apiKeysProp,
     roles,
@@ -54,6 +54,7 @@ export default function ApiKeysSettings({
     currentUserId,
     grantableScopes,
     statusCheckedAt,
+    expiryDays,
 }: {
     apiKeys: LaravelPaginated<ApiKeyRow> | Paginated<ApiKeyRow>;
     roles: { id: number; name: string }[];
@@ -61,6 +62,7 @@ export default function ApiKeysSettings({
     currentUserId: number | null;
     grantableScopes: string[];
     statusCheckedAt: string;
+    expiryDays: { default: number; maximum: number };
 }) {
     const { t, i18n } = useTranslation();
     const { can } = useCan();
@@ -183,7 +185,11 @@ export default function ApiKeysSettings({
             ? [
                   {
                       ...actionsColumn,
-                      size: 96,
+                      size: apiKeys.data.some(
+                          (key) => key.legacy_service && !key.revoked_at,
+                      )
+                          ? 96
+                          : actionsColumn.size,
                       cell: (context: Parameters<typeof renderActions>[0]) => {
                           const key = context.row.original;
                           const service = key.legacy_service;
@@ -270,6 +276,7 @@ export default function ApiKeysSettings({
                     owners={owners}
                     currentUserId={currentUserId}
                     grantableScopes={grantableScopes}
+                    expiryDays={expiryDays}
                     onClose={() => setIsCreateOpen(false)}
                 />
             )}

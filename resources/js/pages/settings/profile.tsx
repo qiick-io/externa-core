@@ -18,7 +18,13 @@ import {
     FieldLabel,
 } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
+import {
+    NativeSelect,
+    NativeSelectOption,
+} from '@/components/ui/native-select';
 import { Separator } from '@/components/ui/separator';
+import { useAppearance } from '@/hooks/use-appearance';
+import type { Appearance } from '@/hooks/use-appearance';
 import AppLayout from '@/layouts/app-layout';
 import SettingsLayout from '@/layouts/settings/layout';
 import {
@@ -35,6 +41,45 @@ type NotificationSounds = {
     sound_chat_enabled: boolean;
     sound_notifications_enabled: boolean;
 };
+
+const APPEARANCE_OPTIONS: readonly Appearance[] = ['light', 'dark', 'system'];
+
+/** Change the appearance of this browser without editing the instance theme. */
+function PersonalAppearance() {
+    const { t } = useTranslation();
+    const { appearance, updateAppearance } = useAppearance();
+
+    return (
+        <Field>
+            <FieldLabel htmlFor="personal-appearance">
+                {t('settings.profile.personalAppearance')}
+            </FieldLabel>
+            <NativeSelect
+                id="personal-appearance"
+                value={appearance}
+                aria-describedby="personal-appearance-description"
+                onChange={(event) => {
+                    const selected = APPEARANCE_OPTIONS.find(
+                        (option) => option === event.currentTarget.value,
+                    );
+
+                    if (selected) {
+                        updateAppearance(selected);
+                    }
+                }}
+            >
+                {APPEARANCE_OPTIONS.map((option) => (
+                    <NativeSelectOption key={option} value={option}>
+                        {t(`settings.appearance.${option}`)}
+                    </NativeSelectOption>
+                ))}
+            </NativeSelect>
+            <FieldDescription id="personal-appearance-description">
+                {t('settings.profile.personalAppearanceDescription')}
+            </FieldDescription>
+        </Field>
+    );
+}
 
 /**
  * User profile settings page.
@@ -273,6 +318,10 @@ export default function Profile({
                             )}
                         </Form>
                     </div>
+
+                    <Separator />
+
+                    <PersonalAppearance />
 
                     <Separator />
 
