@@ -72,6 +72,16 @@ test('authorized users can list users with filters and relationships', function 
             ->where('filters.direction', 'asc'));
 
     $this->get(route('users.index', [
+        'sort' => 'name',
+        'direction' => 'desc',
+    ]))
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('filters.sort', 'name')
+            ->where('filters.direction', 'desc')
+            ->where('users.data.0.name', $target->name));
+
+    $this->get(route('users.index', [
         'sort' => 'first_name',
         'direction' => 'desc',
     ]))

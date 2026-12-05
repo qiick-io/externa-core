@@ -13,6 +13,7 @@ use App\Enums\PermissionEnum;
 use App\Http\Controllers\Auth\OidcCallbackController;
 use App\Http\Controllers\Auth\SetupController;
 use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\GlobalSearchController;
 use App\Http\Controllers\NotificationController;
 use App\Services\Auth\HomePathService;
 use Illuminate\Http\Request;
@@ -50,6 +51,11 @@ Route::post('auth/oidc/backchannel-logout', BackChannelLogoutController::class)
     ->name('oidc.backchannel-logout');
 
 Route::middleware(['auth', 'verified'])->group(function () {
+    // Command palette record search (app-ui command-palette provider contract).
+    Route::get('search', GlobalSearchController::class)
+        ->middleware('throttle:60,1')
+        ->name('search');
+
     Route::get('dashboard', [DashboardController::class, 'index'])
         ->middleware('permission:'.PermissionEnum::CanShowDashboard->value)
         ->name('dashboard');

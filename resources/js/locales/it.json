@@ -2571,7 +2571,26 @@
             "description": "L’interfaccia ha incontrato un errore imprevisto. Puoi provare a ricaricare la pagina.",
             "tryAgain": "Riprova",
             "reload": "Ricarica la pagina"
-        }
+        },
+        "403": {
+            "title": "Accesso negato",
+            "description": "Non hai i permessi per visualizzare questa pagina."
+        },
+        "404": {
+            "title": "Pagina non trovata",
+            "description": "Questa pagina potrebbe essere stata spostata o rimossa."
+        },
+        "500": {
+            "title": "Si è verificato un problema",
+            "description": "Il server non ha potuto completare la richiesta."
+        },
+        "503": {
+            "title": "Servizio non disponibile",
+            "description": "Il servizio tornerà disponibile a breve."
+        },
+        "dashboard": "Torna alla dashboard",
+        "signIn": "Accedi",
+        "requestId": "ID richiesta: {{id}}"
     },
     "filterBar": {
         "activeCount_one": "{{count}} filtro attivo",
@@ -3346,7 +3365,20 @@
     },
     "commandPalette": {
         "pages": "Pagine",
-        "open": "Apri la palette comandi"
+        "open": "Apri la palette comandi",
+        "groups": {
+            "actions": "Azioni",
+            "users": "Utenti",
+            "groups": "Gruppi",
+            "collections": "Collezioni",
+            "files": "File",
+            "roles": "Ruoli"
+        },
+        "actions": {
+            "assistantPanel": "Apri il pannello assistente",
+            "darkMode": "Passa alla modalità scura",
+            "lightMode": "Passa alla modalità chiara"
+        }
     },
     "shortcuts": {
         "title": "Scorciatoie da tastiera",

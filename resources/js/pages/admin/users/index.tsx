@@ -38,6 +38,7 @@ import usersRoutes from '@/routes/users';
 import type { AdminUserRow, BreadcrumbItem, Paginated } from '@/types';
 
 type UserSortField =
+    | 'name'
     | 'first_name'
     | 'last_name'
     | 'email'
@@ -46,6 +47,7 @@ type UserSortField =
 type UserSortDirection = 'asc' | 'desc';
 
 const USER_SORT_FIELDS: readonly UserSortField[] = [
+    'name',
     'first_name',
     'last_name',
     'email',
@@ -227,17 +229,13 @@ export default function AdminUsersIndex({
     }
 
     const changeSort = (nextSort: DataTableSort): void => {
-        // The Name column uses id `name` for DataTable's default left pin; the
-        // server still sorts on first_name.
-        const sortField = nextSort.id === 'name' ? 'first_name' : nextSort.id;
-
-        if (!isUserSortField(sortField)) {
+        if (!isUserSortField(nextSort.id)) {
             return;
         }
 
-        setSort(sortField);
+        setSort(nextSort.id);
         setDirection(nextSort.direction);
-        visit({ sort: sortField, direction: nextSort.direction });
+        visit({ sort: nextSort.id, direction: nextSort.direction });
     };
 
     const openCreate = (): void => {
@@ -291,6 +289,7 @@ export default function AdminUsersIndex({
     const isListEmpty = users.data.length === 0;
 
     const userDisplayName = (user: AdminUserRow): string =>
+        user.name?.trim() ||
         [user.first_name, user.last_name].filter(Boolean).join(' ') ||
         user.email;
 
@@ -306,7 +305,7 @@ export default function AdminUsersIndex({
         }),
         {
             id: 'name',
-            accessorKey: 'first_name',
+            accessorKey: 'name',
             enableSorting: true,
             meta: { cellClassName: 'max-w-[12rem] font-medium' },
             header: ({ column }) => (
@@ -547,7 +546,7 @@ export default function AdminUsersIndex({
                             data={users.data}
                             getRowId={(user) => String(user.id)}
                             sort={{
-                                id: sort === 'first_name' ? 'name' : sort,
+                                id: sort,
                                 direction,
                             }}
                             onSortChange={changeSort}

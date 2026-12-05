@@ -2571,7 +2571,26 @@
             "description": "The interface hit an unexpected error. You can try reloading the page.",
             "tryAgain": "Try again",
             "reload": "Reload page"
-        }
+        },
+        "403": {
+            "title": "Access denied",
+            "description": "You do not have permission to view this page."
+        },
+        "404": {
+            "title": "Page not found",
+            "description": "This page may have moved or been removed."
+        },
+        "500": {
+            "title": "Something went wrong",
+            "description": "The server could not complete this request."
+        },
+        "503": {
+            "title": "Service unavailable",
+            "description": "The service will be back soon."
+        },
+        "dashboard": "Back to dashboard",
+        "signIn": "Sign in",
+        "requestId": "Request ID: {{id}}"
     },
     "filterBar": {
         "activeCount_one": "{{count}} active filter",
@@ -3346,7 +3365,20 @@
     },
     "commandPalette": {
         "pages": "Pages",
-        "open": "Open command palette"
+        "open": "Open command palette",
+        "groups": {
+            "actions": "Actions",
+            "users": "Users",
+            "groups": "Groups",
+            "collections": "Collections",
+            "files": "Files",
+            "roles": "Roles"
+        },
+        "actions": {
+            "assistantPanel": "Open the assistant panel",
+            "darkMode": "Switch to dark mode",
+            "lightMode": "Switch to light mode"
+        }
     },
     "shortcuts": {
         "title": "Keyboard shortcuts",

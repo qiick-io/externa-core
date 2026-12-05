@@ -34,8 +34,9 @@ final class RenderNotFoundResponse
 
         self::shareInertiaProps($request);
 
-        return Inertia::render('errors/not-found', [
+        return Inertia::render('errors/error-page', [
             'status' => 404,
+            'isSignedIn' => true,
             'homeUrl' => HomePathService::for($request->user()),
         ])->toResponse($request)->setStatusCode(404);
     }
