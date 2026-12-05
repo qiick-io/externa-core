@@ -282,8 +282,8 @@ export function CommandPalette({
                     // Skip IME confirmation Enter (isComposing / keyCode 229).
                     if (
                         event.key === 'Enter' &&
-                        !event.isComposing &&
-                        event.keyCode !== 229
+                        !event.nativeEvent.isComposing &&
+                        event.nativeEvent.keyCode !== 229
                     ) {
                         shouldOpenInNewTabRef.current =
                             event.metaKey || event.ctrlKey;
