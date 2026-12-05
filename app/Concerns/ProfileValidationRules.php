@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace App\Concerns;
 
-use App\Http\Requests\Concerns\ValidatesUsernameTrait;
 use App\Models\User;
+use App\Traits\ValidatesUsernameTrait;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\In;

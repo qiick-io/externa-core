@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace App\Http\Requests\Concerns;
+namespace App\Traits;
 
 use App\Models\User;
 use Illuminate\Validation\Rule;
@@ -14,18 +14,6 @@ use Illuminate\Validation\Rules\Unique;
  */
 trait ValidatesUsernameTrait
 {
-    /**
-     * Canonicalize the submitted username before validation; non-strings are left to the rules.
-     */
-    protected function prepareUsernameForValidation(): void
-    {
-        $username = $this->input('username');
-
-        if (is_string($username)) {
-            $this->merge(['username' => User::normalizeUsername($username)]);
-        }
-    }
-
     /**
      * The fleet username rules: lowercase letters, digits and . _ - between alphanumeric ends.
      * The current user is ignored on updates, so saving their own username stays valid.

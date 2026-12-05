@@ -37,6 +37,10 @@ class ProfileUpdateRequest extends FormRequest
             $this->merge(['email' => User::normaliseEmail($email)]);
         }
 
-        $this->prepareUsernameForValidation();
+        $username = $this->input('username');
+
+        if (is_string($username)) {
+            $this->merge(['username' => User::normalizeUsername($username)]);
+        }
     }
 }
