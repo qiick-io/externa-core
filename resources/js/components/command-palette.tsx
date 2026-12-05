@@ -269,7 +269,6 @@ export function CommandPalette({
             onOpenChange={onOpenChange}
             title={t('commandPalette.title')}
             description={t('commandPalette.description')}
-            inputLabel={t('commandPalette.placeholder')}
             filter={rankCommandPaletteMatch}
             className="sm:max-w-xl"
         >

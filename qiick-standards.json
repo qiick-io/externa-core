@@ -79,6 +79,11 @@
                 "reason": "docs/asvs.md is still the blank ASVS 5.0 L2 template; fill before 1.6.0 per #853.",
                 "decision": "https://github.com/qiick-io/externa-core/issues/853",
                 "review_by": "2026-12-31"
+            },
+            "F49": {
+                "reason": "Many screens still import the table primitive directly; migrate to @qiick/data-table in a dedicated PR after the settings-map pin. F49 is newly enforced for products with a conventions object.",
+                "decision": "https://github.com/qiick-io/externa-core/issues/917",
+                "review_by": "2027-03-01"
             }
         }
     },

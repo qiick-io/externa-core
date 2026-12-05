@@ -20,7 +20,7 @@ Every qiick app runs the same stack, so code, rules and registry items move betw
 
 ## Frontend toolchain
 
-**Vite+** (`vite-plus`: `vp dev`, `vp build`, `vp check` with Oxlint and Oxfmt), as the Laravel React starter kit ships it. excubia-app is the reference and sets the lint rules: an app that differs converges on it, never the other way round, and no app moves from Vite+ back to plain Vite, ESLint or Prettier. externa-core still runs ESLint + Prettier and moves to Vite+ in 1.5.0 (externa-core#609).
+**Vite+** (`vite-plus`: `vp dev`, `vp build`, `vp check` with Oxlint and Oxfmt), as the Laravel React starter kit ships it. excubia-app is the reference for lint rules. Products stay on Vite+ once they adopt it. The coordinated Vite+ 1.8 toolchain uses the same Vite core alias in the direct dev requirement and the npm override. Build stages install dev dependencies.
 
 ## Local development
 
@@ -37,24 +37,30 @@ laravel new <app> --react --pest --npm --database=sqlite --git
 
 The Laravel installer with the official **React starter kit** (Inertia, React, TypeScript, Tailwind, shadcn, Fortify, Wayfinder). Same result without the installer: `composer create-project laravel/react-starter-kit <app>`. Do not start from another kit, template or a copy of an existing app.
 
-## Versions (majors are pinned; minors float)
+## Versions
 
-| Layer       | Package                                                                  | Major   |
-| ----------- | ------------------------------------------------------------------------ | ------- |
-| Runtime     | PHP                                                                      | `^8.4`  |
-| Framework   | `laravel/framework`                                                      | 13      |
-| Auth        | `laravel/fortify` (+ passkeys, 2FA from the kit)                         | 1       |
-| Routes      | `laravel/wayfinder` + `@laravel/vite-plugin-wayfinder`                   | 0.1     |
-| Server ↔ UI | `inertiajs/inertia-laravel`, `@inertiajs/react`                          | 3       |
-| UI          | `react` / `react-dom`, Tailwind CSS, TypeScript (the kit's major)        | 19 / 4  |
-| Primitives  | shadcn (`radix-ui`), `lucide-react`, `sonner` through `@/lib/toast` only | —       |
-| i18n        | `i18next` + `react-i18next`                                              | 26 / 17 |
-| Tests       | `pestphp/pest`, `pest-plugin-laravel`, `pest-plugin-browser`             | 5       |
-| Static      | `larastan/larastan`, `laravel/pint`                                      | 3 / 1   |
-| Node        | Node.js (`.nvmrc` `24`, `"engines": { "node": "24.x" }`), npm            | 24      |
-| Agents      | `laravel/boost` (dev)                                                    | 2       |
+| Layer       | Package                                                                      | Major      |
+| ----------- | ---------------------------------------------------------------------------- | ---------- |
+| Runtime     | PHP                                                                          | `^8.4`     |
+| Framework   | `laravel/framework`                                                          | 13         |
+| Auth        | `laravel/fortify` (+ passkeys, 2FA from the kit)                             | 1          |
+| Routes      | `laravel/wayfinder` + `@laravel/vite-plugin-wayfinder`                       | 0.1        |
+| Server ↔ UI | `inertiajs/inertia-laravel`, `@inertiajs/react`                              | 3          |
+| UI          | `react` / `react-dom`, Tailwind CSS, TypeScript                              | 19 / 4 / 7 |
+| Primitives  | shadcn (`radix-ui`), `lucide-react`, `sonner` through `@/lib/toast` only     | —          |
+| i18n        | `i18next` + `react-i18next`                                                  | 27 / 18    |
+| Tests       | `pestphp/pest`, `pestphp/pest-plugin-laravel`, `pestphp/pest-plugin-browser` | 5          |
+| Static      | `larastan/larastan`, `laravel/pint`                                          | 3 / 1      |
+| Node        | Node.js LTS (`.nvmrc` `26`, `"engines": { "node": "26.x" }`), npm            | 26         |
+| Agents      | `laravel/boost` (dev, existing consumers)                                    | 2          |
 
-Composer and npm keep caret ranges inside the pinned major; Dependabot (or Renovate) proposes minors and patches; a major bump is its own PR with the maintainer's OK.
+The [dependency baseline](https://github.com/qiick-io/app-ui/blob/develop/standards/dependency-baseline.json) records the manifest ranges, compatible lock floors, and first alignment targets. Upgrade within the approved support line for security fixes. Coordinate major upgrades in their own PRs with the maintainer's approval.
+
+### Externa migration exception
+
+- **Reason** — the application root ships on Node 24, i18next 26 / react-i18next 17, and Vite+ 1.5. The SDK has its own Node and TypeScript contract.
+- **Decision** — align the root in the Externa release lane after Docker, CI, frontend and SSR builds, and translation checks pass. Preserve the SDK contract.
+- **Review by** (`review_by`) — 2027-01-31.
 
 ## One lint and format toolchain
 
@@ -62,8 +68,7 @@ Composer and npm keep caret ranges inside the pinned major; Dependabot (or Renov
 
 - **The pack's ratcheted rules** run in Oxlint from the synced `.oxlintrc.standards.json` (`"oxlint": true` in `qiick-standards.json`): `no-restricted-imports`, `no-restricted-properties` (`navigator.clipboard`), `id-length`, `max-lines`, `max-lines-per-function`, ratcheted by `qiick-ratchet.mjs lint --rule eslint/<rule>`. The i18n ratchet runs Oxlint with `eslint-plugin-i18next` as a JS plugin (`.oxlintrc.i18n.json`).
 - **Boolean prefixes** (type-aware `@typescript-eslint/naming-convention`) have no Oxlint equivalent and typescript-eslint does not support TypeScript 7 yet: the rule waits for typescript-eslint. Never downgrade TypeScript or the toolchain to run it.
-- **Apps still on ESLint + Prettier** (externa-core until 1.5.0) keep `qiick-standards.eslint.js` (`"eslint": true`) and `npm run lint:standards` with `QIICK_RATCHET=1`, until they move.
-- Externa catches up with excubia-app's packages (TypeScript 7, Vite+, Inertia 3, Pest 5 in 1.5.0); excubia-app is never held back to match it.
+- **Apps still on ESLint + Prettier** keep `qiick-standards.eslint.js` (`"eslint": true`) and `npm run lint:standards` with `QIICK_RATCHET=1` until they adopt Vite+.
 
 The quality gate every app exposes as npm scripts: `lint` (`vp check` + `check-ui-tokens`), `types:check` (`tsc --noEmit`), `knip`, `lint:i18n`, `lint:standards`; and in PHP `vendor/bin/pint --test`, `vendor/bin/phpstan analyse`, `php artisan test`.
 
@@ -204,7 +209,7 @@ When this workspace has `graphify-out/graph.json`:
 
 ## Backend conventions
 
-How the five layers look in a qiick app. Each topic has a page with the externa-core (or excubia-app) files to copy; read it before touching that area.
+How the five layers look in a qiick app. Each topic has a pattern page with its contract and app-ui starting point.
 
 | Topic                                                  | Page                                                                          |
 | ------------------------------------------------------ | ----------------------------------------------------------------------------- |
@@ -252,6 +257,14 @@ Only when the spec asks for one: REST under `/api/v1`, `*Resource` responses, a 
 
 Broadcasting is optional: `BROADCAST_CONNECTION=null` must leave the app fully usable. Events are `app/Events/*Event.php` with `ShouldBroadcastNow` and a stable `broadcastAs()`; channels are `App.Models.User.{id}` (private), `online` (presence) and `<resource>.{id}` (presence when people collaborate), each authorised in `routes/channels.php` with `is_active` checked. Details: https://github.com/qiick-io/app-ui/blob/develop/docs/realtime.md
 
+### Permissions and API scopes
+
+Use the [shared permission and API scope catalogue](https://github.com/qiick-io/app-ui/blob/develop/docs/permission-catalogue.md). Resolve effective permissions with `qiick/laravel-access` and authorize resources in product policies.
+
+### Outbound webhooks
+
+If the product adopts multi-endpoint webhook management, follow the [outbound webhook pattern](https://github.com/qiick-io/app-ui/blob/develop/docs/optional/webhooks.md). Use `qiick/laravel-outbound`, one product-owned event catalogue, and an explicitly registered policy for the package model.
+
 ### AI
 
 AI writes are on by default: read and reversible write tools work out of the box (in-app with approval, over MCP with an `mcp:write` key), an env switch turns writes off; destructive and security tools are off by default and approved one call at a time, and security actions never reach MCP. Every tool acts with the user's own permissions and every call is logged; tests fake the agent. Details: https://github.com/qiick-io/app-ui/blob/develop/docs/ai-backend.md
@@ -285,13 +298,14 @@ One answer per topic for every qiick package and product (decision of 2026-11-24
 - **F27 Public APIs:** an API is versioned in its path (`/api/v1`), described by a hand-written OpenAPI file that a test compares with the routes, answers errors in the F11 shape, and retires a version only after announcing it with `Deprecation` and `Sunset` headers.
 - **F39 OpenAPI 3.1:** every OpenAPI file declares `openapi: 3.1.x` (JSON Schema 2020-12, never 3.0 or Swagger 2.0), and conformance C26 matches it with the routes in both directions: no route missing from the file, no documented operation without a route.
 - **F28 UI quality:** a product with a UI calls the shared `ui-quality` and drift checks, and proves its screens in a browser test in light and dark.
+- **F48 Date and time controls** and **F49 data tables** are in the UI rules. Products use the shared pickers and data table.
 - **F15–F17** (repository settings, labels and project, agent rules) are in the repository rules. **F19–F24, F26, F29–F34, F36–F38 and F40–F42** (security, supply chain, privacy, EU regulations and operations) are in the security, data and operations rules; **F43–F46** (governance files, licensing, reviews and docs, periodic cross-review) in the repository rules.
 
 With a `conventions` object in `qiick-standards.json`, `app-ui-drift / standards` runs the static checks of these rules; an exception is a `conventions.divergences` entry with `reason`, `decision` and `review_by`.
 
 ### How the conventions are checked
 
-`standards/scripts/check-conventions.mjs` runs from the standards drift check (`sync-standards.mjs --check`) in a repo whose `qiick-standards.json` has a `conventions` object; a repo without one is not checked, so adopting the conventions is a PR of its own. It reads source text: it proves the shape, the repo's tests and the fleet conformance suite prove the behaviour. Run it with `--all` to see what a repo would have to fix before it adopts them.
+`standards/scripts/check-conventions.mjs` runs from the standards drift check (`sync-standards.mjs --check`). F48 and F49 run in products. The other checks run when `qiick-standards.json` has a `conventions` object. The checks read source text. The repo's tests and the fleet conformance suite prove behaviour. Run with `--all` to see what a repo would have to fix before it adopts the other checks.
 
 ```json
 {
@@ -588,6 +602,7 @@ Machines enforce these in CI; keep them green, and never silence one to get gree
 - **Theme tokens only.** In apps with the qiick UI, `scripts/check-ui-tokens.mjs` (synced by the pack, part of `npm run lint`) fails on arbitrary font sizes (`text-[11px]`) and on raw palette / `#hex` classes beyond `scripts/ui-token-baseline.txt`; the baseline only shrinks. The reusable `ui-quality.yml` runs it with the WCAG 2.2 AA contrast check of the installed theme and the app's axe smoke and WCAG 2.2 AA browser tests (light, dark, high contrast).
 - **Ratcheted code rules.** In Vite+ apps the synced `.oxlintrc.standards.json` runs them in Oxlint (`npm run lint:standards`, `--rule eslint/<rule>`); in repos still on ESLint, `qiickRatchetedRules()` from `qiick-standards.eslint.js` does. They turn prose rules into checks: only `lucide-react` icons and shadcn primitives (`no-restricted-imports` on other icon and component libraries), toasts only through `@/lib/toast` (not `sonner`), the clipboard only through `@/lib/clipboard` (`no-restricted-properties` on `navigator.clipboard`), booleans prefixed `is` / `has` / `can` / `should` (`@typescript-eslint/naming-convention`, type-aware; destructured contract names exempt), no single-letter names (`id-length`; `i`, `j`, `k`, `t`, `_` allowed), files and functions within the size tripwire (`max-lines` 600, `max-lines-per-function` 300, lines of code; generated Wayfinder output and `components/ui` excluded; see the code standard, Size). They run only in `npm run lint:standards` (`QIICK_RATCHET=1`), ratcheted per file and rule against `qiick-lint-baseline.json`: existing debt is listed, new findings fail, paid debt must be removed (`--update`). A rule missing from the script's `--rule` list is not checked at all: when the pack adds a rule, every app adds it to `lint:standards` and seeds it with `--update`.
 - **Registry coverage.** The drift check (`app-ui-drift / drift`, `scripts/check-drift.mjs`) compares every file of the registry items an app installed with the registry, and fails on a difference that `app-ui.overrides.json` does not explain. That proves the fidelity of what an app took and nothing about what it never took: four API key screens grew under a green check because none of them was an installed item. So the app also lists in `qiick-standards.json` the items its product must install (`requiredItems`), and each one it leaves out on purpose under `divergences` with the reason, the overrides idea one level up: `"divergences": { "api-key-form": "Keys are issued per tenant; the shared form has no tenant picker (#171)" }`. The check fails on a required item that is neither installed nor declared, and on a divergence whose item is installed (a stale exception: remove it; a file that differs belongs in the overrides), is not required, or has no reason. Divergence stays allowed; it has to be written down. Which items a product requires is the maintainer's decision; until it is made, the list is empty.
+- **Settings and API keys.** The registry drift check validates the settings manifest rendered by the product layout, including the Instance group, the order of the shared pages and the final Report a Bug link. It checks that an API keys screen uses the shared registry components. Record a divergence with `reason`, `decision` and `review_by`. See the [settings standard](https://github.com/qiick-io/app-ui/blob/develop/docs/settings.md#registry-drift) for the manifest, source file paths and check IDs.
 - **Package dependency register.** Packages (`"package": true` in `qiick-standards.json`) keep `docs/dependencies.md` with every runtime `composer.json` `require` name in its `Dependency` table column; `require-dev` is excluded. The standards drift check (`scripts/sync-standards.mjs --check`) fails if the register is missing or a required name is absent. See the [dependency register rule](https://github.com/qiick-io/app-ui/blob/develop/standards/rules/dependencies.md) and [template](https://github.com/qiick-io/app-ui/blob/develop/standards/templates/dependencies.md).
 - **Thin controllers.** The architecture test fails on a controller with more than five public methods of its own; controllers that already have more are listed with their count in `tests/Arch/naming-architecture.php` (`controllerPublicMethods`), and the test fails when a count grows or when it shrinks without the entry being lowered.
 - **Legacy web platform patterns (ratchet).** `scripts/check-legacy-web.mjs` runs Google Chrome's `legacy-scan` (`modern-web-guidance`, Apache-2.0, no dependencies) over the repo's frontend roots and ratchets it against `legacy-scan-baseline.json`. The scanner always exits 0, findings or not, so the script is the gate: it fails on a finding in a file the baseline does not list for that rule, on one more finding than it allows, and when a fixed finding is still allowed (lower it with `--update`, so paid debt cannot come back). Findings are keyed by **rule and file, never by line**, so an edit above a finding does not churn the baseline while a new file and a new rule are still caught. The scanner version is pinned in the script and recorded in each baseline; never `@latest`, which would turn every repo red the day Chrome adds a rule. Bumping the pin is its own PR: change it in the pack, sync, re-run with `--update` and review the new findings there. The findings are provisional (deterministic rules for 38 of about 200 guides, a fifth of the corpus), so read the guide with `npx modern-web-guidance retrieve <guideId>` and check the finding against its Keep/Drop criteria before fixing it. It runs as a step in the repo's existing lint job, never a job of its own.
@@ -884,7 +899,7 @@ jobs:
 
 - **Lock files:** a product commits `composer.lock` and its npm lock file and installs from them in CI (`composer install`, `npm ci`). A package commits neither, because the product's lock decides; its CI tests both ends (`lowest` and `stable`, the package matrix).
 - **Audits:** every PHP repo runs `composer audit` and every repo with a `package.json` runs `npm audit --omit=dev --audit-level=high` on every pull request and on the nightly run, failing on an advisory. An advisory that does not apply (the vulnerable function is never called, no fix exists yet) is accepted in `composer.json` `config.audit.ignore` with its reason, or for npm in `docs/dependencies.md`, with the date to look again; an acceptance without a reason is a finding.
-- **Dependabot:** `.github/dependabot.yml` covers `composer`, `npm` (where there is a `package.json`) and `github-actions`, weekly, with minor and patch updates grouped in one PR per ecosystem. The `github-actions` entry ignores `qiick-io/app-ui*`: the pins of app-ui's reusable workflows move deliberately with the standards sync, never through Dependabot (whose per-workflow PR titles also exceed the commitlint header limit). Security updates are on in the repo settings.
+- **Dependabot:** `.github/dependabot.yml` covers `composer`, `npm` (where there is a `package.json`), `docker` (where the product builds an image) and `github-actions`. Use the fleet's weekly minor and patch groups. The `github-actions` entry ignores `qiick-io/app-ui*` so the standards sync owns the reusable workflow pins. Security updates are on in the repo settings. [Dependabot template](https://github.com/qiick-io/app-ui/blob/develop/standards/templates/dependabot.yml)
 - **New dependencies** need the maintainer's OK and a row in the dependency register (the dependency rules); actions are pinned by SHA (F15).
 - **Provenance:** a workflow that publishes a Docker image or a release archive attests it with `actions/attest-build-provenance`, so an operator can check with `gh attestation verify` that the artefact was built by the repo's workflow from the signed tag (F23).
 
@@ -903,6 +918,8 @@ jobs:
 - `GET /health/live` and `GET /health/ready` (the backend rules) answer outside auth; the Excubia health endpoint (`excubia/health`, Oh Dear format) is optional and needs `EXCUBIA_HEALTH_SECRET`.
 - An operator who runs an `excubia-app` sets `EXCUBIA_APP_URL` and `EXCUBIA_APP_TOKEN` in the environment (never in `excubia.json`: the token is a secret, F20) and turns on `runtime` and `exceptions`; exceptions are masked by Excubia before they leave.
 - Logs follow F10 (structured, same keys, no personal data), so a pushed exception carries `request_id` and nothing personal.
+
+**Dependency readiness reports.** Excubia's headline counts findings for locked direct production Composer requirements. Show development-only findings as the difference from a full-scope scan of the same commit, using the same collector build, planning target, and expanded Packagist metadata capture. Report the commit or lock hash, collector revision, target (Laravel `14.0.0` for the Laravel 13 cohort), metadata timestamp, scope, hard count, prerelease-only count, and unchecked count. Compare raw findings and display operational dismissals separately. An unavailable source or missing target is unknown. Use a Composer dry-run solve of the full dependency graph in both scopes to gate the upgrade once a stable target exists.
 
 **Why.** On 2026-11-25 only excubia-app required `qiick/excubia-core`; the other products had health routes but nothing that checks their own posture (debug mode, caches, failed jobs, end-of-life PHP, vulnerable lock files) after install. The fleet already has the tool; each product finding out on its own that its scheduler stopped is the gap.
 
@@ -1138,12 +1155,13 @@ After `npm run build`, run `node scripts/check-browser-origins.mjs --require-bui
 
 ## Self-hosted app distribution
 
-For apps a customer installs (not for Composer packages, which ship with plain `composer require` / `update`). externa-core is the reference implementation. In short: install with `composer create-project qiick/<app>` and `php artisan <app>:install`, update with `php artisan <app>:upgrade` (never `create-project`).
+For apps a customer installs (not for Composer packages, which ship with plain `composer require` / `update`). The [app-ui starter files](https://github.com/qiick-io/app-ui/tree/develop/standards/templates/product) supply the initial commands, probes and container configuration. In short: install with `composer create-project qiick/<app>` and `php artisan <app>:install`, update with `php artisan <app>:upgrade` (never `create-project`).
 
-1. **Install from Packagist:** `composer create-project qiick/<app>`. `create-project` only copies `.env` and runs `key:generate`: no migrate, seed or database assumption.
-2. **First run:** `php artisan <app>:install`, interactive (database, name / URL, stack profile, optional seed, frontend build), with a non-interactive mode for CI (`--no-interaction --force`).
+1. **Install from Packagist:** `composer create-project qiick/<app>`. The local checkout may copy `.env.example` and generate a key. Leave migrations and seeding out of Composer hooks. Supply the app key, public URL and database settings through the deployment environment on managed hosts.
+2. **First run:** Configure the app key, public URL and database before running `php artisan <app>:install`. It migrates, syncs permissions, optionally builds assets, and issues a one-time browser setup link. Create the first owner only through that link. The starter installer never writes `.env`. On production and runtime-configured hosts, refuse installer bootstrap before any mutation unless explicitly authorized with `--write-env`; `--force` only skips migration confirmation. For managed deploys, run migrations and permission sync through the deploy process, then issue the link with `php artisan <app>:setup-link`. Local CI can use `--no-interaction --force --no-npm` with preconfigured settings and assets built separately.
 3. **Updates:** `php artisan <app>:upgrade` (migrate, permissions, package `:check` commands, version-specific steps, queue restart), plus opt-in `--sync-upstream=vX.Y.Z` with `--dry-run`. `create-project` is never the update channel, and the README says so. The upgrade command **survives a build-time configuration cache** (F35) without fingerprinting: it never trusts a cache this process did not build — clears first (verified), re-checks before migrate, re-runs in a one-shot worker when the parent booted from a cache, resolves the target from CLI `--env` / process `APP_ENV` only (never the cached environment name), **never rebuilds** `config:cache` (the deploy pipeline's `optimize` / `config:cache` does), never relays child stdout/stderr, preserves exit codes, then `queue:restart`. Shared helper: [`standards/php/upgrade/`](https://github.com/qiick-io/app-ui/tree/develop/standards/php/upgrade) (copy into the product; reference: excubia-app).
-4. **Docker:** `ghcr.io/qiick-io/<repo>` (for example `ghcr.io/qiick-io/externa-core`), linux/amd64 and arm64, published by the release workflow on a `v*` tag only, tagged `X.Y.Z` and `latest` for a stable release, only `X.Y.Z-beta.N` / `X.Y.Z-rc.N` for a pre-release (externa-core `docker.yml`, job `ghcr-publish`); a Compose quick start; `GET /health/live` and `GET /health/ready`.
+4. **Docker:** `ghcr.io/qiick-io/<repo>` (for example `ghcr.io/qiick-io/externa-core`), linux/amd64 and arm64, published by the release workflow on a `v*` tag only, tagged `X.Y.Z` and `latest` for a stable release, only `X.Y.Z-beta.N` / `X.Y.Z-rc.N` for a pre-release; a Compose quick start; `GET /health/live` and `GET /health/ready`.
 5. **Docs:** a docs site (`docs.<app>.qiick.io`, or `docs/` in the repo until it exists) with installation (Composer, Docker), configuration, upgrade and backup pages, and an "Upgrade notes" section for every version in the `CHANGELOG`.
 6. **Packagist** (first release, by the maintainer): the package `qiick/<repo>` with the GitHub hook, `"type": "project"`, `license`, `support` (issues, source, docs) and keywords in `composer.json`; `composer create-project qiick/<repo>` tested from a clean machine before the release is announced.
 7. **CI smoke** (`qiick-io/app-ui/.github/workflows/app-distribution-smoke.yml`, check `distribution-smoke / smoke`): `create-project` from the current `develop`, non-interactive install, health endpoints, and an upgrade from the previous tag. An app whose install needs more than the workflow does (excubia-app: its core package and first-run wizard, `scripts/e2e/install-upgrade.sh`) may keep its own job, as long as it covers the same four steps; it says so in its own `AGENTS.md` section.
+8. **Reverse proxies:** Keep the app listener private behind a reverse proxy. Wire Laravel `TrustProxies` to `TRUSTED_PROXIES` and set it to the literal IP addresses of the reverse proxies as seen by the app. A host proxy may appear as the Docker bridge gateway. Never trust `*`, `**`, catch-all CIDRs or a shared subnet. Leave `TRUSTED_PROXIES` unset for direct serving. Configure the edge proxy to discard client-supplied forwarding headers before setting its own. See the [reverse proxy cookbook](https://docs.qiick.io/externa/reverse-proxy).

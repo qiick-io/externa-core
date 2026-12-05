@@ -4,7 +4,7 @@
     "resources/js/components/admin/filter-bar-menu.tsx": "externa-core adds chip text for the `custom` filter field used by the collection items advanced rule builder; the registry has no custom field type.",
     "resources/js/lib/filter-bar.ts": "externa-core adds a `custom` filter field so the collection items advanced rule builder lives in the Filters menu and drives a chip; the registry's field types cannot express its nested query.",
     "resources/js/components/ui/drawer.tsx": "externa-core keeps its Drawer without the registry's focus-return handling from the FilterBar commit; drawers here return focus through their own triggers.",
-    "resources/js/components/ui/command.tsx": "externa-core keeps its CommandDialog without the registry's inputLabel prop; FilterBar's CommandInput labels itself.",
+    "resources/js/components/ui/command.tsx": "Externa CommandDialog forwards cmdk filter for the fleet command palette and still omits inputLabel; FilterBar labels CommandInput itself (#917).",
     "resources/js/lib/avatar-tone.ts": "externa-core seeds avatar tones from number | string ids; the registry at this pin uses @/lib/record-id, which this app does not ship.",
     "resources/js/components/admin/files/file-card.tsx": "externa-core's card takes an AdminFileRow; the registry FileCard takes name, preview, cover, tags, badges and actions. Layout (1.4.0): the whole card (file or folder) is a 1:1 AspectRatio. The preview flex-fills the space above a 40px name row, edge to edge (object-cover on the focal point, so slightly landscape; folders show the folder icon on the same tile), with only the selection checkbox and corner badges on it. The name row holds the truncated name (Tooltip), an icon-xs tag button whose HoverCard lists the tags on hover / focus (shown only when the file has tags; a click does not select the card) and an icon-xs \u22ee DropdownMenu that renders the same actions as the right-click ContextMenu (file-action-menu-items.tsx). Grid: 2 columns below sm, repeat(auto-fill, minmax(15rem, 1fr)) from sm up. The card surface has no role or tab stop (axe nested-interactive). The registry FileCard should follow.",
     "resources/js/components/admin/files/file-grid.tsx": "externa-core's grid takes its file rows, permissions and drag-and-drop callbacks; the registry FileGrid is generic over the item.",
@@ -44,5 +44,6 @@
     "resources/js/components/admin/filter-bar.tsx": "Externa filter-bar keeps product filter wiring; registry parity deferred while settings map pin lands (#917).",
     "resources/js/components/admin/data-table.tsx": "Externa data-table keeps loading and empty-state behaviour used by admin tables; registry empty-row extraction deferred (#917).",
     "resources/js/components/admin/date-range-picker.tsx": "Externa imports isTimePickerValue from @/lib/date-picker to match the local date-picker module path (#917).",
-    "resources/js/components/ui/progress.tsx": "Externa progress keeps the value prop wiring required by existing meters (#917)."
+    "resources/js/components/ui/progress.tsx": "Externa progress keeps the value prop wiring required by existing meters (#917).",
+    "resources/js/components/command-palette.tsx": "Externa CommandDialog has no inputLabel prop yet; drop the registry prop until the shared command primitive catches up (#917)."
 }
