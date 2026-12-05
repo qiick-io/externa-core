@@ -198,6 +198,25 @@ class User extends Authenticatable implements PasskeyUser
     }
 
     /**
+     * The one canonical form of a username, shared by the model and the request validators.
+     */
+    public static function normalizeUsername(?string $value): ?string
+    {
+        $normalized = mb_strtolower(trim($value ?? ''));
+
+        return $normalized === '' ? null : $normalized;
+    }
+
+    /**
+     * Canonicalize usernames on every write, including CLI and seeder writes that bypass the
+     * request validators. The unique index then compares lowercase values on every database.
+     */
+    public function setUsernameAttribute(?string $value): void
+    {
+        $this->attributes['username'] = self::normalizeUsername($value);
+    }
+
+    /**
      * Resolve route binding including soft-deleted users.
      *
      * Accepts the bigint primary key (admin / Inertia) or `public_id` when the value is a UUID

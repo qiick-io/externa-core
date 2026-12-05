@@ -1,18 +1,19 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Http\Requests\Settings;
 
 use App\Concerns\ProfileValidationRules;
-use App\Traits\NormalisesEmailInputTrait;
+use App\Models\User;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 
 /**
- * Validate profile updates for the authenticated user.
+ * Validates profile name, email, username, locale and timezone for the signed-in user.
  */
 class ProfileUpdateRequest extends FormRequest
 {
-    use NormalisesEmailInputTrait;
     use ProfileValidationRules;
 
     /**
@@ -22,6 +23,20 @@ class ProfileUpdateRequest extends FormRequest
      */
     public function rules(): array
     {
-        return $this->profileRules($this->user()->id);
+        return $this->profileRules($this->user()?->id);
+    }
+
+    /**
+     * Canonicalize email and username before unique checks run.
+     */
+    protected function prepareForValidation(): void
+    {
+        $email = $this->input('email');
+
+        if (is_string($email)) {
+            $this->merge(['email' => User::normaliseEmail($email)]);
+        }
+
+        $this->prepareUsernameForValidation();
     }
 }

@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Http\Controllers\Settings;
 
 use App\Http\Controllers\Controller;
@@ -34,23 +36,36 @@ class ProfileController extends Controller
             'mustVerifyEmail' => $user instanceof MustVerifyEmail,
             'status' => $request->session()->get('status'),
             'notificationSounds' => $this->notificationPreferences->shared($user),
+            'timezones' => timezone_identifiers_list(),
         ]);
     }
 
     /**
      * Persist profile changes and reset email verification when the address changes.
+     *
+     * Side effects: mirrors a changed locale into the `locale` cookie (same as LocaleController).
      */
     public function update(ProfileUpdateRequest $request): RedirectResponse
     {
-        $request->user()->fill($request->validated());
+        $user = $request->user();
+        $user->fill($request->validated());
 
-        if ($request->user()->isDirty('email')) {
-            $request->user()->email_verified_at = null;
+        if ($user->isDirty('email')) {
+            $user->email_verified_at = null;
         }
 
-        $request->user()->save();
+        $localeChanged = $user->isDirty('locale');
+        $locale = $user->locale;
 
-        return to_route('profile.edit');
+        $user->save();
+
+        $redirect = to_route('profile.edit');
+
+        if ($localeChanged && is_string($locale) && $locale !== '') {
+            return $redirect->cookie('locale', $locale, 60 * 24 * 365);
+        }
+
+        return $redirect;
     }
 
     /**

@@ -79,7 +79,6 @@ export default function Register() {
                                 <Input
                                     id="last_name"
                                     type="text"
-                                    required
                                     autoComplete="family-name"
                                     name="last_name"
                                     placeholder={t('common.lastName')}

@@ -1,4 +1,5 @@
 {
+    "app_name": "Acme CMS",
     "name": "Acme CMS",
     "description": "Content for Acme",
     "url": "https:\/\/acme.test",

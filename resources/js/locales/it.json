@@ -425,12 +425,14 @@
             "breadcrumb": "Profilo",
             "head": "Profilo",
             "title": "Profilo",
-            "description": "Aggiorna i dettagli del profilo e l'indirizzo email",
+            "description": "Aggiorna nome, username, email, lingua e fuso orario",
             "unverified": "Il tuo indirizzo email non è verificato.",
             "resend": "Clicca qui per reinviare l'email di verifica.",
             "linkSent": "Un nuovo link di verifica è stato inviato al tuo indirizzo email.",
             "personalAppearance": "Aspetto personale",
-            "personalAppearanceDescription": "Scegli la modalità colore per questo browser."
+            "personalAppearanceDescription": "Scegli la modalità colore per questo browser.",
+            "locale": "Lingua",
+            "timezone": "Fuso orario"
         },
         "apiKeys": {
             "description": "Bearer token per /api/v1. I permessi dipendono dal ruolo selezionato (usa Public per accesso equivalente all’anonimo).",
