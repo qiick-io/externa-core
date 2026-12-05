@@ -1,8 +1,8 @@
-<!-- Generated from qiick-io/app-ui standards: do not edit, run the sync. The agent files hold the core of this page and point here. -->
+<!-- Generated from qiick-io/app-ui standards: do not edit, run the sync. -->
 
 # Security, data and operations
 
-Operations rules F19–F24, F26, F29–F34, F36–F38 and F40–F42 cover vulnerability reporting, secrets, migrations, backups, releases and their provenance, observability, privacy, the EU regulations a product must meet, incident response and security verification. F25, F27, F28, F35 and F39 are in the conventions rules, F43–F46 in the repository rules.
+Operations rules F19–F24, F26, F29–F34, F36–F38, F40–F42 and F47 cover vulnerability reporting, secrets, migrations, backups, releases and their provenance, observability, privacy, browser requests, the EU regulations a product must meet, incident response and security verification. F25, F27, F28, F35 and F39 are in the conventions rules, F43–F46 in the repository rules.
 
 - **F19 Security policy:** every repo has a `SECURITY.md` (supported versions, how to report, response time) and GitHub private vulnerability reporting switched on, because the policy sends reporters there.
 - **F20 Secrets runbook:** every product has `docs/runbooks/secrets.md`: each secret of `.env.example` and each key file, where it lives, who rotates it, how, what the rotation breaks, and what to do after a leak.
@@ -23,6 +23,7 @@ Operations rules F19–F24, F26, F29–F34, F36–F38 and F40–F42 cover vulner
 - **F40 AI Act and accessibility statements** (_required before the first stable release_): every product publishes `docs/accessibility-statement.md` (EAA / EN 301 549, from the WCAG 2.2 AA checks of the UI rules); a product with AI features also publishes `docs/ai-transparency.md` (EU AI Act Art. 50: what is AI-generated, which provider, what the operator must tell users).
 - **F41 CVE for every advisory:** a published security advisory carries a CVE ID, assigned under the CVE counting rules by GitHub (a CNA) or the relevant CNA before the advisory is published; `SECURITY.md` says so, and the security-release procedure below has the step.
 - **F42 OWASP API Top 10 and CWE Top 25:** every product keeps `docs/security-traceability.md`, one row per OWASP API Security Top 10 2023 risk and per 2025 CWE Top 25 weakness, with a status and the test or control that covers it.
+- **F47 Third-party browser origins:** products self-host browser dependencies, including fonts, bundled libraries and Reverb. Each product commits `standards/third-party-origins.json` with a reason for every third-party origin the browser needs. Standards drift checks browser sources and CSP, and the same check runs on production CSS and JavaScript after the build.
 
 With a `conventions` object in `qiick-standards.json`, the standards drift check runs the static checks of F19, F20, F22–F24, F26, F29, F30, F34, F36–F38 and F40–F42; the checks of the rules marked _required before the first stable release_ fail once the CHANGELOG has one, and `--all` lists them before that. **F36–F45 are staged:** their findings are warnings until the repo lists the id in `conventions.adopted` (`"adopted": ["F36", "F41"]`), and errors for every repo from 2027-03-01, so a standards pin bump never fails on a convention it did not set out to adopt; `migrations-frozen / migrations-frozen` checks F21; `scripts/check-repo-settings.mjs` in app-ui checks that private vulnerability reporting is on and that every published advisory has a CVE ID (F41). An exception is a `conventions.divergences` entry like any other convention.
 
@@ -48,7 +49,7 @@ With a `conventions` object in `qiick-standards.json`, the standards drift check
 
 ## F21 Expand / contract schema changes
 
-**Rule.** Until the first stable release, schema changes go into the `create_` migrations (the migration contract in the code rules). After it, a release runs its migrations while the previous release's code may still serve requests (rolling deploys, queue workers that finish their jobs, a rollback), so no migration may break that code:
+**Rule.** Once migrations freeze, schema changes use new migrations (the migration contract in the code rules). After the first stable release, a release runs its migrations while the previous release's code may still serve requests (rolling deploys, queue workers that finish their jobs, a rollback), so no migration may break that code:
 
 1. **Expand** (release N): add the new column or table, nullable or with a default; write both the old and the new place; backfill in chunks (a queued job or a `<app>:` command, not one `UPDATE` in the migration).
 2. **Switch** (release N or N+1): read only the new place; stop writing the old one.
@@ -338,3 +339,23 @@ _Required before the first stable release_ (the fleet's definition: the first CH
 **Checked by.** F42 (_app_): `docs/security-traceability.md` lists every API and CWE ID of the template exactly once (GitHub Markdown tables, outer pipes optional, `\|` inside a cell), with a supported status and non-empty evidence, and in every Gap row a public issue or, for a gap that would tell an attacker where to look, a private advisory reference (`GHSA-…` or "private advisory"), as F19 requires.
 
 **Exceptions.** Memory-safety weaknesses (CWE-787, CWE-125, CWE-416, CWE-120, CWE-121, CWE-122, CWE-476) are **Not applicable** for PHP and TypeScript code with that reason; the row stays.
+
+## F47 Third-party browser origins
+
+**Rule.** Serve fonts, scripts, stylesheets and other browser resources from the product's own deployment. Use relative URLs for same-origin assets, bundle fonts and dependencies, and use the deployment's own Reverb host. Developer-only Vite and operator-configured first-party storage and Reverb endpoints are part of that deployment. Third-party resources, including CDNs, tracking, avatars, map tiles and frames, require a reason in the product-owned `standards/third-party-origins.json`. Review destinations that are assembled at runtime, including redirects and optional integrations, when reviewing the feature that loads them.
+
+Commit an empty allowlist as `{ "origins": {} }`. Use canonical origins as keys (scheme, host and optional non-default port), without a path or trailing slash. Wildcards are forbidden. A Leaflet tile URL may use `{s}.` as the first hostname label in the key when the provider uses a subdomain template. The template entry covers that literal template only. Protocol-relative URLs and CSP host sources without a scheme require entries for both HTTP and HTTPS. Prefer absolute HTTPS URLs for third-party resources.
+
+```json
+{
+    "origins": {
+        "https://{s}.tile.openstreetmap.org": "The collection coordinate picker loads these basemap tiles."
+    }
+}
+```
+
+Signaculum also records an `oidcFrontchannelLogout` reason next to `origins`. Each signed-in relying party supplies a registered `frontchannel_logout_uri`. The logout page loads that URI in a hidden iframe, and that response's `frame-src` includes the applicable client origins and `'self'`. The entry documents this one runtime load path. [OpenID Connect Front-Channel Logout 1.0](https://openid.net/specs/openid-connect-frontchannel-1_0.html#OPLogout).
+
+**Checked by.** Standards drift checks every `"app": true` repository, even before it adopts the wider `conventions` checks. It scans literal destinations at browser load sites in Blade, CSS, JS and TS/TSX, and explicit external hosts in CSP configuration and middleware. Navigation links, CSP keywords and schemes without a host do not name a browser load destination. Deployment-specific CSP and URLs still need review because the static check only sees committed source and built assets.
+
+After `npm run build`, run `node scripts/check-browser-origins.mjs --require-build` from the product root to check the client assets in `public/build`. The standards sync installs this command and the reusable `php-quality.yml` runs it after building. Products with their own build job run the same command after that job's build step. Add the product allowlist before updating its standards pin.
