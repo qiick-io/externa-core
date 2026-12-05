@@ -5,6 +5,33 @@ extra warning gets a short section here; the full upgrade steps stay in `CHANGEL
 
 ## 1.6.0 (Unreleased)
 
+### First-run setup
+
+`externa:install --force` no longer overrides the refusal on production or
+environment-managed hosts. Scripts that relied on it now exit with status 1.
+Configure the deployment and run `php artisan migrate --force` for a fresh
+installation. Use `php artisan externa:upgrade --force` when upgrading an existing deployment.
+
+`RUN_SEED=true` no longer creates an admin, even if `INITIAL_SUPER_ADMIN_*` is
+set. It seeds permissions and roles. New installations create the first owner
+with `php artisan externa:setup-link`. Installations that already have an account
+continue to use their existing sign-in flow.
+
+For a fresh Docker Quick Deploy installation using the 1.6 image:
+
+1. Run `cp .env.docker.quick.example .env`. Set `APP_KEY`, a strong `DB_PASSWORD`
+   and the browser-facing `APP_URL`. Keep `RUN_MIGRATIONS=true` for first boot.
+   If you use a reverse proxy, have it forward the client IP in `X-Forwarded-For`
+   and set `TRUSTED_PROXIES` to a comma-separated list of the proxy IP addresses
+   or CIDRs. The setup rate limit uses the forwarded client address from trusted proxies.
+2. Run `docker compose -f compose.quick.yaml up -d`. Use
+   `docker compose -f compose.quick.yaml ps app` to check that the app is healthy.
+3. Run `docker compose -f compose.quick.yaml exec app php artisan externa:setup-link`.
+4. Open the printed link within one hour and enter the organisation name and first
+   owner's credentials.
+
+See [First-run setup](docs/installation.md) for other installation methods.
+
 ### Behaviour changes
 
 **Owned API keys must satisfy both collection item filters.** Through 1.5.8, an owned key

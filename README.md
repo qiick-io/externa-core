@@ -65,11 +65,12 @@ composer create-project qiick/externa-core my-externa
 cd my-externa
 nvm use   # Node 24
 php artisan externa:install
+php artisan externa:setup-link
 ```
 
 Pin a release if needed: `qiick/externa-core:1.5.0`. Pre-tag smoke from git: `composer create-project qiick/externa-core:dev-develop my-externa`.
 
-`create-project` only copies `.env` (if missing) and runs `key:generate` — **no** migrate, seed, or SQLite assumption. Interactive first-run is `externa:install` (DB, APP_NAME/URL, stack profile, optional seed / AI URL, npm build).
+`create-project` copies `.env` if missing and runs `key:generate`. The installer configures the app, migrates the database and can seed the roles and build the frontend. Open the link printed by `externa:setup-link` to name the organisation and create its first owner in the browser. See [First-run setup](docs/installation.md).
 
 > **Install only — not the update channel.** `composer create-project` copies the app tree once. After you push that tree to **your** git remote, Packagist / Composer will **not** pull newer Externa releases into it. To stay current, track Git tags (or add `upstream` and merge `vX.Y.Z`), then run `php artisan externa:upgrade` for migrate / permissions / cache — optional opt-in code sync: `php artisan externa:upgrade --sync-upstream=vX.Y.Z` (dry-run first; on a create-project tree the first sync links it to upstream's history at the installed version's tag). See **[Upgrade](https://docs.qiick.io/externa/upgrade)**. Docker operators: pull a newer GHCR image tag — same guide.
 
@@ -162,28 +163,20 @@ Pull the multi-arch image from **GHCR** (`ghcr.io/qiick-io/externa-core`) — no
 
 ```bash
 cp .env.docker.quick.example .env
-# Set APP_KEY, DB_PASSWORD, APP_URL; for first admin set RUN_SEED=true + INITIAL_SUPER_ADMIN_*
-# (a strong INITIAL_SUPER_ADMIN_PASSWORD — the default "password" is refused outside local/testing)
+# Set APP_KEY, DB_PASSWORD and the browser-facing APP_URL.
 docker compose -f compose.quick.yaml up -d
-# App: http://localhost:8080  · health: GET /health/ready
+docker compose -f compose.quick.yaml exec app php artisan externa:setup-link
 ```
 
 Build-from-source prod path: `compose.prod.yaml` + `.env.docker.prod.example`. Managed DB/Redis overlay: `compose.prod.managed.yaml`. Multi-arch bake/push: `docker-bake.hcl`, `./scripts/docker-buildx.sh` (CI publishes on `v*` tags).
 
-First boot is **gated**: `RUN_MIGRATIONS` / `RUN_SEED` (entrypoint defaults both off; Compose samples enable migrate for bring-up; seed stays opt-in). After bootstrap set `RUN_SEED=false`.
+The Compose samples enable migrations on first boot. `RUN_SEED` is optional and seeds permissions and roles. The setup wizard also prepares them when it provisions the owner.
 
 Probes: `GET /health/live`, `GET /health/ready` (+ Laravel `/up`). Docs: [Deploy with Docker](https://docs.qiick.io/externa/deploy-with-docker) · [Installation](https://docs.qiick.io/externa/installation) · [Deployment](https://docs.qiick.io/externa/deployment) · [Reverse proxy](https://docs.qiick.io/externa/reverse-proxy).
 
-### First login (local / testing; Docker with a strong password)
+### First login
 
-`php artisan db:seed` creates permissions, roles (`super-admin`, `admin`, `reader`, `public`), and a super admin from `config/super_admin.php` when `INITIAL_SUPER_ADMIN_PASSWORD` is set:
-
-| | Default (local / testing only) |
-| --- | --- |
-| Email | `superadmin@example.com` |
-| Password | `password` (from `.env.example` only — not a config default) |
-
-Override with `INITIAL_SUPER_ADMIN_*` in `.env` **before** seeding. Outside local/testing the seeder creates the admin only when the password is set, is not the literal `password`, and meets the app password rules — so Docker `RUN_SEED=true` still works with a strong env password. `externa:install` prompts when credentials are missing or not allowed, and `--no-interaction` fails closed.
+On a fresh local or self-hosted instance, run `php artisan externa:setup-link` and open the one-time link in the browser. It expires in one hour. For an existing installation, sign in with your current account.
 
 ## Product UI
 

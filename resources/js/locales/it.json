@@ -305,6 +305,15 @@
         "moveToNextColumn": "Sposta alla colonna successiva"
     },
     "auth": {
+        "setup": {
+            "title": "Configura Externa",
+            "description": "Crea la prima organizzazione e il suo account proprietario.",
+            "checkingLink": "Verifica del link di configurazione…",
+            "getLink": "Sul server, esegui php artisan externa:setup-link e apri il link che stampa. Il link funziona una sola volta e scade dopo un’ora.",
+            "requiredHint": "I campi contrassegnati con * sono obbligatori.",
+            "organisationName": "Nome dell’organizzazione",
+            "submit": "Crea organizzazione e account proprietario"
+        },
         "login": {
             "title": "Accedi al tuo account",
             "description": "Inserisci email e password per accedere",

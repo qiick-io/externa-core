@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 /**
  * Smoke assertions for Docker quick-deploy assets (#56).
  * ponytail: string presence only — full stack covered by compose-config CI + manual Docker smoke.
@@ -15,7 +17,8 @@ it('ships quick-deploy Compose and env sample for GHCR pull path', function () {
         ->and($compose)->toContain('RUN_MIGRATIONS')
         ->and($env)->toContain('APP_KEY=')
         ->and($env)->toContain('APP_URL=')
-        ->and($env)->toContain('INITIAL_SUPER_ADMIN_')
+        ->and($env)->toContain('externa:setup-link')
+        ->and($env)->not->toContain('INITIAL_SUPER_ADMIN_')
         ->and($env)->toContain('RUN_SEED=false');
 });
 

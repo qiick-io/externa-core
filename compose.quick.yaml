@@ -1,14 +1,14 @@
 # Quick deploy — pull published GHCR image (no local build).
 # Usage:
 #   cp .env.docker.quick.example .env
-#   # set APP_KEY, DB_PASSWORD, APP_URL, INITIAL_SUPER_ADMIN_*
+#   # set APP_KEY, DB_PASSWORD and the browser-facing APP_URL
 #   docker compose -f compose.quick.yaml up -d
 #
 # Image override (local bake / smoke):
 #   EXTERNA_IMAGE=externa:prod docker compose -f compose.quick.yaml up -d
 #
-# First boot: RUN_MIGRATIONS=true (default here). Seed/admin only when RUN_SEED=true.
-# After bootstrap: set RUN_SEED=false (and optionally RUN_MIGRATIONS=false).
+# First boot: RUN_MIGRATIONS=true (default here). Optionally seed roles with RUN_SEED=true.
+# Then run docker compose -f compose.quick.yaml exec app php artisan externa:setup-link.
 # TLS / proxy: see docs Reverse proxy (#17). Managed DB/Redis: compose.prod.managed.yaml (#15).
 
 name: externa-quick

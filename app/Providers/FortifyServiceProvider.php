@@ -10,6 +10,7 @@ use App\Http\Responses\LoginResponse;
 use App\Http\Responses\LogoutResponse;
 use App\Http\Responses\PasskeyLoginResponse;
 use App\Models\User;
+use App\Services\Http\ClientThrottleKeyService;
 use App\Services\Settings\ProjectSettingsService;
 use Illuminate\Auth\Events\Logout as LogoutEvent;
 use Illuminate\Cache\RateLimiting\Limit;
@@ -201,6 +202,9 @@ class FortifyServiceProvider extends ServiceProvider
      */
     private function configureRateLimiting(): void
     {
+        RateLimiter::for('setup', fn (Request $request): Limit => Limit::perMinute(10)
+            ->by(ClientThrottleKeyService::forRequest($request)));
+
         RateLimiter::for('two-factor', function (Request $request) {
             return Limit::perMinute(5)->by($request->session()->get('login.id'));
         });
