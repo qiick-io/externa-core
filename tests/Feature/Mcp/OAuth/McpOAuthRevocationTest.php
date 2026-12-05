@@ -56,7 +56,23 @@ it('lists the user\'s own active connected apps, and nothing else', function ():
             'collectionSlugs' => null,
             'authorizedAt' => $mine['grant']->created_at?->toIso8601String(),
             'lastUsedAt' => null,
-        ]]);
+        ]])
+        ->and($page->inertiaProps('canManageClients'))->toBeFalse()
+        ->and($page->inertiaProps('clients'))->toBe([]);
+});
+
+it('exposes the MCP OAuth clients tab props to API key managers', function (): void {
+    $this->role->givePermissionTo(PermissionEnum::CanManageApiKeys->value);
+    $issued = OAuth::issueAccessToken($this, $this->user, ['scopes' => ['mcp:read'], 'role_id' => $this->role->id]);
+
+    $this->actingAs($this->user)
+        ->get('/settings/connected-apps')
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->component('settings/connected-apps')
+            ->where('canManageClients', true)
+            ->has('clients', 1)
+            ->where('clients.0.id', $issued['client_id']));
 });
 
 it('revokes a client so its next call and its next refresh are refused', function (): void {

@@ -105,24 +105,10 @@
             "resources/js/pages/settings/api-keys.tsx",
             "resources/js/components/admin/api-key-create-dialog.tsx"
         ],
+        "absentPages": {},
         "productDivergences": {
-            "account-sessions": {
-                "reason": "Externa has no session-management settings screen. Account contains Profile, Security and Connected apps.",
-                "decision": "https://github.com/qiick-io/externa-core/issues/917",
-                "review_by": "2027-03-01"
-            },
-            "access-product-pages": {
-                "reason": "Keep jobs and the MCP OAuth client administration under Access. The MCP OAuth client page stays available when OAuth is disabled so existing clients can still be managed.",
-                "decision": "https://github.com/qiick-io/externa-core/issues/917",
-                "review_by": "2027-03-01"
-            },
-            "ai-product-pages": {
-                "reason": "Write tools and Tool approvals are Externa’s AI settings pages and keep their current permission gates.",
-                "decision": "https://github.com/qiick-io/externa-core/issues/917",
-                "review_by": "2027-03-01"
-            },
             "cms-domain": {
-                "reason": "CMS groups Externa’s Content, Files & Media, API and organisation-managed API keys below AI. The original Externa adoption note placed the API keys page in Access.",
+                "reason": "CMS holds Externa-only Content, Files & Media and API. API keys live under Account; MCP OAuth clients are an admin tab on Account → Connected apps.",
                 "decision": "https://github.com/qiick-io/externa-core/issues/917",
                 "review_by": "2027-03-01"
             },
@@ -142,6 +128,11 @@
                 "reason": "New keys require expiry, default to 90 days and cannot exceed 365 days. Credentials issued before this policy keep their recorded expiry.",
                 "decision": "https://github.com/qiick-io/externa-core/issues/917",
                 "review_by": "2027-03-01"
+            },
+            "settings-navigation": {
+                "reason": "Externa already ships Luca's settings map v2 (System group between Access and AI; API keys under Account; AI Models/Tools; MCP clients on Connected apps). The pinned app-ui check-settings-ui.mjs still expects Jobs/System under Access and rejects the System group in the group-order check. Remove this divergence when bumping the standards pin after the parallel app-ui settings PR merges.",
+                "decision": "https://github.com/qiick-io/externa-core/issues/917",
+                "review_by": "2026-12-19"
             }
         }
     }

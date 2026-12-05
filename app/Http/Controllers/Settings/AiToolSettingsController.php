@@ -19,7 +19,7 @@ use Inertia\Inertia;
 use Inertia\Response;
 
 /**
- * Project settings for which mutating AI tool classes are enabled (env kill switch still applies).
+ * AI settings: Models (providers and catalog) and Tools (write-tool allowlist and approvals).
  */
 class AiToolSettingsController extends Controller
 {
@@ -32,7 +32,29 @@ class AiToolSettingsController extends Controller
         private readonly AiModelCatalogService $modelCatalog,
     ) {}
 
-    public function edit(): Response
+    /** @deprecated Use editModels() / editTools(); kept so old bookmarks still resolve. */
+    public function edit(): RedirectResponse
+    {
+        return redirect()->route('ai-settings.tools.edit');
+    }
+
+    public function editModels(): Response
+    {
+        $this->authorizePermission(PermissionEnum::CanManageProjectSettings->value);
+
+        return Inertia::render('settings/ai/models', [
+            'configuredModels' => array_map(
+                static fn (AiConfiguredModelData $configuredModel): array => $configuredModel->toArray(),
+                $this->modelCatalog->configuredModels(),
+            ),
+            'catalogModels' => array_map(
+                static fn (AiCatalogModelData $catalogModel): array => $catalogModel->toArray(),
+                $this->modelCatalog->catalog(),
+            ),
+        ]);
+    }
+
+    public function editTools(): Response
     {
         $this->authorizePermission(PermissionEnum::CanManageProjectSettings->value);
 
@@ -46,7 +68,7 @@ class AiToolSettingsController extends Controller
             ->values()
             ->all();
 
-        return Inertia::render('settings/ai-tools', [
+        return Inertia::render('settings/ai/tools', [
             'writeEnabled' => $this->writeGate->isWriteEnabled(),
             'enabledTools' => array_values(array_filter(
                 array_column($mutating, 'name'),
@@ -55,14 +77,7 @@ class AiToolSettingsController extends Controller
             'tools' => $mutating,
             'approvalTtlMinutes' => (int) config('ai.tools.approval_ttl_minutes', 15),
             'auditRetentionDays' => (int) config('ai.tools.audit_retention_days', 90),
-            'configuredModels' => array_map(
-                static fn (AiConfiguredModelData $configuredModel): array => $configuredModel->toArray(),
-                $this->modelCatalog->configuredModels(),
-            ),
-            'catalogModels' => array_map(
-                static fn (AiCatalogModelData $catalogModel): array => $catalogModel->toArray(),
-                $this->modelCatalog->catalog(),
-            ),
+            'canUseAi' => request()->user()?->can(PermissionEnum::CanUseAi->value) ?? false,
         ]);
     }
 
@@ -95,7 +110,7 @@ class AiToolSettingsController extends Controller
         ]);
 
         $redirect = redirect()
-            ->route('ai-tools.edit')
+            ->route('ai-settings.tools.edit')
             ->with('success', __('AI write tool settings saved.'));
         $deprecatedModelNames = array_map(
             static fn (AiConfiguredModelData $configuredModel): string => (string) $configuredModel->model,

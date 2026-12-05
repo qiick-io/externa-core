@@ -110,16 +110,16 @@ it('warns about a deprecated configured model in ai:models without failing', fun
         ->and(Artisan::output())->toContain('The assistant model claude-retired-1 (anthropic) is deprecated');
 });
 
-it('passes the configured models and the catalog to the AI settings page', function (): void {
+it('passes the configured models and the catalog to the AI Models settings page', function (): void {
     $user = grantProjectSettingsPermissions(User::factory()->create(), [
         PermissionEnum::CanManageProjectSettings->value,
     ]);
 
     $this->actingAs($user)
-        ->get(route('ai-tools.edit'))
+        ->get(route('ai-settings.models.edit'))
         ->assertOk()
         ->assertInertia(fn (AssertableInertia $page) => $page
-            ->component('settings/ai-tools')
+            ->component('settings/ai/models')
             ->where('configuredModels.0', [
                 'usage' => 'assistant',
                 'provider' => 'local',
@@ -136,8 +136,8 @@ it('saves AI settings with a non-blocking warning when a configured model is dep
     ]);
 
     $this->actingAs($user)
-        ->put(route('ai-tools.update'), ['write_tools' => []])
-        ->assertRedirect(route('ai-tools.edit'))
+        ->put(route('ai-settings.tools.update'), ['write_tools' => []])
+        ->assertRedirect(route('ai-settings.tools.edit'))
         ->assertSessionHas('success')
         ->assertSessionHas('warning', fn (string $warning): bool => str_contains($warning, 'claude-retired-1'));
 });
@@ -148,8 +148,8 @@ it('saves AI settings without a warning when no configured model is deprecated',
     ]);
 
     $this->actingAs($user)
-        ->put(route('ai-tools.update'), ['write_tools' => []])
-        ->assertRedirect(route('ai-tools.edit'))
+        ->put(route('ai-settings.tools.update'), ['write_tools' => []])
+        ->assertRedirect(route('ai-settings.tools.edit'))
         ->assertSessionHas('success')
         ->assertSessionMissing('warning');
 });

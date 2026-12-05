@@ -5,10 +5,13 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Settings;
 
 use App\Actions\Mcp\RevokeMcpClientAccessAction;
+use App\Enums\PermissionEnum;
 use App\Http\Controllers\Controller;
 use App\Models\ApiKey;
 use App\Models\User;
 use App\Services\Mcp\ConnectedMcpClientService;
+use App\Services\Mcp\McpOAuthClientAdminService;
+use App\Services\Mcp\McpOAuthServerService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -16,18 +19,27 @@ use Inertia\Inertia;
 use Inertia\Response;
 
 /**
- * Settings → Connected apps (#802): the remote MCP clients the signed-in user authorized, and
- * revoking one. Beside the API keys in the settings, because that is where someone looks.
+ * Settings → Connected apps: personal MCP grants, plus an admin Clients tab for
+ * MCP OAuth client administration when the viewer can manage API keys.
  */
 class ConnectedMcpClientController extends Controller
 {
-    public function index(Request $request, ConnectedMcpClientService $connectedClients): Response
-    {
+    public function index(
+        Request $request,
+        ConnectedMcpClientService $connectedClients,
+        McpOAuthServerService $oauthServer,
+        McpOAuthClientAdminService $adminService,
+    ): Response {
         /** @var User $user */
         $user = $request->user();
+        $canManageClients = $user->can(PermissionEnum::CanManageApiKeys->value);
 
         return Inertia::render('settings/connected-apps', [
             'connectedApps' => $connectedClients->activeGrantsFor($user),
+            'canManageClients' => $canManageClients,
+            'clients' => $canManageClients ? $adminService->clients() : [],
+            'blockedHosts' => $canManageClients ? $adminService->blockedHosts() : [],
+            'hasPassportKeys' => $canManageClients ? $oauthServer->hasPassportKeys() : false,
         ]);
     }
 

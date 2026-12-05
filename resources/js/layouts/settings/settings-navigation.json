@@ -6,15 +6,28 @@
             "items": [
                 {
                     "id": "profile",
-                    "label": "Profile"
+                    "label": "Profile",
+                    "icon": "User"
                 },
                 {
                     "id": "security",
-                    "label": "Security"
+                    "label": "Security",
+                    "icon": "Shield"
+                },
+                {
+                    "id": "sessions",
+                    "label": "Sessions",
+                    "icon": "History"
                 },
                 {
                     "id": "connected-apps",
-                    "label": "Connected apps"
+                    "label": "Connected apps",
+                    "icon": "AppWindow"
+                },
+                {
+                    "id": "api-keys",
+                    "label": "API keys",
+                    "icon": "KeyRound"
                 }
             ]
         },
@@ -24,31 +37,38 @@
             "items": [
                 {
                     "id": "general",
-                    "label": "General"
+                    "label": "General",
+                    "icon": "Info"
                 },
                 {
                     "id": "localization",
-                    "label": "Localization"
+                    "label": "Localization",
+                    "icon": "Globe"
                 },
                 {
                     "id": "authentication-security",
-                    "label": "Authentication & Security"
+                    "label": "Authentication & Security",
+                    "icon": "LockKeyhole"
                 },
                 {
                     "id": "appearance",
-                    "label": "Appearance"
+                    "label": "Appearance",
+                    "icon": "Palette"
                 },
                 {
                     "id": "sidebar",
-                    "label": "Sidebar"
+                    "label": "Sidebar",
+                    "icon": "PanelLeft"
                 },
                 {
                     "id": "performance",
-                    "label": "Performance"
+                    "label": "Performance",
+                    "icon": "Gauge"
                 },
                 {
                     "id": "integrations",
-                    "label": "Integrations"
+                    "label": "Integrations",
+                    "icon": "Plug"
                 }
             ]
         },
@@ -58,19 +78,29 @@
             "items": [
                 {
                     "id": "roles",
-                    "label": "Roles"
+                    "label": "Roles",
+                    "icon": "Users"
                 },
                 {
                     "id": "permissions",
-                    "label": "Permissions"
-                },
+                    "label": "Permissions",
+                    "icon": "ShieldCheck"
+                }
+            ]
+        },
+        {
+            "id": "system",
+            "label": "System",
+            "items": [
                 {
                     "id": "jobs",
-                    "label": "Jobs"
+                    "label": "Jobs",
+                    "icon": "ListTodo"
                 },
                 {
-                    "id": "mcp-oauth-clients",
-                    "label": "MCP OAuth clients"
+                    "id": "system",
+                    "label": "System",
+                    "icon": "Server"
                 }
             ]
         },
@@ -79,12 +109,14 @@
             "label": "AI",
             "items": [
                 {
-                    "id": "write-tools",
-                    "label": "Write tools"
+                    "id": "ai-models",
+                    "label": "Models",
+                    "icon": "Bot"
                 },
                 {
-                    "id": "tool-approvals",
-                    "label": "Tool approvals"
+                    "id": "ai-tools",
+                    "label": "Tools",
+                    "icon": "Wrench"
                 }
             ]
         },
@@ -94,26 +126,26 @@
             "items": [
                 {
                     "id": "content",
-                    "label": "Content"
+                    "label": "Content",
+                    "icon": "FileText"
                 },
                 {
                     "id": "files-media",
-                    "label": "Files & Media"
+                    "label": "Files & Media",
+                    "icon": "FolderOpen"
                 },
                 {
                     "id": "api",
-                    "label": "API"
-                },
-                {
-                    "id": "api-keys",
-                    "label": "API keys"
+                    "label": "API",
+                    "icon": "Database"
                 }
             ]
         }
     ],
     "footer": {
         "id": "report-a-bug",
-        "label": "Report a Bug"
+        "label": "Report a Bug",
+        "icon": "Bug"
     },
-    "apiKeyLocation": "domain"
+    "apiKeyLocation": "account"
 }

@@ -1,4 +1,4 @@
-import { Head, router } from '@inertiajs/react';
+import { Head, router, usePage } from '@inertiajs/react';
 import type { ColumnDef } from '@tanstack/react-table';
 import { Trash2 } from 'lucide-react';
 import { useState } from 'react';
@@ -7,7 +7,10 @@ import { DataTable } from '@/components/admin/data-table';
 import { HeaderIconButton } from '@/components/admin/header-icon-button';
 import { TableCellLine } from '@/components/admin/table-cell-line';
 import { ConfirmDestructiveDialog } from '@/components/confirm-destructive-dialog';
+import Heading from '@/components/heading';
 import { PageLayout } from '@/components/layout/page-layout';
+import { McpOAuthClientsPanel } from '@/components/settings/mcp-oauth-clients-panel';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import AppLayout from '@/layouts/app-layout';
 import SettingsLayout from '@/layouts/settings/layout';
 import connectedAppsRoutes from '@/routes/connected-apps';
@@ -25,19 +28,42 @@ type ConnectedApp = {
     lastUsedAt: string | null;
 };
 
+type OAuthClientRow = {
+    id: string;
+    name: string;
+    redirect_hosts: string[];
+    is_revoked: boolean;
+    has_authorization: boolean;
+    created_at: string | null;
+};
+
+type BlockedHostRow = {
+    id: number;
+    host: string;
+    created_at: string | null;
+};
+
 /**
- * Settings → Connected apps (#802): the remote MCP clients the user authorized, with what each
- * may do, and Revoke. On the pending tool calls page pattern (settings layout, data table, a
- * destructive row action behind the confirm dialog, as on the API keys page).
+ * Settings → Connected apps: personal grants, and for admins an MCP OAuth clients tab.
  */
 export default function ConnectedApps({
     connectedApps,
+    canManageClients,
+    clients,
+    blockedHosts,
+    hasPassportKeys,
 }: {
     connectedApps: ConnectedApp[];
+    canManageClients: boolean;
+    clients: OAuthClientRow[];
+    blockedHosts: BlockedHostRow[];
+    hasPassportKeys: boolean;
 }) {
     const { t } = useTranslation();
+    const { url } = usePage();
     const [pendingRevokeId, setPendingRevokeId] = useState<number | null>(null);
     const [isRevoking, setIsRevoking] = useState(false);
+    const initialTab = url.includes('tab=clients') ? 'clients' : 'apps';
 
     const breadcrumbs: BreadcrumbItem[] = [
         { title: t('settings.layout.title'), href: editProfile() },
@@ -114,22 +140,56 @@ export default function ConnectedApps({
         },
     ];
 
+    const appsTable = (
+        <DataTable
+            columns={columns}
+            columnPinning={{ left: ['client'], right: ['actions'] }}
+            data={connectedApps}
+            getRowId={(row) => String(row.id)}
+            emptyState={
+                <span className="text-muted-foreground">
+                    {t('connectedApps.empty')}
+                </span>
+            }
+        />
+    );
+
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
             <Head title={t('connectedApps.head')} />
             <SettingsLayout wide>
                 <PageLayout description={t('connectedApps.description')}>
-                    <DataTable
-                        columns={columns}
-                        columnPinning={{ left: ['client'], right: ['actions'] }}
-                        data={connectedApps}
-                        getRowId={(row) => String(row.id)}
-                        emptyState={
-                            <span className="text-muted-foreground">
-                                {t('connectedApps.empty')}
-                            </span>
-                        }
-                    />
+                    <div className="space-y-6">
+                        <Heading
+                            variant="small"
+                            title={t('connectedApps.head')}
+                            description={t('connectedApps.description')}
+                        />
+                        {canManageClients ? (
+                            <Tabs defaultValue={initialTab}>
+                                <TabsList>
+                                    <TabsTrigger value="apps">
+                                        {t('connectedApps.tabApps')}
+                                    </TabsTrigger>
+                                    <TabsTrigger value="clients">
+                                        {t('connectedApps.tabClients')}
+                                    </TabsTrigger>
+                                </TabsList>
+                                <TabsContent value="apps" className="mt-6">
+                                    {appsTable}
+                                </TabsContent>
+                                <TabsContent value="clients" className="mt-6">
+                                    <McpOAuthClientsPanel
+                                        clients={clients}
+                                        blockedHosts={blockedHosts}
+                                        hasPassportKeys={hasPassportKeys}
+                                    />
+                                </TabsContent>
+                            </Tabs>
+                        ) : (
+                            appsTable
+                        )}
+                    </div>
                 </PageLayout>
             </SettingsLayout>
 

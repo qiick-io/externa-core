@@ -313,7 +313,11 @@
             "getLink": "Führen Sie auf dem Server php artisan externa:setup-link aus und öffnen Sie den ausgegebenen Link. Er funktioniert einmal und läuft nach einer Stunde ab.",
             "requiredHint": "Mit * gekennzeichnete Felder sind Pflichtfelder.",
             "organisationName": "Name der Organisation",
-            "submit": "Organisation und Inhaberkonto erstellen"
+            "submit": "Organisation und Inhaberkonto erstellen",
+            "closedTitle": "Externa ist bereits eingerichtet",
+            "closedDescription": "Diese Installation hat bereits einen Eigentümer. Melden Sie sich an oder öffnen Sie das Dashboard.",
+            "goToDashboard": "Zurück zum Dashboard",
+            "signIn": "Anmelden"
         },
         "login": {
             "title": "In Ihr Konto einloggen",
@@ -727,7 +731,12 @@
             "oidcAutoLinkHint": "Wenn aktiv, wird ein SSO-Login mit verifizierter E-Mail, die lokal bereits existiert, mit diesem Konto verknüpft. Nur für einen vertrauenswürdigen IdP einschalten, bei dem Benutzer keine beliebige E-Mail wählen können.",
             "oidcOnly": "Nur-SSO-Modus",
             "oidcOnlyHint": "Blendet das Passwortformular aus. Ein Break-Glass-Super-Admin mit zweitem Faktor kann sich unter /login?local=1 anmelden, wenn der IdP ausfällt.",
-            "oidcBackchannelHint": "Registrieren Sie diese Back-Channel-Logout-URI beim IdP: {{url}}"
+            "oidcBackchannelHint": "Registrieren Sie diese Back-Channel-Logout-URI beim IdP: {{url}}",
+            "integrations": {
+                "mcpClientsTitle": "MCP-OAuth-Clients",
+                "mcpClientsDescription": "Verwalten Sie Apps, die sich als MCP-OAuth-Clients bei dieser Installation registrieren.",
+                "mcpClientsLink": "MCP-OAuth-Clients öffnen"
+            }
         },
         "appearance": {
             "breadcrumb": "Darstellung",
@@ -886,6 +895,49 @@
                     "deprecated": "Veraltet",
                     "unverified": "Nicht verifiziert"
                 }
+            },
+            "approvalsTitle": "Werkzeugfreigaben",
+            "approvalsDescription": "Prüfen Sie KI-Werkzeugaufrufe, die auf Freigabe warten.",
+            "approvalsLink": "Freigaben öffnen"
+        },
+        "sessions": {
+            "browserOnPlatform": "{{browser}} auf {{platform}}",
+            "columns": {
+                "browser": "Browser",
+                "ipAddress": "IP-Adresse",
+                "lastActive": "Zuletzt aktiv"
+            },
+            "confirm": {
+                "description": "Der Browser muss sich erneut anmelden, um Ihr Konto zu nutzen.",
+                "othersDescription": "Jeder Browser außer diesem muss sich erneut anmelden. Auch gespeicherte Anmeldungen funktionieren nicht mehr.",
+                "othersTitle": "Von allen anderen Browsern abmelden?",
+                "title": "Von diesem Browser abmelden?"
+            },
+            "description": "Browser, in denen Ihr Konto angemeldet ist. Melden Sie sich von unbekannten ab.",
+            "emptyDescription": "Nur dieser Browser ist angemeldet, oder der Sitzungsspeicher kann andere nicht auflisten.",
+            "emptyTitle": "Keine anderen Sitzungen",
+            "signOut": "Abmelden",
+            "signOutOthers": "Von allen anderen Browsern abmelden",
+            "thisDevice": "Dieses Gerät"
+        },
+        "system": {
+            "description": "Bereitschaft dieser Installation: dieselben Prüfungen wie /health/ready, plus Queue-, Sitzungs- und Cache-Treiber.",
+            "status": {
+                "ok": "Bereit",
+                "fail": "Nicht bereit"
+            },
+            "version": "Version {{version}}",
+            "columns": {
+                "check": "Prüfung",
+                "result": "Ergebnis"
+            },
+            "checks": {
+                "database": "Datenbank",
+                "redis": "Redis",
+                "passport_keys": "Passport-Schlüssel",
+                "queue": "Queue-Verbindung",
+                "session": "Sitzungstreiber",
+                "cache": "Cache-Store"
             }
         }
     },
@@ -3131,7 +3183,9 @@
             "title": "{{name}} widerrufen?",
             "description": "Der Client verliert sofort den Zugriff: Seine nächste Anfrage wird abgelehnt, und er kann sein Token nicht erneuern. Um ihn wieder zu nutzen, verbinde ihn erneut.",
             "confirm": "Zugriff widerrufen"
-        }
+        },
+        "tabApps": "Apps",
+        "tabClients": "Clients"
     },
     "apiKeys": {
         "form": {
@@ -3142,7 +3196,7 @@
             "restrictions": "Einschränkungen",
             "restrictionsDescription": "Optionale Einschränkungen für die Nutzung des Schlüssels.",
             "expiresAt": "Läuft ab",
-            "expiresAtDescription": "Der Schlüssel funktioniert ab diesem Zeitpunkt nicht mehr. Sie werden vorher benachrichtigt.",
+            "expiresAtDescription": "Erforderlich. Der Schlüssel funktioniert ab diesem Zeitpunkt nicht mehr (höchstens in 365 Tagen). Sie werden vorher benachrichtigt.",
             "ipAllowlist": "Erlaubte IP-Adressen",
             "ipAllowlistDescription": "Adressen oder CIDR-Bereiche, durch Kommas getrennt. Anfragen von anderen Adressen werden abgelehnt.",
             "ipAllowlistPlaceholder": "203.0.113.4, 10.0.0.0/8",
@@ -3236,7 +3290,8 @@
             "instance": "Instanz",
             "access": "Zugriff",
             "ai": "KI",
-            "domain": "CMS"
+            "domain": "CMS",
+            "system": "System"
         },
         "items": {
             "profile": "Profil",
@@ -3253,13 +3308,14 @@
             "jobs": "Jobs",
             "api-keys": "API-Schlüssel",
             "connected-apps": "Verbundene Apps",
-            "mcp-oauth-clients": "MCP-OAuth-Clients",
-            "write-tools": "Schreibwerkzeuge",
-            "tool-approvals": "Tool-Freigaben",
             "content": "Inhalt",
             "files-media": "Dateien & Medien",
             "api": "API",
-            "report-a-bug": "Bug melden"
+            "report-a-bug": "Bug melden",
+            "system": "System",
+            "sessions": "Sitzungen",
+            "ai-models": "Modelle",
+            "ai-tools": "Werkzeuge"
         }
     }
 }
