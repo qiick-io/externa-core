@@ -535,6 +535,10 @@ export default function AdminUsersIndex({
                     ) : (
                         <DataTable
                             columns={columns}
+                            columnPinning={{
+                                left: ['select', 'name'],
+                                right: ['actions'],
+                            }}
                             data={users.data}
                             getRowId={(user) => String(user.id)}
                             sort={{
