@@ -17,8 +17,14 @@ class CheckTrustedProxiesCommand extends Command
 
     public function handle(): int
     {
-        if (app()->isProduction() && in_array(config('trustedproxy.proxies'), ['*', '**'], true)) {
-            $this->warn('Wildcard TRUSTED_PROXIES trusts forwarded headers from any direct connection. Restrict access to the app port and set TRUSTED_PROXIES to your reverse proxy IP addresses or CIDRs.');
+        if (! app()->isProduction()) {
+            return self::SUCCESS;
+        }
+
+        $trustedProxies = array_map(trim(...), explode(',', (string) config('trustedproxy.proxies')));
+
+        if (array_any($trustedProxies, fn (string $proxy): bool => in_array($proxy, ['*', '**'], true) || str_ends_with($proxy, '/0'))) {
+            $this->warn('Catch-all TRUSTED_PROXIES can trust forwarded headers from any direct connection. Restrict access to the app port and set TRUSTED_PROXIES to your reverse proxy IP addresses or dedicated CIDRs.');
         }
 
         return self::SUCCESS;
