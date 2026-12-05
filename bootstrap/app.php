@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Console\Commands\InstallCommand;
 use App\Http\Exceptions\RenderNotFoundResponse;
 use App\Http\Middleware\AssignRequestIdMiddleware;
 use App\Http\Middleware\ConfigurePublicApiCorsMiddleware;
@@ -24,10 +25,11 @@ use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Middleware\AddLinkHeadersForPreloadedAssets;
 use Illuminate\Http\Request;
+use Illuminate\Support\Env;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
-return Application::configure(basePath: dirname(__DIR__))
+$application = Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
         web: __DIR__.'/../routes/web.php',
         api: __DIR__.'/../routes/api.php',
@@ -87,6 +89,8 @@ return Application::configure(basePath: dirname(__DIR__))
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
+        $exceptions->dontFlash(['setup_token']);
+
         $exceptions->renderable(
             fn (NotFoundHttpException $exception, Request $request) => RenderNotFoundResponse::render(
                 $exception,
@@ -102,3 +106,13 @@ return Application::configure(basePath: dirname(__DIR__))
                     : null,
         );
     })->create();
+
+// Capture runtime configuration before dotenv loads and Artisan resolves command abbreviations.
+$runtimeKeys = ['APP_ENV', 'APP_KEY', 'APP_URL', 'DB_CONNECTION', 'DB_URL', 'DB_HOST', 'DB_PORT', 'DB_DATABASE', 'DB_USERNAME', 'DB_PASSWORD', 'DB_SOCKET', 'LARAVEL_CLOUD'];
+$environment = Env::getRepository();
+$application->instance(
+    InstallCommand::RUNTIME_CONFIGURATION_BINDING,
+    collect($runtimeKeys)->contains(fn (string $key): bool => $environment->has($key)),
+);
+
+return $application;

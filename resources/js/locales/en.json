@@ -305,6 +305,15 @@
         "moveToNextColumn": "Move to next column"
     },
     "auth": {
+        "setup": {
+            "title": "Set up Externa",
+            "description": "Create the first organisation and its owner.",
+            "checkingLink": "Checking the setup link…",
+            "getLink": "On the server, run php artisan externa:setup-link and open the link it prints. The link works once and expires after one hour.",
+            "requiredHint": "Fields marked with * are required.",
+            "organisationName": "Organisation name",
+            "submit": "Create organisation and owner"
+        },
         "login": {
             "title": "Log in to your account",
             "description": "Enter your email and password below to log in",

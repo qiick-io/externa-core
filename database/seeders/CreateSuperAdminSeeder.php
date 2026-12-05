@@ -11,13 +11,12 @@ use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rules\Password;
 
 /**
- * Creates the initial super-admin from config/super_admin.php (#821).
+ * Creates an explicitly requested super-admin from config/super_admin.php (#821).
  *
  * In `local` and `testing`, any non-empty `INITIAL_SUPER_ADMIN_PASSWORD` is enough
  * (`.env.example` keeps `password`). Outside those environments the password must be
  * set, must not be the literal `password` (case-insensitive), and must pass
- * `Password::defaults()` — so Docker `RUN_SEED=true` with a strong env password still
- * creates the first admin, while the known default cannot.
+ * `Password::defaults()`. Normal installation and Docker boot use the browser wizard.
  *
  * An existing user with that email is left untouched.
  */

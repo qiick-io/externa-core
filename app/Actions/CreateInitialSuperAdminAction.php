@@ -16,7 +16,7 @@ class CreateInitialSuperAdminAction
     /**
      * Insert the admin when the email is unused; leave any existing row untouched.
      */
-    public function execute(InitialSuperAdminData $data): ?User
+    public function execute(#[\SensitiveParameter] InitialSuperAdminData $data): ?User
     {
         // Canonical email, trashed rows included: the unique index covers both (users standard).
         $user = User::withTrashed()->firstOrNew(['email' => User::normaliseEmail($data->email)]);

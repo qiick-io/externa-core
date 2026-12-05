@@ -5,14 +5,14 @@ declare(strict_types=1);
 namespace App\Data;
 
 /**
- * Credentials for the first super-admin created by seed or externa:install.
+ * Credentials used by the first-owner wizard and the explicit admin seeder.
  */
 readonly class InitialSuperAdminData
 {
     public function __construct(
         public string $firstName,
-        public string $lastName,
+        public ?string $lastName,
         public string $email,
-        public string $password,
+        #[\SensitiveParameter] public string $password,
     ) {}
 }

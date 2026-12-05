@@ -5,6 +5,62 @@ extra warning gets a short section here; the full upgrade steps stay in `CHANGEL
 
 ## 1.6.0 (Unreleased)
 
+### Reverse proxy trust on 1.5.x Docker installations
+
+The 1.5.x production examples suggested `TRUSTED_PROXIES=*`. If clients can
+reach the app directly, wildcard trust lets them supply their own forwarded
+address. IP-based rate limits and allowlists can then use the wrong address.
+
+1. Check whether Docker publishes the app port with
+   `docker compose -f compose.prod.yaml port app 80`. Include your usual
+   Compose overlays. With the Quick Deploy file, use `compose.quick.yaml`.
+   A binding on `0.0.0.0` or `[::]` listens on every interface. Check firewall
+   rules and any other path to the app.
+2. If the proxy runs in a container, connect it to the app on a private
+   container network, use `app:80` as its upstream and remove the app's host
+   port mapping. For a proxy on the Docker host, bind the backend to loopback,
+   for example `127.0.0.1:8080:80`, and verify that other hosts cannot reach it.
+3. If you use a reverse proxy, replace catch-all trust with the proxy IP addresses
+   as seen by Externa, or a CIDR dedicated to trusted proxies. Use a
+   comma-separated list for multiple proxies. A proxy on the Docker host
+   usually connects from the Docker bridge gateway. Verify the peer address
+   seen by the app and trust that address. Configure the edge proxy to
+   discard client-supplied forwarding headers before setting its own.
+   Leave `TRUSTED_PROXIES` unset for a self-hosted app that serves clients directly.
+   Recreate the app container with your usual Compose files after editing its environment.
+
+The 1.6 Docker app logs a warning on startup in production for catch-all
+entries such as `*`, `0.0.0.0/0` or `::/0`. You can also run
+`docker compose -f compose.prod.yaml exec app php artisan externa:check-trusted-proxies`,
+or run `php artisan externa:check-trusted-proxies` on a non-Docker deployment.
+
+### First-run setup
+
+`externa:install --force` no longer overrides the refusal on production or
+environment-managed hosts. Scripts that relied on it now exit with status 1.
+Configure the deployment and run `php artisan migrate --force` for a fresh
+installation. Use `php artisan externa:upgrade --force` when upgrading an existing deployment.
+
+`RUN_SEED=true` no longer creates an admin, even if `INITIAL_SUPER_ADMIN_*` is
+set. It seeds permissions and roles. New installations create the first owner
+with `php artisan externa:setup-link`. Installations that already have an account
+continue to use their existing sign-in flow.
+
+For a fresh Docker Quick Deploy installation using the 1.6 image:
+
+1. Run `cp .env.docker.quick.example .env`. Set `APP_KEY`, a strong `DB_PASSWORD`
+   and the browser-facing `APP_URL`. Keep `RUN_MIGRATIONS=true` for first boot.
+   If you use a reverse proxy, have it forward the client IP in `X-Forwarded-For`
+   and set `TRUSTED_PROXIES` to a comma-separated list of the proxy IP addresses
+   or CIDRs. The setup rate limit uses the forwarded client address from trusted proxies.
+2. Run `docker compose -f compose.quick.yaml up -d`. Use
+   `docker compose -f compose.quick.yaml ps app` to check that the app is healthy.
+3. Run `docker compose -f compose.quick.yaml exec app php artisan externa:setup-link`.
+4. Open the printed link within one hour and enter the organisation name and first
+   owner's credentials.
+
+See [First-run setup](docs/installation.md) for other installation methods.
+
 ### Behaviour changes
 
 **Owned API keys must satisfy both collection item filters.** Through 1.5.8, an owned key

@@ -5,12 +5,12 @@ declare(strict_types=1);
 return [
     /*
     |--------------------------------------------------------------------------
-    | Initial super admin (CreateSuperAdminSeeder / externa:install)
+    | Initial super admin (explicit CreateSuperAdminSeeder)
     |--------------------------------------------------------------------------
     |
-    | Used by `db:seed` only in `local` and `testing`, and only when a password
-    | is set (#821). Outside those environments externa:install prompts (or uses
-    | these keys when set). There is no default password in config.
+    | The explicitly invoked seeder requires a password. Outside `local` and
+    | `testing`, it must also meet the instance password policy (#821).
+    | Normal installation creates the first owner through the setup link.
     |
     */
 

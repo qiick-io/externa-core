@@ -187,30 +187,6 @@ parameters:
 			path: app/Console/Commands/GitExportSyncCommand.php
 
 		-
-			message: '#^Parameter \#1 \$connection of method App\\Console\\Commands\\InstallCommand\:\:runArtisanProcess\(\) expects string, int\|string given\.$#'
-			identifier: argument.type
-			count: 1
-			path: app/Console/Commands/InstallCommand.php
-
-		-
-			message: '#^Parameter \#1 \$db of method App\\Console\\Commands\\InstallCommand\:\:applyRuntimeConfig\(\) expects string, int\|string given\.$#'
-			identifier: argument.type
-			count: 1
-			path: app/Console/Commands/InstallCommand.php
-
-		-
-			message: '#^Parameter \#1 \$db of method App\\Console\\Commands\\InstallCommand\:\:runMigrate\(\) expects string, int\|string given\.$#'
-			identifier: argument.type
-			count: 1
-			path: app/Console/Commands/InstallCommand.php
-
-		-
-			message: '#^Parameter \#2 \$db of method App\\Console\\Commands\\InstallCommand\:\:applyDatabase\(\) expects string, int\|string given\.$#'
-			identifier: argument.type
-			count: 1
-			path: app/Console/Commands/InstallCommand.php
-
-		-
 			message: '#^Parameter \#2 \$stack of method App\\Console\\Commands\\InstallCommand\:\:applyRuntimeConfig\(\) expects string, int\|string given\.$#'
 			identifier: argument.type
 			count: 1

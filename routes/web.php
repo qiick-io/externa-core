@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 /**
  * Application web routes: home redirect, authenticated shell, and domain route composition.
  *
@@ -9,6 +11,7 @@
 
 use App\Enums\PermissionEnum;
 use App\Http\Controllers\Auth\OidcCallbackController;
+use App\Http\Controllers\Auth\SetupController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\NotificationController;
 use App\Services\Auth\HomePathService;
@@ -22,6 +25,13 @@ Route::get('/', function () {
         ? redirect(HomePathService::for(auth()->user()))
         : redirect()->route('login');
 })->name('home');
+
+Route::get('setup', [SetupController::class, 'show'])->name('setup.show');
+
+Route::middleware('throttle:setup')->prefix('setup')->name('setup.')->group(function (): void {
+    Route::post('validate', [SetupController::class, 'validateLink'])->name('validate');
+    Route::post('/', [SetupController::class, 'store'])->name('store');
+});
 
 /*
  * qiick/laravel-oidc paths (package route registration is off so the callback can dual-read

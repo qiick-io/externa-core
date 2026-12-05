@@ -4,8 +4,8 @@
 #
 # 1. `composer create-project` from this checkout (a path repository standing in for
 #    Packagist): only `.env` and `APP_KEY`, no database.
-# 2. `php artisan externa:install -n`: migrations, roles and the super admin seeded, assets built.
-# 3. The app answers /health/ready, /health/live and /login.
+# 2. `php artisan externa:install -n`: migrations, permissions and roles seeded, assets built.
+# 3. The app answers /health/ready, /health/live and /login, and the setup link creates the first owner.
 # 4. `php artisan externa:upgrade --force` runs on the installed tree.
 # 5. The previous release (the latest v* tag on main) is installed from Packagist and filled
 #    with the upgrade fixtures (tests/Support/ReleaseUpgradeFixtures.php); a new tree of this
@@ -25,6 +25,7 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 CONNECTION="${1:-sqlite}"
 WORK="$(mktemp -d)"
 PORT="${SMOKE_PORT:-8765}"
+BASE_URL="http://127.0.0.1:$PORT"
 SERVER_PID=""
 
 case "$CONNECTION" in
@@ -36,10 +37,7 @@ esac
 
 cleanup() {
     local status=$?
-    if [ -n "$SERVER_PID" ]; then
-        pkill -P "$SERVER_PID" 2>/dev/null || true
-        kill "$SERVER_PID" 2>/dev/null || true
-    fi
+    stop_server
     # `php artisan serve` workers may still be writing logs: the clean-up never fails the run.
     rm -rf "$WORK" 2>/dev/null || true
     exit "$status"
@@ -93,40 +91,86 @@ install_tree() {
     fi
 }
 
-# `php artisan serve` forks PHP workers: stop the whole group, not only the parent.
+# Artisan forwards termination to its single development server process.
 stop_server() {
-    pkill -P "$SERVER_PID" 2>/dev/null || true
-    kill "$SERVER_PID" 2>/dev/null || true
-    wait "$SERVER_PID" 2>/dev/null || true
-    SERVER_PID=""
+    if [ -n "$SERVER_PID" ]; then
+        kill "$SERVER_PID" 2>/dev/null || true
+        wait "$SERVER_PID" 2>/dev/null || true
+        SERVER_PID=""
+    fi
+}
+
+complete_setup() {
+    local dir="$1"
+    local cookie_jar="$WORK/setup-cookies"
+    local setup_link setup_token csrf_cookie csrf_token status
+
+    curl -fsS -c "$cookie_jar" -o /dev/null "$BASE_URL/setup" || fail "fresh setup is closed"
+    setup_link="$(cd "$dir" && APP_URL="$BASE_URL" php artisan externa:setup-link --no-interaction --no-ansi)" \
+        || fail "the installer could not issue a setup link"
+    setup_link="${setup_link%%$'\n'*}"
+    [[ "$setup_link" == "$BASE_URL/setup#token="* ]] || fail "setup-link did not return a wizard link"
+    setup_token="${setup_link##*#token=}"
+    csrf_cookie="$(awk '$6 == "XSRF-TOKEN" { print $7 }' "$cookie_jar")"
+    [ -n "$csrf_cookie" ] || fail "setup did not issue a CSRF cookie"
+    csrf_token="$(printf '%s' "$csrf_cookie" | php -r 'echo rawurldecode(stream_get_contents(STDIN));')"
+
+    status="$(printf '%s' "$setup_token" | curl -sS -o /dev/null -w '%{http_code}' -b "$cookie_jar" \
+        -H "X-XSRF-TOKEN: $csrf_token" -H 'Accept: application/json' \
+        --data-urlencode 'setup_token@-' "$BASE_URL/setup/validate")"
+    [ "$status" = 204 ] || fail "the wizard refused the generated setup link (HTTP $status)"
+
+    status="$(printf '%s' "$setup_token" | curl -sS -o /dev/null -w '%{http_code}' -b "$cookie_jar" \
+        -H "X-XSRF-TOKEN: $csrf_token" -H 'Accept: application/json' \
+        --data-urlencode 'setup_token@-' \
+        --data-urlencode 'organisation_name=Smoke organisation' \
+        --data-urlencode 'first_name=Smoke' --data-urlencode 'last_name=Owner' \
+        --data-urlencode 'email=owner@example.test' \
+        --data-urlencode 'password=Smoke-Gate-Owner-390!' \
+        --data-urlencode 'password_confirmation=Smoke-Gate-Owner-390!' "$BASE_URL/setup")"
+    [ "$status" = 302 ] || fail "the wizard could not create the first owner (HTTP $status)"
 }
 
 serve_and_probe() {
-    local dir="$1"
-    (cd "$dir" && exec php artisan serve --host=127.0.0.1 --port="$PORT" >/dev/null 2>&1) &
+    local dir="$1" setup_state="$2"
+    (cd "$dir" && APP_URL="$BASE_URL" PHP_CLI_SERVER_WORKERS=1 \
+        exec php artisan serve --host=127.0.0.1 --port="$PORT" --no-reload >/dev/null 2>&1) &
     SERVER_PID=$!
 
     for _ in $(seq 1 30); do
-        if curl -fsS "http://127.0.0.1:$PORT/health/ready" >/dev/null 2>&1; then
-            curl -fsS "http://127.0.0.1:$PORT/health/live" >/dev/null || fail "/health/live"
-            curl -fsS -o /dev/null "http://127.0.0.1:$PORT/login" || fail "/login"
+        if curl -fsS "$BASE_URL/health/ready" >/dev/null 2>&1; then
+            curl -fsS "$BASE_URL/health/live" >/dev/null || fail "/health/live"
+            curl -fsS -o /dev/null "$BASE_URL/login" || fail "/login"
+            if [ "$setup_state" = open ]; then
+                complete_setup "$dir"
+            fi
+            [ "$(curl -sS -o /dev/null -w '%{http_code}' "$BASE_URL/setup")" = 403 ] \
+                || fail "setup is open after the first owner exists"
+            if (cd "$dir" && php artisan externa:setup-link --no-interaction >/dev/null 2>&1); then
+                fail "setup-link is still available after the first owner exists"
+            fi
             stop_server
             return 0
         fi
         sleep 1
     done
 
-    curl -sS "http://127.0.0.1:$PORT/health/ready" >&2 || true
+    curl -sS "$BASE_URL/health/ready" >&2 || true
     fail "the app did not answer /health/ready"
 }
 
 assert_installed() {
-    local dir="$1"
+    local dir="$1" expected_users="$2"
     (cd "$dir" && php artisan migrate:status --no-ansi | grep -q Pending) && fail "pending migrations in $dir"
     local counts
     counts="$(cd "$dir" && php artisan tinker --execute 'echo json_encode(["connection" => DB::getDriverName(), "permissions" => DB::table("permissions")->count(), "roles" => DB::table("roles")->count(), "users" => DB::table("users")->count()]);')"
     echo "$counts" | grep -q "\"connection\":\"$CONNECTION\"" || fail "not installed on $CONNECTION ($counts)"
-    echo "$counts" | grep -qE '"(permissions|roles|users)":0' && fail "permissions, roles or the super admin missing ($counts)"
+    echo "$counts" | grep -qE '"(permissions|roles)":0' && fail "permissions or roles missing ($counts)"
+    if [ "$expected_users" = empty ]; then
+        echo "$counts" | grep -qE '"users":0[},]' || fail "a fresh install unexpectedly seeded an owner ($counts)"
+    else
+        echo "$counts" | grep -qE '"users":[1-9]' || fail "the owner is missing ($counts)"
+    fi
     return 0
 }
 
@@ -139,12 +183,14 @@ grep -q '^APP_KEY=base64:' "$WORK/app/.env" || fail "create-project did not set 
 
 step "php artisan externa:install -n"
 install_tree "$WORK/app"
-assert_installed "$WORK/app"
-serve_and_probe "$WORK/app"
+assert_installed "$WORK/app" empty
+serve_and_probe "$WORK/app" open
+assert_installed "$WORK/app" present
 
 step "php artisan externa:upgrade --force (same release)"
 (cd "$WORK/app" && php artisan externa:upgrade --force)
-assert_installed "$WORK/app"
+assert_installed "$WORK/app" present
+serve_and_probe "$WORK/app" closed
 
 PREVIOUS="${SMOKE_PREVIOUS_TAG:-}"
 for main_ref in origin/main main; do
@@ -162,7 +208,7 @@ step "Install the previous release $PREVIOUS from Packagist"
 composer create-project "qiick/externa-core:${PREVIOUS#v}" "$WORK/previous" \
     --no-interaction --prefer-dist --no-progress
 install_tree "$WORK/previous" --no-npm
-assert_installed "$WORK/previous"
+assert_installed "$WORK/previous" present
 
 step "Fill $PREVIOUS with the data the pending migrations read"
 PENDING_MIGRATIONS=()
@@ -182,8 +228,8 @@ if [ "$CONNECTION" = sqlite ]; then
     sed -i.bak "s#^DB_DATABASE=.*#DB_DATABASE=$WORK/next/database/database.sqlite#" "$WORK/next/.env"
 fi
 (cd "$WORK/next" && npm ci --no-audit --no-fund && php artisan wayfinder:generate --with-form && npm run build && php artisan externa:upgrade --force)
-assert_installed "$WORK/next"
+assert_installed "$WORK/next" present
 php "$ROOT/scripts/e2e/upgrade-fixtures.php" verify "$WORK/next" "$WORK/snapshot.json"
-serve_and_probe "$WORK/next"
+serve_and_probe "$WORK/next" closed
 
 step "Install and upgrade smoke passed"
