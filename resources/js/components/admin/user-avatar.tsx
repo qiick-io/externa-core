@@ -5,11 +5,6 @@ import {
     AvatarFallback,
     AvatarImage,
 } from '@/components/ui/avatar';
-import {
-    Tooltip,
-    TooltipContent,
-    TooltipTrigger,
-} from '@/components/ui/tooltip';
 import { avatarToneClass } from '@/lib/avatar-tone';
 import { formatUserDisplayName, initialsFromName } from '@/lib/format';
 import { cn } from '@/lib/utils';
@@ -46,6 +41,10 @@ type UserAvatarProps = {
  * Admin-list user avatar: the picture, else per-user colour initials, with an
  * optional presence `AvatarBadge` (bottom-right). Decorative: the row text
  * already names the user. Works as a child of `AvatarGroup`.
+ *
+ * Presence is colour-only (plus native `title`), never a TooltipTrigger: the
+ * badge is far below the WCAG 2.5.8 24px target, and pinning Name on mobile
+ * made axe fail a Tooltip on that dot.
  */
 export function UserAvatar({
     user,
@@ -60,7 +59,7 @@ export function UserAvatar({
             ? initialsFromName(displayName)
             : user.email.charAt(0).toUpperCase();
 
-    const avatar = (
+    return (
         <Avatar size={size} className={className}>
             {user.avatar ? <AvatarImage src={user.avatar} alt="" /> : null}
             <AvatarFallback
@@ -70,29 +69,14 @@ export function UserAvatar({
             </AvatarFallback>
             {isOnline === undefined ? null : (
                 <AvatarBadge
-                    // Keep the slot when a Tooltip wraps the whole Avatar.
                     data-slot="avatar-badge"
                     className={isOnline ? 'bg-success' : 'bg-muted-foreground'}
                     data-test="user-online-dot"
                     data-online={isOnline ? '1' : '0'}
                     aria-hidden
+                    title={isOnline ? t('common.online') : t('common.offline')}
                 />
             )}
         </Avatar>
-    );
-
-    // Tooltip the avatar, not the badge: the presence dot is far below the
-    // WCAG 2.5.8 24px target, and pinning Name on mobile makes axe fail it.
-    if (isOnline === undefined) {
-        return avatar;
-    }
-
-    return (
-        <Tooltip>
-            <TooltipTrigger asChild>{avatar}</TooltipTrigger>
-            <TooltipContent>
-                {isOnline ? t('common.online') : t('common.offline')}
-            </TooltipContent>
-        </Tooltip>
     );
 }
