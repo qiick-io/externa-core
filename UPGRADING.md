@@ -5,6 +5,15 @@ extra warning gets a short section here; the full upgrade steps stay in `CHANGEL
 
 ## 1.6.0 (Unreleased)
 
+### Public registration (temporary fleet divergence)
+
+Externa keeps Fortify `Features::registration()` so existing installs that turned
+`registration_enabled` on keep working. New installs still default that setting
+off. The fleet drift check wants registration removed from Fortify; Externa
+documents a temporary `fortify-registration` divergence and removes public
+registration in favour of invitations in **2.0** (review by 2027-06-01).
+
+
 ### Reverse proxy trust on 1.5.x Docker installations
 
 The 1.5.x production examples suggested `TRUSTED_PROXIES=*`. If clients can

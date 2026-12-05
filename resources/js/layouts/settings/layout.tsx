@@ -1,44 +1,26 @@
 import { Link, usePage } from '@inertiajs/react';
-import {
-    Bot,
-    Bug,
-    Cable,
-    ClipboardCheck,
-    Database,
-    Gauge,
-    Globe,
-    KeyRound,
-    ListTodo,
-    LockKeyhole,
-    Palette,
-    PanelLeft,
-    Settings,
-    Shield,
-    User,
-    Users,
-    Workflow,
-    FileText,
-    FolderOpen,
-    Plug,
-} from 'lucide-react';
+import { Database, FileText, FolderOpen } from 'lucide-react';
 import type { PropsWithChildren } from 'react';
 import { useTranslation } from 'react-i18next';
 import Heading from '@/components/heading';
-import { SettingsNavigation } from '@/components/settings-navigation';
+import {
+    SettingsNavigation,
+    settingsNavigationIcons,
+} from '@/components/settings-navigation';
 import { Separator } from '@/components/ui/separator';
 import { PermissionEnum } from '@/enums/permission-enum';
 import { useCan } from '@/hooks/use-can';
 import { useCurrentUrl } from '@/hooks/use-current-url';
 import { useScrollRegion } from '@/hooks/use-scroll-region';
 import { cn } from '@/lib/utils';
-import { edit as editAiTools } from '@/routes/ai-tools';
+import { edit as editAiModels } from '@/routes/ai-settings/models';
+import { edit as editAiTools } from '@/routes/ai-settings/tools';
 import apiKeys from '@/routes/api-keys';
 import { edit as editAppearance } from '@/routes/appearance';
 import { edit as editSidebar } from '@/routes/appearance/sidebar';
 import connectedApps from '@/routes/connected-apps';
 import jobs from '@/routes/jobs';
-import mcpOauthClients from '@/routes/mcp-oauth-clients';
-import pendingToolCalls from '@/routes/pending-tool-calls';
+import { edit as editMail } from '@/routes/mail';
 import { edit as editPerformance } from '@/routes/performance';
 import permissions from '@/routes/permissions';
 import { edit as editProfile } from '@/routes/profile';
@@ -51,6 +33,8 @@ import { edit as editLocalization } from '@/routes/project/localization';
 import { edit as editProjectSecurity } from '@/routes/project/security';
 import roles from '@/routes/roles';
 import { edit as editSecurity } from '@/routes/security';
+import sessions from '@/routes/sessions';
+import system from '@/routes/system';
 import navigation from './settings-navigation.json';
 
 const DEFAULT_REPORT_BUG_URL =
@@ -75,55 +59,70 @@ export default function SettingsLayout({
     const navigationScrollRef = useScrollRegion<HTMLElement>();
     const canManageInstance = can(PermissionEnum.CanManageProjectSettings);
 
-    const link = (href: string, icon: typeof User) => ({
+    const link = (
+        href: string,
+        icon: typeof settingsNavigationIcons.profile,
+    ) => ({
         href,
         icon,
         isActive: isCurrentUrl(href),
     });
 
     const links = {
-        profile: link(editProfile.url(), User),
-        security: link(editSecurity.url(), Shield),
+        profile: link(editProfile.url(), settingsNavigationIcons.profile),
+        security: link(editSecurity.url(), settingsNavigationIcons.security),
+        sessions: link(sessions.index.url(), settingsNavigationIcons.sessions),
+        'connected-apps': link(
+            connectedApps.index.url(),
+            settingsNavigationIcons['connected-apps'],
+        ),
+        'api-keys': can(PermissionEnum.CanShowApiKeys)
+            ? link(apiKeys.index.url(), settingsNavigationIcons['api-keys'])
+            : undefined,
         ...(canManageInstance && {
-            general: link(editProject.url(), Settings),
-            localization: link(editLocalization.url(), Globe),
+            general: link(editProject.url(), settingsNavigationIcons.general),
+            localization: link(
+                editLocalization.url(),
+                settingsNavigationIcons.localization,
+            ),
             'authentication-security': link(
                 editProjectSecurity.url(),
-                LockKeyhole,
+                settingsNavigationIcons['authentication-security'],
             ),
-            appearance: link(editAppearance.url(), Palette),
-            sidebar: link(editSidebar.url(), PanelLeft),
-            performance: link(editPerformance.url(), Gauge),
-            integrations: link(editIntegrations.url(), Plug),
+            mail: link(editMail.url(), settingsNavigationIcons.mail),
+            appearance: link(
+                editAppearance.url(),
+                settingsNavigationIcons.appearance,
+            ),
+            sidebar: link(editSidebar.url(), settingsNavigationIcons.sidebar),
+            performance: link(
+                editPerformance.url(),
+                settingsNavigationIcons.performance,
+            ),
+            integrations: link(
+                editIntegrations.url(),
+                settingsNavigationIcons.integrations,
+            ),
             content: link(editContent.url(), FileText),
             'files-media': link(editFiles.url(), FolderOpen),
             api: link(editApi.url(), Database),
-            'write-tools': link(editAiTools.url(), Bot),
+            models: link(editAiModels.url(), settingsNavigationIcons.models),
+            tools: link(editAiTools.url(), settingsNavigationIcons.tools),
+            system: link(system.index.url(), settingsNavigationIcons.system),
         }),
         roles: can(PermissionEnum.CanShowRoles)
-            ? link(roles.index.url(), Users)
+            ? link(roles.index.url(), settingsNavigationIcons.roles)
             : undefined,
         permissions: can(PermissionEnum.CanShowPermissions)
-            ? link(permissions.index.url(), Shield)
+            ? link(permissions.index.url(), settingsNavigationIcons.permissions)
             : undefined,
         jobs: can(PermissionEnum.CanShowJobs)
-            ? link(jobs.index.url(), ListTodo)
-            : undefined,
-        'api-keys': can(PermissionEnum.CanShowApiKeys)
-            ? link(apiKeys.index.url(), KeyRound)
-            : undefined,
-        // Existing grants stay revocable when OAuth is disabled.
-        'connected-apps': link(connectedApps.index.url(), Cable),
-        'mcp-oauth-clients': can(PermissionEnum.CanManageApiKeys)
-            ? link(mcpOauthClients.index.url(), Workflow)
-            : undefined,
-        'tool-approvals': can(PermissionEnum.CanUseAi)
-            ? link(pendingToolCalls.index.url(), ClipboardCheck)
+            ? link(jobs.index.url(), settingsNavigationIcons.jobs)
             : undefined,
         'report-a-bug': {
             href:
                 projectSettings?.reportBugUrl?.trim() || DEFAULT_REPORT_BUG_URL,
-            icon: Bug,
+            icon: settingsNavigationIcons['report-a-bug'],
         },
     };
 

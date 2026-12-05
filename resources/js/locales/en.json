@@ -313,7 +313,11 @@
             "getLink": "On the server, run php artisan externa:setup-link and open the link it prints. The link works once and expires after one hour.",
             "requiredHint": "Fields marked with * are required.",
             "organisationName": "Organisation name",
-            "submit": "Create organisation and owner"
+            "submit": "Create organisation and owner",
+            "closedTitle": "Externa is already set up",
+            "closedDescription": "This install already has an owner. Sign in or open the dashboard.",
+            "goToDashboard": "Back to dashboard",
+            "signIn": "Sign in"
         },
         "login": {
             "title": "Log in to your account",
@@ -727,7 +731,12 @@
             "oidcAutoLinkHint": "When on, an SSO login with a verified email that already exists locally is linked to that account. Turn on only for a trusted IdP where users cannot choose an arbitrary email.",
             "oidcOnly": "SSO-only mode",
             "oidcOnlyHint": "Hide the password form. A break-glass super-admin with a second factor can still sign in at /login?local=1 if the IdP is down.",
-            "oidcBackchannelHint": "Register this back-channel logout URI on the IdP: {{url}}"
+            "oidcBackchannelHint": "Register this back-channel logout URI on the IdP: {{url}}",
+            "integrations": {
+                "mcpClientsTitle": "MCP OAuth clients",
+                "mcpClientsDescription": "Manage apps that register as MCP OAuth clients against this install.",
+                "mcpClientsLink": "Open MCP OAuth clients"
+            }
         },
         "appearance": {
             "breadcrumb": "Appearance",
@@ -886,7 +895,55 @@
                     "deprecated": "Deprecated",
                     "unverified": "Unverified"
                 }
+            },
+            "approvalsTitle": "Tool approvals",
+            "approvalsDescription": "Review AI tool calls waiting for approval.",
+            "approvalsLink": "Open tool approvals"
+        },
+        "sessions": {
+            "browserOnPlatform": "{{browser}} on {{platform}}",
+            "columns": {
+                "browser": "Browser",
+                "ipAddress": "IP address",
+                "lastActive": "Last active"
+            },
+            "confirm": {
+                "description": "The browser has to sign in again to use your account.",
+                "othersDescription": "Every browser except this one has to sign in again. Remembered logins stop working too.",
+                "othersTitle": "Sign out of all other browsers?",
+                "title": "Sign out of this browser?"
+            },
+            "description": "Browsers where your account is signed in. Sign out of any you do not recognise.",
+            "emptyDescription": "Only this browser is signed in, or the session store cannot list other browsers.",
+            "emptyTitle": "No other sessions",
+            "signOut": "Sign out",
+            "signOutOthers": "Sign out of all other browsers",
+            "thisDevice": "This device"
+        },
+        "system": {
+            "description": "Readiness of this install: the same checks as /health/ready, plus queue, session and cache drivers.",
+            "status": {
+                "ok": "Ready",
+                "fail": "Not ready"
+            },
+            "version": "Version {{version}}",
+            "columns": {
+                "check": "Check",
+                "result": "Result"
+            },
+            "checks": {
+                "database": "Database",
+                "redis": "Redis",
+                "passport_keys": "Passport keys",
+                "queue": "Queue connection",
+                "session": "Session driver",
+                "cache": "Cache store"
             }
+        },
+        "mail": {
+            "description": "SMTP transport and the default sender for outbound mail.",
+            "emptyTitle": "Mail is configured in the environment",
+            "emptyDescription": "Set MAIL_MAILER, MAIL_HOST, MAIL_PORT, MAIL_USERNAME, MAIL_PASSWORD, MAIL_FROM_ADDRESS and MAIL_FROM_NAME in the server environment. This install uses the {{mailer}} mailer as {{fromName}} <{{fromAddress}}>."
         }
     },
     "collections": {
@@ -3131,7 +3188,9 @@
             "title": "Revoke {{name}}?",
             "description": "The client loses access at once: its next request is refused and it cannot refresh its token. To use it again, connect it again.",
             "confirm": "Revoke access"
-        }
+        },
+        "tabApps": "Apps",
+        "tabClients": "Clients"
     },
     "apiKeys": {
         "form": {
@@ -3142,7 +3201,7 @@
             "restrictions": "Restrictions",
             "restrictionsDescription": "Optional limits on how the key can be used.",
             "expiresAt": "Expires",
-            "expiresAtDescription": "The key stops working at this time. You are notified before it does.",
+            "expiresAtDescription": "Required. The key stops working at this time (at most 365 days from now). You are notified before it does.",
             "ipAllowlist": "Allowed IP addresses",
             "ipAllowlistDescription": "Addresses or CIDR ranges, separated by commas. Requests from anywhere else are refused.",
             "ipAllowlistPlaceholder": "203.0.113.4, 10.0.0.0/8",
@@ -3236,7 +3295,8 @@
             "instance": "Instance",
             "access": "Access",
             "ai": "AI",
-            "domain": "CMS"
+            "domain": "CMS",
+            "system": "System"
         },
         "items": {
             "profile": "Profile",
@@ -3253,13 +3313,15 @@
             "jobs": "Jobs",
             "api-keys": "API keys",
             "connected-apps": "Connected apps",
-            "mcp-oauth-clients": "MCP OAuth clients",
-            "write-tools": "Write tools",
-            "tool-approvals": "Tool approvals",
             "content": "Content",
             "files-media": "Files & Media",
             "api": "API",
-            "report-a-bug": "Report a Bug"
+            "report-a-bug": "Report a Bug",
+            "system": "System",
+            "sessions": "Sessions",
+            "models": "Models",
+            "tools": "Tools",
+            "mail": "Mail"
         }
     }
 }

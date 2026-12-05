@@ -15,7 +15,7 @@ Every qiick app runs the same stack, so code, rules and registry items move betw
 
 ## Frontend toolchain
 
-**Vite+** (`vite-plus`: `vp dev`, `vp build`, `vp check` with Oxlint and Oxfmt), as the Laravel React starter kit ships it. excubia-app is the reference and sets the lint rules: an app that differs converges on it, never the other way round, and no app moves from Vite+ back to plain Vite, ESLint or Prettier. externa-core still runs ESLint + Prettier and moves to Vite+ in 1.5.0 (externa-core#609).
+**Vite+** (`vite-plus`: `vp dev`, `vp build`, `vp check` with Oxlint and Oxfmt), as the Laravel React starter kit ships it. excubia-app is the reference for lint rules. Products stay on Vite+ once they adopt it. The coordinated Vite+ 1.8 toolchain uses the same Vite core alias in the direct dev requirement and the npm override. Build stages install dev dependencies.
 
 ## Local development
 
@@ -32,24 +32,30 @@ laravel new <app> --react --pest --npm --database=sqlite --git
 
 The Laravel installer with the official **React starter kit** (Inertia, React, TypeScript, Tailwind, shadcn, Fortify, Wayfinder). Same result without the installer: `composer create-project laravel/react-starter-kit <app>`. Do not start from another kit, template or a copy of an existing app.
 
-## Versions (majors are pinned; minors float)
+## Versions
 
-| Layer       | Package                                                                  | Major   |
-| ----------- | ------------------------------------------------------------------------ | ------- |
-| Runtime     | PHP                                                                      | `^8.4`  |
-| Framework   | `laravel/framework`                                                      | 13      |
-| Auth        | `laravel/fortify` (+ passkeys, 2FA from the kit)                         | 1       |
-| Routes      | `laravel/wayfinder` + `@laravel/vite-plugin-wayfinder`                   | 0.1     |
-| Server ↔ UI | `inertiajs/inertia-laravel`, `@inertiajs/react`                          | 3       |
-| UI          | `react` / `react-dom`, Tailwind CSS, TypeScript (the kit's major)        | 19 / 4  |
-| Primitives  | shadcn (`radix-ui`), `lucide-react`, `sonner` through `@/lib/toast` only | —       |
-| i18n        | `i18next` + `react-i18next`                                              | 26 / 17 |
-| Tests       | `pestphp/pest`, `pest-plugin-laravel`, `pest-plugin-browser`             | 5       |
-| Static      | `larastan/larastan`, `laravel/pint`                                      | 3 / 1   |
-| Node        | Node.js (`.nvmrc` `24`, `"engines": { "node": "24.x" }`), npm            | 24      |
-| Agents      | `laravel/boost` (dev)                                                    | 2       |
+| Layer       | Package                                                                      | Major      |
+| ----------- | ---------------------------------------------------------------------------- | ---------- |
+| Runtime     | PHP                                                                          | `^8.4`     |
+| Framework   | `laravel/framework`                                                          | 13         |
+| Auth        | `laravel/fortify` (+ passkeys, 2FA from the kit)                             | 1          |
+| Routes      | `laravel/wayfinder` + `@laravel/vite-plugin-wayfinder`                       | 0.1        |
+| Server ↔ UI | `inertiajs/inertia-laravel`, `@inertiajs/react`                              | 3          |
+| UI          | `react` / `react-dom`, Tailwind CSS, TypeScript                              | 19 / 4 / 7 |
+| Primitives  | shadcn (`radix-ui`), `lucide-react`, `sonner` through `@/lib/toast` only     | —          |
+| i18n        | `i18next` + `react-i18next`                                                  | 27 / 18    |
+| Tests       | `pestphp/pest`, `pestphp/pest-plugin-laravel`, `pestphp/pest-plugin-browser` | 5          |
+| Static      | `larastan/larastan`, `laravel/pint`                                          | 3 / 1      |
+| Node        | Node.js LTS (`.nvmrc` `26`, `"engines": { "node": "26.x" }`), npm            | 26         |
+| Agents      | `laravel/boost` (dev, existing consumers)                                    | 2          |
 
-Composer and npm keep caret ranges inside the pinned major; Dependabot (or Renovate) proposes minors and patches; a major bump is its own PR with the maintainer's OK.
+The [dependency baseline](https://github.com/qiick-io/app-ui/blob/develop/standards/dependency-baseline.json) records the manifest ranges, compatible lock floors, and first alignment targets. Upgrade within the approved support line for security fixes. Coordinate major upgrades in their own PRs with the maintainer's approval.
+
+### Externa migration exception
+
+- **Reason** — the application root ships on Node 24, i18next 26 / react-i18next 17, and Vite+ 1.5. The SDK has its own Node and TypeScript contract.
+- **Decision** — align the root in the Externa release lane after Docker, CI, frontend and SSR builds, and translation checks pass. Preserve the SDK contract.
+- **Review by** (`review_by`) — 2027-01-31.
 
 ## One lint and format toolchain
 
@@ -57,7 +63,6 @@ Composer and npm keep caret ranges inside the pinned major; Dependabot (or Renov
 
 - **The pack's ratcheted rules** run in Oxlint from the synced `.oxlintrc.standards.json` (`"oxlint": true` in `qiick-standards.json`): `no-restricted-imports`, `no-restricted-properties` (`navigator.clipboard`), `id-length`, `max-lines`, `max-lines-per-function`, ratcheted by `qiick-ratchet.mjs lint --rule eslint/<rule>`. The i18n ratchet runs Oxlint with `eslint-plugin-i18next` as a JS plugin (`.oxlintrc.i18n.json`).
 - **Boolean prefixes** (type-aware `@typescript-eslint/naming-convention`) have no Oxlint equivalent and typescript-eslint does not support TypeScript 7 yet: the rule waits for typescript-eslint. Never downgrade TypeScript or the toolchain to run it.
-- **Apps still on ESLint + Prettier** (externa-core until 1.5.0) keep `qiick-standards.eslint.js` (`"eslint": true`) and `npm run lint:standards` with `QIICK_RATCHET=1`, until they move.
-- Externa catches up with excubia-app's packages (TypeScript 7, Vite+, Inertia 3, Pest 5 in 1.5.0); excubia-app is never held back to match it.
+- **Apps still on ESLint + Prettier** keep `qiick-standards.eslint.js` (`"eslint": true`) and `npm run lint:standards` with `QIICK_RATCHET=1` until they adopt Vite+.
 
 The quality gate every app exposes as npm scripts: `lint` (`vp check` + `check-ui-tokens`), `types:check` (`tsc --noEmit`), `knip`, `lint:i18n`, `lint:standards`; and in PHP `vendor/bin/pint --test`, `vendor/bin/phpstan analyse`, `php artisan test`.

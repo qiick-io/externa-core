@@ -83,7 +83,9 @@ it('locks setup for an existing account including a soft-deleted account', funct
     $user = User::factory()->create(['deleted_at' => $isDeleted ? now() : null])->refresh();
     $existingAccount = $user->getAttributes();
 
-    $this->get(route('setup.show'))->assertForbidden();
+    $this->get(route('setup.show'))
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page->component('auth/setup-closed'));
     $this->postJson(route('setup.validate'), ['setup_token' => $token])->assertForbidden();
     $this->postJson(route('setup.store'), firstOwnerSetupPayload($token))->assertForbidden();
     $this->artisan('externa:setup-link')->assertFailed();

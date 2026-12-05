@@ -11,8 +11,10 @@ use App\Enums\PermissionEnum;
 use App\Http\Controllers\Settings\AiToolSettingsController;
 use App\Http\Controllers\Settings\AppearanceSettingsController;
 use App\Http\Controllers\Settings\AppearanceSidebarSettingsController;
+use App\Http\Controllers\Settings\BrowserSessionController;
 use App\Http\Controllers\Settings\ConnectedMcpClientController;
 use App\Http\Controllers\Settings\LocaleController;
+use App\Http\Controllers\Settings\MailSettingsController;
 use App\Http\Controllers\Settings\NotificationPreferencesController;
 use App\Http\Controllers\Settings\PerformanceSettingsController;
 use App\Http\Controllers\Settings\ProfileController;
@@ -25,6 +27,7 @@ use App\Http\Controllers\Settings\ProjectLocalizationSettingsController;
 use App\Http\Controllers\Settings\ProjectSecuritySettingsController;
 use App\Http\Controllers\Settings\ProjectSettingsController;
 use App\Http\Controllers\Settings\SecurityController;
+use App\Http\Controllers\Settings\SystemSettingsController;
 use Illuminate\Support\Facades\Route;
 
 Route::middleware(['auth'])->group(function () {
@@ -46,6 +49,13 @@ Route::middleware(['auth', 'verified'])->group(function () {
         ->name('connected-apps.index');
     Route::delete('settings/connected-apps/{apiKey}', [ConnectedMcpClientController::class, 'destroy'])
         ->name('connected-apps.destroy');
+
+    Route::get('settings/sessions', [BrowserSessionController::class, 'index'])
+        ->name('sessions.index');
+    Route::delete('settings/sessions/others', [BrowserSessionController::class, 'destroyOthers'])
+        ->name('sessions.destroy-others');
+    Route::delete('settings/sessions/{publicId}', [BrowserSessionController::class, 'destroy'])
+        ->name('sessions.destroy');
 
     Route::get('settings/security', [SecurityController::class, 'edit'])->name('security.edit');
 
@@ -176,6 +186,19 @@ Route::middleware(['auth', 'verified'])->group(function () {
         ->middleware($canManageProject)
         ->name('performance.flush-dashboard-metrics');
 
+    Route::get('settings/ai/models', [AiToolSettingsController::class, 'editModels'])
+        ->middleware($canManageProject)
+        ->name('ai-settings.models.edit');
+
+    Route::get('settings/ai/tools', [AiToolSettingsController::class, 'editTools'])
+        ->middleware($canManageProject)
+        ->name('ai-settings.tools.edit');
+
+    Route::put('settings/ai/tools', [AiToolSettingsController::class, 'update'])
+        ->middleware($canManageProject)
+        ->name('ai-settings.tools.update');
+
+    // Old bookmarks keep working.
     Route::get('settings/ai-tools', [AiToolSettingsController::class, 'edit'])
         ->middleware($canManageProject)
         ->name('ai-tools.edit');
@@ -183,4 +206,12 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::put('settings/ai-tools', [AiToolSettingsController::class, 'update'])
         ->middleware($canManageProject)
         ->name('ai-tools.update');
+
+    Route::get('settings/system', [SystemSettingsController::class, 'index'])
+        ->middleware($canManageProject)
+        ->name('system.index');
+
+    Route::get('settings/mail', [MailSettingsController::class, 'edit'])
+        ->middleware($canManageProject)
+        ->name('mail.edit');
 });

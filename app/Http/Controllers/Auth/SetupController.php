@@ -22,7 +22,9 @@ class SetupController extends Controller
 {
     public function show(SetupTokenService $setupTokens): InertiaResponse
     {
-        abort_if($setupTokens->isClosed(), 403);
+        if ($setupTokens->isClosed()) {
+            return Inertia::render('auth/setup-closed');
+        }
 
         return Inertia::render('auth/setup', [
             'passwordRules' => Password::defaults()->toPasswordRulesString(),

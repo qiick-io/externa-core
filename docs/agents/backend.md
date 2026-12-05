@@ -2,7 +2,7 @@
 
 # Backend conventions
 
-How the five layers look in a qiick app. Each topic has a page with the externa-core (or excubia-app) files to copy; read it before touching that area.
+How the five layers look in a qiick app. Each topic has a pattern page with its contract and app-ui starting point.
 
 | Topic                                                  | Page                                                                          |
 | ------------------------------------------------------ | ----------------------------------------------------------------------------- |
@@ -49,6 +49,14 @@ Only when the spec asks for one: REST under `/api/v1`, `*Resource` responses, a 
 ## Realtime
 
 Broadcasting is optional: `BROADCAST_CONNECTION=null` must leave the app fully usable. Events are `app/Events/*Event.php` with `ShouldBroadcastNow` and a stable `broadcastAs()`; channels are `App.Models.User.{id}` (private), `online` (presence) and `<resource>.{id}` (presence when people collaborate), each authorised in `routes/channels.php` with `is_active` checked. Details: https://github.com/qiick-io/app-ui/blob/develop/docs/realtime.md
+
+## Permissions and API scopes
+
+Use the [shared permission and API scope catalogue](https://github.com/qiick-io/app-ui/blob/develop/docs/permission-catalogue.md). Resolve effective permissions with `qiick/laravel-access` and authorize resources in product policies.
+
+## Outbound webhooks
+
+If the product adopts multi-endpoint webhook management, follow the [outbound webhook pattern](https://github.com/qiick-io/app-ui/blob/develop/docs/optional/webhooks.md). Use `qiick/laravel-outbound`, one product-owned event catalogue, and an explicitly registered policy for the package model.
 
 ## AI
 

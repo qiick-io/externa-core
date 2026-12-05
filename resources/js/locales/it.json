@@ -313,7 +313,11 @@
             "getLink": "Sul server, esegui php artisan externa:setup-link e apri il link che stampa. Il link funziona una sola volta e scade dopo un’ora.",
             "requiredHint": "I campi contrassegnati con * sono obbligatori.",
             "organisationName": "Nome dell’organizzazione",
-            "submit": "Crea organizzazione e account proprietario"
+            "submit": "Crea organizzazione e account proprietario",
+            "closedTitle": "Externa è già configurata",
+            "closedDescription": "Questa installazione ha già un proprietario. Accedi o apri la dashboard.",
+            "goToDashboard": "Torna alla dashboard",
+            "signIn": "Accedi"
         },
         "login": {
             "title": "Accedi al tuo account",
@@ -727,7 +731,12 @@
             "oidcAutoLinkHint": "Se attivo, un accesso SSO con email verificata già presente in locale viene collegato a quell'account. Attivalo solo per un IdP attendibile in cui gli utenti non possono scegliere un'email arbitraria.",
             "oidcOnly": "Modalità solo SSO",
             "oidcOnlyHint": "Nasconde il form password. Un super-admin break-glass con secondo fattore può ancora accedere da /login?local=1 se l'IdP non è disponibile.",
-            "oidcBackchannelHint": "Registra questa URI di back-channel logout sull'IdP: {{url}}"
+            "oidcBackchannelHint": "Registra questa URI di back-channel logout sull'IdP: {{url}}",
+            "integrations": {
+                "mcpClientsTitle": "Client MCP OAuth",
+                "mcpClientsDescription": "Gestisci le app che si registrano come client MCP OAuth su questa installazione.",
+                "mcpClientsLink": "Apri i client MCP OAuth"
+            }
         },
         "appearance": {
             "breadcrumb": "Aspetto",
@@ -886,7 +895,55 @@
                     "deprecated": "Deprecato",
                     "unverified": "Non verificato"
                 }
+            },
+            "approvalsTitle": "Approvazioni strumenti",
+            "approvalsDescription": "Rivedi le chiamate agli strumenti AI in attesa di approvazione.",
+            "approvalsLink": "Apri le approvazioni"
+        },
+        "sessions": {
+            "browserOnPlatform": "{{browser}} su {{platform}}",
+            "columns": {
+                "browser": "Browser",
+                "ipAddress": "Indirizzo IP",
+                "lastActive": "Ultima attività"
+            },
+            "confirm": {
+                "description": "Il browser dovrà accedere di nuovo per usare il tuo account.",
+                "othersDescription": "Tutti i browser tranne questo dovranno accedere di nuovo. Anche gli accessi memorizzati smettono di funzionare.",
+                "othersTitle": "Uscire da tutti gli altri browser?",
+                "title": "Uscire da questo browser?"
+            },
+            "description": "Browser in cui il tuo account è connesso. Esci da quelli che non riconosci.",
+            "emptyDescription": "Solo questo browser è connesso, oppure il salvataggio delle sessioni non può elencare gli altri.",
+            "emptyTitle": "Nessuna altra sessione",
+            "signOut": "Esci",
+            "signOutOthers": "Esci da tutti gli altri browser",
+            "thisDevice": "Questo dispositivo"
+        },
+        "system": {
+            "description": "Stato di questa installazione: gli stessi controlli di /health/ready, più coda, sessione e cache.",
+            "status": {
+                "ok": "Pronta",
+                "fail": "Non pronta"
+            },
+            "version": "Versione {{version}}",
+            "columns": {
+                "check": "Controllo",
+                "result": "Esito"
+            },
+            "checks": {
+                "database": "Database",
+                "redis": "Redis",
+                "passport_keys": "Chiavi Passport",
+                "queue": "Connessione coda",
+                "session": "Driver di sessione",
+                "cache": "Store cache"
             }
+        },
+        "mail": {
+            "description": "Trasporto SMTP e mittente predefinito per la posta in uscita.",
+            "emptyTitle": "La posta si configura nell’ambiente",
+            "emptyDescription": "Imposta MAIL_MAILER, MAIL_HOST, MAIL_PORT, MAIL_USERNAME, MAIL_PASSWORD, MAIL_FROM_ADDRESS e MAIL_FROM_NAME nell’ambiente del server. Questa installazione usa il mailer {{mailer}} come {{fromName}} <{{fromAddress}}>."
         }
     },
     "collections": {
@@ -3131,7 +3188,9 @@
             "title": "Revocare {{name}}?",
             "description": "Il client perde subito l'accesso: la sua prossima richiesta viene rifiutata e non può rinnovare il token. Per usarlo di nuovo, ricollegalo.",
             "confirm": "Revoca accesso"
-        }
+        },
+        "tabApps": "App",
+        "tabClients": "Client"
     },
     "apiKeys": {
         "form": {
@@ -3142,7 +3201,7 @@
             "restrictions": "Restrizioni",
             "restrictionsDescription": "Limiti facoltativi all’uso della chiave.",
             "expiresAt": "Scadenza",
-            "expiresAtDescription": "La chiave smette di funzionare a quest’ora. Ricevi un avviso prima che accada.",
+            "expiresAtDescription": "Obbligatoria. La chiave smette di funzionare a quest’ora (al massimo tra 365 giorni). Ricevi un avviso prima che accada.",
             "ipAllowlist": "Indirizzi IP consentiti",
             "ipAllowlistDescription": "Indirizzi o intervalli CIDR, separati da virgole. Le richieste da qualsiasi altro indirizzo vengono rifiutate.",
             "ipAllowlistPlaceholder": "203.0.113.4, 10.0.0.0/8",
@@ -3236,7 +3295,8 @@
             "instance": "Istanza",
             "access": "Accesso",
             "ai": "AI",
-            "domain": "CMS"
+            "domain": "CMS",
+            "system": "Sistema"
         },
         "items": {
             "profile": "Profilo",
@@ -3253,13 +3313,15 @@
             "jobs": "Job",
             "api-keys": "Chiavi API",
             "connected-apps": "App collegate",
-            "mcp-oauth-clients": "Client OAuth MCP",
-            "write-tools": "Strumenti in scrittura",
-            "tool-approvals": "Approvazioni strumenti",
             "content": "Contenuti",
             "files-media": "File e media",
             "api": "API",
-            "report-a-bug": "Segnala un Bug"
+            "report-a-bug": "Segnala un Bug",
+            "system": "Sistema",
+            "sessions": "Sessioni",
+            "models": "Modelli",
+            "tools": "Strumenti",
+            "mail": "Posta"
         }
     }
 }

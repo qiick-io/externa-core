@@ -251,6 +251,14 @@ describe('rotate and revoke', function (): void {
 
         expect($apiKey->fresh()->revoked_at->equalTo($revokedAt))->toBeTrue()
             ->and(Activity::query()->where('log_name', 'api-keys')->where('event', 'revoked')->count())->toBe(1);
+
+        $this->actingAs($this->manager)->get(route('api-keys.index'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('settings/api-keys')
+                ->has('apiKeys.data', 1)
+                ->where('apiKeys.data.0.id', $apiKey->id)
+                ->where('apiKeys.data.0.revoked_at', $revokedAt->toIso8601String()));
     });
 });
 
