@@ -60,7 +60,7 @@ export function UserAvatar({
             ? initialsFromName(displayName)
             : user.email.charAt(0).toUpperCase();
 
-    return (
+    const avatar = (
         <Avatar size={size} className={className}>
             {user.avatar ? <AvatarImage src={user.avatar} alt="" /> : null}
             <AvatarFallback
@@ -69,24 +69,30 @@ export function UserAvatar({
                 {initials}
             </AvatarFallback>
             {isOnline === undefined ? null : (
-                <Tooltip>
-                    <TooltipTrigger asChild>
-                        <AvatarBadge
-                            // TooltipTrigger asChild would otherwise replace the slot.
-                            data-slot="avatar-badge"
-                            className={
-                                isOnline ? 'bg-success' : 'bg-muted-foreground'
-                            }
-                            data-test="user-online-dot"
-                            data-online={isOnline ? '1' : '0'}
-                            aria-hidden
-                        />
-                    </TooltipTrigger>
-                    <TooltipContent>
-                        {isOnline ? t('common.online') : t('common.offline')}
-                    </TooltipContent>
-                </Tooltip>
+                <AvatarBadge
+                    // Keep the slot when a Tooltip wraps the whole Avatar.
+                    data-slot="avatar-badge"
+                    className={isOnline ? 'bg-success' : 'bg-muted-foreground'}
+                    data-test="user-online-dot"
+                    data-online={isOnline ? '1' : '0'}
+                    aria-hidden
+                />
             )}
         </Avatar>
+    );
+
+    // Tooltip the avatar, not the badge: the presence dot is far below the
+    // WCAG 2.5.8 24px target, and pinning Name on mobile makes axe fail it.
+    if (isOnline === undefined) {
+        return avatar;
+    }
+
+    return (
+        <Tooltip>
+            <TooltipTrigger asChild>{avatar}</TooltipTrigger>
+            <TooltipContent>
+                {isOnline ? t('common.online') : t('common.offline')}
+            </TooltipContent>
+        </Tooltip>
     );
 }
