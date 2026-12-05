@@ -18,7 +18,7 @@ Commands in order, and what success looks like after each one (fleet convention 
 For a self-hosted production deployment behind a reverse proxy, keep the app
 port private and set `TRUSTED_PROXIES` to the proxy addresses or dedicated
 proxy CIDRs. Run `php artisan externa:check-trusted-proxies` to check for
-wildcard trust. The Docker app runs this check on startup. See the [1.5.x
+catch-all trust, including `/0` CIDRs. The Docker app runs this check on startup. See the [1.5.x
 upgrade checklist](../../UPGRADING.md#reverse-proxy-trust-on-15x-docker-installations)
 for how to check the published app port.
 

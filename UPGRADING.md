@@ -20,15 +20,17 @@ address. IP-based rate limits and allowlists can then use the wrong address.
    container network, use `app:80` as its upstream and remove the app's host
    port mapping. For a proxy on the Docker host, bind the backend to loopback,
    for example `127.0.0.1:8080:80`, and verify that other hosts cannot reach it.
-3. If you use a reverse proxy, replace wildcard trust with the proxy IP addresses
+3. If you use a reverse proxy, replace catch-all trust with the proxy IP addresses
    as seen by Externa, or a CIDR dedicated to trusted proxies. Use a
-   comma-separated list for multiple proxies. Configure the edge proxy to
+   comma-separated list for multiple proxies. A proxy on the Docker host
+   usually connects from the Docker bridge gateway. Verify the peer address
+   seen by the app and trust that address. Configure the edge proxy to
    discard client-supplied forwarding headers before setting its own.
    Leave `TRUSTED_PROXIES` unset for a self-hosted app that serves clients directly.
    Recreate the app container with your usual Compose files after editing its environment.
 
-The 1.6 Docker app logs a warning on startup if wildcard trust is configured in
-production. You can also run
+The 1.6 Docker app logs a warning on startup in production for catch-all
+entries such as `*`, `0.0.0.0/0` or `::/0`. You can also run
 `docker compose -f compose.prod.yaml exec app php artisan externa:check-trusted-proxies`,
 or run `php artisan externa:check-trusted-proxies` on a non-Docker deployment.
 
