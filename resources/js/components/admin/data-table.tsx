@@ -4,16 +4,23 @@ import {
     useReactTable,
 } from '@tanstack/react-table';
 import type {
+    Column,
     ColumnDef,
+    ColumnPinningState,
     OnChangeFn,
-    Row,
     RowData,
     RowSelectionState,
     SortingState,
 } from '@tanstack/react-table';
 import { ChevronDown, ChevronRight } from 'lucide-react';
-import { Fragment } from 'react';
-import type { HTMLAttributes, ReactNode } from 'react';
+import { Fragment, useId, useRef } from 'react';
+import type {
+    CSSProperties,
+    FocusEvent,
+    HTMLAttributes,
+    KeyboardEvent,
+    ReactNode,
+} from 'react';
 import { useTranslation } from 'react-i18next';
 import {
     TablePaginationFooter,
@@ -68,7 +75,7 @@ export type DataTableProps<TData> = {
     onRowSelectionChange?: OnChangeFn<RowSelectionState>;
     /** Server paginator; renders the shared pagination footer when it is needed. */
     pagination?: TablePaginationState;
-    /** Opens a row (edit drawer, detail page). */
+    /** Opens a row by click or by pressing Enter or Space on the focused row. */
     onRowClick?: (row: TData) => void;
     /** Extra props per `<tr>` (`data-test`, classes). */
     getRowProps?: (row: TData) => HTMLAttributes<HTMLTableRowElement> & {
@@ -78,8 +85,77 @@ export type DataTableProps<TData> = {
     renderExpandedRow?: (row: TData) => ReactNode;
     /** Shown in the table body when `data` is empty. */
     emptyState?: ReactNode;
+    /**
+     * Columns that stay in view while a wide table scrolls sideways, by column id.
+     * Defaults to `name` on the left and `actions` on the right when present.
+     * (`{ left: ['select', 'name'], right: ['actions'] }`). Left offsets add up the `size` of
+     * the pinned columns before each one, so every left-pinned column but the last needs a
+     * fixed width equal to its `size` (the select and expand columns set both).
+     */
+    columnPinning?: ColumnPinningState;
     className?: string;
 };
+
+const DEFAULT_COLUMN_PINNING = { left: ['name'], right: ['actions'] };
+
+/**
+ * Sticky-cell props of a pinned column (docs/list-page.md, "Pinned columns"): native
+ * `position: sticky` with the offset TanStack computes, plus the `data-pinned` attributes
+ * the theme styles (opaque background, row tints, edge shadow while scrolled). Cells keep
+ * their place in the DOM, so reading and tab order are unchanged.
+ *
+ * Every left-pinned column but the last renders at exactly its `size` (so the next column's
+ * `left` offset matches the painted width). The last left-pinned column (the primary) is
+ * capped by half the panel width minus `rightPinnedWidth`, so it leaves room for the right-pinned
+ * actions on a phone; `rightPinnedWidth` is the sum of the right-pinned columns' `size`.
+ */
+function pinnedCellProps<TData>(
+    column: Column<TData, unknown>,
+    rightPinnedWidth: number,
+): {
+    style?: CSSProperties;
+    'data-pinned'?: 'left' | 'right';
+    'data-pinned-edge'?: '';
+} {
+    const side = column.getIsPinned();
+
+    if (side === false) {
+        return {};
+    }
+
+    const isEdge =
+        side === 'left'
+            ? column.getIsLastColumn('left')
+            : column.getIsFirstColumn('right');
+    const size = column.getSize();
+    const style: CSSProperties =
+        side === 'left'
+            ? { left: column.getStart('left') }
+            : { right: column.getAfter('right') };
+
+    if (side === 'left' && !isEdge) {
+        style.width = size;
+        style.minWidth = size;
+        style.maxWidth = size;
+    }
+
+    if (side === 'left' && isEdge) {
+        // The panel may be a narrow settings column even on a wide viewport.
+        style.maxWidth = `min(32rem, max(0px, calc(50cqw - ${rightPinnedWidth}px)))`;
+    }
+
+    if (side === 'right' && !isEdge) {
+        style.width = size;
+        style.minWidth = size;
+        style.maxWidth = size;
+    }
+
+    return {
+        style,
+        'data-pinned': side,
+        'data-pinned-edge': isEdge ? '' : undefined,
+    };
+}
 
 /**
  * Server-driven data table: the shadcn data-table pattern on TanStack Table,
@@ -106,9 +182,12 @@ export function DataTable<TData>({
     getRowProps,
     renderExpandedRow,
     emptyState,
+    columnPinning,
     className,
 }: DataTableProps<TData>) {
     const { t } = useTranslation();
+    const rowActionHintId = useId();
+    const spacePressedRow = useRef<HTMLTableRowElement>(null);
     const sorting: SortingState = sort
         ? [{ id: sort.id, desc: sort.direction === 'desc' }]
         : [];
@@ -147,14 +226,23 @@ export function DataTable<TData>({
         state: {
             sorting,
             rowSelection: rowSelection ?? {},
+            columnPinning: columnPinning ?? DEFAULT_COLUMN_PINNING,
         },
         onSortingChange: handleSortingChange,
         onRowSelectionChange,
     });
 
-    const handleRowClick = (row: Row<TData>): void => {
-        onRowClick?.(row.original);
-    };
+    const rightPinnedWidth = table
+        .getRightLeafColumns()
+        .reduce(
+            (total, pinnedColumn) =>
+                total +
+                (pinnedColumn.id === 'actions' &&
+                pinnedColumn.columnDef.size === undefined
+                    ? 72
+                    : pinnedColumn.getSize()),
+            0,
+        );
 
     return (
         <TablePanel
@@ -165,7 +253,15 @@ export function DataTable<TData>({
                 ) : undefined
             }
         >
-            <Table>
+            {onRowClick ? (
+                <span id={rowActionHintId} hidden>
+                    {t('a11y.openTableRow', {
+                        defaultValue: 'Press Enter or Space to open this row.',
+                    })}
+                </span>
+            ) : null}
+            {/* Keep the header and borderless last row at the same minimum as other rows. */}
+            <Table className="[&_tr]:h-[41px] in-data-[density=compact]:[&_tr]:h-auto">
                 <TableHeader>
                     {table.getHeaderGroups().map((headerGroup) => (
                         <TableRow key={headerGroup.id}>
@@ -173,10 +269,27 @@ export function DataTable<TData>({
                                 <TableHead
                                     key={header.id}
                                     colSpan={header.colSpan}
+                                    // Sorting lives in the headers (docs/list-page.md): a sortable
+                                    // column tells assistive technology its state.
+                                    aria-sort={
+                                        header.column.getCanSort()
+                                            ? header.column.getIsSorted() ===
+                                              'asc'
+                                                ? 'ascending'
+                                                : header.column.getIsSorted() ===
+                                                    'desc'
+                                                  ? 'descending'
+                                                  : 'none'
+                                            : undefined
+                                    }
                                     className={
                                         header.column.columnDef.meta
                                             ?.headerClassName
                                     }
+                                    {...pinnedCellProps(
+                                        header.column,
+                                        rightPinnedWidth,
+                                    )}
                                 >
                                     {header.isPlaceholder
                                         ? null
@@ -193,6 +306,68 @@ export function DataTable<TData>({
                     {table.getRowModel().rows.length > 0 ? (
                         table.getRowModel().rows.map((row) => {
                             const rowProps = getRowProps?.(row.original);
+                            const openRow = onRowClick
+                                ? () => onRowClick(row.original)
+                                : undefined;
+
+                            function handleRowKey(
+                                event: KeyboardEvent<HTMLTableRowElement>,
+                            ): void {
+                                const isKeyDown = event.type === 'keydown';
+                                const handleConsumerKey = isKeyDown
+                                    ? rowProps?.onKeyDown
+                                    : rowProps?.onKeyUp;
+                                handleConsumerKey?.(event);
+
+                                const isSpaceRelease =
+                                    !isKeyDown && event.key === ' ';
+                                const hasSpacePress =
+                                    spacePressedRow.current ===
+                                    event.currentTarget;
+
+                                if (isSpaceRelease && hasSpacePress) {
+                                    spacePressedRow.current = null;
+                                }
+
+                                if (
+                                    event.defaultPrevented ||
+                                    event.target !== event.currentTarget
+                                ) {
+                                    return;
+                                }
+
+                                // Stop Space from scrolling on press and activate on release.
+                                if (isKeyDown && event.key === ' ') {
+                                    event.preventDefault();
+
+                                    if (!event.repeat) {
+                                        spacePressedRow.current =
+                                            event.currentTarget;
+                                    }
+                                }
+
+                                if (
+                                    (isKeyDown &&
+                                        event.key === 'Enter' &&
+                                        !event.repeat) ||
+                                    (isSpaceRelease && hasSpacePress)
+                                ) {
+                                    openRow?.();
+                                }
+                            }
+
+                            function handleRowBlur(
+                                event: FocusEvent<HTMLTableRowElement>,
+                            ): void {
+                                if (
+                                    spacePressedRow.current ===
+                                    event.currentTarget
+                                ) {
+                                    spacePressedRow.current = null;
+                                }
+
+                                rowProps?.onBlur?.(event);
+                            }
 
                             return (
                                 <Fragment key={row.id}>
@@ -202,15 +377,43 @@ export function DataTable<TData>({
                                                 ? 'selected'
                                                 : undefined
                                         }
+                                        tabIndex={openRow ? 0 : undefined}
+                                        aria-keyshortcuts={
+                                            openRow ? 'Enter Space' : undefined
+                                        }
                                         {...rowProps}
+                                        aria-describedby={
+                                            openRow
+                                                ? [
+                                                      rowProps?.[
+                                                          'aria-describedby'
+                                                      ],
+                                                      rowActionHintId,
+                                                  ]
+                                                      .filter(Boolean)
+                                                      .join(' ')
+                                                : rowProps?.['aria-describedby']
+                                        }
                                         className={cn(
-                                            onRowClick && 'cursor-pointer',
+                                            openRow &&
+                                                'cursor-pointer focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring',
                                             rowProps?.className,
                                         )}
-                                        onClick={
-                                            onRowClick
-                                                ? () => handleRowClick(row)
-                                                : undefined
+                                        onClick={openRow}
+                                        onKeyDown={
+                                            openRow
+                                                ? handleRowKey
+                                                : rowProps?.onKeyDown
+                                        }
+                                        onKeyUp={
+                                            openRow
+                                                ? handleRowKey
+                                                : rowProps?.onKeyUp
+                                        }
+                                        onBlur={
+                                            openRow
+                                                ? handleRowBlur
+                                                : rowProps?.onBlur
                                         }
                                     >
                                         {row.getVisibleCells().map((cell) => {
@@ -233,6 +436,10 @@ export function DataTable<TData>({
                                                                   event.stopPropagation()
                                                             : undefined
                                                     }
+                                                    {...pinnedCellProps(
+                                                        cell.column,
+                                                        rightPinnedWidth,
+                                                    )}
                                                 >
                                                     {flexRender(
                                                         cell.column.columnDef
@@ -307,7 +514,14 @@ export function dataTableSelectColumn<TData>({
 }): ColumnDef<TData, unknown> {
     return {
         id: 'select',
-        meta: { headerClassName: 'w-10', isRowClickIgnored: true },
+        // 40px: the 24px hit area plus the cell padding; `size` matches it for column pinning,
+        // and pinned cells render at exactly this width (see {@link pinnedCellProps}).
+        size: 40,
+        meta: {
+            headerClassName: 'w-10',
+            cellClassName: 'w-10',
+            isRowClickIgnored: true,
+        },
         header: ({ table }) => (
             <Checkbox
                 checked={
@@ -350,6 +564,7 @@ export function dataTableExpandColumn<TData>({
 }): ColumnDef<TData, unknown> {
     return {
         id: 'expand',
+        size: 32,
         meta: { headerClassName: 'w-8', isRowClickIgnored: true },
         header: () => null,
         cell: ({ row }) => {
@@ -374,4 +589,35 @@ export function dataTableExpandColumn<TData>({
             );
         },
     };
+}
+
+/**
+ * Row actions in the last column (docs/list-page.md, "Row actions"): ghost icon-only
+ * `HeaderIconButton`s at `size="icon-sm"` (24px, WCAG 2.5.8), each with a tooltip and an
+ * `aria-label`. Always visible: actions revealed only on hover cannot be found by looking,
+ * and touch screens have no hover.
+ *
+ * @param props.label - Accessible name of the group: the column name ("Actions").
+ */
+export function DataTableRowActions({
+    label,
+    children,
+    className,
+}: {
+    label: string;
+    children: ReactNode;
+    className?: string;
+}) {
+    return (
+        <div
+            role="group"
+            aria-label={label}
+            className={cn(
+                'ml-auto flex w-fit items-center justify-end gap-0.5',
+                className,
+            )}
+        >
+            {children}
+        </div>
+    );
 }

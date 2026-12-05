@@ -80,7 +80,7 @@
         "apiKeys": {
             "title": "Nessuna API key ancora",
             "description": "Crea un'API key per consentire alle app esterne di accedere alla Public CMS API.",
-            "cta": "Crea API key"
+            "cta": "Crea chiave API"
         },
         "roleCollections": {
             "title": "Nessuna collection ancora",
@@ -192,7 +192,7 @@
         "users": "Utenti",
         "groups": "Gruppi",
         "roles": "Ruoli",
-        "apiKeys": "API Keys",
+        "apiKeys": "Chiavi API",
         "permissions": "Permessi",
         "admin": "Admin",
         "assistant": "Assistente",
@@ -302,7 +302,8 @@
         "movedIntoGroup": "Spostato in {{group}}, posizione {{position}}",
         "movedOutOfGroup": "Spostato fuori dal gruppo, posizione {{position}}",
         "moveToPreviousColumn": "Sposta alla colonna precedente",
-        "moveToNextColumn": "Sposta alla colonna successiva"
+        "moveToNextColumn": "Sposta alla colonna successiva",
+        "openTableRow": "Premi Invio o Spazio per aprire questa riga."
     },
     "auth": {
         "setup": {
@@ -384,10 +385,9 @@
     "settings": {
         "layout": {
             "title": "Impostazioni",
-            "description": "Gestisci il profilo e le impostazioni dell'account",
+            "description": "Gestisci il tuo account e le impostazioni.",
             "navAria": "Impostazioni",
             "sectionAccount": "Account",
-            "sectionProject": "Progetto",
             "sectionAccess": "Accesso",
             "profile": "Profilo",
             "security": "Sicurezza",
@@ -407,7 +407,7 @@
             "integrations": "Integrazioni",
             "sidebar": "Barra laterale",
             "aiTools": "Strumenti AI in scrittura",
-            "pendingToolCalls": "Approvazioni strumenti AI",
+            "pendingToolCalls": "Approvazioni strumenti",
             "sectionAi": "AI",
             "aiToolsNav": "Strumenti in scrittura",
             "pendingToolCallsNav": "Approvazioni strumenti",
@@ -416,32 +416,25 @@
             "connectedApps": "App collegate"
         },
         "profile": {
-            "breadcrumb": "Impostazioni profilo",
-            "head": "Impostazioni profilo",
-            "title": "Informazioni profilo",
+            "breadcrumb": "Profilo",
+            "head": "Profilo",
+            "title": "Profilo",
             "description": "Aggiorna i dettagli del profilo e l'indirizzo email",
             "unverified": "Il tuo indirizzo email non è verificato.",
             "resend": "Clicca qui per reinviare l'email di verifica.",
-            "linkSent": "Un nuovo link di verifica è stato inviato al tuo indirizzo email."
+            "linkSent": "Un nuovo link di verifica è stato inviato al tuo indirizzo email.",
+            "personalAppearance": "Aspetto personale",
+            "personalAppearanceDescription": "Scegli la modalità colore per questo browser."
         },
         "apiKeys": {
             "description": "Bearer token per /api/v1. I permessi dipendono dal ruolo selezionato (usa Public per accesso equivalente all’anonimo).",
-            "create": "Crea API key",
-            "createTitle": "Crea API key",
-            "createDescription": "Assegna un nome, scegli ruolo e proprietario, poi restringi gli scope se serve.",
-            "secretBanner": "Copia questa chiave ora — non verrà mostrata di nuovo.",
+            "create": "Crea chiave API",
+            "createDescription": "Scegli il ruolo, il proprietario e i permessi della nuova chiave.",
             "collectionSlugs": "Allowlist collezioni (opzionale, slug separati da virgola)",
             "collectionSlugsHelp": "Lascia vuoto per consentire ogni collezione a cui il ruolo ha accesso. Gli scope restringono soltanto.",
             "owner": "Proprietario",
             "ownerHelp": "Il proprietario deve avere un indirizzo email verificato. La chiave non può superare i permessi del proprietario.",
             "ownerUnverified": "Email del proprietario non verificata",
-            "readOnly": "Sola lettura (blocca create, update e delete)",
-            "scopes": "Scope",
-            "filesScope": "Accesso file",
-            "filesScopeHelp": "none = niente Files API; read = solo lista/download; all = lettura+scrittura (soggetto a sola lettura e ruolo).",
-            "filesScopeNone": "Nessuno",
-            "filesScopeRead": "Lettura",
-            "filesScopeAll": "Tutto",
             "service": {
                 "imported": "Account di servizio importato",
                 "assignOrReissue": "Assegna un amministratore responsabile o riemetti la chiave a un proprietario umano.",
@@ -458,30 +451,17 @@
                 "proposedFilter": "Nuovo filtro per i valori proposti {{filter}}.",
                 "files": "File",
                 "review": "Esamina le modifiche",
-                "confirm": "Conferma la sostituzione"
+                "confirm": "Conferma la sostituzione",
+                "source": "Origine"
             },
-            "confirm": {
-                "revokeTitle": "Revocare la API key “{{name}}”?",
-                "revokeDescription": "Questa chiave smetterà di funzionare immediatamente.",
-                "revokeConfirm": "Revoca"
-            },
-            "columns": {
-                "name": "Nome",
-                "prefix": "Prefisso",
-                "role": "Ruolo",
-                "status": "Stato",
-                "actions": "Azioni"
-            },
-            "status": {
-                "active": "Attiva",
-                "revoked": "Revocata"
-            },
-            "revoke": "Revoca chiave",
-            "secretValue": "Nuova chiave API",
-            "selectRole": "Seleziona ruolo",
-            "ipAllowlist": "Allowlist IP (opzionale, separati da virgola)",
-            "rateLimit": "Limite di richieste / minuto (opzionale)",
-            "expiresAt": "Scade il"
+            "noGrantableScopes": "Chiedi a un amministratore il permesso di concedere accesso ad almeno una risorsa.",
+            "ownerOption": "{{name}} ({{email}})",
+            "collectionAllowlist": "Collezioni consentite",
+            "resources": {
+                "collections": "Collezioni",
+                "files": "File",
+                "mcp": "MCP"
+            }
         },
         "notificationSounds": {
             "title": "Suoni di notifica",
@@ -493,8 +473,8 @@
             "test": "Prova suono"
         },
         "security": {
-            "breadcrumb": "Impostazioni sicurezza",
-            "head": "Impostazioni sicurezza",
+            "breadcrumb": "Sicurezza",
+            "head": "Sicurezza",
             "passwordTitle": "Aggiorna password",
             "passwordDescription": "Usa una password lunga e casuale per mantenere l'account al sicuro",
             "currentPassword": "Password attuale",
@@ -521,8 +501,8 @@
             "passkeysNeedHttps": "Le passkey richiedono HTTPS."
         },
         "project": {
-            "breadcrumb": "Impostazioni progetto",
-            "head": "Impostazioni progetto",
+            "breadcrumb": "Generale",
+            "head": "Generale",
             "generalTitle": "Generale",
             "generalDescription": "Identità del progetto e link di supporto",
             "name": "Nome progetto",
@@ -712,13 +692,13 @@
                 "users": "Utenti",
                 "groups": "Gruppi",
                 "roles": "Ruoli",
-                "apiKeys": "API Keys",
+                "apiKeys": "Chiavi API",
                 "permissions": "Permessi",
                 "settings": "Impostazioni"
             },
             "localization": {
-                "breadcrumb": "Impostazioni di localizzazione",
-                "head": "Impostazioni di localizzazione",
+                "breadcrumb": "Localizzazione",
+                "head": "Localizzazione",
                 "title": "Lingua admin",
                 "description": "Lingua predefinita dell’interfaccia admin"
             },
@@ -727,16 +707,16 @@
                 "head": "Autenticazione e sicurezza"
             },
             "contentNav": {
-                "breadcrumb": "Impostazioni contenuti",
-                "head": "Impostazioni contenuti"
+                "breadcrumb": "Contenuti",
+                "head": "Contenuti"
             },
             "filesNav": {
                 "breadcrumb": "File e media",
                 "head": "File e media"
             },
             "apiNav": {
-                "breadcrumb": "Impostazioni API",
-                "head": "Impostazioni API"
+                "breadcrumb": "API",
+                "head": "API"
             },
             "integrationsNav": {
                 "breadcrumb": "Integrazioni",
@@ -750,8 +730,8 @@
             "oidcBackchannelHint": "Registra questa URI di back-channel logout sull'IdP: {{url}}"
         },
         "appearance": {
-            "breadcrumb": "Impostazioni aspetto",
-            "head": "Impostazioni aspetto",
+            "breadcrumb": "Aspetto",
+            "head": "Aspetto",
             "title": "Impostazioni aspetto",
             "description": "Aggiorna il branding del progetto e il tema predefinito",
             "brandingTitle": "Branding",
@@ -772,8 +752,8 @@
             "dark": "Scuro",
             "system": "Sistema",
             "sidebar": {
-                "breadcrumb": "Impostazioni barra laterale",
-                "head": "Impostazioni barra laterale"
+                "breadcrumb": "Barra laterale",
+                "head": "Barra laterale"
             },
             "themePresetTitle": "Preset tema",
             "themePresetDescription": "Scegli una palette integrata per l’admin. Un colore brand personalizzato ha comunque priorità sul primary.",
@@ -790,8 +770,8 @@
             "presetPreviewDark": "Scuro"
         },
         "performance": {
-            "breadcrumb": "Impostazioni performance",
-            "head": "Impostazioni performance",
+            "breadcrumb": "Performance",
+            "head": "Performance",
             "statusTitle": "Stato runtime",
             "statusDescription": "Vista in sola lettura della configurazione runtime",
             "cacheStore": "CACHE_STORE",
@@ -867,9 +847,9 @@
             "setupKey": "Chiave di configurazione"
         },
         "aiTools": {
-            "breadcrumb": "Strumenti AI in scrittura",
-            "head": "Strumenti AI in scrittura",
-            "title": "Strumenti AI in scrittura",
+            "breadcrumb": "Strumenti in scrittura",
+            "head": "Strumenti in scrittura",
+            "title": "Strumenti in scrittura",
             "description": "Scegli quali classi di strumenti AI in scrittura possono essere eseguite; per impostazione predefinita sono tutte consentite. Le azioni distruttive (eliminazioni, utenti, ruoli, gruppi) richiedono anche AI_TOOLS_DESTRUCTIVE_ENABLED=true e vengono approvate una chiamata alla volta.",
             "killSwitchLabel": "Kill switch env",
             "killSwitchOn": "abilitato (default)",
@@ -2962,7 +2942,7 @@
         }
     },
     "pendingToolCalls": {
-        "head": "Approvazioni strumenti AI",
+        "head": "Approvazioni strumenti",
         "description": "Chiamate MCP in attesa di un utente con il permesso corrispondente.",
         "colTool": "Strumento",
         "colArgs": "Argomenti",
@@ -3130,7 +3110,9 @@
             "unused": "Non usato"
         },
         "bulkBlock": "Blocca selezionati",
-        "pruneUnused": "Elimina client inutilizzati"
+        "pruneUnused": "Elimina client inutilizzati",
+        "disabledTitle": "OAuth MCP è disattivato",
+        "disabledDescription": "Puoi comunque visualizzare, bloccare e rimuovere le registrazioni dei client esistenti."
     },
     "connectedApps": {
         "head": "App collegate",
@@ -3149,6 +3131,135 @@
             "title": "Revocare {{name}}?",
             "description": "Il client perde subito l'accesso: la sua prossima richiesta viene rifiutata e non può rinnovare il token. Per usarlo di nuovo, ricollegalo.",
             "confirm": "Revoca accesso"
+        }
+    },
+    "apiKeys": {
+        "form": {
+            "requiredHint": "I campi contrassegnati da * sono obbligatori.",
+            "name": "Nome",
+            "nameRequired": "Inserisci un nome.",
+            "nameDescription": "Indica cosa usa la chiave, così la ritrovi quando va ruotata o revocata.",
+            "restrictions": "Restrizioni",
+            "restrictionsDescription": "Limiti facoltativi all’uso della chiave.",
+            "expiresAt": "Scadenza",
+            "expiresAtDescription": "La chiave smette di funzionare a quest’ora. Ricevi un avviso prima che accada.",
+            "ipAllowlist": "Indirizzi IP consentiti",
+            "ipAllowlistDescription": "Indirizzi o intervalli CIDR, separati da virgole. Le richieste da qualsiasi altro indirizzo vengono rifiutate.",
+            "ipAllowlistPlaceholder": "203.0.113.4, 10.0.0.0/8",
+            "rateLimit": "Richieste al minuto",
+            "rateLimitDescription": "Le richieste oltre questo limite vengono rifiutate con 429 fino alla fine del minuto.",
+            "role": "Ruolo",
+            "selectRole": "Seleziona un ruolo"
+        },
+        "scopes": {
+            "legend": "Permessi",
+            "description": "Cosa può fare la chiave con ogni risorsa. La scrittura include la lettura.",
+            "none": "Nessun accesso",
+            "unavailable": "Il tuo account non può concedere l’accesso a questa risorsa.",
+            "unavailableLevel": "Il livello di accesso selezionato non è disponibile. Scegli un altro livello.",
+            "read": "Lettura",
+            "write": "Scrittura"
+        },
+        "secret": {
+            "createdTitle": "Copia la chiave per “{{name}}”",
+            "rotatedTitle": "Copia il nuovo segreto per “{{name}}”",
+            "description": "È l’unica volta in cui la chiave viene mostrata. Non viene salvata e non si può più visualizzare: inseriscila ora nel tuo gestore di password o di segreti.",
+            "previousSecretValidUntil": "Il segreto precedente resta valido fino al {{date}}.",
+            "label": "Chiave API",
+            "copy": "Copia la chiave",
+            "copied": "Chiave copiata negli appunti",
+            "copyFailed": "Impossibile copiare la chiave. È selezionata: copiala con la tastiera.",
+            "announcement": "Chiave API per {{name}} creata. Viene mostrata una sola volta.",
+            "acknowledge": "Ho salvato la chiave in un luogo sicuro",
+            "done": "Fatto"
+        },
+        "list": {
+            "name": "Nome",
+            "key": "Chiave",
+            "permissions": "Permessi",
+            "lastUsed": "Ultimo utilizzo",
+            "expires": "Scadenza",
+            "status": "Stato",
+            "actions": "Azioni",
+            "never": "Mai",
+            "neverUsed": "Mai utilizzata",
+            "noPermissions": "Nessun permesso",
+            "rotate": "Ruota {{name}}",
+            "revoke": "Revoca {{name}}"
+        },
+        "status": {
+            "active": "Attiva",
+            "expired": "Scaduta",
+            "revoked": "Revocata"
+        },
+        "revoke": {
+            "title": "Revocare “{{name}}”?",
+            "description": "Da ora ogni richiesta con questa chiave viene rifiutata. La chiave resta nell’elenco e nel registro attività; non può più essere usata.",
+            "confirm": "Revoca"
+        }
+    },
+    "datePicker": {
+        "boundsError": "L’intervallo di date disponibile è configurato in modo errato.",
+        "chooseDate": "Scegli la data per {{label}}",
+        "clear": "Cancella",
+        "close": "Chiudi",
+        "deviceTimeZone": "ora del dispositivo",
+        "empty": "{{label}}: nessun valore.",
+        "format": "Inserisci una data in questo formato: {{example}}.",
+        "formatError": "Inserisci un valore valido in questo formato: {{example}}. Usa un anno di quattro cifre.",
+        "maximumError": "Inserisci un valore uguale o precedente a {{max}}.",
+        "minimumError": "Inserisci un valore uguale o successivo a {{min}}.",
+        "nextMonth": "Vai al mese successivo",
+        "previousMonth": "Vai al mese precedente",
+        "required": "Inserisci un valore.",
+        "selected": "{{label}}: {{value}}.",
+        "timeZoneError": "Il fuso orario non è valido.",
+        "today": "Oggi, {{date}}",
+        "zonedFormat": "Formato: {{example}} ({{timeZone}}).",
+        "timeLabel": "Ora",
+        "timeFormatError": "Inserisci un orario valido nel formato a 24 ore, ad esempio {{example}}.",
+        "timeFormat": "Usa il formato a 24 ore, ad esempio {{example}}."
+    },
+    "secretOnce": {
+        "description": "È l’unica volta in cui il segreto viene mostrato. Non viene salvato in chiaro e non si può più visualizzare: inseriscilo ora nel tuo gestore di password o di segreti.",
+        "label": "Segreto",
+        "copy": "Copia il segreto",
+        "copied": "Segreto copiato negli appunti",
+        "copyFailed": "Impossibile copiare il segreto. È selezionato: copialo con la tastiera.",
+        "acknowledge": "Ho salvato il segreto in un luogo sicuro",
+        "done": "Fatto"
+    },
+    "settingsNavigation": {
+        "title": "Impostazioni",
+        "groups": {
+            "account": "Account",
+            "instance": "Istanza",
+            "access": "Accesso",
+            "ai": "AI",
+            "domain": "CMS"
+        },
+        "items": {
+            "profile": "Profilo",
+            "security": "Sicurezza",
+            "general": "Generale",
+            "localization": "Localizzazione",
+            "authentication-security": "Autenticazione e sicurezza",
+            "appearance": "Aspetto",
+            "sidebar": "Barra laterale",
+            "performance": "Performance",
+            "integrations": "Integrazioni",
+            "roles": "Ruoli",
+            "permissions": "Permessi",
+            "jobs": "Job",
+            "api-keys": "Chiavi API",
+            "connected-apps": "App collegate",
+            "mcp-oauth-clients": "Client OAuth MCP",
+            "write-tools": "Strumenti in scrittura",
+            "tool-approvals": "Approvazioni strumenti",
+            "content": "Contenuti",
+            "files-media": "File e media",
+            "api": "API",
+            "report-a-bug": "Segnala un Bug"
         }
     }
 }

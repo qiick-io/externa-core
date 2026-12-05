@@ -30,6 +30,24 @@ import { edit as editProfile } from '@/routes/profile';
 import rolesRoutes from '@/routes/roles';
 import type { AdminRoleRow, BreadcrumbItem, Paginated } from '@/types';
 
+const ROLE_COLUMN_PINNING = { left: ['name'], right: ['actions'] };
+
+/** Keep the role name legible when its identity column is pinned. */
+function RoleNameCell({ role }: { role: AdminRoleRow }) {
+    const { t } = useTranslation();
+
+    return (
+        <span className="flex items-center gap-2">
+            <span className="truncate" title={role.name}>
+                {role.name}
+            </span>
+            {role.is_system && (
+                <Badge variant="muted">{t('roles.systemBadge')}</Badge>
+            )}
+        </span>
+    );
+}
+
 /**
  * Admin roles list with permissions overview and icon row actions.
  */
@@ -140,14 +158,7 @@ export default function AdminRolesIndex({
             id: 'name',
             header: t('roles.columns.name'),
             meta: { cellClassName: 'font-medium' },
-            cell: ({ row }) => (
-                <span className="inline-flex items-center gap-2">
-                    {row.original.name}
-                    {row.original.is_system && (
-                        <Badge variant="muted">{t('roles.systemBadge')}</Badge>
-                    )}
-                </span>
-            ),
+            cell: ({ row }) => <RoleNameCell role={row.original} />,
         },
         {
             id: 'permissions',
@@ -160,6 +171,7 @@ export default function AdminRolesIndex({
         },
         {
             id: 'actions',
+            size: 100,
             header: t('roles.columns.actions'),
             meta: {
                 headerClassName: 'text-right',
@@ -236,6 +248,7 @@ export default function AdminRolesIndex({
                 <PageLayout className="p-0">
                     <DataTable
                         columns={columns}
+                        columnPinning={ROLE_COLUMN_PINNING}
                         data={rows}
                         getRowId={(role) => String(role.id)}
                         pagination={roles}

@@ -117,14 +117,14 @@ export function TablePanel({
     return (
         <div
             className={cn(
-                'flex min-h-0 flex-1 flex-col overflow-hidden',
+                'flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden',
                 className,
             )}
         >
             <div
                 ref={scrollRegionRef}
                 data-slot="table-panel-scroll"
-                className="min-h-0 flex-1 overflow-auto outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset [&_[data-slot=table-container]]:overflow-visible [&_thead]:sticky [&_thead]:top-0 [&_thead]:z-10 [&_thead]:bg-background [&_thead_th]:shadow-[inset_0_-1px_0_var(--color-border)] [&_thead_tr]:border-b-0"
+                className="@container min-h-0 flex-1 overflow-auto overscroll-x-contain focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring [&_[data-slot=table-container]]:overflow-visible [&_thead]:sticky [&_thead]:top-0 [&_thead]:z-10 [&_thead]:bg-background [&_thead_th]:shadow-[inset_0_-1px_0_var(--color-border)] [&_thead_tr]:border-b-0"
             >
                 {children}
             </div>

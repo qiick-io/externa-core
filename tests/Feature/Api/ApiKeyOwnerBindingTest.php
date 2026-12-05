@@ -127,6 +127,7 @@ it('flags an unverified key owner in the admin list and rejects new keys for tha
         'owner_id' => $unverified->id,
         'role_id' => $key->role_id,
         'scopes' => [ApiKeyScopeEnum::CollectionsRead->value],
+        'expires_at' => now()->addDays(90)->toIso8601String(),
     ])->assertUnprocessable()->assertJsonValidationErrors(['owner_id']);
     expect(ApiKey::query()->where('name', 'Pending owner')->doesntExist())->toBeTrue();
 });
@@ -178,6 +179,7 @@ it('defaults owner_id to the creator when storing an API key', function (): void
             'name' => 'Partner key',
             'role_id' => $role->id,
             'scopes' => ['collections:read'],
+            'expires_at' => now()->addDays(90)->toIso8601String(),
         ])
         ->assertRedirect(route('api-keys.index'));
 

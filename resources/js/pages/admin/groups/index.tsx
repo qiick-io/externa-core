@@ -543,6 +543,10 @@ export default function AdminGroupsIndex({
                 >
                     <DataTable
                         columns={columns}
+                        columnPinning={{
+                            left: ['select', 'name'],
+                            right: ['actions'],
+                        }}
                         data={groups.data}
                         getRowId={(group) => String(group.id)}
                         sort={{ id: sort, direction }}

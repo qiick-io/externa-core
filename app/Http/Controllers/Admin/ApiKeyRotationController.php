@@ -10,6 +10,7 @@ use App\Http\Requests\Admin\RotateApiKeyRequest;
 use App\Models\ApiKey;
 use App\Models\User;
 use Illuminate\Http\RedirectResponse;
+use Inertia\Inertia;
 
 /**
  * Rotate a project API key: a new secret, shown once; the old one keeps working for the grace
@@ -23,7 +24,14 @@ class ApiKeyRotationController extends Controller
         $actor = $request->user();
         $issuedApiKey = $rotateApiKeyAction->execute($apiKey, $actor);
 
-        $request->session()->flash('plain_text_api_key', $issuedApiKey->plainTextKey);
+        Inertia::flash([
+            'plain_text_api_key' => $issuedApiKey->plainTextKey,
+            'api_key_issuance' => [
+                'name' => $issuedApiKey->apiKey->name,
+                'reason' => 'rotated',
+                'previous_secret_valid_until' => $issuedApiKey->apiKey->previous_key_valid_until?->toIso8601String(),
+            ],
+        ]);
 
         return redirect()
             ->route('api-keys.index')

@@ -5,7 +5,7 @@ import { ConfirmDestructiveDialog } from '@/components/confirm-destructive-dialo
 import { PageLayout } from '@/components/layout/page-layout';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
-import { Input } from '@/components/ui/input';
+import { DatePicker } from '@/components/admin/date-picker';
 import {
     Item,
     ItemActions,
@@ -16,7 +16,6 @@ import {
     ItemSeparator,
     ItemTitle,
 } from '@/components/ui/item';
-import { Label } from '@/components/ui/label';
 import { Spinner } from '@/components/ui/spinner';
 import {
     Table,
@@ -272,7 +271,13 @@ export default function ItemRevisions({
         <AppLayout breadcrumbs={breadcrumbs}>
             <Head title={t('revisions.pageTitle', { id: item.id })} />
             <PageLayout description={t('revisions.pageDescription')}>
-                <div className="mb-4 flex flex-wrap items-end gap-3">
+                <form
+                    className="mb-4 flex flex-wrap items-end gap-3"
+                    onSubmit={(event) => {
+                        event.preventDefault();
+                        applyFilter();
+                    }}
+                >
                     <Button variant="outline" asChild>
                         <Link
                             href={collections.items.show.url({
@@ -283,39 +288,21 @@ export default function ItemRevisions({
                             {t('revisions.backToItem')}
                         </Link>
                     </Button>
-                    <div className="space-y-1">
-                        <Label htmlFor="history-date-from">
-                            {t('common.from')}
-                        </Label>
-                        <Input
-                            id="history-date-from"
-                            type="date"
-                            value={dateFrom}
-                            onChange={(event) =>
-                                setDateFrom(event.target.value)
-                            }
-                            className="w-auto"
-                            aria-label={t('a11y.fromDate')}
-                        />
-                    </div>
-                    <div className="space-y-1">
-                        <Label htmlFor="history-date-to">
-                            {t('common.to')}
-                        </Label>
-                        <Input
-                            id="history-date-to"
-                            type="date"
-                            value={dateTo}
-                            min={dateFrom || undefined}
-                            onChange={(event) => setDateTo(event.target.value)}
-                            className="w-auto"
-                            aria-label={t('a11y.toDate')}
-                        />
-                    </div>
+                    <DatePicker
+                        label={t('a11y.fromDate')}
+                        value={dateFrom || null}
+                        onChange={(value) => setDateFrom(value ?? '')}
+                    />
+                    <DatePicker
+                        label={t('a11y.toDate')}
+                        value={dateTo || null}
+                        min={dateFrom || undefined}
+                        onChange={(value) => setDateTo(value ?? '')}
+                    />
                     <Button
-                        type="button"
+                        type="submit"
                         variant="secondary"
-                        onClick={applyFilter}
+
                         disabled={loading}
                     >
                         {t('common.filter')}
@@ -328,7 +315,7 @@ export default function ItemRevisions({
                     >
                         {t('common.clear')}
                     </Button>
-                </div>
+                </form>
                 <div className="grid gap-6 lg:grid-cols-2">
                     <div className="space-y-2">
                         <h2 className="text-sm font-medium">

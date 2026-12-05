@@ -117,6 +117,7 @@ export default function JobsIndex({
         },
         {
             id: 'actions',
+            size: 120,
             header: t('jobs.columns.actions'),
             meta: {
                 headerClassName: 'text-right',
@@ -172,6 +173,7 @@ export default function JobsIndex({
                         </h2>
                         <DataTable
                             columns={pendingColumns}
+                            columnPinning={{ left: ['job'] }}
                             data={pending}
                             getRowId={(job) => String(job.id)}
                             emptyState={
@@ -188,6 +190,10 @@ export default function JobsIndex({
                         </h2>
                         <DataTable
                             columns={failedColumns}
+                            columnPinning={{
+                                left: ['job'],
+                                right: ['actions'],
+                            }}
                             data={failed}
                             getRowId={(job) => job.uuid}
                             getRowProps={() => ({ className: 'align-top' })}

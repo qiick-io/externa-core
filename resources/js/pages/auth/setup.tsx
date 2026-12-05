@@ -194,6 +194,7 @@ function SetupField({
     error?: string;
     isRequired?: boolean;
 }) {
+    const isEmail = type === 'email';
     const inputProps = {
         id: name,
         name,
@@ -217,9 +218,9 @@ function SetupField({
             ) : (
                 <Input
                     {...inputProps}
-                    type={type}
-                    autoCapitalize={type === 'email' ? 'none' : undefined}
-                    spellCheck={type === 'email' ? false : undefined}
+                    type={isEmail ? 'email' : 'text'}
+                    autoCapitalize={isEmail ? 'none' : undefined}
+                    spellCheck={isEmail ? false : undefined}
                 />
             )}
             <FieldError id={`${name}-error`}>{error}</FieldError>

@@ -7,6 +7,7 @@ namespace App\Http\Controllers\Admin;
 use App\Actions\ApiKeys\CreateApiKeyAction;
 use App\Actions\ApiKeys\RevokeApiKeyAction;
 use App\Data\Api\ApiKeyData;
+use App\Enums\ApiKeyScopeEnum;
 use App\Enums\RoleEnum;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\StoreApiKeyRequest;
@@ -59,7 +60,7 @@ class ApiKeyController extends Controller
             ->orderBy('last_name')
             ->get(['id', 'first_name', 'last_name', 'email']);
 
-        return Inertia::render('admin/api-keys/index', [
+        return Inertia::render('settings/api-keys', [
             'apiKeys' => ApiKeyResource::collection($keys),
             'roles' => $roles,
             'owners' => $owners->map(fn (User $user): array => [
@@ -68,7 +69,17 @@ class ApiKeyController extends Controller
                 'email' => $user->email,
             ]),
             'currentUserId' => $request->user()?->id,
-            'plainTextKey' => $request->session()->pull('plain_text_api_key'),
+            'statusCheckedAt' => now()->toIso8601String(),
+            'expiryDays' => [
+                'default' => StoreApiKeyRequest::DEFAULT_EXPIRY_DAYS,
+                'maximum' => StoreApiKeyRequest::MAXIMUM_EXPIRY_DAYS,
+            ],
+            'grantableScopes' => $actor instanceof User && Gate::allows('create', ApiKey::class)
+                ? collect(ApiKeyScopeEnum::cases())
+                    ->filter(fn (ApiKeyScopeEnum $scope): bool => $permissions->canGrantScope($actor, $scope))
+                    ->map(fn (ApiKeyScopeEnum $scope): string => $scope->value)
+                    ->values()
+                : [],
         ]);
     }
 
@@ -76,10 +87,12 @@ class ApiKeyController extends Controller
     {
         /** @var User $creator */
         $creator = $request->user();
-        $issuedApiKey = $createApiKeyAction->execute(ApiKeyData::fromValidated($creator, $request->validated()));
+        $issuedApiKey = $createApiKeyAction->execute(ApiKeyData::fromValidated($creator, $request->safe()));
 
-        // Flash then redirect so index can pull the one-time secret into props
-        $request->session()->flash('plain_text_api_key', $issuedApiKey->plainTextKey);
+        Inertia::flash([
+            'plain_text_api_key' => $issuedApiKey->plainTextKey,
+            'api_key_issuance' => ['name' => $issuedApiKey->apiKey->name, 'reason' => 'created'],
+        ]);
 
         return redirect()
             ->route('api-keys.index')

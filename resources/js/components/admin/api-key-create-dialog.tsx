@@ -1,0 +1,286 @@
+import { useForm } from '@inertiajs/react';
+import { KeyRound } from 'lucide-react';
+import { useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { ApiKeyForm } from '@/components/api-keys/api-key-form';
+import type { ApiKeyFormValues } from '@/components/api-keys/api-key-form';
+import { Button } from '@/components/ui/button';
+import {
+    Dialog,
+    DialogContent,
+    DialogDescription,
+    DialogFooter,
+    DialogHeader,
+    DialogTitle,
+} from '@/components/ui/dialog';
+import {
+    Field,
+    FieldDescription,
+    FieldError,
+    FieldLabel,
+} from '@/components/ui/field';
+import { Input } from '@/components/ui/input';
+import {
+    NativeSelect,
+    NativeSelectOption,
+} from '@/components/ui/native-select';
+import { useReturnFocus } from '@/hooks/use-return-focus';
+import type { ApiKeyScopeAction } from '@/lib/api-key-scopes';
+import apiKeys from '@/routes/api-keys';
+
+const FORM_ID = 'api-key-create-form';
+const SCOPE_RESOURCES = ['collections', 'files', 'mcp'] as const;
+const SCOPE_ACTIONS: readonly ApiKeyScopeAction[] = ['read', 'write'];
+
+type ApiKeyCreateDialogProps = {
+    roles: { id: number; name: string }[];
+    owners: { id: number; name: string; email: string }[];
+    currentUserId: number | null;
+    grantableScopes: string[];
+    expiryDays: { default: number; maximum: number };
+    onClose: () => void;
+};
+
+/** Issue a key through the shared form and Externa's role, owner and collection perimeter. */
+export function ApiKeyCreateDialog({
+    roles,
+    owners,
+    currentUserId,
+    grantableScopes,
+    expiryDays,
+    onClose,
+}: ApiKeyCreateDialogProps) {
+    const { t } = useTranslation();
+    const returnFocus = useReturnFocus();
+    const hasIssuedKey = useRef(false);
+    const [expiry] = useState(() => {
+        const now = new Date();
+        const dateAfter = (days: number) => {
+            const date = new Date(now);
+            date.setUTCDate(date.getUTCDate() + days);
+
+            return date.toISOString().slice(0, 16);
+        };
+
+        return {
+            initialValue: dateAfter(expiryDays.default),
+            min: new Date(now.getTime() + 60_000).toISOString().slice(0, 16),
+            max: dateAfter(expiryDays.maximum),
+        };
+    });
+    const defaultOwner =
+        owners.find(({ id }) => id === currentUserId) ?? owners[0];
+    const form = useForm<
+        ApiKeyFormValues & {
+            role_id: string;
+            owner_id: string;
+            collection_slugs: string;
+        }
+    >({
+        name: '',
+        scopes: [],
+        expires_at: expiry.initialValue,
+        ip_allowlist: '',
+        rate_limit_per_minute: '',
+        role_id: roles[0] ? String(roles[0].id) : '',
+        owner_id: defaultOwner ? String(defaultOwner.id) : '',
+        collection_slugs: '',
+    });
+    const errorFor = (field: string) =>
+        Object.entries(form.errors).find(([name]) => name === field)?.[1] ??
+        Object.entries(form.errors).find(([name]) =>
+            name.startsWith(`${field}.`),
+        )?.[1];
+
+    const ownerError = form.errors.owner_id;
+    const collectionError = errorFor('collection_slugs');
+    const resources = SCOPE_RESOURCES.map((resource) => ({
+        resource,
+        label: t(`settings.apiKeys.resources.${resource}`),
+        availableActions: SCOPE_ACTIONS.filter((action) =>
+            grantableScopes.includes(`${resource}:${action}`),
+        ),
+    }));
+    const canSubmit =
+        !form.processing &&
+        form.data.scopes.length > 0 &&
+        form.data.role_id !== '' &&
+        form.data.owner_id !== '';
+
+    const submit = () => {
+        if (!canSubmit) {
+            return;
+        }
+
+        form.transform((values) => ({
+            ...values,
+            role_id: Number(values.role_id),
+            owner_id: Number(values.owner_id),
+            rate_limit_per_minute: values.rate_limit_per_minute
+                ? Number(values.rate_limit_per_minute)
+                : null,
+        }));
+        form.post(apiKeys.store.url(), {
+            preserveScroll: true,
+            onSuccess: () => {
+                hasIssuedKey.current = true;
+                onClose();
+            },
+        });
+    };
+
+    return (
+        <Dialog
+            open
+            onOpenChange={(isOpen) => !isOpen && !form.processing && onClose()}
+        >
+            <DialogContent
+                className="sm:max-w-2xl"
+                data-testid="api-key-create-dialog"
+                onOpenAutoFocus={returnFocus.onOpenAutoFocus}
+                onCloseAutoFocus={(event) => {
+                    // The success response moves focus to the one-time secret dialog.
+                    if (hasIssuedKey.current) {
+                        event.preventDefault();
+
+                        return;
+                    }
+
+                    returnFocus.onCloseAutoFocus(event);
+                }}
+            >
+                <DialogHeader>
+                    <DialogTitle>{t('settings.apiKeys.create')}</DialogTitle>
+                    <DialogDescription>
+                        {t('settings.apiKeys.createDescription')}
+                    </DialogDescription>
+                </DialogHeader>
+
+                <div className="max-h-[min(70dvh,36rem)] overflow-y-auto p-1">
+                    {grantableScopes.length === 0 && (
+                        <p className="mb-4 text-sm text-muted-foreground">
+                            {t('settings.apiKeys.noGrantableScopes')}
+                        </p>
+                    )}
+                    <ApiKeyForm
+                        id={FORM_ID}
+                        values={form.data}
+                        onFieldChange={form.setData}
+                        onSubmit={submit}
+                        errors={{
+                            ...form.errors,
+                            scopes: errorFor('scopes'),
+                            ip_allowlist: errorFor('ip_allowlist'),
+                        }}
+                        resources={resources}
+                        isProcessing={form.processing}
+                        expiry={{
+                            isRequired: true,
+                            timeZone: 'UTC',
+                            min: expiry.min,
+                            max: expiry.max,
+                        }}
+                        role={{
+                            options: roles.map((role) => ({
+                                value: String(role.id),
+                                label: role.name,
+                            })),
+                            value: form.data.role_id,
+                            onChange: (value) => form.setData('role_id', value),
+                            error: form.errors.role_id,
+                        }}
+                    >
+                        <Field data-invalid={Boolean(ownerError) || undefined}>
+                            <FieldLabel htmlFor="api-key-owner">
+                                {t('settings.apiKeys.owner')}
+                            </FieldLabel>
+                            <NativeSelect
+                                id="api-key-owner"
+                                value={form.data.owner_id}
+                                onChange={(event) =>
+                                    form.setData('owner_id', event.target.value)
+                                }
+                                disabled={form.processing}
+                                aria-invalid={Boolean(ownerError)}
+                                aria-describedby={
+                                    ownerError
+                                        ? 'api-key-owner-error'
+                                        : 'api-key-owner-hint'
+                                }
+                            >
+                                {owners.map((owner) => (
+                                    <NativeSelectOption
+                                        key={owner.id}
+                                        value={owner.id}
+                                    >
+                                        {t('settings.apiKeys.ownerOption', {
+                                            name: owner.name,
+                                            email: owner.email,
+                                        })}
+                                    </NativeSelectOption>
+                                ))}
+                            </NativeSelect>
+                            <FieldDescription id="api-key-owner-hint">
+                                {t('settings.apiKeys.ownerHelp')}
+                            </FieldDescription>
+                            <FieldError id="api-key-owner-error">
+                                {ownerError}
+                            </FieldError>
+                        </Field>
+
+                        <Field
+                            data-invalid={Boolean(collectionError) || undefined}
+                        >
+                            <FieldLabel htmlFor="api-key-collection-slugs">
+                                {t('settings.apiKeys.collectionSlugs')}
+                            </FieldLabel>
+                            <Input
+                                id="api-key-collection-slugs"
+                                value={form.data.collection_slugs}
+                                onChange={(event) =>
+                                    form.setData(
+                                        'collection_slugs',
+                                        event.target.value,
+                                    )
+                                }
+                                disabled={form.processing}
+                                aria-invalid={Boolean(collectionError)}
+                                aria-describedby={
+                                    collectionError
+                                        ? 'api-key-collection-error'
+                                        : 'api-key-collection-hint'
+                                }
+                            />
+                            <FieldDescription id="api-key-collection-hint">
+                                {t('settings.apiKeys.collectionSlugsHelp')}
+                            </FieldDescription>
+                            <FieldError id="api-key-collection-error">
+                                {collectionError}
+                            </FieldError>
+                        </Field>
+                    </ApiKeyForm>
+                </div>
+
+                <DialogFooter>
+                    <Button
+                        type="button"
+                        variant="outline"
+                        disabled={form.processing}
+                        onClick={onClose}
+                    >
+                        {t('common.cancel')}
+                    </Button>
+                    <Button
+                        type="submit"
+                        form={FORM_ID}
+                        disabled={!canSubmit}
+                        data-testid="api-key-create-submit"
+                    >
+                        <KeyRound />
+                        {t('settings.apiKeys.create')}
+                    </Button>
+                </DialogFooter>
+            </DialogContent>
+        </Dialog>
+    );
+}

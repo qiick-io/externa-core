@@ -91,6 +91,7 @@ export default function ConnectedApps({
         },
         {
             id: 'actions',
+            size: 40,
             header: t('connectedApps.columns.actions'),
             meta: {
                 headerClassName: 'w-[1%] text-right',
@@ -120,6 +121,7 @@ export default function ConnectedApps({
                 <PageLayout description={t('connectedApps.description')}>
                     <DataTable
                         columns={columns}
+                        columnPinning={{ left: ['client'], right: ['actions'] }}
                         data={connectedApps}
                         getRowId={(row) => String(row.id)}
                         emptyState={

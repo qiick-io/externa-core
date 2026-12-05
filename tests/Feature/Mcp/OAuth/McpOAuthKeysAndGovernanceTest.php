@@ -16,6 +16,20 @@ beforeEach(function (): void {
     $this->withoutVite();
 });
 
+it('keeps client administration reachable to managers when OAuth is disabled', function (): void {
+    config(['ai.mcp.oauth.enabled' => false]);
+    $manager = grantAiPermissions(User::factory()->create(), [PermissionEnum::CanManageApiKeys->value]);
+
+    $this->actingAs($manager)->get(route('mcp-oauth-clients.index'))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page->component('admin/mcp-oauth-clients/index')
+            ->where('isMcpOAuthEnabled', false));
+
+    $this->actingAs(User::factory()->create())
+        ->get(route('mcp-oauth-clients.index'))
+        ->assertForbidden();
+});
+
 it('answers 503 with a clear error when OAuth is on but Passport keys are missing', function (): void {
     config([
         'ai.mcp.enabled' => true,

@@ -58,31 +58,30 @@ export function StringFieldEntry(props: FieldInputProps) {
     const { field, id, name, locales, readonly, defaultValue, hasError } =
         props;
     const stringSettings = parseStringFieldSettings(field.settings);
+    const isNumeric = ['integer', 'float', 'decimal'].includes(
+        stringSettings.inputType,
+    );
+    const inputProps = {
+        id,
+        name,
+        defaultValue: scalarToString(defaultValue, ''),
+        placeholder: getFieldPlaceholder(field.settings, locales),
+        maxLength: stringSettings.maxLength ?? undefined,
+        readOnly: readonly,
+        'aria-invalid': hasError,
+        'aria-describedby': errorDescribedBy(props),
+    };
 
     return (
         <InputWithIcons
             iconLeft={stringSettings.iconLeft}
             iconRight={stringSettings.iconRight}
         >
-            <Input
-                id={id}
-                type={
-                    stringSettings.masked
-                        ? 'password'
-                        : stringSettings.inputType === 'integer' ||
-                            stringSettings.inputType === 'float' ||
-                            stringSettings.inputType === 'decimal'
-                          ? 'number'
-                          : 'text'
-                }
-                name={name}
-                defaultValue={scalarToString(defaultValue, '')}
-                placeholder={getFieldPlaceholder(field.settings, locales)}
-                maxLength={stringSettings.maxLength ?? undefined}
-                readOnly={readonly}
-                aria-invalid={hasError}
-                aria-describedby={errorDescribedBy(props)}
-            />
+            {stringSettings.masked ? (
+                <Input {...inputProps} type="password" />
+            ) : (
+                <Input {...inputProps} type={isNumeric ? 'number' : 'text'} />
+            )}
         </InputWithIcons>
     );
 }

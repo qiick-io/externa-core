@@ -302,7 +302,8 @@
         "movedIntoGroup": "In {{group}} verschoben, Position {{position}}",
         "movedOutOfGroup": "Aus der Gruppe verschoben, Position {{position}}",
         "moveToPreviousColumn": "Zur vorherigen Spalte verschieben",
-        "moveToNextColumn": "Zur nächsten Spalte verschieben"
+        "moveToNextColumn": "Zur nächsten Spalte verschieben",
+        "openTableRow": "Drücke die Eingabe- oder Leertaste, um diese Zeile zu öffnen."
     },
     "auth": {
         "setup": {
@@ -384,10 +385,9 @@
     "settings": {
         "layout": {
             "title": "Einstellungen",
-            "description": "Profil und Kontoeinstellungen verwalten",
+            "description": "Konto und Einstellungen verwalten.",
             "navAria": "Einstellungen",
             "sectionAccount": "Konto",
-            "sectionProject": "Projekt",
             "sectionAccess": "Zugriff",
             "profile": "Profil",
             "security": "Sicherheit",
@@ -407,7 +407,7 @@
             "integrations": "Integrationen",
             "sidebar": "Seitenleiste",
             "aiTools": "KI-Schreibwerkzeuge",
-            "pendingToolCalls": "KI-Tool-Freigaben",
+            "pendingToolCalls": "Tool-Freigaben",
             "sectionAi": "KI",
             "aiToolsNav": "Schreibwerkzeuge",
             "pendingToolCallsNav": "Tool-Freigaben",
@@ -416,32 +416,25 @@
             "connectedApps": "Verbundene Apps"
         },
         "profile": {
-            "breadcrumb": "Profileinstellungen",
-            "head": "Profileinstellungen",
-            "title": "Profilinformationen",
+            "breadcrumb": "Profil",
+            "head": "Profil",
+            "title": "Profil",
             "description": "Aktualisieren Sie Ihre Profildaten und E-Mail-Adresse",
             "unverified": "Ihre E-Mail-Adresse ist nicht bestätigt.",
             "resend": "Hier klicken, um die Bestätigungs-E-Mail erneut zu senden.",
-            "linkSent": "Ein neuer Bestätigungslink wurde an Ihre E-Mail-Adresse gesendet."
+            "linkSent": "Ein neuer Bestätigungslink wurde an Ihre E-Mail-Adresse gesendet.",
+            "personalAppearance": "Persönliches Erscheinungsbild",
+            "personalAppearanceDescription": "Wähle den Farbmodus für diesen Browser."
         },
         "apiKeys": {
             "description": "Bearer-Tokens für /api/v1. Berechtigungen kommen von der gewählten Rolle (Public für anonym-äquivalenten Zugriff).",
             "create": "API-Schlüssel erstellen",
-            "createTitle": "API-Schlüssel erstellen",
-            "createDescription": "Namen vergeben, Rolle und Besitzer wählen, optional Scopes einschränken.",
-            "secretBanner": "Schlüssel jetzt kopieren — er wird nicht erneut angezeigt.",
+            "createDescription": "Wähle die Rolle, den Eigentümer und die Berechtigungen für den neuen Schlüssel.",
             "collectionSlugs": "Collection-Allowlist (optional, Slugs kommagetrennt)",
             "collectionSlugsHelp": "Leer lassen, um alle Collections der Rolle zuzulassen. Scopes schränken nur ein.",
             "owner": "Besitzer",
             "ownerHelp": "Der Besitzer muss eine bestätigte E-Mail-Adresse haben. Der Schlüssel kann dessen Berechtigungen nicht überschreiten.",
             "ownerUnverified": "E-Mail-Adresse des Besitzers unbestätigt",
-            "readOnly": "Nur Lesen (Create, Update und Delete blockieren)",
-            "scopes": "Scopes",
-            "filesScope": "Datei-Zugriff",
-            "filesScopeHelp": "none = keine Files-API; read = nur Liste/Download; all = lesen+schreiben (weiterhin read-only und Rolle).",
-            "filesScopeNone": "Kein",
-            "filesScopeRead": "Lesen",
-            "filesScopeAll": "Alles",
             "service": {
                 "imported": "Importiertes Dienstkonto",
                 "assignOrReissue": "Weisen Sie eine verantwortliche Person zu oder stellen Sie den Schlüssel für eine Person neu aus.",
@@ -458,30 +451,17 @@
                 "proposedFilter": "Neuer Filter für vorgeschlagene Werte {{filter}}.",
                 "files": "Dateien",
                 "review": "Änderungen prüfen",
-                "confirm": "Ersetzung bestätigen"
+                "confirm": "Ersetzung bestätigen",
+                "source": "Herkunft"
             },
-            "confirm": {
-                "revokeTitle": "API-Schlüssel „{{name}}“ widerrufen?",
-                "revokeDescription": "Dieser Schlüssel funktioniert sofort nicht mehr.",
-                "revokeConfirm": "Widerrufen"
-            },
-            "columns": {
-                "name": "Name",
-                "prefix": "Präfix",
-                "role": "Rolle",
-                "status": "Status",
-                "actions": "Aktionen"
-            },
-            "status": {
-                "active": "Aktiv",
-                "revoked": "Widerrufen"
-            },
-            "revoke": "Schlüssel widerrufen",
-            "secretValue": "Neuer API-Schlüssel",
-            "selectRole": "Rolle auswählen",
-            "ipAllowlist": "IP-Allowlist (optional, kommagetrennt)",
-            "rateLimit": "Rate-Limit / Minute (optional)",
-            "expiresAt": "Läuft ab am"
+            "noGrantableScopes": "Bitte einen Administrator um die Berechtigung, Zugriff auf mindestens eine Ressource zu gewähren.",
+            "ownerOption": "{{name}} ({{email}})",
+            "collectionAllowlist": "Zugelassene Sammlungen",
+            "resources": {
+                "collections": "Sammlungen",
+                "files": "Dateien",
+                "mcp": "MCP"
+            }
         },
         "notificationSounds": {
             "title": "Benachrichtigungstöne",
@@ -493,8 +473,8 @@
             "test": "Ton testen"
         },
         "security": {
-            "breadcrumb": "Sicherheitseinstellungen",
-            "head": "Sicherheitseinstellungen",
+            "breadcrumb": "Sicherheit",
+            "head": "Sicherheit",
             "passwordTitle": "Passwort aktualisieren",
             "passwordDescription": "Verwenden Sie ein langes, zufälliges Passwort, um Ihr Konto zu schützen",
             "currentPassword": "Aktuelles Passwort",
@@ -521,8 +501,8 @@
             "passkeysNeedHttps": "Passkeys benötigen HTTPS."
         },
         "project": {
-            "breadcrumb": "Projekteinstellungen",
-            "head": "Projekteinstellungen",
+            "breadcrumb": "Allgemein",
+            "head": "Allgemein",
             "generalTitle": "Allgemein",
             "generalDescription": "Projektidentität und Support-Links",
             "name": "Projektname",
@@ -717,8 +697,8 @@
             "publicApiDescription": "CORS / Origin-Allowlist für die Public CMS API.",
             "publicApiTitle": "Public CMS API",
             "localization": {
-                "breadcrumb": "Lokalisierungseinstellungen",
-                "head": "Lokalisierungseinstellungen",
+                "breadcrumb": "Lokalisierung",
+                "head": "Lokalisierung",
                 "title": "Admin-Sprache",
                 "description": "Standardsprache der Admin-Oberfläche"
             },
@@ -727,16 +707,16 @@
                 "head": "Authentifizierung & Sicherheit"
             },
             "contentNav": {
-                "breadcrumb": "Inhaltseinstellungen",
-                "head": "Inhaltseinstellungen"
+                "breadcrumb": "Inhalt",
+                "head": "Inhalt"
             },
             "filesNav": {
                 "breadcrumb": "Dateien & Medien",
                 "head": "Dateien & Medien"
             },
             "apiNav": {
-                "breadcrumb": "API-Einstellungen",
-                "head": "API-Einstellungen"
+                "breadcrumb": "API",
+                "head": "API"
             },
             "integrationsNav": {
                 "breadcrumb": "Integrationen",
@@ -750,8 +730,8 @@
             "oidcBackchannelHint": "Registrieren Sie diese Back-Channel-Logout-URI beim IdP: {{url}}"
         },
         "appearance": {
-            "breadcrumb": "Darstellungseinstellungen",
-            "head": "Darstellungseinstellungen",
+            "breadcrumb": "Darstellung",
+            "head": "Darstellung",
             "title": "Darstellungseinstellungen",
             "description": "Projekt-Branding und Standard-Theme aktualisieren",
             "brandingTitle": "Branding",
@@ -772,8 +752,8 @@
             "dark": "Dunkel",
             "system": "System",
             "sidebar": {
-                "breadcrumb": "Seitenleisten-Einstellungen",
-                "head": "Seitenleisten-Einstellungen"
+                "breadcrumb": "Seitenleiste",
+                "head": "Seitenleiste"
             },
             "themePresetTitle": "Theme-Preset",
             "themePresetDescription": "Wähle eine integrierte Palette für das Admin. Eine eigene Markenfarbe überschreibt weiterhin Primary.",
@@ -867,9 +847,9 @@
             "unknownActor": "—"
         },
         "aiTools": {
-            "breadcrumb": "KI-Schreibwerkzeuge",
-            "head": "KI-Schreibwerkzeuge",
-            "title": "KI-Schreibwerkzeuge",
+            "breadcrumb": "Schreibwerkzeuge",
+            "head": "Schreibwerkzeuge",
+            "title": "Schreibwerkzeuge",
             "description": "Wählen Sie, welche KI-Schreibwerkzeug-Klassen laufen dürfen; standardmäßig sind alle erlaubt. Destruktive Aktionen (Löschen, Benutzer, Rollen, Gruppen) brauchen zusätzlich AI_TOOLS_DESTRUCTIVE_ENABLED=true und werden einzeln freigegeben.",
             "killSwitchLabel": "Env-Kill-Switch",
             "killSwitchOn": "aktiviert (Standard)",
@@ -2962,7 +2942,7 @@
         }
     },
     "pendingToolCalls": {
-        "head": "KI-Tool-Freigaben",
+        "head": "Tool-Freigaben",
         "description": "MCP-Tool-Aufrufe, die auf einen Benutzer mit passender Berechtigung warten.",
         "colTool": "Werkzeug",
         "colArgs": "Argumente",
@@ -3130,7 +3110,9 @@
             "unused": "Ungenutzt"
         },
         "bulkBlock": "Ausgewählte sperren",
-        "pruneUnused": "Unbenutzte Clients bereinigen"
+        "pruneUnused": "Unbenutzte Clients bereinigen",
+        "disabledTitle": "MCP OAuth ist deaktiviert",
+        "disabledDescription": "Du kannst bestehende Clientregistrierungen weiterhin prüfen, sperren und entfernen."
     },
     "connectedApps": {
         "head": "Verbundene Apps",
@@ -3149,6 +3131,135 @@
             "title": "{{name}} widerrufen?",
             "description": "Der Client verliert sofort den Zugriff: Seine nächste Anfrage wird abgelehnt, und er kann sein Token nicht erneuern. Um ihn wieder zu nutzen, verbinde ihn erneut.",
             "confirm": "Zugriff widerrufen"
+        }
+    },
+    "apiKeys": {
+        "form": {
+            "requiredHint": "Mit * markierte Felder sind Pflichtfelder.",
+            "name": "Name",
+            "nameRequired": "Gib einen Namen ein.",
+            "nameDescription": "Geben Sie an, was den Schlüssel verwendet, damit er sich beim Rotieren oder Widerrufen finden lässt.",
+            "restrictions": "Einschränkungen",
+            "restrictionsDescription": "Optionale Einschränkungen für die Nutzung des Schlüssels.",
+            "expiresAt": "Läuft ab",
+            "expiresAtDescription": "Der Schlüssel funktioniert ab diesem Zeitpunkt nicht mehr. Sie werden vorher benachrichtigt.",
+            "ipAllowlist": "Erlaubte IP-Adressen",
+            "ipAllowlistDescription": "Adressen oder CIDR-Bereiche, durch Kommas getrennt. Anfragen von anderen Adressen werden abgelehnt.",
+            "ipAllowlistPlaceholder": "203.0.113.4, 10.0.0.0/8",
+            "rateLimit": "Anfragen pro Minute",
+            "rateLimitDescription": "Anfragen über diesem Limit werden bis zum Ende der Minute mit 429 abgelehnt.",
+            "role": "Rolle",
+            "selectRole": "Rolle auswählen"
+        },
+        "scopes": {
+            "legend": "Berechtigungen",
+            "description": "Was der Schlüssel mit jeder Ressource tun darf. Schreiben schließt Lesen ein.",
+            "none": "Kein Zugriff",
+            "unavailable": "Mit Ihrem Konto können Sie keinen Zugriff auf diese Ressource gewähren.",
+            "unavailableLevel": "Die gewählte Zugriffsstufe ist nicht verfügbar. Wählen Sie eine andere Stufe.",
+            "read": "Lesen",
+            "write": "Schreiben"
+        },
+        "secret": {
+            "createdTitle": "Schlüssel für „{{name}}“ kopieren",
+            "rotatedTitle": "Neues Geheimnis für „{{name}}“ kopieren",
+            "description": "Der Schlüssel wird nur dieses eine Mal angezeigt. Er wird nicht gespeichert und kann nicht erneut angezeigt werden: Legen Sie ihn jetzt in Ihrem Passwort- oder Secret-Manager ab.",
+            "previousSecretValidUntil": "Das bisherige Geheimnis bleibt bis {{date}} gültig.",
+            "label": "API-Schlüssel",
+            "copy": "Schlüssel kopieren",
+            "copied": "Schlüssel in die Zwischenablage kopiert",
+            "copyFailed": "Der Schlüssel konnte nicht kopiert werden. Er ist markiert: Kopieren Sie ihn mit der Tastatur.",
+            "announcement": "API-Schlüssel für {{name}} erstellt. Er wird nur einmal angezeigt.",
+            "acknowledge": "Ich habe den Schlüssel sicher gespeichert",
+            "done": "Fertig"
+        },
+        "list": {
+            "name": "Name",
+            "key": "Schlüssel",
+            "permissions": "Berechtigungen",
+            "lastUsed": "Zuletzt verwendet",
+            "expires": "Läuft ab",
+            "status": "Status",
+            "actions": "Aktionen",
+            "never": "Nie",
+            "neverUsed": "Nie verwendet",
+            "noPermissions": "Keine Berechtigungen",
+            "rotate": "{{name}} rotieren",
+            "revoke": "{{name}} widerrufen"
+        },
+        "status": {
+            "active": "Aktiv",
+            "expired": "Abgelaufen",
+            "revoked": "Widerrufen"
+        },
+        "revoke": {
+            "title": "„{{name}}“ widerrufen?",
+            "description": "Ab sofort wird jede Anfrage mit diesem Schlüssel abgelehnt. Der Schlüssel bleibt in der Liste und im Aktivitätsprotokoll; er kann nicht wieder verwendet werden.",
+            "confirm": "Widerrufen"
+        }
+    },
+    "datePicker": {
+        "boundsError": "Der verfügbare Datumsbereich ist falsch konfiguriert.",
+        "chooseDate": "Datum für {{label}} auswählen",
+        "clear": "Leeren",
+        "close": "Schließen",
+        "deviceTimeZone": "Gerätezeit",
+        "empty": "{{label}}: kein Wert.",
+        "format": "Gib ein Datum in diesem Format ein: {{example}}.",
+        "formatError": "Gib einen gültigen Wert in diesem Format ein: {{example}}. Verwende eine vierstellige Jahreszahl.",
+        "maximumError": "Gib einen Wert bis einschließlich {{max}} ein.",
+        "minimumError": "Gib einen Wert ab {{min}} ein.",
+        "nextMonth": "Zum nächsten Monat",
+        "previousMonth": "Zum vorherigen Monat",
+        "required": "Gib einen Wert ein.",
+        "selected": "{{label}}: {{value}}.",
+        "timeZoneError": "Die Zeitzone ist ungültig.",
+        "today": "Heute, {{date}}",
+        "zonedFormat": "Format: {{example}} ({{timeZone}}).",
+        "timeLabel": "Uhrzeit",
+        "timeFormatError": "Geben Sie eine gültige Uhrzeit im 24-Stunden-Format ein, zum Beispiel {{example}}.",
+        "timeFormat": "Verwenden Sie das 24-Stunden-Format, zum Beispiel {{example}}."
+    },
+    "secretOnce": {
+        "description": "Das Geheimnis wird nur dieses eine Mal angezeigt. Es wird nicht im Klartext gespeichert und kann nicht erneut angezeigt werden: Legen Sie es jetzt in Ihrem Passwort- oder Secret-Manager ab.",
+        "label": "Geheimnis",
+        "copy": "Geheimnis kopieren",
+        "copied": "Geheimnis in die Zwischenablage kopiert",
+        "copyFailed": "Das Geheimnis konnte nicht kopiert werden. Es ist markiert: Kopieren Sie es mit der Tastatur.",
+        "acknowledge": "Ich habe das Geheimnis sicher gespeichert",
+        "done": "Fertig"
+    },
+    "settingsNavigation": {
+        "title": "Einstellungen",
+        "groups": {
+            "account": "Konto",
+            "instance": "Instanz",
+            "access": "Zugriff",
+            "ai": "KI",
+            "domain": "CMS"
+        },
+        "items": {
+            "profile": "Profil",
+            "security": "Sicherheit",
+            "general": "Allgemein",
+            "localization": "Lokalisierung",
+            "authentication-security": "Authentifizierung & Sicherheit",
+            "appearance": "Darstellung",
+            "sidebar": "Seitenleiste",
+            "performance": "Leistung",
+            "integrations": "Integrationen",
+            "roles": "Rollen",
+            "permissions": "Berechtigungen",
+            "jobs": "Jobs",
+            "api-keys": "API-Schlüssel",
+            "connected-apps": "Verbundene Apps",
+            "mcp-oauth-clients": "MCP-OAuth-Clients",
+            "write-tools": "Schreibwerkzeuge",
+            "tool-approvals": "Tool-Freigaben",
+            "content": "Inhalt",
+            "files-media": "Dateien & Medien",
+            "api": "API",
+            "report-a-bug": "Bug melden"
         }
     }
 }

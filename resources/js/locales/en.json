@@ -192,7 +192,7 @@
         "users": "Users",
         "groups": "Groups",
         "roles": "Roles",
-        "apiKeys": "API Keys",
+        "apiKeys": "API keys",
         "permissions": "Permissions",
         "admin": "Admin",
         "assistant": "Assistant",
@@ -302,7 +302,8 @@
         "movedIntoGroup": "Moved into {{group}}, position {{position}}",
         "movedOutOfGroup": "Moved out of group, position {{position}}",
         "moveToPreviousColumn": "Move to previous column",
-        "moveToNextColumn": "Move to next column"
+        "moveToNextColumn": "Move to next column",
+        "openTableRow": "Press Enter or Space to open this row."
     },
     "auth": {
         "setup": {
@@ -384,10 +385,9 @@
     "settings": {
         "layout": {
             "title": "Settings",
-            "description": "Manage your profile and account settings",
+            "description": "Manage your account and settings.",
             "navAria": "Settings",
             "sectionAccount": "Account",
-            "sectionProject": "Project",
             "sectionAccess": "Access",
             "profile": "Profile",
             "security": "Security",
@@ -396,7 +396,7 @@
             "performance": "Performance",
             "roles": "Roles",
             "permissions": "Permissions",
-            "apiKeys": "API Keys",
+            "apiKeys": "API keys",
             "reportBug": "Report a Bug",
             "general": "General",
             "localization": "Localization",
@@ -407,7 +407,7 @@
             "integrations": "Integrations",
             "sidebar": "Sidebar",
             "aiTools": "AI write tools",
-            "pendingToolCalls": "AI tool approvals",
+            "pendingToolCalls": "Tool approvals",
             "sectionAi": "AI",
             "aiToolsNav": "Write tools",
             "pendingToolCallsNav": "Tool approvals",
@@ -416,32 +416,25 @@
             "connectedApps": "Connected apps"
         },
         "profile": {
-            "breadcrumb": "Profile settings",
-            "head": "Profile settings",
-            "title": "Profile information",
+            "breadcrumb": "Profile",
+            "head": "Profile",
+            "title": "Profile",
             "description": "Update your profile details and email address",
             "unverified": "Your email address is unverified.",
             "resend": "Click here to resend the verification email.",
-            "linkSent": "A new verification link has been sent to your email address."
+            "linkSent": "A new verification link has been sent to your email address.",
+            "personalAppearance": "Personal appearance",
+            "personalAppearanceDescription": "Choose the colour mode for this browser."
         },
         "apiKeys": {
             "description": "Bearer tokens for /api/v1. Permissions come from the selected role (use Public for anonymous-equivalent access).",
             "create": "Create API key",
-            "createTitle": "Create API key",
-            "createDescription": "Name the key, pick a role and owner, then optionally narrow scopes.",
-            "secretBanner": "Copy this key now — it will not be shown again.",
+            "createDescription": "Choose the role, owner and permissions for the new key.",
             "collectionSlugs": "Collection allowlist (optional, comma-separated slugs)",
             "collectionSlugsHelp": "Leave empty to allow every collection the role can access. Scopes only narrow access.",
             "owner": "Owner",
             "ownerHelp": "The owner must have a verified email address. The key cannot exceed the owner's permissions.",
             "ownerUnverified": "Owner email unverified",
-            "readOnly": "Read-only (block create, update, and delete)",
-            "scopes": "Scopes",
-            "filesScope": "File access",
-            "filesScopeHelp": "none = no Files API; read = list/download only; all = read+write (still subject to read-only and role).",
-            "filesScopeNone": "None",
-            "filesScopeRead": "Read",
-            "filesScopeAll": "All",
             "service": {
                 "imported": "Imported service account",
                 "assignOrReissue": "Assign a responsible administrator or reissue the key to a human owner.",
@@ -458,30 +451,17 @@
                 "proposedFilter": "New item filter for proposed values {{filter}}.",
                 "files": "Files",
                 "review": "Review changes",
-                "confirm": "Confirm replacement"
+                "confirm": "Confirm replacement",
+                "source": "Source"
             },
-            "confirm": {
-                "revokeTitle": "Revoke API key “{{name}}”?",
-                "revokeDescription": "This key will stop working immediately.",
-                "revokeConfirm": "Revoke"
-            },
-            "columns": {
-                "name": "Name",
-                "prefix": "Prefix",
-                "role": "Role",
-                "status": "Status",
-                "actions": "Actions"
-            },
-            "status": {
-                "active": "Active",
-                "revoked": "Revoked"
-            },
-            "revoke": "Revoke key",
-            "secretValue": "New API key",
-            "selectRole": "Select role",
-            "ipAllowlist": "IP allowlist (optional, comma-separated)",
-            "rateLimit": "Rate limit / minute (optional)",
-            "expiresAt": "Expires at"
+            "noGrantableScopes": "Ask an administrator for permission to grant access to at least one resource.",
+            "ownerOption": "{{name}} ({{email}})",
+            "collectionAllowlist": "Collection allowlist",
+            "resources": {
+                "collections": "Collections",
+                "files": "Files",
+                "mcp": "MCP"
+            }
         },
         "notificationSounds": {
             "title": "Notification sounds",
@@ -493,8 +473,8 @@
             "test": "Test sound"
         },
         "security": {
-            "breadcrumb": "Security settings",
-            "head": "Security settings",
+            "breadcrumb": "Security",
+            "head": "Security",
             "passwordTitle": "Update password",
             "passwordDescription": "Ensure your account is using a long, random password to stay secure",
             "currentPassword": "Current password",
@@ -521,8 +501,8 @@
             "passkeysNeedHttps": "Passkeys need HTTPS."
         },
         "project": {
-            "breadcrumb": "Project settings",
-            "head": "Project settings",
+            "breadcrumb": "General",
+            "head": "General",
             "generalTitle": "General",
             "generalDescription": "Project identity and support links",
             "name": "Project name",
@@ -712,31 +692,31 @@
                 "users": "Users",
                 "groups": "Groups",
                 "roles": "Roles",
-                "apiKeys": "API Keys",
+                "apiKeys": "API keys",
                 "permissions": "Permissions",
                 "settings": "Settings"
             },
             "localization": {
-                "breadcrumb": "Localization settings",
-                "head": "Localization settings",
+                "breadcrumb": "Localization",
+                "head": "Localization",
                 "title": "Admin language",
                 "description": "Default language for the admin UI"
             },
             "securityNav": {
-                "breadcrumb": "Authentication & security",
-                "head": "Authentication & security"
+                "breadcrumb": "Authentication & Security",
+                "head": "Authentication & Security"
             },
             "contentNav": {
-                "breadcrumb": "Content settings",
-                "head": "Content settings"
+                "breadcrumb": "Content",
+                "head": "Content"
             },
             "filesNav": {
-                "breadcrumb": "Files & media",
-                "head": "Files & media"
+                "breadcrumb": "Files & Media",
+                "head": "Files & Media"
             },
             "apiNav": {
-                "breadcrumb": "API settings",
-                "head": "API settings"
+                "breadcrumb": "API",
+                "head": "API"
             },
             "integrationsNav": {
                 "breadcrumb": "Integrations",
@@ -750,8 +730,8 @@
             "oidcBackchannelHint": "Register this back-channel logout URI on the IdP: {{url}}"
         },
         "appearance": {
-            "breadcrumb": "Appearance settings",
-            "head": "Appearance settings",
+            "breadcrumb": "Appearance",
+            "head": "Appearance",
             "title": "Appearance settings",
             "description": "Update project branding and the default theme",
             "brandingTitle": "Branding",
@@ -772,8 +752,8 @@
             "dark": "Dark",
             "system": "System",
             "sidebar": {
-                "breadcrumb": "Sidebar settings",
-                "head": "Sidebar settings"
+                "breadcrumb": "Sidebar",
+                "head": "Sidebar"
             },
             "themePresetTitle": "Theme preset",
             "themePresetDescription": "Pick a built-in palette for the admin. A custom brand colour still overrides primary.",
@@ -790,8 +770,8 @@
             "presetPreviewDark": "Dark"
         },
         "performance": {
-            "breadcrumb": "Performance settings",
-            "head": "Performance settings",
+            "breadcrumb": "Performance",
+            "head": "Performance",
             "statusTitle": "Runtime status",
             "statusDescription": "Read-only view of the runtime configuration",
             "cacheStore": "CACHE_STORE",
@@ -867,9 +847,9 @@
             "setupKey": "Setup key"
         },
         "aiTools": {
-            "breadcrumb": "AI write tools",
-            "head": "AI write tools",
-            "title": "AI write tools",
+            "breadcrumb": "Write tools",
+            "head": "Write tools",
+            "title": "Write tools",
             "description": "Choose which AI write tool classes may run; all are allowed by default. Destructive actions (deletes, users, roles, groups) also need AI_TOOLS_DESTRUCTIVE_ENABLED=true and are approved one call at a time.",
             "killSwitchLabel": "Env kill switch",
             "killSwitchOn": "enabled (default)",
@@ -2962,7 +2942,7 @@
         }
     },
     "pendingToolCalls": {
-        "head": "AI tool approvals",
+        "head": "Tool approvals",
         "description": "MCP tool calls waiting for a human with the matching permission.",
         "colTool": "Tool",
         "colArgs": "Arguments",
@@ -3130,7 +3110,9 @@
             "unused": "Unused"
         },
         "bulkBlock": "Block selected",
-        "pruneUnused": "Prune unused clients"
+        "pruneUnused": "Prune unused clients",
+        "disabledTitle": "MCP OAuth is off",
+        "disabledDescription": "You can still review, block and remove existing client registrations."
     },
     "connectedApps": {
         "head": "Connected apps",
@@ -3149,6 +3131,135 @@
             "title": "Revoke {{name}}?",
             "description": "The client loses access at once: its next request is refused and it cannot refresh its token. To use it again, connect it again.",
             "confirm": "Revoke access"
+        }
+    },
+    "apiKeys": {
+        "form": {
+            "requiredHint": "Fields marked with * are required.",
+            "name": "Name",
+            "nameRequired": "Enter a name.",
+            "nameDescription": "Say what uses the key, so it can be found when it has to be rotated or revoked.",
+            "restrictions": "Restrictions",
+            "restrictionsDescription": "Optional limits on how the key can be used.",
+            "expiresAt": "Expires",
+            "expiresAtDescription": "The key stops working at this time. You are notified before it does.",
+            "ipAllowlist": "Allowed IP addresses",
+            "ipAllowlistDescription": "Addresses or CIDR ranges, separated by commas. Requests from anywhere else are refused.",
+            "ipAllowlistPlaceholder": "203.0.113.4, 10.0.0.0/8",
+            "rateLimit": "Requests per minute",
+            "rateLimitDescription": "Requests above this limit are refused with 429 until the minute is over.",
+            "role": "Role",
+            "selectRole": "Choose a role"
+        },
+        "scopes": {
+            "legend": "Permissions",
+            "description": "What the key can do with each resource. Write includes read.",
+            "none": "No access",
+            "unavailable": "Your account cannot grant access to this resource.",
+            "unavailableLevel": "The selected access level is unavailable. Choose another level.",
+            "read": "Read",
+            "write": "Write"
+        },
+        "secret": {
+            "createdTitle": "Copy the key for “{{name}}”",
+            "rotatedTitle": "Copy the new secret for “{{name}}”",
+            "description": "This is the only time the key is shown. It is not stored and cannot be shown again: put it in your password manager or secret store now.",
+            "previousSecretValidUntil": "The previous secret keeps working until {{date}}.",
+            "label": "API key",
+            "copy": "Copy the key",
+            "copied": "Key copied to the clipboard",
+            "copyFailed": "The key could not be copied. It is selected: copy it with your keyboard.",
+            "announcement": "API key for {{name}} created. It is shown only once.",
+            "acknowledge": "I have stored the key somewhere safe",
+            "done": "Done"
+        },
+        "list": {
+            "name": "Name",
+            "key": "Key",
+            "permissions": "Permissions",
+            "lastUsed": "Last used",
+            "expires": "Expires",
+            "status": "Status",
+            "actions": "Actions",
+            "never": "Never",
+            "neverUsed": "Never used",
+            "noPermissions": "No permissions",
+            "rotate": "Rotate {{name}}",
+            "revoke": "Revoke {{name}}"
+        },
+        "status": {
+            "active": "Active",
+            "expired": "Expired",
+            "revoked": "Revoked"
+        },
+        "revoke": {
+            "title": "Revoke “{{name}}”?",
+            "description": "Every request with this key is refused from now on. The key stays in the list and in the activity log; it cannot be used again.",
+            "confirm": "Revoke"
+        }
+    },
+    "datePicker": {
+        "boundsError": "The available dates are configured incorrectly.",
+        "chooseDate": "Choose date for {{label}}",
+        "clear": "Clear",
+        "close": "Close",
+        "deviceTimeZone": "device time",
+        "empty": "{{label}}: no value.",
+        "format": "Enter a date in this format: {{example}}.",
+        "formatError": "Enter a valid value in this format: {{example}}. Use a four-digit year.",
+        "maximumError": "Enter a value on or before {{max}}.",
+        "minimumError": "Enter a value on or after {{min}}.",
+        "nextMonth": "Go to the next month",
+        "previousMonth": "Go to the previous month",
+        "required": "Enter a value.",
+        "selected": "{{label}}: {{value}}.",
+        "timeZoneError": "The time zone is invalid.",
+        "today": "Today, {{date}}",
+        "zonedFormat": "Format: {{example}} ({{timeZone}}).",
+        "timeLabel": "Time",
+        "timeFormatError": "Enter a valid 24-hour time such as {{example}}.",
+        "timeFormat": "Use a 24-hour time such as {{example}}."
+    },
+    "secretOnce": {
+        "description": "This is the only time the secret is shown. It is not stored in plain text and cannot be shown again: put it in your password manager or secret store now.",
+        "label": "Secret",
+        "copy": "Copy the secret",
+        "copied": "Secret copied to the clipboard",
+        "copyFailed": "The secret could not be copied. It is selected: copy it with your keyboard.",
+        "acknowledge": "I have stored the secret somewhere safe",
+        "done": "Done"
+    },
+    "settingsNavigation": {
+        "title": "Settings",
+        "groups": {
+            "account": "Account",
+            "instance": "Instance",
+            "access": "Access",
+            "ai": "AI",
+            "domain": "CMS"
+        },
+        "items": {
+            "profile": "Profile",
+            "security": "Security",
+            "general": "General",
+            "localization": "Localization",
+            "authentication-security": "Authentication & Security",
+            "appearance": "Appearance",
+            "sidebar": "Sidebar",
+            "performance": "Performance",
+            "integrations": "Integrations",
+            "roles": "Roles",
+            "permissions": "Permissions",
+            "jobs": "Jobs",
+            "api-keys": "API keys",
+            "connected-apps": "Connected apps",
+            "mcp-oauth-clients": "MCP OAuth clients",
+            "write-tools": "Write tools",
+            "tool-approvals": "Tool approvals",
+            "content": "Content",
+            "files-media": "Files & Media",
+            "api": "API",
+            "report-a-bug": "Report a Bug"
         }
     }
 }

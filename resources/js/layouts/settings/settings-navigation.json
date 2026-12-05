@@ -1,0 +1,119 @@
+{
+    "groups": [
+        {
+            "id": "account",
+            "label": "Account",
+            "items": [
+                {
+                    "id": "profile",
+                    "label": "Profile"
+                },
+                {
+                    "id": "security",
+                    "label": "Security"
+                },
+                {
+                    "id": "connected-apps",
+                    "label": "Connected apps"
+                }
+            ]
+        },
+        {
+            "id": "instance",
+            "label": "Instance",
+            "items": [
+                {
+                    "id": "general",
+                    "label": "General"
+                },
+                {
+                    "id": "localization",
+                    "label": "Localization"
+                },
+                {
+                    "id": "authentication-security",
+                    "label": "Authentication & Security"
+                },
+                {
+                    "id": "appearance",
+                    "label": "Appearance"
+                },
+                {
+                    "id": "sidebar",
+                    "label": "Sidebar"
+                },
+                {
+                    "id": "performance",
+                    "label": "Performance"
+                },
+                {
+                    "id": "integrations",
+                    "label": "Integrations"
+                }
+            ]
+        },
+        {
+            "id": "access",
+            "label": "Access",
+            "items": [
+                {
+                    "id": "roles",
+                    "label": "Roles"
+                },
+                {
+                    "id": "permissions",
+                    "label": "Permissions"
+                },
+                {
+                    "id": "jobs",
+                    "label": "Jobs"
+                },
+                {
+                    "id": "mcp-oauth-clients",
+                    "label": "MCP OAuth clients"
+                }
+            ]
+        },
+        {
+            "id": "ai",
+            "label": "AI",
+            "items": [
+                {
+                    "id": "write-tools",
+                    "label": "Write tools"
+                },
+                {
+                    "id": "tool-approvals",
+                    "label": "Tool approvals"
+                }
+            ]
+        },
+        {
+            "id": "domain",
+            "label": "CMS",
+            "items": [
+                {
+                    "id": "content",
+                    "label": "Content"
+                },
+                {
+                    "id": "files-media",
+                    "label": "Files & Media"
+                },
+                {
+                    "id": "api",
+                    "label": "API"
+                },
+                {
+                    "id": "api-keys",
+                    "label": "API keys"
+                }
+            ]
+        }
+    ],
+    "footer": {
+        "id": "report-a-bug",
+        "label": "Report a Bug"
+    },
+    "apiKeyLocation": "domain"
+}

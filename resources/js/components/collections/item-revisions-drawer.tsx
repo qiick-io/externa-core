@@ -13,7 +13,7 @@ import {
     DrawerHeader,
     DrawerTitle,
 } from '@/components/ui/drawer';
-import { Input } from '@/components/ui/input';
+import { DatePicker } from '@/components/admin/date-picker';
 import {
     Item,
     ItemActions,
@@ -23,7 +23,6 @@ import {
     ItemSeparator,
     ItemTitle,
 } from '@/components/ui/item';
-import { Label } from '@/components/ui/label';
 import { Spinner } from '@/components/ui/spinner';
 import {
     Tooltip,
@@ -254,44 +253,35 @@ export function ItemRevisionsDrawer({
                         </DrawerDescription>
                     </DrawerHeader>
                     <DrawerBody className="space-y-3">
-                        <div className="space-y-2 rounded-xl border border-sidebar-border/70 p-3">
+                        <form
+                            className="space-y-2 rounded-xl border border-sidebar-border/70 p-3"
+                            onSubmit={(event) => {
+                                event.preventDefault();
+                                event.stopPropagation();
+                                applyFilter();
+                            }}
+                        >
                             <div className="grid grid-cols-2 gap-2">
-                                <div className="space-y-1">
-                                    <Label htmlFor="revision-date-from">
-                                        {t('common.from')}
-                                    </Label>
-                                    <Input
-                                        id="revision-date-from"
-                                        type="date"
-                                        value={dateFrom}
-                                        onChange={(event) =>
-                                            setDateFrom(event.target.value)
-                                        }
-                                        aria-label={t('a11y.fromDate')}
-                                    />
-                                </div>
-                                <div className="space-y-1">
-                                    <Label htmlFor="revision-date-to">
-                                        {t('common.to')}
-                                    </Label>
-                                    <Input
-                                        id="revision-date-to"
-                                        type="date"
-                                        value={dateTo}
-                                        min={dateFrom || undefined}
-                                        onChange={(event) =>
-                                            setDateTo(event.target.value)
-                                        }
-                                        aria-label={t('a11y.toDate')}
-                                    />
-                                </div>
+                                <DatePicker
+                                    label={t('a11y.fromDate')}
+                                    value={dateFrom || null}
+                                    onChange={(value) =>
+                                        setDateFrom(value ?? '')
+                                    }
+                                />
+                                <DatePicker
+                                    label={t('a11y.toDate')}
+                                    value={dateTo || null}
+                                    min={dateFrom || undefined}
+                                    onChange={(value) => setDateTo(value ?? '')}
+                                />
                             </div>
                             <div className="flex gap-2">
                                 <Button
-                                    type="button"
+                                    type="submit"
                                     variant="secondary"
                                     className="flex-1"
-                                    onClick={applyFilter}
+
                                     disabled={loading}
                                 >
                                     {t('common.filter')}
@@ -306,7 +296,7 @@ export function ItemRevisionsDrawer({
                                     {t('common.clear')}
                                 </Button>
                             </div>
-                        </div>
+                        </form>
 
                         {loading ? (
                             <p className="flex items-center gap-2 text-sm text-muted-foreground">

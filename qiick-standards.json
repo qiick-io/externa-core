@@ -88,5 +88,61 @@
             "decision": "knowledge/decisions/2026-11-24-fleet-conventions",
             "review_by": "2027-03-01"
         }
+    },
+    "requiredItems": [
+        "settings-navigation",
+        "api-key-form",
+        "api-key-scope-picker",
+        "api-key-secret-dialog",
+        "api-key-list-row",
+        "api-key-scopes",
+        "date-picker",
+        "date-range-picker",
+        "data-table"
+    ],
+    "settingsUi": {
+        "apiKeys": [
+            "resources/js/pages/settings/api-keys.tsx",
+            "resources/js/components/admin/api-key-create-dialog.tsx"
+        ],
+        "productDivergences": {
+            "account-sessions": {
+                "reason": "Externa has no session-management settings screen. Account contains Profile, Security and Connected apps.",
+                "decision": "https://github.com/qiick-io/externa-core/issues/917",
+                "review_by": "2027-03-01"
+            },
+            "access-product-pages": {
+                "reason": "Keep jobs and the MCP OAuth client administration under Access. The MCP OAuth client page stays available when OAuth is disabled so existing clients can still be managed.",
+                "decision": "https://github.com/qiick-io/externa-core/issues/917",
+                "review_by": "2027-03-01"
+            },
+            "ai-product-pages": {
+                "reason": "Write tools and Tool approvals are Externa’s AI settings pages and keep their current permission gates.",
+                "decision": "https://github.com/qiick-io/externa-core/issues/917",
+                "review_by": "2027-03-01"
+            },
+            "cms-domain": {
+                "reason": "CMS groups Externa’s Content, Files & Media, API and organisation-managed API keys below AI. The original Externa adoption note placed the API keys page in Access.",
+                "decision": "https://github.com/qiick-io/externa-core/issues/917",
+                "review_by": "2027-03-01"
+            },
+            "api-key-product-fields": {
+                "reason": "Externa administrators issue keys within an organisation; the selected owner is the permission ceiling, not the manager of the key. Keep owner, collection allowlist and role in the shared form and preserve imported service-principal repair.",
+                "decision": "https://github.com/qiick-io/externa-core/issues/917",
+                "review_by": "2027-03-01"
+            },
+            "time-only-cms-fields": {
+                "reason": "Externa collection fields can store a wall clock with seconds and ranges still commit both bounds together. These controls reuse the shared date picker clock parser with no native picker.",
+                "decision": "https://github.com/qiick-io/externa-core/issues/917",
+                "review_by": "2027-03-01"
+            }
+        },
+        "divergences": {
+            "api-key-expiry-required": {
+                "reason": "New keys require expiry, default to 90 days and cannot exceed 365 days. Credentials issued before this policy keep their recorded expiry.",
+                "decision": "https://github.com/qiick-io/externa-core/issues/917",
+                "review_by": "2027-03-01"
+            }
+        }
     }
 }

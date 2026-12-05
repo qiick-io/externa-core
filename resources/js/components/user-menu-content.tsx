@@ -5,7 +5,6 @@ import {
     Languages,
     LogOut,
     Settings,
-    SunMoon,
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import {
@@ -19,8 +18,6 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { UserInfo } from '@/components/user-info';
 import { useAccessibilityPreferences } from '@/hooks/use-accessibility-preferences';
-import type { Appearance } from '@/hooks/use-appearance';
-import { useAppearance } from '@/hooks/use-appearance';
 import { useMobileNavigation } from '@/hooks/use-mobile-navigation';
 import i18n from '@/lib/i18n';
 import { logout } from '@/routes';
@@ -33,16 +30,13 @@ type Props = {
     user: User;
 };
 
-const appearanceOptions: Appearance[] = ['light', 'dark', 'system'];
-
 /**
- * Dropdown menu body for profile settings, language, appearance, accessibility, and logout.
+ * Dropdown menu body for profile settings, language, accessibility, and logout.
  */
 export function UserMenuContent({ user }: Props) {
     const { t } = useTranslation();
     const cleanup = useMobileNavigation();
     const { locale, availableLocales } = usePage().props;
-    const { appearance, updateAppearance } = useAppearance();
     const {
         highContrastEnabled,
         reduceMotionEnabled,
@@ -122,28 +116,6 @@ export function UserMenuContent({ user }: Props) {
                                 </DropdownMenuItem>
                             ),
                         )}
-                    </DropdownMenuSubContent>
-                </DropdownMenuSub>
-                <DropdownMenuSub>
-                    <DropdownMenuSubTrigger className="cursor-pointer">
-                        <SunMoon className="size-4" />
-                        {t('userMenu.appearance')}
-                    </DropdownMenuSubTrigger>
-                    <DropdownMenuSubContent>
-                        {appearanceOptions.map((mode) => (
-                            <DropdownMenuItem
-                                key={mode}
-                                className="cursor-pointer"
-                                onSelect={() => updateAppearance(mode)}
-                            >
-                                <span className="flex-1">
-                                    {t(`settings.appearance.${mode}`)}
-                                </span>
-                                {appearance === mode ? (
-                                    <Check className="size-4" />
-                                ) : null}
-                            </DropdownMenuItem>
-                        ))}
                     </DropdownMenuSubContent>
                 </DropdownMenuSub>
                 <DropdownMenuSub>
