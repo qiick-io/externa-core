@@ -1,0 +1,313 @@
+import { Head, router, usePage } from '@inertiajs/react';
+import type { ColumnDef } from '@tanstack/react-table';
+import { KeyRound, UserRoundCog } from 'lucide-react';
+import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { ApiKeyCreateDialog } from '@/components/admin/api-key-create-dialog';
+import { ApiKeyServiceReplacementDialog } from '@/components/admin/api-key-service-replacement-dialog';
+import type { LegacyApiKeyService } from '@/components/admin/api-key-service-replacement-dialog';
+import { DataTable } from '@/components/admin/data-table';
+import { HeaderIconButton } from '@/components/admin/header-icon-button';
+import { PageEmptyState } from '@/components/admin/page-empty-state';
+import {
+    ApiKeyRevokeDialog,
+    useApiKeyColumns,
+} from '@/components/api-keys/api-key-list-row';
+import type { ApiKeyListRow } from '@/components/api-keys/api-key-list-row';
+import { ApiKeySecretDialog } from '@/components/api-keys/api-key-secret-dialog';
+import Heading from '@/components/heading';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { PermissionEnum } from '@/enums/permission-enum';
+import { useCan } from '@/hooks/use-can';
+import AppLayout from '@/layouts/app-layout';
+import SettingsLayout from '@/layouts/settings/layout';
+import { normalizePaginated } from '@/lib/pagination';
+import type { LaravelPaginated } from '@/lib/pagination';
+import apiKeysRoutes from '@/routes/api-keys';
+import { edit as editProfile } from '@/routes/profile';
+import type { Paginated } from '@/types';
+
+type ApiKeyRow = ApiKeyListRow & {
+    id: number;
+    role: { id: number; name: string } | null;
+    owner: { id: number; name: string } | null;
+    is_owner_unverified: boolean;
+    legacy_service: LegacyApiKeyService | null;
+    collection_slugs: string[] | null;
+};
+
+type ApiKeyIssuanceFlash = {
+    plain_text_api_key?: string | null;
+    api_key_issuance?: {
+        name: string;
+        reason: 'created' | 'rotated';
+        previous_secret_valid_until?: string | null;
+    } | null;
+};
+
+/** Manage issued keys under Access while keeping imported-key repair available. */
+export default function ApiKeysSettings({
+    apiKeys: apiKeysProp,
+    roles,
+    owners,
+    currentUserId,
+    grantableScopes,
+    statusCheckedAt,
+}: {
+    apiKeys: LaravelPaginated<ApiKeyRow> | Paginated<ApiKeyRow>;
+    roles: { id: number; name: string }[];
+    owners: { id: number; name: string; email: string }[];
+    currentUserId: number | null;
+    grantableScopes: string[];
+    statusCheckedAt: string;
+}) {
+    const { t, i18n } = useTranslation();
+    const { can } = useCan();
+    const canManageKeys = can(PermissionEnum.CanManageApiKeys);
+    const { plain_text_api_key: secret, api_key_issuance: issuance } = usePage()
+        .flash as ApiKeyIssuanceFlash;
+    const validUntil = issuance?.previous_secret_valid_until;
+
+    const apiKeys = normalizePaginated(apiKeysProp);
+    const [isCreateOpen, setIsCreateOpen] = useState(false);
+    const [keyToRevoke, setKeyToRevoke] = useState<ApiKeyRow | null>(null);
+    const [isRevoking, setIsRevoking] = useState(false);
+    const [isRotating, setIsRotating] = useState(false);
+    const [serviceToReplace, setServiceToReplace] =
+        useState<LegacyApiKeyService | null>(null);
+
+    const closeRevoke = () => setKeyToRevoke(null);
+    const rotateKey = (key: ApiKeyRow) => {
+        if (isRotating) {
+            return;
+        }
+
+        setIsRotating(true);
+        router.post(
+            apiKeysRoutes.rotate.url(key.id),
+            {},
+            {
+                preserveScroll: true,
+                onFinish: () => setIsRotating(false),
+            },
+        );
+    };
+    const revokeKey = () => {
+        if (keyToRevoke === null || isRevoking) {
+            return;
+        }
+
+        setIsRevoking(true);
+        router.delete(apiKeysRoutes.destroy.url(keyToRevoke.id), {
+            preserveScroll: true,
+            onFinish: () => setIsRevoking(false),
+            onSuccess: closeRevoke,
+            onError: closeRevoke,
+        });
+    };
+
+    const baselineColumns = useApiKeyColumns<ApiKeyRow>({
+        onRotate: rotateKey,
+        onRevoke: setKeyToRevoke,
+        now: new Date(statusCheckedAt),
+    });
+    const actionsColumn = baselineColumns.find(
+        (column) => column.id === 'actions',
+    );
+    const renderActions = actionsColumn?.cell;
+
+    const productColumns: ColumnDef<ApiKeyRow>[] = [
+        {
+            id: 'role',
+            header: t('apiKeys.form.role'),
+            cell: ({ row }) => row.original.role?.name ?? '—',
+        },
+        {
+            id: 'owner',
+            header: t('settings.apiKeys.owner'),
+            cell: ({ row }) => (
+                <div className="flex flex-col items-start gap-1">
+                    <span>
+                        {row.original.legacy_service?.responsible_name ??
+                            row.original.owner?.name ??
+                            '—'}
+                    </span>
+                    {row.original.is_owner_unverified && (
+                        <Badge variant="warning">
+                            {t('settings.apiKeys.ownerUnverified')}
+                        </Badge>
+                    )}
+                </div>
+            ),
+        },
+        {
+            id: 'collection_slugs',
+            header: t('settings.apiKeys.collectionAllowlist'),
+            cell: ({ row }) => row.original.collection_slugs?.join(', ') || '—',
+        },
+        {
+            id: 'imported',
+            header: t('settings.apiKeys.service.source'),
+            cell: ({ row }) => {
+                const service = row.original.legacy_service;
+
+                return service ? (
+                    <div className="flex flex-col items-start gap-1">
+                        <Badge
+                            variant={
+                                service.requires_responsible_admin
+                                    ? 'warning'
+                                    : 'muted'
+                            }
+                        >
+                            {t('settings.apiKeys.service.imported')}
+                        </Badge>
+                        {service.requires_responsible_admin && (
+                            <span className="text-sm text-muted-foreground">
+                                {t('settings.apiKeys.service.assignOrReissue')}
+                            </span>
+                        )}
+                    </div>
+                ) : null;
+            },
+        },
+    ];
+
+    const columns = [
+        ...baselineColumns.filter((column) => column.id !== 'actions'),
+        ...productColumns,
+        ...(canManageKeys &&
+        actionsColumn &&
+        typeof renderActions === 'function'
+            ? [
+                  {
+                      ...actionsColumn,
+                      size: 96,
+                      cell: (context: Parameters<typeof renderActions>[0]) => {
+                          const key = context.row.original;
+                          const service = key.legacy_service;
+
+                          return (
+                              <div className="flex items-center justify-end gap-1">
+                                  {service && !key.revoked_at && (
+                                      <HeaderIconButton
+                                          type="button"
+                                          size="icon-sm"
+                                          label={t(
+                                              'settings.apiKeys.service.replaceKey',
+                                              { name: key.name },
+                                          )}
+                                          onClick={() =>
+                                              setServiceToReplace(service)
+                                          }
+                                      >
+                                          <UserRoundCog className="size-3.5" />
+                                      </HeaderIconButton>
+                                  )}
+                                  {renderActions(context)}
+                              </div>
+                          );
+                      },
+                  },
+              ]
+            : []),
+    ];
+
+    const title = t('settings.layout.apiKeys');
+    const createButton = canManageKeys ? (
+        <Button type="button" onClick={() => setIsCreateOpen(true)}>
+            <KeyRound />
+            {t('settings.apiKeys.create')}
+        </Button>
+    ) : undefined;
+
+    return (
+        <AppLayout
+            breadcrumbs={[
+                { title: t('settings.layout.title'), href: editProfile() },
+                { title, href: apiKeysRoutes.index.url() },
+            ]}
+            headerActions={createButton}
+        >
+            <Head title={title} />
+
+            <SettingsLayout wide>
+                <div className="flex min-h-0 flex-col gap-6">
+                    <Heading
+                        variant="small"
+                        title={title}
+                        description={t('settings.apiKeys.description')}
+                    />
+                    {apiKeys.data.length === 0 ? (
+                        <PageEmptyState
+                            icon={KeyRound}
+                            title={t('emptyState.apiKeys.title')}
+                            description={t('emptyState.apiKeys.description')}
+                            action={createButton}
+                            docsHref="https://docs.qiick.io/externa"
+                            docsLabel={t('common.learnMore')}
+                            compact
+                        />
+                    ) : (
+                        <DataTable
+                            columns={columns}
+                            columnPinning={{
+                                left: ['name'],
+                                right: canManageKeys ? ['actions'] : [],
+                            }}
+                            data={apiKeys.data}
+                            getRowId={(key) => String(key.id)}
+                            pagination={apiKeys}
+                        />
+                    )}
+                </div>
+            </SettingsLayout>
+
+            {isCreateOpen && (
+                <ApiKeyCreateDialog
+                    roles={roles}
+                    owners={owners}
+                    currentUserId={currentUserId}
+                    grantableScopes={grantableScopes}
+                    onClose={() => setIsCreateOpen(false)}
+                />
+            )}
+
+            <ApiKeySecretDialog
+                secret={secret ?? null}
+                keyName={issuance?.name ?? ''}
+                reason={issuance?.reason}
+                previousSecretValidUntil={
+                    validUntil
+                        ? new Intl.DateTimeFormat(i18n.language, {
+                              dateStyle: 'medium',
+                              timeStyle: 'short',
+                          }).format(new Date(validUntil))
+                        : undefined
+                }
+                onAcknowledge={() =>
+                    router.flash({
+                        plain_text_api_key: null,
+                        api_key_issuance: null,
+                    })
+                }
+            />
+
+            <ApiKeyRevokeDialog
+                keyName={keyToRevoke?.name ?? null}
+                onOpenChange={(isOpen) => !isOpen && closeRevoke()}
+                onConfirm={revokeKey}
+                isRevoking={isRevoking}
+            />
+
+            {serviceToReplace && (
+                <ApiKeyServiceReplacementDialog
+                    service={serviceToReplace}
+                    owners={owners}
+                    onClose={() => setServiceToReplace(null)}
+                />
+            )}
+        </AppLayout>
+    );
+}

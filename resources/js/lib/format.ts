@@ -107,7 +107,7 @@ type DatetimeLocalInput =
     | undefined;
 
 /**
- * Converts an ISO/date value to an `<input type="datetime-local">` string.
+ * Converts an ISO/date value to a wall-clock string for date-time controls.
  *
  * @param value - ISO string, date-only string, or other scalar
  * @param includeSeconds - When true, include `:ss` (default false)

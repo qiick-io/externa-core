@@ -88,5 +88,52 @@
             "decision": "knowledge/decisions/2026-11-24-fleet-conventions",
             "review_by": "2027-03-01"
         }
+    },
+    "requiredItems": [
+        "settings-navigation",
+        "api-key-form",
+        "api-key-scope-picker",
+        "api-key-secret-dialog",
+        "api-key-list-row",
+        "api-key-scopes",
+        "date-picker"
+    ],
+    "settingsUi": {
+        "apiKeys": [
+            "resources/js/pages/settings/api-keys.tsx",
+            "resources/js/components/admin/api-key-create-dialog.tsx"
+        ],
+        "productDivergences": {
+            "account-sessions": {
+                "reason": "Externa has no session-management settings screen. Profile and Security remain the Account entries.",
+                "decision": "https://github.com/qiick-io/externa-core/issues/917",
+                "review_by": "2027-03-01"
+            },
+            "access-product-pages": {
+                "reason": "Keep jobs and the MCP OAuth client administration beside the instance-wide API keys. Connected apps stays reachable there while OAuth is off so existing grants can still be revoked.",
+                "decision": "https://github.com/qiick-io/externa-core/issues/917",
+                "review_by": "2027-03-01"
+            },
+            "ai-product-pages": {
+                "reason": "Write tools and Tool approvals are Externa’s AI settings pages and keep their current permission gates.",
+                "decision": "https://github.com/qiick-io/externa-core/issues/917",
+                "review_by": "2027-03-01"
+            },
+            "cms-domain": {
+                "reason": "CMS groups Externa’s Content, Files & Media and API settings below AI. The fleet settings links keep their canonical order.",
+                "decision": "https://github.com/qiick-io/externa-core/issues/917",
+                "review_by": "2027-03-01"
+            },
+            "api-key-product-fields": {
+                "reason": "Owner, collection allowlist and role carry Externa’s existing key perimeter. Externa keeps these in the shared form slots and preserves imported service-principal repair.",
+                "decision": "https://github.com/qiick-io/externa-core/issues/917",
+                "review_by": "2027-03-01"
+            },
+            "time-only-cms-fields": {
+                "reason": "Externa collection fields can store a wall clock with seconds and ranges still commit both bounds together. These controls reuse the shared date picker clock parser with no native picker.",
+                "decision": "https://github.com/qiick-io/externa-core/issues/917",
+                "review_by": "2027-03-01"
+            }
+        }
     }
 }

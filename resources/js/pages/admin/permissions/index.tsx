@@ -97,6 +97,7 @@ export default function AdminPermissionsIndex({
                 >
                     <DataTable
                         columns={columns}
+                        columnPinning={{ left: ['name'] }}
                         data={permissions.data ?? []}
                         getRowId={(permission) => String(permission.id)}
                         pagination={permissions}

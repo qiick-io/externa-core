@@ -1,11 +1,9 @@
 import { CalendarClock, ExternalLink } from 'lucide-react';
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { DatePicker } from '@/components/admin/date-picker';
 import { HeaderIconButton } from '@/components/admin/header-icon-button';
 import { Button } from '@/components/ui/button';
-import { FieldError } from '@/components/ui/field';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 import {
     Popover,
     PopoverContent,
@@ -72,7 +70,6 @@ export function ItemLivePreviewButton({
     locale = null,
 }: Props) {
     const { t } = useTranslation();
-    const asOfFieldId = useId();
     const [loading, setLoading] = useState(false);
     const [asOfOpen, setAsOfOpen] = useState(false);
     const [asOfLocal, setAsOfLocal] = useState('');
@@ -241,37 +238,35 @@ export function ItemLivePreviewButton({
                                 {t('collections.itemToolbar.livePreviewAtHint')}
                             </p>
                         </div>
-                        <div className="space-y-2">
-                            <Label htmlFor={asOfFieldId}>{asOfLabel}</Label>
-                            <Input
-                                id={asOfFieldId}
-                                type="datetime-local"
-                                value={asOfLocal}
+                        <form
+                            className="space-y-3"
+                            onSubmit={(event) => {
+                                event.preventDefault();
+                                event.stopPropagation();
+                                openAsOfPreview();
+                            }}
+                        >
+                            <DatePicker
+                                label={asOfLabel}
+                                value={asOfLocal || null}
                                 data-test="live-preview-as-of-input"
-                                aria-invalid={asOfError !== null}
-                                aria-describedby={
-                                    asOfError !== null
-                                        ? `${asOfFieldId}-error`
-                                        : undefined
-                                }
-                                onChange={(event) => {
-                                    setAsOfLocal(event.target.value);
+                                hasTime
+                                required
+                                error={asOfError ?? undefined}
+                                onChange={(value) => {
+                                    setAsOfLocal(value ?? '');
                                     setAsOfError(null);
                                 }}
                             />
-                            <FieldError id={`${asOfFieldId}-error`}>
-                                {asOfError}
-                            </FieldError>
-                        </div>
-                        <Button
-                            type="button"
-                            className="w-full"
-                            disabled={loading}
-                            data-test="live-preview-as-of-open"
-                            onClick={openAsOfPreview}
-                        >
-                            {t('collections.itemToolbar.livePreviewAtOpen')}
-                        </Button>
+                            <Button
+                                type="submit"
+                                className="w-full"
+                                disabled={loading}
+                                data-test="live-preview-as-of-open"
+                            >
+                                {t('collections.itemToolbar.livePreviewAtOpen')}
+                            </Button>
+                        </form>
                     </PopoverContent>
                 </Popover>
             )}

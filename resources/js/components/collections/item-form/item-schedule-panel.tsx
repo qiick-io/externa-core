@@ -1,5 +1,6 @@
+import { useRef } from 'react';
 import { useTranslation } from 'react-i18next';
-import { DatetimeLocalPicker } from '@/components/collections/item-field-date-input';
+import { DatePicker } from '@/components/admin/date-picker';
 import type { ItemPayload } from '@/components/collections/item-form/item-form-helpers';
 import type { useItemSchedule } from '@/components/collections/item-form/use-item-schedule';
 import { Button } from '@/components/ui/button';
@@ -52,71 +53,82 @@ export function ItemSchedulePanel({
     schedule: ReturnType<typeof useItemSchedule>;
 }) {
     const { t } = useTranslation();
+    const fields = useRef<HTMLDivElement>(null);
+
+    const save = () => {
+        const invalidDate =
+            fields.current?.querySelector<HTMLInputElement>('input:invalid');
+
+        if (invalidDate) {
+            invalidDate.reportValidity();
+
+            return;
+        }
+
+        schedule.saveSchedule();
+    };
 
     return (
         <div
+            ref={fields}
             className="mb-4 flex flex-wrap items-end gap-3 rounded-lg border border-sidebar-border/70 bg-muted/20 px-3 py-3 text-sm dark:border-sidebar-border"
             data-test="item-schedule-panel"
         >
-            {viewingPublished ? (
+            {viewingPublished && !item.published_at ? (
                 <div className="flex flex-col gap-1">
                     <span className="text-xs text-muted-foreground">
                         {t('collections.itemSchedule.publishedAt')}
                     </span>
-                    {item.published_at ? (
-                        <DatetimeLocalPicker
-                            value={toDatetimeLocalValue(item.published_at)}
-                            data-test="schedule-published-at"
-                            disabled
-                            placeholder={t(
-                                'collections.itemSchedule.pickDateTime',
-                            )}
-                            clearLabel={t(
-                                'collections.itemSchedule.clearField',
-                            )}
-                            onChange={() => {}}
-                        />
-                    ) : (
-                        <span
-                            className="flex h-control min-w-[12.5rem] items-center text-sm text-muted-foreground"
-                            data-test="schedule-already-published"
-                        >
-                            {t('collections.itemSchedule.alreadyPublished')}
-                        </span>
-                    )}
+                    <span
+                        className="flex h-control min-w-[12.5rem] items-center text-sm text-muted-foreground"
+                        data-test="schedule-already-published"
+                    >
+                        {t('collections.itemSchedule.alreadyPublished')}
+                    </span>
                 </div>
             ) : (
-                <label className="flex flex-col gap-1">
-                    <span className="text-xs text-muted-foreground">
-                        {t('collections.itemSchedule.publishAt')}
-                    </span>
-                    <DatetimeLocalPicker
-                        value={schedule.publishAtLocal}
-                        data-test="schedule-publish-at"
-                        placeholder={t('collections.itemSchedule.pickDateTime')}
-                        clearLabel={t('collections.itemSchedule.clearField')}
-                        onChange={schedule.setPublishAtLocal}
+                <div className="w-full max-w-64">
+                    <DatePicker
+                        label={t(
+                            viewingPublished
+                                ? 'collections.itemSchedule.publishedAt'
+                                : 'collections.itemSchedule.publishAt',
+                        )}
+                        value={
+                            (viewingPublished
+                                ? toDatetimeLocalValue(item.published_at)
+                                : schedule.publishAtLocal) || null
+                        }
+                        data-test={
+                            viewingPublished
+                                ? 'schedule-published-at'
+                                : 'schedule-publish-at'
+                        }
+                        disabled={viewingPublished}
+                        hasTime
+                        onChange={(value) =>
+                            schedule.setPublishAtLocal(value ?? '')
+                        }
                     />
-                </label>
+                </div>
             )}
-            <label className="flex flex-col gap-1">
-                <span className="text-xs text-muted-foreground">
-                    {t('collections.itemSchedule.unpublishAt')}
-                </span>
-                <DatetimeLocalPicker
-                    value={schedule.unpublishAtLocal}
+            <div className="w-full max-w-64">
+                <DatePicker
+                    label={t('collections.itemSchedule.unpublishAt')}
+                    value={schedule.unpublishAtLocal || null}
                     data-test="schedule-unpublish-at"
-                    placeholder={t('collections.itemSchedule.pickDateTime')}
-                    clearLabel={t('collections.itemSchedule.clearField')}
-                    onChange={schedule.setUnpublishAtLocal}
+                    hasTime
+                    onChange={(value) =>
+                        schedule.setUnpublishAtLocal(value ?? '')
+                    }
                 />
-            </label>
+            </div>
             <Button
                 type="button"
                 variant="secondary"
                 disabled={schedule.isScheduling}
                 data-test="schedule-save"
-                onClick={schedule.saveSchedule}
+                onClick={save}
             >
                 {t('collections.itemSchedule.save')}
             </Button>

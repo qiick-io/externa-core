@@ -13,6 +13,7 @@ import {
 } from '@/components/ui/alert-dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { useReturnFocus } from '@/hooks/use-return-focus';
 
 export type ConfirmDestructiveDialogProps = {
     open: boolean;
@@ -22,6 +23,8 @@ export type ConfirmDestructiveDialogProps = {
     confirmLabel?: string;
     cancelLabel?: string;
     confirming?: boolean;
+    /** Selector for an invoking control that may be replaced while the dialog is open. */
+    returnFocusTargetSelector?: string;
     onConfirm: () => void;
     /**
      * When set, the confirm action stays disabled until the user types this
@@ -43,11 +46,13 @@ export function ConfirmDestructiveDialog({
     confirmLabel,
     cancelLabel,
     confirming = false,
+    returnFocusTargetSelector,
     onConfirm,
     typedConfirmation,
 }: ConfirmDestructiveDialogProps) {
     const { t } = useTranslation();
     const inputId = useId();
+    const returnFocus = useReturnFocus(returnFocusTargetSelector);
     const [typedValue, setTypedValue] = useState('');
 
     useEffect(() => {
@@ -64,7 +69,10 @@ export function ConfirmDestructiveDialog({
 
     return (
         <AlertDialog open={open} onOpenChange={onOpenChange}>
-            <AlertDialogContent>
+            <AlertDialogContent
+                onOpenAutoFocus={returnFocus.onOpenAutoFocus}
+                onCloseAutoFocus={returnFocus.onCloseAutoFocus}
+            >
                 <AlertDialogHeader>
                     <AlertDialogTitle>{title}</AlertDialogTitle>
                     <AlertDialogDescription

@@ -1,4 +1,4 @@
-import { CalendarIcon, ClockIcon } from 'lucide-react';
+import { CalendarIcon } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -7,9 +7,9 @@ import {
     toDatetimeLocalValue,
     toTimeInputValue,
 } from '@/components/collections/item-field-choice-inputs';
+import { TimePicker } from '@/components/admin/time-picker';
 import { Button } from '@/components/ui/button';
 import { Calendar } from '@/components/ui/calendar';
-import { Input } from '@/components/ui/input';
 import {
     Popover,
     PopoverContent,
@@ -151,144 +151,7 @@ function applyTimeToDate(
     return next;
 }
 
-const hideNativePicker =
-    'appearance-none [&::-webkit-calendar-picker-indicator]:hidden [&::-webkit-calendar-picker-indicator]:appearance-none';
-
-/**
- * Controlled datetime-local wire picker (YYYY-MM-DDTHH:mm).
- * Same Calendar + time chrome as DateFieldInput datetime mode.
- */
-export function DatetimeLocalPicker({
-    id,
-    value,
-    onChange,
-    disabled = false,
-    placeholder = 'Pick date & time',
-    clearLabel = 'Clear',
-    'data-test': dataTest,
-    className,
-}: {
-    id?: string;
-    value: string;
-    onChange: (next: string) => void;
-    disabled?: boolean;
-    placeholder?: string;
-    clearLabel?: string;
-    'data-test'?: string;
-    className?: string;
-}) {
-    const includeSeconds = false;
-    const [open, setOpen] = useState(false);
-    const selected = parseWireDate(value, 'datetime');
-
-    const commitDate = (next: Date | undefined): void => {
-        onChange(next ? toWire(next, 'datetime', includeSeconds) : '');
-    };
-
-    return (
-        <Popover open={open} onOpenChange={setOpen}>
-            <PopoverTrigger asChild>
-                <Button
-                    type="button"
-                    id={id}
-                    variant="outline"
-                    disabled={disabled}
-                    data-test={dataTest}
-                    className={cn(
-                        fieldControlHeight,
-                        'w-full min-w-[12.5rem] justify-between font-normal',
-                        !selected && 'text-muted-foreground',
-                        className,
-                    )}
-                >
-                    <span className="truncate">
-                        {selected
-                            ? formatDisplay(
-                                  selected,
-                                  'datetime',
-                                  includeSeconds,
-                              )
-                            : placeholder}
-                    </span>
-                    <CalendarIcon className="size-4 shrink-0 opacity-50" />
-                </Button>
-            </PopoverTrigger>
-            <PopoverContent
-                className="w-auto overflow-hidden p-0"
-                align="start"
-            >
-                <Calendar
-                    mode="single"
-                    selected={selected}
-                    defaultMonth={selected}
-                    onSelect={(next) => {
-                        if (!next) {
-                            commitDate(undefined);
-
-                            return;
-                        }
-
-                        if (selected) {
-                            next = applyTimeToDate(
-                                next,
-                                timePartFromDate(selected, includeSeconds),
-                                includeSeconds,
-                            );
-                        } else {
-                            next.setHours(0, 0, 0, 0);
-                        }
-
-                        commitDate(next);
-                    }}
-                />
-                <div className="flex items-center gap-2 border-t p-3">
-                    <ClockIcon className="size-4 shrink-0 text-muted-foreground" />
-                    <Input
-                        type="time"
-                        step={60}
-                        value={
-                            selected
-                                ? timePartFromDate(selected, includeSeconds)
-                                : '00:00'
-                        }
-                        disabled={disabled || !selected}
-                        className={cn('bg-background', hideNativePicker)}
-                        onChange={(event) => {
-                            if (!selected) {
-                                return;
-                            }
-
-                            commitDate(
-                                applyTimeToDate(
-                                    selected,
-                                    event.target.value,
-                                    includeSeconds,
-                                ),
-                            );
-                        }}
-                    />
-                </div>
-                {value ? (
-                    <div className="border-t p-2">
-                        <Button
-                            type="button"
-                            variant="ghost"
-                            className="w-full"
-                            disabled={disabled}
-                            onClick={() => {
-                                commitDate(undefined);
-                                setOpen(false);
-                            }}
-                        >
-                            {clearLabel}
-                        </Button>
-                    </div>
-                ) : null}
-            </PopoverContent>
-        </Popover>
-    );
-}
-
+/** Preserve the stored clock precision and notify the surrounding item form on edits. */
 export function DateFieldInput({
     id,
     name,
@@ -333,17 +196,16 @@ export function DateFieldInput({
     if (mode === 'time') {
         return (
             <div className="relative w-full">
-                <Input
+                <TimePicker
                     id={id}
-                    type="time"
-                    step={includeSeconds ? 1 : 60}
+                    label={t('datePicker.timeLabel')}
+                    isLabelHidden
+                    hasSeconds={includeSeconds}
                     value={wire}
                     readOnly={readonly}
-                    aria-invalid={hasError}
-                    className={cn('pr-9', hideNativePicker)}
-                    onChange={(event) => syncHidden(event.target.value)}
+                    hasError={hasError}
+                    onChange={syncHidden}
                 />
-                <ClockIcon className="pointer-events-none absolute top-1/2 right-3 size-4 -translate-y-1/2 text-muted-foreground" />
                 <input ref={hiddenRef} type="hidden" name={name} value={wire} />
             </div>
         );
@@ -410,38 +272,29 @@ export function DateFieldInput({
                         }}
                     />
                     {mode === 'datetime' ? (
-                        <div className="flex items-center gap-2 border-t p-3">
-                            <ClockIcon className="size-4 shrink-0 text-muted-foreground" />
-                            <Input
-                                type="time"
-                                step={includeSeconds ? 1 : 60}
+                        <div className="border-t p-3">
+                            <TimePicker
+                                label={t('datePicker.timeLabel')}
+                                hasSeconds={includeSeconds}
                                 value={
                                     selected
                                         ? timePartFromDate(
                                               selected,
                                               includeSeconds,
                                           )
-                                        : includeSeconds
-                                          ? '00:00:00'
-                                          : '00:00'
+                                        : ''
                                 }
                                 disabled={readonly || !selected}
-                                className={cn(
-                                    'bg-background',
-                                    hideNativePicker,
-                                )}
-                                onChange={(event) => {
-                                    if (!selected) {
-                                        return;
+                                onChange={(clock) => {
+                                    if (selected) {
+                                        commitDate(
+                                            applyTimeToDate(
+                                                selected,
+                                                clock,
+                                                includeSeconds,
+                                            ),
+                                        );
                                     }
-
-                                    commitDate(
-                                        applyTimeToDate(
-                                            selected,
-                                            event.target.value,
-                                            includeSeconds,
-                                        ),
-                                    );
                                 }}
                             />
                         </div>

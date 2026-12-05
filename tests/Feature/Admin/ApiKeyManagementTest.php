@@ -10,6 +10,8 @@ use App\Models\User;
 use Database\Seeders\PermissionSeeder;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Support\Facades\DB;
+use Inertia\Inertia;
+use Inertia\Testing\AssertableInertia as Assert;
 use Spatie\Activitylog\Models\Activity;
 
 /**
@@ -50,9 +52,9 @@ describe('create', function (): void {
                 'scopes' => ['collections:read', 'collections:write', 'files:read'],
             ]))
             ->assertRedirect(route('api-keys.index'))
-            ->assertSessionHas('plain_text_api_key');
+            ->assertInertiaFlash('plain_text_api_key');
 
-        $plainTextKey = (string) session('plain_text_api_key');
+        $plainTextKey = Inertia::getFlashed()['plain_text_api_key'];
         $apiKey = ApiKey::query()->sole();
 
         expect($apiKey->scopes)->toBe(['collections:write', 'files:read'])
@@ -61,7 +63,12 @@ describe('create', function (): void {
             ->and($apiKey->created_by)->toBe($this->manager->id)
             ->and($apiKey->owner_id)->toBe($this->manager->id);
 
-        $this->actingAs($this->manager)->get(route('api-keys.index'))->assertOk();
+        $this->actingAs($this->manager)->get(route('api-keys.index'))
+            ->assertInertia(fn (Assert $page) => $page->component('settings/api-keys')
+                ->hasFlash('plain_text_api_key', $plainTextKey)
+                ->hasFlash('api_key_issuance.reason', 'created')
+                ->missing('plainTextKey')
+                ->missing('flash.plain_text_api_key'));
         $this->actingAs($this->manager)->get(route('api-keys.index'))
             ->assertOk()
             ->assertDontSee($plainTextKey);
@@ -72,7 +79,7 @@ describe('create', function (): void {
             ->post(route('api-keys.store'), apiKeyCreationPayload($this->keyRole))
             ->assertRedirect(route('api-keys.index'));
 
-        $plainTextKey = (string) session('plain_text_api_key');
+        $plainTextKey = Inertia::getFlashed()['plain_text_api_key'];
         $storedKeyRow = json_encode(DB::table('api_keys')->first());
         $activityRows = json_encode(DB::table('activity_log')->get());
 
@@ -120,6 +127,18 @@ describe('create', function (): void {
         expect(ApiKey::query()->count())->toBe(0);
     })->with(['files:write', 'mcp:read', 'mcp:write']);
 
+    it('offers only scopes the signed-in manager can grant', function (): void {
+        $this->actingAs($this->manager)->get(route('api-keys.index'))
+            ->assertInertia(fn (Assert $page) => $page->where('grantableScopes', [
+                'collections:read', 'collections:write', 'files:read',
+            ]));
+
+        $viewer = grantAiPermissions(User::factory()->create(), [PermissionEnum::CanShowApiKeys->value]);
+
+        $this->actingAs($viewer)->get(route('api-keys.index'))
+            ->assertInertia(fn (Assert $page) => $page->where('grantableScopes', []));
+    });
+
     it('lets a super-admin issue every scope', function (): void {
         $superAdmin = User::factory()->create(['is_active' => true]);
         $superAdmin->assignRole(RoleEnum::SuperAdmin->value);
@@ -162,9 +181,10 @@ describe('rotate and revoke', function (): void {
         $this->actingAs($this->manager)
             ->post(route('api-keys.rotate', $apiKey))
             ->assertRedirect(route('api-keys.index'))
-            ->assertSessionHas('plain_text_api_key');
+            ->assertInertiaFlash('plain_text_api_key')
+            ->assertInertiaFlash('api_key_issuance.reason', 'rotated');
 
-        $plainTextKey = (string) session('plain_text_api_key');
+        $plainTextKey = Inertia::getFlashed()['plain_text_api_key'];
         $activity = Activity::query()->where('log_name', 'api-keys')->sole();
 
         expect($apiKey->fresh()->previous_key_hash)->toBe($hashBefore)

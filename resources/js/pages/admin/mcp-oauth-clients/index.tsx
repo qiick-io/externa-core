@@ -81,6 +81,7 @@ export default function McpOAuthClientsIndex({
         },
         {
             id: 'actions',
+            size: 120,
             header: t('mcpOauthClients.columns.actions'),
             cell: ({ row }) =>
                 row.original.is_revoked ? null : (
@@ -109,6 +110,7 @@ export default function McpOAuthClientsIndex({
         },
         {
             id: 'actions',
+            size: 120,
             header: t('mcpOauthClients.columns.actions'),
             cell: ({ row }) => (
                 <Button
@@ -200,6 +202,10 @@ export default function McpOAuthClientsIndex({
                         </div>
                         <DataTable
                             columns={clientColumns}
+                            columnPinning={{
+                                left: ['name'],
+                                right: ['actions'],
+                            }}
                             data={clients}
                             getRowId={(client) => client.id}
                             emptyState={
@@ -253,6 +259,10 @@ export default function McpOAuthClientsIndex({
                         </form>
                         <DataTable
                             columns={blockedHostColumns}
+                            columnPinning={{
+                                left: ['host'],
+                                right: ['actions'],
+                            }}
                             data={blockedHosts}
                             getRowId={(blockedHost) => String(blockedHost.id)}
                             emptyState={

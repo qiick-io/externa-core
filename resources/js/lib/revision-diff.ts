@@ -46,7 +46,7 @@ function looksLikeDateTime(value: string): boolean {
 }
 
 /**
- * ponytail: wall-clock minute precision — matches `<input type="datetime-local">` submit shape.
+ * ponytail: wall-clock minute precision matches date-time picker form values.
  * Avoid timezone conversion (naive `T12:00` vs `T12:00:00.000Z` would shift under local TZ).
  */
 function canonicalizeDateTimeString(value: string): string {
