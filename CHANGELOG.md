@@ -9,6 +9,10 @@ Version source of truth: `composer.json` `version` (mirrored in `package.json`).
 
 ## [Unreleased]
 
+### Added
+
+- **Product blueprint adoption** (#922): registry items for shell (`NavUser` version line `vX.Y.Z · sha`, Report a Bug in the user menu), setup-closed, invitation-flow, command palette (Cmd/Ctrl+K), keyboard shortcuts (`?`), route progress, shared theme (`qiick-theme.css` / Ottanio), and the remaining blueprint required items. Light, dark and 390px screenshots live under `docs/screenshots/blueprint-922/`. The shared Roles page stays a documented divergence.
+
 ### Behaviour changes
 
 - **First-run owner setup** (#914). `externa:install --force` no longer overrides the refusal on production or environment-managed hosts. Docker's `RUN_SEED=true` no longer creates an admin, even when `INITIAL_SUPER_ADMIN_*` is set. New installs create the first owner in the browser with `php artisan externa:setup-link`. For a fresh Docker Quick Deploy, run `cp .env.docker.quick.example .env`, set `APP_KEY`, `DB_PASSWORD` and `APP_URL`, and start with `docker compose -f compose.quick.yaml up -d`. Once the app is healthy, run `docker compose -f compose.quick.yaml exec app php artisan externa:setup-link` and open the printed link within one hour. See [First-run setup](UPGRADING.md#first-run-setup).

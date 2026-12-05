@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Middleware;
 
 use App\Enums\PermissionEnum;
+use App\Services\AppBuildService;
 use App\Services\AppVersionService;
 use App\Services\Authorization\EffectivePermissionResolverService;
 use App\Services\Chat\ChatUnreadService;
@@ -61,6 +62,7 @@ class HandleInertiaRequests extends Middleware
             ...parent::share($request),
             'name' => $projectSettings->general()->displayName(),
             'appVersion' => app(AppVersionService::class)->current(),
+            'appBuild' => app(AppBuildService::class)->current(),
             // Settings → MCP OAuth clients (admin) exists only while OAuth is on (#815).
             // Connected apps stays in the nav either way so grants remain revocable (#816).
             'isMcpOAuthEnabled' => app(McpOAuthServerService::class)->isEnabled(),

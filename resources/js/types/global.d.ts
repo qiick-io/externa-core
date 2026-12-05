@@ -10,6 +10,7 @@ declare module '@inertiajs/core' {
         sharedPageProps: {
             name: string;
             appVersion: string;
+            appBuild: string | null;
             isMcpOAuthEnabled: boolean;
             auth: Auth;
             locale: string;

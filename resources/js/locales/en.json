@@ -226,7 +226,9 @@
         "accessibilityOnCount": "{{count}} on",
         "highContrast": "High contrast",
         "reduceMotion": "Reduce motion",
-        "logOut": "Log out"
+        "logOut": "Log out",
+        "reportBug": "Report a Bug",
+        "buildCommit": "Build {{id}}: open the commit"
     },
     "a11y": {
         "skipToContent": "Skip to content",
@@ -2512,7 +2514,7 @@
     },
     "realtime": {
         "connected": "Realtime connected",
-        "connecting": "Connecting…",
+        "connecting": "Realtime connecting",
         "disabled": "Realtime off",
         "offline": "Realtime offline"
     },
@@ -3323,5 +3325,36 @@
             "tools": "Tools",
             "mail": "Mail"
         }
+    },
+    "setupClosed": {
+        "title": "Already set up",
+        "description": "This install already has an owner. Sign in to continue.",
+        "signIn": "Sign in"
+    },
+    "invitationFlow": {
+        "title": "Invitation",
+        "unavailable": "This invitation is no longer valid.",
+        "signInAs": "Sign in as {{email}} to continue.",
+        "signIn": "Sign in",
+        "join": "Join {{name}}",
+        "accept": "Accept invitation",
+        "email": "Email",
+        "password": "Password",
+        "confirmPassword": "Confirm password",
+        "setPassword": "Set password",
+        "setPasskey": "Use a passkey instead"
+    },
+    "commandPalette": {
+        "pages": "Pages",
+        "open": "Open command palette"
+    },
+    "shortcuts": {
+        "title": "Keyboard shortcuts",
+        "description": "Shortcuts active on this screen.",
+        "singleKeyOff": "Single-key shortcuts are off in your accessibility settings.",
+        "showHelp": "Show keyboard shortcuts",
+        "groupGeneral": "General",
+        "groupNavigation": "Navigation",
+        "groupList": "List"
     }
 }

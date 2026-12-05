@@ -56,6 +56,18 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Application build id
+    |--------------------------------------------------------------------------
+    |
+    | Deployment-specific identifier for the sidebar version line (vX.Y.Z · sha).
+    | Prefer the deploy's APP_BUILD; otherwise externa:record-build / build.json.
+    |
+    */
+
+    'build' => env('APP_BUILD'),
+
+    /*
+    |--------------------------------------------------------------------------
     | Application Timezone
     |--------------------------------------------------------------------------
     |

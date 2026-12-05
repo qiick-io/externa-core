@@ -226,7 +226,9 @@
         "accessibilityOnCount": "{{count}} attive",
         "highContrast": "Alto contrasto",
         "reduceMotion": "Riduci movimento",
-        "logOut": "Esci"
+        "logOut": "Esci",
+        "reportBug": "Segnala un Bug",
+        "buildCommit": "Build {{id}}: apri il commit"
     },
     "a11y": {
         "skipToContent": "Vai al contenuto",
@@ -2512,8 +2514,8 @@
     },
     "realtime": {
         "connected": "Realtime connesso",
-        "connecting": "Connessione…",
-        "disabled": "Realtime off",
+        "connecting": "Realtime in connessione",
+        "disabled": "Realtime disattivato",
         "offline": "Realtime offline"
     },
     "chatHub": {
@@ -3323,5 +3325,36 @@
             "tools": "Strumenti",
             "mail": "Posta"
         }
+    },
+    "setupClosed": {
+        "title": "Già configurato",
+        "description": "Questa installazione ha già un proprietario. Accedi per continuare.",
+        "signIn": "Accedi"
+    },
+    "invitationFlow": {
+        "title": "Invito",
+        "unavailable": "Questo invito non è più valido.",
+        "signInAs": "Accedi come {{email}} per continuare.",
+        "signIn": "Accedi",
+        "join": "Unisciti a {{name}}",
+        "accept": "Accetta l'invito",
+        "email": "Email",
+        "password": "Password",
+        "confirmPassword": "Conferma password",
+        "setPassword": "Imposta password",
+        "setPasskey": "Usa invece una passkey"
+    },
+    "commandPalette": {
+        "pages": "Pagine",
+        "open": "Apri la palette comandi"
+    },
+    "shortcuts": {
+        "title": "Scorciatoie da tastiera",
+        "description": "Scorciatoie attive in questa schermata.",
+        "singleKeyOff": "Le scorciatoie a tasto singolo sono disattivate nelle impostazioni di accessibilità.",
+        "showHelp": "Mostra scorciatoie da tastiera",
+        "groupGeneral": "Generale",
+        "groupNavigation": "Navigazione",
+        "groupList": "Elenco"
     }
 }

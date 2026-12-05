@@ -1,11 +1,14 @@
-import { Link, router, usePage } from '@inertiajs/react';
+import { Link } from '@inertiajs/react';
 import {
     Accessibility,
+    Bug,
     Check,
     Languages,
     LogOut,
     Settings,
+    SunMoon,
 } from 'lucide-react';
+import type { ComponentProps, ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
     DropdownMenuGroup,
@@ -17,64 +20,83 @@ import {
     DropdownMenuSubTrigger,
 } from '@/components/ui/dropdown-menu';
 import { UserInfo } from '@/components/user-info';
-import { useAccessibilityPreferences } from '@/hooks/use-accessibility-preferences';
-import { useMobileNavigation } from '@/hooks/use-mobile-navigation';
-import i18n from '@/lib/i18n';
-import { logout } from '@/routes';
-import { update as updateLocale } from '@/routes/locale';
-import { edit } from '@/routes/profile';
-import { resetChatStore } from '@/stores/chat/reset';
-import type { User } from '@/types';
+import type { NavUserData } from '@/components/user-info';
 
-type Props = {
-    user: User;
+type Href = ComponentProps<typeof Link>['href'];
+
+export type UserMenuAppearance = 'light' | 'dark' | 'system';
+
+const appearanceOptions: UserMenuAppearance[] = ['light', 'dark', 'system'];
+
+type UserMenuContentProps = {
+    user: NavUserData;
+    /** Profile settings page (a URL or a Wayfinder route). */
+    settingsHref: Href;
+    /** Logout route, sent as POST. */
+    logoutHref: Href;
+    /** Product support or issue-reporting URL. */
+    reportBugHref: string;
+    /** Runs before any link is followed (starter kit `useMobileNavigation()`). */
+    onNavigate?: () => void;
+    /** Extra cleanup before logout (stores, `router.flushAll()`), after `onNavigate`. */
+    onLogout?: () => void;
+    /** Language submenu; hidden without it. */
+    locale?: {
+        current: string;
+        /** Locale code → label, e.g. `{ en: 'English', it: 'Italiano' }`. */
+        options: Record<string, string>;
+        onChange: (code: string) => void;
+    };
+    /** Appearance submenu (starter kit `useAppearance()`); hidden without it. */
+    appearance?: {
+        value: UserMenuAppearance;
+        onChange: (mode: UserMenuAppearance) => void;
+    };
+    /** Accessibility submenu (high contrast, reduce motion); hidden without it. */
+    accessibility?: {
+        highContrast: boolean;
+        reduceMotion: boolean;
+        onToggleHighContrast: () => void;
+        onToggleReduceMotion: () => void;
+    };
+    /** Extra items at the end of the settings group. */
+    children?: ReactNode;
 };
 
 /**
- * Dropdown menu body for profile settings, language, accessibility, and logout.
+ * Dropdown menu body for profile settings, language, appearance,
+ * accessibility and logout (externa-core `user-menu-content.tsx`). Every item
+ * shares one left edge: icon column, then label.
  */
-export function UserMenuContent({ user }: Props) {
+export function UserMenuContent({
+    user,
+    settingsHref,
+    logoutHref,
+    reportBugHref,
+    onNavigate,
+    onLogout,
+    locale,
+    appearance,
+    accessibility,
+    children,
+}: UserMenuContentProps) {
     const { t } = useTranslation();
-    const cleanup = useMobileNavigation();
-    const { locale, availableLocales } = usePage().props;
-    const {
-        highContrastEnabled,
-        reduceMotionEnabled,
-        enabledCount,
-        toggleHighContrast,
-        toggleReduceMotion,
-    } = useAccessibilityPreferences();
 
-    /** Clears mobile nav state, chat session cache, and Inertia page cache before logout. */
     const handleLogout = () => {
-        cleanup();
-        resetChatStore();
-        router.flushAll();
+        onNavigate?.();
+        onLogout?.();
     };
 
-    const handleLocaleChange = (next: string) => {
-        if (next === locale) {
-            return;
-        }
-
-        router.patch(
-            updateLocale.url(),
-            { locale: next },
-            {
-                preserveScroll: true,
-                onSuccess: () => {
-                    void i18n.changeLanguage(next).then(() => {
-                        document.documentElement.lang = next.replace('_', '-');
-                    });
-                },
-            },
-        );
-    };
-
+    const enabledAccessibilityCount = accessibility
+        ? Number(accessibility.highContrast) +
+          Number(accessibility.reduceMotion)
+        : 0;
     const accessibilitySummary =
-        enabledCount === 0
+        enabledAccessibilityCount === 0
             ? t('userMenu.accessibilityOff')
-            : t('userMenu.accessibilityOnCount', { count: enabledCount });
+            : t('userMenu.accessibilityOnCount', {
+                  count: enabledAccessibilityCount,
+              });
 
     return (
         <>
@@ -88,88 +110,132 @@ export function UserMenuContent({ user }: Props) {
                 <DropdownMenuItem asChild>
                     <Link
                         className="w-full cursor-pointer"
-                        href={edit()}
+                        href={settingsHref}
                         prefetch
-                        onClick={cleanup}
+                        onClick={onNavigate}
                     >
                         <Settings />
                         {t('userMenu.settings')}
                     </Link>
                 </DropdownMenuItem>
-                <DropdownMenuSub>
-                    <DropdownMenuSubTrigger className="cursor-pointer">
-                        <Languages className="size-4" />
-                        {t('userMenu.language')}
-                    </DropdownMenuSubTrigger>
-                    <DropdownMenuSubContent>
-                        {Object.entries(availableLocales).map(
-                            ([code, label]) => (
+                {locale ? (
+                    <DropdownMenuSub>
+                        <DropdownMenuSubTrigger className="cursor-pointer">
+                            <Languages className="size-4" />
+                            {t('userMenu.language')}
+                        </DropdownMenuSubTrigger>
+                        <DropdownMenuSubContent>
+                            {Object.entries(locale.options).map(
+                                ([code, label]) => (
+                                    <DropdownMenuItem
+                                        key={code}
+                                        className="cursor-pointer"
+                                        onSelect={() => {
+                                            if (code !== locale.current) {
+                                                locale.onChange(code);
+                                            }
+                                        }}
+                                    >
+                                        <span className="flex-1">{label}</span>
+                                        {locale.current === code ? (
+                                            <Check className="size-4" />
+                                        ) : null}
+                                    </DropdownMenuItem>
+                                ),
+                            )}
+                        </DropdownMenuSubContent>
+                    </DropdownMenuSub>
+                ) : null}
+                {appearance ? (
+                    <DropdownMenuSub>
+                        <DropdownMenuSubTrigger className="cursor-pointer">
+                            <SunMoon className="size-4" />
+                            {t('userMenu.appearance')}
+                        </DropdownMenuSubTrigger>
+                        <DropdownMenuSubContent>
+                            {appearanceOptions.map((mode) => (
                                 <DropdownMenuItem
-                                    key={code}
+                                    key={mode}
                                     className="cursor-pointer"
-                                    onSelect={() => handleLocaleChange(code)}
+                                    onSelect={() => appearance.onChange(mode)}
                                 >
-                                    <span className="flex-1">{label}</span>
-                                    {locale === code ? (
+                                    <span className="flex-1">
+                                        {t(`settings.appearance.${mode}`)}
+                                    </span>
+                                    {appearance.value === mode ? (
                                         <Check className="size-4" />
                                     ) : null}
                                 </DropdownMenuItem>
-                            ),
-                        )}
-                    </DropdownMenuSubContent>
-                </DropdownMenuSub>
-                <DropdownMenuSub>
-                    <DropdownMenuSubTrigger
+                            ))}
+                        </DropdownMenuSubContent>
+                    </DropdownMenuSub>
+                ) : null}
+                {accessibility ? (
+                    <DropdownMenuSub>
+                        <DropdownMenuSubTrigger
+                            className="cursor-pointer"
+                            data-test="accessibility-menu"
+                        >
+                            <Accessibility className="size-4" />
+                            <span className="flex-1">
+                                {t('userMenu.accessibility')}
+                            </span>
+                            <span className="text-xs text-muted-foreground">
+                                {accessibilitySummary}
+                            </span>
+                        </DropdownMenuSubTrigger>
+                        <DropdownMenuSubContent>
+                            <DropdownMenuItem
+                                className="cursor-pointer"
+                                data-test="accessibility-high-contrast"
+                                onSelect={(event) => {
+                                    event.preventDefault();
+                                    accessibility.onToggleHighContrast();
+                                }}
+                            >
+                                <span className="flex-1">
+                                    {t('userMenu.highContrast')}
+                                </span>
+                                {accessibility.highContrast ? (
+                                    <Check className="size-4" />
+                                ) : null}
+                            </DropdownMenuItem>
+                            <DropdownMenuItem
+                                className="cursor-pointer"
+                                data-test="accessibility-reduce-motion"
+                                onSelect={(event) => {
+                                    event.preventDefault();
+                                    accessibility.onToggleReduceMotion();
+                                }}
+                            >
+                                <span className="flex-1">
+                                    {t('userMenu.reduceMotion')}
+                                </span>
+                                {accessibility.reduceMotion ? (
+                                    <Check className="size-4" />
+                                ) : null}
+                            </DropdownMenuItem>
+                        </DropdownMenuSubContent>
+                    </DropdownMenuSub>
+                ) : null}
+                <DropdownMenuItem asChild>
+                    <a
+                        href={reportBugHref}
+                        onClick={onNavigate}
                         className="cursor-pointer"
-                        data-test="accessibility-menu"
                     >
-                        <Accessibility className="size-4" />
-                        <span className="flex-1">
-                            {t('userMenu.accessibility')}
-                        </span>
-                        <span className="text-xs text-muted-foreground">
-                            {accessibilitySummary}
-                        </span>
-                    </DropdownMenuSubTrigger>
-                    <DropdownMenuSubContent>
-                        <DropdownMenuItem
-                            className="cursor-pointer"
-                            data-test="accessibility-high-contrast"
-                            onSelect={(event) => {
-                                event.preventDefault();
-                                toggleHighContrast();
-                            }}
-                        >
-                            <span className="flex-1">
-                                {t('userMenu.highContrast')}
-                            </span>
-                            {highContrastEnabled ? (
-                                <Check className="size-4" />
-                            ) : null}
-                        </DropdownMenuItem>
-                        <DropdownMenuItem
-                            className="cursor-pointer"
-                            data-test="accessibility-reduce-motion"
-                            onSelect={(event) => {
-                                event.preventDefault();
-                                toggleReduceMotion();
-                            }}
-                        >
-                            <span className="flex-1">
-                                {t('userMenu.reduceMotion')}
-                            </span>
-                            {reduceMotionEnabled ? (
-                                <Check className="size-4" />
-                            ) : null}
-                        </DropdownMenuItem>
-                    </DropdownMenuSubContent>
-                </DropdownMenuSub>
+                        <Bug />
+                        {t('userMenu.reportBug')}
+                    </a>
+                </DropdownMenuItem>
+                {children}
             </DropdownMenuGroup>
             <DropdownMenuSeparator />
             <DropdownMenuItem asChild>
                 <Link
                     className="w-full cursor-pointer"
-                    href={logout()}
+                    href={logoutHref}
+                    method="post"
                     as="button"
                     onClick={handleLogout}
                     data-test="logout-button"

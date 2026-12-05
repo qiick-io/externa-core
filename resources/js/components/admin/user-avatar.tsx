@@ -15,6 +15,23 @@ import { formatUserDisplayName, initialsFromName } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import type { AdminUserRow } from '@/types/admin';
 
+/**
+ * Initials for the registry UserInfo / avatars: first grapheme of the first
+ * and last words, or the fallback when the name is blank.
+ */
+export function getInitials(name: string, fallback = ''): string {
+    const fromName = initialsFromName(name.trim());
+
+    if (fromName !== '') {
+        return fromName;
+    }
+
+    return (
+        initialsFromName(fallback.trim()) ||
+        fallback.trim().charAt(0).toUpperCase()
+    );
+}
+
 type UserAvatarProps = {
     user: Pick<AdminUserRow, 'id' | 'first_name' | 'last_name' | 'email'> & {
         avatar?: string | null;
