@@ -227,13 +227,17 @@ export default function AdminUsersIndex({
     }
 
     const changeSort = (nextSort: DataTableSort): void => {
-        if (!isUserSortField(nextSort.id)) {
+        // The Name column uses id `name` for DataTable's default left pin; the
+        // server still sorts on first_name.
+        const sortField = nextSort.id === 'name' ? 'first_name' : nextSort.id;
+
+        if (!isUserSortField(sortField)) {
             return;
         }
 
-        setSort(nextSort.id);
+        setSort(sortField);
         setDirection(nextSort.direction);
-        visit({ sort: nextSort.id, direction: nextSort.direction });
+        visit({ sort: sortField, direction: nextSort.direction });
     };
 
     const openCreate = (): void => {
@@ -301,6 +305,7 @@ export default function AdminUsersIndex({
                 t('a11y.selectRow', { name: userDisplayName(user) }),
         }),
         {
+            id: 'name',
             accessorKey: 'first_name',
             enableSorting: true,
             meta: { cellClassName: 'max-w-[12rem] font-medium' },
@@ -530,9 +535,16 @@ export default function AdminUsersIndex({
                     ) : (
                         <DataTable
                             columns={columns}
+                            columnPinning={{
+                                left: ['select', 'name'],
+                                right: ['actions'],
+                            }}
                             data={users.data}
                             getRowId={(user) => String(user.id)}
-                            sort={{ id: sort, direction }}
+                            sort={{
+                                id: sort === 'first_name' ? 'name' : sort,
+                                direction,
+                            }}
                             onSortChange={changeSort}
                             rowSelection={rowSelection}
                             onRowSelectionChange={setRowSelection}
