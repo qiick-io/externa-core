@@ -282,5 +282,7 @@
     "You cannot write fields: :fields": "Sie können diese Felder nicht schreiben: :fields",
     "You do not have permission to approve this tool call.": "Sie haben keine Berechtigung, diesen Tool-Aufruf zu genehmigen.",
     "You do not have permission to reject this tool call.": "Sie haben keine Berechtigung, diesen Tool-Aufruf abzulehnen.",
-    "Your email address is not verified.": "Ihre E-Mail-Adresse ist nicht bestätigt."
+    "Your email address is not verified.": "Ihre E-Mail-Adresse ist nicht bestätigt.",
+    "Signed out of that browser.": "Von diesem Browser abgemeldet.",
+    "Signed out of all other browsers.": "Von allen anderen Browsern abgemeldet."
 }

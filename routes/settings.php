@@ -14,6 +14,7 @@ use App\Http\Controllers\Settings\AppearanceSidebarSettingsController;
 use App\Http\Controllers\Settings\BrowserSessionController;
 use App\Http\Controllers\Settings\ConnectedMcpClientController;
 use App\Http\Controllers\Settings\LocaleController;
+use App\Http\Controllers\Settings\MailSettingsController;
 use App\Http\Controllers\Settings\NotificationPreferencesController;
 use App\Http\Controllers\Settings\PerformanceSettingsController;
 use App\Http\Controllers\Settings\ProfileController;
@@ -209,4 +210,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('settings/system', [SystemSettingsController::class, 'index'])
         ->middleware($canManageProject)
         ->name('system.index');
+
+    Route::get('settings/mail', [MailSettingsController::class, 'edit'])
+        ->middleware($canManageProject)
+        ->name('mail.edit');
 });

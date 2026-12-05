@@ -282,5 +282,7 @@
     "You cannot write fields: :fields": "Non puoi scrivere i campi: :fields",
     "You do not have permission to approve this tool call.": "Non hai il permesso di approvare questa chiamata strumento.",
     "You do not have permission to reject this tool call.": "Non hai il permesso di rifiutare questa chiamata strumento.",
-    "Your email address is not verified.": "Il tuo indirizzo email non è verificato."
+    "Your email address is not verified.": "Il tuo indirizzo email non è verificato.",
+    "Signed out of that browser.": "Disconnesso da quel browser.",
+    "Signed out of all other browsers.": "Disconnesso da tutti gli altri browser."
 }

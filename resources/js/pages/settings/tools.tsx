@@ -44,7 +44,7 @@ export default function AiToolsSettingsPage({
     canUseAi: boolean;
 }) {
     const { t } = useTranslation();
-    const title = t('settingsNavigation.items.ai-tools');
+    const title = t('settingsNavigation.items.tools');
     const [selected, setSelected] = useState<string[]>(enabledTools);
     const [saving, setSaving] = useState(false);
     const [recentlySuccessful, setRecentlySuccessful] = useState(false);

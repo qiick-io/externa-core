@@ -1,6 +1,6 @@
 {
-    "$comment": "qiick standards pack: https://github.com/qiick-io/app-ui/tree/7b508f81e9c12b4b1156dc11901090b7703e8b0f/standards. Sync: node <app-ui>/scripts/sync-standards.mjs --target .",
-    "ref": "7b508f81e9c12b4b1156dc11901090b7703e8b0f",
+    "$comment": "qiick standards pack: https://github.com/qiick-io/app-ui/tree/db58af6e1e3d72ba825c19ff5f91a196c88b8210/standards. Sync: node <app-ui>/scripts/sync-standards.mjs --target .",
+    "ref": "db58af6e1e3d72ba825c19ff5f91a196c88b8210",
     "uiPreset": "Ottanio",
     "php": true,
     "frontendRoots": [
@@ -87,6 +87,12 @@
             "reason": "Released 1.x: users.email_verified_at, two_factor_confirmed_at, created_at, updated_at and deleted_at stay MySQL/MariaDB TIMESTAMP. An in-place MODIFY to DATETIME reads values through the session time zone and collapses DST-overlap instants in a non-UTC session; the fix is a UTC-pinned additive backfill in a later release.",
             "decision": "knowledge/decisions/2026-11-24-fleet-conventions",
             "review_by": "2027-03-01"
+        },
+        "roles-page": "Externa roles administration stays on the existing admin Roles screens and Access settings links; the shared roles-page item is not adopted in this settings-map pin (#917).",
+        "fortify-registration": {
+            "reason": "Released product: installs may already have registration_enabled turned on. Keep Features::registration() with the setting default-off until Externa 2.0 replaces public registration with invitations.",
+            "decision": "https://github.com/qiick-io/externa-core/issues/917",
+            "review_by": "2027-06-01"
         }
     },
     "requiredItems": [
@@ -108,7 +114,7 @@
         "absentPages": {},
         "productDivergences": {
             "cms-domain": {
-                "reason": "CMS holds Externa-only Content, Files & Media and API. API keys live under Account; MCP OAuth clients are an admin tab on Account → Connected apps.",
+                "reason": "CMS holds Externa-only Content, Files & Media and API. API keys live under Account; MCP OAuth clients are an admin tab on Account \u2192 Connected apps.",
                 "decision": "https://github.com/qiick-io/externa-core/issues/917",
                 "review_by": "2027-03-01"
             },
@@ -123,17 +129,6 @@
                 "review_by": "2027-03-01"
             }
         },
-        "divergences": {
-            "api-key-expiry-required": {
-                "reason": "New keys require expiry, default to 90 days and cannot exceed 365 days. Credentials issued before this policy keep their recorded expiry.",
-                "decision": "https://github.com/qiick-io/externa-core/issues/917",
-                "review_by": "2027-03-01"
-            },
-            "settings-navigation": {
-                "reason": "Externa already ships Luca's settings map v2 (System group between Access and AI; API keys under Account; AI Models/Tools; MCP clients on Connected apps). The pinned app-ui check-settings-ui.mjs still expects Jobs/System under Access and rejects the System group in the group-order check. Remove this divergence when bumping the standards pin after the parallel app-ui settings PR merges.",
-                "decision": "https://github.com/qiick-io/externa-core/issues/917",
-                "review_by": "2026-12-19"
-            }
-        }
+        "divergences": {}
     }
 }

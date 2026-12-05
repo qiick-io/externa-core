@@ -939,6 +939,11 @@
                 "session": "Sitzungstreiber",
                 "cache": "Cache-Store"
             }
+        },
+        "mail": {
+            "description": "SMTP-Transport und Standardabsender für ausgehende E-Mails.",
+            "emptyTitle": "E-Mail wird über die Umgebung konfiguriert",
+            "emptyDescription": "Setze MAIL_MAILER, MAIL_HOST, MAIL_PORT, MAIL_USERNAME, MAIL_PASSWORD, MAIL_FROM_ADDRESS und MAIL_FROM_NAME in der Serverumgebung. Diese Installation nutzt den Mailer {{mailer}} als {{fromName}} <{{fromAddress}}>."
         }
     },
     "collections": {
@@ -3314,8 +3319,9 @@
             "report-a-bug": "Bug melden",
             "system": "System",
             "sessions": "Sitzungen",
-            "ai-models": "Modelle",
-            "ai-tools": "Werkzeuge"
+            "models": "Modelle",
+            "tools": "Werkzeuge",
+            "mail": "E-Mail"
         }
     }
 }

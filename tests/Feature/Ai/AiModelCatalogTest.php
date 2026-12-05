@@ -119,7 +119,7 @@ it('passes the configured models and the catalog to the AI Models settings page'
         ->get(route('ai-settings.models.edit'))
         ->assertOk()
         ->assertInertia(fn (AssertableInertia $page) => $page
-            ->component('settings/ai/models')
+            ->component('settings/models')
             ->where('configuredModels.0', [
                 'usage' => 'assistant',
                 'provider' => 'local',

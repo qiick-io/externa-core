@@ -939,6 +939,11 @@
                 "session": "Driver di sessione",
                 "cache": "Store cache"
             }
+        },
+        "mail": {
+            "description": "Trasporto SMTP e mittente predefinito per la posta in uscita.",
+            "emptyTitle": "La posta si configura nell’ambiente",
+            "emptyDescription": "Imposta MAIL_MAILER, MAIL_HOST, MAIL_PORT, MAIL_USERNAME, MAIL_PASSWORD, MAIL_FROM_ADDRESS e MAIL_FROM_NAME nell’ambiente del server. Questa installazione usa il mailer {{mailer}} come {{fromName}} <{{fromAddress}}>."
         }
     },
     "collections": {
@@ -3314,8 +3319,9 @@
             "report-a-bug": "Segnala un Bug",
             "system": "Sistema",
             "sessions": "Sessioni",
-            "ai-models": "Modelli",
-            "ai-tools": "Strumenti"
+            "models": "Modelli",
+            "tools": "Strumenti",
+            "mail": "Posta"
         }
     }
 }

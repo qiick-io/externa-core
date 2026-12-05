@@ -41,7 +41,7 @@ export default function AiModelsSettingsPage({
     catalogModels: CatalogModelRow[];
 }) {
     const { t } = useTranslation();
-    const title = t('settingsNavigation.items.ai-models');
+    const title = t('settingsNavigation.items.models');
     const deprecatedModelNames = configuredModels
         .filter((configuredModel) => configuredModel.status === 'deprecated')
         .map((configuredModel) => configuredModel.model ?? '');

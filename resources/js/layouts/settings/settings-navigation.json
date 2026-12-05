@@ -51,6 +51,11 @@
                     "icon": "LockKeyhole"
                 },
                 {
+                    "id": "mail",
+                    "label": "Mail",
+                    "icon": "Mail"
+                },
+                {
                     "id": "appearance",
                     "label": "Appearance",
                     "icon": "Palette"
@@ -109,12 +114,12 @@
             "label": "AI",
             "items": [
                 {
-                    "id": "ai-models",
+                    "id": "models",
                     "label": "Models",
                     "icon": "Bot"
                 },
                 {
-                    "id": "ai-tools",
+                    "id": "tools",
                     "label": "Tools",
                     "icon": "Wrench"
                 }

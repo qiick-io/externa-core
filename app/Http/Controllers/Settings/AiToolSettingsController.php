@@ -42,7 +42,7 @@ class AiToolSettingsController extends Controller
     {
         $this->authorizePermission(PermissionEnum::CanManageProjectSettings->value);
 
-        return Inertia::render('settings/ai/models', [
+        return Inertia::render('settings/models', [
             'configuredModels' => array_map(
                 static fn (AiConfiguredModelData $configuredModel): array => $configuredModel->toArray(),
                 $this->modelCatalog->configuredModels(),
@@ -68,7 +68,7 @@ class AiToolSettingsController extends Controller
             ->values()
             ->all();
 
-        return Inertia::render('settings/ai/tools', [
+        return Inertia::render('settings/tools', [
             'writeEnabled' => $this->writeGate->isWriteEnabled(),
             'enabledTools' => array_values(array_filter(
                 array_column($mutating, 'name'),

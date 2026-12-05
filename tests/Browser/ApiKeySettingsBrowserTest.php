@@ -31,7 +31,7 @@ it('issues, rotates and revokes a scoped key using the fleet settings flow', fun
 
     $page->assertPresent('nav a[href="/settings/api-keys"][aria-current="page"]')
         ->assertScript('document.querySelectorAll(\'nav a[href="/settings/api-keys"][aria-current="page"]\').length', 1)
-        ->assertScript('document.querySelector(\'nav a[href="/settings/api-keys"]\').closest(\'[data-sidebar="group"]\').querySelector(\'[data-sidebar="group-label"]\').textContent.trim()', 'CMS')
+        ->assertScript('document.querySelector(\'nav a[href="/settings/api-keys"]\').closest(\'[data-sidebar="group"]\').querySelector(\'[data-sidebar="group-label"]\').textContent.trim()', $account)
         ->assertScript('document.querySelector(\'nav a[href="/settings/connected-apps"]\').closest(\'[data-sidebar="group"]\').querySelector(\'[data-sidebar="group-label"]\').textContent.trim()', $account)
         ->assertScript('document.querySelector(\'nav:has(a[aria-current="page"])\').querySelector(\'[data-sidebar="group"]:last-child a\').target', '_blank')
         ->click('header button:has(svg.lucide-key-round)')

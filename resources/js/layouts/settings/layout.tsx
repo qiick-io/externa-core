@@ -1,4 +1,5 @@
 import { Link, usePage } from '@inertiajs/react';
+import { Database, FileText, FolderOpen } from 'lucide-react';
 import type { PropsWithChildren } from 'react';
 import { useTranslation } from 'react-i18next';
 import Heading from '@/components/heading';
@@ -19,6 +20,7 @@ import { edit as editAppearance } from '@/routes/appearance';
 import { edit as editSidebar } from '@/routes/appearance/sidebar';
 import connectedApps from '@/routes/connected-apps';
 import jobs from '@/routes/jobs';
+import { edit as editMail } from '@/routes/mail';
 import { edit as editPerformance } from '@/routes/performance';
 import permissions from '@/routes/permissions';
 import { edit as editProfile } from '@/routes/profile';
@@ -87,6 +89,7 @@ export default function SettingsLayout({
                 editProjectSecurity.url(),
                 settingsNavigationIcons['authentication-security'],
             ),
+            mail: link(editMail.url(), settingsNavigationIcons.mail),
             appearance: link(
                 editAppearance.url(),
                 settingsNavigationIcons.appearance,
@@ -100,20 +103,11 @@ export default function SettingsLayout({
                 editIntegrations.url(),
                 settingsNavigationIcons.integrations,
             ),
-            content: link(editContent.url(), settingsNavigationIcons.content),
-            'files-media': link(
-                editFiles.url(),
-                settingsNavigationIcons['files-media'],
-            ),
-            api: link(editApi.url(), settingsNavigationIcons.api),
-            'ai-models': link(
-                editAiModels.url(),
-                settingsNavigationIcons['ai-models'],
-            ),
-            'ai-tools': link(
-                editAiTools.url(),
-                settingsNavigationIcons['ai-tools'],
-            ),
+            content: link(editContent.url(), FileText),
+            'files-media': link(editFiles.url(), FolderOpen),
+            api: link(editApi.url(), Database),
+            models: link(editAiModels.url(), settingsNavigationIcons.models),
+            tools: link(editAiTools.url(), settingsNavigationIcons.tools),
             system: link(system.index.url(), settingsNavigationIcons.system),
         }),
         roles: can(PermissionEnum.CanShowRoles)

@@ -100,6 +100,8 @@ export default defineConfig({
             'vite.config.ts',
             'resources/js/actions/**',
             'resources/js/components/ui/*',
+            // Registry shell item kept byte-identical for app-ui drift (#917 pin).
+            'resources/js/components/command-palette.tsx',
             'resources/js/routes/**',
             'resources/js/wayfinder/**',
             'packages/sdk/**',

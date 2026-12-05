@@ -939,6 +939,11 @@
                 "session": "Session driver",
                 "cache": "Cache store"
             }
+        },
+        "mail": {
+            "description": "SMTP transport and the default sender for outbound mail.",
+            "emptyTitle": "Mail is configured in the environment",
+            "emptyDescription": "Set MAIL_MAILER, MAIL_HOST, MAIL_PORT, MAIL_USERNAME, MAIL_PASSWORD, MAIL_FROM_ADDRESS and MAIL_FROM_NAME in the server environment. This install uses the {{mailer}} mailer as {{fromName}} <{{fromAddress}}>."
         }
     },
     "collections": {
@@ -3314,8 +3319,9 @@
             "report-a-bug": "Report a Bug",
             "system": "System",
             "sessions": "Sessions",
-            "ai-models": "Models",
-            "ai-tools": "Tools"
+            "models": "Models",
+            "tools": "Tools",
+            "mail": "Mail"
         }
     }
 }

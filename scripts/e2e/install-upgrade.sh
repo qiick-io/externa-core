@@ -144,8 +144,13 @@ serve_and_probe() {
             if [ "$setup_state" = open ]; then
                 complete_setup "$dir"
             fi
-            [ "$(curl -sS -o /dev/null -w '%{http_code}' "$BASE_URL/setup")" = 403 ] \
+            setup_closed_body="$(mktemp)"
+            setup_closed_code="$(curl -sS -o "$setup_closed_body" -w '%{http_code}' "$BASE_URL/setup")"
+            [ "$setup_closed_code" = 200 ] \
+                || fail "closed setup should answer 200, got HTTP $setup_closed_code"
+            grep -q 'setup-closed' "$setup_closed_body" \
                 || fail "setup is open after the first owner exists"
+            rm -f "$setup_closed_body"
             if (cd "$dir" && php artisan externa:setup-link --no-interaction >/dev/null 2>&1); then
                 fail "setup-link is still available after the first owner exists"
             fi
