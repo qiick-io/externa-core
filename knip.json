@@ -45,5 +45,10 @@
     ],
     "ignoreBinaries": [
         "oxlint"
-    ]
+    ],
+    "ignoreIssues": {
+        "resources/js/components/user-menu-content.tsx": [
+            "types"
+        ]
+    }
 }

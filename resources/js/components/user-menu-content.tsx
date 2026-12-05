@@ -24,7 +24,7 @@ import type { NavUserData } from '@/components/user-info';
 
 type Href = ComponentProps<typeof Link>['href'];
 
-type UserMenuAppearance = 'light' | 'dark' | 'system';
+export type UserMenuAppearance = 'light' | 'dark' | 'system';
 
 const appearanceOptions: UserMenuAppearance[] = ['light', 'dark', 'system'];
 
