@@ -5,6 +5,33 @@ extra warning gets a short section here; the full upgrade steps stay in `CHANGEL
 
 ## 1.6.0 (Unreleased)
 
+### Reverse proxy trust on 1.5.x Docker installations
+
+The 1.5.x production examples suggested `TRUSTED_PROXIES=*`. If clients can
+reach the app directly, wildcard trust lets them supply their own forwarded
+address. IP-based rate limits and allowlists can then use the wrong address.
+
+1. Check whether Docker publishes the app port with
+   `docker compose -f compose.prod.yaml port app 80`. Include your usual
+   Compose overlays. With the Quick Deploy file, use `compose.quick.yaml`.
+   A binding on `0.0.0.0` or `[::]` listens on every interface. Check firewall
+   rules and any other path to the app.
+2. If the proxy runs in a container, connect it to the app on a private
+   container network, use `app:80` as its upstream and remove the app's host
+   port mapping. For a proxy on the Docker host, bind the backend to loopback,
+   for example `127.0.0.1:8080:80`, and verify that other hosts cannot reach it.
+3. If you use a reverse proxy, replace wildcard trust with the proxy IP addresses
+   as seen by Externa, or a CIDR dedicated to trusted proxies. Use a
+   comma-separated list for multiple proxies. Configure the edge proxy to
+   discard client-supplied forwarding headers before setting its own.
+   Leave `TRUSTED_PROXIES` unset for a self-hosted app that serves clients directly.
+   Recreate the app container with your usual Compose files after editing its environment.
+
+The 1.6 Docker app logs a warning on startup if wildcard trust is configured in
+production. You can also run
+`docker compose -f compose.prod.yaml exec app php artisan externa:check-trusted-proxies`,
+or run `php artisan externa:check-trusted-proxies` on a non-Docker deployment.
+
 ### First-run setup
 
 `externa:install --force` no longer overrides the refusal on production or

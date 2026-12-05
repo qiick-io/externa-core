@@ -172,7 +172,7 @@ Build-from-source prod path: `compose.prod.yaml` + `.env.docker.prod.example`. M
 
 The Compose samples enable migrations on first boot. `RUN_SEED` is optional and seeds permissions and roles. The setup wizard also prepares them when it provisions the owner.
 
-Probes: `GET /health/live`, `GET /health/ready` (+ Laravel `/up`). Docs: [Deploy with Docker](https://docs.qiick.io/externa/deploy-with-docker) · [Installation](https://docs.qiick.io/externa/installation) · [Deployment](https://docs.qiick.io/externa/deployment) · [Reverse proxy](https://docs.qiick.io/externa/reverse-proxy).
+Probes: `GET /health/live`, `GET /health/ready` (+ Laravel `/up`). Docs: [Deploy with Docker](https://docs.qiick.io/externa/deploy-with-docker) · [Installation](https://docs.qiick.io/externa/installation) · [Deployment](https://docs.qiick.io/externa/deployment) · [Trusted reverse proxies](UPGRADING.md#reverse-proxy-trust-on-15x-docker-installations).
 
 ### First login
 

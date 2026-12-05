@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 use Illuminate\Support\Facades\Route;
 
 beforeEach(function (): void {
@@ -36,3 +38,23 @@ it('uses the forwarded client ip behind a trusted proxy', function (?string $pro
         ->getJson('/__trusted-proxy-probe', $forwarded)
         ->assertJson(['ip' => '203.0.113.7', 'secure' => true]);
 })->with(['wildcard' => '*', 'cidr list' => '192.168.1.1, 10.0.0.0/8']);
+
+it('warns about wildcard proxy trust in production without blocking deployment', function (string $wildcard): void {
+    app()->instance('env', 'production');
+    config(['trustedproxy.proxies' => $wildcard]);
+
+    $this->artisan('externa:check-trusted-proxies')
+        ->expectsOutputToContain('Wildcard TRUSTED_PROXIES trusts forwarded headers from any direct connection.')
+        ->assertSuccessful();
+})->with(['*', '**']);
+
+it('keeps the proxy check quiet for supported configurations', function (string $environment, ?string $proxies): void {
+    app()->instance('env', $environment);
+    config(['trustedproxy.proxies' => $proxies]);
+
+    $this->artisan('externa:check-trusted-proxies')->doesntExpectOutput()->assertSuccessful();
+})->with([
+    'production with explicit proxies' => ['production', '192.168.1.1, 10.0.0.0/24'],
+    'direct connections in production' => ['production', null],
+    'local testing with wildcard proxies' => ['local', '*'],
+]);
