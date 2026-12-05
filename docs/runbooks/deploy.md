@@ -15,6 +15,9 @@ Commands in order, and what success looks like after each one (fleet convention 
       Laravel Cloud does not persist deploy-time cache writes into the running app, so the build must still produce the cache that will ship when you do cache. If Artisan fails to boot on a stale cache before upgrade runs, **prefer deleting** `bootstrap/cache/config.php` (or `clear-config-cache.php`) and retry. `APP_CONFIG_CACHE` pointing at a non-existent path is only a temporary bypass: clear or rebuild the real cache path before normal service.
 5. Check `GET /health/ready` (`200`), then sign in and open one collection.
 
+For a first deployment with an empty users table, run `php artisan externa:setup-link` after
+migrating, then open the printed link in the browser. See [First-run setup](../installation.md).
+
 ## Rollback
 
 - **Code only** (the new release broke something, its migrations were expand-only, F21): put the previous release back, `composer install`, `php artisan optimize:clear`, `php artisan queue:restart`. The schema stays; the previous release works with it.

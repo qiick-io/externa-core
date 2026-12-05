@@ -7,6 +7,11 @@ extra warning gets a short section here; the full upgrade steps stay in `CHANGEL
 
 ### Behaviour changes
 
+**First-run owner setup now happens in the browser.** After migrating a new or empty installation,
+run `php artisan externa:setup-link` and open the link. The installer and the Docker
+`RUN_SEED` path seed permissions and roles. Installations with an account keep their
+existing users, roles and keys and cannot open the wizard. See [First-run setup](docs/installation.md).
+
 **Owned API keys must satisfy both collection item filters.** Through 1.5.8, an owned key
 with an item filter on both its role and its owner's roles used the owner's effective
 filter alone. In 1.6, both filters must match.

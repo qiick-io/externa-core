@@ -127,7 +127,7 @@ if [[ -f artisan ]]; then
   fi
 
   if [[ "${RUN_SEED:-false}" == "true" ]]; then
-    echo "RUN_SEED=true — running db:seed --force (roles + INITIAL_SUPER_ADMIN_*; strong password required outside local/testing)"
+    echo "RUN_SEED=true — running db:seed --force (permissions and roles)"
     php artisan db:seed --force
   fi
 

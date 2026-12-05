@@ -4,23 +4,17 @@ declare(strict_types=1);
 
 namespace App\Console\Commands;
 
-use App\Actions\CreateInitialSuperAdminAction;
 use App\Console\Concerns\ManagesDotEnvTrait;
-use App\Data\InitialSuperAdminData;
-use App\Models\User;
 use App\Services\Mcp\McpOAuthServerService;
-use Database\Seeders\CreateSuperAdminSeeder;
 use Illuminate\Console\Command;
 use Illuminate\Encryption\Encrypter;
+use Illuminate\Support\Env;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Process;
-use Illuminate\Support\Facades\Validator;
-use Illuminate\Validation\Rules\Password;
 use Symfony\Component\Console\Attribute\AsCommand;
 
 use function Laravel\Prompts\confirm;
-use function Laravel\Prompts\password;
 use function Laravel\Prompts\select;
 use function Laravel\Prompts\text;
 
@@ -32,19 +26,25 @@ class InstallCommand extends Command
 {
     use ManagesDotEnvTrait;
 
+    public const string RUNTIME_CONFIGURATION_BINDING = 'externa.install.has_runtime_configuration';
+
     protected $signature = 'externa:install
-        {--force : Allow overwriting an existing .env / running when APP_ENV looks like production}
+        {--force : Allow overwriting an existing local .env}
         {--no-npm : Skip npm install / build}
+        {--no-owner : Defer owner creation to the browser (the default)}
         {--no-seed : Skip db:seed}';
 
     protected $description = 'Interactive first-run setup: write .env, migrate, optional seed, npm build';
 
-    public function handle(CreateInitialSuperAdminAction $createInitialSuperAdmin): int
+    public function handle(): int
     {
         $force = (bool) $this->option('force');
 
-        if ($this->looksLikeProduction() && ! $force) {
-            $this->error('Refusing: APP_ENV looks like production (or production .env present). Pass --force if you really mean it.');
+        $envPath = $this->laravel->environmentFilePath();
+        $isConfiguredProduction = (File::exists($envPath) || app()->configurationIsCached()) && $this->looksLikeProduction($envPath);
+
+        if ($isConfiguredProduction || $this->hasManagedEnvironment()) {
+            $this->error('Refusing to write .env on a production or runtime-configured host. Configure and migrate the database through the deployment, then run php artisan externa:setup-link.');
 
             return self::FAILURE;
         }
@@ -55,7 +55,7 @@ class InstallCommand extends Command
 
         $appName = text('APP_NAME', default: 'Externa', required: true);
         $appUrl = text('APP_URL', default: 'http://localhost', required: true);
-        $db = select('Database', [
+        $db = (string) select('Database', [
             'sqlite' => 'SQLite (local default)',
             'pgsql' => 'PostgreSQL',
             'mysql' => 'MySQL 8+',
@@ -65,10 +65,9 @@ class InstallCommand extends Command
             'minimal' => 'Minimal (database queue, log broadcast — no Redis)',
             'full' => 'Full (redis queue, reverb broadcast — needs Redis)',
         ], default: 'minimal');
-        $seed = ! $this->option('no-seed') && confirm('Run db:seed (roles + super admin)?', default: true);
+        $seed = ! $this->option('no-seed') && confirm('Run db:seed (permissions and roles)?', default: true);
         $aiUrl = text('LOCAL_AI_URL (optional, blank to skip)', default: '');
 
-        $envPath = base_path('.env');
         if (File::exists($envPath) && ! $force) {
             if (! confirm('.env already exists. Overwrite?', default: false)) {
                 $this->warn('Aborted — left existing .env untouched.');
@@ -116,9 +115,8 @@ class InstallCommand extends Command
 
         $this->ensureApplicationKey($envPath, $preservedAppKey);
         $this->applyRuntimeConfig($db, $stack);
-        $this->syncSuperAdminConfigFromEnvFile($envPath);
 
-        $migrate = $this->runMigrate($db, $force);
+        $migrate = $this->runMigrate($db);
         if ($migrate !== self::SUCCESS) {
             return $migrate;
         }
@@ -126,19 +124,9 @@ class InstallCommand extends Command
         $this->ensurePassportKeys();
 
         if ($seed) {
-            $credentialsCode = $this->prepareInitialSuperAdminCredentials($envPath);
-            if ($credentialsCode !== self::SUCCESS) {
-                return $credentialsCode;
-            }
-
             $seedCode = $this->runArtisanProcess($db, ['db:seed', '--force', '--no-interaction', '--database='.$db]);
             if ($seedCode !== self::SUCCESS) {
                 return $seedCode;
-            }
-
-            $adminCode = $this->ensureInitialSuperAdminOutsideDevelopment($createInitialSuperAdmin, $envPath);
-            if ($adminCode !== self::SUCCESS) {
-                return $adminCode;
             }
         }
 
@@ -168,6 +156,7 @@ class InstallCommand extends Command
 
         $this->newLine();
         $this->info('Install complete.');
+        $this->line('Run php artisan externa:setup-link to create the first owner in the browser.');
         $this->line('Next: composer run dev   (or a local *.test site + queue worker)');
         $this->line('Docs: https://docs.qiick.io/externa/installation');
 
@@ -242,8 +231,7 @@ class InstallCommand extends Command
     }
 
     /**
-     * Keep APP_ENV when rewriting .env so a production --force install still runs
-     * outside local/testing and must supply a real first-admin password (#821).
+     * Keep a local installation runtime profile when rewriting its .env.
      */
     private function resolvePreservedAppEnv(string $envPath): ?string
     {
@@ -256,115 +244,16 @@ class InstallCommand extends Command
         return null;
     }
 
-    /**
-     * Collect INITIAL_SUPER_ADMIN_* when the seeder will not create an admin (#821).
-     *
-     * @return self::SUCCESS|self::FAILURE
-     */
-    private function prepareInitialSuperAdminCredentials(string $envPath): int
+    /** Reject runtime configuration even with a stale config cache or an abbreviated command. */
+    private function hasManagedEnvironment(): bool
     {
-        $environment = $this->readEnvKey($envPath, 'APP_ENV') ?? (string) app()->environment();
-        $password = $this->readEnvKey($envPath, 'INITIAL_SUPER_ADMIN_PASSWORD');
+        $environment = Env::getRepository();
 
-        if (CreateSuperAdminSeeder::installMustFailClosed($this->input->isInteractive(), $environment, $password)) {
-            $rejection = CreateSuperAdminSeeder::passwordRejectionReason($password, $environment)
-                ?? 'INITIAL_SUPER_ADMIN_PASSWORD is missing or not allowed.';
-            $this->error('Refusing: '.$rejection.' Set a strong INITIAL_SUPER_ADMIN_PASSWORD in .env or run interactively (no default admin is created).');
-
-            return self::FAILURE;
-        }
-
-        if (! CreateSuperAdminSeeder::installNeedsCredentials($environment, $password)) {
-            return self::SUCCESS;
-        }
-
-        $emailDefault = $this->readEnvKey($envPath, 'INITIAL_SUPER_ADMIN_EMAIL')
-            ?: (string) config('super_admin.email');
-        $email = text('Super admin email', default: $emailDefault, required: true);
-        $plainPassword = password(
-            label: 'Super admin password',
-            required: true,
-            validate: function (string $value): ?string {
-                $validator = Validator::make(
-                    ['password' => $value],
-                    ['password' => ['required', 'string', Password::defaults()]],
-                );
-
-                return $validator->fails() ? $validator->errors()->first('password') : null;
-            },
-        );
-
-        $env = File::get($envPath);
-        $env = $this->setEnv($env, 'INITIAL_SUPER_ADMIN_EMAIL', $email);
-        $env = $this->setEnv($env, 'INITIAL_SUPER_ADMIN_PASSWORD', $plainPassword);
-        File::put($envPath, $env);
-        $this->syncSuperAdminConfigFromEnvFile($envPath);
-        $this->info('Wrote initial super-admin credentials to .env');
-
-        return self::SUCCESS;
-    }
-
-    /**
-     * After db:seed outside local/testing, create the first admin from config when missing.
-     *
-     * @return self::SUCCESS|self::FAILURE
-     */
-    private function ensureInitialSuperAdminOutsideDevelopment(
-        CreateInitialSuperAdminAction $createInitialSuperAdmin,
-        string $envPath,
-    ): int {
-        $environment = $this->readEnvKey($envPath, 'APP_ENV') ?? (string) app()->environment();
-
-        if (in_array($environment, CreateSuperAdminSeeder::ENVIRONMENTS, true)) {
-            return self::SUCCESS;
-        }
-
-        $this->syncSuperAdminConfigFromEnvFile($envPath);
-
-        $password = config('super_admin.password');
-        $password = is_string($password) ? $password : null;
-        $rejection = CreateSuperAdminSeeder::passwordRejectionReason($password, $environment);
-
-        if ($rejection !== null) {
-            $this->error('Refusing: '.$rejection);
-
-            return self::FAILURE;
-        }
-
-        if (User::withTrashed()->where('email', User::normaliseEmail((string) config('super_admin.email')))->exists()) {
-            return self::SUCCESS;
-        }
-
-        $user = $createInitialSuperAdmin->execute(new InitialSuperAdminData(
-            firstName: (string) config('super_admin.first_name'),
-            lastName: (string) config('super_admin.last_name'),
-            email: (string) config('super_admin.email'),
-            password: $password,
-        ));
-
-        if ($user === null) {
-            return self::SUCCESS;
-        }
-
-        $this->info("Created super admin {$user->email}.");
-
-        return self::SUCCESS;
-    }
-
-    /**
-     * Push INITIAL_SUPER_ADMIN_* from the written .env into config for this process.
-     */
-    private function syncSuperAdminConfigFromEnvFile(string $envPath): void
-    {
-        config([
-            'super_admin.first_name' => $this->readEnvKey($envPath, 'INITIAL_SUPER_ADMIN_FIRST_NAME')
-                ?? (string) config('super_admin.first_name'),
-            'super_admin.last_name' => $this->readEnvKey($envPath, 'INITIAL_SUPER_ADMIN_LAST_NAME')
-                ?? (string) config('super_admin.last_name'),
-            'super_admin.email' => $this->readEnvKey($envPath, 'INITIAL_SUPER_ADMIN_EMAIL')
-                ?? (string) config('super_admin.email'),
-            'super_admin.password' => $this->readEnvKey($envPath, 'INITIAL_SUPER_ADMIN_PASSWORD'),
-        ]);
+        return ! app()->bound(self::RUNTIME_CONFIGURATION_BINDING)
+            || app(self::RUNTIME_CONFIGURATION_BINDING) !== false
+            || $environment->has('LARAVEL_CLOUD')
+            || strtolower($environment->get('APP_ENV') ?? '') === 'production'
+            || strtolower((string) $this->option('env')) === 'production';
     }
 
     private function readEnvKey(string $envPath, string $key): ?string
@@ -481,35 +370,13 @@ class InstallCommand extends Command
         DB::purge($db);
     }
 
-    private function runMigrate(string $db, bool $force): int
+    private function runMigrate(string $database): int
     {
-        $code = $this->runArtisanProcess($db, [
+        return $this->runArtisanProcess($database, [
             'migrate',
             '--force',
             '--no-interaction',
-            '--database='.$db,
-        ]);
-
-        if ($code === self::SUCCESS) {
-            return self::SUCCESS;
-        }
-
-        if ($db !== 'sqlite' || ! $force) {
-            return $code;
-        }
-
-        // Clear reset path for a half-applied SQLite install (DDL is not transactional).
-        $this->warn('Migrate failed; resetting SQLite database and retrying…');
-        $sqlite = database_path('database.sqlite');
-        File::put($sqlite, '');
-        config(['database.connections.sqlite.database' => $sqlite]);
-        DB::purge('sqlite');
-
-        return $this->runArtisanProcess('sqlite', [
-            'migrate',
-            '--force',
-            '--no-interaction',
-            '--database=sqlite',
+            '--database='.$database,
         ]);
     }
 

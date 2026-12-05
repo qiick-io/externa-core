@@ -56,8 +56,6 @@ return [
     'App\Console\Commands\PruneCollectionItemRevisionsCommand',
     'App\Console\Commands\RepairRenamedFieldDraftsCommand',
     'App\Console\Commands\RunAiSyncSourcesCommand',
-    'App\Console\Commands\SyncPermissionsCommand',
-    'App\Console\Concerns\ManagesDotEnvTrait',
     'App\Data\Deploy\DeployHookData',
     'App\Enums\CollectionStatusEnum',
     'App\Enums\FieldTypeEnum',

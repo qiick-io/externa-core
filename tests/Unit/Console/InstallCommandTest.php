@@ -1,31 +1,51 @@
 <?php
 
+declare(strict_types=1);
+
 /**
  * Lives under Unit so RefreshDatabase does not wrap these runs: the installer
  * switches to a file SQLite DB and must not share the Feature suite PDO.
  */
 
 use App\Console\Commands\InstallCommand;
+use Illuminate\Contracts\Console\Kernel;
 use Illuminate\Encryption\Encrypter;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Str;
 use Illuminate\Testing\PendingCommand;
+use Symfony\Component\Console\Input\ArgvInput;
+use Symfony\Component\Console\Output\BufferedOutput;
+
+beforeEach(function (): void {
+    $directory = storage_path('framework/testing/install-'.Str::random(12));
+    File::ensureDirectoryExists($directory);
+    app()->useEnvironmentPath($directory);
+    app()->useDatabasePath($directory);
+});
+
+afterEach(function (): void {
+    File::deleteDirectory(app()->environmentPath());
+});
 
 it('registers externa:install', function () {
     expect(Artisan::all())->toHaveKey('externa:install');
 });
 
-it('refuses production-looking env without --force', function () {
-    $path = base_path('.env');
+it('cannot overwrite a production dotenv file even with --force', function () {
+    $path = app()->environmentFilePath();
     $backup = File::exists($path) ? File::get($path) : null;
     File::put($path, "APP_ENV=production\nAPP_KEY=\n");
 
     try {
-        $this->artisan(InstallCommand::class)
-            ->expectsOutputToContain('Refusing: APP_ENV looks like production')
+        app()->instance(InstallCommand::RUNTIME_CONFIGURATION_BINDING, false);
+
+        $this->artisan(InstallCommand::class, ['--force' => true])
+            ->expectsOutputToContain('Refusing to write .env')
             ->assertFailed();
+        expect(File::get($path))->toBe("APP_ENV=production\nAPP_KEY=\n");
     } finally {
         if ($backup === null) {
             File::delete($path);
@@ -34,6 +54,18 @@ it('refuses production-looking env without --force', function () {
         }
     }
 });
+
+it('protects the process environment under every installer command spelling', function (string $commandName): void {
+    expect(app(InstallCommand::RUNTIME_CONFIGURATION_BINDING))->toBeTrue();
+    File::partialMock()->shouldReceive('put')->never();
+
+    $output = new BufferedOutput;
+    $arguments = new ArgvInput(['artisan', $commandName, '--force', '--no-npm', '--no-interaction']);
+    $result = app(Kernel::class)->handle($arguments, $output);
+
+    expect($result)->toBe(InstallCommand::FAILURE)
+        ->and($output->fetch())->toContain('php artisan externa:setup-link');
+})->with(['externa:install', 'externa:instal', 'e:inst']);
 
 it('preserves a valid in-memory APP_KEY into the rewritten .env', function () {
     [$envPath, $envBackup, $sqlite, $sqliteBackup, $originalDefault] = beginInstallFixtures();
@@ -89,14 +121,16 @@ it('migrates the minimal profile without Redis', function () {
     ]);
 
     try {
-        expectInstallQuestions()
-            ->expectsOutputToContain('Install complete.')
+        expectInstallQuestions(shouldSeed: true)
+            ->expectsOutputToContain('php artisan externa:setup-link')
             ->assertSuccessful();
 
         expect(config('cache.default'))->toBe('database')
             ->and(config('queue.default'))->toBe('database')
             ->and(config('database.default'))->toBe('sqlite')
-            ->and(Schema::connection('sqlite')->hasTable('permissions'))->toBeTrue();
+            ->and(Schema::connection('sqlite')->hasTable('permissions'))->toBeTrue()
+            ->and(DB::table('roles')->where('name', 'super-admin')->exists())->toBeTrue()
+            ->and(DB::table('users')->count())->toBe(0);
     } finally {
         restoreInstallFixtures($envPath, $envBackup, $sqlite, $sqliteBackup, $originalDefault);
     }
@@ -127,8 +161,11 @@ it('is safely re-runnable with --force', function () {
  */
 function beginInstallFixtures(): array
 {
-    $envPath = base_path('.env');
+    app()->instance(InstallCommand::RUNTIME_CONFIGURATION_BINDING, false);
+
+    $envPath = app()->environmentFilePath();
     $sqlite = database_path('database.sqlite');
+    $sqliteBackup = File::exists($sqlite) ? File::get($sqlite) : null;
 
     // Fresh empty SQLite file for each install test (installer always uses this path).
     File::put($sqlite, '');
@@ -143,12 +180,12 @@ function beginInstallFixtures(): array
         $envPath,
         File::exists($envPath) ? File::get($envPath) : null,
         $sqlite,
-        null,
+        $sqliteBackup,
         (string) config('database.default'),
     ];
 }
 
-function expectInstallQuestions(): PendingCommand
+function expectInstallQuestions(bool $shouldSeed = false): PendingCommand
 {
     $databaseOptions = [
         'sqlite' => 'SQLite (local default)',
@@ -161,16 +198,22 @@ function expectInstallQuestions(): PendingCommand
         'full' => 'Full (redis queue, reverb broadcast — needs Redis)',
     ];
 
-    return test()->artisan(InstallCommand::class, [
+    $command = test()->artisan(InstallCommand::class, [
         '--force' => true,
         '--no-npm' => true,
-        '--no-seed' => true,
+        '--no-owner' => true,
+        '--no-seed' => ! $shouldSeed,
     ])
         ->expectsQuestion('APP_NAME', 'Externa')
         ->expectsQuestion('APP_URL', 'http://localhost')
         ->expectsChoice('Database', 'sqlite', $databaseOptions)
-        ->expectsChoice('Queue / broadcast profile', 'minimal', $stackOptions)
-        ->expectsQuestion('LOCAL_AI_URL (optional, blank to skip)', '');
+        ->expectsChoice('Queue / broadcast profile', 'minimal', $stackOptions);
+
+    if ($shouldSeed) {
+        $command->expectsConfirmation('Run db:seed (permissions and roles)?', 'yes');
+    }
+
+    return $command->expectsQuestion('LOCAL_AI_URL (optional, blank to skip)', '');
 }
 
 function restoreInstallFixtures(
@@ -189,7 +232,9 @@ function restoreInstallFixtures(
         File::put($envPath, $envBackup);
     }
 
-    if (File::exists($sqlite)) {
+    if ($sqliteBackup !== null) {
+        File::put($sqlite, $sqliteBackup);
+    } elseif (File::exists($sqlite)) {
         File::delete($sqlite);
     }
 

@@ -201,6 +201,8 @@ class FortifyServiceProvider extends ServiceProvider
      */
     private function configureRateLimiting(): void
     {
+        RateLimiter::for('setup', fn (Request $request): Limit => Limit::perMinute(10)->by($request->ip() ?? 'unknown'));
+
         RateLimiter::for('two-factor', function (Request $request) {
             return Limit::perMinute(5)->by($request->session()->get('login.id'));
         });

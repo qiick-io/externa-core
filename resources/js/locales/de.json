@@ -305,6 +305,15 @@
         "moveToNextColumn": "Zur nächsten Spalte verschieben"
     },
     "auth": {
+        "setup": {
+            "title": "Externa einrichten",
+            "description": "Erstellen Sie die erste Organisation und das zugehörige Inhaberkonto.",
+            "checkingLink": "Einrichtungslink wird geprüft…",
+            "getLink": "Führen Sie auf dem Server php artisan externa:setup-link aus und öffnen Sie den ausgegebenen Link. Er funktioniert einmal und läuft nach einer Stunde ab.",
+            "requiredHint": "Mit * gekennzeichnete Felder sind Pflichtfelder.",
+            "organisationName": "Name der Organisation",
+            "submit": "Organisation und Inhaberkonto erstellen"
+        },
         "login": {
             "title": "In Ihr Konto einloggen",
             "description": "Geben Sie unten E-Mail und Passwort ein, um sich anzumelden",

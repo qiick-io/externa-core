@@ -1,9 +1,12 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Database\Seeders;
 
 use Illuminate\Database\Seeder;
 
+/** Seeds the standard access roles while leaving first-owner creation to browser setup. */
 class DatabaseSeeder extends Seeder
 {
     /**
@@ -14,7 +17,6 @@ class DatabaseSeeder extends Seeder
         $this->call([
             PermissionSeeder::class,
             RoleSeeder::class,
-            CreateSuperAdminSeeder::class,
         ]);
     }
 }
