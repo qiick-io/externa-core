@@ -329,7 +329,12 @@ export default function AdminUsersIndex({
         {
             accessorKey: 'email',
             enableSorting: true,
-            meta: { cellClassName: 'max-w-[12rem] text-muted-foreground' },
+            // Clear the sticky Name edge shadow/overlap so the Email sort
+            // control keeps a 24px target on mobile (axe target-size).
+            meta: {
+                headerClassName: 'pl-4',
+                cellClassName: 'max-w-[12rem] pl-4 text-muted-foreground',
+            },
             header: ({ column }) => (
                 <DataTableColumnHeader
                     column={column}
