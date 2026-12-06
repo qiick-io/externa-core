@@ -28,8 +28,11 @@ use Symfony\Component\HttpFoundation\Response;
  *
  * Not behind `guest`: a signed-in SSO-only user may complete a step-up round trip started
  * by {@see OidcStepUpController}. Step-up requires the returned (issuer, subject) to belong
- * to the same user id stored in the session. Success stamps {@see RequireRecentAuthenticationMiddleware::SSO_AUTHENTICATED_AT_SESSION_KEY}
+ * to the same user id stored in the session, and a fresh ID-token `auth_time`. Success stamps
+ * {@see RequireRecentAuthenticationMiddleware::SSO_AUTHENTICATED_AT_SESSION_KEY}
  * (never Fortify's `auth.password_confirmed_at`) and returns to the intended page.
+ * An ordinary (non-step-up) callback on an already signed-in session is refused without
+ * switching the account.
  */
 final class OidcCallbackController extends Controller
 {
@@ -43,14 +46,19 @@ final class OidcCallbackController extends Controller
     ): Response {
         abort_unless($configurationRepository->isEnabled(), 404);
 
-        $stepUpUserId = $request->session()->pull(OidcStepUpController::SESSION_KEY);
+        $stepUp = $request->session()->pull(OidcStepUpController::SESSION_KEY);
 
         try {
             $identity = $authorizationCodeFlow->handleCallback($request);
             $legacySubjectBridge->promoteIfNeeded($identity);
 
-            if (is_int($stepUpUserId) || (is_string($stepUpUserId) && $stepUpUserId !== '')) {
-                return $this->completeStepUp($request, $identity, $stepUpUserId, $oidcLogin, $loginResponse);
+            if (is_array($stepUp)) {
+                return $this->completeStepUp($request, $identity, $stepUp, $oidcLogin, $loginResponse);
+            }
+
+            // S2: ordinary login while already signed in must not replace the session user.
+            if ($request->user() instanceof User) {
+                return redirect(Config::string('oidc.home', '/'));
             }
 
             $secondFactorChallenge = $oidcLogin->login($request, $identity);
@@ -67,15 +75,37 @@ final class OidcCallbackController extends Controller
     }
 
     /**
-     * Step-up: the IdP subject must already be linked to the user who started the round trip.
+     * Step-up: same linked subject as the starter, and a fresh IdP `auth_time`.
+     *
+     * @param  array{user_id?: mixed, started_at?: mixed}  $stepUp
      */
     private function completeStepUp(
         Request $request,
         AuthenticatedIdentityData $identity,
-        int|string $stepUpUserId,
+        array $stepUp,
         OidcLoginService $oidcLogin,
         LoginResponseContract $loginResponse,
     ): Response {
+        $stepUpUserId = $stepUp['user_id'] ?? null;
+        $startedAt = $stepUp['started_at'] ?? null;
+
+        if ((! is_int($stepUpUserId) && ! (is_string($stepUpUserId) && $stepUpUserId !== ''))
+            || ! is_int($startedAt)
+            || $startedAt <= 0) {
+            return PackageOidcCallbackController::backToLogin(
+                new InvalidCallbackException('The SSO step-up session is invalid. Sign in again.'),
+            );
+        }
+
+        $authenticationTime = $identity->authTime();
+        $earliestAccepted = $startedAt - OidcStepUpController::AUTH_TIME_CLOCK_SKEW_SECONDS;
+
+        if ($authenticationTime === null || $authenticationTime < $earliestAccepted) {
+            return PackageOidcCallbackController::backToLogin(
+                new InvalidCallbackException('SSO re-authentication was not recent enough. Sign in again.'),
+            );
+        }
+
         $linkedIdentity = UserIdentity::query()
             ->where('issuer', $identity->issuer)
             ->where('subject', $identity->subject)

@@ -67,8 +67,11 @@ test('H1 after the timeout step-up reaches the IdP and callback restores session
     $stepUp = $this->get(route('oidc.step-up'));
     $stepUp->assertRedirect();
     $authorizationUrl = (string) $stepUp->headers->get('Location');
+    $stepUpSession = session(OidcStepUpController::SESSION_KEY);
     expect($authorizationUrl)->toContain('idp.example.com')
-        ->and(session(OidcStepUpController::SESSION_KEY))->toBe($this->user->id);
+        ->and($stepUpSession)->toBeArray()
+        ->and($stepUpSession['user_id'] ?? null)->toBe($this->user->id)
+        ->and($stepUpSession['started_at'] ?? null)->toBeInt();
 
     parse_str((string) parse_url($authorizationUrl, PHP_URL_QUERY), $query);
     expect($query['prompt'] ?? null)->toBe('login')
