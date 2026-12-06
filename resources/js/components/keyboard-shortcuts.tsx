@@ -122,7 +122,7 @@ export function ShortcutsProvider({
             const isInEditor =
                 event.target instanceof HTMLElement &&
                 event.target.isContentEditable;
-            const candidates = registrationsRef.current.toReversed();
+            const candidates = [...registrationsRef.current].reverse();
 
             for (const registration of candidates) {
                 if (
@@ -289,7 +289,7 @@ function ShortcutsHelpDialog({
         const seenKeys = new Set<string>();
 
         // The latest registration of a key is the one that fires.
-        for (const registration of registrations.toReversed()) {
+        for (const registration of [...registrations].reverse()) {
             if (seenKeys.has(registration.keys)) {
                 continue;
             }
@@ -333,8 +333,8 @@ function ShortcutsHelpDialog({
                                 {group}
                             </h3>
                             <dl className="grid gap-1.5">
-                                {groupRegistrations
-                                    .toReversed()
+                                {[...groupRegistrations]
+                                    .reverse()
                                     .map((registration) => (
                                         <div
                                             key={registration.id}

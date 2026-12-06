@@ -27,6 +27,11 @@ export type ApiKeyScopeResource = {
     description?: string;
     /** The actions the product offers on it; a resource that cannot be written passes `['read']`. */
     availableActions?: readonly ApiKeyScopeAction[];
+    /**
+     * Actions shown in the select but not choosable (for example Write while a kill switch is off).
+     * Must also appear in `availableActions` so the option stays visible.
+     */
+    disabledActions?: readonly ApiKeyScopeAction[];
 };
 
 export type ApiKeyScopePickerProps = {
@@ -74,19 +79,26 @@ export function ApiKeyScopePicker({
                         'read',
                         'write',
                     ];
-                    const hasActions = availableActions.length > 0;
+                    const disabledActions = new Set(
+                        scopeResource.disabledActions ?? [],
+                    );
+                    const choosableActions = availableActions.filter(
+                        (action) => !disabledActions.has(action),
+                    );
+                    const hasActions = choosableActions.length > 0;
                     const level = apiKeyAccessLevel(
                         value,
                         scopeResource.resource,
                     );
                     // Keep a stale level visible until the user changes or clears it.
                     const isLevelUnavailable =
-                        level !== 'none' && !availableActions.includes(level);
+                        level !== 'none' && !choosableActions.includes(level);
                     const description = isLevelUnavailable
                         ? t('apiKeys.scopes.unavailableLevel')
                         : hasActions
                           ? scopeResource.description
-                          : t('apiKeys.scopes.unavailable');
+                          : (scopeResource.description ??
+                            t('apiKeys.scopes.unavailable'));
 
                     return (
                         <Field
@@ -128,7 +140,8 @@ export function ApiKeyScopePicker({
                                 <NativeSelectOption value="none">
                                     {t('apiKeys.scopes.none')}
                                 </NativeSelectOption>
-                                {isLevelUnavailable ? (
+                                {isLevelUnavailable &&
+                                !availableActions.includes(level) ? (
                                     <NativeSelectOption value={level} disabled>
                                         {t(`apiKeys.scopes.${level}`)}
                                     </NativeSelectOption>
@@ -137,6 +150,7 @@ export function ApiKeyScopePicker({
                                     <NativeSelectOption
                                         key={action}
                                         value={action}
+                                        disabled={disabledActions.has(action)}
                                     >
                                         {t(`apiKeys.scopes.${action}`)}
                                     </NativeSelectOption>

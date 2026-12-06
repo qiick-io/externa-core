@@ -1,20 +1,23 @@
-import type { ReactNode } from "react";
-import { useState, useSyncExternalStore } from "react";
-import { useTranslation } from "react-i18next";
-import { ConfirmDestructiveDialog } from "@/components/confirm-destructive-dialog";
-import { Button } from "@/components/ui/button";
-import { Spinner } from "@/components/ui/spinner";
-import { cn } from "@/lib/utils";
+import type { ReactNode } from 'react';
+import { useState, useSyncExternalStore } from 'react';
+import { useTranslation } from 'react-i18next';
+import { ConfirmDestructiveDialog } from '@/components/confirm-destructive-dialog';
+import { Button } from '@/components/ui/button';
+import { Spinner } from '@/components/ui/spinner';
+import { cn } from '@/lib/utils';
 
 export type FormFooterProcessingSlot =
-    "primary" | "cancel" | "auxiliary" | "destructive";
+    | 'primary'
+    | 'cancel'
+    | 'auxiliary'
+    | 'destructive';
 
 /** Secondary footer action (Test connection, Preview, Send test email). */
 export type FormFooterAuxiliaryAction = {
     label: string;
     onClick: () => void;
     icon?: ReactNode;
-    "data-test"?: string;
+    'data-test'?: string;
 };
 
 /**
@@ -27,7 +30,7 @@ export type FormFooterDestructiveAction = {
     confirmTitle: string;
     confirmDescription: ReactNode;
     confirmLabel?: string;
-    "data-test"?: string;
+    'data-test'?: string;
 };
 
 export type FormFooterActionsProps = {
@@ -39,7 +42,7 @@ export type FormFooterActionsProps = {
     /** Optional leading icon inside the primary button (settings Save). */
     primaryIcon?: ReactNode;
     /** `type="submit"` when the footer sits outside a form that uses `form`. */
-    primaryType?: "button" | "submit";
+    primaryType?: 'button' | 'submit';
     primaryForm?: string;
     onPrimaryClick?: () => void;
     /** Outline Cancel immediately left of the primary; omit on Save-only bars. */
@@ -66,7 +69,7 @@ export type FormFooterActionsProps = {
      * (`…-cancel`) and primary (`…-primary`). Prefer this over
      * `primaryDataTest` for new screens.
      */
-    "data-test"?: string;
+    'data-test'?: string;
     /**
      * Exact `data-test` / `data-testid` on the primary when an existing
      * browser test still expects a legacy id such as `api-key-create-submit`.
@@ -74,7 +77,7 @@ export type FormFooterActionsProps = {
     primaryDataTest?: string;
 };
 
-const DESKTOP_FOOTER_MEDIA = "(min-width: 640px)";
+const DESKTOP_FOOTER_MEDIA = '(min-width: 640px)';
 
 /**
  * Desktop (`sm+`) vs phone layout. Phone and desktop need different DOM
@@ -85,10 +88,10 @@ function useIsDesktopFooterLayout(): boolean {
     return useSyncExternalStore(
         (onStoreChange) => {
             const mediaQuery = window.matchMedia(DESKTOP_FOOTER_MEDIA);
-            mediaQuery.addEventListener("change", onStoreChange);
+            mediaQuery.addEventListener('change', onStoreChange);
 
             return () => {
-                mediaQuery.removeEventListener("change", onStoreChange);
+                mediaQuery.removeEventListener('change', onStoreChange);
             };
         },
         () => window.matchMedia(DESKTOP_FOOTER_MEDIA).matches,
@@ -107,7 +110,7 @@ function useIsDesktopFooterLayout(): boolean {
 export function FormFooterActions({
     primaryLabel,
     primaryIcon,
-    primaryType = "submit",
+    primaryType = 'submit',
     primaryForm,
     onPrimaryClick,
     cancelLabel,
@@ -117,27 +120,27 @@ export function FormFooterActions({
     status,
     isProcessing = false,
     isPrimaryDisabled = false,
-    processingSlot = "primary",
+    processingSlot = 'primary',
     className,
-    "data-test": dataTest,
+    'data-test': dataTest,
     primaryDataTest,
 }: FormFooterActionsProps) {
     const { t } = useTranslation();
     const isDesktopLayout = useIsDesktopFooterLayout();
     const [isDestructiveConfirmOpen, setIsDestructiveConfirmOpen] =
         useState(false);
-    const resolvedCancelLabel = cancelLabel ?? t("common.cancel");
+    const resolvedCancelLabel = cancelLabel ?? t('common.cancel');
     const hasStartActions =
         Boolean(destructiveAction) || Boolean(auxiliaryAction);
-    const hasCancel = typeof onCancel === "function";
+    const hasCancel = typeof onCancel === 'function';
     const hasStatusRegion = status !== undefined;
     const primaryTestId =
         primaryDataTest ?? (dataTest ? `${dataTest}-primary` : undefined);
     const cancelTestId = dataTest ? `${dataTest}-cancel` : undefined;
     const auxiliaryTestId =
-        auxiliaryAction?.["data-test"] ??
+        auxiliaryAction?.['data-test'] ??
         (dataTest ? `${dataTest}-auxiliary` : undefined);
-    const destructiveTestId = destructiveAction?.["data-test"];
+    const destructiveTestId = destructiveAction?.['data-test'];
 
     const primaryButton = (
         <Button
@@ -147,13 +150,13 @@ export function FormFooterActions({
             className="w-full sm:w-auto"
             disabled={isProcessing || isPrimaryDisabled}
             aria-busy={
-                isProcessing && processingSlot === "primary" ? true : undefined
+                isProcessing && processingSlot === 'primary' ? true : undefined
             }
             onClick={onPrimaryClick}
             data-test={primaryTestId}
             data-testid={primaryTestId}
         >
-            {isProcessing && processingSlot === "primary" ? (
+            {isProcessing && processingSlot === 'primary' ? (
                 <Spinner aria-hidden="true" />
             ) : (
                 primaryIcon
@@ -169,13 +172,13 @@ export function FormFooterActions({
             className="w-full sm:w-auto"
             disabled={isProcessing}
             aria-busy={
-                isProcessing && processingSlot === "cancel" ? true : undefined
+                isProcessing && processingSlot === 'cancel' ? true : undefined
             }
             onClick={onCancel}
             data-test={cancelTestId}
             data-testid={cancelTestId}
         >
-            {isProcessing && processingSlot === "cancel" ? (
+            {isProcessing && processingSlot === 'cancel' ? (
                 <Spinner aria-hidden="true" />
             ) : null}
             {resolvedCancelLabel}
@@ -189,7 +192,7 @@ export function FormFooterActions({
             className="w-full sm:w-auto"
             disabled={isProcessing}
             aria-busy={
-                isProcessing && processingSlot === "destructive"
+                isProcessing && processingSlot === 'destructive'
                     ? true
                     : undefined
             }
@@ -197,7 +200,7 @@ export function FormFooterActions({
             data-test={destructiveTestId}
             data-testid={destructiveTestId}
         >
-            {isProcessing && processingSlot === "destructive" ? (
+            {isProcessing && processingSlot === 'destructive' ? (
                 <Spinner aria-hidden="true" />
             ) : null}
             {destructiveAction.label}
@@ -211,7 +214,7 @@ export function FormFooterActions({
             className="w-full sm:w-auto"
             disabled={isProcessing}
             aria-busy={
-                isProcessing && processingSlot === "auxiliary"
+                isProcessing && processingSlot === 'auxiliary'
                     ? true
                     : undefined
             }
@@ -219,7 +222,7 @@ export function FormFooterActions({
             data-test={auxiliaryTestId}
             data-testid={auxiliaryTestId}
         >
-            {isProcessing && processingSlot === "auxiliary" ? (
+            {isProcessing && processingSlot === 'auxiliary' ? (
                 <Spinner aria-hidden="true" />
             ) : (
                 auxiliaryAction.icon
@@ -255,7 +258,7 @@ export function FormFooterActions({
 
     return (
         <div
-            className={cn("flex w-full flex-col gap-2", className)}
+            className={cn('flex w-full flex-col gap-2', className)}
             data-test={dataTest}
             data-testid={dataTest}
             role="group"
@@ -286,7 +289,7 @@ export function FormFooterActions({
                         destructiveAction.label
                     }
                     confirming={
-                        isProcessing && processingSlot === "destructive"
+                        isProcessing && processingSlot === 'destructive'
                     }
                     onConfirm={() => {
                         setIsDestructiveConfirmOpen(false);
@@ -298,4 +301,4 @@ export function FormFooterActions({
     );
 }
 
-FormFooterActions.displayName = "FormFooterActions";
+FormFooterActions.displayName = 'FormFooterActions';
