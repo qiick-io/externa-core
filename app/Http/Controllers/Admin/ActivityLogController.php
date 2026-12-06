@@ -14,7 +14,9 @@ use App\Models\User;
 use App\Services\Activity\FilterableActivityEventsService;
 use App\Services\Authorization\OrganisationScopeService;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
+use Illuminate\Support\Str;
 use Inertia\Inertia;
 use Inertia\Response;
 use Spatie\Activitylog\Models\Activity;
@@ -22,6 +24,10 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
  * Admin activity log browser with user, event, and date filters.
+ *
+ * Export follows the fleet lessons from Excubia/Instituta: newest-first under the
+ * sync cap, CSV formula neutralisation, soft-delete / perimeter masking, public
+ * identifiers for related models, and an `activity_exported` audit row.
  */
 class ActivityLogController extends Controller
 {
@@ -83,6 +89,9 @@ class ActivityLogController extends Controller
      * `Model::preventLazyLoading()`, which newer framework releases enforce on cursor rows too).
      * Chunks are keyed on the id, not an offset, so an activity logged while the export
      * streams can neither duplicate a row nor push one past the row limit.
+     *
+     * Side effects: writes an `activity_exported` audit row after the stream finishes
+     * (who, filters, format, exported row count).
      */
     public function export(Request $request): StreamedResponse
     {
@@ -96,37 +105,59 @@ class ActivityLogController extends Controller
         }
 
         $filters = $this->resolvedFilters($request);
-        $query = $this->filteredQuery($filters, $viewer)->limit(self::EXPORT_ROW_LIMIT);
-        $stamp = now()->format('Y-m-d-His');
+        $activities = $this->filteredQuery($filters, $viewer)
+            ->limit(self::EXPORT_ROW_LIMIT)
+            ->lazyByIdDesc(200);
+        $stamp = now('UTC')->format('Y-m-d-His');
         $filename = "activity-logs-{$stamp}.{$format}";
 
+        $logExport = function (int $rowCount) use ($viewer, $format, $filters): void {
+            activity()
+                ->causedBy($viewer)
+                ->event('activity_exported')
+                ->withProperties([
+                    'format' => $format,
+                    'filters' => $filters,
+                    'row_count' => $rowCount,
+                ])
+                ->useLog('default')
+                ->log('Activity log exported');
+        };
+
         if ($format === 'json') {
-            return response()->streamDownload(function () use ($query): void {
+            return response()->streamDownload(function () use ($activities, $logExport): void {
                 echo '[';
-                $first = true;
-                foreach ($query->lazyByIdDesc() as $activity) {
+                $isFirst = true;
+                $rowCount = 0;
+
+                foreach ($activities as $activity) {
                     /** @var Activity $activity */
-                    if (! $first) {
+                    if (! $isFirst) {
                         echo ',';
                     }
-                    $first = false;
+
+                    $isFirst = false;
+                    $rowCount++;
                     echo json_encode($this->exportRow($activity), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
                 }
+
                 echo ']';
+                $logExport($rowCount);
             }, $filename, [
                 'Content-Type' => 'application/json; charset=UTF-8',
             ]);
         }
 
-        return response()->streamDownload(function () use ($query): void {
-            $out = fopen('php://output', 'w');
-            if ($out === false) {
+        return response()->streamDownload(function () use ($activities, $logExport): void {
+            $output = fopen('php://output', 'w');
+
+            if ($output === false) {
                 return;
             }
 
             // UTF-8 BOM for Excel
-            fwrite($out, "\xEF\xBB\xBF");
-            fputcsv($out, [
+            fwrite($output, "\xEF\xBB\xBF");
+            fputcsv($output, [
                 'id',
                 'created_at',
                 'log_name',
@@ -139,24 +170,28 @@ class ActivityLogController extends Controller
                 'properties',
             ]);
 
-            foreach ($query->lazyByIdDesc() as $activity) {
+            $rowCount = 0;
+
+            foreach ($activities as $activity) {
                 /** @var Activity $activity */
                 $row = $this->exportRow($activity);
-                fputcsv($out, [
-                    $row['id'],
-                    $row['created_at'],
-                    $row['log_name'],
-                    $row['event'],
-                    $row['description'],
-                    $row['causer_id'],
-                    $row['causer_email'],
-                    $row['subject_type'],
-                    $row['subject_id'],
-                    $row['properties'],
+                $rowCount++;
+                fputcsv($output, [
+                    $this->csvSafeCell($row['id']),
+                    $this->csvSafeCell($row['created_at']),
+                    $this->csvSafeCell($row['log_name']),
+                    $this->csvSafeCell($row['event']),
+                    $this->csvSafeCell($row['description']),
+                    $this->csvSafeCell($row['causer_id']),
+                    $this->csvSafeCell($row['causer_email']),
+                    $this->csvSafeCell($row['subject_type']),
+                    $this->csvSafeCell($row['subject_id']),
+                    $this->csvSafeCell($row['properties']),
                 ]);
             }
 
-            fclose($out);
+            fclose($output);
+            $logExport($rowCount);
         }, $filename, [
             'Content-Type' => 'text/csv; charset=UTF-8',
         ]);
@@ -255,23 +290,27 @@ class ActivityLogController extends Controller
     }
 
     /**
+     * Same public fields as {@see ActivityLogResource}: UUIDs for related models,
+     * short subject type names, and a null causer for soft-deleted users.
+     *
      * @return array{
      *     id: int,
      *     created_at: string|null,
      *     log_name: string|null,
      *     event: string|null,
      *     description: string|null,
-     *     causer_id: int|null,
+     *     causer_id: string|null,
      *     causer_email: string|null,
      *     subject_type: string|null,
-     *     subject_id: int|null,
+     *     subject_id: string|null,
      *     properties: string
      * }
      */
     private function exportRow(Activity $activity): array
     {
         $causer = $activity->causer;
-        $email = $causer instanceof User ? $causer->email : null;
+        $subject = $activity->subject;
+        $isVisibleCauser = $causer instanceof User && ! $causer->trashed();
 
         return [
             'id' => $activity->id,
@@ -279,12 +318,53 @@ class ActivityLogController extends Controller
             'log_name' => $activity->log_name,
             'event' => $activity->event,
             'description' => $activity->description,
-            'causer_id' => $causer?->getKey(),
-            'causer_email' => $email,
-            'subject_type' => $activity->subject_type,
-            'subject_id' => $activity->subject_id,
+            'causer_id' => $isVisibleCauser ? $this->publicIdForModel($causer) : null,
+            'causer_email' => $isVisibleCauser ? $causer->email : null,
+            'subject_type' => $subject !== null ? class_basename((string) $activity->subject_type) : null,
+            'subject_id' => $this->publicIdForModel($subject),
             'properties' => json_encode($activity->properties?->toArray() ?? [], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?: '{}',
         ];
+    }
+
+    /**
+     * A public UUID from the model's public_id or from a UUID primary key.
+     */
+    private function publicIdForModel(?Model $model): ?string
+    {
+        if ($model === null) {
+            return null;
+        }
+
+        if (array_key_exists('public_id', $model->getAttributes())) {
+            $publicId = $model->getAttribute('public_id');
+
+            if (is_string($publicId) && Str::isUuid($publicId)) {
+                return $publicId;
+            }
+        }
+
+        $databaseKey = $model->getKey();
+
+        return is_string($databaseKey) && Str::isUuid($databaseKey) ? $databaseKey : null;
+    }
+
+    /**
+     * Neutralise Excel / LibreOffice CSV formula injection (=, +, -, @, tab, CR).
+     */
+    private function csvSafeCell(mixed $value): string
+    {
+        $string = match (true) {
+            $value === null => '',
+            is_string($value) => $value,
+            is_scalar($value) => (string) $value,
+            default => '',
+        };
+
+        if ($string !== '' && preg_match('/^[=+\-@\t\r]/', $string) === 1) {
+            return "'{$string}";
+        }
+
+        return $string;
     }
 
     /**
