@@ -97,6 +97,15 @@ by the OIDC callback) instead of the password form; that stamp never unlocks For
 2FA or passkey routes. After the confirmation timeout they are sent through SSO again
 without being logged out on a plain GET.
 
+**SSO step-up needs `auth_time` in ID tokens.** Account → Sessions / Security for
+SSO-only users re-authenticates through an authenticated OIDC step-up (`prompt=login`,
+`max_age=0`). The callback fails closed unless the ID token includes an `auth_time`
+claim that is at least as recent as the step-up start (120 seconds of clock skew is
+allowed). Configure the IdP to always emit `auth_time` (OIDC Core when `max_age` is
+requested; Keycloak does by default). If the claim is missing or older than the
+step-up, the user stays signed in but cannot open Sessions or Security until a
+fresh IdP login returns a usable `auth_time`.
+
 **Owned API keys must satisfy both collection item filters.** Through 1.5.8, an owned key
 with an item filter on both its role and its owner's roles used the owner's effective
 filter alone. In 1.6, both filters must match.

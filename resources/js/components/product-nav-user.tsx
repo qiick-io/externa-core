@@ -6,8 +6,9 @@ import { useAccessibilityPreferences } from '@/hooks/use-accessibility-preferenc
 import { useAppearance } from '@/hooks/use-appearance';
 import { useEchoConnection } from '@/hooks/use-echo-connection';
 import { useMobileNavigation } from '@/hooks/use-mobile-navigation';
-import { formatUserDisplayName } from '@/lib/format';
+import { clearCommandPaletteRecents } from '@/lib/command-palette-recents';
 import type { EchoConnectionState } from '@/lib/echo';
+import { formatUserDisplayName } from '@/lib/format';
 import i18n from '@/lib/i18n';
 import { logout } from '@/routes';
 import { update as updateLocale } from '@/routes/locale';
@@ -99,6 +100,7 @@ function ProductUserMenuContent() {
             onNavigate={closeMobileNavigation}
             onLogout={() => {
                 resetChatStore();
+                clearCommandPaletteRecents();
                 router.flushAll();
             }}
             locale={{

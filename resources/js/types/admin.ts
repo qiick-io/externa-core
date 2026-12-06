@@ -40,6 +40,8 @@ export type AdminUserRow = {
     id: number;
     first_name: string;
     last_name: string | null;
+    /** Display name from the User accessor (`first_name` + `last_name`). */
+    name?: string;
     email: string;
     username?: string | null;
     is_active: boolean;

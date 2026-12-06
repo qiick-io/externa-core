@@ -37,6 +37,7 @@ class UserController extends Controller
      * @var list<string>
      */
     private const SORTABLE_COLUMNS = [
+        'name',
         'first_name',
         'last_name',
         'email',
@@ -83,7 +84,10 @@ class UserController extends Controller
         $sortColumn = $request->string('sort')->toString();
         $sortDirection = $request->string('direction', 'desc')->toString() === 'asc' ? 'asc' : 'desc';
 
-        if (in_array($sortColumn, self::SORTABLE_COLUMNS, true)) {
+        if ($sortColumn === 'name') {
+            // Fleet list column id is `name`; Externa stores given/family names separately.
+            $query->orderBy('first_name', $sortDirection)->orderBy('last_name', $sortDirection);
+        } elseif (in_array($sortColumn, self::SORTABLE_COLUMNS, true)) {
             $query->orderBy($sortColumn, $sortDirection);
         } else {
             $query->latest('id');

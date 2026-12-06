@@ -40,7 +40,11 @@ test('users without permission cannot list users', function () {
 });
 
 test('authorized users can list users with filters and relationships', function () {
-    $actor = grantUserPermissions(User::factory()->create(), [
+    // Pin the actor's name so sort=name desc is deterministic (faker can produce Zora/Zola after Zelda).
+    $actor = grantUserPermissions(User::factory()->create([
+        'first_name' => 'Aaron',
+        'last_name' => 'Actor',
+    ]), [
         PermissionEnum::CanShowUsers->value,
     ]);
     $this->actingAs($actor);
@@ -70,6 +74,16 @@ test('authorized users can list users with filters and relationships', function 
             ->where('filters.search', 'zelda')
             ->where('filters.sort', 'email')
             ->where('filters.direction', 'asc'));
+
+    $this->get(route('users.index', [
+        'sort' => 'name',
+        'direction' => 'desc',
+    ]))
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('filters.sort', 'name')
+            ->where('filters.direction', 'desc')
+            ->where('users.data.0.name', $target->name));
 
     $this->get(route('users.index', [
         'sort' => 'first_name',

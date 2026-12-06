@@ -1,5 +1,17 @@
-import { router } from '@inertiajs/react';
-import { useMemo, useState } from 'react';
+import { router, usePage } from '@inertiajs/react';
+import {
+    Database,
+    File,
+    Folder,
+    MoonStar,
+    PanelRight,
+    ShieldCheck,
+    Sun,
+    User,
+    UsersRound,
+} from 'lucide-react';
+import type { LucideIcon } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
     CommandPalette,
@@ -7,96 +19,161 @@ import {
 } from '@/components/command-palette';
 import type { CommandPaletteGroup } from '@/components/command-palette';
 import { PermissionEnum } from '@/enums/permission-enum';
+import { useAppearance } from '@/hooks/use-appearance';
 import { useCan } from '@/hooks/use-can';
+import { useNavModules } from '@/hooks/use-nav-modules';
+import { useSettingsNavGroups } from '@/hooks/use-settings-nav-groups';
+import { toggleAiAssistant } from '@/lib/ai-open';
+import {
+    clearCommandPaletteRecents,
+    commandPaletteRecentStorageKey,
+} from '@/lib/command-palette-recents';
 import { navigationCommandPaletteItems } from '@/lib/command-palette-search';
-import type { CommandPaletteNavigationEntry } from '@/lib/command-palette-search';
-import { dashboard } from '@/routes';
-import activityLogs from '@/routes/activity-logs';
-import { index as aiIndex } from '@/routes/ai';
-import collections from '@/routes/collections';
-import files from '@/routes/files';
-import userGroups from '@/routes/groups';
-import { edit as editProfile } from '@/routes/profile';
-import users from '@/routes/users';
+import { toUrl } from '@/lib/utils';
+import { search as searchRoute } from '@/routes';
+
+/** Server result groups (`GlobalSearchService`) and how the palette shows them. */
+const SEARCH_GROUP_ICONS: Record<string, LucideIcon> = {
+    users: User,
+    groups: UsersRound,
+    collections: Database,
+    files: Folder,
+    roles: ShieldCheck,
+};
+
+type SearchAnswer = {
+    groups: {
+        type: string;
+        items: {
+            id: string;
+            label: string;
+            description: string | null;
+            url: string;
+        }[];
+    }[];
+};
 
 /**
- * Authenticated Cmd/Ctrl+K palette: pages from the same navigation the user
- * can open. Record search lands when the shared `/search` endpoint ships.
+ * Authenticated Cmd/Ctrl+K palette: pages from the same menus the sidebar and settings
+ * nav render, a few actions, and records from `GET /search` (scoped by access).
  */
 export function ProductCommandPalette() {
     const { t } = useTranslation();
     const { can } = useCan();
+    const { auth } = usePage().props;
     const [isOpen, setIsOpen] = useState(false);
+    const { resolvedAppearance, updateAppearance } = useAppearance();
+    const navModules = useNavModules();
+    const settingsNavGroups = useSettingsNavGroups();
 
-    const navigationEntries = useMemo((): CommandPaletteNavigationEntry[] => {
-        const entries: CommandPaletteNavigationEntry[] = [
-            {
-                title: t('nav.dashboard'),
-                href: dashboard.url(),
-            },
-        ];
+    const publicUserId =
+        typeof auth.user?.public_id === 'string' && auth.user.public_id !== ''
+            ? auth.user.public_id
+            : String(auth.user?.id ?? 'guest');
 
-        if (can(PermissionEnum.CanUseAi)) {
-            entries.push({
-                title: t('nav.assistant'),
-                href: aiIndex.url(),
-                keywords: [t('nav.assistant'), 'AI'],
-            });
-        }
+    const recentStorageKey = commandPaletteRecentStorageKey(publicUserId);
 
-        if (can(PermissionEnum.CanShowFiles)) {
-            entries.push({
-                title: t('nav.files'),
-                href: files.index.url(),
-            });
-        }
+    useEffect(() => {
+        clearCommandPaletteRecents(recentStorageKey);
+    }, [recentStorageKey]);
 
-        if (can(PermissionEnum.CanShowCollections)) {
-            entries.push({
-                title: t('nav.collections'),
-                href: collections.index.url(),
-            });
-        }
+    const groups = useMemo((): CommandPaletteGroup[] => {
+        const isDark = resolvedAppearance === 'dark';
 
-        if (can(PermissionEnum.CanShowUsers)) {
-            entries.push({
-                title: t('nav.users'),
-                href: users.index.url(),
-            });
-        }
-
-        if (can(PermissionEnum.CanShowGroups)) {
-            entries.push({
-                title: t('nav.groups'),
-                href: userGroups.index.url(),
-            });
-        }
-
-        if (can(PermissionEnum.CanShowActivityLogs)) {
-            entries.push({
-                title: t('nav.activityLog'),
-                href: activityLogs.index.url(),
-            });
-        }
-
-        entries.push({
-            title: t('nav.settings'),
-            href: editProfile.url(),
-            keywords: ['profile', 'security', 'settings'],
-        });
-
-        return entries;
-    }, [can, t]);
-
-    const paletteGroups = useMemo((): CommandPaletteGroup[] => {
         return [
             {
                 id: 'pages',
                 heading: t('commandPalette.pages'),
-                items: navigationCommandPaletteItems(navigationEntries),
+                items: navigationCommandPaletteItems(
+                    navModules.map((module) => ({
+                        title: t(module.titleKey),
+                        href: toUrl(module.href),
+                        icon: module.icon,
+                        items:
+                            module.id === 'settings'
+                                ? settingsNavGroups.map((group) => ({
+                                      title: group.title,
+                                      items: group.items.map((item) => ({
+                                          title: item.title,
+                                          href: item.href,
+                                      })),
+                                  }))
+                                : undefined,
+                    })),
+                ),
+            },
+            {
+                id: 'actions',
+                heading: t('commandPalette.groups.actions'),
+                items: [
+                    ...(can(PermissionEnum.CanUseAi)
+                        ? [
+                              {
+                                  id: 'action:assistant-panel',
+                                  label: t(
+                                      'commandPalette.actions.assistantPanel',
+                                  ),
+                                  icon: PanelRight,
+                                  onSelect: toggleAiAssistant,
+                              },
+                          ]
+                        : []),
+                    {
+                        id: 'action:appearance',
+                        label: isDark
+                            ? t('commandPalette.actions.lightMode')
+                            : t('commandPalette.actions.darkMode'),
+                        icon: isDark ? Sun : MoonStar,
+                        onSelect: () =>
+                            updateAppearance(isDark ? 'light' : 'dark'),
+                    },
+                ],
             },
         ];
-    }, [navigationEntries, t]);
+    }, [
+        t,
+        can,
+        navModules,
+        settingsNavGroups,
+        resolvedAppearance,
+        updateAppearance,
+    ]);
+
+    const search = useCallback(
+        async (
+            query: string,
+            signal: AbortSignal,
+        ): Promise<CommandPaletteGroup[]> => {
+            const response = await fetch(
+                searchRoute.url({ query: { query } }),
+                {
+                    signal,
+                    headers: { Accept: 'application/json' },
+                },
+            );
+
+            if (!response.ok) {
+                throw new Error(`Search failed: ${response.status}`);
+            }
+
+            const answer = (await response.json()) as SearchAnswer;
+
+            return answer.groups.map((group) => ({
+                id: group.type,
+                heading: t(`commandPalette.groups.${group.type}`, {
+                    defaultValue: group.type,
+                }),
+                items: group.items.map((item) => ({
+                    id: item.id,
+                    label: item.label,
+                    description: item.description ?? undefined,
+                    icon: SEARCH_GROUP_ICONS[group.type] ?? File,
+                    href: item.url,
+                })),
+            }));
+        },
+        [t],
+    );
 
     return (
         <>
@@ -104,8 +181,9 @@ export function ProductCommandPalette() {
             <CommandPalette
                 open={isOpen}
                 onOpenChange={setIsOpen}
-                groups={paletteGroups}
-                recentStorageKey="externa.palette.recent"
+                groups={groups}
+                search={search}
+                recentStorageKey={recentStorageKey}
                 onNavigate={(href) => {
                     router.visit(href);
                 }}
