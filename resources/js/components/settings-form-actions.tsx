@@ -27,7 +27,7 @@ export function SettingsFormActions({
                 primaryIcon={<Save className="size-4" aria-hidden="true" />}
                 primaryType="submit"
                 isProcessing={processing}
-                data-test={dataTest}
+                primaryDataTest={dataTest}
                 status={
                     recentlySuccessful ? (
                         <p className="animate-in text-sm text-muted-foreground duration-200 ease-in-out fade-in">

@@ -47,7 +47,7 @@ function DrawerContent({
     className,
     children,
     showOverlay = true,
-    showCloseButton = true,
+    showCloseButton = false,
     onOpenAutoFocus,
     onCloseAutoFocus,
     ...props
