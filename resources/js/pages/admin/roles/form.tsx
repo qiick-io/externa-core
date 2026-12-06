@@ -1068,9 +1068,7 @@ export default function AdminRoleForm({
                                                                                                 ] =
                                                                                                     {
                                                                                                         ...rule,
-                                                                                                        field: e
-                                                                                                            .target
-                                                                                                            .value,
+                                                                                                        field: value,
                                                                                                     };
                                                                                                 setItemFilterRules(
                                                                                                     collection.id,
@@ -1117,9 +1115,7 @@ export default function AdminRoleForm({
                                                                                                     {
                                                                                                         ...rule,
                                                                                                         operator:
-                                                                                                            e
-                                                                                                                .target
-                                                                                                                .value as ItemFilterRule['operator'],
+                                                                                                            value as ItemFilterRule['operator'],
                                                                                                     };
                                                                                                 setItemFilterRules(
                                                                                                     collection.id,
@@ -1164,7 +1160,7 @@ export default function AdminRoleForm({
                                                                                                     ''
                                                                                                 }
                                                                                                 onChange={(
-                                                                                                    e,
+                                                                                                    event,
                                                                                                 ) => {
                                                                                                     const next =
                                                                                                         [
@@ -1175,7 +1171,7 @@ export default function AdminRoleForm({
                                                                                                     ] =
                                                                                                         {
                                                                                                             ...rule,
-                                                                                                            value: e
+                                                                                                            value: event
                                                                                                                 .target
                                                                                                                 .value,
                                                                                                         };
