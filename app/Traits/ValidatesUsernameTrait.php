@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Traits;
 
 use App\Models\User;
+use App\Services\Users\UsernameUniquenessService;
 use Closure;
 use Illuminate\Validation\Rules\Unique;
 
@@ -49,12 +50,7 @@ trait ValidatesUsernameTrait
                 return;
             }
 
-            $exists = User::query()
-                ->when($userId !== null, fn ($query) => $query->whereKeyNot($userId))
-                ->whereRaw('LOWER(username) = ?', [$normalized])
-                ->exists();
-
-            if ($exists) {
+            if (app(UsernameUniquenessService::class)->isTaken($normalized, $userId)) {
                 $fail(__('validation.unique', ['attribute' => $attribute]));
             }
         };

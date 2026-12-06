@@ -15,6 +15,7 @@ use App\Models\User;
 use App\Services\Auth\OidcBreakGlassContinuityService;
 use App\Services\Authorization\OrganisationScopeService;
 use App\Services\Authorization\SuperAdminGuardService;
+use App\Services\Users\UsernameUniquenessService;
 use App\Traits\ValidatesUsernameTrait;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Illuminate\Database\Eloquent\Builder;
@@ -189,7 +190,7 @@ class ManageUsers implements Approvable, ClassifiesToolActionsContract, Tool
                 return $usernameError;
             }
 
-            if (User::query()->whereRaw('LOWER(username) = ?', [$username])->exists()) {
+            if (app(UsernameUniquenessService::class)->isTaken($username)) {
                 return 'Error: A user with this username already exists.';
             }
         }
@@ -276,12 +277,7 @@ class ManageUsers implements Approvable, ClassifiesToolActionsContract, Tool
                     return $usernameError;
                 }
 
-                if (
-                    User::query()
-                        ->whereKeyNot($user->id)
-                        ->whereRaw('LOWER(username) = ?', [$username])
-                        ->exists()
-                ) {
+                if (app(UsernameUniquenessService::class)->isTaken($username, $user->id)) {
                     return 'Error: A user with this username already exists.';
                 }
             }
