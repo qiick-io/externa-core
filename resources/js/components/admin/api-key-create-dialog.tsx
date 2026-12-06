@@ -219,7 +219,7 @@ export function ApiKeyCreateDialog({
                                     {owners.map((owner) => (
                                         <SelectItem
                                             key={owner.id}
-                                            value={owner.id}
+                                            value={String(owner.id)}
                                         >
                                             {t('settings.apiKeys.ownerOption', {
                                                 name: owner.name,

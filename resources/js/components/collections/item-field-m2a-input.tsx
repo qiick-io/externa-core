@@ -212,7 +212,7 @@ export function M2aFieldInput({
                                     </button>
                                 ) : null}
                                 <Select
-                                    value={block.related_collection_id}
+                                    value={String(block.related_collection_id)}
                                     disabled={readonly}
                                     onValueChange={(value) =>
                                         updateBlock(block.id, {
@@ -230,7 +230,7 @@ export function M2aFieldInput({
                                             (collection) => (
                                                 <SelectItem
                                                     key={collection.id}
-                                                    value={collection.id}
+                                                    value={String(collection.id)}
                                                 >
                                                     {collection.name}
                                                 </SelectItem>
@@ -318,7 +318,7 @@ export function M2aFieldInput({
                         <input
                             type="hidden"
                             name={`${name}[${index}][related_item_id]`}
-                            value={block.related_item_id}
+                            value={String(block.related_item_id)}
                         />
                     </Fragment>
                 ))}

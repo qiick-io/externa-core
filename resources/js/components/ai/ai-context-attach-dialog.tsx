@@ -358,7 +358,11 @@ export function AiContextAttachDialog({
                             </InputGroup>
                             {tab === 'items' ? (
                                 <Select
-                                    value={collectionId ?? ''}
+                                    value={
+                                        collectionId == null
+                                            ? ''
+                                            : String(collectionId)
+                                    }
                                     onValueChange={(value) =>
                                         setCollectionId(
                                             value ? Number(value) : null,
@@ -376,7 +380,7 @@ export function AiContextAttachDialog({
                                         {collections.map((collection) => (
                                             <SelectItem
                                                 key={collection.id}
-                                                value={collection.id}
+                                                value={String(collection.id)}
                                             >
                                                 {collection.name}
                                             </SelectItem>
