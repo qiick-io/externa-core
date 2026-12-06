@@ -1,10 +1,4 @@
-import {
-    cleanup,
-    fireEvent,
-    render,
-    screen,
-    within,
-} from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test';
 import type { CollectionFieldRow } from '@/types';
 import { ItemFiltersBuilder } from './item-filters-builder';
@@ -40,7 +34,8 @@ describe('ItemFiltersBuilder', () => {
         const operator = screen.getByRole('combobox', {
             name: 'a11y.filterOperator',
         });
-        const labels = within(operator)
+        fireEvent.click(operator);
+        const labels = screen
             .getAllByRole('option')
             .map((option) => option.textContent);
 
