@@ -34,8 +34,9 @@ test('authenticated 404 renders inertia page inside app layout', function () {
         ->get('/this-route-does-not-exist')
         ->assertNotFound()
         ->assertInertia(fn (AssertableInertia $page) => $page
-            ->component('errors/not-found')
+            ->component('errors/error-page')
             ->where('status', 404)
+            ->where('isSignedIn', true)
             ->where('homeUrl', '/dashboard'));
 });
 
@@ -48,7 +49,7 @@ test('missing model 404 shares the app props so the page renders in the app layo
         ->get(route('roles.edit', ['role' => 999999]))
         ->assertNotFound()
         ->assertInertia(fn (AssertableInertia $page) => $page
-            ->component('errors/not-found')
+            ->component('errors/error-page')
             ->where('auth.user.id', $user->id));
 });
 

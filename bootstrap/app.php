@@ -18,6 +18,7 @@ use App\Http\Middleware\SelectMemberOrganisationMiddleware;
 use App\Http\Middleware\SetLocaleMiddleware;
 use App\Http\Middleware\SetSecurityHeadersMiddleware;
 use App\Http\Middleware\ThrottleAuthSensitiveMiddleware;
+use App\Http\Responses\ErrorPageResponse;
 use App\Services\Auth\HomePathService;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Foundation\Application;
@@ -26,6 +27,7 @@ use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Middleware\AddLinkHeadersForPreloadedAssets;
 use Illuminate\Http\Request;
 use Illuminate\Support\Env;
+use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
@@ -105,6 +107,10 @@ $application = Application::configure(basePath: dirname(__DIR__))
                     ? RenderNotFoundResponse::render($exception, $request)
                     : null,
         );
+
+        $exceptions->respond(function (Response $response, Throwable $exception, Request $request) {
+            return ErrorPageResponse::from($response, $request);
+        });
     })->create();
 
 // Capture runtime configuration before dotenv loads and Artisan resolves command abbreviations.
