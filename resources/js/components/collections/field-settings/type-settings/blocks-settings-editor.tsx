@@ -21,6 +21,7 @@ import {
     MAX_BLOCKS_DEPTH,
     blocksAllowedFieldTypesForDepth,
     fieldTypeSupportsTranslatable,
+    parseBlocksFieldSettings,
 } from '@/lib/collection-field-types';
 import type {
     BlocksTypeDefinition,
