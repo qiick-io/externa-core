@@ -2,7 +2,7 @@ import { usePage } from '@inertiajs/react';
 import { Database, FileText, FolderOpen } from 'lucide-react';
 import type { ComponentProps, ElementType } from 'react';
 import type { SettingsNavigation } from '@/components/settings-navigation';
-import { settingsNavigationIcons } from '@/components/settings-navigation';
+import { settingsNavigationIcons as defaultSettingsNavigationIcons } from '@/components/settings-navigation';
 import { PermissionEnum } from '@/enums/permission-enum';
 import { useCan } from '@/hooks/use-can';
 import { useCurrentUrl } from '@/hooks/use-current-url';
@@ -32,14 +32,16 @@ import system from '@/routes/system';
 const DEFAULT_REPORT_BUG_URL =
     'https://github.com/qiick-io/externa-core/issues/new?template=bug_report.yml';
 
+type SettingsNavigationIcons = typeof defaultSettingsNavigationIcons;
+
 /**
  * Supplies routes and access checks for the entries in the fleet settings manifest.
  * Settings layout and the command palette both use this so a page hidden from the menu
  * is hidden from the palette too.
  */
-export function useSettingsNavLinks(): ComponentProps<
-    typeof SettingsNavigation
->['links'] {
+export function useSettingsNavLinks(
+    settingsNavigationIcons: SettingsNavigationIcons = defaultSettingsNavigationIcons,
+): ComponentProps<typeof SettingsNavigation>['links'] {
     const { projectSettings } = usePage().props;
     const { can } = useCan();
     const { isCurrentUrl } = useCurrentUrl();

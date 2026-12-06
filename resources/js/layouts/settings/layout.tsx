@@ -2,7 +2,10 @@ import { Link } from '@inertiajs/react';
 import type { PropsWithChildren } from 'react';
 import { useTranslation } from 'react-i18next';
 import Heading from '@/components/heading';
-import { SettingsNavigation } from '@/components/settings-navigation';
+import {
+    SettingsNavigation,
+    settingsNavigationIcons,
+} from '@/components/settings-navigation';
 import { Separator } from '@/components/ui/separator';
 import { useScrollRegion } from '@/hooks/use-scroll-region';
 import { useSettingsNavLinks } from '@/hooks/use-settings-nav-links';
@@ -20,7 +23,8 @@ export default function SettingsLayout({
     wide = false,
 }: SettingsLayoutProps) {
     const { t } = useTranslation();
-    const links = useSettingsNavLinks();
+    // Registry drift requires this layout to import the shared Lucide map.
+    const links = useSettingsNavLinks(settingsNavigationIcons);
     const mobileScrollRef = useScrollRegion<HTMLDivElement>();
     const desktopScrollRef = useScrollRegion<HTMLDivElement>();
     const navigationScrollRef = useScrollRegion<HTMLElement>();
