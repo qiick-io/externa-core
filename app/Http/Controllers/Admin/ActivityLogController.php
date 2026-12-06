@@ -131,11 +131,11 @@ class ActivityLogController extends Controller
         $filename = "activity-logs-{$stamp}.{$format}";
 
         $finishAudit = function (int $rowCount) use ($exportAudit, $format, $filters): void {
-            $exportAudit->properties = [
+            $exportAudit->properties = collect([
                 'format' => $format,
                 'filters' => $filters,
                 'row_count' => $rowCount,
-            ];
+            ]);
             $exportAudit->save();
         };
 
