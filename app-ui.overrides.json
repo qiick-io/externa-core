@@ -44,6 +44,5 @@
     "resources/js/components/keyboard-shortcuts.tsx": "Use Array.toReversed() instead of copy-then-reverse so the legacy-web ratchet (js/copying-array-methods) stays green; upstream registry still uses [...arr].reverse() (#921).",
     "resources/js/components/realtime/connection-dot.tsx": "Oxfmt expands the ConnectionState union onto one line per member; the registry keeps it on one line. Behaviour and exports match (#922).",
     "resources/js/components/ui/dropdown-menu.tsx": "Selected state uses a trailing check mark like Select (F50), not a leading radio Indicator (#931).",
-    "resources/js/components/api-keys/api-key-scope-picker.tsx": "Permission levels use the registry Select instead of NativeSelect (F50 / docs/forms.md) (#931).",
-    "resources/js/components/admin/combobox.tsx": "Ahead of the @qiick pin: Combobox form/a11y/search contracts from app-ui #414. Drop when the pin includes that tip."
+    "resources/js/components/api-keys/api-key-scope-picker.tsx": "Permission levels use the registry Select instead of NativeSelect (F50 / docs/forms.md) (#931)."
 }

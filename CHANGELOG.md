@@ -11,7 +11,7 @@ Version source of truth: `composer.json` `version` (mirrored in `package.json`).
 
 ### Fixed
 
-- Profile Combobox validation wiring; field-condition empty sentinel no longer collides with a field named `none`; local Combobox carries app-ui #414 contracts ahead of the pin (#931).
+- Profile Combobox validation wiring; field-condition empty sentinel no longer collides with a field named `none` (#931).
 
 ### Added
 

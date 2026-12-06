@@ -1,22 +1,22 @@
-import { Plus, Trash2 } from "lucide-react";
-import { useTranslation } from "react-i18next";
-import { SettingCheckbox } from "@/components/collections/field-settings/settings-layout";
-import { Button } from "@/components/ui/button";
-import { Field, FieldLabel } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
+import { Plus, Trash2 } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
+import { SettingCheckbox } from '@/components/collections/field-settings/settings-layout';
+import { Button } from '@/components/ui/button';
+import { Field, FieldLabel } from '@/components/ui/field';
+import { Input } from '@/components/ui/input';
 import {
     Select,
     SelectContent,
     SelectItem,
     SelectTrigger,
     SelectValue,
-} from "@/components/ui/select";
-import { parseFieldConditions } from "@/lib/field-conditions";
+} from '@/components/ui/select';
+import { parseFieldConditions } from '@/lib/field-conditions';
 import type {
     FieldConditionOperator,
     FieldConditions,
-} from "@/lib/field-conditions";
-import { scalarToString } from "@/lib/scalar-to-string";
+} from '@/lib/field-conditions';
+import { scalarToString } from '@/lib/scalar-to-string';
 
 type FieldConditionsSettingsProps = {
     settings?: Record<string, unknown> | null;
@@ -30,56 +30,56 @@ type FieldConditionsSettingsProps = {
  * single `-`/`_`), so `__none__` can never collide with a real field named
  * `none`.
  */
-const EMPTY_CONDITION_FIELD = "__none__";
+const EMPTY_CONDITION_FIELD = '__none__';
 
 const OPERATORS: { value: FieldConditionOperator; labelKey: string }[] = [
     {
-        value: "equals",
-        labelKey: "collections.fieldSettings.conditions.operators.equals",
+        value: 'equals',
+        labelKey: 'collections.fieldSettings.conditions.operators.equals',
     },
     {
-        value: "not_equals",
-        labelKey: "collections.fieldSettings.conditions.operators.notEquals",
+        value: 'not_equals',
+        labelKey: 'collections.fieldSettings.conditions.operators.notEquals',
     },
     {
-        value: "contains",
-        labelKey: "collections.fieldSettings.conditions.operators.contains",
+        value: 'contains',
+        labelKey: 'collections.fieldSettings.conditions.operators.contains',
     },
     {
-        value: "empty",
-        labelKey: "collections.fieldSettings.conditions.operators.empty",
+        value: 'empty',
+        labelKey: 'collections.fieldSettings.conditions.operators.empty',
     },
     {
-        value: "not_empty",
-        labelKey: "collections.fieldSettings.conditions.operators.notEmpty",
+        value: 'not_empty',
+        labelKey: 'collections.fieldSettings.conditions.operators.notEmpty',
     },
     {
-        value: "gt",
-        labelKey: "collections.fieldSettings.conditions.operators.gt",
+        value: 'gt',
+        labelKey: 'collections.fieldSettings.conditions.operators.gt',
     },
     {
-        value: "gte",
-        labelKey: "collections.fieldSettings.conditions.operators.gte",
+        value: 'gte',
+        labelKey: 'collections.fieldSettings.conditions.operators.gte',
     },
     {
-        value: "lt",
-        labelKey: "collections.fieldSettings.conditions.operators.lt",
+        value: 'lt',
+        labelKey: 'collections.fieldSettings.conditions.operators.lt',
     },
     {
-        value: "lte",
-        labelKey: "collections.fieldSettings.conditions.operators.lte",
+        value: 'lte',
+        labelKey: 'collections.fieldSettings.conditions.operators.lte',
     },
     {
-        value: "in",
-        labelKey: "collections.fieldSettings.conditions.operators.in",
+        value: 'in',
+        labelKey: 'collections.fieldSettings.conditions.operators.in',
     },
     {
-        value: "not_in",
-        labelKey: "collections.fieldSettings.conditions.operators.notIn",
+        value: 'not_in',
+        labelKey: 'collections.fieldSettings.conditions.operators.notIn',
     },
 ];
 
-const VALUELESS: FieldConditionOperator[] = ["empty", "not_empty"];
+const VALUELESS: FieldConditionOperator[] = ['empty', 'not_empty'];
 
 /**
  * Per-field condition rules: when rules match (AND/OR), apply optional hidden/readonly/required.
@@ -93,7 +93,7 @@ export function FieldConditionsSettings({
     const { t } = useTranslation();
     const conditions = value ??
         parseFieldConditions(settings) ?? {
-            logic: "and" as const,
+            logic: 'and' as const,
             rules: [],
         };
 
@@ -103,26 +103,26 @@ export function FieldConditionsSettings({
         return (
             <div className="space-y-3">
                 <p className="text-sm text-muted-foreground">
-                    {t("collections.fieldSettings.conditions.intro")}
+                    {t('collections.fieldSettings.conditions.intro')}
                 </p>
                 <Button
                     type="button"
                     variant="outline"
                     onClick={() =>
                         onChange({
-                            logic: "and",
+                            logic: 'and',
                             rules: [
                                 {
-                                    field: siblingFieldNames[0] ?? "",
-                                    operator: "equals",
-                                    value: "",
+                                    field: siblingFieldNames[0] ?? '',
+                                    operator: 'equals',
+                                    value: '',
                                 },
                             ],
                         })
                     }
                 >
                     <Plus className="size-4" />
-                    {t("collections.fieldSettings.conditions.addConditions")}
+                    {t('collections.fieldSettings.conditions.addConditions')}
                 </Button>
             </div>
         );
@@ -131,19 +131,19 @@ export function FieldConditionsSettings({
     return (
         <div className="space-y-6">
             <p className="text-sm text-muted-foreground">
-                {t("collections.fieldSettings.conditions.hint")}
+                {t('collections.fieldSettings.conditions.hint')}
             </p>
 
             <Field className="sm:max-w-xs">
                 <FieldLabel htmlFor="condition_logic">
-                    {t("collections.fieldSettings.conditions.match")}
+                    {t('collections.fieldSettings.conditions.match')}
                 </FieldLabel>
                 <Select
                     value={conditions.logic}
                     onValueChange={(value) =>
                         onChange({
                             ...conditions,
-                            logic: value === "or" ? "or" : "and",
+                            logic: value === 'or' ? 'or' : 'and',
                         })
                     }
                 >
@@ -152,10 +152,10 @@ export function FieldConditionsSettings({
                     </SelectTrigger>
                     <SelectContent>
                         <SelectItem value="and">
-                            {t("collections.fieldSettings.conditions.matchAll")}
+                            {t('collections.fieldSettings.conditions.matchAll')}
                         </SelectItem>
                         <SelectItem value="or">
-                            {t("collections.fieldSettings.conditions.matchAny")}
+                            {t('collections.fieldSettings.conditions.matchAny')}
                         </SelectItem>
                     </SelectContent>
                 </Select>
@@ -170,7 +170,7 @@ export function FieldConditionsSettings({
                         <Field>
                             <FieldLabel>
                                 {t(
-                                    "collections.fieldSettings.conditions.field",
+                                    'collections.fieldSettings.conditions.field',
                                 )}
                             </FieldLabel>
                             <Select
@@ -178,7 +178,7 @@ export function FieldConditionsSettings({
                                 onValueChange={(value) => {
                                     const next =
                                         value === EMPTY_CONDITION_FIELD
-                                            ? ""
+                                            ? ''
                                             : value;
                                     {
                                         const rules = conditions.rules.map(
@@ -200,7 +200,7 @@ export function FieldConditionsSettings({
                                 <SelectContent>
                                     <SelectItem value={EMPTY_CONDITION_FIELD}>
                                         {t(
-                                            "collections.fieldSettings.conditions.selectField",
+                                            'collections.fieldSettings.conditions.selectField',
                                         )}
                                     </SelectItem>
                                     {siblingFieldNames.map((name) => (
@@ -213,7 +213,7 @@ export function FieldConditionsSettings({
                         </Field>
                         <Field>
                             <FieldLabel>
-                                {t("collections.fieldSettings.rules.operator")}
+                                {t('collections.fieldSettings.rules.operator')}
                             </FieldLabel>
                             <Select
                                 value={rule.operator}
@@ -230,7 +230,7 @@ export function FieldConditionsSettings({
                                                           operator,
                                                       )
                                                           ? undefined
-                                                          : (entry.value ?? ""),
+                                                          : (entry.value ?? ''),
                                                   }
                                                 : entry,
                                     );
@@ -257,21 +257,21 @@ export function FieldConditionsSettings({
                         ) : (
                             <Field>
                                 <FieldLabel>
-                                    {rule.operator === "in" ||
-                                    rule.operator === "not_in"
+                                    {rule.operator === 'in' ||
+                                    rule.operator === 'not_in'
                                         ? t(
-                                              "collections.fieldSettings.conditions.valuesCommaSeparated",
+                                              'collections.fieldSettings.conditions.valuesCommaSeparated',
                                           )
                                         : t(
-                                              "collections.fieldSettings.rules.value",
+                                              'collections.fieldSettings.rules.value',
                                           )}
                                 </FieldLabel>
                                 <Input
-                                    value={scalarToString(rule.value, "")}
+                                    value={scalarToString(rule.value, '')}
                                     placeholder={
-                                        rule.operator === "in" ||
-                                        rule.operator === "not_in"
-                                            ? "draft, published"
+                                        rule.operator === 'in' ||
+                                        rule.operator === 'not_in'
+                                            ? 'draft, published'
                                             : undefined
                                     }
                                     onChange={(event) => {
@@ -295,7 +295,7 @@ export function FieldConditionsSettings({
                             size="icon"
                             variant="ghost"
                             className="self-end"
-                            aria-label={t("a11y.removeConditionRule")}
+                            aria-label={t('a11y.removeConditionRule')}
                             onClick={() => {
                                 const rules = conditions.rules.filter(
                                     (_, entryIndex) => entryIndex !== index,
@@ -321,16 +321,16 @@ export function FieldConditionsSettings({
                             rules: [
                                 ...conditions.rules,
                                 {
-                                    field: siblingFieldNames[0] ?? "",
-                                    operator: "equals",
-                                    value: "",
+                                    field: siblingFieldNames[0] ?? '',
+                                    operator: 'equals',
+                                    value: '',
                                 },
                             ],
                         })
                     }
                 >
                     <Plus className="size-4" />
-                    {t("collections.fieldSettings.rules.addRule")}
+                    {t('collections.fieldSettings.rules.addRule')}
                 </Button>
             </div>
 
@@ -338,10 +338,10 @@ export function FieldConditionsSettings({
                 <SettingCheckbox
                     id="condition_hidden"
                     label={t(
-                        "collections.fieldSettings.conditions.hideWhenMatched",
+                        'collections.fieldSettings.conditions.hideWhenMatched',
                     )}
                     description={t(
-                        "collections.fieldSettings.conditions.hideWhenMatchedHint",
+                        'collections.fieldSettings.conditions.hideWhenMatchedHint',
                     )}
                     checked={conditions.hidden === true}
                     onCheckedChange={(checked) => {
@@ -359,10 +359,10 @@ export function FieldConditionsSettings({
                 <SettingCheckbox
                     id="condition_show"
                     label={t(
-                        "collections.fieldSettings.conditions.showWhenMatched",
+                        'collections.fieldSettings.conditions.showWhenMatched',
                     )}
                     description={t(
-                        "collections.fieldSettings.conditions.showWhenMatchedHint",
+                        'collections.fieldSettings.conditions.showWhenMatchedHint',
                     )}
                     checked={conditions.hidden === false}
                     onCheckedChange={(checked) => {
@@ -380,10 +380,10 @@ export function FieldConditionsSettings({
                 <SettingCheckbox
                     id="condition_readonly"
                     label={t(
-                        "collections.fieldSettings.conditions.readonlyWhenMatched",
+                        'collections.fieldSettings.conditions.readonlyWhenMatched',
                     )}
                     description={t(
-                        "collections.fieldSettings.conditions.readonlyWhenMatchedHint",
+                        'collections.fieldSettings.conditions.readonlyWhenMatchedHint',
                     )}
                     checked={conditions.readonly === true}
                     onCheckedChange={(checked) =>
@@ -396,10 +396,10 @@ export function FieldConditionsSettings({
                 <SettingCheckbox
                     id="condition_required"
                     label={t(
-                        "collections.fieldSettings.conditions.requiredWhenMatched",
+                        'collections.fieldSettings.conditions.requiredWhenMatched',
                     )}
                     description={t(
-                        "collections.fieldSettings.conditions.requiredWhenMatchedHint",
+                        'collections.fieldSettings.conditions.requiredWhenMatchedHint',
                     )}
                     checked={conditions.required === true}
                     onCheckedChange={(checked) =>
@@ -416,7 +416,7 @@ export function FieldConditionsSettings({
                 variant="ghost"
                 onClick={() => onChange(null)}
             >
-                {t("collections.fieldSettings.conditions.removeConditions")}
+                {t('collections.fieldSettings.conditions.removeConditions')}
             </Button>
         </div>
     );
