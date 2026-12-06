@@ -68,26 +68,31 @@ export function TextNumbersSettings({
                             )}
                         </FieldLabel>
                         <Select
-                        value={stringSettings.inputType}
-                        onValueChange={(value) => onStringSettingsChange((current) => ({
+                            value={stringSettings.inputType}
+                            onValueChange={(value) =>
+                                onStringSettingsChange((current) => ({
                                     ...current,
                                     inputType: value,
-                                }))}
-                    >
-                        <SelectTrigger id="input_type" className="w-full">
-                            <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                            {STRING_INPUT_TYPES.map((option) => (
-                                <SelectItem key={option.value} value={option.value}>
-                                    {t(
-                                        `collections.fieldSettings.textNumbers.inputTypes.${option.value}`,
-                                        { defaultValue: option.label },
-                                    )}
-                                </SelectItem>
-                            ))}
-                        </SelectContent>
-                    </Select>
+                                }))
+                            }
+                        >
+                            <SelectTrigger id="input_type" className="w-full">
+                                <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                                {STRING_INPUT_TYPES.map((option) => (
+                                    <SelectItem
+                                        key={option.value}
+                                        value={option.value}
+                                    >
+                                        {t(
+                                            `collections.fieldSettings.textNumbers.inputTypes.${option.value}`,
+                                            { defaultValue: option.label },
+                                        )}
+                                    </SelectItem>
+                                ))}
+                            </SelectContent>
+                        </Select>
                     </Field>
                     <Field>
                         <FieldLabel htmlFor="string_max_length">
@@ -579,29 +584,31 @@ function ApiAutocompleteSettingsPanel({
                     </FieldLabel>
                     <Select
                         value={settings.trigger}
-                        onValueChange={(value) => onChange((current) => ({
+                        onValueChange={(value) =>
+                            onChange((current) => ({
                                 ...current,
                                 trigger:
                                     value === 'throttle'
                                         ? 'throttle'
                                         : 'debounce',
-                            }))}
+                            }))
+                        }
                     >
                         <SelectTrigger id="api_trigger" className="w-full">
                             <SelectValue />
                         </SelectTrigger>
                         <SelectContent>
-                        <SelectItem value="debounce">
-                            {t(
-                                'collections.fieldSettings.textNumbers.debounce',
-                            )}
-                        </SelectItem>
-                        <SelectItem value="throttle">
-                            {t(
-                                'collections.fieldSettings.textNumbers.throttle',
-                            )}
-                        </SelectItem>
-                    </SelectContent>
+                            <SelectItem value="debounce">
+                                {t(
+                                    'collections.fieldSettings.textNumbers.debounce',
+                                )}
+                            </SelectItem>
+                            <SelectItem value="throttle">
+                                {t(
+                                    'collections.fieldSettings.textNumbers.throttle',
+                                )}
+                            </SelectItem>
+                        </SelectContent>
                     </Select>
                 </Field>
                 <Field>

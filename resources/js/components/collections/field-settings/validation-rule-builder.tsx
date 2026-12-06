@@ -56,36 +56,40 @@ export function ValidationRuleBuilder({
                                     )}
                                 </FieldLabel>
                                 <Select
-                        value={rule.operator}
-                        onValueChange={(value) => {
-                                        const operator = value as FieldValidationRule['operator'];
+                                    value={rule.operator}
+                                    onValueChange={(value) => {
+                                        const operator =
+                                            value as FieldValidationRule['operator'];
                                         const next = [...rules];
                                         next[index] = { operator };
                                         onRulesChange(next);
                                     }}
-                    >
-                        <SelectTrigger id={`validation_operator_${index}`} className="w-full">
-                            <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                                    {FIELD_VALIDATION_OPERATORS.map(
-                                        (option) => (
-                                            <SelectItem
-                                                key={option.value}
-                                                value={option.value}
-                                            >
-                                                {t(
-                                                    `collections.fieldSettings.rules.operators.${option.value}`,
-                                                    {
-                                                        defaultValue:
-                                                            option.label,
-                                                    },
-                                                )}
-                                            </SelectItem>
-                                        ),
-                                    )}
-                                </SelectContent>
-                    </Select>
+                                >
+                                    <SelectTrigger
+                                        id={`validation_operator_${index}`}
+                                        className="w-full"
+                                    >
+                                        <SelectValue />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                        {FIELD_VALIDATION_OPERATORS.map(
+                                            (option) => (
+                                                <SelectItem
+                                                    key={option.value}
+                                                    value={option.value}
+                                                >
+                                                    {t(
+                                                        `collections.fieldSettings.rules.operators.${option.value}`,
+                                                        {
+                                                            defaultValue:
+                                                                option.label,
+                                                        },
+                                                    )}
+                                                </SelectItem>
+                                            ),
+                                        )}
+                                    </SelectContent>
+                                </Select>
                             </Field>
                             {meta?.needsValue ? (
                                 <Field>

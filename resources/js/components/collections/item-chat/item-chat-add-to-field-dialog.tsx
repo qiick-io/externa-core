@@ -70,20 +70,26 @@ export function ItemChatAddToFieldDialog({
                             {t('collections.itemChat.selectField')}
                         </Label>
                         <Select
-                        value={fieldName}
-                        onValueChange={(value) => onFieldNameChange(value)}
-                    >
-                        <SelectTrigger id="item-chat-add-field" className="w-full">
-                            <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                            {fileFields.map((field) => (
-                                <SelectItem key={field.id} value={field.name}>
-                                    {field.name} ({field.type})
-                                </SelectItem>
-                            ))}
-                        </SelectContent>
-                    </Select>
+                            value={fieldName}
+                            onValueChange={(value) => onFieldNameChange(value)}
+                        >
+                            <SelectTrigger
+                                id="item-chat-add-field"
+                                className="w-full"
+                            >
+                                <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                                {fileFields.map((field) => (
+                                    <SelectItem
+                                        key={field.id}
+                                        value={field.name}
+                                    >
+                                        {field.name} ({field.type})
+                                    </SelectItem>
+                                ))}
+                            </SelectContent>
+                        </Select>
                     </div>
                 )}
                 <DialogFooter>

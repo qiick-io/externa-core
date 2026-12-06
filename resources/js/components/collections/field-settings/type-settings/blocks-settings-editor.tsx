@@ -288,10 +288,9 @@ export function BlocksSettingsEditor({
                                                 }
                                             />
                                             <Select
-                        value={field.type}
-                        onValueChange={(value) => {
-                                                    const type =
-                                                        value;
+                                                value={field.type}
+                                                onValueChange={(value) => {
+                                                    const type = value;
                                                     updateBlock(blockIndex, {
                                                         fields: blockType.fields.map(
                                                             (entry, index) =>
@@ -322,24 +321,26 @@ export function BlocksSettingsEditor({
                                                         ),
                                                     });
                                                 }}
-                    >
-                        <SelectTrigger className="w-full">
-                            <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                                                {allowedTypes.map((type) => (
-                                                    <SelectItem
-                                                        key={type}
-                                                        value={type}
-                                                    >
-                                                        {fieldTypeLabel(
-                                                            type,
-                                                            t,
-                                                        )}
-                                                    </SelectItem>
-                                                ))}
-                                            </SelectContent>
-                    </Select>
+                                            >
+                                                <SelectTrigger className="w-full">
+                                                    <SelectValue />
+                                                </SelectTrigger>
+                                                <SelectContent>
+                                                    {allowedTypes.map(
+                                                        (type) => (
+                                                            <SelectItem
+                                                                key={type}
+                                                                value={type}
+                                                            >
+                                                                {fieldTypeLabel(
+                                                                    type,
+                                                                    t,
+                                                                )}
+                                                            </SelectItem>
+                                                        ),
+                                                    )}
+                                                </SelectContent>
+                                            </Select>
                                             <label className="flex items-center gap-2 text-sm">
                                                 <Checkbox
                                                     checked={field.translatable}

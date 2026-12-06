@@ -225,38 +225,44 @@ export default function OAuthAuthorize({
                                     {t('oauth.authorize.roleLabel')}
                                 </FieldLabel>
                                 <Select
-                        value={(String(approval.data.role_id)) || 'none'}
-                        onValueChange={(value) => {
-                            const next = value === 'none' ? '' : value;
-                            approval.setData(
+                                    value={
+                                        String(approval.data.role_id) || 'none'
+                                    }
+                                    onValueChange={(value) => {
+                                        const next =
+                                            value === 'none' ? '' : value;
+                                        approval.setData(
                                             'role_id',
-                                            next === ''
-                                                ? ''
-                                                : Number(next),
+                                            next === '' ? '' : Number(next),
                                         );
-                        }}
-                    >
-                        <SelectTrigger id="role_id" aria-invalid={
-                                        approval.errors.role_id
-                                            ? true
-                                            : undefined
-                                    }>
-                            <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                                    <SelectItem value="none">
-                                        {t('oauth.authorize.rolePlaceholder')}
-                                    </SelectItem>
-                                    {roles.map((role) => (
-                                        <SelectItem
-                                            key={role.id}
-                                            value={String(role.id)}
-                                        >
-                                            {role.name}
+                                    }}
+                                >
+                                    <SelectTrigger
+                                        id="role_id"
+                                        aria-invalid={
+                                            approval.errors.role_id
+                                                ? true
+                                                : undefined
+                                        }
+                                    >
+                                        <SelectValue />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                        <SelectItem value="none">
+                                            {t(
+                                                'oauth.authorize.rolePlaceholder',
+                                            )}
                                         </SelectItem>
-                                    ))}
-                                </SelectContent>
-                    </Select>
+                                        {roles.map((role) => (
+                                            <SelectItem
+                                                key={role.id}
+                                                value={String(role.id)}
+                                            >
+                                                {role.name}
+                                            </SelectItem>
+                                        ))}
+                                    </SelectContent>
+                                </Select>
                                 <FieldDescription>
                                     {t('oauth.authorize.roleDescription')}
                                 </FieldDescription>

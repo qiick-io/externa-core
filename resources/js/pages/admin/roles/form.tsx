@@ -1055,10 +1055,12 @@ export default function AdminRoleForm({
                                                                                         className="flex flex-wrap items-center gap-2"
                                                                                     >
                                                                                         <Select
-                        value={
+                                                                                            value={
                                                                                                 rule.field
                                                                                             }
-                        onValueChange={(value) => {
+                                                                                            onValueChange={(
+                                                                                                value,
+                                                                                            ) => {
                                                                                                 const next =
                                                                                                     [
                                                                                                         ...filterRules,
@@ -1075,36 +1077,38 @@ export default function AdminRoleForm({
                                                                                                     next,
                                                                                                 );
                                                                                             }}
-                    >
-                        <SelectTrigger className="min-w-28 flex-1">
-                            <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                                                                                            {fieldOptions.map(
-                                                                                                (
-                                                                                                    f,
-                                                                                                ) => (
-                                                                                                    <SelectItem
-                                                                                                        key={
-                                                                                                            f.name
-                                                                                                        }
-                                                                                                        value={
-                                                                                                            f.name
-                                                                                                        }
-                                                                                                    >
-                                                                                                        {
-                                                                                                            f.name
-                                                                                                        }
-                                                                                                    </SelectItem>
-                                                                                                ),
-                                                                                            )}
-                                                                                        </SelectContent>
-                    </Select>
+                                                                                        >
+                                                                                            <SelectTrigger className="min-w-28 flex-1">
+                                                                                                <SelectValue />
+                                                                                            </SelectTrigger>
+                                                                                            <SelectContent>
+                                                                                                {fieldOptions.map(
+                                                                                                    (
+                                                                                                        f,
+                                                                                                    ) => (
+                                                                                                        <SelectItem
+                                                                                                            key={
+                                                                                                                f.name
+                                                                                                            }
+                                                                                                            value={
+                                                                                                                f.name
+                                                                                                            }
+                                                                                                        >
+                                                                                                            {
+                                                                                                                f.name
+                                                                                                            }
+                                                                                                        </SelectItem>
+                                                                                                    ),
+                                                                                                )}
+                                                                                            </SelectContent>
+                                                                                        </Select>
                                                                                         <Select
-                        value={
+                                                                                            value={
                                                                                                 rule.operator
                                                                                             }
-                        onValueChange={(value) => {
+                                                                                            onValueChange={(
+                                                                                                value,
+                                                                                            ) => {
                                                                                                 const next =
                                                                                                     [
                                                                                                         ...filterRules,
@@ -1122,33 +1126,33 @@ export default function AdminRoleForm({
                                                                                                     next,
                                                                                                 );
                                                                                             }}
-                    >
-                        <SelectTrigger className="min-w-28">
-                            <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                                                                                            <SelectItem value="equals">
-                                                                                                {t(
-                                                                                                    'roles.form.operators.equals',
-                                                                                                )}
-                                                                                            </SelectItem>
-                                                                                            <SelectItem value="not_equals">
-                                                                                                {t(
-                                                                                                    'roles.form.operators.notEquals',
-                                                                                                )}
-                                                                                            </SelectItem>
-                                                                                            <SelectItem value="empty">
-                                                                                                {t(
-                                                                                                    'roles.form.operators.empty',
-                                                                                                )}
-                                                                                            </SelectItem>
-                                                                                            <SelectItem value="not_empty">
-                                                                                                {t(
-                                                                                                    'roles.form.operators.notEmpty',
-                                                                                                )}
-                                                                                            </SelectItem>
-                                                                                        </SelectContent>
-                    </Select>
+                                                                                        >
+                                                                                            <SelectTrigger className="min-w-28">
+                                                                                                <SelectValue />
+                                                                                            </SelectTrigger>
+                                                                                            <SelectContent>
+                                                                                                <SelectItem value="equals">
+                                                                                                    {t(
+                                                                                                        'roles.form.operators.equals',
+                                                                                                    )}
+                                                                                                </SelectItem>
+                                                                                                <SelectItem value="not_equals">
+                                                                                                    {t(
+                                                                                                        'roles.form.operators.notEquals',
+                                                                                                    )}
+                                                                                                </SelectItem>
+                                                                                                <SelectItem value="empty">
+                                                                                                    {t(
+                                                                                                        'roles.form.operators.empty',
+                                                                                                    )}
+                                                                                                </SelectItem>
+                                                                                                <SelectItem value="not_empty">
+                                                                                                    {t(
+                                                                                                        'roles.form.operators.notEmpty',
+                                                                                                    )}
+                                                                                                </SelectItem>
+                                                                                            </SelectContent>
+                                                                                        </Select>
                                                                                         {rule.operator !==
                                                                                             'empty' &&
                                                                                         rule.operator !==

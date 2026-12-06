@@ -56,36 +56,34 @@ export function NestedRelationSettings({
                     )}
                 </FieldLabel>
                 <Select
-                        value={(relatedCollectionId) || 'none'}
-                        onValueChange={(value) => {
-                            const next = value === 'none' ? '' : value;
-                            onChange({
+                    value={relatedCollectionId || 'none'}
+                    onValueChange={(value) => {
+                        const next = value === 'none' ? '' : value;
+                        onChange({
                             ...settings,
-                            related_collection_id: next
-                                ? Number(next)
-                                : null,
+                            related_collection_id: next ? Number(next) : null,
                         });
-                        }}
-                    >
-                        <SelectTrigger className="w-full">
-                            <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                    <SelectItem value="none">
-                        {t(
-                            'collections.fieldSettings.relational.selectCollection',
-                        )}
-                    </SelectItem>
-                    {relatedCollections.map((relatedCollection) => (
-                        <SelectItem
-                            key={relatedCollection.id}
-                            value={String(relatedCollection.id)}
-                        >
-                            {relatedCollection.name}
+                    }}
+                >
+                    <SelectTrigger className="w-full">
+                        <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                        <SelectItem value="none">
+                            {t(
+                                'collections.fieldSettings.relational.selectCollection',
+                            )}
                         </SelectItem>
-                    ))}
-                </SelectContent>
-                    </Select>
+                        {relatedCollections.map((relatedCollection) => (
+                            <SelectItem
+                                key={relatedCollection.id}
+                                value={String(relatedCollection.id)}
+                            >
+                                {relatedCollection.name}
+                            </SelectItem>
+                        ))}
+                    </SelectContent>
+                </Select>
             </Field>
             <Field>
                 <FieldLabel>

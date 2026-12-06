@@ -52,21 +52,27 @@ export function CommonAdvancedSettings({
                     </FieldDescription>
                     <Select
                         value={settings.layoutWidth}
-                        onValueChange={(value) => onChange((current) => ({
+                        onValueChange={(value) =>
+                            onChange((current) => ({
                                 ...current,
-                                layoutWidth: value as typeof current.layoutWidth,
-                            }))}
+                                layoutWidth:
+                                    value as typeof current.layoutWidth,
+                            }))
+                        }
                     >
-                        <SelectTrigger id="field_layout_width" className="w-full">
+                        <SelectTrigger
+                            id="field_layout_width"
+                            className="w-full"
+                        >
                             <SelectValue />
                         </SelectTrigger>
                         <SelectContent>
-                        {FIELD_LAYOUT_WIDTH_OPTIONS.map((width) => (
-                            <SelectItem key={width} value={width}>
-                                {fieldLayoutWidthLabel(width, t)}
-                            </SelectItem>
-                        ))}
-                    </SelectContent>
+                            {FIELD_LAYOUT_WIDTH_OPTIONS.map((width) => (
+                                <SelectItem key={width} value={width}>
+                                    {fieldLayoutWidthLabel(width, t)}
+                                </SelectItem>
+                            ))}
+                        </SelectContent>
                     </Select>
                 </Field>
             )}

@@ -113,21 +113,26 @@ export function GroupsSettings({
                                 ? 'closed'
                                 : accordionSettings.start
                         }
-                        onValueChange={(value) => onAccordionSettingsChange((current) => ({
+                        onValueChange={(value) =>
+                            onAccordionSettingsChange((current) => ({
                                 ...current,
                                 start: value as AccordionGroupSettings['start'],
-                            }))}
+                            }))
+                        }
                     >
                         <SelectTrigger id="accordion_start" className="w-full">
                             <SelectValue />
                         </SelectTrigger>
                         <SelectContent>
-                        {startChoices.map((choice) => (
-                            <SelectItem key={choice.value} value={choice.value}>
-                                {choice.label}
-                            </SelectItem>
-                        ))}
-                    </SelectContent>
+                            {startChoices.map((choice) => (
+                                <SelectItem
+                                    key={choice.value}
+                                    value={choice.value}
+                                >
+                                    {choice.label}
+                                </SelectItem>
+                            ))}
+                        </SelectContent>
                     </Select>
                 </Field>
                 <p className="text-sm text-muted-foreground">
@@ -146,22 +151,24 @@ export function GroupsSettings({
                     </FieldLabel>
                     <Select
                         value={detailSettings.start}
-                        onValueChange={(value) => onDetailSettingsChange((current) => ({
+                        onValueChange={(value) =>
+                            onDetailSettingsChange((current) => ({
                                 ...current,
                                 start: value as DetailGroupSettings['start'],
-                            }))}
+                            }))
+                        }
                     >
                         <SelectTrigger id="detail_start" className="w-full">
                             <SelectValue />
                         </SelectTrigger>
                         <SelectContent>
-                        <SelectItem value="open">
-                            {t('collections.fieldSettings.groups.open')}
-                        </SelectItem>
-                        <SelectItem value="closed">
-                            {t('collections.fieldSettings.groups.closed')}
-                        </SelectItem>
-                    </SelectContent>
+                            <SelectItem value="open">
+                                {t('collections.fieldSettings.groups.open')}
+                            </SelectItem>
+                            <SelectItem value="closed">
+                                {t('collections.fieldSettings.groups.closed')}
+                            </SelectItem>
+                        </SelectContent>
                     </Select>
                 </Field>
             </div>

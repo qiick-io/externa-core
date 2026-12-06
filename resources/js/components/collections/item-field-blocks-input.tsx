@@ -433,27 +433,29 @@ export function BlocksFieldInput({
                                     </span>
                                 ) : null}
                                 <Select
-                        value={block.type}
-                        disabled={readonly}
-                        onValueChange={(value) => updateBlock(block.id, {
+                                    value={block.type}
+                                    disabled={readonly}
+                                    onValueChange={(value) =>
+                                        updateBlock(block.id, {
                                             type: value,
                                             data: {},
-                                        })}
-                    >
-                        <SelectTrigger className="max-w-xs">
-                            <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                                    {blockTypes.map((entry) => (
-                                        <SelectItem
-                                            key={entry.key}
-                                            value={entry.key}
-                                        >
-                                            {entry.label}
-                                        </SelectItem>
-                                    ))}
-                                </SelectContent>
-                    </Select>
+                                        })
+                                    }
+                                >
+                                    <SelectTrigger className="max-w-xs">
+                                        <SelectValue />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                        {blockTypes.map((entry) => (
+                                            <SelectItem
+                                                key={entry.key}
+                                                value={entry.key}
+                                            >
+                                                {entry.label}
+                                            </SelectItem>
+                                        ))}
+                                    </SelectContent>
+                                </Select>
                                 {!readonly ? (
                                     <div className="ml-auto flex gap-1">
                                         <ButtonGroup>

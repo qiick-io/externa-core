@@ -198,31 +198,37 @@ export function ApiKeyCreateDialog({
                                 {t('settings.apiKeys.owner')}
                             </FieldLabel>
                             <Select
-                        value={form.data.owner_id}
-                        disabled={form.processing}
-                        onValueChange={(value) => form.setData('owner_id', value)}
-                    >
-                        <SelectTrigger id="api-key-owner" aria-invalid={Boolean(ownerError)} aria-describedby={
-                                    ownerError
-                                        ? 'api-key-owner-error'
-                                        : 'api-key-owner-hint'
-                                }>
-                            <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                                {owners.map((owner) => (
-                                    <SelectItem
-                                        key={owner.id}
-                                        value={owner.id}
-                                    >
-                                        {t('settings.apiKeys.ownerOption', {
-                                            name: owner.name,
-                                            email: owner.email,
-                                        })}
-                                    </SelectItem>
-                                ))}
-                            </SelectContent>
-                    </Select>
+                                value={form.data.owner_id}
+                                disabled={form.processing}
+                                onValueChange={(value) =>
+                                    form.setData('owner_id', value)
+                                }
+                            >
+                                <SelectTrigger
+                                    id="api-key-owner"
+                                    aria-invalid={Boolean(ownerError)}
+                                    aria-describedby={
+                                        ownerError
+                                            ? 'api-key-owner-error'
+                                            : 'api-key-owner-hint'
+                                    }
+                                >
+                                    <SelectValue />
+                                </SelectTrigger>
+                                <SelectContent>
+                                    {owners.map((owner) => (
+                                        <SelectItem
+                                            key={owner.id}
+                                            value={owner.id}
+                                        >
+                                            {t('settings.apiKeys.ownerOption', {
+                                                name: owner.name,
+                                                email: owner.email,
+                                            })}
+                                        </SelectItem>
+                                    ))}
+                                </SelectContent>
+                            </Select>
                             <FieldDescription id="api-key-owner-hint">
                                 {t('settings.apiKeys.ownerHelp')}
                             </FieldDescription>

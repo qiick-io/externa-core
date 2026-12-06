@@ -264,10 +264,7 @@ export function ItemFiltersBuilder({
                                         </SelectTrigger>
                                         <SelectContent>
                                             {FILTER_OPERATORS.map((op) => (
-                                                <SelectItem
-                                                    key={op}
-                                                    value={op}
-                                                >
+                                                <SelectItem key={op} value={op}>
                                                     {t(
                                                         `collections.itemsList.operators.${op.slice(1)}`,
                                                     )}

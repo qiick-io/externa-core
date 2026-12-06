@@ -27,7 +27,6 @@ import {
 } from '@/lib/collection-field-types';
 import type { RelatedCollectionOption } from '@/lib/collection-field-types';
 
-
 function NamedSelectField({
     id,
     name,
@@ -55,7 +54,6 @@ function NamedSelectField({
         </>
     );
 }
-
 
 type RelationalSettingsProps = {
     fieldType: string;
@@ -253,31 +251,34 @@ export function RelationalSettings({
                             )}
                         </FieldLabel>
                         <Select
-                        value={(relatedCollectionId) || 'none'}
-                        onValueChange={(value) => {
-                            const next = value === 'none' ? '' : value;
-                            onRelatedCollectionIdChange(next);
-                        }}
-                    >
-                        <SelectTrigger id="related_collection_id" className="w-full">
-                            <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                            <SelectItem value="none">
-                                {t(
-                                    'collections.fieldSettings.relational.selectCollection',
-                                )}
-                            </SelectItem>
-                            {relatedCollections.map((relatedCollection) => (
-                                <SelectItem
-                                    key={relatedCollection.id}
-                                    value={String(relatedCollection.id)}
-                                >
-                                    {relatedCollection.name}
+                            value={relatedCollectionId || 'none'}
+                            onValueChange={(value) => {
+                                const next = value === 'none' ? '' : value;
+                                onRelatedCollectionIdChange(next);
+                            }}
+                        >
+                            <SelectTrigger
+                                id="related_collection_id"
+                                className="w-full"
+                            >
+                                <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                                <SelectItem value="none">
+                                    {t(
+                                        'collections.fieldSettings.relational.selectCollection',
+                                    )}
                                 </SelectItem>
-                            ))}
-                        </SelectContent>
-                    </Select>
+                                {relatedCollections.map((relatedCollection) => (
+                                    <SelectItem
+                                        key={relatedCollection.id}
+                                        value={String(relatedCollection.id)}
+                                    >
+                                        {relatedCollection.name}
+                                    </SelectItem>
+                                ))}
+                            </SelectContent>
+                        </Select>
                     </Field>
                     <Field>
                         <FieldLabel htmlFor="display_field">
@@ -339,12 +340,12 @@ export function RelationalSettings({
                             {t('collections.fieldSettings.relational.layout')}
                         </FieldLabel>
                         <NamedSelectField
-                    id="relation_layout"
-                    name="settings[layout]"
-                    defaultValue={relationSettings.layout}
-                    className="w-full"
-                >
-<SelectItem value="list">
+                            id="relation_layout"
+                            name="settings[layout]"
+                            defaultValue={relationSettings.layout}
+                            className="w-full"
+                        >
+                            <SelectItem value="list">
                                 {t(
                                     'collections.fieldSettings.relational.layoutList',
                                 )}
@@ -354,7 +355,7 @@ export function RelationalSettings({
                                     'collections.fieldSettings.relational.layoutTable',
                                 )}
                             </SelectItem>
-                </NamedSelectField>
+                        </NamedSelectField>
                     </Field>
                 ) : null}
                 <SettingCheckbox

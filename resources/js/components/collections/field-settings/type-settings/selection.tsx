@@ -21,7 +21,6 @@ import {
 import type { TranslatedText } from '@/lib/collection-field-types';
 import { scalarToString } from '@/lib/scalar-to-string';
 
-
 function NamedSelectField({
     id,
     name,
@@ -49,7 +48,6 @@ function NamedSelectField({
         </>
     );
 }
-
 
 type SelectionSettingsProps = {
     fieldType: string;
@@ -106,16 +104,16 @@ export function SelectionSettings({
                         {t('collections.fieldSettings.selection.dateMode')}
                     </FieldLabel>
                     <NamedSelectField
-                    id="date_mode"
-                    name="settings[date_mode]"
-                    defaultValue={
+                        id="date_mode"
+                        name="settings[date_mode]"
+                        defaultValue={
                             dateMode === 'date' || dateMode === 'time'
                                 ? dateMode
                                 : 'datetime'
                         }
-                    className="w-full"
-                >
-<SelectItem value="date">
+                        className="w-full"
+                    >
+                        <SelectItem value="date">
                             {t('collections.fieldSettings.selection.dateOnly')}
                         </SelectItem>
                         <SelectItem value="time">
@@ -126,7 +124,7 @@ export function SelectionSettings({
                                 'collections.fieldSettings.selection.dateAndTime',
                             )}
                         </SelectItem>
-                </NamedSelectField>
+                    </NamedSelectField>
                 </Field>
                 <SettingCheckbox
                     id="date_include_seconds"
@@ -156,12 +154,12 @@ export function SelectionSettings({
                         {t('collections.fieldSettings.selection.geometryMode')}
                     </FieldLabel>
                     <NamedSelectField
-                    id="geometry_mode"
-                    name="settings[geometry_mode]"
-                    defaultValue={mapSettings.geometryMode}
-                    className="w-full"
-                >
-<SelectItem value="point">
+                        id="geometry_mode"
+                        name="settings[geometry_mode]"
+                        defaultValue={mapSettings.geometryMode}
+                        className="w-full"
+                    >
+                        <SelectItem value="point">
                             {t('collections.fieldSettings.selection.point')}
                         </SelectItem>
                         <SelectItem value="multipoint">
@@ -169,7 +167,7 @@ export function SelectionSettings({
                                 'collections.fieldSettings.selection.multiPoint',
                             )}
                         </SelectItem>
-                </NamedSelectField>
+                    </NamedSelectField>
                 </Field>
                 <div className="grid gap-4 sm:grid-cols-3">
                     <Field>
@@ -296,7 +294,7 @@ export function SelectionSettings({
                     )}
                     className="w-full"
                 >
-<SelectItem value="all">
+                    <SelectItem value="all">
                         {t(
                             'collections.fieldSettings.selection.allSelectedNodes',
                         )}

@@ -358,27 +358,31 @@ export function AiContextAttachDialog({
                             </InputGroup>
                             {tab === 'items' ? (
                                 <Select
-                        value={collectionId ?? ''}
-                        onValueChange={(value) => setCollectionId(
-                                            value
-                                                ? Number(value)
-                                                : null,
+                                    value={collectionId ?? ''}
+                                    onValueChange={(value) =>
+                                        setCollectionId(
+                                            value ? Number(value) : null,
+                                        )
+                                    }
+                                >
+                                    <SelectTrigger
+                                        aria-label={t(
+                                            'ai.context.collectionAria',
                                         )}
-                    >
-                        <SelectTrigger aria-label={t('ai.context.collectionAria')}>
-                            <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                                    {collections.map((collection) => (
-                                        <SelectItem
-                                            key={collection.id}
-                                            value={collection.id}
-                                        >
-                                            {collection.name}
-                                        </SelectItem>
-                                    ))}
-                                </SelectContent>
-                    </Select>
+                                    >
+                                        <SelectValue />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                        {collections.map((collection) => (
+                                            <SelectItem
+                                                key={collection.id}
+                                                value={collection.id}
+                                            >
+                                                {collection.name}
+                                            </SelectItem>
+                                        ))}
+                                    </SelectContent>
+                                </Select>
                             ) : null}
                             {tab === 'files' && onPickUploadFiles ? (
                                 <Button

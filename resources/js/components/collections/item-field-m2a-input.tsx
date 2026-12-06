@@ -212,29 +212,32 @@ export function M2aFieldInput({
                                     </button>
                                 ) : null}
                                 <Select
-                        value={block.related_collection_id}
-                        disabled={readonly}
-                        onValueChange={(value) => updateBlock(block.id, {
-                                            related_collection_id: Number(
-                                                value,
-                                            ),
+                                    value={block.related_collection_id}
+                                    disabled={readonly}
+                                    onValueChange={(value) =>
+                                        updateBlock(block.id, {
+                                            related_collection_id:
+                                                Number(value),
                                             related_item_id: 0,
-                                        })}
-                    >
-                        <SelectTrigger className="max-w-xs">
-                            <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                                    {allowedCollections.map((collection) => (
-                                        <SelectItem
-                                            key={collection.id}
-                                            value={collection.id}
-                                        >
-                                            {collection.name}
-                                        </SelectItem>
-                                    ))}
-                                </SelectContent>
-                    </Select>
+                                        })
+                                    }
+                                >
+                                    <SelectTrigger className="max-w-xs">
+                                        <SelectValue />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                        {allowedCollections.map(
+                                            (collection) => (
+                                                <SelectItem
+                                                    key={collection.id}
+                                                    value={collection.id}
+                                                >
+                                                    {collection.name}
+                                                </SelectItem>
+                                            ),
+                                        )}
+                                    </SelectContent>
+                                </Select>
                                 {!readonly ? (
                                     <div className="ml-auto flex gap-1">
                                         <ButtonGroup>

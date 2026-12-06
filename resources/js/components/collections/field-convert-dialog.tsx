@@ -248,28 +248,31 @@ export function FieldConvertDialog({
                             {t('collections.convert.targetType')}
                         </Label>
                         <Select
-                        value={toType}
-                        onValueChange={(value) => {
+                            value={toType}
+                            onValueChange={(value) => {
                                 setToType(value);
                                 setPreview(null);
                             }}
-                    >
-                        <SelectTrigger id="field-convert-type" className="w-full">
-                            <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                            {[
-                                field.type,
-                                ...targets.filter(
-                                    (type) => type !== field.type,
-                                ),
-                            ].map((type) => (
-                                <SelectItem key={type} value={type}>
-                                    {fieldTypeLabel(type, t)}
-                                </SelectItem>
-                            ))}
-                        </SelectContent>
-                    </Select>
+                        >
+                            <SelectTrigger
+                                id="field-convert-type"
+                                className="w-full"
+                            >
+                                <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                                {[
+                                    field.type,
+                                    ...targets.filter(
+                                        (type) => type !== field.type,
+                                    ),
+                                ].map((type) => (
+                                    <SelectItem key={type} value={type}>
+                                        {fieldTypeLabel(type, t)}
+                                    </SelectItem>
+                                ))}
+                            </SelectContent>
+                        </Select>
                     </div>
 
                     <div className="flex items-center justify-between gap-4">
