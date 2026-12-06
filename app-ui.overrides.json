@@ -43,5 +43,6 @@
     "resources/js/components/command-palette.tsx": "Externa CommandDialog has no inputLabel prop yet; drop the registry prop until the shared command primitive catches up (#917). Also guard Enter with isComposing / keyCode 229 for IME-safe submit (legacy ratchet).",
     "resources/js/components/keyboard-shortcuts.tsx": "Use Array.toReversed() instead of copy-then-reverse so the legacy-web ratchet (js/copying-array-methods) stays green; upstream registry still uses [...arr].reverse() (#921).",
     "resources/js/components/realtime/connection-dot.tsx": "Oxfmt expands the ConnectionState union onto one line per member; the registry keeps it on one line. Behaviour and exports match (#922).",
-    "resources/js/components/ui/dialog.tsx": "Sticky header / DialogBody / sticky footer layout ahead of the app-ui pin that ships DialogBody (qiick-io/app-ui#408)."
+    "resources/js/components/ui/dialog.tsx": "Sticky header / DialogBody / sticky footer layout ahead of the app-ui pin that ships DialogBody (qiick-io/app-ui#408).",
+    "resources/js/components/form-footer-actions.tsx": "Structured auxiliaryAction/destructiveAction footer button rule ahead of the app-ui pin (qiick-io/app-ui#408)."
 }
