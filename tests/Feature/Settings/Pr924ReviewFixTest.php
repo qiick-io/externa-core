@@ -79,10 +79,11 @@ test('F2 legacy username allows saving an unrelated profile change', function (s
 ]);
 
 /**
- * F3: editing a case-variant username that already exists on another row must not 500;
- * an unchanged Alice keeps its stored casing.
+ * F3: an unchanged legacy casing survives an unrelated admin edit (mutator must not rewrite).
+ * Case-variant twins (`alice` + `Alice`) only exist on case-sensitive unique indexes
+ * (SQLite / PostgreSQL); MySQL / MariaDB refuse the second insert.
  */
-test('F3 admin edit of a case-variant username succeeds without unique index collision', function (): void {
+test('F3 admin edit keeps stored username casing without unique index collision', function (): void {
     $this->seed(PermissionSeeder::class);
 
     $role = Role::query()->firstOrCreate([
@@ -93,10 +94,16 @@ test('F3 admin edit of a case-variant username succeeds without unique index col
     $actor = User::factory()->create();
     $actor->syncRoles([$role]);
 
-    $lower = User::factory()->create();
     $upper = User::factory()->create();
-    DB::table('users')->where('id', $lower->id)->update(['username' => 'alice']);
     DB::table('users')->where('id', $upper->id)->update(['username' => 'Alice']);
+
+    $driver = DB::connection()->getDriverName();
+    $lower = null;
+
+    if (! in_array($driver, ['mysql', 'mariadb'], true)) {
+        $lower = User::factory()->create();
+        DB::table('users')->where('id', $lower->id)->update(['username' => 'alice']);
+    }
 
     $this->actingAs($actor)
         ->put(route('users.update', $upper), [
@@ -107,8 +114,11 @@ test('F3 admin edit of a case-variant username succeeds without unique index col
         ->assertRedirect();
 
     expect($upper->refresh()->first_name)->toBe('Edited')
-        ->and($upper->username)->toBe('Alice')
-        ->and($lower->refresh()->username)->toBe('alice');
+        ->and($upper->username)->toBe('Alice');
+
+    if ($lower !== null) {
+        expect($lower->refresh()->username)->toBe('alice');
+    }
 });
 
 test('F3 changing a username to a case-insensitive collision returns a validation error', function (): void {
