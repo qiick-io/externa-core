@@ -18,7 +18,7 @@ import {
 import { cn } from '@/lib/utils';
 
 /** One option in a local searchable Combobox. */
-export type ComboboxOption = {
+type ComboboxOption = {
     value: string;
     label: string;
     /** Extra tokens cmdk matches when filtering (aliases, codes). */
