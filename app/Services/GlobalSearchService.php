@@ -188,11 +188,14 @@ final class GlobalSearchService
      */
     private function roles(User $user, string $search, string $pattern): array
     {
-        $query = $this->relevance(Role::query(), $search, 'name')
-            ->where(fn (Builder $roles) => $roles
-                ->where('organisation_id', $this->organisations->organisation($user))
-                ->orWhereNull('organisation_id'))
-            ->whereLike('name', $pattern);
+        // Same organisation scope as RoleController::index (no null-org super-admin for ordinary admins).
+        $query = $this->relevance(
+            $this->organisations->restrict(Role::query(), $user),
+            $search,
+            'name',
+        )->whereLike('name', $pattern);
+
+        $canEditRoles = $this->permissions->hasPermission($user, PermissionEnum::CanEditRoles->value);
 
         return array_values($query
             ->orderBy('name')
@@ -202,7 +205,10 @@ final class GlobalSearchService
                 id: "role:{$role->id}",
                 label: $role->name,
                 description: null,
-                url: route('roles.edit', $role->id, false),
+                // Edit needs CanEditRoles; view-only users open the index filtered to the role name.
+                url: $canEditRoles
+                    ? route('roles.edit', $role->id, false)
+                    : route('roles.index', ['search' => $role->name], false),
             ))
             ->all());
     }

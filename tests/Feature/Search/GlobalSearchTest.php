@@ -60,3 +60,52 @@ test('search returns users the viewer may list and omits groups without viewAny'
         ->assertJsonFragment(['label' => 'Zelda Search'])
         ->assertJsonMissing(['type' => 'groups']);
 });
+
+test('search never returns a role the roles index hides (super-admin, null organisation)', function (): void {
+    $this->seed(RoleSeeder::class);
+
+    $role = Role::query()->create([
+        'name' => 'search-roles-'.uniqid(),
+        'guard_name' => 'web',
+        'is_assignable' => true,
+    ]);
+    $role->syncPermissions([
+        PermissionEnum::CanShowDashboard->value,
+        PermissionEnum::CanShowRoles->value,
+    ]);
+    $manager = User::factory()->create()->assignRole($role);
+
+    $indexNames = collect($this->actingAs($manager)->getJson(route('roles.index', ['search' => 'super']))->json('data'))
+        ->pluck('name');
+    expect($indexNames)->not->toContain(RoleEnum::SuperAdmin->value);
+
+    $searchLabels = collect($this->actingAs($manager)->getJson(route('search', ['query' => 'super']))->json('groups'))
+        ->flatMap(fn (array $group) => collect($group['items'])->pluck('label'));
+
+    expect($searchLabels)->not->toContain(RoleEnum::SuperAdmin->value);
+});
+
+test('a role search hit links to a page a CanShowRoles-only user can open', function (): void {
+    $this->seed(RoleSeeder::class);
+
+    $role = Role::query()->create([
+        'name' => 'search-roles-view-'.uniqid(),
+        'guard_name' => 'web',
+        'is_assignable' => true,
+    ]);
+    $role->syncPermissions([
+        PermissionEnum::CanShowDashboard->value,
+        PermissionEnum::CanShowRoles->value,
+    ]);
+    $manager = User::factory()->create()->assignRole($role);
+    Role::query()->create([
+        'name' => 'probe-visible-role',
+        'guard_name' => 'web',
+        'is_assignable' => true,
+    ]);
+
+    $url = collect($this->actingAs($manager)->getJson(route('search', ['query' => 'probe-visible']))->json('groups'))
+        ->firstWhere('type', 'roles')['items'][0]['url'];
+
+    $this->actingAs($manager)->get($url)->assertOk();
+});

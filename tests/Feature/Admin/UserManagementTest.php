@@ -40,7 +40,11 @@ test('users without permission cannot list users', function () {
 });
 
 test('authorized users can list users with filters and relationships', function () {
-    $actor = grantUserPermissions(User::factory()->create(), [
+    // Pin the actor's name so sort=name desc is deterministic (faker can produce Zora/Zola after Zelda).
+    $actor = grantUserPermissions(User::factory()->create([
+        'first_name' => 'Aaron',
+        'last_name' => 'Actor',
+    ]), [
         PermissionEnum::CanShowUsers->value,
     ]);
     $this->actingAs($actor);
