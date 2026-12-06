@@ -80,3 +80,11 @@ With JIT off, SSO only links an **existing** local user by verified email.
 - Default path stays `docker compose up` (no Keycloak).  
 - Authentik not included; Keycloak only for this QA profile.  
 - Do not commit real production IdP secrets; this realm secret is for local QA only.
+
+## Step-up / Sessions re-auth
+
+Externa's Account → Sessions and Security gates for SSO-only users start an authenticated
+OIDC step-up with `prompt=login` and `max_age=0`. The callback **requires** the ID token's
+`auth_time` claim and rejects the step-up (no stamp, session unchanged) when it is missing
+or older than the step-up start (120 s skew). Keycloak includes `auth_time` by default;
+other IdPs must be configured to emit it or SSO-only users cannot complete re-auth.
