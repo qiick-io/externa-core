@@ -11,12 +11,11 @@ use App\Http\Requests\Concerns\ValidatesListPerPageTrait;
 use App\Http\Requests\Concerns\ValidatesSearchQueryTrait;
 use App\Http\Resources\Admin\ActivityLogResource;
 use App\Models\User;
+use App\Services\Activity\ActivityLogPublicIdentifierService;
 use App\Services\Activity\FilterableActivityEventsService;
 use App\Services\Authorization\OrganisationScopeService;
 use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
-use Illuminate\Support\Str;
 use Inertia\Inertia;
 use Inertia\Response;
 use Spatie\Activitylog\Models\Activity;
@@ -35,7 +34,10 @@ class ActivityLogController extends Controller
     use ValidatesListPerPageTrait;
     use ValidatesSearchQueryTrait;
 
-    public function __construct(private readonly OrganisationScopeService $organisations) {}
+    public function __construct(
+        private readonly OrganisationScopeService $organisations,
+        private readonly ActivityLogPublicIdentifierService $publicIdentifiers,
+    ) {}
 
     /**
      * ponytail: sync stream cap — queue/zip export if product needs >10k rows.
@@ -90,8 +92,9 @@ class ActivityLogController extends Controller
      * Chunks are keyed on the id, not an offset, so an activity logged while the export
      * streams can neither duplicate a row nor push one past the row limit.
      *
-     * Side effects: writes an `activity_exported` audit row after the stream finishes
-     * (who, filters, format, exported row count).
+     * Side effects: writes an `activity_exported` audit row before streaming starts
+     * (who, filters, format); `row_count` is filled when the stream finishes. `ignore_user_abort`
+     * keeps that update running if the client disconnects mid-download.
      */
     public function export(Request $request): StreamedResponse
     {
@@ -105,27 +108,38 @@ class ActivityLogController extends Controller
         }
 
         $filters = $this->resolvedFilters($request);
+
+        // Audit before the stream so a client disconnect cannot skip the activity_exported row.
+        // Row count is filled when the stream finishes (ignore_user_abort keeps that update running).
+        ignore_user_abort(true);
+        $exportAudit = activity()
+            ->causedBy($viewer)
+            ->event('activity_exported')
+            ->withProperties([
+                'format' => $format,
+                'filters' => $filters,
+                'row_count' => null,
+            ])
+            ->useLog('default')
+            ->log('Activity log exported');
+
         $activities = $this->filteredQuery($filters, $viewer)
             ->limit(self::EXPORT_ROW_LIMIT)
             ->lazyByIdDesc(200);
         $stamp = now('UTC')->format('Y-m-d-His');
         $filename = "activity-logs-{$stamp}.{$format}";
 
-        $logExport = function (int $rowCount) use ($viewer, $format, $filters): void {
-            activity()
-                ->causedBy($viewer)
-                ->event('activity_exported')
-                ->withProperties([
-                    'format' => $format,
-                    'filters' => $filters,
-                    'row_count' => $rowCount,
-                ])
-                ->useLog('default')
-                ->log('Activity log exported');
+        $finishAudit = function (int $rowCount) use ($exportAudit, $format, $filters): void {
+            $exportAudit->properties = [
+                'format' => $format,
+                'filters' => $filters,
+                'row_count' => $rowCount,
+            ];
+            $exportAudit->save();
         };
 
         if ($format === 'json') {
-            return response()->streamDownload(function () use ($activities, $logExport): void {
+            return response()->streamDownload(function () use ($activities, $finishAudit): void {
                 echo '[';
                 $isFirst = true;
                 $rowCount = 0;
@@ -142,16 +156,18 @@ class ActivityLogController extends Controller
                 }
 
                 echo ']';
-                $logExport($rowCount);
+                $finishAudit($rowCount);
             }, $filename, [
                 'Content-Type' => 'application/json; charset=UTF-8',
             ]);
         }
 
-        return response()->streamDownload(function () use ($activities, $logExport): void {
+        return response()->streamDownload(function () use ($activities, $finishAudit): void {
             $output = fopen('php://output', 'w');
 
             if ($output === false) {
+                $finishAudit(0);
+
                 return;
             }
 
@@ -191,7 +207,7 @@ class ActivityLogController extends Controller
             }
 
             fclose($output);
-            $logExport($rowCount);
+            $finishAudit($rowCount);
         }, $filename, [
             'Content-Type' => 'text/csv; charset=UTF-8',
         ]);
@@ -318,34 +334,12 @@ class ActivityLogController extends Controller
             'log_name' => $activity->log_name,
             'event' => $activity->event,
             'description' => $activity->description,
-            'causer_id' => $isVisibleCauser ? $this->publicIdForModel($causer) : null,
+            'causer_id' => $isVisibleCauser ? $this->publicIdentifiers->for($causer) : null,
             'causer_email' => $isVisibleCauser ? $causer->email : null,
             'subject_type' => $subject !== null ? class_basename((string) $activity->subject_type) : null,
-            'subject_id' => $this->publicIdForModel($subject),
+            'subject_id' => $this->publicIdentifiers->for($subject),
             'properties' => json_encode($activity->properties?->toArray() ?? [], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?: '{}',
         ];
-    }
-
-    /**
-     * A public UUID from the model's public_id or from a UUID primary key.
-     */
-    private function publicIdForModel(?Model $model): ?string
-    {
-        if ($model === null) {
-            return null;
-        }
-
-        if (array_key_exists('public_id', $model->getAttributes())) {
-            $publicId = $model->getAttribute('public_id');
-
-            if (is_string($publicId) && Str::isUuid($publicId)) {
-                return $publicId;
-            }
-        }
-
-        $databaseKey = $model->getKey();
-
-        return is_string($databaseKey) && Str::isUuid($databaseKey) ? $databaseKey : null;
     }
 
     /**

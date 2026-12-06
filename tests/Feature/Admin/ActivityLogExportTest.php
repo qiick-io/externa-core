@@ -3,6 +3,8 @@
 declare(strict_types=1);
 
 use App\Enums\PermissionEnum;
+use App\Models\ApiKey;
+use App\Models\File;
 use App\Models\Role;
 use App\Models\User;
 use Database\Seeders\PermissionSeeder;
@@ -155,13 +157,47 @@ it('keeps the newest activity rows when the export hits the row cap', function (
         DB::table('activity_log')->insert($chunk);
     }
 
-    $newestIds = Activity::query()->orderByDesc('id')->limit(10_000)->pluck('id')->all();
-
     $exportedIds = array_column(
         activityExportRows($this->actingAs($admin)),
         'id',
     );
 
+    // Newest after export: the pre-stream `activity_exported` row is included under the cap.
+    $newestIds = Activity::query()->orderByDesc('id')->limit(10_000)->pluck('id')->all();
+
     expect($exportedIds)->toHaveCount(10_000)
         ->and($exportedIds)->toBe($newestIds);
+});
+
+it('exports a File subject uuid instead of null', function () {
+    $admin = activityExportAdmin();
+    $file = File::factory()->create();
+    $logged = activity()->causedBy($admin)->performedOn($file)->event('updated')->log('file touched');
+
+    $row = collect(activityExportRows($this->actingAs($admin)))->firstWhere('id', $logged->id);
+
+    expect($row['subject_type'])->toBe('File')
+        ->and($row['subject_id'])->toBe($file->uuid)
+        ->and($row['subject_id'])->not->toBeNull();
+});
+
+it('exports an ApiKey subject uuid instead of null', function () {
+    $admin = activityExportAdmin();
+    $key = ApiKey::factory()->create();
+    $logged = activity()->causedBy($admin)->performedOn($key)->event('created')->log('key created');
+
+    $row = collect(activityExportRows($this->actingAs($admin)))->firstWhere('id', $logged->id);
+
+    expect($row['subject_id'])->toBe($key->uuid)
+        ->and($row['subject_id'])->not->toBeNull();
+});
+
+it('writes the export audit row before the body is streamed', function () {
+    $admin = activityExportAdmin();
+    activity()->causedBy($admin)->event('login')->log('abort source');
+
+    // Response sent, body never consumed: same as a client that disconnects before the stream ends.
+    $this->actingAs($admin)->get(route('activity-logs.export', ['format' => 'csv']))->assertOk();
+
+    expect(Activity::query()->where('event', 'activity_exported')->exists())->toBeTrue();
 });

@@ -226,6 +226,15 @@ Existing users and activity records are assigned to the default organisation. Us
 administration and the activity log and its exports use the caller's organisation.
 Super-admins retain installation-wide access.
 
+**Activity log export column values (from v1.5.9).** Admin → Activity log CSV/JSON export
+and the Inertia index props now use public UUIDs for `causer_id` / `causer.id` and
+`subject_id` / `subject.id` (User `public_id`; File and ApiKey `uuid`) instead of integer
+primary keys, and `subject_type` is the short class name. Soft-deleted or other-organisation
+causers are null. If you pipe exports into a SIEM or spreadsheet that expected integers or
+FQCN morph types from 1.5.9, update those parsers. The export is audited as
+`activity_exported` when the download response is built (before the body streams), so a
+client that disconnects mid-download still leaves an audit row.
+
 `php artisan externa:upgrade` now clears any on-disk configuration cache before migrate and
 ends with `queue:restart`. It does **not** run `config:cache`. Rebuild the cache in your
 deploy pipeline only when process `APP_ENV` matches production boots (see

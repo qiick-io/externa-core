@@ -425,6 +425,13 @@ test('activity log export pages by id so a row logged between chunks is neither 
             array_slice(array_filter(explode("\n", $body)), 1),
         );
 
+    // Pre-stream audit inserts `activity_exported`; drop it when matching the seeded page.
+    $auditId = Activity::query()->where('event', 'activity_exported')->latest('id')->value('id');
+    $exportedWithoutAudit = array_values(array_filter(
+        $exportedIds,
+        fn (int $id): bool => $id !== (int) $auditId,
+    ));
+
     expect($hasInsertedBetweenChunks)->toBeTrue()
-        ->and($exportedIds)->toBe($seededIds);
+        ->and($exportedWithoutAudit)->toBe($seededIds);
 })->with(['csv', 'json']);
