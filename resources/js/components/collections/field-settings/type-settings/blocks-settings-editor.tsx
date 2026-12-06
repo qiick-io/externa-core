@@ -17,13 +17,6 @@ import { Field, FieldDescription, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import {
-    Select,
-    SelectContent,
-    SelectItem,
-    SelectTrigger,
-    SelectValue,
-} from '@/components/ui/select';
-import {
     DEFAULT_BLOCKS_DEPTH,
     MAX_BLOCKS_DEPTH,
     blocksAllowedFieldTypesForDepth,
