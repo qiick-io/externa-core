@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
+use App\Http\Middleware\RequireRecentAuthenticationMiddleware;
 use App\Services\Auth\LegacyOidcSubjectBridgeService;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Date;
 use Laravel\Fortify\Contracts\LoginResponse as LoginResponseContract;
 use Qiick\Oidc\Contracts\ProviderConfigurationRepositoryContract;
 use Qiick\Oidc\Exceptions\OidcException;
@@ -41,6 +43,15 @@ final class OidcCallbackController extends Controller
             $secondFactorChallenge = $oidcLogin->login($request, $identity);
         } catch (OidcException $exception) {
             return PackageOidcCallbackController::backToLogin($exception);
+        }
+
+        // Full SSO sign-in (no in-app 2FA challenge): stamp Sessions/Security recency only.
+        // Never write Fortify's auth.password_confirmed_at — that would unlock 2FA/passkey routes.
+        if ($secondFactorChallenge === null && $request->hasSession()) {
+            $request->session()->put(
+                RequireRecentAuthenticationMiddleware::SSO_AUTHENTICATED_AT_SESSION_KEY,
+                Date::now()->unix(),
+            );
         }
 
         return $secondFactorChallenge ?? $loginResponse->toResponse($request);

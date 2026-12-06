@@ -92,8 +92,10 @@ HAVING COUNT(*) > 1;
 
 Rename or clear the extras so each normalised username is unique. Account → Sessions and
 Security still require a recent confirmation for password accounts. SSO-only accounts
-(`password` null) use a recent sign-in instead of the password form; after the confirmation
-timeout they must sign in again.
+(`password` null) use a recent IdP round trip (`auth.sso_authenticated_at`, stamped only
+by the OIDC callback) instead of the password form; that stamp never unlocks Fortify's
+2FA or passkey routes. After the confirmation timeout they are sent through SSO again
+without being logged out on a plain GET.
 
 **Owned API keys must satisfy both collection item filters.** Through 1.5.8, an owned key
 with an item filter on both its role and its owner's roles used the owner's effective

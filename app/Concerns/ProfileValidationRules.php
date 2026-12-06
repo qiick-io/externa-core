@@ -29,13 +29,16 @@ trait ProfileValidationRules
      *                                    legacy username does not block unrelated profile edits.
      * @return array<string, array<int, Unique|In|ValidationRule|array<mixed>|string|Closure>>
      */
-    protected function profileIdentityRules(?int $userId = null, bool $isUsernameChanging = true): array
-    {
+    protected function profileIdentityRules(
+        ?int $userId = null,
+        bool $isUsernameChanging = true,
+        ?string $storedUsername = null,
+    ): array {
         return [
             'first_name' => $this->nameRules(),
             'last_name' => ['nullable', 'string', 'max:255'],
             'email' => $this->emailRules($userId),
-            'username' => $this->usernameRules($userId, $isUsernameChanging),
+            'username' => $this->usernameRules($userId, $isUsernameChanging, $storedUsername),
         ];
     }
 
@@ -44,10 +47,13 @@ trait ProfileValidationRules
      *
      * @return array<string, array<int, Unique|In|ValidationRule|array<mixed>|string|Closure>>
      */
-    protected function profileRules(?int $userId = null, bool $isUsernameChanging = true): array
-    {
+    protected function profileRules(
+        ?int $userId = null,
+        bool $isUsernameChanging = true,
+        ?string $storedUsername = null,
+    ): array {
         return [
-            ...$this->profileIdentityRules($userId, $isUsernameChanging),
+            ...$this->profileIdentityRules($userId, $isUsernameChanging, $storedUsername),
             'locale' => ['required', 'string', Rule::in(array_keys((array) config('i18n.available_locales', ['en' => 'English'])))],
             'timezone' => ['required', 'string', 'timezone:all'],
         ];

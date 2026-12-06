@@ -5,23 +5,31 @@ declare(strict_types=1);
 namespace App\Http\Middleware;
 
 use App\Models\User;
+use App\Services\Auth\OidcSettingsRepositoryService;
 use Closure;
 use Illuminate\Auth\Middleware\RequirePassword;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Date;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
- * Fleet password confirmation for Account → Sessions / Security, with a passwordless path.
+ * Fleet confirmation for Account → Sessions / Security, with a passwordless SSO path.
  *
- * Users who have a password use Laravel's {@see RequirePassword} (confirm form / passkey).
- * SSO-only users (`password` null) cannot confirm a password: a recent authentication
- * (`auth.password_confirmed_at`, set on login) counts instead. When that window has expired
- * they must sign in again within the confirmation timeout — never a permanent lock-out.
+ * Password accounts use Laravel's {@see RequirePassword} (confirm form / passkey).
+ * SSO-only accounts (`password` null) cannot confirm a password: a recent IdP round trip
+ * stamped as {@see self::SSO_AUTHENTICATED_AT_SESSION_KEY} counts instead. That key is
+ * separate from Fortify's `auth.password_confirmed_at`, so opening Sessions never unlocks
+ * 2FA or passkey routes. A missing or expired stamp sends the browser through SSO again
+ * without logging out on GET (CSRF-safe); the OIDC callback writes the stamp.
  */
 final class RequireRecentAuthenticationMiddleware
 {
+    /**
+     * Session key written only by the OIDC callback (and the SSO 2FA completion path).
+     * Must never be written by a plain password login or a remember-cookie recall.
+     */
+    public const string SSO_AUTHENTICATED_AT_SESSION_KEY = 'auth.sso_authenticated_at';
+
     /**
      * @param  Closure(Request): Response  $next
      */
@@ -51,28 +59,29 @@ final class RequireRecentAuthenticationMiddleware
      */
     private function handlePasswordless(Request $request, Closure $next, int $timeout): Response
     {
-        $confirmedAt = $request->session()->get('auth.password_confirmed_at');
+        $authenticatedAt = $request->session()->get(self::SSO_AUTHENTICATED_AT_SESSION_KEY);
 
-        // Existing SSO sessions from before this gate: treat the first hit as confirmed so
-        // upgrade does not lock operators out mid-session.
-        if (! is_int($confirmedAt) || $confirmedAt <= 0) {
-            $request->session()->passwordConfirmed();
-            $confirmedAt = (int) $request->session()->get('auth.password_confirmed_at');
+        if (! is_int($authenticatedAt) || $authenticatedAt <= 0) {
+            return $this->redirectToSsoReauthentication();
         }
 
-        $age = Date::now()->unix() - $confirmedAt;
+        $age = Date::now()->unix() - $authenticatedAt;
 
         if ($age > $timeout) {
-            Auth::guard('web')->logout();
-
-            if ($request->hasSession()) {
-                $request->session()->invalidate();
-                $request->session()->regenerateToken();
-            }
-
-            return redirect()->guest(route('login'));
+            return $this->redirectToSsoReauthentication();
         }
 
         return $next($request);
+    }
+
+    /**
+     * Send the browser through the IdP again, keeping the session so a GET cannot CSRF-logout.
+     */
+    private function redirectToSsoReauthentication(): Response
+    {
+        $oidc = app(OidcSettingsRepositoryService::class);
+        $target = $oidc->isEnabled() ? route('oidc.redirect') : route('login');
+
+        return redirect()->guest($target);
     }
 }

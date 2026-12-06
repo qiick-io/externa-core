@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Http\Middleware\RequireRecentAuthenticationMiddleware;
 use App\Models\User;
 use Inertia\Testing\AssertableInertia as Assert;
 use Laravel\Fortify\Features;
@@ -64,14 +65,25 @@ test('sessions destroy-others redirects to password confirmation without a recen
         ->assertRedirect(route('password.confirm'));
 });
 
-test('sso-only user reaches sessions without the password confirmation form', function (): void {
+test('sso-only user reaches sessions with an sso stamp without the password confirmation form', function (): void {
     $user = User::factory()->create(['password' => null]);
 
     $this->actingAs($user)
-        ->withSession(['auth.password_confirmed_at' => time()])
+        ->withSession([RequireRecentAuthenticationMiddleware::SSO_AUTHENTICATED_AT_SESSION_KEY => time()])
         ->get(route('sessions.index'))
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page->component('settings/sessions'));
+});
+
+test('sso-only user without an sso stamp is not auto-confirmed on sessions', function (): void {
+    $user = User::factory()->create(['password' => null]);
+
+    $this->actingAs($user)
+        ->get(route('sessions.index'))
+        ->assertRedirect(route('login'));
+
+    expect(session()->get('auth.password_confirmed_at'))->toBeNull()
+        ->and(session()->get(RequireRecentAuthenticationMiddleware::SSO_AUTHENTICATED_AT_SESSION_KEY))->toBeNull();
 });
 
 test('password user still redirects to password confirmation without a recent confirmation', function (): void {

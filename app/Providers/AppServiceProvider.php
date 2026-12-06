@@ -6,6 +6,7 @@ namespace App\Providers;
 
 use App\Actions\Fortify\DisableTwoFactorAuthenticationAction;
 use App\Console\Commands\ImportLegacyOidcSubjectsCommand;
+use App\Http\Middleware\RequireRecentAuthenticationMiddleware;
 use App\Listeners\AddQueueJobLogContextListener;
 use App\Listeners\Ai\LogAiToolApprovalEventsListener;
 use App\Listeners\FenceResourceRollbackListener;
@@ -87,6 +88,7 @@ use Qiick\Oidc\Contracts\BreakGlassPolicyContract;
 use Qiick\Oidc\Contracts\ProviderConfigurationRepositoryContract;
 use Qiick\Oidc\Contracts\SecondFactorChallengeContract;
 use Qiick\Oidc\Contracts\UserProvisioningContract;
+use Qiick\Oidc\Services\IdentitySessionService;
 use Qiick\Oidc\Services\SsoOnlyModeService;
 use Qiick\Oidc\Services\UserLinkingService;
 use Spatie\Activitylog\Facades\Activity;
@@ -346,10 +348,9 @@ class AppServiceProvider extends ServiceProvider
                 'last_login_ip' => request()->ip(),
             ])->saveQuietly();
 
-            // SSO-only accounts have no password to re-type: a fresh login is the confirmation.
-            if (blank($event->user->getAuthPassword()) && request()->hasSession()) {
-                request()->session()->passwordConfirmed();
-            }
+            // SSO + in-app 2FA: the package promotes the pending IdP identity on this Login.
+            // Stamp Sessions/Security recency here; never Fortify's password_confirmed_at.
+            $this->stampSsoRecencyAfterOidcSecondFactor($event);
         });
 
         Event::listen(Logout::class, function (Logout $event): void {
@@ -378,6 +379,33 @@ class AppServiceProvider extends ServiceProvider
                 ])
                 ->log('Failed login attempt');
         });
+    }
+
+    /**
+     * After Fortify accepts the in-app 2FA challenge that followed an OIDC redirect,
+     * the package has promoted the pending IdP identity onto the session. Stamp the
+     * Sessions/Security SSO recency key then — never on a plain or remember-cookie login.
+     */
+    private function stampSsoRecencyAfterOidcSecondFactor(Login $event): void
+    {
+        if (! $event->user instanceof User || ! request()->hasSession()) {
+            return;
+        }
+
+        if (! request()->routeIs('two-factor.login.store')) {
+            return;
+        }
+
+        $session = request()->session();
+
+        if (app(IdentitySessionService::class)->current($session) === null) {
+            return;
+        }
+
+        $session->put(
+            RequireRecentAuthenticationMiddleware::SSO_AUTHENTICATED_AT_SESSION_KEY,
+            Date::now()->unix(),
+        );
     }
 
     protected function registerAiToolApprovalListeners(): void

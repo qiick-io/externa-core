@@ -198,6 +198,15 @@ class User extends Authenticatable implements PasskeyUser
     }
 
     /**
+     * Fleet username shape shared by Profile, Admin and MCP (format only; uniqueness is separate).
+     */
+    public const string USERNAME_FORMAT_REGEX = '/^[a-z0-9](?:[a-z0-9._-]*[a-z0-9])?$/';
+
+    public const int USERNAME_MIN_LENGTH = 3;
+
+    public const int USERNAME_MAX_LENGTH = 32;
+
+    /**
      * The one canonical form of a username, shared by the model and the request validators.
      */
     public static function normalizeUsername(?string $value): ?string
@@ -205,6 +214,22 @@ class User extends Authenticatable implements PasskeyUser
         $normalized = mb_strtolower(trim($value ?? ''));
 
         return $normalized === '' ? null : $normalized;
+    }
+
+    /**
+     * Format rules only (length + regex). Surfaces that also need uniqueness compose these.
+     *
+     * @return list<string>
+     */
+    public static function usernameFormatRules(bool $isRequired = false): array
+    {
+        return [
+            $isRequired ? 'required' : 'nullable',
+            'string',
+            'min:'.self::USERNAME_MIN_LENGTH,
+            'max:'.self::USERNAME_MAX_LENGTH,
+            'regex:'.self::USERNAME_FORMAT_REGEX,
+        ];
     }
 
     /**

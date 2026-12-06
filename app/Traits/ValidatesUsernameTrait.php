@@ -15,27 +15,31 @@ use Illuminate\Validation\Rules\Unique;
  * Format rules (3–32, `[a-z0-9._-]`) run only when the username is changing, so a legacy
  * value saved before the fleet regex still lets the person update their name or email.
  * Uniqueness is always case-insensitive on the normalised form, so a write never hits the
- * unique index after the lowercase mutator runs.
+ * unique index after the lowercase mutator runs. A case-only change (`Alice` → `alice`)
+ * gets an explicit validation error instead of a silent no-op.
  */
 trait ValidatesUsernameTrait
 {
     /**
      * @return array<int, Unique|Closure|string>
      */
-    protected function usernameRules(?int $userId = null, bool $isUsernameChanging = true): array
-    {
-        if (! $isUsernameChanging) {
-            return ['nullable', 'string'];
+    protected function usernameRules(
+        ?int $userId = null,
+        bool $isUsernameChanging = true,
+        ?string $storedUsername = null,
+    ): array {
+        $rules = $isUsernameChanging
+            ? [
+                ...User::usernameFormatRules(),
+                $this->usernameUniqueRule($userId),
+            ]
+            : ['nullable', 'string'];
+
+        if ($storedUsername !== null) {
+            $rules[] = $this->usernameCaseOnlyChangeRule($storedUsername);
         }
 
-        return [
-            'nullable',
-            'string',
-            'min:3',
-            'max:32',
-            'regex:/^[a-z0-9](?:[a-z0-9._-]*[a-z0-9])?$/',
-            $this->usernameUniqueRule($userId),
-        ];
+        return $rules;
     }
 
     /**
@@ -52,6 +56,27 @@ trait ValidatesUsernameTrait
 
             if (app(UsernameUniquenessService::class)->isTaken($normalized, $userId)) {
                 $fail(__('The :attribute has already been taken.', ['attribute' => $attribute]));
+            }
+        };
+    }
+
+    /**
+     * Refuse a casing-only rewrite so the form explains why `Alice` stays `Alice`.
+     */
+    protected function usernameCaseOnlyChangeRule(string $storedUsername): Closure
+    {
+        return function (string $attribute, mixed $value, Closure $fail) use ($storedUsername): void {
+            if (! is_string($value)) {
+                return;
+            }
+
+            $postedTrimmed = trim($value);
+
+            if (
+                $postedTrimmed !== $storedUsername
+                && User::normalizeUsername($postedTrimmed) === User::normalizeUsername($storedUsername)
+            ) {
+                $fail(__('Username casing cannot be changed on its own. Leave it unchanged or pick a different username.'));
             }
         };
     }

@@ -30,7 +30,7 @@ class ProfileUpdateRequest extends FormRequest
             $user?->username,
         );
 
-        return $this->profileRules($user?->id, $isUsernameChanging);
+        return $this->profileRules($user?->id, $isUsernameChanging, $user?->username);
     }
 
     /**

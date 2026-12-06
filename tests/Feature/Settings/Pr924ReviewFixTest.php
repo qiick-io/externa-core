@@ -8,6 +8,7 @@ declare(strict_types=1);
  */
 
 use App\Enums\PermissionEnum;
+use App\Http\Middleware\RequireRecentAuthenticationMiddleware;
 use App\Models\Role;
 use App\Models\User;
 use App\Services\Settings\SettingsRepositoryService;
@@ -25,9 +26,10 @@ beforeEach(function (): void {
  */
 test('F1 sso-only user can open and revoke sessions after recent authentication', function (): void {
     $user = User::factory()->create(['password' => null]);
+    $ssoStamp = [RequireRecentAuthenticationMiddleware::SSO_AUTHENTICATED_AT_SESSION_KEY => time()];
 
     $this->actingAs($user)
-        ->withSession(['auth.password_confirmed_at' => time()])
+        ->withSession($ssoStamp)
         ->get(route('sessions.index'))
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
@@ -35,18 +37,19 @@ test('F1 sso-only user can open and revoke sessions after recent authentication'
             ->has('sessions'));
 
     $this->actingAs($user)
-        ->withSession(['auth.password_confirmed_at' => time()])
+        ->withSession($ssoStamp)
         ->delete(route('sessions.destroy-others'))
         ->assertRedirect();
 });
 
-test('F1 sso-only user without a confirmation stamp still reaches sessions on first hit', function (): void {
+test('F1 sso-only user without an sso stamp is sent to re-authenticate', function (): void {
     $user = User::factory()->create(['password' => null]);
 
     $this->actingAs($user)
         ->get(route('sessions.index'))
-        ->assertOk()
-        ->assertInertia(fn (Assert $page) => $page->component('settings/sessions'));
+        ->assertRedirect(route('login'));
+
+    $this->assertAuthenticatedAs($user);
 });
 
 /**

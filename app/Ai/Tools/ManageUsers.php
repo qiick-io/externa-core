@@ -16,7 +16,6 @@ use App\Services\Auth\OidcBreakGlassContinuityService;
 use App\Services\Authorization\OrganisationScopeService;
 use App\Services\Authorization\SuperAdminGuardService;
 use App\Services\Users\UsernameUniquenessService;
-use App\Traits\ValidatesUsernameTrait;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Gate;
@@ -267,8 +266,20 @@ class ManageUsers implements Approvable, ClassifiesToolActionsContract, Tool
         }
 
         if ($request->has('username')) {
-            $username = User::normalizeUsername(trim((string) $request->string('username')));
-            $isUsernameChanging = $username !== User::normalizeUsername($user->username);
+            $postedUsername = trim((string) $request->string('username'));
+            $storedUsername = $user->username;
+
+            if (
+                $postedUsername !== ''
+                && is_string($storedUsername)
+                && $postedUsername !== $storedUsername
+                && User::normalizeUsername($postedUsername) === User::normalizeUsername($storedUsername)
+            ) {
+                return 'Error: '.__('Username casing cannot be changed on its own. Leave it unchanged or pick a different username.');
+            }
+
+            $username = User::normalizeUsername($postedUsername);
+            $isUsernameChanging = $username !== User::normalizeUsername($storedUsername);
 
             if ($username !== null && $isUsernameChanging) {
                 $usernameError = $this->validateUsernameFormat($username);
@@ -473,21 +484,13 @@ class ManageUsers implements Approvable, ClassifiesToolActionsContract, Tool
     }
 
     /**
-     * Same format gate as {@see ValidatesUsernameTrait} for Admin and Profile.
+     * Same format gate as Profile and Admin ({@see User::usernameFormatRules()}).
      */
     private function validateUsernameFormat(string $username): ?string
     {
         $validator = validator(
             ['username' => $username],
-            [
-                'username' => [
-                    'required',
-                    'string',
-                    'min:3',
-                    'max:32',
-                    'regex:/^[a-z0-9](?:[a-z0-9._-]*[a-z0-9])?$/',
-                ],
-            ],
+            ['username' => User::usernameFormatRules(isRequired: true)],
         );
 
         if ($validator->fails()) {
