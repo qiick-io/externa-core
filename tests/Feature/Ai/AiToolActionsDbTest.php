@@ -378,7 +378,8 @@ test('ai tool actions mutate and read expected database state', function () {
         'first_name' => 'Managed',
         'last_name' => 'User',
         'email' => $managedEmail,
-        'username' => "{$unique}-user",
+        // Fleet username rules: 3–32 of [a-z0-9._-]; uniqid prefixes are too long.
+        'username' => 'u'.substr(hash('xxh3', $unique), 0, 15),
         'password' => 'Strong!Passphrase123',
         'role_names_json' => json_encode([$updatedRoleName]),
     ]);

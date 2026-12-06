@@ -191,7 +191,8 @@ class AppServiceProvider extends ServiceProvider
         $this->registerQueueJobLogContextListeners();
         $this->registerResourceRollbackFence();
         $this->registerSpatieMigrationListener();
-        if (! config()->boolean('access.resource_grants.enabled')) {
+        // Default false: parallel Feature tests can briefly unset package config mid-boot.
+        if (! config()->boolean('access.resource_grants.enabled', false)) {
             $this->loadMigrationsFrom(base_path('vendor/qiick/laravel-access/database/migrations/resources'));
         }
         $this->commands([ImportLegacyOidcSubjectsCommand::class]);

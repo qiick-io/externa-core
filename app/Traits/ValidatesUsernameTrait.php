@@ -51,7 +51,7 @@ trait ValidatesUsernameTrait
             }
 
             if (app(UsernameUniquenessService::class)->isTaken($normalized, $userId)) {
-                $fail(__('validation.unique', ['attribute' => $attribute]));
+                $fail(__('The :attribute has already been taken.', ['attribute' => $attribute]));
             }
         };
     }
