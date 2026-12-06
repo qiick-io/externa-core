@@ -230,7 +230,9 @@ export function M2aFieldInput({
                                             (collection) => (
                                                 <SelectItem
                                                     key={collection.id}
-                                                    value={String(collection.id)}
+                                                    value={String(
+                                                        collection.id,
+                                                    )}
                                                 >
                                                     {collection.name}
                                                 </SelectItem>
