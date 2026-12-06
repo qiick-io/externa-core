@@ -9,6 +9,10 @@ Version source of truth: `composer.json` `version` (mirrored in `package.json`).
 
 ## [Unreleased]
 
+### Fixed
+
+- Profile Combobox validation wiring; field-condition empty sentinel no longer collides with a field named `none` (#931). Pin app-ui #414 Combobox and drop the temporary dropdown-menu override.
+
 ### Added
 
 - **Product blueprint adoption** (#922): registry items for shell (`NavUser` version line `vX.Y.Z · sha`, Report a Bug in the user menu), setup-closed, invitation-flow, command palette (Cmd/Ctrl+K), keyboard shortcuts (`?`), route progress, shared theme (`qiick-theme.css` / Ottanio), and the remaining blueprint required items. Light, dark and 390px screenshots live under `docs/screenshots/blueprint-922/`. The shared Roles page stays a documented divergence.

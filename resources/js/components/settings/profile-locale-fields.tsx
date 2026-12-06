@@ -1,15 +1,15 @@
-import { useMemo, useState } from 'react';
-import { useTranslation } from 'react-i18next';
-import { Combobox } from '@/components/admin/combobox';
-import { Field, FieldError, FieldLabel } from '@/components/ui/field';
+import { useMemo, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { Combobox } from "@/components/admin/combobox";
+import { Field, FieldError, FieldLabel } from "@/components/ui/field";
 import {
     Select,
     SelectContent,
     SelectItem,
     SelectTrigger,
     SelectValue,
-} from '@/components/ui/select';
-import { timezoneComboboxOptions } from '@/lib/timezone-combobox-options';
+} from "@/components/ui/select";
+import { timezoneComboboxOptions } from "@/lib/timezone-combobox-options";
 
 type ProfileLocaleFieldsProps = {
     /** Current locale code (user preference, or page fallback). */
@@ -21,13 +21,13 @@ type ProfileLocaleFieldsProps = {
     /** IANA timezone identifiers for the timezone select. */
     timezones: string[];
     /** Validation errors keyed by field name. */
-    errors: Partial<Record<'locale' | 'timezone', string>>;
+    errors: Partial<Record<"locale" | "timezone", string>>;
 };
 
 /**
  * Locale Select and searchable timezone Combobox on the profile form
- * (qiick shape: same fields as externa/instituta). Hidden inputs keep the
- * surrounding Form submit payload identical to the former native selects.
+ * (qiick shape: same fields as externa/instituta). Combobox owns the timezone
+ * hidden input so Form submit and validation semantics match a native control.
  */
 export default function ProfileLocaleFields({
     defaultLocale,
@@ -56,7 +56,7 @@ export default function ProfileLocaleFields({
         <>
             <Field data-invalid={errors.locale ? true : undefined}>
                 <FieldLabel htmlFor="locale">
-                    {t('settings.profile.locale')}
+                    {t("settings.profile.locale")}
                 </FieldLabel>
 
                 <input type="hidden" name="locale" value={locale} />
@@ -66,7 +66,7 @@ export default function ProfileLocaleFields({
                         className="w-full"
                         aria-invalid={errors.locale ? true : undefined}
                         aria-describedby={
-                            errors.locale ? 'locale-error' : undefined
+                            errors.locale ? "locale-error" : undefined
                         }
                     >
                         <SelectValue />
@@ -85,16 +85,20 @@ export default function ProfileLocaleFields({
 
             <Field data-invalid={errors.timezone ? true : undefined}>
                 <FieldLabel htmlFor="timezone">
-                    {t('settings.profile.timezone')}
+                    {t("settings.profile.timezone")}
                 </FieldLabel>
 
-                <input type="hidden" name="timezone" value={timezone} />
                 <Combobox
                     id="timezone"
+                    name="timezone"
+                    required
                     options={timezoneOptions}
                     value={timezone}
                     onValueChange={setTimezone}
-                    aria-label={t('settings.profile.timezone')}
+                    aria-invalid={errors.timezone ? true : undefined}
+                    aria-describedby={
+                        errors.timezone ? "timezone-error" : undefined
+                    }
                     className="w-full"
                 />
 

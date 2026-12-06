@@ -6,7 +6,7 @@ No agent invents a layout, a component, a colour or a component position in a qi
 
 ## Loading and errors
 
-Keep route progress active and show table skeletons while a table is awaiting its first rows. Use the shared error page for 403, 404, 500 and 503 and reload with a toast after 419.
+Keep route progress active and show table skeletons while a table is awaiting its first rows. Use the shared error page for 403, 404, 500 and 503 and reload with a toast after 419. Default to server-confirmed UI; optimistic updates only for low-risk single-record toggles with rollback (`toast.error` on failure) — never for secrets, money, permissions or irreversible deletes ([empty-states.md](https://github.com/qiick-io/app-ui/blob/develop/docs/empty-states.md#optimistic-updates)).
 
 ## Before any UI change
 
@@ -38,8 +38,15 @@ Name the main navigation entry **Dashboard**. The Assistant is optional. Multi-o
 
 10. **Shared date and time controls (F48).** Use `@qiick/date-picker` or `@qiick/date-range-picker`. Products cannot use browser inputs of type `date`, `datetime-local`, `time`, `month` or `week`.
 11. **Shared data tables (F49).** Use `@qiick/data-table`. Keep the record's primary column (usually Name) on the left and Actions on the right. Let the table panel scroll horizontally while the page fits the viewport. Keep headers and rows aligned and focus visible in light, dark and high contrast.
+12. **Shared select and combobox controls (F50).** Short fixed lists (about ten options or fewer) use `@qiick/select`. Long or searchable lists (time zones, countries, users, projects, anything over ~10 or loaded from the server) use `@qiick/combobox` (Popover + Command with search). Multi-choice uses `@qiick/paginated-multi-select`. Native `<select>` / `NativeSelect` is forbidden in product UI except where [forms.md](https://github.com/qiick-io/app-ui/blob/develop/docs/forms.md#selection-controls) names an exception. Selected state in every single-choice menu and picker is a check mark at the end of the row (as Select), never a radio dot; navigation keeps the active background.
+13. **Permissions in the UI.** Hide actions the principal cannot run. Disable with a tooltip only for a temporary blocker the user should discover — never for a permanent permission miss ([roles-and-permissions.md](https://github.com/qiick-io/app-ui/blob/develop/docs/roles-and-permissions.md#hide-vs-disable)).
+14. **Confirm vs undo.** Easily reversible changes may commit and offer Undo on the success toast; hard-to-reverse, bulk, security-sensitive or irreversible work uses `ConfirmDestructiveDialog`. Never both ([destructive-actions.md](https://github.com/qiick-io/app-ui/blob/develop/docs/destructive-actions.md)).
+15. **Copy and microcopy.** Sentence case for headings, buttons, tabs, menus and empty titles; plain error wording (what happened and how to fix it); clipboard through `@qiick/clipboard` with one success surface ([theme.md](https://github.com/qiick-io/app-ui/blob/develop/docs/theme.md#capitalisation-and-microcopy), [forms.md](https://github.com/qiick-io/app-ui/blob/develop/docs/forms.md), [notifications.md](https://github.com/qiick-io/app-ui/blob/develop/docs/notifications.md#copy-to-clipboard)).
+16. **Links, search, lists.** Links navigate; buttons change state. External URLs use `@qiick/external-link` (localized new-tab disclosure). List search: `@qiick/use-debounced-search` (300 ms, 2 characters, URL seed, AbortSignal). Offset pagination for tables; infinite scroll only for media grids. Prefer measure-based overflow; `sm` (640px) when a viewport split is required ([page.md](https://github.com/qiick-io/app-ui/blob/develop/docs/page.md#links-vs-buttons), [list-page.md](https://github.com/qiick-io/app-ui/blob/develop/docs/list-page.md)).
+17. **Focus, banners, session.** Overlays restore focus via `use-return-focus`; after destroying the invoker, move focus to the table status or next row. Page Alerts are durable on-screen conditions (one banner). Keep 419 → reload + toast; sensitive settings use Fortify step-up ([accessibility.md](https://github.com/qiick-io/app-ui/blob/develop/docs/accessibility.md), [notifications.md](https://github.com/qiick-io/app-ui/blob/develop/docs/notifications.md#banners-page-level-alert), [error-pages.md](https://github.com/qiick-io/app-ui/blob/develop/docs/error-pages.md)).
+18. **Dates, numbers, mail.** UTC / ISO-8601 on the wire; `formatDateTime` / `formatRelativeTime` / `formatNumber` / `formatBytes` / `formatMoney` in the UI. Transactional mail: branded header, one CTA, text fallback, no marketing footers on security mail ([theme.md](https://github.com/qiick-io/app-ui/blob/develop/docs/theme.md#formatting-and-localization), [settings.md](https://github.com/qiick-io/app-ui/blob/develop/docs/settings.md#instance--mail)).
 
-Standards drift checks both rules. A product exception needs `reason`, `decision` and `review_by` under `conventions.divergences.F48` or `conventions.divergences.F49`.
+Standards drift checks F48, F49 and F50. A product exception needs `reason`, `decision` and `review_by` under `conventions.divergences.F48`, `F49` or `F50`.
 
 ## Dashboard and long forms
 
@@ -61,7 +68,7 @@ Keep public registration disabled. Closed first-run setup renders the dedicated 
 | Page: `PageLayout`, header actions, view tabs, segmented filters | https://github.com/qiick-io/app-ui/blob/develop/docs/page.md                          |
 | List page: toolbar, selection bar, overflow, table, pagination   | https://github.com/qiick-io/app-ui/blob/develop/docs/list-page.md                     |
 | Settings page: secondary nav, form, Save bar                     | https://github.com/qiick-io/app-ui/blob/develop/docs/settings.md                      |
-| Forms: page vs drawer vs dialog, `Field`, validation errors      | https://github.com/qiick-io/app-ui/blob/develop/docs/forms.md                         |
+| Forms: page vs drawer vs dialog, `Field`, selection controls     | https://github.com/qiick-io/app-ui/blob/develop/docs/forms.md                         |
 | Date and time pickers                                            | https://github.com/qiick-io/app-ui/blob/develop/docs/date-picker.md                   |
 | Detail page: record header, status, fields                       | https://github.com/qiick-io/app-ui/blob/develop/docs/detail-page.md                   |
 | Auth pages and SSO                                               | https://github.com/qiick-io/app-ui/blob/develop/docs/auth.md                          |
