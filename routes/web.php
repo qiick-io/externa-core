@@ -11,6 +11,7 @@ declare(strict_types=1);
 
 use App\Enums\PermissionEnum;
 use App\Http\Controllers\Auth\OidcCallbackController;
+use App\Http\Controllers\Auth\OidcStepUpController;
 use App\Http\Controllers\Auth\SetupController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\GlobalSearchController;
@@ -38,12 +39,23 @@ Route::middleware('throttle:setup')->prefix('setup')->name('setup.')->group(func
  * qiick/laravel-oidc paths (package route registration is off so the callback can dual-read
  * users.oidc_sub for one release). Same URLs the IdP already has registered. Redirect is
  * throttled at 60/min per IP; the callback is not (a shared office NAT must finish logins).
+ * Callback stays outside `guest` so an authenticated SSO step-up can finish. Step-up sits
+ * behind `auth` so Sessions/Security re-auth never hits the guest bounce (H1).
  */
 Route::middleware(['guest'])->prefix('auth/oidc')->group(function (): void {
     Route::get('redirect', OidcRedirectController::class)
         ->middleware('throttle:60,1')
         ->name('oidc.redirect');
+});
+
+Route::prefix('auth/oidc')->group(function (): void {
     Route::get('callback', OidcCallbackController::class)->name('oidc.callback');
+});
+
+Route::middleware(['auth'])->prefix('auth/oidc')->group(function (): void {
+    Route::get('step-up', OidcStepUpController::class)
+        ->middleware('throttle:60,1')
+        ->name('oidc.step-up');
 });
 
 // IdP server-to-server POST: no CSRF (see bootstrap/app.php). No guest — the IdP has no session.

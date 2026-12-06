@@ -425,12 +425,14 @@
             "breadcrumb": "Profil",
             "head": "Profil",
             "title": "Profil",
-            "description": "Aktualisieren Sie Ihre Profildaten und E-Mail-Adresse",
+            "description": "Name, Benutzername, E-Mail, Sprache und Zeitzone aktualisieren",
             "unverified": "Ihre E-Mail-Adresse ist nicht bestätigt.",
             "resend": "Hier klicken, um die Bestätigungs-E-Mail erneut zu senden.",
             "linkSent": "Ein neuer Bestätigungslink wurde an Ihre E-Mail-Adresse gesendet.",
             "personalAppearance": "Persönliches Erscheinungsbild",
-            "personalAppearanceDescription": "Wähle den Farbmodus für diesen Browser."
+            "personalAppearanceDescription": "Wähle den Farbmodus für diesen Browser.",
+            "locale": "Sprache",
+            "timezone": "Zeitzone"
         },
         "apiKeys": {
             "description": "Bearer-Tokens für /api/v1. Berechtigungen kommen von der gewählten Rolle (Public für anonym-äquivalenten Zugriff).",

@@ -351,7 +351,7 @@ function sampleTransformPresets(): array
 function baseProjectPayload(array $overrides = []): array
 {
     return array_merge([
-        'name' => null,
+        'app_name' => null,
         'description' => null,
         'url' => null,
         'report_issue_url' => null,

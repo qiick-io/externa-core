@@ -284,5 +284,6 @@
     "You do not have permission to reject this tool call.": "Non hai il permesso di rifiutare questa chiamata strumento.",
     "Your email address is not verified.": "Il tuo indirizzo email non è verificato.",
     "Signed out of that browser.": "Disconnesso da quel browser.",
-    "Signed out of all other browsers.": "Disconnesso da tutti gli altri browser."
+    "Signed out of all other browsers.": "Disconnesso da tutti gli altri browser.",
+    "Username casing cannot be changed on its own. Leave it unchanged or pick a different username.": "La maiuscole/minuscole del nome utente non possono essere cambiate da sole. Lascialo invariato o scegline uno diverso."
 }

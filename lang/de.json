@@ -284,5 +284,6 @@
     "You do not have permission to reject this tool call.": "Sie haben keine Berechtigung, diesen Tool-Aufruf abzulehnen.",
     "Your email address is not verified.": "Ihre E-Mail-Adresse ist nicht bestätigt.",
     "Signed out of that browser.": "Von diesem Browser abgemeldet.",
-    "Signed out of all other browsers.": "Von allen anderen Browsern abgemeldet."
+    "Signed out of all other browsers.": "Von allen anderen Browsern abgemeldet.",
+    "Username casing cannot be changed on its own. Leave it unchanged or pick a different username.": "Die Groß-/Kleinschreibung des Benutzernamens kann nicht allein geändert werden. Lassen Sie ihn unverändert oder wählen Sie einen anderen."
 }

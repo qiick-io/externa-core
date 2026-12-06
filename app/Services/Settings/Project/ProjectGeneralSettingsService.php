@@ -27,7 +27,8 @@ class ProjectGeneralSettingsService
 
     public function projectName(): ?string
     {
-        $name = $this->projectSettings->raw()['name'] ?? null;
+        $raw = $this->projectSettings->raw();
+        $name = $raw['app_name'] ?? $raw['name'] ?? null;
 
         return is_string($name) && trim($name) !== '' ? trim($name) : null;
     }
@@ -52,18 +53,23 @@ class ProjectGeneralSettingsService
     }
 
     /**
-     * Normalize the General keys (name, description, URL, report links) and the
-     * sidebar modules of a stored `project` bag.
+     * Normalize the General keys (app_name / legacy name, description, URL, report links)
+     * and the sidebar modules of a stored `project` bag.
      *
      * @param  array<string, mixed>  $raw
      * @return array<string, mixed>
      */
     public function normalize(array $raw): array
     {
+        $appNameSource = $raw['app_name'] ?? $raw['name'] ?? null;
+        $appName = is_string($appNameSource) && trim($appNameSource) !== ''
+            ? trim($appNameSource)
+            : null;
+
         return [
-            'name' => is_string($raw['name'] ?? null) && trim($raw['name']) !== ''
-                ? trim($raw['name'])
-                : null,
+            'app_name' => $appName,
+            // Legacy alias: shared Inertia props and older readers still use `name`.
+            'name' => $appName,
             'description' => is_string($raw['description'] ?? null) ? $raw['description'] : null,
             'url' => is_string($raw['url'] ?? null) && trim($raw['url']) !== ''
                 ? trim($raw['url'])

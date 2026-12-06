@@ -1,6 +1,12 @@
 <?php
 
+declare(strict_types=1);
+
 use App\Models\User;
+
+beforeEach(function (): void {
+    $this->withoutVite();
+});
 
 test('profile page is displayed', function () {
     $user = User::factory()->create();
@@ -12,8 +18,11 @@ test('profile page is displayed', function () {
     $response->assertOk();
 });
 
-test('profile information can be updated', function () {
-    $user = User::factory()->create();
+test('profile information can be updated with fleet fields', function () {
+    $user = User::factory()->create([
+        'locale' => 'en',
+        'timezone' => 'UTC',
+    ]);
 
     $response = $this
         ->actingAs($user)
@@ -21,6 +30,9 @@ test('profile information can be updated', function () {
             'first_name' => 'Test',
             'last_name' => 'User',
             'email' => 'test@example.com',
+            'username' => 'Test.User',
+            'locale' => 'it',
+            'timezone' => 'Europe/Rome',
         ]);
 
     $response
@@ -29,10 +41,64 @@ test('profile information can be updated', function () {
 
     $user->refresh();
 
-    expect($user->first_name)->toBe('Test');
-    expect($user->last_name)->toBe('User');
-    expect($user->email)->toBe('test@example.com');
-    expect($user->email_verified_at)->toBeNull();
+    expect($user->first_name)->toBe('Test')
+        ->and($user->last_name)->toBe('User')
+        ->and($user->email)->toBe('test@example.com')
+        ->and($user->username)->toBe('test.user')
+        ->and($user->locale)->toBe('it')
+        ->and($user->timezone)->toBe('Europe/Rome')
+        ->and($user->email_verified_at)->toBeNull();
+});
+
+test('profile keeps every previously existing identity field when saving', function () {
+    $user = User::factory()->create([
+        'first_name' => 'Ada',
+        'last_name' => 'Lovelace',
+        'email' => 'ada@example.com',
+        'username' => 'ada',
+        'locale' => 'en',
+        'timezone' => 'UTC',
+    ]);
+
+    $this->actingAs($user)
+        ->patch(route('profile.update'), [
+            'first_name' => 'Ada',
+            'last_name' => 'Lovelace',
+            'email' => 'ada@example.com',
+            'username' => 'ada',
+            'locale' => 'en',
+            'timezone' => 'UTC',
+        ])
+        ->assertSessionHasNoErrors()
+        ->assertRedirect(route('profile.edit'));
+
+    $user->refresh();
+
+    expect($user->first_name)->toBe('Ada')
+        ->and($user->last_name)->toBe('Lovelace')
+        ->and($user->email)->toBe('ada@example.com')
+        ->and($user->username)->toBe('ada')
+        ->and($user->locale)->toBe('en')
+        ->and($user->timezone)->toBe('UTC')
+        ->and($user->email_verified_at)->not->toBeNull();
+});
+
+test('last name may be empty on profile update', function () {
+    $user = User::factory()->create(['last_name' => 'WasRequired']);
+
+    $this->actingAs($user)
+        ->patch(route('profile.update'), [
+            'first_name' => 'Only',
+            'last_name' => '',
+            'email' => $user->email,
+            'username' => null,
+            'locale' => 'en',
+            'timezone' => 'UTC',
+        ])
+        ->assertSessionHasNoErrors()
+        ->assertRedirect(route('profile.edit'));
+
+    expect($user->refresh()->last_name)->toBeNull();
 });
 
 test('email verification status is unchanged when the email address is unchanged', function () {
@@ -44,6 +110,8 @@ test('email verification status is unchanged when the email address is unchanged
             'first_name' => 'Test',
             'last_name' => 'User',
             'email' => $user->email,
+            'locale' => 'en',
+            'timezone' => 'UTC',
         ]);
 
     $response

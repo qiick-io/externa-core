@@ -1,0 +1,130 @@
+<?php
+
+declare(strict_types=1);
+
+/**
+ * Fourth #924 review regressions: step-up `auth_time` (S1) and no account switch (S2).
+ */
+
+use App\Http\Middleware\RequireRecentAuthenticationMiddleware as M;
+use App\Http\Middleware\ThrottleAuthSensitiveMiddleware;
+use App\Models\User;
+use App\Services\Settings\SettingsRepositoryService;
+use Database\Seeders\PermissionSeeder;
+use Database\Seeders\RoleSeeder;
+use Illuminate\Support\Facades\Crypt;
+use Qiick\Oidc\Models\UserIdentity;
+use Qiick\Oidc\Testing\FakeIdentityProvider;
+use Tests\TestCase;
+
+const STEP_UP_ISS = 'https://idp.example.com/realms/externa';
+
+beforeEach(function (): void {
+    $this->seed(PermissionSeeder::class);
+    $this->seed(RoleSeeder::class);
+    $this->withoutVite();
+    $this->withoutMiddleware(ThrottleAuthSensitiveMiddleware::class);
+    $this->idp = FakeIdentityProvider::fake(issuer: STEP_UP_ISS, clientId: 'externa-app');
+    app(SettingsRepositoryService::class)->setMany(SettingsRepositoryService::SCOPE_PROJECT, 'project', [
+        'oidc_enabled' => true,
+        'oidc_issuer' => STEP_UP_ISS,
+        'oidc_client_id' => 'externa-app',
+        'oidc_client_secret' => Crypt::encryptString('fake-client-secret'),
+        'oidc_button_label' => 'SSO',
+        'oidc_jit_provisioning' => true,
+        'oidc_auto_link' => true,
+        'oidc_only' => false,
+    ]);
+    $this->a = User::factory()->create(['password' => null, 'email' => 'a@example.com']);
+    $this->b = User::factory()->create(['password' => null, 'email' => 'b@example.com']);
+    UserIdentity::query()->create(['user_id' => $this->a->id, 'issuer' => STEP_UP_ISS, 'subject' => 'sub-a']);
+    UserIdentity::query()->create(['user_id' => $this->b->id, 'issuer' => STEP_UP_ISS, 'subject' => 'sub-b']);
+});
+
+/**
+ * @param  TestCase  $testCase
+ */
+function stepUpAuthorizationUrl($testCase): string
+{
+    $response = $testCase->get(route('oidc.step-up'));
+    $response->assertRedirect();
+    $location = (string) $response->headers->get('Location');
+    expect($location)->toContain('prompt=login')->toContain('max_age=0');
+
+    return $location;
+}
+
+test('control step-up with own subject stamps, keeps the same user and returns intended', function (): void {
+    $this->actingAs($this->a)->get(route('sessions.index'))->assertRedirect(route('oidc.step-up'));
+    $this->get($this->idp->authorize(stepUpAuthorizationUrl($this), ['sub' => 'sub-a']))
+        ->assertRedirect(route('sessions.index'));
+    $this->assertAuthenticatedAs($this->a);
+    expect(session(M::SSO_AUTHENTICATED_AT_SESSION_KEY))->toBeInt()
+        ->and(session('auth.password_confirmed_at'))->toBeNull();
+    $this->get(route('sessions.index'))->assertOk();
+});
+
+test('control step-up with another linked subject is refused, no switch, no stamp', function (): void {
+    $this->actingAs($this->a);
+    $this->get($this->idp->authorize(stepUpAuthorizationUrl($this), ['sub' => 'sub-b']))
+        ->assertRedirect('/login');
+    $this->assertAuthenticatedAs($this->a);
+    expect(session(M::SSO_AUTHENTICATED_AT_SESSION_KEY))->toBeNull();
+});
+
+test('control step-up with an unlinked subject matching the email creates no link', function (): void {
+    $this->actingAs($this->a);
+    $this->get($this->idp->authorize(stepUpAuthorizationUrl($this), [
+        'sub' => 'sub-new',
+        'email' => 'a@example.com',
+    ]))->assertRedirect('/login');
+    $this->assertAuthenticatedAs($this->a);
+    expect(UserIdentity::query()->where('subject', 'sub-new')->exists())->toBeFalse()
+        ->and(User::query()->count())->toBe(2)
+        ->and(session(M::SSO_AUTHENTICATED_AT_SESSION_KEY))->toBeNull();
+});
+
+test('control replaying the step-up callback url is refused', function (): void {
+    $this->actingAs($this->a);
+    $callback = $this->idp->authorize(stepUpAuthorizationUrl($this), ['sub' => 'sub-a']);
+    $this->get($callback);
+    session()->forget(M::SSO_AUTHENTICATED_AT_SESSION_KEY);
+    $this->get($callback)->assertRedirect('/login');
+    expect(session(M::SSO_AUTHENTICATED_AT_SESSION_KEY))->toBeNull();
+    $this->assertAuthenticatedAs($this->a);
+});
+
+test('S1 step-up rejects an id_token whose auth_time predates the step-up', function (): void {
+    $this->actingAs($this->a);
+    $this->get($this->idp->authorize(stepUpAuthorizationUrl($this), [
+        'sub' => 'sub-a',
+        'auth_time' => time() - 86400,
+    ]))->assertRedirect('/login');
+    $this->assertAuthenticatedAs($this->a);
+    expect(session(M::SSO_AUTHENTICATED_AT_SESSION_KEY))->toBeNull();
+});
+
+test('S1 step-up rejects an id_token without auth_time', function (): void {
+    $this->actingAs($this->a);
+    $this->get($this->idp->authorize(stepUpAuthorizationUrl($this), [
+        'sub' => 'sub-a',
+        'auth_time' => null,
+    ]))->assertRedirect('/login');
+    $this->assertAuthenticatedAs($this->a);
+    expect(session(M::SSO_AUTHENTICATED_AT_SESSION_KEY))->toBeNull();
+});
+
+test('S2 a pending ordinary login while signed in does not switch the account', function (): void {
+    $url = (string) $this->get(route('oidc.redirect'))->headers->get('Location');
+    $this->actingAs($this->a);
+    $this->get($this->idp->authorize($url, ['sub' => 'sub-b']))->assertRedirect('/');
+    $this->assertAuthenticatedAs($this->a);
+    expect(session(M::SSO_AUTHENTICATED_AT_SESSION_KEY))->toBeNull();
+});
+
+test('control ordinary sso login still works for a guest', function (): void {
+    $url = (string) $this->get(route('oidc.redirect'))->headers->get('Location');
+    $this->get($this->idp->authorize($url, ['sub' => 'sub-b']))->assertRedirect();
+    $this->assertAuthenticatedAs($this->b);
+    expect(session(M::SSO_AUTHENTICATED_AT_SESSION_KEY))->toBeInt();
+});

@@ -30,6 +30,7 @@ class ProjectSettingsController extends Controller
     {
         return Inertia::render('settings/project', [
             'project' => $this->projectSettings->forEditOnly([
+                'app_name',
                 'name',
                 'description',
                 'url',
