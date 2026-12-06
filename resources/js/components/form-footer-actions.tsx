@@ -229,7 +229,7 @@ export function FormFooterActions({
     ) : null;
 
     const startActions = hasStartActions ? (
-        <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center">
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
             {destructiveButton}
             {auxiliaryButton}
         </div>
@@ -245,28 +245,27 @@ export function FormFooterActions({
         </div>
     ) : null;
 
+    const endActions = (
+        <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
+            {statusRegion}
+            {cancelButton}
+            {primaryButton}
+        </div>
+    );
+
     return (
         <div
-            className={cn(
-                "flex w-full flex-col gap-2 sm:flex-row sm:items-center sm:justify-between",
-                className,
-            )}
+            className={cn("flex w-full flex-col gap-2", className)}
             data-test={dataTest}
             data-testid={dataTest}
             role="group"
             aria-busy={isProcessing || undefined}
         >
             {isDesktopLayout ? (
-                <>
-                    {startActions ?? (
-                        <div className="hidden sm:block sm:flex-1" />
-                    )}
-                    <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center sm:justify-end sm:gap-2">
-                        {statusRegion}
-                        {cancelButton}
-                        {primaryButton}
-                    </div>
-                </>
+                <div className="flex w-full min-w-0 flex-wrap items-center justify-between gap-2">
+                    {startActions ?? <div className="min-w-0 flex-1" />}
+                    {endActions}
+                </div>
             ) : (
                 <>
                     {primaryButton}
@@ -298,3 +297,5 @@ export function FormFooterActions({
         </div>
     );
 }
+
+FormFooterActions.displayName = "FormFooterActions";

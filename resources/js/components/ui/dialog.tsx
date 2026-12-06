@@ -45,24 +45,207 @@ function DialogOverlay({
     );
 }
 
-function isDialogSlot(
+function DialogHeader({ className, ...props }: React.ComponentProps<"div">) {
+    return (
+        <div
+            data-slot="dialog-header"
+            className={cn(
+                "flex flex-col gap-2 text-center sm:text-left",
+                // Pin outside the body when partitioned; sticky top covers headers still
+                // nested inside a scrolling Form render-prop body.
+                "[[data-layout=sticky]_&]:sticky [[data-layout=sticky]_&]:top-0 [[data-layout=sticky]_&]:z-10 [[data-layout=sticky]_&]:bg-background [[data-layout=sticky]_&]:shrink-0 [[data-layout=sticky]_&]:border-b [[data-layout=sticky]_&]:px-6 [[data-layout=sticky]_&]:pt-6 [[data-layout=sticky]_&]:pb-5",
+                className,
+            )}
+            {...props}
+        />
+    );
+}
+
+const DialogBody = React.forwardRef<
+    HTMLDivElement,
+    React.ComponentProps<"div">
+>(function DialogBody({ className, ...props }, ref) {
+    return (
+        <div
+            ref={ref}
+            data-slot="dialog-body"
+            className={cn(
+                "flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain px-6 py-6",
+                className,
+            )}
+            {...props}
+        />
+    );
+});
+
+function DialogFooter({ className, ...props }: React.ComponentProps<"div">) {
+    return (
+        <div
+            data-slot="dialog-footer"
+            className={cn(
+                "flex flex-col-reverse gap-2 sm:flex-row sm:justify-end",
+                // Pin outside the body when partitioned; sticky bottom covers footers
+                // still nested inside a scrolling Form render-prop body (fleet call sites).
+                "[[data-layout=sticky]_&]:sticky [[data-layout=sticky]_&]:bottom-0 [[data-layout=sticky]_&]:z-10 [[data-layout=sticky]_&]:bg-background [[data-layout=sticky]_&]:mt-auto [[data-layout=sticky]_&]:shrink-0 [[data-layout=sticky]_&]:border-t [[data-layout=sticky]_&]:px-6 [[data-layout=sticky]_&]:py-4",
+                className,
+            )}
+            {...props}
+        />
+    );
+}
+
+function isElementOfType(
     child: React.ReactNode,
-    slot: string,
-): child is React.ReactElement {
+    component: React.ElementType,
+): boolean {
+    return React.isValidElement(child) && child.type === component;
+}
+
+/**
+ * Bare `FormFooterActions` (no `DialogFooter` wrapper) still pins as footer.
+ * Matched by displayName so `dialog` does not import the form-footer item.
+ */
+function isFormFooterActionsElement(child: React.ReactNode): boolean {
     if (!React.isValidElement(child)) {
         return false;
     }
 
-    const props = child.props as { "data-slot"?: string };
+    const elementType = child.type;
 
-    return props["data-slot"] === slot;
+    if (typeof elementType === "string") {
+        return false;
+    }
+
+    if (typeof elementType === "function") {
+        const functionName =
+            (elementType as { displayName?: string }).displayName ??
+            elementType.name;
+
+        return functionName === "FormFooterActions";
+    }
+
+    if (
+        typeof elementType === "object" &&
+        elementType !== null &&
+        "displayName" in elementType
+    ) {
+        return (
+            (elementType as { displayName?: string }).displayName ===
+            "FormFooterActions"
+        );
+    }
+
+    return false;
+}
+
+type DialogStickySlots = {
+    headerNodes: React.ReactNode[];
+    bodyNodes: React.ReactNode[];
+    footerNodes: React.ReactNode[];
+    otherNodes: React.ReactNode[];
+};
+
+function partitionDialogStickySlots(
+    childNodes: React.ReactNode[],
+): DialogStickySlots {
+    const headerNodes: React.ReactNode[] = [];
+    const bodyNodes: React.ReactNode[] = [];
+    const footerNodes: React.ReactNode[] = [];
+    const otherNodes: React.ReactNode[] = [];
+
+    for (const child of childNodes) {
+        if (isElementOfType(child, DialogHeader)) {
+            headerNodes.push(child);
+        } else if (isElementOfType(child, DialogBody)) {
+            bodyNodes.push(child);
+        } else if (
+            isElementOfType(child, DialogFooter) ||
+            isFormFooterActionsElement(child)
+        ) {
+            footerNodes.push(child);
+        } else {
+            otherNodes.push(child);
+        }
+    }
+
+    return { headerNodes, bodyNodes, footerNodes, otherNodes };
+}
+
+function hasDialogStickySlots(slots: DialogStickySlots): boolean {
+    return (
+        slots.headerNodes.length > 0 ||
+        slots.bodyNodes.length > 0 ||
+        slots.footerNodes.length > 0
+    );
+}
+
+function renderDialogStickySlots(slots: DialogStickySlots): React.ReactNode {
+    return (
+        <>
+            {slots.headerNodes}
+            {slots.bodyNodes.length > 0 ? (
+                slots.bodyNodes
+            ) : slots.otherNodes.length > 0 ? (
+                <div
+                    data-slot="dialog-body"
+                    className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain px-6 py-6"
+                >
+                    {slots.otherNodes}
+                </div>
+            ) : null}
+            {slots.footerNodes}
+        </>
+    );
 }
 
 /**
- * Sticky header / scrolling body / sticky footer is the default. Call sites
- * without `DialogBody` keep working: non-header/footer children are wrapped in
- * a scrolling body automatically. Use `layout="legacy"` only for special
- * panels (command palette) that manage their own overflow.
+ * Build sticky chrome from direct children. When products wrap Header/Body/
+ * Footer in a single Form (or similar) wrapper, rebuild inside that wrapper
+ * so submit buttons keep their form owner and the footer stays pinned.
+ */
+function buildStickyDialogChildren(children: React.ReactNode): React.ReactNode {
+    const childNodes = React.Children.toArray(children);
+    const onlyChild = childNodes.length === 1 ? childNodes[0] : null;
+
+    if (React.isValidElement(onlyChild)) {
+        const wrapper = onlyChild as React.ReactElement<{
+            children?: React.ReactNode;
+            className?: string;
+        }>;
+        const isSlotWrapper =
+            isElementOfType(wrapper, DialogHeader) ||
+            isElementOfType(wrapper, DialogBody) ||
+            isElementOfType(wrapper, DialogFooter) ||
+            isFormFooterActionsElement(wrapper);
+
+        if (!isSlotWrapper) {
+            const nestedSlots = partitionDialogStickySlots(
+                React.Children.toArray(wrapper.props.children),
+            );
+
+            if (hasDialogStickySlots(nestedSlots)) {
+                return React.cloneElement(wrapper, {
+                    className: cn(
+                        wrapper.props.className,
+                        "flex min-h-0 flex-1 flex-col overflow-hidden",
+                    ),
+                    children: renderDialogStickySlots(nestedSlots),
+                });
+            }
+        }
+    }
+
+    return renderDialogStickySlots(partitionDialogStickySlots(childNodes));
+}
+
+/**
+ * Sticky header / scrolling body / sticky footer is the default. Slot
+ * components are recognized by identity (`DialogHeader` / `DialogBody` /
+ * `DialogFooter`), not by `data-slot` props (those exist only after render).
+ * Call sites without `DialogBody` keep working: middle children are wrapped
+ * in a scrolling body. A single Form (or similar) wrapper around the slots is
+ * preserved. Use `layout="legacy"` only for panels that manage their own
+ * overflow (command palette).
  */
 function DialogContent({
     className,
@@ -76,43 +259,9 @@ function DialogContent({
 }) {
     const { t } = useTranslation();
     const isStickyLayout = layout === "sticky";
-
-    const childNodes = React.Children.toArray(children);
-    const headerNodes: React.ReactNode[] = [];
-    const bodyNodes: React.ReactNode[] = [];
-    const footerNodes: React.ReactNode[] = [];
-    const otherNodes: React.ReactNode[] = [];
-
-    for (const child of childNodes) {
-        if (isDialogSlot(child, "dialog-header")) {
-            headerNodes.push(child);
-        } else if (isDialogSlot(child, "dialog-body")) {
-            bodyNodes.push(child);
-        } else if (isDialogSlot(child, "dialog-footer")) {
-            footerNodes.push(child);
-        } else {
-            otherNodes.push(child);
-        }
-    }
-
-    const contentChildren = isStickyLayout ? (
-        <>
-            {headerNodes}
-            {bodyNodes.length > 0 ? (
-                bodyNodes
-            ) : otherNodes.length > 0 ? (
-                <div
-                    data-slot="dialog-body"
-                    className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain px-6 py-6"
-                >
-                    {otherNodes}
-                </div>
-            ) : null}
-            {footerNodes}
-        </>
-    ) : (
-        children
-    );
+    const contentChildren = isStickyLayout
+        ? buildStickyDialogChildren(children)
+        : children;
 
     return (
         <DialogPortal data-slot="dialog-portal">
@@ -146,51 +295,6 @@ function DialogContent({
                 )}
             </DialogPrimitive.Content>
         </DialogPortal>
-    );
-}
-
-function DialogHeader({ className, ...props }: React.ComponentProps<"div">) {
-    return (
-        <div
-            data-slot="dialog-header"
-            className={cn(
-                "flex flex-col gap-2 text-center sm:text-left",
-                "[[data-layout=sticky]_&]:bg-background [[data-layout=sticky]_&]:shrink-0 [[data-layout=sticky]_&]:border-b [[data-layout=sticky]_&]:px-6 [[data-layout=sticky]_&]:pt-6 [[data-layout=sticky]_&]:pb-5",
-                className,
-            )}
-            {...props}
-        />
-    );
-}
-
-const DialogBody = React.forwardRef<
-    HTMLDivElement,
-    React.ComponentProps<"div">
->(function DialogBody({ className, ...props }, ref) {
-    return (
-        <div
-            ref={ref}
-            data-slot="dialog-body"
-            className={cn(
-                "flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain px-6 py-6",
-                className,
-            )}
-            {...props}
-        />
-    );
-});
-
-function DialogFooter({ className, ...props }: React.ComponentProps<"div">) {
-    return (
-        <div
-            data-slot="dialog-footer"
-            className={cn(
-                "flex flex-col-reverse gap-2 sm:flex-row sm:justify-end",
-                "[[data-layout=sticky]_&]:bg-background [[data-layout=sticky]_&]:mt-auto [[data-layout=sticky]_&]:shrink-0 [[data-layout=sticky]_&]:border-t [[data-layout=sticky]_&]:px-6 [[data-layout=sticky]_&]:py-4",
-                className,
-            )}
-            {...props}
-        />
     );
 }
 
