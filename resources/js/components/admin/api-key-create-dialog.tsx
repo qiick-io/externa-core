@@ -4,15 +4,16 @@ import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ApiKeyForm } from '@/components/api-keys/api-key-form';
 import type { ApiKeyFormValues } from '@/components/api-keys/api-key-form';
-import { Button } from '@/components/ui/button';
+import { FormFooterActions } from '@/components/form-footer-actions';
 import {
-    Dialog,
-    DialogContent,
-    DialogDescription,
-    DialogFooter,
-    DialogHeader,
-    DialogTitle,
-} from '@/components/ui/dialog';
+    Drawer,
+    DrawerBody,
+    DrawerContent,
+    DrawerDescription,
+    DrawerFooter,
+    DrawerHeader,
+    DrawerTitle,
+} from '@/components/ui/drawer';
 import {
     Field,
     FieldDescription,
@@ -130,12 +131,13 @@ export function ApiKeyCreateDialog({
     };
 
     return (
-        <Dialog
+        <Drawer
+            direction="right"
             open
             onOpenChange={(isOpen) => !isOpen && !form.processing && onClose()}
         >
-            <DialogContent
-                className="sm:max-w-2xl"
+            <DrawerContent
+                className="sm:max-w-lg"
                 data-testid="api-key-create-dialog"
                 onOpenAutoFocus={returnFocus.onOpenAutoFocus}
                 onCloseAutoFocus={(event) => {
@@ -149,14 +151,14 @@ export function ApiKeyCreateDialog({
                     returnFocus.onCloseAutoFocus(event);
                 }}
             >
-                <DialogHeader>
-                    <DialogTitle>{t('settings.apiKeys.create')}</DialogTitle>
-                    <DialogDescription>
+                <DrawerHeader>
+                    <DrawerTitle>{t('settings.apiKeys.create')}</DrawerTitle>
+                    <DrawerDescription>
                         {t('settings.apiKeys.createDescription')}
-                    </DialogDescription>
-                </DialogHeader>
+                    </DrawerDescription>
+                </DrawerHeader>
 
-                <div className="max-h-[min(70dvh,36rem)] overflow-y-auto p-1">
+                <DrawerBody>
                     {grantableScopes.length === 0 && (
                         <p className="mb-4 text-sm text-muted-foreground">
                             {t('settings.apiKeys.noGrantableScopes')}
@@ -259,28 +261,25 @@ export function ApiKeyCreateDialog({
                             </FieldError>
                         </Field>
                     </ApiKeyForm>
-                </div>
+                </DrawerBody>
 
-                <DialogFooter>
-                    <Button
-                        type="button"
-                        variant="outline"
-                        disabled={form.processing}
-                        onClick={onClose}
-                    >
-                        {t('common.cancel')}
-                    </Button>
-                    <Button
-                        type="submit"
-                        form={FORM_ID}
-                        disabled={!canSubmit}
-                        data-testid="api-key-create-submit"
-                    >
-                        <KeyRound />
-                        {t('settings.apiKeys.create')}
-                    </Button>
-                </DialogFooter>
-            </DialogContent>
-        </Dialog>
+                <DrawerFooter>
+                    <FormFooterActions
+                        primaryLabel={t('settings.apiKeys.create')}
+                        primaryIcon={<KeyRound />}
+                        primaryType="submit"
+                        primaryForm={FORM_ID}
+                        isProcessing={form.processing}
+                        isPrimaryDisabled={
+                            form.data.name.trim() === '' ||
+                            grantableScopes.length === 0
+                        }
+                        onCancel={onClose}
+                        data-test="api-key-create"
+                        primaryDataTest="api-key-create-submit"
+                    />
+                </DrawerFooter>
+            </DrawerContent>
+        </Drawer>
     );
 }

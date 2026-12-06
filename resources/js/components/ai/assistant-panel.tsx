@@ -1,15 +1,15 @@
-import { router, usePage } from '@inertiajs/react';
-import { Maximize2 } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
-import { useTranslation } from 'react-i18next';
-import { HeaderIconButton } from '@/components/admin/header-icon-button';
-import { AiActionPresetsDrawer } from '@/components/ai/ai-action-presets-drawer';
-import { AiChatDropZone } from '@/components/ai/ai-chat-drop-zone';
-import { AiChatMessages } from '@/components/ai/ai-chat-messages';
-import { AiComposer } from '@/components/ai/ai-composer';
-import { AiDailyUsage } from '@/components/ai/ai-daily-usage';
-import { AiContextAttachDialog } from '@/components/ai/ai-context-attach-dialog';
-import { ChatMessageScroller } from '@/components/chat/chat-message-scroller';
+import { router, usePage } from "@inertiajs/react";
+import { Maximize2 } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { HeaderIconButton } from "@/components/admin/header-icon-button";
+import { AiActionPresetsDrawer } from "@/components/ai/ai-action-presets-drawer";
+import { AiChatDropZone } from "@/components/ai/ai-chat-drop-zone";
+import { AiChatMessages } from "@/components/ai/ai-chat-messages";
+import { AiComposer } from "@/components/ai/ai-composer";
+import { AiDailyUsage } from "@/components/ai/ai-daily-usage";
+import { AiContextAttachDialog } from "@/components/ai/ai-context-attach-dialog";
+import { ChatMessageScroller } from "@/components/chat/chat-message-scroller";
 import {
     Drawer,
     DrawerContent,
@@ -17,16 +17,16 @@ import {
     DrawerFooter,
     DrawerHeader,
     DrawerTitle,
-} from '@/components/ui/drawer';
-import { useAiAvailability } from '@/hooks/use-ai-availability';
-import { useAiChat } from '@/hooks/use-ai-chat';
+} from "@/components/ui/drawer";
+import { useAiAvailability } from "@/hooks/use-ai-availability";
+import { useAiChat } from "@/hooks/use-ai-chat";
 import {
     AI_CHAT_ATTACHMENT_ACCEPT,
     AI_CHAT_ATTACHMENT_MAX_COUNT,
-} from '@/lib/ai-chat';
-import { AI_OPEN_EVENT, AI_TOGGLE_EVENT } from '@/lib/ai-open';
-import type { AiOpenDetail } from '@/lib/ai-open';
-import { index as aiIndex, show as aiShow } from '@/routes/ai';
+} from "@/lib/ai-chat";
+import { AI_OPEN_EVENT, AI_TOGGLE_EVENT } from "@/lib/ai-open";
+import type { AiOpenDetail } from "@/lib/ai-open";
+import { index as aiIndex, show as aiShow } from "@/routes/ai";
 
 /**
  * AI assistant side panel available on every page except `/ai`. It opens from
@@ -40,9 +40,9 @@ export function AiAssistantPanel() {
     // One shared /ai/status probe for the panel and every Ask AI button.
     const { canUseAi, isAvailable: isAiAvailable } = useAiAvailability();
     const isAiRoute =
-        page.url === '/ai' ||
-        page.url.startsWith('/ai/') ||
-        page.url.startsWith('/ai?');
+        page.url === "/ai" ||
+        page.url.startsWith("/ai/") ||
+        page.url.startsWith("/ai?");
 
     const [open, setOpen] = useState(false);
     const [presetsOpen, setPresetsOpen] = useState(false);
@@ -61,7 +61,7 @@ export function AiAssistantPanel() {
             const custom = event as CustomEvent<AiOpenDetail>;
             const prompt = custom.detail?.prompt;
 
-            if (typeof prompt !== 'string') {
+            if (typeof prompt !== "string") {
                 return;
             }
 
@@ -76,7 +76,7 @@ export function AiAssistantPanel() {
                 (event.metaKey || event.ctrlKey) &&
                 !event.altKey &&
                 !event.shiftKey &&
-                event.key.toLowerCase() === 'j'
+                event.key.toLowerCase() === "j"
             ) {
                 event.preventDefault();
                 onToggle();
@@ -85,12 +85,12 @@ export function AiAssistantPanel() {
 
         window.addEventListener(AI_OPEN_EVENT, onOpen);
         window.addEventListener(AI_TOGGLE_EVENT, onToggle);
-        window.addEventListener('keydown', onKeyDown);
+        window.addEventListener("keydown", onKeyDown);
 
         return () => {
             window.removeEventListener(AI_OPEN_EVENT, onOpen);
             window.removeEventListener(AI_TOGGLE_EVENT, onToggle);
-            window.removeEventListener('keydown', onKeyDown);
+            window.removeEventListener("keydown", onKeyDown);
         };
     }, [canUseAi, isAiRoute, startNewDraft]);
 
@@ -102,6 +102,7 @@ export function AiAssistantPanel() {
         <>
             <Drawer open={open} onOpenChange={setOpen} direction="right">
                 <DrawerContent
+                    showCloseButton={false}
                     onOpenAutoFocus={(event) => {
                         // Land in the composer (⌘J then type), never on the header button;
                         // offline (composer disabled) focus stays on the panel itself.
@@ -114,22 +115,22 @@ export function AiAssistantPanel() {
                         event.preventDefault();
                         (
                             panel.querySelector<HTMLElement>(
-                                'textarea:not([disabled])',
+                                "textarea:not([disabled])",
                             ) ?? panel
                         ).focus();
                     }}
                 >
                     <DrawerHeader className="flex-row items-start justify-between gap-2">
                         <div className="grid gap-1">
-                            <DrawerTitle>{t('ai.fabTitle')}</DrawerTitle>
+                            <DrawerTitle>{t("ai.fabTitle")}</DrawerTitle>
                             <DrawerDescription>
-                                {t('ai.fabDescription')}
+                                {t("ai.fabDescription")}
                             </DrawerDescription>
                         </div>
                         <HeaderIconButton
                             type="button"
                             variant="ghost"
-                            label={t('ai.openFullPage')}
+                            label={t("ai.openFullPage")}
                             data-testid="ai-panel-full-page"
                             onClick={() => {
                                 setOpen(false);
@@ -158,15 +159,15 @@ export function AiAssistantPanel() {
                             empty={
                                 chat.messages.length === 0 ? (
                                     <p className="px-6 py-6 text-sm text-muted-foreground">
-                                        {t('ai.fabEmpty')}
+                                        {t("ai.fabEmpty")}
                                     </p>
                                 ) : null
                             }
                             autoScroll={!chat.isStreaming}
-                            label={t('ai.conversationRegion')}
+                            label={t("ai.conversationRegion")}
                             contentClassName="gap-3 px-6 py-6"
                             // AiChatMessages announces finished answers itself.
-                            contentProps={{ 'aria-live': 'off' }}
+                            contentProps={{ "aria-live": "off" }}
                         >
                             <AiChatMessages
                                 messages={chat.messages}
@@ -216,8 +217,8 @@ export function AiAssistantPanel() {
                                 disabled={offline}
                                 placeholder={
                                     offline
-                                        ? t('ai.offlinePlaceholder')
-                                        : t('ai.askSomething')
+                                        ? t("ai.offlinePlaceholder")
+                                        : t("ai.askSomething")
                                 }
                                 attachments={chat.pendingAttachments}
                                 onRemoveAttachment={
@@ -241,7 +242,7 @@ export function AiAssistantPanel() {
                                 isListening={chat.isListening}
                                 onToggleVoice={chat.toggleVoiceInput}
                                 onOpenPresets={() => setPresetsOpen(true)}
-                                attachTooltip={t('ai.attachTooltip')}
+                                attachTooltip={t("ai.attachTooltip")}
                             />
                             <AiDailyUsage />
                         </DrawerFooter>
