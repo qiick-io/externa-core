@@ -23,11 +23,19 @@ class ProfileUpdateRequest extends FormRequest
      */
     public function rules(): array
     {
-        return $this->profileRules($this->user()?->id);
+        $user = $this->user();
+        $postedUsername = $this->input('username');
+        $isUsernameChanging = $this->isUsernameChanging(
+            is_string($postedUsername) ? $postedUsername : null,
+            $user?->username,
+        );
+
+        return $this->profileRules($user?->id, $isUsernameChanging);
     }
 
     /**
-     * Canonicalize email and username before unique checks run.
+     * Canonicalize email before unique checks. Username is normalised only when it changes,
+     * so a legacy stored value is not rewritten on an unrelated save.
      */
     protected function prepareForValidation(): void
     {
@@ -38,8 +46,13 @@ class ProfileUpdateRequest extends FormRequest
         }
 
         $username = $this->input('username');
+        $user = $this->user();
 
-        if (is_string($username)) {
+        if (
+            is_string($username)
+            && $user instanceof User
+            && $this->isUsernameChanging($username, $user->username)
+        ) {
             $this->merge(['username' => User::normalizeUsername($username)]);
         }
     }

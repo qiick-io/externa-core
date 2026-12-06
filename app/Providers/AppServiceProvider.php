@@ -344,6 +344,11 @@ class AppServiceProvider extends ServiceProvider
                 'last_login_at' => now(),
                 'last_login_ip' => request()->ip(),
             ])->saveQuietly();
+
+            // SSO-only accounts have no password to re-type: a fresh login is the confirmation.
+            if (blank($event->user->getAuthPassword()) && request()->hasSession()) {
+                request()->session()->passwordConfirmed();
+            }
         });
 
         Event::listen(Logout::class, function (Logout $event): void {

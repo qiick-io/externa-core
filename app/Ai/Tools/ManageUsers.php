@@ -15,6 +15,7 @@ use App\Models\User;
 use App\Services\Auth\OidcBreakGlassContinuityService;
 use App\Services\Authorization\OrganisationScopeService;
 use App\Services\Authorization\SuperAdminGuardService;
+use App\Traits\ValidatesUsernameTrait;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Gate;
@@ -179,10 +180,18 @@ class ManageUsers implements Approvable, ClassifiesToolActionsContract, Tool
             return $passwordError;
         }
 
-        $username = trim((string) $request->string('username'));
+        $username = User::normalizeUsername(trim((string) $request->string('username')));
 
-        if ($username !== '' && User::query()->where('username', $username)->exists()) {
-            return 'Error: A user with this username already exists.';
+        if ($username !== null) {
+            $usernameError = $this->validateUsernameFormat($username);
+
+            if ($usernameError !== null) {
+                return $usernameError;
+            }
+
+            if (User::query()->whereRaw('LOWER(username) = ?', [$username])->exists()) {
+                return 'Error: A user with this username already exists.';
+            }
         }
 
         $actor = $this->authenticatedUser();
@@ -195,7 +204,7 @@ class ManageUsers implements Approvable, ClassifiesToolActionsContract, Tool
             'first_name' => $firstName,
             'last_name' => trim((string) $request->string('last_name')) ?: null,
             'email' => $email,
-            'username' => $username !== '' ? $username : null,
+            'username' => $username,
             'password' => $password,
             'is_active' => $request->has('is_active') ? $request->boolean('is_active') : true,
             'organisation_id' => app(OrganisationScopeService::class)->organisation($actor),
@@ -257,13 +266,27 @@ class ManageUsers implements Approvable, ClassifiesToolActionsContract, Tool
         }
 
         if ($request->has('username')) {
-            $username = trim((string) $request->string('username'));
+            $username = User::normalizeUsername(trim((string) $request->string('username')));
+            $isUsernameChanging = $username !== User::normalizeUsername($user->username);
 
-            if ($username !== '' && User::query()->where('username', $username)->whereKeyNot($user->id)->exists()) {
-                return 'Error: A user with this username already exists.';
+            if ($username !== null && $isUsernameChanging) {
+                $usernameError = $this->validateUsernameFormat($username);
+
+                if ($usernameError !== null) {
+                    return $usernameError;
+                }
+
+                if (
+                    User::query()
+                        ->whereKeyNot($user->id)
+                        ->whereRaw('LOWER(username) = ?', [$username])
+                        ->exists()
+                ) {
+                    return 'Error: A user with this username already exists.';
+                }
             }
 
-            $attributes['username'] = $username !== '' ? $username : null;
+            $attributes['username'] = $username;
         }
 
         if ($request->filled('password')) {
@@ -448,6 +471,31 @@ class ManageUsers implements Approvable, ClassifiesToolActionsContract, Tool
 
         if ($validator->fails()) {
             return 'Error: '.$validator->errors()->first('password');
+        }
+
+        return null;
+    }
+
+    /**
+     * Same format gate as {@see ValidatesUsernameTrait} for Admin and Profile.
+     */
+    private function validateUsernameFormat(string $username): ?string
+    {
+        $validator = validator(
+            ['username' => $username],
+            [
+                'username' => [
+                    'required',
+                    'string',
+                    'min:3',
+                    'max:32',
+                    'regex:/^[a-z0-9](?:[a-z0-9._-]*[a-z0-9])?$/',
+                ],
+            ],
+        );
+
+        if ($validator->fails()) {
+            return 'Error: '.$validator->errors()->first('username');
         }
 
         return null;

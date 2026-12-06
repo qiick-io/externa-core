@@ -6,6 +6,7 @@ namespace App\Concerns;
 
 use App\Models\User;
 use App\Traits\ValidatesUsernameTrait;
+use Closure;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\In;
@@ -24,27 +25,29 @@ trait ProfileValidationRules
     /**
      * Identity fields shared by registration and Account → Profile.
      *
-     * @return array<string, array<int, Unique|In|ValidationRule|array<mixed>|string>>
+     * @param  bool  $isUsernameChanging  When false, skip the fleet format/unique rules so a
+     *                                    legacy username does not block unrelated profile edits.
+     * @return array<string, array<int, Unique|In|ValidationRule|array<mixed>|string|Closure>>
      */
-    protected function profileIdentityRules(?int $userId = null): array
+    protected function profileIdentityRules(?int $userId = null, bool $isUsernameChanging = true): array
     {
         return [
             'first_name' => $this->nameRules(),
             'last_name' => ['nullable', 'string', 'max:255'],
             'email' => $this->emailRules($userId),
-            'username' => $this->usernameRules($userId),
+            'username' => $this->usernameRules($userId, $isUsernameChanging),
         ];
     }
 
     /**
      * Full Account → Profile rules, including locale and timezone.
      *
-     * @return array<string, array<int, Unique|In|ValidationRule|array<mixed>|string>>
+     * @return array<string, array<int, Unique|In|ValidationRule|array<mixed>|string|Closure>>
      */
-    protected function profileRules(?int $userId = null): array
+    protected function profileRules(?int $userId = null, bool $isUsernameChanging = true): array
     {
         return [
-            ...$this->profileIdentityRules($userId),
+            ...$this->profileIdentityRules($userId, $isUsernameChanging),
             'locale' => ['required', 'string', Rule::in(array_keys((array) config('i18n.available_locales', ['en' => 'English'])))],
             'timezone' => ['required', 'string', 'timezone:all'],
         ];

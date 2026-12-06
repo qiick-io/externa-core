@@ -208,12 +208,24 @@ class User extends Authenticatable implements PasskeyUser
     }
 
     /**
-     * Canonicalize usernames on every write, including CLI and seeder writes that bypass the
-     * request validators. The unique index then compares lowercase values on every database.
+     * Canonicalize usernames when they change. An unchanged legacy value keeps its stored case
+     * so editing another field never rewrites `Alice` to `alice` and collide with an existing
+     * case-variant row on case-sensitive unique indexes (SQLite / PostgreSQL).
      */
     public function setUsernameAttribute(?string $value): void
     {
-        $this->attributes['username'] = self::normalizeUsername($value);
+        $normalized = self::normalizeUsername($value);
+        $current = $this->attributes['username'] ?? null;
+
+        if (
+            $normalized !== null
+            && is_string($current)
+            && self::normalizeUsername($current) === $normalized
+        ) {
+            return;
+        }
+
+        $this->attributes['username'] = $normalized;
     }
 
     /**

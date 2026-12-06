@@ -72,6 +72,29 @@ See [First-run setup](docs/installation.md) for other installation methods.
 
 ### Behaviour changes
 
+**Usernames and Account → Sessions for SSO-only accounts.** Profile, Admin → Users and the
+`ManageUsers` AI tool share the same username rules (3–32 characters of `[a-z0-9._-]`,
+case-insensitive uniqueness). A username stored before this release that does not match the
+new format still works: format and unique checks run only when the username itself changes,
+so a person can still save their name or email. New or changed usernames are stored
+lower-cased. Released installs on SQLite or PostgreSQL may already hold case-variant pairs
+(`alice` and `Alice`). Editing one of those rows no longer rewrites its casing on an
+unrelated save; changing a username to a value that collides case-insensitively with another
+row returns a validation error instead of a 500. Before upgrading, find collisions with:
+
+```sql
+SELECT LOWER(username) AS normalised, COUNT(*) AS copies
+FROM users
+WHERE username IS NOT NULL
+GROUP BY LOWER(username)
+HAVING COUNT(*) > 1;
+```
+
+Rename or clear the extras so each normalised username is unique. Account → Sessions and
+Security still require a recent confirmation for password accounts. SSO-only accounts
+(`password` null) use a recent sign-in instead of the password form; after the confirmation
+timeout they must sign in again.
+
 **Owned API keys must satisfy both collection item filters.** Through 1.5.8, an owned key
 with an item filter on both its role and its owner's roles used the owner's effective
 filter alone. In 1.6, both filters must match.
