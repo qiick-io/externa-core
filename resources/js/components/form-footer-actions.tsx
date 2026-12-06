@@ -1,11 +1,11 @@
-import type { ReactNode } from 'react';
-import { useTranslation } from 'react-i18next';
-import { Button } from '@/components/ui/button';
-import { Spinner } from '@/components/ui/spinner';
-import { cn } from '@/lib/utils';
+import type { ReactNode } from "react";
+import { useTranslation } from "react-i18next";
+import { Button } from "@/components/ui/button";
+import { Spinner } from "@/components/ui/spinner";
+import { cn } from "@/lib/utils";
 
 export type FormFooterProcessingSlot =
-    'primary' | 'cancel' | 'auxiliary' | 'destructive';
+    "primary" | "cancel" | "auxiliary" | "destructive";
 
 export type FormFooterActionsProps = {
     /**
@@ -16,7 +16,7 @@ export type FormFooterActionsProps = {
     /** Optional leading icon inside the primary button (settings Save). */
     primaryIcon?: ReactNode;
     /** `type="submit"` when the footer sits outside a form that uses `form`. */
-    primaryType?: 'button' | 'submit';
+    primaryType?: "button" | "submit";
     primaryForm?: string;
     onPrimaryClick?: () => void;
     /** Outline Cancel immediately left of the primary; omit on Save-only bars. */
@@ -46,7 +46,7 @@ export type FormFooterActionsProps = {
      * (`…-cancel`) and primary (`…-primary`). Prefer this over
      * `primaryDataTest` for new screens.
      */
-    'data-test'?: string;
+    "data-test"?: string;
     /**
      * Exact `data-test` / `data-testid` on the primary when an existing
      * browser test still expects a legacy id such as `api-key-create-submit`.
@@ -65,7 +65,7 @@ export type FormFooterActionsProps = {
 export function FormFooterActions({
     primaryLabel,
     primaryIcon,
-    primaryType = 'submit',
+    primaryType = "submit",
     primaryForm,
     onPrimaryClick,
     cancelLabel,
@@ -75,15 +75,15 @@ export function FormFooterActions({
     status,
     isProcessing = false,
     isPrimaryDisabled = false,
-    processingSlot = 'primary',
+    processingSlot = "primary",
     className,
-    'data-test': dataTest,
+    "data-test": dataTest,
     primaryDataTest,
 }: FormFooterActionsProps) {
     const { t } = useTranslation();
-    const resolvedCancelLabel = cancelLabel ?? t('common.cancel');
+    const resolvedCancelLabel = cancelLabel ?? t("common.cancel");
     const hasStartActions = Boolean(destructive) || Boolean(auxiliary);
-    const hasCancel = typeof onCancel === 'function';
+    const hasCancel = typeof onCancel === "function";
     const primaryTestId =
         primaryDataTest ?? (dataTest ? `${dataTest}-primary` : undefined);
     const cancelTestId = dataTest ? `${dataTest}-cancel` : undefined;
@@ -91,7 +91,7 @@ export function FormFooterActions({
     return (
         <div
             className={cn(
-                'flex w-full flex-col gap-2 sm:flex-row sm:items-center sm:justify-between',
+                "flex w-full flex-col gap-2 sm:flex-row sm:items-center sm:justify-between",
                 className,
             )}
             data-test={dataTest}
@@ -116,7 +116,7 @@ export function FormFooterActions({
                     className="w-full sm:w-auto"
                     disabled={isProcessing || isPrimaryDisabled}
                     aria-busy={
-                        isProcessing && processingSlot === 'primary'
+                        isProcessing && processingSlot === "primary"
                             ? true
                             : undefined
                     }
@@ -124,7 +124,7 @@ export function FormFooterActions({
                     data-test={primaryTestId}
                     data-testid={primaryTestId}
                 >
-                    {isProcessing && processingSlot === 'primary' ? (
+                    {isProcessing && processingSlot === "primary" ? (
                         <Spinner />
                     ) : (
                         primaryIcon
@@ -139,7 +139,7 @@ export function FormFooterActions({
                         className="w-full sm:w-auto"
                         disabled={isProcessing}
                         aria-busy={
-                            isProcessing && processingSlot === 'cancel'
+                            isProcessing && processingSlot === "cancel"
                                 ? true
                                 : undefined
                         }
@@ -147,7 +147,7 @@ export function FormFooterActions({
                         data-test={cancelTestId}
                         data-testid={cancelTestId}
                     >
-                        {isProcessing && processingSlot === 'cancel' ? (
+                        {isProcessing && processingSlot === "cancel" ? (
                             <Spinner />
                         ) : null}
                         {resolvedCancelLabel}

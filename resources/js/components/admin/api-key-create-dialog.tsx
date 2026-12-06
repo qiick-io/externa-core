@@ -4,7 +4,6 @@ import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ApiKeyForm } from '@/components/api-keys/api-key-form';
 import type { ApiKeyFormValues } from '@/components/api-keys/api-key-form';
-import { Button } from '@/components/ui/button';
 import { FormFooterActions } from '@/components/form-footer-actions';
 import {
     Drawer,
