@@ -25,16 +25,7 @@
         "resources/js/components/keyboard-shortcuts.tsx",
         "resources/js/lib/shortcut-keys.ts",
         "resources/js/components/auth/invitation-flow.tsx",
-        "resources/js/lib/list-per-page.ts",
-        "resources/js/components/error-page.tsx",
-        "resources/js/pages/settings/general.tsx",
-        "resources/js/pages/settings/localization.tsx",
-        "resources/js/pages/settings/authentication-security.tsx",
-        "resources/js/pages/settings/sidebar.tsx",
-        "resources/js/pages/settings/integrations.tsx",
-        "resources/js/pages/settings/roles.tsx",
-        "resources/js/pages/settings/permissions.tsx",
-        "resources/js/pages/settings/jobs.tsx"
+        "resources/js/lib/list-per-page.ts"
     ],
     "ignoreDependencies": [
         "@codemirror/language",
@@ -48,6 +39,9 @@
     ],
     "ignoreIssues": {
         "resources/js/components/user-menu-content.tsx": [
+            "types"
+        ],
+        "resources/js/components/form-footer-actions.tsx": [
             "types"
         ]
     }
