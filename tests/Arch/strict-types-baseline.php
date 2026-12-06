@@ -141,7 +141,6 @@ return [
     'App\Http\Requests\Settings\UpdateProjectFilesSettingsRequest',
     'App\Http\Requests\Settings\UpdateProjectLocalizationSettingsRequest',
     'App\Http\Requests\Settings\UpdateProjectSecuritySettingsRequest',
-    'App\Http\Resources\Admin\ActivityLogResource',
     'App\Http\Resources\Admin\FileResource',
     'App\Http\Resources\Admin\PermissionResource',
     'App\Http\Resources\Admin\RoleResource',
