@@ -3,7 +3,13 @@ import { TranslatedInput } from '@/components/collections/field-settings/transla
 import { Button } from '@/components/ui/button';
 import { Field, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
-import { NativeSelect } from '@/components/ui/native-select';
+import {
+    Select,
+    SelectContent,
+    SelectItem,
+    SelectTrigger,
+    SelectValue,
+} from '@/components/ui/select';
 import { FIELD_VALIDATION_OPERATORS } from '@/lib/collection-field-types';
 import type {
     FieldValidationRule,
@@ -49,21 +55,22 @@ export function ValidationRuleBuilder({
                                         'collections.fieldSettings.rules.operator',
                                     )}
                                 </FieldLabel>
-                                <NativeSelect
-                                    id={`validation_operator_${index}`}
-                                    value={rule.operator}
-                                    onChange={(event) => {
-                                        const operator = event.target
-                                            .value as FieldValidationRule['operator'];
+                                <Select
+                        value={rule.operator}
+                        onValueChange={(value) => {
+                                        const operator = value as FieldValidationRule['operator'];
                                         const next = [...rules];
                                         next[index] = { operator };
                                         onRulesChange(next);
                                     }}
-                                    className="w-full"
-                                >
+                    >
+                        <SelectTrigger id={`validation_operator_${index}`} className="w-full">
+                            <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
                                     {FIELD_VALIDATION_OPERATORS.map(
                                         (option) => (
-                                            <option
+                                            <SelectItem
                                                 key={option.value}
                                                 value={option.value}
                                             >
@@ -74,10 +81,11 @@ export function ValidationRuleBuilder({
                                                             option.label,
                                                     },
                                                 )}
-                                            </option>
+                                            </SelectItem>
                                         ),
                                     )}
-                                </NativeSelect>
+                                </SelectContent>
+                    </Select>
                             </Field>
                             {meta?.needsValue ? (
                                 <Field>

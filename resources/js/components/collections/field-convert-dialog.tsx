@@ -14,9 +14,12 @@ import {
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import {
-    NativeSelect,
-    NativeSelectOption,
-} from '@/components/ui/native-select';
+    Select,
+    SelectContent,
+    SelectItem,
+    SelectTrigger,
+    SelectValue,
+} from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
 import { fieldTypeLabel } from '@/lib/collection-field-types';
 import { toast } from '@/lib/toast';
@@ -244,26 +247,29 @@ export function FieldConvertDialog({
                         <Label htmlFor="field-convert-type">
                             {t('collections.convert.targetType')}
                         </Label>
-                        <NativeSelect
-                            id="field-convert-type"
-                            value={toType}
-                            onChange={(event) => {
-                                setToType(event.target.value);
+                        <Select
+                        value={toType}
+                        onValueChange={(value) => {
+                                setToType(value);
                                 setPreview(null);
                             }}
-                            className="w-full"
-                        >
+                    >
+                        <SelectTrigger id="field-convert-type" className="w-full">
+                            <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
                             {[
                                 field.type,
                                 ...targets.filter(
                                     (type) => type !== field.type,
                                 ),
                             ].map((type) => (
-                                <NativeSelectOption key={type} value={type}>
+                                <SelectItem key={type} value={type}>
                                     {fieldTypeLabel(type, t)}
-                                </NativeSelectOption>
+                                </SelectItem>
                             ))}
-                        </NativeSelect>
+                        </SelectContent>
+                    </Select>
                     </div>
 
                     <div className="flex items-center justify-between gap-4">

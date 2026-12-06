@@ -5,7 +5,13 @@ import { useTranslation } from 'react-i18next';
 import { PaginatedMultiSelect } from '@/components/admin/paginated-multi-select';
 import { Button } from '@/components/ui/button';
 import { ButtonGroup } from '@/components/ui/button-group';
-import { NativeSelect } from '@/components/ui/native-select';
+import {
+    Select,
+    SelectContent,
+    SelectItem,
+    SelectTrigger,
+    SelectValue,
+} from '@/components/ui/select';
 import { parseM2aFieldSettings } from '@/lib/collection-field-types';
 import type { RelatedCollectionOption } from '@/lib/collection-field-types';
 import { createSortableList } from '@/lib/create-sortable-list';
@@ -205,28 +211,30 @@ export function M2aFieldInput({
                                         <GripVertical className="size-4" />
                                     </button>
                                 ) : null}
-                                <NativeSelect
-                                    className="max-w-xs"
-                                    value={block.related_collection_id}
-                                    disabled={readonly}
-                                    onChange={(event) =>
-                                        updateBlock(block.id, {
+                                <Select
+                        value={block.related_collection_id}
+                        disabled={readonly}
+                        onValueChange={(value) => updateBlock(block.id, {
                                             related_collection_id: Number(
-                                                event.target.value,
+                                                value,
                                             ),
                                             related_item_id: 0,
-                                        })
-                                    }
-                                >
+                                        })}
+                    >
+                        <SelectTrigger className="max-w-xs">
+                            <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
                                     {allowedCollections.map((collection) => (
-                                        <option
+                                        <SelectItem
                                             key={collection.id}
                                             value={collection.id}
                                         >
                                             {collection.name}
-                                        </option>
+                                        </SelectItem>
                                     ))}
-                                </NativeSelect>
+                                </SelectContent>
+                    </Select>
                                 {!readonly ? (
                                     <div className="ml-auto flex gap-1">
                                         <ButtonGroup>

@@ -4,7 +4,6 @@ import { Trans, useTranslation } from 'react-i18next';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { NativeSelect } from '@/components/ui/native-select';
 import {
     Popover,
     PopoverContent,
@@ -221,44 +220,61 @@ export function ItemFiltersBuilder({
                                     key={rule.id}
                                     className="flex flex-wrap items-center gap-2"
                                 >
-                                    <NativeSelect
-                                        className="min-w-24 flex-1"
+                                    <Select
                                         value={rule.field}
-                                        aria-label={t('a11y.filterField')}
-                                        onChange={(e) =>
+                                        onValueChange={(value) =>
                                             updateRule(rule.id, {
-                                                field: e.target.value,
+                                                field: value,
                                             })
                                         }
                                     >
-                                        {filterableFields.map((field) => (
-                                            <option
-                                                key={field.name}
-                                                value={field.name}
-                                            >
-                                                {field.name}
-                                            </option>
-                                        ))}
-                                    </NativeSelect>
-                                    <NativeSelect
-                                        className="min-w-28"
+                                        <SelectTrigger
+                                            className="min-w-24 flex-1"
+                                            aria-label={t('a11y.filterField')}
+                                        >
+                                            <SelectValue />
+                                        </SelectTrigger>
+                                        <SelectContent>
+                                            {filterableFields.map((field) => (
+                                                <SelectItem
+                                                    key={field.name}
+                                                    value={field.name}
+                                                >
+                                                    {field.name}
+                                                </SelectItem>
+                                            ))}
+                                        </SelectContent>
+                                    </Select>
+                                    <Select
                                         value={rule.operator}
-                                        aria-label={t('a11y.filterOperator')}
-                                        onChange={(e) =>
+                                        onValueChange={(value) =>
                                             updateRule(rule.id, {
-                                                operator: e.target
-                                                    .value as FilterOperator,
+                                                operator:
+                                                    value as FilterOperator,
                                             })
                                         }
                                     >
-                                        {FILTER_OPERATORS.map((op) => (
-                                            <option key={op} value={op}>
-                                                {t(
-                                                    `collections.itemsList.operators.${op.slice(1)}`,
-                                                )}
-                                            </option>
-                                        ))}
-                                    </NativeSelect>
+                                        <SelectTrigger
+                                            className="min-w-28"
+                                            aria-label={t(
+                                                'a11y.filterOperator',
+                                            )}
+                                        >
+                                            <SelectValue />
+                                        </SelectTrigger>
+                                        <SelectContent>
+                                            {FILTER_OPERATORS.map((op) => (
+                                                <SelectItem
+                                                    key={op}
+                                                    value={op}
+                                                >
+                                                    {t(
+                                                        `collections.itemsList.operators.${op.slice(1)}`,
+                                                    )}
+                                                </SelectItem>
+                                            ))}
+                                        </SelectContent>
+                                    </Select>
                                     {operatorNeedsValue(rule.operator) ? (
                                         <Input
                                             className="min-w-24 flex-1"

@@ -1,7 +1,13 @@
 import { useTranslation } from 'react-i18next';
 import { SettingCheckbox } from '@/components/collections/field-settings/settings-layout';
 import { Field, FieldLabel } from '@/components/ui/field';
-import { NativeSelect } from '@/components/ui/native-select';
+import {
+    Select,
+    SelectContent,
+    SelectItem,
+    SelectTrigger,
+    SelectValue,
+} from '@/components/ui/select';
 
 export type AccordionGroupSettings = {
     accordionMode: boolean;
@@ -100,29 +106,29 @@ export function GroupsSettings({
                     <FieldLabel htmlFor="accordion_start">
                         {t('collections.fieldSettings.groups.initialState')}
                     </FieldLabel>
-                    <NativeSelect
-                        id="accordion_start"
+                    <Select
                         value={
                             accordionSettings.accordionMode &&
                             accordionSettings.start === 'opened'
                                 ? 'closed'
                                 : accordionSettings.start
                         }
-                        onChange={(event) =>
-                            onAccordionSettingsChange((current) => ({
+                        onValueChange={(value) => onAccordionSettingsChange((current) => ({
                                 ...current,
-                                start: event.target
-                                    .value as AccordionGroupSettings['start'],
-                            }))
-                        }
-                        className="w-full"
+                                start: value as AccordionGroupSettings['start'],
+                            }))}
                     >
+                        <SelectTrigger id="accordion_start" className="w-full">
+                            <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
                         {startChoices.map((choice) => (
-                            <option key={choice.value} value={choice.value}>
+                            <SelectItem key={choice.value} value={choice.value}>
                                 {choice.label}
-                            </option>
+                            </SelectItem>
                         ))}
-                    </NativeSelect>
+                    </SelectContent>
+                    </Select>
                 </Field>
                 <p className="text-sm text-muted-foreground">
                     {t('collections.fieldSettings.groups.accordionHint')}
@@ -138,25 +144,25 @@ export function GroupsSettings({
                     <FieldLabel htmlFor="detail_start">
                         {t('collections.fieldSettings.groups.initialState')}
                     </FieldLabel>
-                    <NativeSelect
-                        id="detail_start"
+                    <Select
                         value={detailSettings.start}
-                        onChange={(event) =>
-                            onDetailSettingsChange((current) => ({
+                        onValueChange={(value) => onDetailSettingsChange((current) => ({
                                 ...current,
-                                start: event.target
-                                    .value as DetailGroupSettings['start'],
-                            }))
-                        }
-                        className="w-full"
+                                start: value as DetailGroupSettings['start'],
+                            }))}
                     >
-                        <option value="open">
+                        <SelectTrigger id="detail_start" className="w-full">
+                            <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                        <SelectItem value="open">
                             {t('collections.fieldSettings.groups.open')}
-                        </option>
-                        <option value="closed">
+                        </SelectItem>
+                        <SelectItem value="closed">
                             {t('collections.fieldSettings.groups.closed')}
-                        </option>
-                    </NativeSelect>
+                        </SelectItem>
+                    </SelectContent>
+                    </Select>
                 </Field>
             </div>
         );

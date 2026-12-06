@@ -15,9 +15,12 @@ import {
 } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import {
-    NativeSelect,
-    NativeSelectOption,
-} from '@/components/ui/native-select';
+    Select,
+    SelectContent,
+    SelectItem,
+    SelectTrigger,
+    SelectValue,
+} from '@/components/ui/select';
 
 /**
  * The baseline fields of a new key, keyed like the columns and the request payload
@@ -163,31 +166,34 @@ export function ApiKeyForm({
                         <FieldLabel htmlFor={`${id}-role`}>
                             {t('apiKeys.form.role')} *
                         </FieldLabel>
-                        <NativeSelect
-                            id={`${id}-role`}
+                        <Select
                             value={role.value}
                             disabled={isProcessing}
-                            aria-required="true"
-                            aria-invalid={Boolean(role.error)}
-                            aria-describedby={
-                                role.error ? `${id}-role-error` : undefined
-                            }
-                            onChange={(event) =>
-                                role.onChange(event.target.value)
-                            }
+                            onValueChange={role.onChange}
                         >
-                            <NativeSelectOption value="" disabled>
-                                {t('apiKeys.form.selectRole')}
-                            </NativeSelectOption>
-                            {role.options.map((option) => (
-                                <NativeSelectOption
-                                    key={option.value}
-                                    value={option.value}
-                                >
-                                    {option.label}
-                                </NativeSelectOption>
-                            ))}
-                        </NativeSelect>
+                            <SelectTrigger
+                                id={`${id}-role`}
+                                aria-required="true"
+                                aria-invalid={Boolean(role.error)}
+                                aria-describedby={
+                                    role.error ? `${id}-role-error` : undefined
+                                }
+                            >
+                                <SelectValue
+                                    placeholder={t('apiKeys.form.selectRole')}
+                                />
+                            </SelectTrigger>
+                            <SelectContent>
+                                {role.options.map((option) => (
+                                    <SelectItem
+                                        key={option.value}
+                                        value={option.value}
+                                    >
+                                        {option.label}
+                                    </SelectItem>
+                                ))}
+                            </SelectContent>
+                        </Select>
                         <FieldError id={`${id}-role-error`}>
                             {role.error}
                         </FieldError>

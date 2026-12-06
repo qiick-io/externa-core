@@ -38,7 +38,13 @@ import {
     InputGroupInput,
 } from '@/components/ui/input-group';
 import { Label } from '@/components/ui/label';
-import { NativeSelect } from '@/components/ui/native-select';
+import {
+    Select,
+    SelectContent,
+    SelectItem,
+    SelectTrigger,
+    SelectValue,
+} from '@/components/ui/select';
 import { Spinner } from '@/components/ui/spinner';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Textarea } from '@/components/ui/textarea';
@@ -351,30 +357,28 @@ export function AiContextAttachDialog({
                                 />
                             </InputGroup>
                             {tab === 'items' ? (
-                                <NativeSelect
-                                    value={collectionId ?? ''}
-                                    // Keep arrow keys in the select, away from the cmdk list.
-                                    onKeyDown={(event) =>
-                                        event.stopPropagation()
-                                    }
-                                    onChange={(event) =>
-                                        setCollectionId(
-                                            event.target.value
-                                                ? Number(event.target.value)
+                                <Select
+                        value={collectionId ?? ''}
+                        onValueChange={(value) => setCollectionId(
+                                            value
+                                                ? Number(value)
                                                 : null,
-                                        )
-                                    }
-                                    aria-label={t('ai.context.collectionAria')}
-                                >
+                                        )}
+                    >
+                        <SelectTrigger aria-label={t('ai.context.collectionAria')}>
+                            <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
                                     {collections.map((collection) => (
-                                        <option
+                                        <SelectItem
                                             key={collection.id}
                                             value={collection.id}
                                         >
                                             {collection.name}
-                                        </option>
+                                        </SelectItem>
                                     ))}
-                                </NativeSelect>
+                                </SelectContent>
+                    </Select>
                             ) : null}
                             {tab === 'files' && onPickUploadFiles ? (
                                 <Button

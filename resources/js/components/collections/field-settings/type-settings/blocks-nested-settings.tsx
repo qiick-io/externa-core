@@ -8,7 +8,13 @@ import {
     FieldSet,
 } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
-import { NativeSelect } from '@/components/ui/native-select';
+import {
+    Select,
+    SelectContent,
+    SelectItem,
+    SelectTrigger,
+    SelectValue,
+} from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
 import { parseAllowedCollectionIds } from '@/lib/collection-field-types';
 import type { RelatedCollectionOption } from '@/lib/collection-field-types';
@@ -49,32 +55,37 @@ export function NestedRelationSettings({
                         'collections.fieldSettings.relational.relatedCollection',
                     )}
                 </FieldLabel>
-                <NativeSelect
-                    value={relatedCollectionId}
-                    onChange={(event) =>
-                        onChange({
+                <Select
+                        value={(relatedCollectionId) || 'none'}
+                        onValueChange={(value) => {
+                            const next = value === 'none' ? '' : value;
+                            onChange({
                             ...settings,
-                            related_collection_id: event.target.value
-                                ? Number(event.target.value)
+                            related_collection_id: next
+                                ? Number(next)
                                 : null,
-                        })
-                    }
-                    className="w-full"
-                >
-                    <option value="">
+                        });
+                        }}
+                    >
+                        <SelectTrigger className="w-full">
+                            <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                    <SelectItem value="none">
                         {t(
                             'collections.fieldSettings.relational.selectCollection',
                         )}
-                    </option>
+                    </SelectItem>
                     {relatedCollections.map((relatedCollection) => (
-                        <option
+                        <SelectItem
                             key={relatedCollection.id}
                             value={String(relatedCollection.id)}
                         >
                             {relatedCollection.name}
-                        </option>
+                        </SelectItem>
                     ))}
-                </NativeSelect>
+                </SelectContent>
+                    </Select>
             </Field>
             <Field>
                 <FieldLabel>

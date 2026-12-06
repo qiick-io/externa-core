@@ -4,7 +4,13 @@ import { SettingCheckbox } from '@/components/collections/field-settings/setting
 import { TranslatedInput } from '@/components/collections/field-settings/translated-input';
 import { Field, FieldDescription, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
-import { NativeSelect } from '@/components/ui/native-select';
+import {
+    Select,
+    SelectContent,
+    SelectItem,
+    SelectTrigger,
+    SelectValue,
+} from '@/components/ui/select';
 import {
     STRING_INPUT_TYPES,
     parseApiAutocompleteFieldSettings,
@@ -61,26 +67,27 @@ export function TextNumbersSettings({
                                 'collections.fieldSettings.textNumbers.inputType',
                             )}
                         </FieldLabel>
-                        <NativeSelect
-                            id="input_type"
-                            value={stringSettings.inputType}
-                            onChange={(event) =>
-                                onStringSettingsChange((current) => ({
+                        <Select
+                        value={stringSettings.inputType}
+                        onValueChange={(value) => onStringSettingsChange((current) => ({
                                     ...current,
-                                    inputType: event.target.value,
-                                }))
-                            }
-                            className="w-full"
-                        >
+                                    inputType: value,
+                                }))}
+                    >
+                        <SelectTrigger id="input_type" className="w-full">
+                            <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
                             {STRING_INPUT_TYPES.map((option) => (
-                                <option key={option.value} value={option.value}>
+                                <SelectItem key={option.value} value={option.value}>
                                     {t(
                                         `collections.fieldSettings.textNumbers.inputTypes.${option.value}`,
                                         { defaultValue: option.label },
                                     )}
-                                </option>
+                                </SelectItem>
                             ))}
-                        </NativeSelect>
+                        </SelectContent>
+                    </Select>
                     </Field>
                     <Field>
                         <FieldLabel htmlFor="string_max_length">
@@ -570,31 +577,32 @@ function ApiAutocompleteSettingsPanel({
                     <FieldLabel htmlFor="api_trigger">
                         {t('collections.fieldSettings.textNumbers.trigger')}
                     </FieldLabel>
-                    <NativeSelect
-                        id="api_trigger"
+                    <Select
                         value={settings.trigger}
-                        onChange={(event) =>
-                            onChange((current) => ({
+                        onValueChange={(value) => onChange((current) => ({
                                 ...current,
                                 trigger:
-                                    event.target.value === 'throttle'
+                                    value === 'throttle'
                                         ? 'throttle'
                                         : 'debounce',
-                            }))
-                        }
-                        className="w-full"
+                            }))}
                     >
-                        <option value="debounce">
+                        <SelectTrigger id="api_trigger" className="w-full">
+                            <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                        <SelectItem value="debounce">
                             {t(
                                 'collections.fieldSettings.textNumbers.debounce',
                             )}
-                        </option>
-                        <option value="throttle">
+                        </SelectItem>
+                        <SelectItem value="throttle">
                             {t(
                                 'collections.fieldSettings.textNumbers.throttle',
                             )}
-                        </option>
-                    </NativeSelect>
+                        </SelectItem>
+                    </SelectContent>
+                    </Select>
                 </Field>
                 <Field>
                     <FieldLabel htmlFor="api_rate">

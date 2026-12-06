@@ -18,7 +18,13 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { ButtonGroup } from '@/components/ui/button-group';
 import { Label } from '@/components/ui/label';
-import { NativeSelect } from '@/components/ui/native-select';
+import {
+    Select,
+    SelectContent,
+    SelectItem,
+    SelectTrigger,
+    SelectValue,
+} from '@/components/ui/select';
 import {
     getFieldDisplayName,
     getFieldNote,
@@ -426,26 +432,28 @@ export function BlocksFieldInput({
                                         {summary}
                                     </span>
                                 ) : null}
-                                <NativeSelect
-                                    className="max-w-xs"
-                                    value={block.type}
-                                    disabled={readonly}
-                                    onChange={(event) =>
-                                        updateBlock(block.id, {
-                                            type: event.target.value,
+                                <Select
+                        value={block.type}
+                        disabled={readonly}
+                        onValueChange={(value) => updateBlock(block.id, {
+                                            type: value,
                                             data: {},
-                                        })
-                                    }
-                                >
+                                        })}
+                    >
+                        <SelectTrigger className="max-w-xs">
+                            <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
                                     {blockTypes.map((entry) => (
-                                        <option
+                                        <SelectItem
                                             key={entry.key}
                                             value={entry.key}
                                         >
                                             {entry.label}
-                                        </option>
+                                        </SelectItem>
                                     ))}
-                                </NativeSelect>
+                                </SelectContent>
+                    </Select>
                                 {!readonly ? (
                                     <div className="ml-auto flex gap-1">
                                         <ButtonGroup>

@@ -1,3 +1,4 @@
+import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { SettingCheckbox } from '@/components/collections/field-settings/settings-layout';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -9,7 +10,13 @@ import {
     FieldSet,
 } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
-import { NativeSelect } from '@/components/ui/native-select';
+import {
+    Select,
+    SelectContent,
+    SelectItem,
+    SelectTrigger,
+    SelectValue,
+} from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
 import {
     parseFilesFieldSettings,
@@ -18,6 +25,36 @@ import {
     parseRelationFieldSettings,
 } from '@/lib/collection-field-types';
 import type { RelatedCollectionOption } from '@/lib/collection-field-types';
+
+
+function NamedSelectField({
+    id,
+    name,
+    defaultValue,
+    className,
+    children,
+}: {
+    id: string;
+    name: string;
+    defaultValue: string;
+    className?: string;
+    children: ReactNode;
+}) {
+    const [value, setValue] = useState(defaultValue);
+
+    return (
+        <>
+            <input type="hidden" name={name} value={value} />
+            <Select value={value} onValueChange={setValue}>
+                <SelectTrigger id={id} className={className}>
+                    <SelectValue />
+                </SelectTrigger>
+                <SelectContent>{children}</SelectContent>
+            </Select>
+        </>
+    );
+}
+
 
 type RelationalSettingsProps = {
     fieldType: string;
@@ -214,28 +251,32 @@ export function RelationalSettings({
                                 'collections.fieldSettings.relational.relatedCollection',
                             )}
                         </FieldLabel>
-                        <NativeSelect
-                            id="related_collection_id"
-                            value={relatedCollectionId}
-                            onChange={(event) =>
-                                onRelatedCollectionIdChange(event.target.value)
-                            }
-                            className="w-full"
-                        >
-                            <option value="">
+                        <Select
+                        value={(relatedCollectionId) || 'none'}
+                        onValueChange={(value) => {
+                            const next = value === 'none' ? '' : value;
+                            onRelatedCollectionIdChange(next);
+                        }}
+                    >
+                        <SelectTrigger id="related_collection_id" className="w-full">
+                            <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                            <SelectItem value="none">
                                 {t(
                                     'collections.fieldSettings.relational.selectCollection',
                                 )}
-                            </option>
+                            </SelectItem>
                             {relatedCollections.map((relatedCollection) => (
-                                <option
+                                <SelectItem
                                     key={relatedCollection.id}
                                     value={String(relatedCollection.id)}
                                 >
                                     {relatedCollection.name}
-                                </option>
+                                </SelectItem>
                             ))}
-                        </NativeSelect>
+                        </SelectContent>
+                    </Select>
                     </Field>
                     <Field>
                         <FieldLabel htmlFor="display_field">
@@ -296,23 +337,23 @@ export function RelationalSettings({
                         <FieldLabel htmlFor="relation_layout">
                             {t('collections.fieldSettings.relational.layout')}
                         </FieldLabel>
-                        <NativeSelect
-                            id="relation_layout"
-                            name="settings[layout]"
-                            defaultValue={relationSettings.layout}
-                            className="w-full"
-                        >
-                            <option value="list">
+                        <NamedSelectField
+                    id="relation_layout"
+                    name="settings[layout]"
+                    defaultValue={relationSettings.layout}
+                    className="w-full"
+                >
+<SelectItem value="list">
                                 {t(
                                     'collections.fieldSettings.relational.layoutList',
                                 )}
-                            </option>
-                            <option value="table">
+                            </SelectItem>
+                            <SelectItem value="table">
                                 {t(
                                     'collections.fieldSettings.relational.layoutTable',
                                 )}
-                            </option>
-                        </NativeSelect>
+                            </SelectItem>
+                </NamedSelectField>
                     </Field>
                 ) : null}
                 <SettingCheckbox

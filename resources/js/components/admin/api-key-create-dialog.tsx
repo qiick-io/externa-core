@@ -21,9 +21,12 @@ import {
 } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import {
-    NativeSelect,
-    NativeSelectOption,
-} from '@/components/ui/native-select';
+    Select,
+    SelectContent,
+    SelectItem,
+    SelectTrigger,
+    SelectValue,
+} from '@/components/ui/select';
 import { useReturnFocus } from '@/hooks/use-return-focus';
 import type { ApiKeyScopeAction } from '@/lib/api-key-scopes';
 import apiKeys from '@/routes/api-keys';
@@ -194,22 +197,21 @@ export function ApiKeyCreateDialog({
                             <FieldLabel htmlFor="api-key-owner">
                                 {t('settings.apiKeys.owner')}
                             </FieldLabel>
-                            <NativeSelect
-                                id="api-key-owner"
-                                value={form.data.owner_id}
-                                onChange={(event) =>
-                                    form.setData('owner_id', event.target.value)
-                                }
-                                disabled={form.processing}
-                                aria-invalid={Boolean(ownerError)}
-                                aria-describedby={
+                            <Select
+                        value={form.data.owner_id}
+                        disabled={form.processing}
+                        onValueChange={(value) => form.setData('owner_id', value)}
+                    >
+                        <SelectTrigger id="api-key-owner" aria-invalid={Boolean(ownerError)} aria-describedby={
                                     ownerError
                                         ? 'api-key-owner-error'
                                         : 'api-key-owner-hint'
-                                }
-                            >
+                                }>
+                            <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
                                 {owners.map((owner) => (
-                                    <NativeSelectOption
+                                    <SelectItem
                                         key={owner.id}
                                         value={owner.id}
                                     >
@@ -217,9 +219,10 @@ export function ApiKeyCreateDialog({
                                             name: owner.name,
                                             email: owner.email,
                                         })}
-                                    </NativeSelectOption>
+                                    </SelectItem>
                                 ))}
-                            </NativeSelect>
+                            </SelectContent>
+                    </Select>
                             <FieldDescription id="api-key-owner-hint">
                                 {t('settings.apiKeys.ownerHelp')}
                             </FieldDescription>

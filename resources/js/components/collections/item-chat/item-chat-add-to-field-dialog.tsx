@@ -8,7 +8,13 @@ import {
     DialogTitle,
 } from '@/components/ui/dialog';
 import { Label } from '@/components/ui/label';
-import { NativeSelect } from '@/components/ui/native-select';
+import {
+    Select,
+    SelectContent,
+    SelectItem,
+    SelectTrigger,
+    SelectValue,
+} from '@/components/ui/select';
 import { addChatAttachmentToField } from '@/lib/item-chat-api';
 import type { ChatAttachment, ChatScope } from '@/lib/item-chat-api';
 import type { CollectionFieldRow } from '@/types/collections';
@@ -63,20 +69,21 @@ export function ItemChatAddToFieldDialog({
                         <Label htmlFor="item-chat-add-field">
                             {t('collections.itemChat.selectField')}
                         </Label>
-                        <NativeSelect
-                            id="item-chat-add-field"
-                            className="w-full"
-                            value={fieldName}
-                            onChange={(event) =>
-                                onFieldNameChange(event.target.value)
-                            }
-                        >
+                        <Select
+                        value={fieldName}
+                        onValueChange={(value) => onFieldNameChange(value)}
+                    >
+                        <SelectTrigger id="item-chat-add-field" className="w-full">
+                            <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
                             {fileFields.map((field) => (
-                                <option key={field.id} value={field.name}>
+                                <SelectItem key={field.id} value={field.name}>
                                     {field.name} ({field.type})
-                                </option>
+                                </SelectItem>
                             ))}
-                        </NativeSelect>
+                        </SelectContent>
+                    </Select>
                     </div>
                 )}
                 <DialogFooter>

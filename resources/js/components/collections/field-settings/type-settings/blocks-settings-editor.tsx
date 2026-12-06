@@ -15,7 +15,13 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Field, FieldDescription, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { NativeSelect } from '@/components/ui/native-select';
+import {
+    Select,
+    SelectContent,
+    SelectItem,
+    SelectTrigger,
+    SelectValue,
+} from '@/components/ui/select';
 import {
     DEFAULT_BLOCKS_DEPTH,
     MAX_BLOCKS_DEPTH,
@@ -281,11 +287,11 @@ export function BlocksSettingsEditor({
                                                     })
                                                 }
                                             />
-                                            <NativeSelect
-                                                value={field.type}
-                                                onChange={(event) => {
+                                            <Select
+                        value={field.type}
+                        onValueChange={(value) => {
                                                     const type =
-                                                        event.target.value;
+                                                        value;
                                                     updateBlock(blockIndex, {
                                                         fields: blockType.fields.map(
                                                             (entry, index) =>
@@ -316,10 +322,13 @@ export function BlocksSettingsEditor({
                                                         ),
                                                     });
                                                 }}
-                                                className="w-full"
-                                            >
+                    >
+                        <SelectTrigger className="w-full">
+                            <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
                                                 {allowedTypes.map((type) => (
-                                                    <option
+                                                    <SelectItem
                                                         key={type}
                                                         value={type}
                                                     >
@@ -327,9 +336,10 @@ export function BlocksSettingsEditor({
                                                             type,
                                                             t,
                                                         )}
-                                                    </option>
+                                                    </SelectItem>
                                                 ))}
-                                            </NativeSelect>
+                                            </SelectContent>
+                    </Select>
                                             <label className="flex items-center gap-2 text-sm">
                                                 <Checkbox
                                                     checked={field.translatable}

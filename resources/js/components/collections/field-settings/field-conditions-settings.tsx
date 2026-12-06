@@ -4,7 +4,13 @@ import { SettingCheckbox } from '@/components/collections/field-settings/setting
 import { Button } from '@/components/ui/button';
 import { Field, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
-import { NativeSelect } from '@/components/ui/native-select';
+import {
+    Select,
+    SelectContent,
+    SelectItem,
+    SelectTrigger,
+    SelectValue,
+} from '@/components/ui/select';
 import { parseFieldConditions } from '@/lib/field-conditions';
 import type {
     FieldConditionOperator,
@@ -125,24 +131,25 @@ export function FieldConditionsSettings({
                 <FieldLabel htmlFor="condition_logic">
                     {t('collections.fieldSettings.conditions.match')}
                 </FieldLabel>
-                <NativeSelect
-                    id="condition_logic"
-                    className="w-full"
-                    value={conditions.logic}
-                    onChange={(event) =>
-                        onChange({
+                <Select
+                        value={conditions.logic}
+                        onValueChange={(value) => onChange({
                             ...conditions,
-                            logic: event.target.value === 'or' ? 'or' : 'and',
-                        })
-                    }
-                >
-                    <option value="and">
+                            logic: value === 'or' ? 'or' : 'and',
+                        })}
+                    >
+                        <SelectTrigger id="condition_logic" className="w-full">
+                            <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                    <SelectItem value="and">
                         {t('collections.fieldSettings.conditions.matchAll')}
-                    </option>
-                    <option value="or">
+                    </SelectItem>
+                    <SelectItem value="or">
                         {t('collections.fieldSettings.conditions.matchAny')}
-                    </option>
-                </NativeSelect>
+                    </SelectItem>
+                </SelectContent>
+                    </Select>
             </Field>
 
             <div className="space-y-3">
@@ -157,44 +164,49 @@ export function FieldConditionsSettings({
                                     'collections.fieldSettings.conditions.field',
                                 )}
                             </FieldLabel>
-                            <NativeSelect
-                                className="w-full"
-                                value={rule.field}
-                                onChange={(event) => {
+                            <Select
+                        value={(rule.field) || 'none'}
+                        onValueChange={(value) => {
+                            const next = value === 'none' ? '' : value;
+                            {
                                     const rules = conditions.rules.map(
                                         (entry, entryIndex) =>
                                             entryIndex === index
                                                 ? {
                                                       ...entry,
-                                                      field: event.target.value,
+                                                      field: next,
                                                   }
                                                 : entry,
                                     );
                                     onChange({ ...conditions, rules });
-                                }}
-                            >
-                                <option value="">
+                                }
+                        }}
+                    >
+                        <SelectTrigger className="w-full">
+                            <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                                <SelectItem value="none">
                                     {t(
                                         'collections.fieldSettings.conditions.selectField',
                                     )}
-                                </option>
+                                </SelectItem>
                                 {siblingFieldNames.map((name) => (
-                                    <option key={name} value={name}>
+                                    <SelectItem key={name} value={name}>
                                         {name}
-                                    </option>
+                                    </SelectItem>
                                 ))}
-                            </NativeSelect>
+                            </SelectContent>
+                    </Select>
                         </Field>
                         <Field>
                             <FieldLabel>
                                 {t('collections.fieldSettings.rules.operator')}
                             </FieldLabel>
-                            <NativeSelect
-                                className="w-full"
-                                value={rule.operator}
-                                onChange={(event) => {
-                                    const operator = event.target
-                                        .value as FieldConditionOperator;
+                            <Select
+                        value={rule.operator}
+                        onValueChange={(value) => {
+                                    const operator = value as FieldConditionOperator;
                                     const rules = conditions.rules.map(
                                         (entry, entryIndex) =>
                                             entryIndex === index
@@ -211,16 +223,21 @@ export function FieldConditionsSettings({
                                     );
                                     onChange({ ...conditions, rules });
                                 }}
-                            >
+                    >
+                        <SelectTrigger className="w-full">
+                            <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
                                 {OPERATORS.map((operator) => (
-                                    <option
+                                    <SelectItem
                                         key={operator.value}
                                         value={operator.value}
                                     >
                                         {t(operator.labelKey)}
-                                    </option>
+                                    </SelectItem>
                                 ))}
-                            </NativeSelect>
+                            </SelectContent>
+                    </Select>
                         </Field>
                         {VALUELESS.includes(rule.operator) ? (
                             <div />
@@ -250,8 +267,7 @@ export function FieldConditionsSettings({
                                                 entryIndex === index
                                                     ? {
                                                           ...entry,
-                                                          value: event.target
-                                                              .value,
+                                                          value: event.target.value,
                                                       }
                                                     : entry,
                                         );

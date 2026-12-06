@@ -1,9 +1,15 @@
+import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Combobox } from '@/components/admin/combobox';
 import { Field, FieldError, FieldLabel } from '@/components/ui/field';
 import {
-    NativeSelect,
-    NativeSelectOption,
-} from '@/components/ui/native-select';
+    Select,
+    SelectContent,
+    SelectItem,
+    SelectTrigger,
+    SelectValue,
+} from '@/components/ui/select';
+import { timezoneComboboxOptions } from '@/lib/timezone-combobox-options';
 
 type ProfileLocaleFieldsProps = {
     /** Current locale code (user preference, or page fallback). */
@@ -19,7 +25,9 @@ type ProfileLocaleFieldsProps = {
 };
 
 /**
- * Locale and timezone selects on the profile form (qiick shape: same fields as externa/instituta).
+ * Locale Select and searchable timezone Combobox on the profile form
+ * (qiick shape: same fields as externa/instituta). Hidden inputs keep the
+ * surrounding Form submit payload identical to the former native selects.
  */
 export default function ProfileLocaleFields({
     defaultLocale,
@@ -29,6 +37,20 @@ export default function ProfileLocaleFields({
     errors,
 }: ProfileLocaleFieldsProps) {
     const { t } = useTranslation();
+    const [locale, setLocale] = useState(defaultLocale);
+    const [timezone, setTimezone] = useState(defaultTimezone);
+    const timezoneOptions = useMemo(
+        () => timezoneComboboxOptions(timezones, timezone),
+        [timezones, timezone],
+    );
+    const localeOptions = useMemo(
+        () =>
+            Object.entries(availableLocales).map(([code, label]) => ({
+                value: code,
+                label,
+            })),
+        [availableLocales],
+    );
 
     return (
         <>
@@ -37,23 +59,29 @@ export default function ProfileLocaleFields({
                     {t('settings.profile.locale')}
                 </FieldLabel>
 
-                <NativeSelect
-                    id="locale"
-                    name="locale"
-                    required
-                    defaultValue={defaultLocale}
-                    className="w-full"
-                    aria-invalid={errors.locale ? true : undefined}
-                    aria-describedby={
-                        errors.locale ? 'locale-error' : undefined
-                    }
-                >
-                    {Object.entries(availableLocales).map(([code, label]) => (
-                        <NativeSelectOption key={code} value={code}>
-                            {label}
-                        </NativeSelectOption>
-                    ))}
-                </NativeSelect>
+                <input type="hidden" name="locale" value={locale} />
+                <Select value={locale} onValueChange={setLocale} required>
+                    <SelectTrigger
+                        id="locale"
+                        className="w-full"
+                        aria-invalid={errors.locale ? true : undefined}
+                        aria-describedby={
+                            errors.locale ? 'locale-error' : undefined
+                        }
+                    >
+                        <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                        {localeOptions.map((option) => (
+                            <SelectItem
+                                key={option.value}
+                                value={option.value}
+                            >
+                                {option.label}
+                            </SelectItem>
+                        ))}
+                    </SelectContent>
+                </Select>
 
                 <FieldError id="locale-error">{errors.locale}</FieldError>
             </Field>
@@ -63,23 +91,15 @@ export default function ProfileLocaleFields({
                     {t('settings.profile.timezone')}
                 </FieldLabel>
 
-                <NativeSelect
+                <input type="hidden" name="timezone" value={timezone} />
+                <Combobox
                     id="timezone"
-                    name="timezone"
-                    required
-                    defaultValue={defaultTimezone}
+                    options={timezoneOptions}
+                    value={timezone}
+                    onValueChange={setTimezone}
+                    aria-label={t('settings.profile.timezone')}
                     className="w-full"
-                    aria-invalid={errors.timezone ? true : undefined}
-                    aria-describedby={
-                        errors.timezone ? 'timezone-error' : undefined
-                    }
-                >
-                    {timezones.map((timezone) => (
-                        <NativeSelectOption key={timezone} value={timezone}>
-                            {timezone}
-                        </NativeSelectOption>
-                    ))}
-                </NativeSelect>
+                />
 
                 <FieldError id="timezone-error">{errors.timezone}</FieldError>
             </Field>

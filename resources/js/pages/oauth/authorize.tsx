@@ -15,7 +15,13 @@ import {
     FieldLegend,
     FieldSet,
 } from '@/components/ui/field';
-import { NativeSelect } from '@/components/ui/native-select';
+import {
+    Select,
+    SelectContent,
+    SelectItem,
+    SelectTrigger,
+    SelectValue,
+} from '@/components/ui/select';
 import { Spinner } from '@/components/ui/spinner';
 import AuthLayout from '@/layouts/auth-layout';
 import { approve, deny } from '@/routes/passport/authorizations';
@@ -218,33 +224,39 @@ export default function OAuthAuthorize({
                                 <FieldLabel htmlFor="role_id">
                                     {t('oauth.authorize.roleLabel')}
                                 </FieldLabel>
-                                <NativeSelect
-                                    id="role_id"
-                                    value={String(approval.data.role_id)}
-                                    onChange={(event) =>
-                                        approval.setData(
+                                <Select
+                        value={(String(approval.data.role_id)) || 'none'}
+                        onValueChange={(value) => {
+                            const next = value === 'none' ? '' : value;
+                            approval.setData(
                                             'role_id',
-                                            event.target.value === ''
+                                            next === ''
                                                 ? ''
-                                                : Number(event.target.value),
-                                        )
-                                    }
-                                    aria-invalid={
+                                                : Number(next),
+                                        );
+                        }}
+                    >
+                        <SelectTrigger id="role_id" aria-invalid={
                                         approval.errors.role_id
                                             ? true
                                             : undefined
-                                    }
-                                    data-test="oauth-role"
-                                >
-                                    <option value="">
+                                    }>
+                            <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                                    <SelectItem value="none">
                                         {t('oauth.authorize.rolePlaceholder')}
-                                    </option>
+                                    </SelectItem>
                                     {roles.map((role) => (
-                                        <option key={role.id} value={role.id}>
+                                        <SelectItem
+                                            key={role.id}
+                                            value={String(role.id)}
+                                        >
                                             {role.name}
-                                        </option>
+                                        </SelectItem>
                                     ))}
-                                </NativeSelect>
+                                </SelectContent>
+                    </Select>
                                 <FieldDescription>
                                     {t('oauth.authorize.roleDescription')}
                                 </FieldDescription>
