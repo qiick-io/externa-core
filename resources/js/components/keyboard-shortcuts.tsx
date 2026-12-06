@@ -12,6 +12,7 @@ import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
     Dialog,
+    DialogBody,
     DialogContent,
     DialogDescription,
     DialogHeader,
@@ -325,7 +326,7 @@ function ShortcutsHelpDialog({
                             : t('shortcuts.singleKeyOff')}
                     </DialogDescription>
                 </DialogHeader>
-                <div className="grid gap-4">
+                <DialogBody className="grid gap-4">
                     {registrationsByGroup.map(([group, groupRegistrations]) => (
                         <section key={group} className="grid gap-2">
                             <h3 className="text-xs font-medium text-muted-foreground">
@@ -357,7 +358,7 @@ function ShortcutsHelpDialog({
                             </dl>
                         </section>
                     ))}
-                </div>
+                </DialogBody>
             </DialogContent>
         </Dialog>
     );

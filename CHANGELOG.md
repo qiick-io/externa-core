@@ -9,6 +9,10 @@ Version source of truth: `composer.json` `version` (mirrored in `package.json`).
 
 ## [Unreleased]
 
+### Changed
+
+- **API key create uses a right drawer** (#929, qiick-io/app-ui#408): sticky header / scrolling body / sticky footer; secret still once after save. Shared `FormFooterActions` for create and settings Save. Dialog/drawer sticky overlay layout (full height on phones); overrides until the app-ui pin includes #408.
+
 ### Added
 
 - **Product blueprint adoption** (#922): registry items for shell (`NavUser` version line `vX.Y.Z · sha`, Report a Bug in the user menu), setup-closed, invitation-flow, command palette (Cmd/Ctrl+K), keyboard shortcuts (`?`), route progress, shared theme (`qiick-theme.css` / Ottanio), and the remaining blueprint required items. Light, dark and 390px screenshots live under `docs/screenshots/blueprint-922/`. The shared Roles page stays a documented divergence.
