@@ -112,6 +112,7 @@ class ActivityLogController extends Controller
         // Audit before the stream so a client disconnect cannot skip the activity_exported row.
         // Row count is filled when the stream finishes (ignore_user_abort keeps that update running).
         ignore_user_abort(true);
+        /** @var Activity $exportAudit */
         $exportAudit = activity()
             ->causedBy($viewer)
             ->event('activity_exported')
