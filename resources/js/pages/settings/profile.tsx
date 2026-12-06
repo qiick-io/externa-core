@@ -1,52 +1,52 @@
-import { Form, Head, Link, usePage } from "@inertiajs/react";
-import { CircleCheck } from "lucide-react";
-import { useEffect, useState } from "react";
-import { useTranslation } from "react-i18next";
-import NotificationPreferencesController from "@/actions/App/Http/Controllers/Settings/NotificationPreferencesController";
-import ProfileController from "@/actions/App/Http/Controllers/Settings/ProfileController";
-import DeleteUser from "@/components/delete-user";
-import Heading from "@/components/heading";
-import ProfileLocaleFields from "@/components/settings/profile-locale-fields";
-import { SettingsFormActions } from "@/components/settings-form-actions";
-import { Alert, AlertTitle } from "@/components/ui/alert";
-import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
+import { Form, Head, Link, usePage } from '@inertiajs/react';
+import { CircleCheck } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import NotificationPreferencesController from '@/actions/App/Http/Controllers/Settings/NotificationPreferencesController';
+import ProfileController from '@/actions/App/Http/Controllers/Settings/ProfileController';
+import DeleteUser from '@/components/delete-user';
+import Heading from '@/components/heading';
+import ProfileLocaleFields from '@/components/settings/profile-locale-fields';
+import { SettingsFormActions } from '@/components/settings-form-actions';
+import { Alert, AlertTitle } from '@/components/ui/alert';
+import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import {
     Field,
     FieldDescription,
     FieldError,
     FieldGroup,
     FieldLabel,
-} from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
+} from '@/components/ui/field';
+import { Input } from '@/components/ui/input';
 import {
     Select,
     SelectContent,
     SelectItem,
     SelectTrigger,
     SelectValue,
-} from "@/components/ui/select";
-import { Separator } from "@/components/ui/separator";
-import { useAppearance } from "@/hooks/use-appearance";
-import type { Appearance } from "@/hooks/use-appearance";
-import AppLayout from "@/layouts/app-layout";
-import SettingsLayout from "@/layouts/settings/layout";
+} from '@/components/ui/select';
+import { Separator } from '@/components/ui/separator';
+import { useAppearance } from '@/hooks/use-appearance';
+import type { Appearance } from '@/hooks/use-appearance';
+import AppLayout from '@/layouts/app-layout';
+import SettingsLayout from '@/layouts/settings/layout';
 import {
     playTestSound,
     setNotificationSoundPrefs,
     unlockNotificationSound,
-} from "@/lib/notification-sound";
-import { wayfinderInertiaFormProps } from "@/lib/wayfinder-form";
-import { edit } from "@/routes/profile";
-import { send } from "@/routes/verification";
-import type { BreadcrumbItem } from "@/types";
+} from '@/lib/notification-sound';
+import { wayfinderInertiaFormProps } from '@/lib/wayfinder-form';
+import { edit } from '@/routes/profile';
+import { send } from '@/routes/verification';
+import type { BreadcrumbItem } from '@/types';
 
 type NotificationSounds = {
     sound_chat_enabled: boolean;
     sound_notifications_enabled: boolean;
 };
 
-const APPEARANCE_OPTIONS: readonly Appearance[] = ["light", "dark", "system"];
+const APPEARANCE_OPTIONS: readonly Appearance[] = ['light', 'dark', 'system'];
 
 /** Change the appearance of this browser without editing the instance theme. */
 function PersonalAppearance() {
@@ -56,7 +56,7 @@ function PersonalAppearance() {
     return (
         <Field>
             <FieldLabel htmlFor="personal-appearance">
-                {t("settings.profile.personalAppearance")}
+                {t('settings.profile.personalAppearance')}
             </FieldLabel>
             <Select
                 value={appearance}
@@ -85,7 +85,7 @@ function PersonalAppearance() {
                 </SelectContent>
             </Select>
             <FieldDescription id="personal-appearance-description">
-                {t("settings.profile.personalAppearanceDescription")}
+                {t('settings.profile.personalAppearanceDescription')}
             </FieldDescription>
         </Field>
     );
@@ -130,7 +130,7 @@ export default function Profile({
 
     const breadcrumbs: BreadcrumbItem[] = [
         {
-            title: t("settings.profile.breadcrumb"),
+            title: t('settings.profile.breadcrumb'),
             href: edit(),
         },
     ];
@@ -141,24 +141,24 @@ export default function Profile({
 
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
-            <Head title={t("settings.profile.head")} />
+            <Head title={t('settings.profile.head')} />
 
-            <h1 className="sr-only">{t("settings.profile.head")}</h1>
+            <h1 className="sr-only">{t('settings.profile.head')}</h1>
 
             <SettingsLayout>
                 <div className="space-y-12">
                     <div className="space-y-6">
                         <Heading
                             variant="small"
-                            title={t("settings.profile.title")}
-                            description={t("settings.profile.description")}
+                            title={t('settings.profile.title')}
+                            description={t('settings.profile.description')}
                         />
 
                         <Form
                             {...wayfinderInertiaFormProps(
                                 ProfileController.update,
                                 undefined,
-                                "patch",
+                                'patch',
                             )}
                             options={{
                                 preserveScroll: true,
@@ -177,7 +177,7 @@ export default function Profile({
                                             }
                                         >
                                             <FieldLabel htmlFor="first_name">
-                                                {t("common.firstName")}
+                                                {t('common.firstName')}
                                             </FieldLabel>
 
                                             <Input
@@ -188,7 +188,7 @@ export default function Profile({
                                                 required
                                                 autoComplete="given-name"
                                                 placeholder={t(
-                                                    "common.firstName",
+                                                    'common.firstName',
                                                 )}
                                                 aria-invalid={
                                                     errors.first_name
@@ -197,7 +197,7 @@ export default function Profile({
                                                 }
                                                 aria-describedby={
                                                     errors.first_name
-                                                        ? "first-name-error"
+                                                        ? 'first-name-error'
                                                         : undefined
                                                 }
                                             />
@@ -215,19 +215,19 @@ export default function Profile({
                                             }
                                         >
                                             <FieldLabel htmlFor="last_name">
-                                                {t("common.lastName")}
+                                                {t('common.lastName')}
                                             </FieldLabel>
 
                                             <Input
                                                 id="last_name"
                                                 className="mt-1 block w-full"
                                                 defaultValue={
-                                                    user.last_name ?? ""
+                                                    user.last_name ?? ''
                                                 }
                                                 name="last_name"
                                                 autoComplete="family-name"
                                                 placeholder={t(
-                                                    "common.lastName",
+                                                    'common.lastName',
                                                 )}
                                                 aria-invalid={
                                                     errors.last_name
@@ -236,7 +236,7 @@ export default function Profile({
                                                 }
                                                 aria-describedby={
                                                     errors.last_name
-                                                        ? "last-name-error"
+                                                        ? 'last-name-error'
                                                         : undefined
                                                 }
                                             />
@@ -252,7 +252,7 @@ export default function Profile({
                                             }
                                         >
                                             <FieldLabel htmlFor="email">
-                                                {t("common.emailAddress")}
+                                                {t('common.emailAddress')}
                                             </FieldLabel>
 
                                             <Input
@@ -264,7 +264,7 @@ export default function Profile({
                                                 required
                                                 autoComplete="email"
                                                 placeholder={t(
-                                                    "common.emailAddress",
+                                                    'common.emailAddress',
                                                 )}
                                                 aria-invalid={
                                                     errors.email
@@ -273,7 +273,7 @@ export default function Profile({
                                                 }
                                                 aria-describedby={
                                                     errors.email
-                                                        ? "email-error"
+                                                        ? 'email-error'
                                                         : undefined
                                                 }
                                             />
@@ -291,7 +291,7 @@ export default function Profile({
                                             }
                                         >
                                             <FieldLabel htmlFor="username">
-                                                {t("users.form.username")}
+                                                {t('users.form.username')}
                                             </FieldLabel>
 
                                             <Input
@@ -299,14 +299,14 @@ export default function Profile({
                                                 className="mt-1 block w-full"
                                                 defaultValue={
                                                     typeof user.username ===
-                                                    "string"
+                                                    'string'
                                                         ? user.username
-                                                        : ""
+                                                        : ''
                                                 }
                                                 name="username"
                                                 autoComplete="username"
                                                 placeholder={t(
-                                                    "users.form.username",
+                                                    'users.form.username',
                                                 )}
                                                 aria-invalid={
                                                     errors.username
@@ -315,7 +315,7 @@ export default function Profile({
                                                 }
                                                 aria-describedby={
                                                     errors.username
-                                                        ? "username-error"
+                                                        ? 'username-error'
                                                         : undefined
                                                 }
                                             />
@@ -327,15 +327,15 @@ export default function Profile({
 
                                         <ProfileLocaleFields
                                             defaultLocale={
-                                                typeof user.locale === "string"
+                                                typeof user.locale === 'string'
                                                     ? user.locale
                                                     : pageLocale
                                             }
                                             defaultTimezone={
                                                 typeof user.timezone ===
-                                                "string"
+                                                'string'
                                                     ? user.timezone
-                                                    : "UTC"
+                                                    : 'UTC'
                                             }
                                             availableLocales={availableLocales}
                                             timezones={timezones}
@@ -351,21 +351,21 @@ export default function Profile({
                                             <div>
                                                 <p className="-mt-4 text-sm text-muted-foreground">
                                                     {t(
-                                                        "settings.profile.unverified",
-                                                    )}{" "}
+                                                        'settings.profile.unverified',
+                                                    )}{' '}
                                                     <Link
                                                         href={send()}
                                                         as="button"
                                                         className="text-foreground underline decoration-muted-foreground underline-offset-4 transition-colors duration-300 ease-out hover:decoration-current!"
                                                     >
                                                         {t(
-                                                            "settings.profile.resend",
+                                                            'settings.profile.resend',
                                                         )}
                                                     </Link>
                                                 </p>
 
                                                 {status ===
-                                                    "verification-link-sent" && (
+                                                    'verification-link-sent' && (
                                                     <Alert
                                                         variant="success"
                                                         role="status"
@@ -374,7 +374,7 @@ export default function Profile({
                                                         <CircleCheck />
                                                         <AlertTitle className="line-clamp-none">
                                                             {t(
-                                                                "settings.profile.linkSent",
+                                                                'settings.profile.linkSent',
                                                             )}
                                                         </AlertTitle>
                                                     </Alert>
@@ -401,9 +401,9 @@ export default function Profile({
                     <div className="space-y-6">
                         <Heading
                             variant="small"
-                            title={t("settings.notificationSounds.title")}
+                            title={t('settings.notificationSounds.title')}
                             description={t(
-                                "settings.notificationSounds.description",
+                                'settings.notificationSounds.description',
                             )}
                         />
 
@@ -411,7 +411,7 @@ export default function Profile({
                             {...wayfinderInertiaFormProps(
                                 NotificationPreferencesController.update,
                                 undefined,
-                                "patch",
+                                'patch',
                             )}
                             options={{ preserveScroll: true }}
                             className="space-y-6"
@@ -421,15 +421,15 @@ export default function Profile({
                                     <input
                                         type="hidden"
                                         name="sound_chat_enabled"
-                                        value={soundChatEnabled ? "1" : "0"}
+                                        value={soundChatEnabled ? '1' : '0'}
                                     />
                                     <input
                                         type="hidden"
                                         name="sound_notifications_enabled"
                                         value={
                                             soundNotificationsEnabled
-                                                ? "1"
-                                                : "0"
+                                                ? '1'
+                                                : '0'
                                         }
                                     />
 
@@ -465,8 +465,8 @@ export default function Profile({
                                             aria-describedby={
                                                 errors.sound_chat_enabled ||
                                                 errors.sound_notifications_enabled
-                                                    ? "notification-sounds-error"
-                                                    : "sound-chat-hint"
+                                                    ? 'notification-sounds-error'
+                                                    : 'sound-chat-hint'
                                             }
                                         />
                                         <div className="grid gap-1">
@@ -475,12 +475,12 @@ export default function Profile({
                                                 className="font-normal"
                                             >
                                                 {t(
-                                                    "settings.notificationSounds.chat",
+                                                    'settings.notificationSounds.chat',
                                                 )}
                                             </FieldLabel>
                                             <FieldDescription id="sound-chat-hint">
                                                 {t(
-                                                    "settings.notificationSounds.chatHint",
+                                                    'settings.notificationSounds.chatHint',
                                                 )}
                                             </FieldDescription>
                                         </div>
@@ -521,8 +521,8 @@ export default function Profile({
                                             aria-describedby={
                                                 errors.sound_chat_enabled ||
                                                 errors.sound_notifications_enabled
-                                                    ? "notification-sounds-error"
-                                                    : "sound-notifications-hint"
+                                                    ? 'notification-sounds-error'
+                                                    : 'sound-notifications-hint'
                                             }
                                         />
                                         <div className="grid gap-1">
@@ -531,12 +531,12 @@ export default function Profile({
                                                 className="font-normal"
                                             >
                                                 {t(
-                                                    "settings.notificationSounds.notifications",
+                                                    'settings.notificationSounds.notifications',
                                                 )}
                                             </FieldLabel>
                                             <FieldDescription id="sound-notifications-hint">
                                                 {t(
-                                                    "settings.notificationSounds.notificationsHint",
+                                                    'settings.notificationSounds.notificationsHint',
                                                 )}
                                             </FieldDescription>
                                         </div>
@@ -557,7 +557,7 @@ export default function Profile({
                                             }}
                                         >
                                             {t(
-                                                "settings.notificationSounds.test",
+                                                'settings.notificationSounds.test',
                                             )}
                                         </Button>
                                     </div>
