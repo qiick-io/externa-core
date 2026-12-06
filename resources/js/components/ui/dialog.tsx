@@ -140,58 +140,87 @@ function isFormFooterActionsElement(child: React.ReactNode): boolean {
 
 type DialogStickySlots = {
     headerNodes: React.ReactNode[];
-    bodyNodes: React.ReactNode[];
+    /** Non-header/footer children in original order (includes explicit DialogBody). */
+    middleNodes: React.ReactNode[];
     footerNodes: React.ReactNode[];
-    otherNodes: React.ReactNode[];
 };
 
 function partitionDialogStickySlots(
     childNodes: React.ReactNode[],
 ): DialogStickySlots {
     const headerNodes: React.ReactNode[] = [];
-    const bodyNodes: React.ReactNode[] = [];
+    const middleNodes: React.ReactNode[] = [];
     const footerNodes: React.ReactNode[] = [];
-    const otherNodes: React.ReactNode[] = [];
 
     for (const child of childNodes) {
         if (isElementOfType(child, DialogHeader)) {
             headerNodes.push(child);
-        } else if (isElementOfType(child, DialogBody)) {
-            bodyNodes.push(child);
         } else if (
             isElementOfType(child, DialogFooter) ||
             isFormFooterActionsElement(child)
         ) {
             footerNodes.push(child);
         } else {
-            otherNodes.push(child);
+            middleNodes.push(child);
         }
     }
 
-    return { headerNodes, bodyNodes, footerNodes, otherNodes };
+    return { headerNodes, middleNodes, footerNodes };
 }
 
 function hasDialogStickySlots(slots: DialogStickySlots): boolean {
     return (
         slots.headerNodes.length > 0 ||
-        slots.bodyNodes.length > 0 ||
+        slots.middleNodes.length > 0 ||
         slots.footerNodes.length > 0
     );
 }
 
+/**
+ * Explicit `DialogBody` becomes a non-scrolling section inside the shared
+ * scrollport so siblings (alerts, summaries) are never dropped.
+ */
+function materializeStickyMiddleChild(
+    child: React.ReactNode,
+    index: number,
+): React.ReactNode {
+    if (!isElementOfType(child, DialogBody) || !React.isValidElement(child)) {
+        return child;
+    }
+
+    const bodyProps = child.props as React.ComponentProps<"div">;
+
+    return (
+        <div
+            key={child.key ?? `dialog-body-section-${index}`}
+            className={cn("flex flex-col", bodyProps.className)}
+        >
+            {bodyProps.children}
+        </div>
+    );
+}
+
 function renderDialogStickySlots(slots: DialogStickySlots): React.ReactNode {
+    const hasOnlyExplicitBody =
+        slots.middleNodes.length === 1 &&
+        isElementOfType(slots.middleNodes[0], DialogBody);
+
     return (
         <>
             {slots.headerNodes}
-            {slots.bodyNodes.length > 0 ? (
-                slots.bodyNodes
-            ) : slots.otherNodes.length > 0 ? (
-                <div
-                    data-slot="dialog-body"
-                    className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain px-6 py-6"
-                >
-                    {slots.otherNodes}
-                </div>
+            {slots.middleNodes.length > 0 ? (
+                hasOnlyExplicitBody ? (
+                    slots.middleNodes[0]
+                ) : (
+                    <div
+                        data-slot="dialog-body"
+                        className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain px-6 py-6"
+                    >
+                        {slots.middleNodes.map((middleChild, index) =>
+                            materializeStickyMiddleChild(middleChild, index),
+                        )}
+                    </div>
+                )
             ) : null}
             {slots.footerNodes}
         </>

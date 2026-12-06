@@ -246,7 +246,7 @@ export function FormFooterActions({
     ) : null;
 
     const endActions = (
-        <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
+        <div className="ml-auto flex min-w-0 grow basis-auto flex-wrap items-center justify-end gap-2">
             {statusRegion}
             {cancelButton}
             {primaryButton}
@@ -262,8 +262,8 @@ export function FormFooterActions({
             aria-busy={isProcessing || undefined}
         >
             {isDesktopLayout ? (
-                <div className="flex w-full min-w-0 flex-wrap items-center justify-between gap-2">
-                    {startActions ?? <div className="min-w-0 flex-1" />}
+                <div className="flex w-full min-w-0 flex-wrap items-center gap-2">
+                    {startActions}
                     {endActions}
                 </div>
             ) : (
