@@ -39,7 +39,8 @@ JS)
 
 it('keeps the personal colour mode in Account Profile', function (): void {
     visit('/settings/profile')->inLightMode()
-        ->select('#personal-appearance', 'dark')
+        ->click('#personal-appearance')
+        ->click('[role="option"]:text-is("Dark")')
         ->assertPresent('html.dark')
         ->click('nav a[href="/settings/appearance"]')
         ->assertPathIs('/settings/appearance')
