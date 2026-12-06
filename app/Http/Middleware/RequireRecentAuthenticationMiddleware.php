@@ -76,11 +76,13 @@ final class RequireRecentAuthenticationMiddleware
 
     /**
      * Send the browser through the IdP again, keeping the session so a GET cannot CSRF-logout.
+     * Uses the authenticated step-up route — never guest `oidc.redirect` / `login`, which bounce
+     * a signed-in user home before they can reach the IdP.
      */
     private function redirectToSsoReauthentication(): Response
     {
         $oidc = app(OidcSettingsRepositoryService::class);
-        $target = $oidc->isEnabled() ? route('oidc.redirect') : route('login');
+        $target = $oidc->isEnabled() ? route('oidc.step-up') : route('login');
 
         return redirect()->guest($target);
     }
