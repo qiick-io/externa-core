@@ -10,6 +10,7 @@ use App\Services\Auth\OidcBreakGlassContinuityService;
 use App\Services\Authorization\EffectivePermissionResolverService;
 use App\Services\Authorization\OrganisationScopeService;
 use App\Traits\NormalisesEmailInputTrait;
+use App\Traits\ValidatesUsernameTrait;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Facades\Gate;
@@ -25,6 +26,7 @@ class UpdateUserRequest extends FormRequest
 {
     use GuardsSuperAdminGrantsTrait;
     use NormalisesEmailInputTrait;
+    use ValidatesUsernameTrait;
 
     /**
      * Require permission to edit users; only super-admins may edit a super-admin account.
@@ -93,11 +95,17 @@ class UpdateUserRequest extends FormRequest
         $organisation = $organisations->organisation($user);
         $isInstanceAdmin = app(EffectivePermissionResolverService::class)->isSuperAdmin($actor);
 
+        $postedUsername = $this->input('username');
+        $isUsernameChanging = $this->has('username') && $this->isUsernameChanging(
+            is_string($postedUsername) ? $postedUsername : null,
+            $user->username,
+        );
+
         return [
             'first_name' => ['sometimes', 'required', 'string', 'max:255'],
             'last_name' => ['nullable', 'string', 'max:255'],
             'email' => ['sometimes', 'required', 'string', 'email', 'max:255', Rule::unique('users', 'email')->ignore($user->id)],
-            'username' => ['nullable', 'string', 'max:255', Rule::unique('users', 'username')->ignore($user->id)],
+            'username' => $this->usernameRules($user->id, $isUsernameChanging, $user->username),
             'password' => ['nullable', 'string', Password::defaults()],
             'is_active' => ['sometimes', 'boolean'],
             'role_ids' => ['sometimes', 'array'],
@@ -105,5 +113,32 @@ class UpdateUserRequest extends FormRequest
             'group_ids' => ['sometimes', 'array'],
             'group_ids.*' => ['integer', $organisations->existsInOrganisation('user_groups', $organisation, $isInstanceAdmin)],
         ];
+    }
+
+    /**
+     * Canonicalize email always, and username only when it changes.
+     *
+     * Overrides {@see NormalisesEmailInputTrait::prepareForValidation()} so both fields
+     * are normalised in one place (PHP traits cannot stack the same method).
+     */
+    protected function prepareForValidation(): void
+    {
+        $email = $this->input('email');
+
+        if (is_string($email)) {
+            $this->merge(['email' => User::normaliseEmail($email)]);
+        }
+
+        /** @var User|null $user */
+        $user = $this->route('user');
+        $username = $this->input('username');
+
+        if (
+            $user instanceof User
+            && is_string($username)
+            && $this->isUsernameChanging($username, $user->username)
+        ) {
+            $this->merge(['username' => User::normalizeUsername($username)]);
+        }
     }
 }

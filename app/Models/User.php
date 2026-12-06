@@ -198,6 +198,62 @@ class User extends Authenticatable implements PasskeyUser
     }
 
     /**
+     * Fleet username shape shared by Profile, Admin and MCP (format only; uniqueness is separate).
+     */
+    public const string USERNAME_FORMAT_REGEX = '/^[a-z0-9](?:[a-z0-9._-]*[a-z0-9])?$/';
+
+    public const int USERNAME_MIN_LENGTH = 3;
+
+    public const int USERNAME_MAX_LENGTH = 32;
+
+    /**
+     * The one canonical form of a username, shared by the model and the request validators.
+     */
+    public static function normalizeUsername(?string $value): ?string
+    {
+        $normalized = mb_strtolower(trim($value ?? ''));
+
+        return $normalized === '' ? null : $normalized;
+    }
+
+    /**
+     * Format rules only (length + regex). Surfaces that also need uniqueness compose these.
+     *
+     * @return list<string>
+     */
+    public static function usernameFormatRules(bool $isRequired = false): array
+    {
+        return [
+            $isRequired ? 'required' : 'nullable',
+            'string',
+            'min:'.self::USERNAME_MIN_LENGTH,
+            'max:'.self::USERNAME_MAX_LENGTH,
+            'regex:'.self::USERNAME_FORMAT_REGEX,
+        ];
+    }
+
+    /**
+     * Canonicalize usernames when they change. An unchanged legacy value keeps its stored case
+     * so editing another field never rewrites `Alice` to `alice` and collide with an existing
+     * case-variant row on case-sensitive unique indexes (SQLite / PostgreSQL).
+     */
+    public function setUsernameAttribute(?string $value): void
+    {
+        $normalized = self::normalizeUsername($value);
+        $current = $this->attributes['username'] ?? null;
+
+        if (
+            $normalized !== null
+            && is_string($current)
+            && self::normalizeUsername($current) === $normalized
+        ) {
+            return;
+        }
+
+        $this->attributes['username'] = $normalized;
+    }
+
+    /**
      * Resolve route binding including soft-deleted users.
      *
      * Accepts the bigint primary key (admin / Inertia) or `public_id` when the value is a UUID

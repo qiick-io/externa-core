@@ -6,6 +6,7 @@ import NotificationPreferencesController from '@/actions/App/Http/Controllers/Se
 import ProfileController from '@/actions/App/Http/Controllers/Settings/ProfileController';
 import DeleteUser from '@/components/delete-user';
 import Heading from '@/components/heading';
+import ProfileLocaleFields from '@/components/settings/profile-locale-fields';
 import { SettingsFormActions } from '@/components/settings-form-actions';
 import { Alert, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -88,13 +89,15 @@ export default function Profile({
     mustVerifyEmail,
     status,
     notificationSounds,
+    timezones,
 }: {
     mustVerifyEmail: boolean;
     status?: string;
     notificationSounds: NotificationSounds;
+    timezones: string[];
 }) {
     const { t } = useTranslation();
-    const { auth } = usePage().props;
+    const { auth, availableLocales, locale: pageLocale } = usePage().props;
     const user = auth.user;
     const [soundChatEnabled, setSoundChatEnabled] = useState(
         notificationSounds.sound_chat_enabled,
@@ -213,7 +216,6 @@ export default function Profile({
                                                     user.last_name ?? ''
                                                 }
                                                 name="last_name"
-                                                required
                                                 autoComplete="family-name"
                                                 placeholder={t(
                                                     'common.lastName',
@@ -251,7 +253,7 @@ export default function Profile({
                                                 defaultValue={user.email}
                                                 name="email"
                                                 required
-                                                autoComplete="username"
+                                                autoComplete="email"
                                                 placeholder={t(
                                                     'common.emailAddress',
                                                 )}
@@ -271,6 +273,68 @@ export default function Profile({
                                                 {errors.email}
                                             </FieldError>
                                         </Field>
+
+                                        <Field
+                                            data-invalid={
+                                                errors.username
+                                                    ? true
+                                                    : undefined
+                                            }
+                                        >
+                                            <FieldLabel htmlFor="username">
+                                                {t('users.form.username')}
+                                            </FieldLabel>
+
+                                            <Input
+                                                id="username"
+                                                className="mt-1 block w-full"
+                                                defaultValue={
+                                                    typeof user.username ===
+                                                    'string'
+                                                        ? user.username
+                                                        : ''
+                                                }
+                                                name="username"
+                                                autoComplete="username"
+                                                placeholder={t(
+                                                    'users.form.username',
+                                                )}
+                                                aria-invalid={
+                                                    errors.username
+                                                        ? true
+                                                        : undefined
+                                                }
+                                                aria-describedby={
+                                                    errors.username
+                                                        ? 'username-error'
+                                                        : undefined
+                                                }
+                                            />
+
+                                            <FieldError id="username-error">
+                                                {errors.username}
+                                            </FieldError>
+                                        </Field>
+
+                                        <ProfileLocaleFields
+                                            defaultLocale={
+                                                typeof user.locale === 'string'
+                                                    ? user.locale
+                                                    : pageLocale
+                                            }
+                                            defaultTimezone={
+                                                typeof user.timezone ===
+                                                'string'
+                                                    ? user.timezone
+                                                    : 'UTC'
+                                            }
+                                            availableLocales={availableLocales}
+                                            timezones={timezones}
+                                            errors={{
+                                                locale: errors.locale,
+                                                timezone: errors.timezone,
+                                            }}
+                                        />
                                     </FieldGroup>
 
                                     {mustVerifyEmail &&

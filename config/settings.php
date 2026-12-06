@@ -37,6 +37,7 @@ return [
 
     'project' => [
         'keys' => [
+            'app_name',
             'name',
             'description',
             'url',
@@ -81,6 +82,7 @@ return [
             'chat_max_upload_bytes',
         ],
         'defaults' => [
+            'app_name' => null,
             'name' => null,
             'description' => null,
             'url' => null,

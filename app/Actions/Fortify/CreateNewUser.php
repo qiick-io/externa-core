@@ -38,7 +38,7 @@ class CreateNewUser implements CreatesNewUsers
         }
 
         Validator::make($input, [
-            ...$this->profileRules(),
+            ...$this->profileIdentityRules(),
             'password' => $this->passwordRules(),
         ])->after(function ($validator) use ($input, $securitySettings): void {
             $domains = $securitySettings->allowedDomains();
@@ -60,7 +60,7 @@ class CreateNewUser implements CreatesNewUsers
 
         $user = User::create([
             'first_name' => $input['first_name'],
-            'last_name' => $input['last_name'],
+            'last_name' => $input['last_name'] ?? null,
             'email' => $input['email'],
             'password' => $input['password'],
         ]);

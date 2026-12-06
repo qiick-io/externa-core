@@ -5,6 +5,10 @@ use Laravel\Fortify\Features;
 use Laravel\Fortify\Fortify;
 use PragmaRX\Google2FA\Google2FA;
 
+beforeEach(function (): void {
+    $this->withoutVite();
+});
+
 test('confirm accepts valid totp from encrypted secret', function () {
     $this->skipUnlessFortifyFeature(Features::twoFactorAuthentication());
 

@@ -22,6 +22,7 @@ import type { BreadcrumbItem, ProjectSettingsForm } from '@/types';
 
 type GeneralProjectSettings = Pick<
     ProjectSettingsForm,
+    | 'app_name'
     | 'name'
     | 'description'
     | 'url'
@@ -36,7 +37,7 @@ type Props = {
 
 function buildFormState(project: GeneralProjectSettings) {
     return {
-        name: project.name ?? '',
+        app_name: project.app_name ?? project.name ?? '',
         description: project.description ?? '',
         url: project.url ?? '',
         report_issue_url: project.report_issue_url ?? '',
@@ -89,33 +90,38 @@ export default function ProjectSettingsPage({ project }: Props) {
                                 <FieldGroup className="gap-6">
                                     <Field
                                         data-invalid={
-                                            errors.name ? true : undefined
+                                            errors.app_name || errors.name
+                                                ? true
+                                                : undefined
                                         }
                                     >
-                                        <FieldLabel htmlFor="name">
+                                        <FieldLabel htmlFor="app_name">
                                             {t('settings.project.name')}
                                         </FieldLabel>
                                         <Input
-                                            id="name"
-                                            name="name"
-                                            value={form.name}
+                                            id="app_name"
+                                            name="app_name"
+                                            value={form.app_name}
                                             onChange={(event) =>
                                                 setForm((current) => ({
                                                     ...current,
-                                                    name: event.target.value,
+                                                    app_name:
+                                                        event.target.value,
                                                 }))
                                             }
                                             aria-invalid={
-                                                errors.name ? true : undefined
+                                                errors.app_name || errors.name
+                                                    ? true
+                                                    : undefined
                                             }
                                             aria-describedby={
-                                                errors.name
+                                                errors.app_name || errors.name
                                                     ? 'project-name-error'
                                                     : undefined
                                             }
                                         />
                                         <FieldError id="project-name-error">
-                                            {errors.name}
+                                            {errors.app_name ?? errors.name}
                                         </FieldError>
                                     </Field>
 

@@ -425,12 +425,14 @@
             "breadcrumb": "Profile",
             "head": "Profile",
             "title": "Profile",
-            "description": "Update your profile details and email address",
+            "description": "Update your name, username, email, language and timezone",
             "unverified": "Your email address is unverified.",
             "resend": "Click here to resend the verification email.",
             "linkSent": "A new verification link has been sent to your email address.",
             "personalAppearance": "Personal appearance",
-            "personalAppearanceDescription": "Choose the colour mode for this browser."
+            "personalAppearanceDescription": "Choose the colour mode for this browser.",
+            "locale": "Language",
+            "timezone": "Timezone"
         },
         "apiKeys": {
             "description": "Bearer tokens for /api/v1. Permissions come from the selected role (use Public for anonymous-equivalent access).",

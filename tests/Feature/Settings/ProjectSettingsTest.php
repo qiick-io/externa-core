@@ -49,6 +49,7 @@ test('authorized users can view and update project settings', function () {
         ->assertInertia(fn (AssertableInertia $page) => $page
             ->component('settings/project')
             ->has('project')
+            ->where('project.app_name', null)
             ->where('project.name', null)
         );
 
@@ -92,7 +93,7 @@ test('authorized users can view and update project settings', function () {
 
     $this->actingAs($user)
         ->put(route('project.update'), baseProjectPayload([
-            'name' => 'Externa HQ',
+            'app_name' => 'Externa HQ',
             'description' => 'Project description',
             'url' => 'https://example.com',
             'report_issue_url' => 'https://example.com/issues',
@@ -155,7 +156,9 @@ test('authorized users can view and update project settings', function () {
 
     $repository = app(SettingsRepositoryService::class);
 
-    expect($repository->get(SettingsRepositoryService::SCOPE_PROJECT, 'project', 'name'))
+    expect($repository->get(SettingsRepositoryService::SCOPE_PROJECT, 'project', 'app_name'))
+        ->toBe('Externa HQ')
+        ->and($repository->get(SettingsRepositoryService::SCOPE_PROJECT, 'project', 'name'))
         ->toBe('Externa HQ')
         ->and($repository->get(SettingsRepositoryService::SCOPE_PROJECT, 'project', 'default_language'))
         ->toBe('it')
@@ -193,6 +196,7 @@ test('authorized users can view and update project settings', function () {
         ->get(route('project.edit'))
         ->assertOk()
         ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('project.app_name', 'Externa HQ')
             ->where('project.name', 'Externa HQ')
             ->where('name', 'Externa HQ')
             ->where('projectSettings.name', 'Externa HQ')

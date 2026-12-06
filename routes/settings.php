@@ -28,6 +28,7 @@ use App\Http\Controllers\Settings\ProjectSecuritySettingsController;
 use App\Http\Controllers\Settings\ProjectSettingsController;
 use App\Http\Controllers\Settings\SecurityController;
 use App\Http\Controllers\Settings\SystemSettingsController;
+use App\Http\Middleware\RequireRecentAuthenticationMiddleware;
 use Illuminate\Support\Facades\Route;
 
 Route::middleware(['auth'])->group(function () {
@@ -50,14 +51,20 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::delete('settings/connected-apps/{apiKey}', [ConnectedMcpClientController::class, 'destroy'])
         ->name('connected-apps.destroy');
 
+    // Fleet Account → Security / Sessions: recent auth confirmation (password, passkey, or SSO login).
     Route::get('settings/sessions', [BrowserSessionController::class, 'index'])
+        ->middleware(RequireRecentAuthenticationMiddleware::class)
         ->name('sessions.index');
     Route::delete('settings/sessions/others', [BrowserSessionController::class, 'destroyOthers'])
+        ->middleware(RequireRecentAuthenticationMiddleware::class)
         ->name('sessions.destroy-others');
     Route::delete('settings/sessions/{publicId}', [BrowserSessionController::class, 'destroy'])
+        ->middleware(RequireRecentAuthenticationMiddleware::class)
         ->name('sessions.destroy');
 
-    Route::get('settings/security', [SecurityController::class, 'edit'])->name('security.edit');
+    Route::get('settings/security', [SecurityController::class, 'edit'])
+        ->middleware(RequireRecentAuthenticationMiddleware::class)
+        ->name('security.edit');
 
     Route::put('settings/password', [SecurityController::class, 'update'])
         ->middleware('throttle:6,1')

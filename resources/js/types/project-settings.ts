@@ -15,6 +15,7 @@ export type TransformPreset = {
 };
 
 export type ProjectSettingsForm = {
+    app_name?: string | null;
     name: string | null;
     description: string | null;
     url: string | null;

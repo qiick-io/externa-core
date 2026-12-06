@@ -44,6 +44,8 @@ parameters:
                 - 'app/Http/Controllers/Ai/AiConversationController.php'
                 # Users standard upgrade: LOWER(TRIM(email)) under the database's own collation, bound values only.
                 - 'app/Services/Users/UserEmailNormalisationService.php'
+                # Username unique check: LOWER(username) with a bound normalised value only (#924 F3).
+                - 'app/Services/Users/UsernameUniquenessService.php'
     disallowedStaticCalls:
         -
             method:

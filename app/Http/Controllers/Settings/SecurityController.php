@@ -8,39 +8,23 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Settings\PasswordUpdateRequest;
 use App\Http\Requests\Settings\TwoFactorAuthenticationRequest;
 use App\Services\Settings\Project\ProjectSecuritySettingsService;
+use Illuminate\Auth\Middleware\RequirePassword;
 use Illuminate\Http\RedirectResponse;
-use Illuminate\Routing\Controllers\HasMiddleware;
-use Illuminate\Routing\Controllers\Middleware;
 use Inertia\Inertia;
 use Inertia\Response;
 use Laravel\Fortify\Features;
 
 /**
  * Manages password, two-factor, and passkey security settings for the authenticated user.
+ *
+ * Route middleware {@see RequirePassword} gates `edit`
+ * (fleet Account → Security). Password updates keep their own current-password check.
  */
-class SecurityController extends Controller implements HasMiddleware
+class SecurityController extends Controller
 {
     public function __construct(
         private readonly ProjectSecuritySettingsService $securitySettings,
     ) {}
-
-    /**
-     * Register Fortify password-confirmation middleware when required for 2FA or passkeys.
-     *
-     * @return list<Middleware>
-     */
-    public static function middleware(): array
-    {
-        $confirmForTwoFactor = Features::canManageTwoFactorAuthentication()
-            && Features::optionEnabled(Features::twoFactorAuthentication(), 'confirmPassword');
-
-        $confirmForPasskeys = Features::canManagePasskeys()
-            && Features::optionEnabled(Features::passkeys(), 'confirmPassword');
-
-        return ($confirmForTwoFactor || $confirmForPasskeys)
-            ? [new Middleware('password.confirm', only: ['edit'])]
-            : [];
-    }
 
     /**
      * Render the security settings page with two-factor and passkey state when enabled.

@@ -9,6 +9,7 @@ use App\Models\User;
 use App\Services\Authorization\EffectivePermissionResolverService;
 use App\Services\Authorization\OrganisationScopeService;
 use App\Traits\NormalisesEmailInputTrait;
+use App\Traits\ValidatesUsernameTrait;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Facades\Gate;
@@ -22,6 +23,7 @@ class StoreUserRequest extends FormRequest
 {
     use GuardsSuperAdminGrantsTrait;
     use NormalisesEmailInputTrait;
+    use ValidatesUsernameTrait;
 
     /**
      * Require permission to create users.
@@ -50,7 +52,7 @@ class StoreUserRequest extends FormRequest
             'first_name' => ['required', 'string', 'max:255'],
             'last_name' => ['nullable', 'string', 'max:255'],
             'email' => ['required', 'string', 'email', 'max:255', 'unique:users,email'],
-            'username' => ['nullable', 'string', 'max:255', 'unique:users,username'],
+            'username' => $this->usernameRules(),
             'password' => ['required', 'string', Password::defaults()],
             'is_active' => ['sometimes', 'boolean'],
             'role_ids' => ['required', 'array', 'min:1'],
@@ -78,5 +80,26 @@ class StoreUserRequest extends FormRequest
             'role_ids.required' => __('Select at least one role.'),
             'role_ids.min' => __('Select at least one role.'),
         ];
+    }
+
+    /**
+     * Canonicalize email and username before unique checks run.
+     *
+     * Overrides {@see NormalisesEmailInputTrait::prepareForValidation()} so both fields
+     * are normalised in one place (PHP traits cannot stack the same method).
+     */
+    protected function prepareForValidation(): void
+    {
+        $email = $this->input('email');
+
+        if (is_string($email)) {
+            $this->merge(['email' => User::normaliseEmail($email)]);
+        }
+
+        $username = $this->input('username');
+
+        if (is_string($username)) {
+            $this->merge(['username' => User::normalizeUsername($username)]);
+        }
     }
 }

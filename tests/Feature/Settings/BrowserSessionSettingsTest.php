@@ -16,6 +16,7 @@ it('renders Settings → Sessions for the signed-in user', function (): void {
     $user = User::factory()->create();
 
     $this->actingAs($user)
+        ->withSession(['auth.password_confirmed_at' => time()])
         ->get(route('sessions.index'))
         ->assertOk()
         ->assertInertia(fn (AssertableInertia $page) => $page
@@ -66,6 +67,7 @@ it('revokes another browser session and keeps the current one', function (): voi
     ]);
 
     $this->actingAs($user)
+        ->withSession(['auth.password_confirmed_at' => time()])
         ->delete(route('sessions.destroy-others'))
         ->assertRedirect(route('sessions.index'));
 

@@ -245,7 +245,7 @@ test('project settings update writes settings_updated activity', function () {
     $this->actingAs($actor);
 
     $this->put(route('project.update'), baseProjectPayload([
-        'name' => 'Logged HQ',
+        'app_name' => 'Logged HQ',
     ]))->assertRedirect(route('project.edit'));
 
     $activity = Activity::query()
