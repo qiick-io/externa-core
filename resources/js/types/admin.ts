@@ -40,6 +40,8 @@ export type AdminUserRow = {
     id: number;
     first_name: string;
     last_name: string | null;
+    /** Display name from the User accessor (`first_name` + `last_name`). */
+    name?: string;
     email: string;
     username?: string | null;
     is_active: boolean;
@@ -85,14 +87,16 @@ export type AdminPermissionRow = {
 };
 
 type AdminActivityLogCauser = {
-    id: number;
+    /** Public UUID (`users.public_id`); never the bigint primary key. */
+    id: string | null;
     name: string;
     email: string;
 };
 
 type AdminActivityLogSubject = {
     type: string;
-    id: number;
+    /** Public UUID (`public_id` or `uuid`); never the bigint primary key. */
+    id: string | null;
     label: string;
 };
 

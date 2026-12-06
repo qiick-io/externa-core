@@ -65,7 +65,7 @@ test('a policy deny as not found renders the web 404 page', function () {
         ->get('/__test/policy-404')
         ->assertNotFound()
         ->assertInertia(fn (AssertableInertia $page) => $page
-            ->component('errors/not-found')
+            ->component('errors/error-page')
             ->where('status', 404));
 });
 

@@ -276,7 +276,7 @@ test('activity log index shows an admin who approved an AI tool call and whether
         ->assertInertia(fn (AssertableInertia $page) => $page
             ->component('admin/activity-logs/index')
             ->has('activityLogs.data', 1)
-            ->where('activityLogs.data.0.causer.id', $requester->id)
+            ->where('activityLogs.data.0.causer.id', $requester->public_id)
             ->where('activityLogs.data.0.properties.meta.approver_id', $requester->id)
             ->where('activityLogs.data.0.properties.meta.is_self_approval', true)
             ->has('activityLogs.data.0.created_at'));
@@ -357,6 +357,7 @@ test('authorized users can export activity logs as csv and json with filters', f
     $csv = $this->get(route('activity-logs.export', [
         'format' => 'csv',
         'user_id' => $actor->id,
+        'event' => 'created',
     ]));
 
     $csv->assertOk();
@@ -367,9 +368,11 @@ test('authorized users can export activity logs as csv and json with filters', f
         ->and($csvBody)->not->toContain('Skip me')
         ->and($csvBody)->toContain('causer_email');
 
+    // Filter by event so a prior export's `activity_exported` audit row is not counted.
     $json = $this->get(route('activity-logs.export', [
         'format' => 'json',
         'user_id' => $actor->id,
+        'event' => 'created',
     ]));
 
     $json->assertOk();
@@ -377,7 +380,7 @@ test('authorized users can export activity logs as csv and json with filters', f
     expect($decoded)->toBeArray()
         ->and($decoded)->toHaveCount(1)
         ->and($decoded[0]['description'])->toBe('Export me')
-        ->and($decoded[0]['causer_id'])->toBe($actor->id);
+        ->and($decoded[0]['causer_id'])->toBe($actor->public_id);
 });
 
 test('activity log export pages by id so a row logged between chunks is neither duplicated nor skipped', function (string $format) {
@@ -422,6 +425,13 @@ test('activity log export pages by id so a row logged between chunks is neither 
             array_slice(array_filter(explode("\n", $body)), 1),
         );
 
+    // Pre-stream audit inserts `activity_exported`; drop it when matching the seeded page.
+    $auditId = Activity::query()->where('event', 'activity_exported')->latest('id')->value('id');
+    $exportedWithoutAudit = array_values(array_filter(
+        $exportedIds,
+        fn (int $id): bool => $id !== (int) $auditId,
+    ));
+
     expect($hasInsertedBetweenChunks)->toBeTrue()
-        ->and($exportedIds)->toBe($seededIds);
+        ->and($exportedWithoutAudit)->toBe($seededIds);
 })->with(['csv', 'json']);

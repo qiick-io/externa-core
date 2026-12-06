@@ -2573,7 +2573,26 @@
             "description": "In der Oberfläche ist ein unerwarteter Fehler aufgetreten. Lade die Seite neu, um es erneut zu versuchen.",
             "tryAgain": "Erneut versuchen",
             "reload": "Seite neu laden"
-        }
+        },
+        "403": {
+            "title": "Zugriff verweigert",
+            "description": "Sie haben keine Berechtigung für diese Seite."
+        },
+        "404": {
+            "title": "Seite nicht gefunden",
+            "description": "Diese Seite wurde möglicherweise verschoben oder entfernt."
+        },
+        "500": {
+            "title": "Ein Fehler ist aufgetreten",
+            "description": "Der Server konnte diese Anfrage nicht abschließen."
+        },
+        "503": {
+            "title": "Dienst nicht verfügbar",
+            "description": "Der Dienst ist bald wieder verfügbar."
+        },
+        "dashboard": "Zurück zum Dashboard",
+        "signIn": "Anmelden",
+        "requestId": "Anfrage-ID: {{id}}"
     },
     "filterBar": {
         "activeCount_one": "{{count}} aktiver Filter",
@@ -3348,7 +3367,20 @@
     },
     "commandPalette": {
         "pages": "Seiten",
-        "open": "Befehlspalette öffnen"
+        "open": "Befehlspalette öffnen",
+        "groups": {
+            "actions": "Aktionen",
+            "users": "Benutzer",
+            "groups": "Gruppen",
+            "collections": "Sammlungen",
+            "files": "Dateien",
+            "roles": "Rollen"
+        },
+        "actions": {
+            "assistantPanel": "Assistentenpanel öffnen",
+            "darkMode": "Zum Dunkelmodus wechseln",
+            "lightMode": "Zum Hellmodus wechseln"
+        }
     },
     "shortcuts": {
         "title": "Tastenkürzel",
