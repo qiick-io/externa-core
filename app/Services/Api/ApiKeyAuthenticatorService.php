@@ -6,6 +6,7 @@ namespace App\Services\Api;
 
 use App\Actions\ApiKeys\RecordApiKeyUsageAction;
 use App\Enums\ApiKeyScopeEnum;
+use App\Enums\PermissionEnum;
 use App\Enums\RoleEnum;
 use App\Exceptions\ApiKeyRejectedException;
 use App\Http\Middleware\AuthenticateMcpRequestMiddleware;
@@ -120,6 +121,27 @@ final class ApiKeyAuthenticatorService
         bool $isOwnerRequired = false,
         ?ApiKeyScopeEnum $requiredScope = null,
     ): void {
+        $this->assertCredentialActive($apiKey, $isOwnerRequired);
+        $isOAuthGrant = $apiKey->isOAuthGrant();
+
+        if (! $apiKey->allowsIp((string) $request->ip())) {
+            throw ApiKeyRejectedException::ipNotAllowed();
+        }
+
+        if ($apiKey->grantedScopes() === []) {
+            throw ApiKeyRejectedException::noScopes($isOAuthGrant);
+        }
+
+        if ($requiredScope !== null && ! $apiKey->hasScope($requiredScope)) {
+            throw ApiKeyRejectedException::insufficientScope($requiredScope, $isOAuthGrant);
+        }
+
+        $this->recordApiKeyUsageAction->execute($apiKey, $request->ip());
+    }
+
+    /** Check the live owner and role binding without consuming an API request or recording usage. */
+    public function assertCredentialActive(ApiKey $apiKey, bool $isOwnerRequired = false): void
+    {
         $isOAuthGrant = $apiKey->isOAuthGrant();
 
         if ($apiKey->isRevoked()) {
@@ -137,19 +159,6 @@ final class ApiKeyAuthenticatorService
             fn () => $this->assertOwnerStillHoldsGrant($apiKey),
         );
 
-        if (! $apiKey->allowsIp((string) $request->ip())) {
-            throw ApiKeyRejectedException::ipNotAllowed();
-        }
-
-        if ($apiKey->grantedScopes() === []) {
-            throw ApiKeyRejectedException::noScopes($isOAuthGrant);
-        }
-
-        if ($requiredScope !== null && ! $apiKey->hasScope($requiredScope)) {
-            throw ApiKeyRejectedException::insufficientScope($requiredScope, $isOAuthGrant);
-        }
-
-        $this->recordApiKeyUsageAction->execute($apiKey, $request->ip());
     }
 
     /**
@@ -243,6 +252,12 @@ final class ApiKeyAuthenticatorService
         $owner->unsetRelation('roles');
         $owner->unsetRelation('permissions');
         $owner->unsetRelation('groups');
+
+        if (! $this->permissionResolver->hasPermission($owner, PermissionEnum::CanUseAi->value)) {
+            throw ApiKeyRejectedException::unusableKey(
+                __('The account that authorized this access token can no longer grant its scopes.'),
+            );
+        }
 
         $role = $apiKey->role;
 

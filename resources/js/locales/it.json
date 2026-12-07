@@ -78,6 +78,10 @@
             "trashDescription": "Gli utenti eliminati compariranno qui finché non li ripristini o li rimuovi definitivamente."
         },
         "apiKeys": {
+            "effectiveAccess": {
+                "loading": "Verifica delle autorizzazioni della chiave…",
+                "unavailable": "Impossibile verificare le autorizzazioni di questa chiave."
+            },
             "title": "Nessuna API key ancora",
             "description": "Crea un'API key per consentire alle app esterne di accedere alla Public CMS API.",
             "cta": "Crea chiave API"

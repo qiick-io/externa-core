@@ -231,7 +231,7 @@ test('super-admin group upgrades preserve released permissions and archive compe
         'key_hash' => $secret['hash'],
         'role_id' => $editorRole,
         'collection_slugs' => json_encode(['incident-files'], JSON_THROW_ON_ERROR),
-        'scopes' => json_encode([ApiKeyScopeEnum::CollectionsRead->value, ApiKeyScopeEnum::FilesRead->value, ApiKeyScopeEnum::McpRead->value], JSON_THROW_ON_ERROR),
+        'scopes' => json_encode([ApiKeyScopeEnum::CollectionsRead->value, ApiKeyScopeEnum::FilesRead->value, ApiKeyScopeEnum::LEGACY_MCP_READ], JSON_THROW_ON_ERROR),
     ];
     $legacyKeyId = DB::table('api_keys')->insertGetId($releasedKey);
     $unverifiedSecret = ApiKey::generateSecret();
@@ -405,7 +405,7 @@ test('super-admin group upgrades preserve released permissions and archive compe
         ->and($importedKey->key_hash)->toBe($releasedKey['key_hash'])
         ->and($importedKey->key_prefix)->toBe($releasedKey['key_prefix'])
         ->and($importedKey->collection_slugs)->toBe(['incident-files'])
-        ->and($importedKey->grantedScopes())->toBe([ApiKeyScopeEnum::CollectionsRead, ApiKeyScopeEnum::FilesRead, ApiKeyScopeEnum::McpRead]);
+        ->and($importedKey->grantedScopes())->toBe([ApiKeyScopeEnum::CollectionsRead, ApiKeyScopeEnum::FilesRead]);
     $service = $importedKey->ownerPrincipal()->firstOrFail();
     $ceiling = $importedKey->ceilingPrincipal()->firstOrFail();
     expect($service->owner()->firstOrFail()->user_id)->toBe($groupSuperAdmin)

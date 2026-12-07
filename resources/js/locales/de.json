@@ -78,6 +78,10 @@
             "trashDescription": "Gelöschte Benutzer erscheinen hier, bis du sie wiederherstellst oder endgültig entfernst."
         },
         "apiKeys": {
+            "effectiveAccess": {
+                "loading": "Berechtigungen dieses Schlüssels werden geprüft…",
+                "unavailable": "Die Berechtigungen dieses Schlüssels konnten nicht geprüft werden."
+            },
             "title": "Noch keine API-Schlüssel",
             "description": "Erstelle einen API-Schlüssel, damit externe Apps die Public-CMS-API nutzen können.",
             "cta": "API-Schlüssel erstellen"

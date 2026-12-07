@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace App\Mcp\Resources;
 
 use App\Ai\Concerns\EnforcesAiCollectionPermissionsTrait;
+use App\Enums\ApiKeyScopeEnum;
 use App\Enums\PermissionEnum;
+use App\Mcp\Resources\Concerns\RequiresMcpResourceScopeTrait;
 use App\Models\Collection;
 use App\Models\CollectionField;
 use App\Models\User;
@@ -28,6 +30,12 @@ use Laravel\Mcp\Support\UriTemplate;
 class CollectionSchema extends Resource implements HasUriTemplate
 {
     use EnforcesAiCollectionPermissionsTrait;
+    use RequiresMcpResourceScopeTrait;
+
+    protected function requiredScope(): ApiKeyScopeEnum
+    {
+        return ApiKeyScopeEnum::CollectionsRead;
+    }
 
     public function uriTemplate(): UriTemplate
     {
@@ -36,6 +44,10 @@ class CollectionSchema extends Resource implements HasUriTemplate
 
     public function handle(Request $request): Response|ResponseFactory
     {
+        if (! $this->shouldRegister()) {
+            return Response::error('The key cannot read this resource.');
+        }
+
         $user = auth()->user();
 
         if (! $user instanceof User) {

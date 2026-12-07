@@ -287,5 +287,22 @@
     "You do not have permission to reject this tool call.": "Sie haben keine Berechtigung, diesen Tool-Aufruf abzulehnen.",
     "Your email address is not verified.": "Ihre E-Mail-Adresse ist nicht bestätigt.",
     "Your session expired. Please try again.": "Ihre Sitzung ist abgelaufen. Bitte erneut versuchen.",
-    "format must be csv or json.": "Das Format muss csv oder json sein."
+    "format must be csv or json.": "Das Format muss csv oder json sein.",
+    "This key has no effective access.": "Dieser Schlüssel hat keinen wirksamen Zugriff.",
+    "It cannot :actions.": "Er kann Folgendes nicht: :actions.",
+    " and ": " und ",
+    " or ": " oder ",
+    "manage users, keys or settings": "Benutzer, Schlüssel oder Einstellungen verwalten",
+    "This key can :actions where its owner, role and resource limits allow.": "Dieser Schlüssel erlaubt Folgendes, soweit Eigentümer, Rolle und Ressourcenbeschränkungen es zulassen: :actions.",
+    "read collections and items": "Sammlungen und Einträge lesen",
+    "create collection items": "Sammlungseinträge erstellen",
+    "edit collection items": "Sammlungseinträge bearbeiten",
+    "delete collection items": "Sammlungseinträge löschen",
+    "create collections": "Sammlungen erstellen",
+    "configure collection fields": "Sammlungsfelder konfigurieren",
+    "read files": "Dateien lesen",
+    "read private files": "private Dateien lesen",
+    "upload files": "Dateien hochladen",
+    "edit files": "Dateien bearbeiten",
+    "delete files": "Dateien löschen"
 }

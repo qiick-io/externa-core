@@ -16,7 +16,7 @@ use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
 
 #[Name('update_item')]
 #[Title('Update item')]
-#[Description('Update a collection item. Requires AI_MCP_WRITE_ENABLED, mcp:write, and human approval when gated.')]
+#[Description('Update a collection item. Requires AI_MCP_WRITE_ENABLED, collections:write, and human approval when gated.')]
 #[IsReadOnly(false)]
 #[IsDestructive(false)]
 class UpdateItem extends Tool

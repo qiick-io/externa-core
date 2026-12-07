@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Enums\FilePermissionActionEnum;
 use App\Enums\PermissionEnum;
 use App\Enums\RoleEnum;
 use App\Models\ApiKey;
@@ -47,6 +48,28 @@ function apiKeyCreationPayload(Role $role, array $overrides = []): array
 }
 
 describe('create', function (): void {
+    it('previews access using the selected role and current owner without creating a key', function (): void {
+        $action = FilePermissionActionEnum::Read;
+        $owner = User::factory()->create(['is_active' => true]);
+        $ownerRole = Role::factory()->create();
+        $owner->syncRoles([$ownerRole]);
+        grantFileActions($this->keyRole, [$action]);
+        $query = [
+            'role_id' => $this->keyRole->id,
+            'owner_id' => $owner->id,
+            'scopes' => ['files:read'],
+        ];
+        $this->actingAs($this->manager)->getJson(route('api-keys.effective-access', $query))->assertOk()
+            ->assertHeaderContains('Cache-Control', 'no-store')
+            ->assertJsonPath('can', 'This key has no effective access.')
+            ->assertJsonPath('cannot', fn (string $summary): bool => str_contains($summary, 'read files'));
+
+        grantFileActions($ownerRole, [$action]);
+        $this->getJson(route('api-keys.effective-access', $query))
+            ->assertOk()->assertJsonPath('can', fn (string $summary): bool => str_contains($summary, 'read files'));
+        expect(ApiKey::query()->count())->toBe(0);
+    });
+
     it('requires a future expiry no more than 365 days away', function (): void {
         $this->freezeSecond();
         $payload = apiKeyCreationPayload($this->keyRole);
@@ -140,6 +163,7 @@ describe('create', function (): void {
         'no scopes' => [[], 'scopes'],
         'boolean-style flag' => [['read_only'], 'scopes.0'],
         'unknown resource' => [['api-keys:write'], 'scopes.0'],
+        'legacy channel' => [['mcp:write'], 'scopes.0'],
         'unknown action' => [['collections:admin'], 'scopes.0'],
     ]);
 
@@ -151,7 +175,7 @@ describe('create', function (): void {
             ]);
 
         expect(ApiKey::query()->count())->toBe(0);
-    })->with(['files:write', 'mcp:read', 'mcp:write']);
+    })->with(['files:write']);
 
     it('offers only scopes the signed-in manager can grant', function (): void {
         $this->actingAs($this->manager)->get(route('api-keys.index'))
@@ -171,11 +195,11 @@ describe('create', function (): void {
 
         $this->actingAs($superAdmin)
             ->post(route('api-keys.store'), apiKeyCreationPayload($this->keyRole, [
-                'scopes' => ['collections:write', 'files:write', 'mcp:write'],
+                'scopes' => ['collections:write', 'files:write'],
             ]))
             ->assertSessionHasNoErrors();
 
-        expect(ApiKey::query()->sole()->scopes)->toBe(['collections:write', 'files:write', 'mcp:write']);
+        expect(ApiKey::query()->sole()->scopes)->toBe(['collections:write', 'files:write']);
     });
 
     it('accepts ipv4 and ipv6 allowlist entries and refuses a malformed cidr', function (): void {
@@ -270,7 +294,7 @@ describe('a key never manages keys', function (): void {
 
         $this->withToken($auth['plain'])
             ->json($method, route($routeName, $routeName === 'api-keys.store' ? [] : $auth['key']), apiKeyCreationPayload($this->keyRole, [
-                'scopes' => ['collections:write', 'files:write', 'mcp:write'],
+                'scopes' => ['collections:write', 'files:write'],
             ]))
             ->assertUnauthorized();
 

@@ -47,16 +47,17 @@ it('has no critical or serious axe issues in light and dark, and names the retur
 
 it('records only what the user left ticked', function (): void {
     $this->actingAs($this->user);
-    // Least privilege: only mcp:read is pre-ticked; the user opts into collections:read.
+    // The user replaces the default read scope with explicit collection write access.
     // No collections exist in this fixture, so the all-collections control is absent and
     // an empty collection choice is allowed.
     $url = OAuth::authorizationUrl($this->clientId, OAuth::pkcePair()['challenge']);
 
     visit($url)
         ->click('#scope-collections\:read')
+        ->click('#scope-collections\:write')
         ->click('[data-test="oauth-approve"]')
         ->wait(1);
 
     expect(ApiKey::query()->where('oauth_client_id', $this->clientId)->sole()->scopes)
-        ->toBe(['collections:read', 'mcp:read']);
+        ->toBe(['collections:write']);
 });

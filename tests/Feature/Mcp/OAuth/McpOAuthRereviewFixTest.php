@@ -40,7 +40,7 @@ it('lets an instance super-admin grant a non-super-admin role and call /mcp with
     $superAdmin->syncRoles([RoleEnum::SuperAdmin->value]);
 
     $issued = OAuth::issueAccessToken($this, $superAdmin, [
-        'scopes' => ['mcp:read'],
+        'scopes' => ['collections:read'],
         'role_id' => $adminRole->id,
     ]);
 
@@ -50,7 +50,7 @@ it('lets an instance super-admin grant a non-super-admin role and call /mcp with
     OAuth::mcpRequest($this, $issued['access_token'])->assertOk();
 });
 
-it('keeps a plain mcp:read API key working when the owner cannot grant that scope', function (): void {
+it('keeps a plain resource-scoped API key working when the owner cannot grant that scope', function (): void {
     $owner = User::factory()->create(['is_active' => true]);
     $role = Role::query()->create([
         'name' => 'mcp-key-no-ai-'.uniqid(),
@@ -66,11 +66,11 @@ it('keeps a plain mcp:read API key working when the owner cannot grant that scop
         'role_id' => $role->id,
         'owner_id' => $owner->id,
         'created_by' => $owner->id,
-        'scopes' => ['mcp:read'],
+        'scopes' => ['collections:read'],
     ]);
 
     expect(app(EffectivePermissionResolverService::class)
-        ->canGrantScope($owner, ApiKeyScopeEnum::McpRead))->toBeFalse();
+        ->canGrantScope($owner, ApiKeyScopeEnum::CollectionsRead))->toBeFalse();
 
     OAuth::mcpRequest($this, $secret['plain'])->assertOk();
 });
@@ -143,7 +143,7 @@ it('registers an IPv6 loopback client and completes the OAuth flow end to end', 
         'redirect_uri' => $redirectUri,
     ])->assertOk();
     $clientRedirect = OAuth::approve($this, $consentPage, [
-        'scopes' => ['mcp:read'],
+        'scopes' => ['collections:read'],
         'role_id' => $role->id,
     ])->assertRedirect();
 
@@ -219,7 +219,7 @@ it('revokes the token family when concurrent refreshers race on the same refresh
     $user->syncRoles([$role]);
 
     $issued = OAuth::issueAccessToken($this, $user, [
-        'scopes' => ['mcp:read'],
+        'scopes' => ['collections:read'],
         'role_id' => $role->id,
     ]);
 
@@ -251,14 +251,14 @@ it('does not revoke a new grant when an old refresh token from a prior consent i
     $user->syncRoles([$role]);
 
     $first = OAuth::issueAccessToken($this, $user, [
-        'scopes' => ['mcp:read', 'collections:read'],
+        'scopes' => ['collections:read'],
         'role_id' => $role->id,
     ]);
     $oldRefresh = $first['refresh_token'];
 
     $pkce = OAuth::pkcePair();
     $consentPage = OAuth::openConsent($this, $user, $first['client_id'], $pkce['challenge'], 'mcp:read');
-    $clientRedirect = OAuth::approve($this, $consentPage, ['scopes' => ['mcp:read'], 'role_id' => $role->id]);
+    $clientRedirect = OAuth::approve($this, $consentPage, ['scopes' => ['collections:read'], 'role_id' => $role->id]);
     $secondAccess = (string) OAuth::exchangeCode($this, $first['client_id'], OAuth::codeFrom($clientRedirect), $pkce['verifier'])
         ->assertOk()
         ->json('access_token');
@@ -278,7 +278,7 @@ it('does not revoke a new grant when an old refresh token from a prior consent i
 
     expect($first['grant']->fresh()->isRevoked())->toBeTrue()
         ->and($activeGrant->id)->not->toBe($first['grant']->id)
-        ->and($activeGrant->scopes)->toBe(['mcp:read']);
+        ->and($activeGrant->scopes)->toBe(['collections:read']);
 
     OAuth::mcpRequest($this, $secondAccess)->assertOk();
 });

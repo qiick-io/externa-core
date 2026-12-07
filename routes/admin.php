@@ -25,6 +25,7 @@ use App\Http\Controllers\Admin\JobMonitorController;
 use App\Http\Controllers\Admin\McpOAuthClientController;
 use App\Http\Controllers\Admin\PendingToolCallController;
 use App\Http\Controllers\Admin\PermissionController;
+use App\Http\Controllers\Admin\PreviewApiKeyAccessController;
 use App\Http\Controllers\Admin\PruneUnusedMcpOAuthClientsController;
 use App\Http\Controllers\Admin\RoleController;
 use App\Http\Controllers\Admin\RoleDeletionController;
@@ -129,6 +130,10 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::get('api-keys', [ApiKeyController::class, 'index'])
             ->middleware('permission:'.PermissionEnum::CanShowApiKeys->value)
             ->name('api-keys.index');
+
+        Route::get('api-keys/effective-access', PreviewApiKeyAccessController::class)
+            ->middleware('permission:'.PermissionEnum::CanManageApiKeys->value)
+            ->name('api-keys.effective-access');
 
         Route::post('api-keys', [ApiKeyController::class, 'store'])
             ->middleware('permission:'.PermissionEnum::CanManageApiKeys->value)

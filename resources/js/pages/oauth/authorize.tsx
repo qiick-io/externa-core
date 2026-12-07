@@ -64,7 +64,7 @@ type ConsentForm = {
 /**
  * OAuth consent for a remote MCP client (#802), on the auth-card pattern of the login pages.
  *
- * The screen narrows what the client gets: mcp:read is pre-selected (least privilege); the role
+ * The screen narrows what the client gets: at most one read scope is pre-selected; the role
  * it acts with; and an explicit collection choice (all collections, or one or more slugs — empty
  * is refused). The client name is the client's own claim, so the host the approval returns to is
  * always shown next to it. The server re-checks every choice.
@@ -83,9 +83,12 @@ export default function OAuthAuthorize({
     const { t } = useTranslation();
     const approval = useForm<ConsentForm>({
         auth_token: authToken,
-        // Least privilege: only mcp:read is pre-ticked; the user opts into writes.
+        // The user opts into additional resources and every write.
         scopes: scopes
-            .filter((scope) => scope.isGrantable && scope.value === 'mcp:read')
+            .filter(
+                (scope) => scope.isGrantable && scope.value.endsWith(':read'),
+            )
+            .slice(0, 1)
             .map((scope) => scope.value),
         role_id: roles.length === 1 ? roles[0].id : '',
         all_collections: false,

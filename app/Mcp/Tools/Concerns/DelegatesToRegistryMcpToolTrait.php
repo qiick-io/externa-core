@@ -12,6 +12,7 @@ use App\Ai\Tools\ManageCollections;
 use App\Ai\Tools\ManageFiles;
 use App\Ai\Tools\QueryCollectionItems;
 use App\Ai\Tools\SearchSimilarCollectionItems;
+use App\Enums\ApiKeyScopeEnum;
 use App\Enums\CollectionPermissionActionEnum;
 use App\Enums\FilePermissionActionEnum;
 use App\Mcp\Adapters\RegistryMcpToolAdapter;
@@ -73,27 +74,16 @@ trait DelegatesToRegistryMcpToolTrait
 
     public function shouldRegister(): bool
     {
-        if ($this->isWriteTool() && ! (bool) config('ai.mcp.write_enabled', true)) {
-            return false;
-        }
+        $apiKey = $this->aiRequestApiAccess()?->apiKey;
 
-        if ($this->isWriteTool() && request()->attributes->get('mcp_can_write') === false) {
-            return false;
-        }
-
-        return true;
+        return $apiKey?->allowsMcpScope($this->requiredScope()) === true
+            && (! $this->isWriteTool() || ((bool) config('ai.tools.write_enabled', true) && (bool) config('ai.mcp.write_enabled', true)));
     }
 
     public function handle(Request $request): Response|ResponseFactory
     {
-        if ($this->isWriteTool()) {
-            if (! (bool) config('ai.mcp.write_enabled', true)) {
-                return Response::error('MCP write tools are disabled.');
-            }
-
-            if (request()->attributes->get('mcp_can_write') === false) {
-                return Response::error('API key lacks the mcp:write scope.');
-            }
+        if (! $this->shouldRegister()) {
+            return Response::error('The key cannot use this tool on that resource.');
         }
 
         $actor = auth()->user();
@@ -109,6 +99,16 @@ trait DelegatesToRegistryMcpToolTrait
         }
 
         return $this->handleViaDirectTool($arguments, $actor);
+    }
+
+    private function requiredScope(): ApiKeyScopeEnum
+    {
+        return match ([$this->registryToolName() === 'ManageFiles', $this->isWriteTool()]) {
+            [true, true] => ApiKeyScopeEnum::FilesWrite,
+            [true, false] => ApiKeyScopeEnum::FilesRead,
+            [false, true] => ApiKeyScopeEnum::CollectionsWrite,
+            [false, false] => ApiKeyScopeEnum::CollectionsRead,
+        };
     }
 
     /**

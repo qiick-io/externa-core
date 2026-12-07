@@ -8,6 +8,7 @@ use App\Actions\ApiKeys\ReplaceApiKeyServicePrincipalAction;
 use App\Enums\ApiKeyScopeEnum;
 use App\Models\ApiKey;
 use App\Models\User;
+use App\Services\Api\ApiKeyEffectiveAccessService;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -25,6 +26,9 @@ class ApiKeyResource extends JsonResource
      */
     public function toArray(Request $request): array
     {
+        /** @var ApiKey $apiKey */
+        $apiKey = $this->resource;
+
         return [
             'id' => $this->id,
             'uuid' => $this->uuid,
@@ -61,6 +65,7 @@ class ApiKeyResource extends JsonResource
                 ];
             }),
             'collection_slugs' => $this->collection_slugs,
+            'effective_access' => app(ApiKeyEffectiveAccessService::class)->forKey($apiKey),
             'scopes' => array_map(
                 static fn (ApiKeyScopeEnum $scope): string => $scope->value,
                 $this->resource->grantedScopes(),

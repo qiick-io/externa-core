@@ -154,7 +154,6 @@ function mcpParityKey(string $door, User $owner, Role $role, array $attributes =
 {
     if ($door === 'oauth') {
         $scopes = $attributes['scopes'] ?? [
-            ApiKeyScopeEnum::McpWrite->value,
             ApiKeyScopeEnum::CollectionsWrite->value,
             ApiKeyScopeEnum::FilesWrite->value,
         ];
@@ -176,7 +175,6 @@ function mcpParityKey(string $door, User $owner, Role $role, array $attributes =
         'owner_id' => $owner->id,
         'created_by' => $owner->id,
         'scopes' => [
-            ApiKeyScopeEnum::McpWrite->value,
             ApiKeyScopeEnum::CollectionsWrite->value,
             ApiKeyScopeEnum::FilesWrite->value,
         ],
@@ -353,7 +351,7 @@ describe('through both doors', function (): void {
 
         it('denies every file surface without a files scope', function (string $door): void {
             $key = mcpParityKey($door, $this->owner, $this->role, [
-                'scopes' => [ApiKeyScopeEnum::McpWrite->value, ApiKeyScopeEnum::CollectionsWrite->value],
+                'scopes' => [ApiKeyScopeEnum::CollectionsWrite->value],
             ]);
             $fileId = $this->publicFile->id;
 
@@ -380,7 +378,7 @@ describe('through both doors', function (): void {
             config(['ai.mcp.write_requires_approval' => true]);
         });
 
-        it('runs in-scope publish_item and tag_file directly for an mcp:write key by default', function (string $door): void {
+        it('runs in-scope publish_item and tag_file directly with the respective resource write scopes by default', function (string $door): void {
             config(['ai.mcp.write_requires_approval' => false]);
             $key = mcpParityKey($door, $this->owner, $this->role);
 
@@ -516,7 +514,6 @@ describe('through both doors', function (): void {
         it('does not expose or run write tools for a read-only key', function (string $door): void {
             $key = mcpParityKey($door, $this->owner, $this->role, [
                 'scopes' => [
-                    ApiKeyScopeEnum::McpRead->value,
                     ApiKeyScopeEnum::CollectionsRead->value,
                     ApiKeyScopeEnum::FilesRead->value,
                 ],

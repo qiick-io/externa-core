@@ -182,7 +182,7 @@ class AiToolExecutorService
             );
         }
 
-        // An `mcp:write` key is the user's consent to MCP writes, so writes run directly;
+        // A resource write scope is the user's consent to MCP writes, so writes run directly;
         // destructive calls always wait for one-at-a-time approval, and an install can park
         // every MCP write with AI_MCP_WRITE_REQUIRES_APPROVAL (#766).
         $isApprovalRequired = $callKind === AiToolKindEnum::Destructive
@@ -422,7 +422,7 @@ class AiToolExecutorService
             && $owner instanceof User && $owner->is_active && ! $owner->trashed()
             && $role !== null && $role->name !== RoleEnum::SuperAdmin->value
             && (bool) config('ai.mcp.write_enabled', true)
-            && $apiKey->hasScope(ApiKeyScopeEnum::McpWrite);
+            && $apiKey->allowsMcpScope($pending->tool === 'ManageFiles' ? ApiKeyScopeEnum::FilesWrite : ApiKeyScopeEnum::CollectionsWrite);
 
         if (! $isUsable) {
             throw new InvalidArgumentException('The API key that requested this call can no longer run writes.');

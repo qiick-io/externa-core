@@ -95,7 +95,7 @@ function mintMcpAccessToken(User $user, ApiKey $grant, array $scopes): string
 }
 
 it('accepts the token it is compared against', function (): void {
-    $issued = OAuth::issueAccessToken($this, $this->user, ['scopes' => ['mcp:read'], 'role_id' => $this->role->id]);
+    $issued = OAuth::issueAccessToken($this, $this->user, ['scopes' => ['collections:read'], 'role_id' => $this->role->id]);
 
     OAuth::mcpRequest($this, $issued['access_token'])->assertOk();
 });
@@ -105,7 +105,7 @@ it('refuses an expired token with invalid_token', function (): void {
     $alreadyExpired->invert = 1;
     Passport::tokensExpireIn($alreadyExpired);
 
-    $issued = OAuth::issueAccessToken($this, $this->user, ['scopes' => ['mcp:read'], 'role_id' => $this->role->id]);
+    $issued = OAuth::issueAccessToken($this, $this->user, ['scopes' => ['collections:read'], 'role_id' => $this->role->id]);
     $response = OAuth::mcpRequest($this, $issued['access_token']);
 
     assertMcpOAuthRefusal($response, 401, 'invalid_token');
@@ -113,7 +113,7 @@ it('refuses an expired token with invalid_token', function (): void {
 });
 
 it('refuses a revoked token with invalid_token', function (): void {
-    $issued = OAuth::issueAccessToken($this, $this->user, ['scopes' => ['mcp:read'], 'role_id' => $this->role->id]);
+    $issued = OAuth::issueAccessToken($this, $this->user, ['scopes' => ['collections:read'], 'role_id' => $this->role->id]);
     Token::query()->where('api_key_id', $issued['grant']->id)->update(['revoked' => true]);
 
     $response = OAuth::mcpRequest($this, $issued['access_token']);
@@ -123,7 +123,7 @@ it('refuses a revoked token with invalid_token', function (): void {
 });
 
 it('refuses a token whose grant was revoked with invalid_token, even while the token row is not', function (): void {
-    $issued = OAuth::issueAccessToken($this, $this->user, ['scopes' => ['mcp:read'], 'role_id' => $this->role->id]);
+    $issued = OAuth::issueAccessToken($this, $this->user, ['scopes' => ['collections:read'], 'role_id' => $this->role->id]);
     $issued['grant']->forceFill(['revoked_at' => now()])->save();
 
     $response = OAuth::mcpRequest($this, $issued['access_token']);
@@ -132,19 +132,19 @@ it('refuses a token whose grant was revoked with invalid_token, even while the t
     $response->assertJsonPath('message', 'The access token has been revoked.');
 });
 
-it('refuses a token whose grant lacks mcp:read with insufficient_scope, naming the scope', function (): void {
-    $issued = OAuth::issueAccessToken($this, $this->user, ['scopes' => ['mcp:read', 'collections:read'], 'role_id' => $this->role->id]);
-    $issued['grant']->forceFill(['scopes' => ['collections:read']])->save();
+it('refuses a token whose grant has no resource scope with insufficient_scope', function (): void {
+    $issued = OAuth::issueAccessToken($this, $this->user, ['scopes' => ['collections:read'], 'role_id' => $this->role->id]);
+    $issued['grant']->forceFill(['scopes' => []])->save();
     $tokenWithoutGrantMcp = mintMcpAccessToken($this->user, $issued['grant']->fresh(), ['mcp:use']);
 
     $response = OAuth::mcpRequest($this, $tokenWithoutGrantMcp);
 
-    assertMcpOAuthRefusal($response, 403, 'insufficient_scope', 'mcp:read');
-    $response->assertJsonPath('message', 'The access token lacks the mcp:read scope.');
+    assertMcpOAuthRefusal($response, 403, 'insufficient_scope');
+    $response->assertJsonPath('message', 'The access token holds no scopes.');
 });
 
 it('refuses a token issued for another audience with invalid_token', function (): void {
-    $issued = OAuth::issueAccessToken($this, $this->user, ['scopes' => ['mcp:read'], 'role_id' => $this->role->id]);
+    $issued = OAuth::issueAccessToken($this, $this->user, ['scopes' => ['collections:read'], 'role_id' => $this->role->id]);
     Token::query()->where('api_key_id', $issued['grant']->id)->update(['audience' => 'https://other.example/mcp']);
 
     $response = OAuth::mcpRequest($this, $issued['access_token']);
@@ -154,7 +154,7 @@ it('refuses a token issued for another audience with invalid_token', function ()
 });
 
 it('refuses a token that names no audience at all', function (): void {
-    $issued = OAuth::issueAccessToken($this, $this->user, ['scopes' => ['mcp:read'], 'role_id' => $this->role->id]);
+    $issued = OAuth::issueAccessToken($this, $this->user, ['scopes' => ['collections:read'], 'role_id' => $this->role->id]);
     Token::query()->where('api_key_id', $issued['grant']->id)->update(['audience' => null]);
 
     assertMcpOAuthRefusal(OAuth::mcpRequest($this, $issued['access_token']), 401, 'invalid_token');
@@ -171,14 +171,14 @@ it('refuses a token that does not parse or is not signed by this server', functi
 ]);
 
 it('refuses a token whose client was revoked', function (): void {
-    $issued = OAuth::issueAccessToken($this, $this->user, ['scopes' => ['mcp:read'], 'role_id' => $this->role->id]);
+    $issued = OAuth::issueAccessToken($this, $this->user, ['scopes' => ['collections:read'], 'role_id' => $this->role->id]);
     Client::query()->whereKey($issued['client_id'])->update(['revoked' => true]);
 
     assertMcpOAuthRefusal(OAuth::mcpRequest($this, $issued['access_token']), 401, 'invalid_token');
 });
 
 it('refuses a token that is not bound to a grant', function (): void {
-    $issued = OAuth::issueAccessToken($this, $this->user, ['scopes' => ['mcp:read'], 'role_id' => $this->role->id]);
+    $issued = OAuth::issueAccessToken($this, $this->user, ['scopes' => ['collections:read'], 'role_id' => $this->role->id]);
     Token::query()->where('api_key_id', $issued['grant']->id)->update(['api_key_id' => null]);
 
     $response = OAuth::mcpRequest($this, $issued['access_token']);
@@ -188,7 +188,7 @@ it('refuses a token that is not bound to a grant', function (): void {
 });
 
 it('refuses a token bound to another user\'s grant for the same client', function (): void {
-    $issued = OAuth::issueAccessToken($this, $this->user, ['scopes' => ['mcp:read'], 'role_id' => $this->role->id]);
+    $issued = OAuth::issueAccessToken($this, $this->user, ['scopes' => ['collections:read'], 'role_id' => $this->role->id]);
     $otherUser = User::factory()->create(['is_active' => true]);
     $otherUser->syncRoles([$this->role]);
     $issued['grant']->forceFill(['owner_id' => $otherUser->id])->save();
@@ -197,7 +197,7 @@ it('refuses a token bound to another user\'s grant for the same client', functio
 });
 
 it('refuses a token that does not carry the mcp:use wire scope', function (): void {
-    $issued = OAuth::issueAccessToken($this, $this->user, ['scopes' => ['mcp:read'], 'role_id' => $this->role->id]);
+    $issued = OAuth::issueAccessToken($this, $this->user, ['scopes' => ['collections:read'], 'role_id' => $this->role->id]);
     $tokenWithoutWireScope = mintMcpAccessToken($this->user, $issued['grant']->fresh(), ['collections:read']);
 
     $response = OAuth::mcpRequest($this, $tokenWithoutWireScope);
@@ -207,7 +207,7 @@ it('refuses a token that does not carry the mcp:use wire scope', function (): vo
 });
 
 it('revokes the grant when its owner is deactivated, as it revokes their API keys', function (): void {
-    $issued = OAuth::issueAccessToken($this, $this->user, ['scopes' => ['mcp:read'], 'role_id' => $this->role->id]);
+    $issued = OAuth::issueAccessToken($this, $this->user, ['scopes' => ['collections:read'], 'role_id' => $this->role->id]);
     $this->user->forceFill(['is_active' => false])->save();
 
     $response = OAuth::mcpRequest($this, $issued['access_token']);
@@ -218,7 +218,7 @@ it('revokes the grant when its owner is deactivated, as it revokes their API key
 });
 
 it('refuses a token whose owner can no longer act, even before the grant is revoked', function (): void {
-    $issued = OAuth::issueAccessToken($this, $this->user, ['scopes' => ['mcp:read'], 'role_id' => $this->role->id]);
+    $issued = OAuth::issueAccessToken($this, $this->user, ['scopes' => ['collections:read'], 'role_id' => $this->role->id]);
     // Behind the model's back, so only the owner check itself stands in the way.
     DB::table('users')->where('id', $this->user->id)->update(['is_active' => false]);
 

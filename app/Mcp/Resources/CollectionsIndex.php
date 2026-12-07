@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace App\Mcp\Resources;
 
 use App\Ai\Concerns\EnforcesAiCollectionPermissionsTrait;
+use App\Enums\ApiKeyScopeEnum;
 use App\Enums\PermissionEnum;
+use App\Mcp\Resources\Concerns\RequiresMcpResourceScopeTrait;
 use App\Models\Collection;
 use App\Models\User;
 use App\Services\Authorization\EffectivePermissionResolverService;
@@ -27,9 +29,19 @@ use Laravel\Mcp\Server\Resource;
 class CollectionsIndex extends Resource
 {
     use EnforcesAiCollectionPermissionsTrait;
+    use RequiresMcpResourceScopeTrait;
+
+    protected function requiredScope(): ApiKeyScopeEnum
+    {
+        return ApiKeyScopeEnum::CollectionsRead;
+    }
 
     public function handle(Request $request): Response|ResponseFactory
     {
+        if (! $this->shouldRegister()) {
+            return Response::error('The key cannot read this resource.');
+        }
+
         $user = auth()->user();
 
         if (! $user instanceof User) {

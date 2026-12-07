@@ -233,7 +233,7 @@ function asMcpApiKey(User $owner, callable $callback, ?Role $role = null): mixed
 {
     config(['ai.mcp.write_enabled' => true]);
     $apiKey = ApiKey::factory()
-        ->withScopes(ApiKeyScopeEnum::McpRead, ApiKeyScopeEnum::McpWrite, ApiKeyScopeEnum::CollectionsWrite, ApiKeyScopeEnum::FilesWrite)
+        ->withScopes(ApiKeyScopeEnum::CollectionsWrite, ApiKeyScopeEnum::FilesWrite)
         ->create(['owner_id' => $owner->id, ...($role !== null ? ['role_id' => $role->id] : [])]);
 
     app()->instance(ApiAccessData::class, new ApiAccessData(actor: 'api_key', role: $apiKey->role, apiKey: $apiKey));

@@ -83,7 +83,7 @@ it('lists clients for an admin and blocks a client so its tokens are refused', f
     $admin = User::factory()->create(['is_active' => true]);
     $admin->syncRoles([$role]);
 
-    $issued = OAuth::issueAccessToken($this, $admin, ['scopes' => ['mcp:read'], 'role_id' => $role->id]);
+    $issued = OAuth::issueAccessToken($this, $admin, ['scopes' => ['collections:read'], 'role_id' => $role->id]);
 
     $this->actingAs($admin)
         ->get('/settings/mcp-oauth-clients')
@@ -165,7 +165,7 @@ it('prunes unused OAuth clients older than the retention window', function (): v
         'owner_id' => $owner->id,
         'created_by' => $owner->id,
         'role_id' => $role->id,
-        'scopes' => ['mcp:read'],
+        'scopes' => ['collections:read'],
     ]);
 
     $this->artisan('mcp:prune-unused-oauth-clients')->assertSuccessful();

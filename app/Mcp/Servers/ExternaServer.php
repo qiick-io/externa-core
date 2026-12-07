@@ -38,12 +38,12 @@ use Laravel\Mcp\Server\Tool;
  *
  * Tools are thin adapters over {@see RegistryMcpToolAdapter}
  * / the shared AI registry (#202/#203). Write tools register when AI_MCP_WRITE_ENABLED is on
- * (the default since #766) and the API key has mcp:write. There are no delete tools, and tools
+ * (the default since #766) and the API key holds the tool’s resource write scope. There are no delete tools, and tools
  * that change users, roles or groups never reach MCP.
  */
 #[Name('Externa')]
 #[Instructions(
-    'Externa CMS MCP server. Use read tools/resources to inspect collections, items, and files under the API key\'s permissions. With an mcp:write key, write tools create collections, add, change and reorder fields, and create, update and publish items; the install may require in-app approval for writes. No delete tools.'
+    'Externa CMS MCP server. Use read tools/resources to inspect collections, items, and files under the API key\'s permissions. With the resource write scope, write tools create collections, add, change and reorder fields, and create, update and publish items; the install may require in-app approval for writes. No delete tools.'
 )]
 class ExternaServer extends Server
 {
@@ -52,7 +52,7 @@ class ExternaServer extends Server
     protected string $version = '1.0.0';
 
     protected string $instructions = <<<'MARKDOWN'
-Externa CMS MCP server. Read collections, items, and files under the API key's permissions. With an mcp:write key, write tools build collections (create_collection, create_field, update_field, reorder_fields) and fill them (create_item, update_item, publish_item); the install may require in-app approval for writes. No delete tools.
+Externa CMS MCP server. Read collections, items, and files under the API key's permissions. With the resource write scope, write tools build collections (create_collection, create_field, update_field, reorder_fields) and fill them (create_item, update_item, publish_item); the install may require in-app approval for writes. No delete tools.
 MARKDOWN;
 
     /** @var array<int, class-string<Tool>> */

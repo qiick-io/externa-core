@@ -6,7 +6,7 @@ declare(strict_types=1);
  * Optional first-party MCP streamable HTTP endpoint (#121), and OAuth for remote MCP clients
  * (#802 / #815).
  *
- * `/mcp` is disabled by default (`AI_MCP_ENABLED`). Auth: an owned API key with `mcp:read`, or,
+ * `/mcp` is disabled by default (`AI_MCP_ENABLED`). Auth: an owned API key with a usable resource scope, or,
  * when `AI_MCP_OAUTH_ENABLED` is on, an OAuth access token for this endpoint (Bearer); failed
  * attempts are limited per IP in the auth middleware. laravel/mcp's `WWW-Authenticate` middleware
  * is replaced by {@see AddMcpAuthenticateChallengeMiddleware}, which keeps the RFC 6750 error

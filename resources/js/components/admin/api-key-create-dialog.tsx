@@ -2,6 +2,7 @@ import { useForm } from '@inertiajs/react';
 import { KeyRound } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { ApiKeyEffectiveAccessPreview } from '@/components/api-keys/api-key-effective-access';
 import { ApiKeyForm } from '@/components/api-keys/api-key-form';
 import type { ApiKeyFormValues } from '@/components/api-keys/api-key-form';
 import { FormFooterActions } from '@/components/form-footer-actions';
@@ -31,7 +32,7 @@ import type { ApiKeyScopeAction } from '@/lib/api-key-scopes';
 import apiKeys from '@/routes/api-keys';
 
 const FORM_ID = 'api-key-create-form';
-const SCOPE_RESOURCES = ['collections', 'files', 'mcp'] as const;
+const SCOPE_RESOURCES = ['collections', 'files'] as const;
 const SCOPE_ACTIONS: readonly ApiKeyScopeAction[] = ['read', 'write'];
 
 type ApiKeyCreateDialogProps = {
@@ -95,6 +96,16 @@ export function ApiKeyCreateDialog({
         )?.[1];
 
     const ownerError = form.errors.owner_id;
+    const previewQuery = new URLSearchParams({
+        role_id: form.data.role_id,
+        owner_id: form.data.owner_id,
+        collection_slugs: form.data.collection_slugs,
+    });
+
+    for (const scope of form.data.scopes) {
+        previewQuery.append('scopes[]', scope);
+    }
+
     const collectionError = errorFor('collection_slugs');
     const resources = SCOPE_RESOURCES.map((resource) => ({
         resource,
@@ -190,6 +201,11 @@ export function ApiKeyCreateDialog({
                                 }}
                                 resources={resources}
                                 isProcessing={form.processing}
+                                afterPermissions={
+                                    <ApiKeyEffectiveAccessPreview
+                                        url={`${apiKeys.effectiveAccess.url()}?${previewQuery}`}
+                                    />
+                                }
                                 expiry={{
                                     isRequired: true,
                                     timeZone: 'UTC',

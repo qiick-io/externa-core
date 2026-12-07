@@ -165,6 +165,15 @@ class ApiKey extends Model
         return false;
     }
 
+    /** A legacy explicitly read-only MCP consent must never silently become write consent. */
+    public function allowsMcpScope(ApiKeyScopeEnum $requiredScope): bool
+    {
+        return $this->hasScope($requiredScope)
+            && (! $requiredScope->isWrite()
+                || ! in_array(ApiKeyScopeEnum::LEGACY_MCP_READ, $this->scopes ?? [], true)
+                || in_array(ApiKeyScopeEnum::LEGACY_MCP_WRITE, $this->scopes ?? [], true));
+    }
+
     /**
      * Whether this key may touch the given collection slug.
      * null collection_slugs = unrestricted (legacy).
