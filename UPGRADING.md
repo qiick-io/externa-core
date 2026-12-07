@@ -65,6 +65,9 @@ set. It seeds permissions and roles. New installations create the first owner
 with `php artisan externa:setup-link`. Installations that already have an account
 continue to use their existing sign-in flow.
 
+When you upgrade from 1.5.x, Externa creates an organisation named **Default**.
+An administrator can rename it under **Settings → General**.
+
 For a fresh Docker Quick Deploy installation using the 1.6 image:
 
 1. Run `cp .env.docker.quick.example .env`. Set `APP_KEY`, a strong `DB_PASSWORD`
@@ -75,8 +78,9 @@ For a fresh Docker Quick Deploy installation using the 1.6 image:
 2. Run `docker compose -f compose.quick.yaml up -d`. Use
    `docker compose -f compose.quick.yaml ps app` to check that the app is healthy.
 3. Run `docker compose -f compose.quick.yaml exec app php artisan externa:setup-link`.
-4. Open the printed link within one hour and enter the organisation name and first
-   owner's credentials.
+4. Open the printed link within one hour and enter the first owner's credentials.
+   The optional organisation name is prefilled with the app name. If you clear the
+   field, setup uses the same default.
 
 See [First-run setup](docs/installation.md) for other installation methods.
 
