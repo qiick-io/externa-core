@@ -63,8 +63,9 @@ it('issues, rotates and revokes a scoped key using the fleet settings flow', fun
         ->click('[data-testid="api-key-create-submit"]')
         ->assertPresent('input[placeholder*="2026"]:invalid')
         ->type('input[placeholder*="2026"]', $expiry->format($expiryFormat))
-        ->click('[data-testid="api-key-create-submit"]')
-        ->assertPresent($secret)
+        ->click('[data-testid="api-key-create-submit"]');
+    $browserPage->locator($secret)->waitFor();
+    $page->assertPresent($secret)
         ->assertDisabled($done)
         ->assertPresent($secret.':focus')
         ->assertScript('!JSON.stringify(history.state).includes(document.querySelector(\'[data-test="api-key-secret-value"]\').value)')
