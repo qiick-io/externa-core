@@ -19,7 +19,7 @@ use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
  */
 #[Name('create_field')]
 #[Title('Create field')]
-#[Description('Add a field to a collection: name, type, per-locale flag and settings (required, validation, relations). Needs an mcp:write key with collections:write.')]
+#[Description('Add a field to a collection: name, type, per-locale flag and settings (required, validation, relations). Needs collections:write.')]
 #[IsReadOnly(false)]
 #[IsDestructive(false)]
 class CreateField extends Tool

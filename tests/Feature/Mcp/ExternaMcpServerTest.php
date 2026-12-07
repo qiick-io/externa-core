@@ -2,13 +2,11 @@
 
 declare(strict_types=1);
 
+use App\Data\Api\ApiAccessData;
 use App\Enums\ApiKeyScopeEnum;
+use App\Enums\CollectionPermissionActionEnum;
 use App\Enums\PermissionEnum;
-use App\Mcp\Servers\ExternaServer;
 use App\Mcp\Tools\CreateItem;
-use App\Mcp\Tools\ListCollections;
-use App\Mcp\Tools\ListItems;
-use App\Mcp\Tools\UpdateItem;
 use App\Models\ApiKey;
 use App\Models\Collection;
 use App\Models\Role;
@@ -40,13 +38,12 @@ beforeEach(function (): void {
 });
 
 /**
- * Owned key with the given MCP scopes; collections and files are `write` when the key may write
- * over MCP and `read` otherwise (the 1.4.0 `read_only` these tests were written against).
+ * Owned key with explicit resource scopes and optional role permissions.
  *
  * @param  list<string>  $scopes
  * @return array{user: User, key: ApiKey, plain: string, role: Role}
  */
-function makeOwnedMcpKey(array $scopes = ['mcp:read'], array $permissions = []): array
+function makeOwnedMcpKey(array $scopes = ['collections:read', 'files:read'], array $permissions = []): array
 {
     $role = Role::query()->create([
         'name' => 'mcp-role-'.uniqid(),
@@ -55,15 +52,10 @@ function makeOwnedMcpKey(array $scopes = ['mcp:read'], array $permissions = []):
         'is_assignable' => true,
     ]);
 
-    if ($permissions !== []) {
-        $role->syncPermissions($permissions);
-    }
+    $role->syncPermissions([PermissionEnum::CanUseAi->value, ...$permissions]);
 
     $user = User::factory()->create(['is_active' => true]);
     $user->syncRoles([$role]);
-
-    $resourceAccess = in_array(ApiKeyScopeEnum::McpWrite->value, $scopes, true) ? 'write' : 'read';
-    $resourceScopes = ['collections:'.$resourceAccess, 'files:'.$resourceAccess];
 
     $secret = ApiKey::generateSecret();
     $key = ApiKey::query()->create([
@@ -73,11 +65,24 @@ function makeOwnedMcpKey(array $scopes = ['mcp:read'], array $permissions = []):
         'role_id' => $role->id,
         'owner_id' => $user->id,
         'created_by' => $user->id,
-        'scopes' => [...$scopes, ...$resourceScopes],
+        'scopes' => $scopes,
     ]);
 
     return ['user' => $user, 'key' => $key, 'plain' => $secret['plain'], 'role' => $role];
 }
+
+it('requires the current API key owner to be allowed to use AI over MCP', function (): void {
+    ['role' => $role, 'plain' => $plain] = makeOwnedMcpKey();
+    $headers = mcpHeaders('tools/list', extraHeaders: ['Authorization' => 'Bearer '.$plain]);
+
+    $this->postJson('/mcp', mcpJsonRpc('tools/list'), $headers)->assertOk();
+
+    $role->revokePermissionTo(PermissionEnum::CanUseAi->value);
+
+    $this->postJson('/mcp', mcpJsonRpc('tools/list'), $headers)
+        ->assertUnauthorized()
+        ->assertJsonPath('error', 'invalid_token');
+});
 
 /**
  * @param  array<string, mixed>  $params
@@ -139,7 +144,7 @@ it('returns 401 when no authentication is provided', function (): void {
 it('refuses a request from a foreign Origin even with a valid key, and accepts the app origin', function (): void {
     // laravel/mcp 1.2 validates Origin on the MCP route (DNS-rebinding protection): only
     // APP_URL, localhost and `mcp.allowed_origins` pass. A request without Origin is unaffected.
-    $auth = makeOwnedMcpKey(scopes: [ApiKeyScopeEnum::McpRead->value]);
+    $auth = makeOwnedMcpKey(scopes: [ApiKeyScopeEnum::CollectionsRead->value]);
     $headers = [
         ...mcpHeaders('server/discover'),
         'Authorization' => 'Bearer '.$auth['plain'],
@@ -153,7 +158,7 @@ it('refuses a request from a foreign Origin even with a valid key, and accepts t
         ->assertSuccessful();
 });
 
-it('denies API keys without mcp:read scope', function (): void {
+it('denies API keys without a resource scope', function (): void {
     $auth = makeOwnedMcpKey(scopes: []);
 
     $this->postJson('/mcp', mcpJsonRpc('server/discover'), [
@@ -172,9 +177,9 @@ it('rejects ownerless API keys on the MCP endpoint', function (): void {
     ])->assertUnauthorized();
 });
 
-it('accepts an owned API key with mcp:read', function (): void {
+it('accepts an owned API key with a resource scope', function (): void {
     $auth = makeOwnedMcpKey(
-        scopes: [ApiKeyScopeEnum::McpRead->value],
+        scopes: [ApiKeyScopeEnum::CollectionsRead->value],
         permissions: [PermissionEnum::CanShowCollections->value],
     );
 
@@ -185,63 +190,52 @@ it('accepts an owned API key with mcp:read', function (): void {
 });
 
 it('does not register write tools when AI_MCP_WRITE_ENABLED is false', function (): void {
-    config(['ai.mcp.write_enabled' => false]);
+    config(['ai.mcp.write_enabled' => false, 'ai.tools.write_enabled' => true]);
+    $auth = makeOwnedMcpKey(['collections:write'], allCollectionPermissions());
 
-    $user = grantAiPermissions(User::factory()->create(), [
-        PermissionEnum::CanUseAi->value,
-        PermissionEnum::CanShowCollections->value,
-        PermissionEnum::CanCreateCollections->value,
-        PermissionEnum::CanEditCollections->value,
-    ]);
+    $response = $this->postJson('/mcp', mcpJsonRpc('tools/list'), [
+        ...mcpHeaders('tools/list'),
+        'Authorization' => 'Bearer '.$auth['plain'],
+    ])->assertOk();
 
-    ExternaServer::actingAs($user)->tools()
-        ->assertRegistered([ListCollections::class, ListItems::class])
-        ->assertNotRegistered([CreateItem::class, UpdateItem::class]);
+    expect(collect($response->json('result.tools'))->pluck('name')->all())
+        ->toContain('list_collections', 'list_items')
+        ->not->toContain('create_item', 'update_item', 'get_file');
 });
 
-it('registers write tools when AI_MCP_WRITE_ENABLED is true', function (): void {
-    config(['ai.mcp.write_enabled' => true]);
+it('registers only write tools for the key resource when AI_MCP_WRITE_ENABLED is true', function (): void {
+    config(['ai.mcp.write_enabled' => true, 'ai.tools.write_enabled' => true]);
+    $auth = makeOwnedMcpKey(['collections:write'], allCollectionPermissions());
 
-    $user = grantAiPermissions(User::factory()->create(), [
-        PermissionEnum::CanUseAi->value,
-        ...allCollectionPermissions(),
-    ]);
+    $response = $this->postJson('/mcp', mcpJsonRpc('tools/list'), [
+        ...mcpHeaders('tools/list'),
+        'Authorization' => 'Bearer '.$auth['plain'],
+    ])->assertOk();
 
-    ExternaServer::actingAs($user)->tools()
-        ->assertRegistered([CreateItem::class, UpdateItem::class, ListCollections::class]);
+    expect(collect($response->json('result.tools'))->pluck('name')->all())
+        ->toContain('create_item', 'update_item', 'list_collections')
+        ->not->toContain('move_file', 'tag_file', 'get_file');
 });
 
 it('hides unauthorized collections from list_collections', function (): void {
-    $allowed = Collection::factory()->create(['name' => 'Allowed', 'slug' => 'allowed-'.uniqid()]);
-    Collection::factory()->create(['name' => 'Secret', 'slug' => 'secret-'.uniqid()]);
+    Collection::factory()->create(['name' => 'Secret']);
+    $auth = makeOwnedMcpKey(['collections:read'], [PermissionEnum::CanUseAi->value]);
 
-    $user = grantAiPermissions(User::factory()->create(), [
-        PermissionEnum::CanUseAi->value,
-        // No CanShowCollections → ManageCollections returns permission error / empty
-    ]);
-
-    ExternaServer::actingAs($user)
-        ->tool(ListCollections::class)
-        ->assertHasErrors(['Missing permission']);
+    $this->postJson('/mcp', mcpJsonRpc('tools/call', ['name' => 'list_collections', 'arguments' => []]), [
+        ...mcpHeaders('tools/call', 'list_collections'),
+        'Authorization' => 'Bearer '.$auth['plain'],
+    ])->assertOk()->assertJsonPath('result.isError', true)->assertSee('Missing permission');
 });
 
 it('lists collections for a show-collections user and audits the call', function (): void {
-    Collection::factory()->create(['name' => 'Posts', 'slug' => 'posts-'.uniqid()]);
+    $collection = Collection::factory()->create(['name' => 'Posts']);
+    $auth = makeOwnedMcpKey(['collections:read'], [PermissionEnum::CanUseAi->value, ...allCollectionPermissions()]);
+    grantRoleActions($auth['role'], $collection, [CollectionPermissionActionEnum::Read]);
 
-    $user = grantAiPermissions(User::factory()->create(), [
-        PermissionEnum::CanUseAi->value,
-        PermissionEnum::CanShowCollections->value,
-        PermissionEnum::CanCreateCollections->value,
-        PermissionEnum::CanEditCollections->value,
-        PermissionEnum::CanDeleteCollections->value,
-        PermissionEnum::CanRestoreCollections->value,
-        PermissionEnum::CanForceDeleteCollections->value,
-    ]);
-
-    ExternaServer::actingAs($user)
-        ->tool(ListCollections::class)
-        ->assertOk()
-        ->assertSee('Posts');
+    $this->postJson('/mcp', mcpJsonRpc('tools/call', ['name' => 'list_collections', 'arguments' => []]), [
+        ...mcpHeaders('tools/call', 'list_collections'),
+        'Authorization' => 'Bearer '.$auth['plain'],
+    ])->assertOk()->assertJsonPath('result.isError', false)->assertSee('Posts');
 
     $mcpAudits = Activity::query()
         ->inLog('ai')
@@ -251,7 +245,7 @@ it('lists collections for a show-collections user and audits the call', function
     expect($mcpAudits->count())->toBeGreaterThan(0);
 });
 
-it('denies write tool calls when the key lacks mcp:write', function (): void {
+it('denies write tool calls when the key lacks the resource write scope', function (): void {
     config([
         'ai.mcp.write_enabled' => true,
         'ai.tools.write_enabled' => true,
@@ -259,7 +253,7 @@ it('denies write tool calls when the key lacks mcp:write', function (): void {
     ]);
 
     $auth = makeOwnedMcpKey(
-        scopes: [ApiKeyScopeEnum::McpRead->value],
+        scopes: [ApiKeyScopeEnum::CollectionsRead->value],
         permissions: [
             PermissionEnum::CanShowCollections->value,
             PermissionEnum::CanCreateCollections->value,
@@ -267,14 +261,14 @@ it('denies write tool calls when the key lacks mcp:write', function (): void {
         ],
     );
 
-    // mcp_can_write is false → write tools are not registered for this request path.
+    // The key has a read scope only.
     $this->postJson('/mcp', mcpJsonRpc('tools/list'), [
         ...mcpHeaders('tools/list'),
         'Authorization' => 'Bearer '.$auth['plain'],
     ])->assertSuccessful();
 
-    // Direct tool handle still enforces write scope when attribute is set.
-    request()->attributes->set('mcp_can_write', false);
+    // Direct tool handling must enforce the same credential scope.
+    request()->attributes->set('apiAccess', new ApiAccessData('api_key', $auth['role'], $auth['key']));
     $this->actingAs($auth['user']);
 
     $result = app(CreateItem::class)->handle(new Request([
@@ -289,7 +283,7 @@ it('rate limits MCP requests per API key', function (): void {
     config(['ai.mcp.rate_limit_per_minute' => 2]);
 
     $auth = makeOwnedMcpKey(
-        scopes: [ApiKeyScopeEnum::McpRead->value],
+        scopes: [ApiKeyScopeEnum::CollectionsRead->value],
         permissions: [PermissionEnum::CanShowCollections->value],
     );
 

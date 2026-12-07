@@ -36,13 +36,13 @@ beforeEach(function (): void {
 });
 
 it('lists the user\'s own active connected apps, and nothing else', function (): void {
-    $mine = OAuth::issueAccessToken($this, $this->user, ['scopes' => ['mcp:read', 'collections:write'], 'role_id' => $this->role->id]);
-    $revoked = OAuth::issueAccessToken($this, $this->user, ['scopes' => ['mcp:read'], 'role_id' => $this->role->id]);
+    $mine = OAuth::issueAccessToken($this, $this->user, ['scopes' => ['collections:write'], 'role_id' => $this->role->id]);
+    $revoked = OAuth::issueAccessToken($this, $this->user, ['scopes' => ['collections:read'], 'role_id' => $this->role->id]);
     $revoked['grant']->forceFill(['revoked_at' => now()])->save();
     $colleague = User::factory()->create(['is_active' => true]);
     $colleague->syncRoles([$this->role]);
-    OAuth::issueAccessToken($this, $colleague, ['scopes' => ['mcp:read'], 'role_id' => $this->role->id]);
-    OAuth::issueApiKey($this->user, $this->role, ['mcp:read']);
+    OAuth::issueAccessToken($this, $colleague, ['scopes' => ['collections:read'], 'role_id' => $this->role->id]);
+    OAuth::issueApiKey($this->user, $this->role, ['collections:read']);
 
     $page = $this->actingAs($this->user)->get('/settings/connected-apps')->assertOk();
 
@@ -51,7 +51,7 @@ it('lists the user\'s own active connected apps, and nothing else', function ():
             'id' => $mine['grant']->id,
             'name' => 'Claude',
             'redirectHosts' => ['claude.ai'],
-            'scopes' => ['collections:write', 'mcp:read'],
+            'scopes' => ['collections:write'],
             'role' => $this->role->name,
             'collectionSlugs' => null,
             'authorizedAt' => $mine['grant']->created_at?->toIso8601String(),
@@ -63,7 +63,7 @@ it('lists the user\'s own active connected apps, and nothing else', function ():
 
 it('exposes the MCP OAuth clients tab props to API key managers', function (): void {
     $this->role->givePermissionTo(PermissionEnum::CanManageApiKeys->value);
-    $issued = OAuth::issueAccessToken($this, $this->user, ['scopes' => ['mcp:read'], 'role_id' => $this->role->id]);
+    $issued = OAuth::issueAccessToken($this, $this->user, ['scopes' => ['collections:read'], 'role_id' => $this->role->id]);
 
     $this->actingAs($this->user)
         ->get('/settings/connected-apps')
@@ -76,7 +76,7 @@ it('exposes the MCP OAuth clients tab props to API key managers', function (): v
 });
 
 it('revokes a client so its next call and its next refresh are refused', function (): void {
-    $issued = OAuth::issueAccessToken($this, $this->user, ['scopes' => ['mcp:read'], 'role_id' => $this->role->id]);
+    $issued = OAuth::issueAccessToken($this, $this->user, ['scopes' => ['collections:read'], 'role_id' => $this->role->id]);
     OAuth::mcpRequest($this, $issued['access_token'])->assertOk();
 
     $this->actingAs($this->user)
@@ -103,10 +103,10 @@ it('revokes a client so its next call and its next refresh are refused', functio
 });
 
 it('revokes the codes the client has not exchanged yet', function (): void {
-    $issued = OAuth::issueAccessToken($this, $this->user, ['scopes' => ['mcp:read'], 'role_id' => $this->role->id]);
+    $issued = OAuth::issueAccessToken($this, $this->user, ['scopes' => ['collections:read'], 'role_id' => $this->role->id]);
     $pkce = OAuth::pkcePair();
     $consentPage = OAuth::openConsent($this, $this->user, $issued['client_id'], $pkce['challenge'], 'mcp:read');
-    $code = OAuth::codeFrom(OAuth::approve($this, $consentPage, ['scopes' => ['mcp:read'], 'role_id' => $this->role->id]));
+    $code = OAuth::codeFrom(OAuth::approve($this, $consentPage, ['scopes' => ['collections:read'], 'role_id' => $this->role->id]));
 
     $grant = ApiKey::query()->where('oauth_client_id', $issued['client_id'])->whereNull('revoked_at')->sole();
     $this->actingAs($this->user)->delete('/settings/connected-apps/'.$grant->id)->assertRedirect();
@@ -116,7 +116,7 @@ it('revokes the codes the client has not exchanged yet', function (): void {
 });
 
 it('logs the revocation, naming the client', function (): void {
-    $issued = OAuth::issueAccessToken($this, $this->user, ['scopes' => ['mcp:read'], 'role_id' => $this->role->id]);
+    $issued = OAuth::issueAccessToken($this, $this->user, ['scopes' => ['collections:read'], 'role_id' => $this->role->id]);
 
     $this->actingAs($this->user)->delete('/settings/connected-apps/'.$issued['grant']->id);
     $this->actingAs($this->user)->delete('/settings/connected-apps/'.$issued['grant']->id);
@@ -130,7 +130,7 @@ it('logs the revocation, naming the client', function (): void {
 });
 
 it('lets a user revoke their own client even after their AI access was taken away', function (): void {
-    $issued = OAuth::issueAccessToken($this, $this->user, ['scopes' => ['mcp:read'], 'role_id' => $this->role->id]);
+    $issued = OAuth::issueAccessToken($this, $this->user, ['scopes' => ['collections:read'], 'role_id' => $this->role->id]);
     $this->role->revokePermissionTo(PermissionEnum::CanUseAi->value);
 
     $this->actingAs($this->user)->delete('/settings/connected-apps/'.$issued['grant']->id)->assertRedirect();
@@ -141,8 +141,8 @@ it('lets a user revoke their own client even after their AI access was taken awa
 it('does not find someone else\'s grant, or an API key', function (): void {
     $colleague = User::factory()->create(['is_active' => true]);
     $colleague->syncRoles([$this->role]);
-    $theirs = OAuth::issueAccessToken($this, $colleague, ['scopes' => ['mcp:read'], 'role_id' => $this->role->id]);
-    OAuth::issueApiKey($this->user, $this->role, ['mcp:read']);
+    $theirs = OAuth::issueAccessToken($this, $colleague, ['scopes' => ['collections:read'], 'role_id' => $this->role->id]);
+    OAuth::issueApiKey($this->user, $this->role, ['collections:read']);
     $apiKey = ApiKey::query()->whereNull('oauth_client_id')->sole();
 
     $this->actingAs($this->user)->delete('/settings/connected-apps/'.$theirs['grant']->id)->assertNotFound();
@@ -153,7 +153,7 @@ it('does not find someone else\'s grant, or an API key', function (): void {
 });
 
 it('withdraws the client\'s tokens too when the owner is deactivated', function (): void {
-    $issued = OAuth::issueAccessToken($this, $this->user, ['scopes' => ['mcp:read'], 'role_id' => $this->role->id]);
+    $issued = OAuth::issueAccessToken($this, $this->user, ['scopes' => ['collections:read'], 'role_id' => $this->role->id]);
 
     $this->user->forceFill(['is_active' => false])->save();
 
@@ -163,7 +163,7 @@ it('withdraws the client\'s tokens too when the owner is deactivated', function 
 });
 
 it('keeps Connected apps reachable while OAuth is off so leftover grants can be revoked', function (): void {
-    $issued = OAuth::issueAccessToken($this, $this->user, ['scopes' => ['mcp:read'], 'role_id' => $this->role->id]);
+    $issued = OAuth::issueAccessToken($this, $this->user, ['scopes' => ['collections:read'], 'role_id' => $this->role->id]);
 
     $this->actingAs($this->user)->get('/settings/profile')->assertInertia(fn ($page) => $page->where('isMcpOAuthEnabled', true));
 
@@ -187,7 +187,7 @@ it('keeps Connected apps reachable while OAuth is off so leftover grants can be 
 });
 
 it('hides a grant and refuses tokens after an admin blocks the client', function (): void {
-    $issued = OAuth::issueAccessToken($this, $this->user, ['scopes' => ['mcp:read'], 'role_id' => $this->role->id]);
+    $issued = OAuth::issueAccessToken($this, $this->user, ['scopes' => ['collections:read'], 'role_id' => $this->role->id]);
 
     $adminRole = Role::query()->create([
         'name' => 'mcp-oauth-block-'.uniqid(),

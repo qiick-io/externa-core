@@ -42,7 +42,7 @@ class ApiKeyController extends Controller
         $keys = ApiKey::query()
             ->issuedKeys()
             ->when(! $isInstanceAdmin, fn ($query) => $query->where('organisation_id', $teamId))
-            ->with(['role:id,name', 'owner:id,first_name,last_name,email,email_verified_at', 'ownerPrincipal.owner.user'])
+            ->with(['role.permissions', 'owner', 'ownerPrincipal.owner.user'])
             ->latest('id')
             ->paginate($this->validatedListPerPage($request))
             ->withQueryString();

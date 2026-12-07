@@ -64,6 +64,8 @@ export type ApiKeyFormProps = {
     hiddenRestrictions?: readonly ('ip_allowlist' | 'rate_limit_per_minute')[];
     /** The app's own fields (owner, tenancy, collections), after the name. */
     children?: ReactNode;
+    /** Product perimeter fields and the server preview, after Permissions. */
+    afterPermissions?: ReactNode;
 };
 
 /**
@@ -83,6 +85,7 @@ export function ApiKeyForm({
     expiry,
     hiddenRestrictions = [],
     children,
+    afterPermissions,
 }: ApiKeyFormProps) {
     const { t } = useTranslation();
     const [shouldShowMissingName, setShouldShowMissingName] = useState(false);
@@ -198,6 +201,8 @@ export function ApiKeyForm({
                     isDisabled={isProcessing}
                     onChange={(scopes) => onFieldChange('scopes', scopes)}
                 />
+
+                {afterPermissions}
 
                 <DatePicker
                     label={t('apiKeys.form.expiresAt')}

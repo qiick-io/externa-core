@@ -17,7 +17,17 @@ php artisan externa:setup-link
 Open the printed link in a browser. It expires after one hour, and issuing another
 link invalidates the previous one. Name the organisation and enter the first owner's email
 address and password. Externa creates the account with the super-admin role and signs
-the owner in. To issue an API key later, choose its scopes under **Settings → API keys**.
+the owner in. To issue an API key later, choose its resource scopes under **Settings → API keys**.
+The drawer and saved key list show the access the selected role and current owner grant.
+
+The REST API and MCP tools use the same `collections:read`, `collections:write`, `files:read`
+and `files:write` scopes. A newly issued key with any resource scope can connect to an enabled
+MCP server when its owner holds **Can use AI**. Each tool checks the scope for its operation,
+along with the role, owner and resource limits. Existing keys keep their public-API-only,
+MCP read-only, or MCP write access as described in the [upgrade notes](../UPGRADING.md).
+A key carrying only historical channel values needs to be reissued with the intended resource
+scopes. OAuth clients can reauthorize with resource scopes through the same consent screen.
+The OAuth protocol scope `mcp:use` is unchanged.
 
 An installation with any existing account keeps its current sign-in flow. See the
 [deploy runbook](runbooks/deploy.md) for deployment and upgrade steps.

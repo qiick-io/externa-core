@@ -15,6 +15,7 @@ use App\Models\PendingToolCall;
 use App\Models\Role;
 use App\Models\User;
 use App\Services\Ai\AiToolExecutorService;
+use App\Services\Api\ApiKeyEffectiveAccessService;
 use App\Services\Collections\CollectionItemValuesAssemblerService;
 use Database\Seeders\PermissionSeeder;
 use Laravel\Ai\Tools\Request;
@@ -45,7 +46,7 @@ beforeEach(function (): void {
 });
 
 /**
- * Owned key on the shared role; `mcp:write` + `collections:write` unless overridden.
+ * Owned key on the shared role; `collections:write` unless overridden.
  *
  * @param  array<string, mixed>  $attributes
  */
@@ -60,7 +61,7 @@ function schemaMcpKey(User $owner, Role $role, array $attributes = []): string
         'role_id' => $role->id,
         'owner_id' => $owner->id,
         'created_by' => $owner->id,
-        'scopes' => [ApiKeyScopeEnum::McpWrite->value, ApiKeyScopeEnum::CollectionsWrite->value],
+        'scopes' => [ApiKeyScopeEnum::CollectionsWrite->value],
         ...$attributes,
     ]);
 
@@ -128,7 +129,7 @@ function schemaMcpToolNames(string $plainKey): array
 }
 
 describe('defaults', function (): void {
-    it('lists and runs a write tool for an mcp:write key with the shipped config', function (): void {
+    it('lists and runs a write tool for a collections:write key with the shipped config', function (): void {
         $key = schemaMcpKey($this->owner, $this->role);
 
         $created = schemaMcpTool($key, 'create_collection', ['name' => 'Recipes']);
@@ -150,6 +151,18 @@ describe('defaults', function (): void {
 });
 
 describe('refusals', function (): void {
+    it('omits MCP schema actions from the summary after the owner loses AI access', function (): void {
+        schemaMcpKey($this->owner, $this->role);
+        $key = ApiKey::query()->sole();
+        $access = app(ApiKeyEffectiveAccessService::class);
+        expect($access->forKey($key)['can'])->toContain('create collections');
+
+        $this->role->revokePermissionTo(PermissionEnum::CanUseAi->value);
+
+        expect($access->forKey($key)['can'])->not->toContain('create collections')
+            ->and($access->forKey($key)['cannot'])->toContain('create collections');
+    });
+
     it('refuses MCP writes when the write switch is off', function (string $switch): void {
         config([$switch => false]);
         $key = schemaMcpKey($this->owner, $this->role);
@@ -160,9 +173,9 @@ describe('refusals', function (): void {
             ->and(Collection::query()->count())->toBe(0);
     })->with(['ai.tools.write_enabled', 'ai.mcp.write_enabled']);
 
-    it('neither lists nor runs schema tools for an mcp:read key', function (): void {
+    it('neither lists nor runs schema tools for a legacy read-only MCP consent', function (): void {
         $key = schemaMcpKey($this->owner, $this->role, [
-            'scopes' => [ApiKeyScopeEnum::McpRead->value, ApiKeyScopeEnum::CollectionsWrite->value],
+            'scopes' => [ApiKeyScopeEnum::LEGACY_MCP_READ, ApiKeyScopeEnum::CollectionsWrite->value],
         ]);
 
         $created = schemaMcpTool($key, 'create_collection', ['name' => 'Recipes']);
@@ -184,7 +197,7 @@ describe('refusals', function (): void {
             ->and(Collection::query()->count())->toBe(0);
     })->with([
         'role without can-create-collections' => [['role' => true], 'role lacks the can-create-collections'],
-        'collections:read only' => [['scopes' => [ApiKeyScopeEnum::McpWrite->value, ApiKeyScopeEnum::CollectionsRead->value]], 'collections:write'],
+        'collections:read only' => [['scopes' => [ApiKeyScopeEnum::CollectionsRead->value]], 'not found'],
         'slug outside collection_slugs' => [['collection_slugs' => ['blog']], 'outside the API key collection list'],
     ]);
 

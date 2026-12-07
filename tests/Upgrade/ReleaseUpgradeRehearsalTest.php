@@ -142,6 +142,87 @@ test('a populated install of the last release upgrades without losing or rewriti
     $this->assertAuthenticatedAs($legacyUser);
 });
 
+test('upgrading v1.5.9 preserves the MCP boundary for issued keys', function (): void {
+    $releaseTree = sys_get_temp_dir().'/externa-release-'.bin2hex(random_bytes(4));
+    File::ensureDirectoryExists($releaseTree);
+
+    try {
+        Process::path(base_path())
+            ->run('git archive v1.5.9 database/migrations | tar -x -C '.escapeshellarg($releaseTree))
+            ->throw();
+        expect(Artisan::call('migrate:fresh', [
+            '--path' => $releaseTree.'/database/migrations', '--realpath' => true, '--force' => true,
+        ]))->toBe(0, Artisan::output());
+        expect(Schema::hasColumn('api_keys', 'has_resource_mcp_access'))->toBeFalse();
+
+        $roleId = DB::table('roles')->insertGetId(['name' => 'Build automation', 'guard_name' => 'web']);
+        $ownerId = DB::table('users')->insertGetId([
+            'first_name' => 'Build operator', 'email' => 'build-operator@example.test',
+            'password' => 'unused', 'email_verified_at' => now(),
+        ]);
+        $permissionId = DB::table('permissions')->insertGetId([
+            'name' => PermissionEnum::CanUseAi->value, 'guard_name' => 'web',
+        ]);
+        DB::table('model_has_permissions')->insert([
+            'permission_id' => $permissionId, 'model_id' => $ownerId, 'model_type' => (new User)->getMorphClass(),
+        ]);
+
+        $secrets = [];
+        $keyIdentifiers = [];
+
+        foreach ([
+            'public-api' => ['collections:write'],
+            'mcp-read' => ['collections:write', 'mcp:read'],
+            'mcp-write' => ['collections:write', 'mcp:write'],
+        ] as $name => $scopes) {
+            $secret = ApiKey::generateSecret();
+            $secrets[$name] = $secret['plain'];
+            $keyIdentifiers[$name] = DB::table('api_keys')->insertGetId([
+                'uuid' => (string) Str::uuid(), 'name' => $name, 'key_prefix' => $secret['prefix'],
+                'key_hash' => $secret['hash'], 'role_id' => $roleId, 'owner_id' => $ownerId,
+                'scopes' => json_encode($scopes, JSON_THROW_ON_ERROR),
+            ]);
+        }
+
+        expect(Artisan::call('migrate', ['--force' => true]))->toBe(0, Artisan::output());
+    } finally {
+        File::deleteDirectory($releaseTree);
+    }
+
+    config(['ai.mcp.enabled' => true]);
+    $authenticator = app(ApiKeyAuthenticatorService::class);
+    $requirement = ApiKeyScopeEnum::CollectionsWrite;
+
+    foreach ($secrets as $name => $plain) {
+        $key = $authenticator->authenticate(Request::create('/api/v1'), $plain, requiredScope: $requirement);
+
+        expect($key->id)->toBe($keyIdentifiers[$name])
+            ->and($key->has_resource_mcp_access)->toBeFalse()
+            ->and($key->allowsMcpScope(ApiKeyScopeEnum::CollectionsRead))->toBe($name !== 'public-api')
+            ->and($key->allowsMcpScope($requirement))->toBe($name === 'mcp-write');
+
+        $response = $this->postJson('/mcp', [
+            'jsonrpc' => '2.0', 'id' => 1, 'method' => 'tools/list',
+            'params' => ['_meta' => [
+                'io.modelcontextprotocol/protocolVersion' => '2026-07-28',
+                'io.modelcontextprotocol/clientCapabilities' => new stdClass,
+                'io.modelcontextprotocol/clientInfo' => ['name' => 'Upgrade rehearsal', 'version' => '1.0.0'],
+            ]],
+        ], [
+            'Authorization' => 'Bearer '.$plain,
+            'Accept' => 'application/json, text/event-stream',
+            'MCP-Protocol-Version' => '2026-07-28',
+            'Mcp-Method' => 'tools/list',
+        ]);
+
+        if ($name === 'public-api') {
+            $response->assertForbidden()->assertJsonPath('error', 'insufficient_scope');
+        } else {
+            $response->assertOk();
+        }
+    }
+});
+
 test('super-admin group upgrades preserve released permissions and archive competing assignments', function () {
     $releaseTree = sys_get_temp_dir().'/externa-release-'.bin2hex(random_bytes(4));
     File::ensureDirectoryExists($releaseTree);
@@ -231,7 +312,7 @@ test('super-admin group upgrades preserve released permissions and archive compe
         'key_hash' => $secret['hash'],
         'role_id' => $editorRole,
         'collection_slugs' => json_encode(['incident-files'], JSON_THROW_ON_ERROR),
-        'scopes' => json_encode([ApiKeyScopeEnum::CollectionsRead->value, ApiKeyScopeEnum::FilesRead->value, ApiKeyScopeEnum::McpRead->value], JSON_THROW_ON_ERROR),
+        'scopes' => json_encode([ApiKeyScopeEnum::CollectionsRead->value, ApiKeyScopeEnum::FilesRead->value, ApiKeyScopeEnum::LEGACY_MCP_READ], JSON_THROW_ON_ERROR),
     ];
     $legacyKeyId = DB::table('api_keys')->insertGetId($releasedKey);
     $unverifiedSecret = ApiKey::generateSecret();
@@ -405,7 +486,7 @@ test('super-admin group upgrades preserve released permissions and archive compe
         ->and($importedKey->key_hash)->toBe($releasedKey['key_hash'])
         ->and($importedKey->key_prefix)->toBe($releasedKey['key_prefix'])
         ->and($importedKey->collection_slugs)->toBe(['incident-files'])
-        ->and($importedKey->grantedScopes())->toBe([ApiKeyScopeEnum::CollectionsRead, ApiKeyScopeEnum::FilesRead, ApiKeyScopeEnum::McpRead]);
+        ->and($importedKey->grantedScopes())->toBe([ApiKeyScopeEnum::CollectionsRead, ApiKeyScopeEnum::FilesRead]);
     $service = $importedKey->ownerPrincipal()->firstOrFail();
     $ceiling = $importedKey->ceilingPrincipal()->firstOrFail();
     expect($service->owner()->firstOrFail()->user_id)->toBe($groupSuperAdmin)

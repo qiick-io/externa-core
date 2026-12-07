@@ -91,7 +91,7 @@ it('keeps the oauth authorize query string after password login and reaches cons
 
     $consent = OAuth::openConsent($this, $this->user, $clientId, $pkce['challenge'], 'mcp:use');
     $redirect = OAuth::approve($this, $consent, [
-        'scopes' => ['mcp:read'],
+        'scopes' => ['collections:read'],
         'role_id' => $this->role->id,
     ])->assertRedirect();
 
@@ -124,7 +124,7 @@ it('keeps the oauth authorize query string after passkey login', function (): vo
 
 it('refuses a demoted owner after consent', function (): void {
     $issued = OAuth::issueAccessToken($this, $this->user, [
-        'scopes' => ['mcp:read'],
+        'scopes' => ['collections:read'],
         'role_id' => $this->role->id,
     ]);
 
@@ -137,7 +137,7 @@ it('refuses a demoted owner after consent', function (): void {
 
 it('revokes the token family when a used refresh token is presented again', function (): void {
     $issued = OAuth::issueAccessToken($this, $this->user, [
-        'scopes' => ['mcp:read'],
+        'scopes' => ['collections:read'],
         'role_id' => $this->role->id,
     ]);
     $oldRefresh = $issued['refresh_token'];
@@ -203,7 +203,7 @@ it('requires the resource parameter on authorize and token', function (): void {
 
 it('blocks existing clients when their redirect host is blocked', function (): void {
     $issued = OAuth::issueAccessToken($this, $this->user, [
-        'scopes' => ['mcp:read'],
+        'scopes' => ['collections:read'],
         'role_id' => $this->role->id,
     ]);
 

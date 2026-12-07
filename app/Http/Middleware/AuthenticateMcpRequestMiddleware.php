@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Http\Middleware;
 
 use App\Data\Api\ApiAccessData;
-use App\Enums\ApiKeyScopeEnum;
 use App\Exceptions\MissingPassportKeysException;
 use App\Models\ApiKey;
 use App\Models\Organisation;
@@ -24,9 +23,8 @@ use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 
 /**
- * Authenticate MCP requests with a Bearer credential holding `mcp:read` (or `mcp:write`, which
- * implies it): an owned API key, or, when OAuth for remote MCP clients is on (#802), an OAuth
- * access token. Write tools additionally need `mcp:write`.
+ * Authenticate an owned API key or OAuth access token with a usable resource scope.
+ * The individual tools and resources check the scope for their operation.
  *
  * Two doors, one decision. A token shaped like an API key (`ext_…`, `ek_…`) is checked by
  * {@see ApiKeyAuthenticatorService}; anything else, with OAuth on, by
@@ -110,8 +108,7 @@ class AuthenticateMcpRequestMiddleware
         return $this->apiKeyAuthenticator->authenticate(
             $request,
             $bearer,
-            isOwnerRequired: true,
-            requiredScope: ApiKeyScopeEnum::McpRead,
+            isMcpRequest: true,
         );
     }
 
@@ -126,9 +123,6 @@ class AuthenticateMcpRequestMiddleware
         $owner = $apiKey->owner;
         /** @var Role $role checked by the authenticator */
         $role = $apiKey->role;
-
-        $canWrite = (bool) config('ai.mcp.write_enabled', true)
-            && $apiKey->hasScope(ApiKeyScopeEnum::McpWrite);
 
         // Declared divergence (#781): the owner is set on the default (session) guard for this
         // request only, not on a separate `api-key` guard. Spatie resolves roles and permissions
@@ -148,7 +142,6 @@ class AuthenticateMcpRequestMiddleware
 
         $request->attributes->set('apiAccess', $access);
         $request->attributes->set('mcp_api_key', $apiKey);
-        $request->attributes->set('mcp_can_write', $canWrite);
 
         $previousTeam = $this->teams->currentId();
         $requestTeam = $apiKey->organisation_id ?? Organisation::DEFAULT_ID;

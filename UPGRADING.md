@@ -72,6 +72,19 @@ See [First-run setup](docs/installation.md) for other installation methods.
 
 ### Behaviour changes
 
+**MCP access for API keys.** Existing keys that were issued for the public API
+alone retain that restriction after upgrading. Existing MCP keys retain their
+read-only or write setting within their recorded resource scopes. Issue a new
+key to enable MCP access for a client that previously used a public-API-only
+key. Rotating that key's secret keeps its original access. Both an API key
+and an OAuth grant require their owner to hold **Can use AI** to connect to
+MCP. The public API continues to use the key's resource scopes and owner
+permissions.
+
+On a rollback to 1.5.9, retain the added credential column. Keys issued by
+1.6 can use the public API on 1.5.9. Their MCP access resumes when 1.6 is
+restored.
+
 **Usernames and Account → Sessions for SSO-only accounts.** Profile, Admin → Users and the
 `ManageUsers` AI tool share the same username rules (3–32 characters of `[a-z0-9._-]`,
 case-insensitive uniqueness). A username stored before this release that does not match the

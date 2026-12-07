@@ -130,42 +130,15 @@ class CollectionPermissionEnforcerService
         Collection $collection,
         CollectionPermissionActionEnum $action,
     ): bool {
+        $access = $request->attributes->get('apiAccess');
+
         if ($this->readPerimeter->isEnabled()
             && ($action !== CollectionPermissionActionEnum::Read || ! $this->readPerimeter->allowsCollection($collection))) {
             return false;
         }
 
-        $access = $request->attributes->get('apiAccess');
         if ($access instanceof ApiAccessData) {
-            if (! $this->guard->allows($access->roleId(), (int) $collection->id, $action)) {
-                return false;
-            }
-
-            $apiKey = $access->apiKey;
-            if ($apiKey === null) {
-                return true;
-            }
-
-            if (
-                ! $apiKey->allowsCollectionSlug((string) $collection->slug)
-                || ! $apiKey->allowsCollectionAction($action)
-                || $this->rollback->deniesCredentialCollection($apiKey, $collection, $action)
-            ) {
-                return false;
-            }
-
-            // Permission ceiling: owned keys cannot exceed the owner's effective access.
-            if (! $access->hasResourceOwner()) {
-                return true;
-            }
-
-            $owner = $access->resourceOwner();
-
-            if (! $owner instanceof User || ! $owner->is_active || $owner->trashed()) {
-                return false;
-            }
-
-            return $this->userAllowsCollectionAction($owner, $collection, $action);
+            return $this->allowsCredentialAcl($access, $collection, $action);
         }
 
         $user = $request->user();
@@ -174,6 +147,38 @@ class CollectionPermissionEnforcerService
         }
 
         return $this->userAllowsCollectionAction($user, $collection, $action);
+    }
+
+    /**
+     * Role ACL, scopes and owner ceiling shared by live requests and issuance previews.
+     * Live requests also check the persisted resource grant when the read lane is enabled.
+     */
+    public function allowsCredentialAcl(ApiAccessData $access, Collection $collection, CollectionPermissionActionEnum $action): bool
+    {
+        if (! $this->guard->allows($access->roleId(), (int) $collection->id, $action)) {
+            return false;
+        }
+
+        $apiKey = $access->apiKey;
+
+        if ($apiKey === null) {
+            return true;
+        }
+
+        if (! $apiKey->allowsCollectionSlug((string) $collection->slug)
+            || ! $apiKey->allowsCollectionAction($action)
+            || $this->rollback->deniesCredentialCollection($apiKey, $collection, $action)) {
+            return false;
+        }
+
+        if (! $access->hasResourceOwner()) {
+            return true;
+        }
+
+        $owner = $access->resourceOwner();
+
+        return $owner instanceof User && $owner->is_active && ! $owner->trashed()
+            && $this->userAllowsCollectionAction($owner, $collection, $action);
     }
 
     /**

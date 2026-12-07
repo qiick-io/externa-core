@@ -163,7 +163,7 @@ final class McpClientConsentService
         }
 
         foreach ($offeredScopes as $offeredScope) {
-            if ($offeredScope->resource() === 'mcp' && $this->permissionResolver->canGrantScope($user, $offeredScope)) {
+            if ($this->permissionResolver->canGrantScope($user, $offeredScope)) {
                 return true;
             }
         }

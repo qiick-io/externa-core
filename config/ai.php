@@ -99,7 +99,7 @@ return [
     'mcp' => [
         'enabled' => (bool) env('AI_MCP_ENABLED', false),
         // When false, write/mutating MCP tools are not registered (even if AI_WRITE_TOOLS is on).
-        // On by default (#766): an `mcp:write` key is the user's consent to MCP writes.
+        // On by default (#766): a resource write scope is the user's consent to MCP writes.
         'write_enabled' => (bool) env('AI_MCP_WRITE_ENABLED', true),
         // Stricter opt-in: park every MCP write for in-app approval, not only destructive ones.
         // For installs whose keys drive headless agents, where no MCP client asks before a call.
@@ -138,7 +138,7 @@ return [
     | emptying the trash, rolling back an AI turn, and every change to users,
     | roles or groups) are off by default (AI_TOOLS_DESTRUCTIVE_ENABLED) and,
     | once on, approved one call at a time. In-app writes ask the user first;
-    | MCP writes run for an `mcp:write` key unless ai.mcp.write_requires_approval
+    | MCP writes run for a resource write scope unless ai.mcp.write_requires_approval
     | is on, and destructive MCP calls always wait for approval (PendingToolCall).
     |
     */

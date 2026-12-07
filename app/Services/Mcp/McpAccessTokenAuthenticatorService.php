@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Services\Mcp;
 
-use App\Enums\ApiKeyScopeEnum;
 use App\Exceptions\ApiKeyRejectedException;
 use App\Models\ApiKey;
 use App\Services\Api\ApiKeyAuthenticatorService;
@@ -34,7 +33,7 @@ use Symfony\Bridge\PsrHttpMessage\Factory\PsrHttpFactory;
  *    API-key scopes; replacing a grant revokes earlier tokens, so a stale code cannot keep
  *    wider access.
  * 6. {@see ApiKeyAuthenticatorService::authorizeCredential()} on the grant row: revocation,
- *    owner, role, scopes, `mcp:read` (`403 insufficient_scope`), usage. The very code an API key
+ *    owner, role, usable resource scopes (`403 insufficient_scope`), usage. The very code an API key
  *    passes through, so the two doors cannot disagree.
  *
  * Nothing is cached: revoking a grant or a token is effective on the next call.
@@ -93,8 +92,7 @@ final class McpAccessTokenAuthenticatorService
         $this->apiKeyAuthenticator->authorizeCredential(
             $request,
             $grant,
-            isOwnerRequired: true,
-            requiredScope: ApiKeyScopeEnum::McpRead,
+            isMcpRequest: true,
         );
 
         return $grant;

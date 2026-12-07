@@ -51,6 +51,7 @@ use Symfony\Component\HttpFoundation\IpUtils;
  * @property string|null $ceiling_principal_id
  * @property int $ceiling_version
  * @property bool $has_legacy_unverified_owner
+ * @property bool $has_resource_mcp_access
  * @property int|null $created_by
  * @property string|null $oauth_client_id
  * @property list<string>|null $collection_slugs
@@ -113,12 +114,14 @@ class ApiKey extends Model
         'oauth_client_id',
     ];
 
-    /**
-     * @var list<string>
-     */
+    /** New credentials use resource scopes. Existing rows get the conservative database default. */
+    protected $attributes = ['has_resource_mcp_access' => true];
+
+    /** @var list<string> */
     protected $hidden = [
         'key_hash',
         'previous_key_hash',
+        'has_resource_mcp_access',
     ];
 
     /**
@@ -133,6 +136,7 @@ class ApiKey extends Model
             'rate_limit_per_minute' => 'integer',
             'ceiling_version' => 'integer',
             'has_legacy_unverified_owner' => 'boolean',
+            'has_resource_mcp_access' => 'boolean',
             'expires_at' => 'datetime',
             'previous_key_valid_until' => 'datetime',
             'last_used_at' => 'datetime',
@@ -163,6 +167,24 @@ class ApiKey extends Model
         }
 
         return false;
+    }
+
+    /** Credentials from older writers can use MCP only if they already carried a channel scope. */
+    public function hasMcpAccess(): bool
+    {
+        return $this->has_resource_mcp_access === true
+            || in_array(ApiKeyScopeEnum::LEGACY_MCP_READ, $this->scopes ?? [], true)
+            || in_array(ApiKeyScopeEnum::LEGACY_MCP_WRITE, $this->scopes ?? [], true);
+    }
+
+    /** A legacy explicitly read-only MCP consent must never silently become write consent. */
+    public function allowsMcpScope(ApiKeyScopeEnum $requiredScope): bool
+    {
+        return $this->hasMcpAccess()
+            && $this->hasScope($requiredScope)
+            && (! $requiredScope->isWrite()
+                || ! in_array(ApiKeyScopeEnum::LEGACY_MCP_READ, $this->scopes ?? [], true)
+                || in_array(ApiKeyScopeEnum::LEGACY_MCP_WRITE, $this->scopes ?? [], true));
     }
 
     /**

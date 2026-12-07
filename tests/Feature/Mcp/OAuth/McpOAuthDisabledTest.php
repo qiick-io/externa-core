@@ -75,7 +75,7 @@ it('keeps accepting API keys', function (): void {
     $owner = User::factory()->create(['is_active' => true]);
     $owner->syncRoles([$role]);
 
-    $apiKey = OAuth::issueApiKey($owner, $role, [ApiKeyScopeEnum::McpRead->value]);
+    $apiKey = OAuth::issueApiKey($owner, $role, [ApiKeyScopeEnum::CollectionsRead->value]);
 
     OAuth::mcpRequest($this, $apiKey)->assertOk();
 });

@@ -7,6 +7,7 @@ use App\Actions\ApiKeys\RotateApiKeyAction;
 use App\Enums\ApiKeyScopeEnum;
 use App\Enums\CollectionPermissionActionEnum;
 use App\Enums\FilePermissionActionEnum;
+use App\Enums\PermissionEnum;
 use App\Models\ApiKey;
 use App\Models\CollectionItem;
 use App\Models\Role;
@@ -43,6 +44,7 @@ beforeEach(function (): void {
 function makeAuthenticationMcpKey(array $scopes): array
 {
     $owner = User::factory()->create(['is_active' => true]);
+    $owner->givePermissionTo(PermissionEnum::CanUseAi->value);
     $secret = ApiKey::generateSecret();
     $key = ApiKey::factory()->withSecret($secret)->create([
         'role_id' => Role::factory()->create()->id,
@@ -157,7 +159,7 @@ describe('invalid_token', function (): void {
     });
 
     it('refuses revoked and expired keys with the same shape on MCP', function (string $state): void {
-        $mcpKey = makeAuthenticationMcpKey([ApiKeyScopeEnum::McpRead->value]);
+        $mcpKey = makeAuthenticationMcpKey([ApiKeyScopeEnum::CollectionsRead->value]);
         $mcpKey['key']->forceFill([$state === 'expired' ? 'expires_at' : 'revoked_at' => now()->subMinute()])->save();
 
         // laravel/mcp adds its realm to the challenge; the error code is the shared one.
@@ -204,7 +206,7 @@ describe('insufficient_scope', function (): void {
 
     it('refuses every request from a key whose scopes are empty or no longer parse', function (mixed $storedScopes): void {
         $this->auth['key']->forceFill(['scopes' => $storedScopes])->save();
-        $mcpKey = makeAuthenticationMcpKey([ApiKeyScopeEnum::McpWrite->value]);
+        $mcpKey = makeAuthenticationMcpKey([ApiKeyScopeEnum::CollectionsWrite->value]);
         $mcpKey['key']->forceFill(['scopes' => $storedScopes])->save();
 
         $this->withToken($this->auth['plain'])->getJson('/api/v1/collections')
@@ -221,17 +223,14 @@ describe('insufficient_scope', function (): void {
         'not a list' => [['collections' => 'write']],
     ]);
 
-    it('refuses MCP to a key without an mcp scope', function (): void {
+    it('allows MCP for a key with only a resource scope', function (): void {
         $mcpKey = makeAuthenticationMcpKey([ApiKeyScopeEnum::CollectionsWrite->value]);
 
-        discoverMcpWithToken($mcpKey['plain'])
-            ->assertForbidden()
-            ->assertJsonPath('error', 'insufficient_scope')
-            ->assertJsonPath('scope', 'mcp:read');
+        discoverMcpWithToken($mcpKey['plain'])->assertOk();
     });
 
-    it('lets mcp:write stand in for mcp:read', function (): void {
-        $mcpKey = makeAuthenticationMcpKey([ApiKeyScopeEnum::McpWrite->value]);
+    it('accepts a file resource scope without a collection scope', function (): void {
+        $mcpKey = makeAuthenticationMcpKey([ApiKeyScopeEnum::FilesRead->value]);
 
         discoverMcpWithToken($mcpKey['plain'])->assertOk();
     });
@@ -331,7 +330,7 @@ describe('limits and usage', function (): void {
 
     it('does not record a use the key was refused for', function (): void {
         $this->auth['key']->forceFill(['scopes' => [ApiKeyScopeEnum::CollectionsRead->value]])->save();
-        $mcpKey = makeAuthenticationMcpKey([ApiKeyScopeEnum::CollectionsRead->value]);
+        $mcpKey = makeAuthenticationMcpKey([]);
 
         discoverMcpWithToken($mcpKey['plain'])->assertForbidden();
 
@@ -341,7 +340,7 @@ describe('limits and usage', function (): void {
 
 describe('sessions', function (): void {
     it('never starts a session for an API key request', function (string $surface): void {
-        $mcpKey = makeAuthenticationMcpKey([ApiKeyScopeEnum::McpRead->value]);
+        $mcpKey = makeAuthenticationMcpKey([ApiKeyScopeEnum::CollectionsRead->value]);
 
         $response = $surface === 'mcp'
             ? discoverMcpWithToken($mcpKey['plain'])

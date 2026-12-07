@@ -78,6 +78,10 @@
             "trashDescription": "Deleted users will appear here until you restore or permanently remove them."
         },
         "apiKeys": {
+            "effectiveAccess": {
+                "loading": "Checking what this key can do…",
+                "unavailable": "Could not check what this key can do."
+            },
             "title": "No API keys yet",
             "description": "Create an API key to let external apps access the Public CMS API.",
             "cta": "Create API key"

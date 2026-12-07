@@ -27,7 +27,7 @@ beforeEach(function (): void {
 
     $this->user = User::factory()->create(['is_active' => true]);
     $this->user->syncRoles([$this->role]);
-    $this->issued = OAuth::issueAccessToken($this, $this->user, ['scopes' => ['mcp:read', 'collections:read'], 'role_id' => $this->role->id]);
+    $this->issued = OAuth::issueAccessToken($this, $this->user, ['scopes' => ['collections:read'], 'role_id' => $this->role->id]);
 });
 
 it('has no critical or serious axe issues in light and dark', function (string $mode): void {

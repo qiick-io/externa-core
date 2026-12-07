@@ -5,10 +5,12 @@ declare(strict_types=1);
 namespace App\Mcp\Resources;
 
 use App\Ai\Concerns\EnforcesAiFileAccessTrait;
+use App\Enums\ApiKeyScopeEnum;
 use App\Enums\PermissionEnum;
 use App\Models\File;
 use App\Models\User;
 use App\Services\Authorization\EffectivePermissionResolverService;
+use App\Traits\RequiresMcpResourceScopeTrait;
 use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
 use Laravel\Mcp\ResponseFactory;
@@ -27,6 +29,12 @@ use Laravel\Mcp\Support\UriTemplate;
 class FileMetadata extends Resource implements HasUriTemplate
 {
     use EnforcesAiFileAccessTrait;
+    use RequiresMcpResourceScopeTrait;
+
+    protected function requiredScope(): ApiKeyScopeEnum
+    {
+        return ApiKeyScopeEnum::FilesRead;
+    }
 
     public function uriTemplate(): UriTemplate
     {
@@ -35,6 +43,10 @@ class FileMetadata extends Resource implements HasUriTemplate
 
     public function handle(Request $request): Response|ResponseFactory
     {
+        if (! $this->shouldRegister()) {
+            return Response::error('The key cannot read this resource.');
+        }
+
         $user = auth()->user();
 
         if (! $user instanceof User) {
