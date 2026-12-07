@@ -3246,14 +3246,17 @@
             "restrictions": "Einschränkungen",
             "restrictionsDescription": "Optionale Einschränkungen für die Nutzung des Schlüssels.",
             "expiresAt": "Läuft ab",
-            "expiresAtDescription": "Erforderlich. Der Schlüssel funktioniert ab diesem Zeitpunkt nicht mehr (höchstens in 365 Tagen). Sie werden vorher benachrichtigt.",
+            "expiresAtDescription": "Der Schlüssel funktioniert ab diesem Zeitpunkt nicht mehr. Wählen Sie ein Ablaufdatum innerhalb von {{maximum}} Tagen.",
             "ipAllowlist": "Erlaubte IP-Adressen",
             "ipAllowlistDescription": "Adressen oder CIDR-Bereiche, durch Kommas getrennt. Anfragen von anderen Adressen werden abgelehnt.",
             "ipAllowlistPlaceholder": "203.0.113.4, 10.0.0.0/8",
             "rateLimit": "Anfragen pro Minute",
             "rateLimitDescription": "Anfragen über diesem Limit werden bis zum Ende der Minute mit 429 abgelehnt.",
             "role": "Rolle",
-            "selectRole": "Rolle auswählen"
+            "selectRole": "Rolle auswählen",
+            "create": "API-Schlüssel erstellen",
+            "createDescription": "Benennen Sie den Schlüssel nach dem Client, der ihn verwendet, legen Sie seine Berechtigungen fest und wählen Sie ein Ablaufdatum innerhalb von {{maximum}} Tagen.",
+            "expiryUnavailableTime": "Diese Uhrzeit gibt es in Ihrer Zeitzone nicht. Wählen Sie eine andere Uhrzeit."
         },
         "scopes": {
             "legend": "Berechtigungen",
@@ -3289,7 +3292,9 @@
             "neverUsed": "Nie verwendet",
             "noPermissions": "Keine Berechtigungen",
             "rotate": "{{name}} rotieren",
-            "revoke": "{{name}} widerrufen"
+            "revoke": "{{name}} widerrufen",
+            "morePermissions_one": "{{count}} weitere Berechtigung",
+            "morePermissions_other": "{{count}} weitere Berechtigungen"
         },
         "status": {
             "active": "Aktiv",
@@ -3300,6 +3305,13 @@
             "title": "„{{name}}“ widerrufen?",
             "description": "Ab sofort wird jede Anfrage mit diesem Schlüssel abgelehnt. Der Schlüssel bleibt in der Liste und im Aktivitätsprotokoll; er kann nicht wieder verwendet werden.",
             "confirm": "Widerrufen"
+        },
+        "effectiveAccess": {
+            "loading": "Berechtigungen dieses Schlüssels werden geprüft…",
+            "unavailable": "Die Berechtigungen dieses Schlüssels konnten nicht geprüft werden."
+        },
+        "detail": {
+            "title": "Details zum API-Schlüssel"
         }
     },
     "datePicker": {

@@ -4,7 +4,10 @@ import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Combobox } from '@/components/admin/combobox';
 import { ApiKeyEffectiveAccessPreview } from '@/components/api-keys/api-key-effective-access';
-import { ApiKeyForm } from '@/components/api-keys/api-key-form';
+import {
+    ApiKeyForm,
+    apiKeyExpiryBounds,
+} from '@/components/api-keys/api-key-form';
 import type { ApiKeyFormValues } from '@/components/api-keys/api-key-form';
 import { FormFooterActions } from '@/components/form-footer-actions';
 import { UnsavedChangesGuard } from '@/components/unsaved-changes-guard';
@@ -38,6 +41,7 @@ type ApiKeyCreateDialogProps = {
     currentUserId: number | null;
     grantableScopes: string[];
     expiryDays: { default: number; maximum: number };
+    timeZone: string;
     onClose: () => void;
 };
 
@@ -48,26 +52,19 @@ export function ApiKeyCreateDialog({
     currentUserId,
     grantableScopes,
     expiryDays,
+    timeZone,
     onClose,
 }: ApiKeyCreateDialogProps) {
     const { t } = useTranslation();
     const returnFocus = useReturnFocus();
     const hasIssuedKey = useRef(false);
-    const [expiry] = useState(() => {
-        const now = new Date();
-        const dateAfter = (days: number) => {
-            const date = new Date(now);
-            date.setUTCDate(date.getUTCDate() + days);
-
-            return date.toISOString().slice(0, 16);
-        };
-
-        return {
-            initialValue: dateAfter(expiryDays.default),
-            min: new Date(now.getTime() + 60_000).toISOString().slice(0, 16),
-            max: dateAfter(expiryDays.maximum),
-        };
-    });
+    const [expiry] = useState(() =>
+        apiKeyExpiryBounds(new Date(), {
+            timeZone,
+            defaultDays: expiryDays.default,
+            maximumDays: expiryDays.maximum,
+        }),
+    );
     const defaultOwner =
         owners.find(({ id }) => id === currentUserId) ?? owners[0];
     const form = useForm<
@@ -117,13 +114,14 @@ export function ApiKeyCreateDialog({
         form.data.role_id !== '' &&
         form.data.owner_id !== '';
 
-    const submit = () => {
+    const submit = (expiryInstant: Date) => {
         if (!canSubmit) {
             return;
         }
 
         form.transform((values) => ({
             ...values,
+            expires_at: expiryInstant.toISOString(),
             role_id: Number(values.role_id),
             owner_id: Number(values.owner_id),
             rate_limit_per_minute: values.rate_limit_per_minute
@@ -173,10 +171,12 @@ export function ApiKeyCreateDialog({
                     >
                         <DrawerHeader>
                             <DrawerTitle>
-                                {t('settings.apiKeys.create')}
+                                {t('apiKeys.form.create')}
                             </DrawerTitle>
                             <DrawerDescription>
-                                {t('settings.apiKeys.createDescription')}
+                                {t('apiKeys.form.createDescription', {
+                                    maximum: expiryDays.maximum,
+                                })}
                             </DrawerDescription>
                         </DrawerHeader>
 
@@ -199,15 +199,57 @@ export function ApiKeyCreateDialog({
                                 resources={resources}
                                 isProcessing={form.processing}
                                 afterPermissions={
-                                    <ApiKeyEffectiveAccessPreview
-                                        url={`${apiKeys.effectiveAccess.url()}?${previewQuery}`}
-                                    />
+                                    <>
+                                        <Field
+                                            data-invalid={
+                                                Boolean(collectionError) ||
+                                                undefined
+                                            }
+                                        >
+                                            <FieldLabel htmlFor="api-key-collection-slugs">
+                                                {t(
+                                                    'settings.apiKeys.collectionSlugs',
+                                                )}
+                                            </FieldLabel>
+                                            <Input
+                                                id="api-key-collection-slugs"
+                                                value={
+                                                    form.data.collection_slugs
+                                                }
+                                                onChange={(event) =>
+                                                    form.setData(
+                                                        'collection_slugs',
+                                                        event.target.value,
+                                                    )
+                                                }
+                                                disabled={form.processing}
+                                                aria-invalid={Boolean(
+                                                    collectionError,
+                                                )}
+                                                aria-describedby={
+                                                    collectionError
+                                                        ? 'api-key-collection-error'
+                                                        : 'api-key-collection-hint'
+                                                }
+                                            />
+                                            <FieldDescription id="api-key-collection-hint">
+                                                {t(
+                                                    'settings.apiKeys.collectionSlugsHelp',
+                                                )}
+                                            </FieldDescription>
+                                            <FieldError id="api-key-collection-error">
+                                                {collectionError}
+                                            </FieldError>
+                                        </Field>
+                                        <ApiKeyEffectiveAccessPreview
+                                            url={`${apiKeys.effectiveAccess.url()}?${previewQuery}`}
+                                        />
+                                    </>
                                 }
                                 expiry={{
-                                    isRequired: true,
-                                    timeZone: 'UTC',
-                                    min: expiry.min,
-                                    max: expiry.max,
+                                    timeZone,
+                                    defaultDays: expiryDays.default,
+                                    maximumDays: expiryDays.maximum,
                                 }}
                                 role={{
                                     options: roles.map((role) => ({
@@ -261,47 +303,12 @@ export function ApiKeyCreateDialog({
                                         {ownerError}
                                     </FieldError>
                                 </Field>
-
-                                <Field
-                                    data-invalid={
-                                        Boolean(collectionError) || undefined
-                                    }
-                                >
-                                    <FieldLabel htmlFor="api-key-collection-slugs">
-                                        {t('settings.apiKeys.collectionSlugs')}
-                                    </FieldLabel>
-                                    <Input
-                                        id="api-key-collection-slugs"
-                                        value={form.data.collection_slugs}
-                                        onChange={(event) =>
-                                            form.setData(
-                                                'collection_slugs',
-                                                event.target.value,
-                                            )
-                                        }
-                                        disabled={form.processing}
-                                        aria-invalid={Boolean(collectionError)}
-                                        aria-describedby={
-                                            collectionError
-                                                ? 'api-key-collection-error'
-                                                : 'api-key-collection-hint'
-                                        }
-                                    />
-                                    <FieldDescription id="api-key-collection-hint">
-                                        {t(
-                                            'settings.apiKeys.collectionSlugsHelp',
-                                        )}
-                                    </FieldDescription>
-                                    <FieldError id="api-key-collection-error">
-                                        {collectionError}
-                                    </FieldError>
-                                </Field>
                             </ApiKeyForm>
                         </DrawerBody>
 
                         <DrawerFooter>
                             <FormFooterActions
-                                primaryLabel={t('settings.apiKeys.create')}
+                                primaryLabel={t('apiKeys.form.create')}
                                 primaryIcon={<KeyRound />}
                                 primaryType="submit"
                                 primaryForm={FORM_ID}
