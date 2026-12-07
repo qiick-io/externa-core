@@ -7,6 +7,7 @@ use App\Actions\ApiKeys\RotateApiKeyAction;
 use App\Enums\ApiKeyScopeEnum;
 use App\Enums\CollectionPermissionActionEnum;
 use App\Enums\FilePermissionActionEnum;
+use App\Enums\PermissionEnum;
 use App\Models\ApiKey;
 use App\Models\CollectionItem;
 use App\Models\Role;
@@ -43,6 +44,7 @@ beforeEach(function (): void {
 function makeAuthenticationMcpKey(array $scopes): array
 {
     $owner = User::factory()->create(['is_active' => true]);
+    $owner->givePermissionTo(PermissionEnum::CanUseAi->value);
     $secret = ApiKey::generateSecret();
     $key = ApiKey::factory()->withSecret($secret)->create([
         'role_id' => Role::factory()->create()->id,
