@@ -36,7 +36,7 @@ class PendingToolCallFactory extends Factory
             'requested_by' => User::factory(),
             // `/mcp` only accepts API keys, so an MCP call is always parked with the requester's key.
             'api_key_id' => fn (array $attributes): ?int => $attributes['requested_by'] === null ? null : ApiKey::factory()
-                ->withScopes(ApiKeyScopeEnum::McpRead, ApiKeyScopeEnum::McpWrite, ApiKeyScopeEnum::CollectionsWrite, ApiKeyScopeEnum::FilesWrite)
+                ->withScopes(ApiKeyScopeEnum::CollectionsWrite, ApiKeyScopeEnum::FilesWrite)
                 ->create(['owner_id' => $attributes['requested_by']])
                 ->id,
             'resolved_by' => null,

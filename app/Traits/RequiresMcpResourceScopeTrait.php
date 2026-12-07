@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace App\Mcp\Resources\Concerns;
+namespace App\Traits;
 
 use App\Data\Api\ApiAccessData;
 use App\Enums\ApiKeyScopeEnum;
