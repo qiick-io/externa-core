@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Combobox } from '@/components/admin/combobox';
 import { DatePicker } from '@/components/admin/date-picker';
 import { ApiKeyScopePicker } from '@/components/api-keys/api-key-scope-picker';
 import type { ApiKeyScopeResource } from '@/components/api-keys/api-key-scope-picker';
@@ -14,13 +15,6 @@ import {
     FieldSet,
 } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
-import {
-    Select,
-    SelectContent,
-    SelectItem,
-    SelectTrigger,
-    SelectValue,
-} from '@/components/ui/select';
 
 /**
  * The baseline fields of a new key, keyed like the columns and the request payload
@@ -119,9 +113,20 @@ export function ApiKeyForm({
                 }
 
                 if (!event.currentTarget.checkValidity()) {
-                    event.currentTarget
-                        .querySelector<HTMLElement>(':invalid')
-                        ?.focus();
+                    const invalidField =
+                        event.currentTarget.querySelector<HTMLElement>(
+                            ':invalid',
+                        );
+
+                    if (
+                        invalidField instanceof HTMLInputElement &&
+                        invalidField.getAttribute('aria-hidden') === 'true'
+                    ) {
+                        // The Combobox sends invalid-event focus to its visible trigger.
+                        invalidField.checkValidity();
+                    } else {
+                        invalidField?.focus();
+                    }
 
                     return;
                 }
@@ -166,34 +171,20 @@ export function ApiKeyForm({
                         <FieldLabel htmlFor={`${id}-role`}>
                             {t('apiKeys.form.role')} *
                         </FieldLabel>
-                        <Select
+                        <Combobox
+                            id={`${id}-role`}
+                            name="role_id"
+                            required
                             value={role.value}
+                            options={role.options}
+                            placeholder={t('apiKeys.form.selectRole')}
                             disabled={isProcessing}
                             onValueChange={role.onChange}
-                        >
-                            <SelectTrigger
-                                id={`${id}-role`}
-                                aria-required="true"
-                                aria-invalid={Boolean(role.error)}
-                                aria-describedby={
-                                    role.error ? `${id}-role-error` : undefined
-                                }
-                            >
-                                <SelectValue
-                                    placeholder={t('apiKeys.form.selectRole')}
-                                />
-                            </SelectTrigger>
-                            <SelectContent>
-                                {role.options.map((option) => (
-                                    <SelectItem
-                                        key={option.value}
-                                        value={option.value}
-                                    >
-                                        {option.label}
-                                    </SelectItem>
-                                ))}
-                            </SelectContent>
-                        </Select>
+                            aria-invalid={Boolean(role.error)}
+                            aria-describedby={
+                                role.error ? `${id}-role-error` : undefined
+                            }
+                        />
                         <FieldError id={`${id}-role-error`}>
                             {role.error}
                         </FieldError>

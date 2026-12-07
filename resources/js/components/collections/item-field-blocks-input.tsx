@@ -10,6 +10,7 @@ import {
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Combobox } from '@/components/admin/combobox';
 
 import { RequiredMarker } from '@/components/a11y/required-marker';
 import { FieldNoteSlot } from '@/components/collections/item-field-choice-inputs';
@@ -18,13 +19,6 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { ButtonGroup } from '@/components/ui/button-group';
 import { Label } from '@/components/ui/label';
-import {
-    Select,
-    SelectContent,
-    SelectItem,
-    SelectTrigger,
-    SelectValue,
-} from '@/components/ui/select';
 import {
     getFieldDisplayName,
     getFieldNote,
@@ -432,30 +426,24 @@ export function BlocksFieldInput({
                                         {summary}
                                     </span>
                                 ) : null}
-                                <Select
+                                <Combobox
+                                    aria-label={t(
+                                        'collections.fieldSettings.blocks.blockTypes',
+                                    )}
+                                    className="max-w-xs"
                                     value={block.type}
+                                    options={blockTypes.map((entry) => ({
+                                        value: entry.key,
+                                        label: entry.label,
+                                    }))}
                                     disabled={readonly}
-                                    onValueChange={(value) =>
+                                    onValueChange={(type) =>
                                         updateBlock(block.id, {
-                                            type: value,
+                                            type,
                                             data: {},
                                         })
                                     }
-                                >
-                                    <SelectTrigger className="max-w-xs">
-                                        <SelectValue />
-                                    </SelectTrigger>
-                                    <SelectContent>
-                                        {blockTypes.map((entry) => (
-                                            <SelectItem
-                                                key={entry.key}
-                                                value={entry.key}
-                                            >
-                                                {entry.label}
-                                            </SelectItem>
-                                        ))}
-                                    </SelectContent>
-                                </Select>
+                                />
                                 {!readonly ? (
                                     <div className="ml-auto flex gap-1">
                                         <ButtonGroup>

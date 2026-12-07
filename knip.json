@@ -40,6 +40,9 @@
     "ignoreIssues": {
         "resources/js/components/user-menu-content.tsx": [
             "types"
+        ],
+        "resources/js/components/form-footer-actions.tsx": [
+            "types"
         ]
     }
 }

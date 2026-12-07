@@ -2,6 +2,7 @@ import { Head, Link, useForm } from '@inertiajs/react';
 import { Check, FolderOpen, Search, SearchX, X } from 'lucide-react';
 import { Fragment, useEffect, useMemo, useState } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
+import { Combobox } from '@/components/admin/combobox';
 import { PageEmptyState } from '@/components/admin/page-empty-state';
 import { EmptyStatus } from '@/components/empty-status';
 import { Button } from '@/components/ui/button';
@@ -1054,12 +1055,24 @@ export default function AdminRoleForm({
                                                                                         }
                                                                                         className="flex flex-wrap items-center gap-2"
                                                                                     >
-                                                                                        <Select
+                                                                                        <Combobox
+                                                                                            aria-label={t(
+                                                                                                'a11y.filterField',
+                                                                                            )}
+                                                                                            className="min-w-28 flex-1"
                                                                                             value={
                                                                                                 rule.field
                                                                                             }
+                                                                                            options={fieldOptions.map(
+                                                                                                (
+                                                                                                    field,
+                                                                                                ) => ({
+                                                                                                    value: field.name,
+                                                                                                    label: field.name,
+                                                                                                }),
+                                                                                            )}
                                                                                             onValueChange={(
-                                                                                                value,
+                                                                                                field,
                                                                                             ) => {
                                                                                                 const next =
                                                                                                     [
@@ -1070,38 +1083,14 @@ export default function AdminRoleForm({
                                                                                                 ] =
                                                                                                     {
                                                                                                         ...rule,
-                                                                                                        field: value,
+                                                                                                        field,
                                                                                                     };
                                                                                                 setItemFilterRules(
                                                                                                     collection.id,
                                                                                                     next,
                                                                                                 );
                                                                                             }}
-                                                                                        >
-                                                                                            <SelectTrigger className="min-w-28 flex-1">
-                                                                                                <SelectValue />
-                                                                                            </SelectTrigger>
-                                                                                            <SelectContent>
-                                                                                                {fieldOptions.map(
-                                                                                                    (
-                                                                                                        f,
-                                                                                                    ) => (
-                                                                                                        <SelectItem
-                                                                                                            key={
-                                                                                                                f.name
-                                                                                                            }
-                                                                                                            value={
-                                                                                                                f.name
-                                                                                                            }
-                                                                                                        >
-                                                                                                            {
-                                                                                                                f.name
-                                                                                                            }
-                                                                                                        </SelectItem>
-                                                                                                    ),
-                                                                                                )}
-                                                                                            </SelectContent>
-                                                                                        </Select>
+                                                                                        />
                                                                                         <Select
                                                                                             value={
                                                                                                 rule.operator

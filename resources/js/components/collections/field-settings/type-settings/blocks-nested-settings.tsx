@@ -1,5 +1,6 @@
 import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Combobox } from '@/components/admin/combobox';
 import { Checkbox } from '@/components/ui/checkbox';
 import {
     Field,
@@ -8,13 +9,6 @@ import {
     FieldSet,
 } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
-import {
-    Select,
-    SelectContent,
-    SelectItem,
-    SelectTrigger,
-    SelectValue,
-} from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
 import { parseAllowedCollectionIds } from '@/lib/collection-field-types';
 import type { RelatedCollectionOption } from '@/lib/collection-field-types';
@@ -55,35 +49,30 @@ export function NestedRelationSettings({
                         'collections.fieldSettings.relational.relatedCollection',
                     )}
                 </FieldLabel>
-                <Select
-                    value={relatedCollectionId || 'none'}
-                    onValueChange={(value) => {
-                        const next = value === 'none' ? '' : value;
+                <Combobox
+                    aria-label={t(
+                        'collections.fieldSettings.relational.relatedCollection',
+                    )}
+                    value={relatedCollectionId}
+                    options={[
+                        {
+                            value: '',
+                            label: t(
+                                'collections.fieldSettings.relational.selectCollection',
+                            ),
+                        },
+                        ...relatedCollections.map((collection) => ({
+                            value: String(collection.id),
+                            label: collection.name,
+                        })),
+                    ]}
+                    onValueChange={(value) =>
                         onChange({
                             ...settings,
-                            related_collection_id: next ? Number(next) : null,
-                        });
-                    }}
-                >
-                    <SelectTrigger className="w-full">
-                        <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                        <SelectItem value="none">
-                            {t(
-                                'collections.fieldSettings.relational.selectCollection',
-                            )}
-                        </SelectItem>
-                        {relatedCollections.map((relatedCollection) => (
-                            <SelectItem
-                                key={relatedCollection.id}
-                                value={String(relatedCollection.id)}
-                            >
-                                {relatedCollection.name}
-                            </SelectItem>
-                        ))}
-                    </SelectContent>
-                </Select>
+                            related_collection_id: value ? Number(value) : null,
+                        })
+                    }
+                />
             </Field>
             <Field>
                 <FieldLabel>

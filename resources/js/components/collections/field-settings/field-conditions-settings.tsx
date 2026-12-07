@@ -1,5 +1,7 @@
+import { useId } from 'react';
 import { Plus, Trash2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import { Combobox } from '@/components/admin/combobox';
 import { SettingCheckbox } from '@/components/collections/field-settings/settings-layout';
 import { Button } from '@/components/ui/button';
 import { Field, FieldLabel } from '@/components/ui/field';
@@ -24,13 +26,6 @@ type FieldConditionsSettingsProps = {
     value: FieldConditions | null;
     onChange: (next: FieldConditions | null) => void;
 };
-
-/**
- * Radix Select forbids empty values. Field names are slug-like (`a-z0-9` with
- * single `-`/`_`), so `__none__` can never collide with a real field named
- * `none`.
- */
-const EMPTY_CONDITION_FIELD = '__none__';
 
 const OPERATORS: { value: FieldConditionOperator; labelKey: string }[] = [
     {
@@ -91,6 +86,7 @@ export function FieldConditionsSettings({
     onChange,
 }: FieldConditionsSettingsProps) {
     const { t } = useTranslation();
+    const conditionId = useId();
     const conditions = value ??
         parseFieldConditions(settings) ?? {
             logic: 'and' as const,
@@ -135,7 +131,7 @@ export function FieldConditionsSettings({
             </p>
 
             <Field className="sm:max-w-xs">
-                <FieldLabel htmlFor="condition_logic">
+                <FieldLabel htmlFor={`${conditionId}-logic`}>
                     {t('collections.fieldSettings.conditions.match')}
                 </FieldLabel>
                 <Select
@@ -147,7 +143,10 @@ export function FieldConditionsSettings({
                         })
                     }
                 >
-                    <SelectTrigger id="condition_logic" className="w-full">
+                    <SelectTrigger
+                        id={`${conditionId}-logic`}
+                        className="w-full"
+                    >
                         <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -168,51 +167,43 @@ export function FieldConditionsSettings({
                         className="grid gap-2 rounded-lg border border-dashed p-3 sm:grid-cols-[1fr_1fr_1fr_auto]"
                     >
                         <Field>
-                            <FieldLabel>
+                            <FieldLabel
+                                htmlFor={`${conditionId}-field-${index}`}
+                            >
                                 {t(
                                     'collections.fieldSettings.conditions.field',
                                 )}
                             </FieldLabel>
-                            <Select
-                                value={rule.field || EMPTY_CONDITION_FIELD}
-                                onValueChange={(value) => {
-                                    const next =
-                                        value === EMPTY_CONDITION_FIELD
-                                            ? ''
-                                            : value;
+                            <Combobox
+                                id={`${conditionId}-field-${index}`}
+                                value={rule.field}
+                                options={[
                                     {
-                                        const rules = conditions.rules.map(
-                                            (entry, entryIndex) =>
-                                                entryIndex === index
-                                                    ? {
-                                                          ...entry,
-                                                          field: next,
-                                                      }
-                                                    : entry,
-                                        );
-                                        onChange({ ...conditions, rules });
-                                    }
-                                }}
-                            >
-                                <SelectTrigger className="w-full">
-                                    <SelectValue />
-                                </SelectTrigger>
-                                <SelectContent>
-                                    <SelectItem value={EMPTY_CONDITION_FIELD}>
-                                        {t(
+                                        value: '',
+                                        label: t(
                                             'collections.fieldSettings.conditions.selectField',
-                                        )}
-                                    </SelectItem>
-                                    {siblingFieldNames.map((name) => (
-                                        <SelectItem key={name} value={name}>
-                                            {name}
-                                        </SelectItem>
-                                    ))}
-                                </SelectContent>
-                            </Select>
+                                        ),
+                                    },
+                                    ...siblingFieldNames.map((name) => ({
+                                        value: name,
+                                        label: name,
+                                    })),
+                                ]}
+                                onValueChange={(field) => {
+                                    const rules = conditions.rules.map(
+                                        (entry, entryIndex) =>
+                                            entryIndex === index
+                                                ? { ...entry, field }
+                                                : entry,
+                                    );
+                                    onChange({ ...conditions, rules });
+                                }}
+                            />
                         </Field>
                         <Field>
-                            <FieldLabel>
+                            <FieldLabel
+                                htmlFor={`${conditionId}-operator-${index}`}
+                            >
                                 {t('collections.fieldSettings.rules.operator')}
                             </FieldLabel>
                             <Select
@@ -237,7 +228,10 @@ export function FieldConditionsSettings({
                                     onChange({ ...conditions, rules });
                                 }}
                             >
-                                <SelectTrigger className="w-full">
+                                <SelectTrigger
+                                    id={`${conditionId}-operator-${index}`}
+                                    className="w-full"
+                                >
                                     <SelectValue />
                                 </SelectTrigger>
                                 <SelectContent>

@@ -21,12 +21,14 @@ it('issues, rotates and revokes a scoped key using the fleet settings flow', fun
     $role = Role::factory()->create(['name' => 'website-build']);
     $this->actingAs($manager);
 
-    $calendar = '[role="dialog"] button[aria-haspopup="dialog"]';
+    $calendar = '[role="dialog"] button[aria-haspopup="dialog"]:not([role="combobox"])';
     $secret = '[data-test="api-key-secret-value"]';
     $done = '[data-test="api-key-secret-done"]';
     $acknowledge = '[data-test="api-key-secret-acknowledge"]';
     $expiry = now()->utc()->addDays(120)->setTime(14, 25);
     $expiryFormat = $locale === 'de' ? 'd.m.Y H:i' : 'm/d/Y H:i';
+    $read = $locale === 'de' ? 'Lesen' : 'Read';
+    $write = $locale === 'de' ? 'Schreiben' : 'Write';
     $page = $mode === 'dark' ? visit('/settings/api-keys')->inDarkMode() : visit('/settings/api-keys')->inLightMode();
 
     $page->assertPresent('nav a[href="/settings/api-keys"][aria-current="page"]')
@@ -34,20 +36,23 @@ it('issues, rotates and revokes a scoped key using the fleet settings flow', fun
         ->assertScript('document.querySelector(\'nav a[href="/settings/api-keys"]\').closest(\'[data-sidebar="group"]\').querySelector(\'[data-sidebar="group-label"]\').textContent.trim()', $account)
         ->assertScript('document.querySelector(\'nav a[href="/settings/connected-apps"]\').closest(\'[data-sidebar="group"]\').querySelector(\'[data-sidebar="group-label"]\').textContent.trim()', $account)
         ->assertScript('document.querySelector(\'nav:has(a[aria-current="page"])\').querySelector(\'[data-sidebar="group"]:last-child a\').target', '_blank')
-        ->click('header button:has(svg.lucide-key-round)')
+        ->click('[data-slot="empty"] [data-test="api-key-create-open"]')
         ->assertPresent('[data-testid="api-key-create-dialog"]')
         ->assertDisabled('[data-testid="api-key-create-submit"]')
         ->assertDisabled('[id$="-mcp"][data-slot="select-trigger"]')
         ->click('[id$="-files"][data-slot="select-trigger"]')
-        ->assertMissing('[role="option"]:text-is("Write")')
-        ->keys('body', 'Escape')
+        ->assertMissing('[role="option"]:text-is("'.$write.'")')
+        ->keys('[role="option"]:focus', 'Escape')
         ->type('#api-key-create-form-name', 'Website CI')
         ->type('#api-key-collection-slugs', 'posts')
-        ->click('#api-key-create-form-role')
-        ->click('[role="option"]:text-is("website-build")')
-        ->click('[id$="-collections"][data-slot="select-trigger"]')
-        ->click('[role="option"]:text-is("Read")')
-        ->click($calendar)
+        ->click('#api-key-create-form-role');
+
+    $browserPage = $page->page();
+    $browserPage->getByRole('option', ['name' => 'website-build', 'exact' => true])->click();
+    $page->click('[id$="-collections"][data-slot="select-trigger"]');
+    $browserPage->getByRole('option', ['name' => $read, 'exact' => true])->click();
+
+    $page->click($calendar)
         ->assertPresent('[role="grid"]')
         ->keys('[data-slot="popover-content"]', 'Escape')
         ->assertMissing('[role="grid"]')
@@ -67,6 +72,7 @@ it('issues, rotates and revokes a scoped key using the fleet settings flow', fun
         ->click($acknowledge)
         ->click($done)
         ->assertMissing($secret)
+        ->assertPresent('header [data-test="api-key-create-open"]:focus')
         ->click('nav:has(a[href="/settings/api-keys"]) a[href="/settings/profile"]')
         ->assertPathIs('/settings/profile')
         ->back()

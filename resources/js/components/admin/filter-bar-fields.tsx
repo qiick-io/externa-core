@@ -23,15 +23,15 @@ import {
     PopoverContent,
     PopoverTrigger,
 } from '@/components/ui/popover';
-import { cn } from '@/lib/utils';
-import { formatWireDate, optionLabelKey } from '../../lib/filter-bar';
+import { formatWireDate, optionLabelKey } from '@/lib/filter-bar';
 import type {
     FilterDefinition,
     FilterOption,
     FilterRangeValue,
     FilterValue,
     OptionLabels,
-} from '../../lib/filter-bar';
+} from '@/lib/filter-bar';
+import { cn } from '@/lib/utils';
 
 /**
  * The value steps of the filter bar's menu (one per filter type) and its time range
@@ -153,6 +153,8 @@ export function FilterValueEditor({
                     }}
                 />
             );
+        case 'custom':
+            return <>{definition.editor(onDone)}</>;
         default:
             return null;
     }
@@ -308,11 +310,17 @@ function OptionLead({
     }
 
     if (definition.type === 'user') {
+        // Externa's UserAvatar takes an AdminUserRow-shaped user, not the registry's
+        // generic id/name props; the numeric id only picks a deterministic swatch.
         return (
             <UserAvatar
-                userId={option.value}
-                name={option.label}
-                imageUrl={option.imageUrl}
+                user={{
+                    id: Number.parseInt(option.value, 10) || 0,
+                    first_name: option.label,
+                    last_name: null,
+                    email: '',
+                    avatar: option.imageUrl,
+                }}
                 size="sm"
             />
         );

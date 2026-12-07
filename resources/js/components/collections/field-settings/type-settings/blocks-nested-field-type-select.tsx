@@ -1,11 +1,5 @@
 import { useTranslation } from 'react-i18next';
-import {
-    Select,
-    SelectContent,
-    SelectItem,
-    SelectTrigger,
-    SelectValue,
-} from '@/components/ui/select';
+import { Combobox } from '@/components/admin/combobox';
 import {
     fieldTypeLabel,
     fieldTypeSupportsTranslatable,
@@ -37,7 +31,12 @@ export function BlocksNestedFieldTypeSelect({
     const { t } = useTranslation();
 
     return (
-        <Select
+        <Combobox
+            aria-label={t('collections.fieldSettings.blocks.blockTypes')}
+            options={allowedTypes.map((type) => ({
+                value: type,
+                label: fieldTypeLabel(type, t),
+            }))}
             value={field.type}
             onValueChange={(type) => {
                 onFieldsChange(
@@ -65,17 +64,6 @@ export function BlocksNestedFieldTypeSelect({
                     ),
                 );
             }}
-        >
-            <SelectTrigger className="w-full">
-                <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-                {allowedTypes.map((type) => (
-                    <SelectItem key={type} value={type}>
-                        {fieldTypeLabel(type, t)}
-                    </SelectItem>
-                ))}
-            </SelectContent>
-        </Select>
+        />
     );
 }

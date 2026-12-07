@@ -165,6 +165,18 @@ export default function Profile({
                             }}
                             className="space-y-6"
                             noValidate
+                            onSubmitCapture={(event) => {
+                                const timezoneField =
+                                    event.currentTarget.querySelector<HTMLInputElement>(
+                                        'input[name="timezone"]',
+                                    );
+
+                                // Keep server validation for the other profile fields.
+                                if (timezoneField?.checkValidity() === false) {
+                                    event.preventDefault();
+                                    event.stopPropagation();
+                                }
+                            }}
                         >
                             {({ processing, recentlySuccessful, errors }) => (
                                 <>

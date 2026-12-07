@@ -1,6 +1,7 @@
 import { router } from '@inertiajs/react';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Combobox } from '@/components/admin/combobox';
 import FieldConvertController from '@/actions/App/Http/Controllers/Collections/FieldConvertController';
 import {
     AlertDialog,
@@ -13,13 +14,6 @@ import {
 } from '@/components/ui/alert-dialog';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
-import {
-    Select,
-    SelectContent,
-    SelectItem,
-    SelectTrigger,
-    SelectValue,
-} from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
 import { fieldTypeLabel } from '@/lib/collection-field-types';
 import { toast } from '@/lib/toast';
@@ -247,32 +241,23 @@ export function FieldConvertDialog({
                         <Label htmlFor="field-convert-type">
                             {t('collections.convert.targetType')}
                         </Label>
-                        <Select
+                        <Combobox
+                            id="field-convert-type"
                             value={toType}
+                            options={[
+                                field.type,
+                                ...targets.filter(
+                                    (type) => type !== field.type,
+                                ),
+                            ].map((type) => ({
+                                value: type,
+                                label: fieldTypeLabel(type, t),
+                            }))}
                             onValueChange={(value) => {
                                 setToType(value);
                                 setPreview(null);
                             }}
-                        >
-                            <SelectTrigger
-                                id="field-convert-type"
-                                className="w-full"
-                            >
-                                <SelectValue />
-                            </SelectTrigger>
-                            <SelectContent>
-                                {[
-                                    field.type,
-                                    ...targets.filter(
-                                        (type) => type !== field.type,
-                                    ),
-                                ].map((type) => (
-                                    <SelectItem key={type} value={type}>
-                                        {fieldTypeLabel(type, t)}
-                                    </SelectItem>
-                                ))}
-                            </SelectContent>
-                        </Select>
+                        />
                     </div>
 
                     <div className="flex items-center justify-between gap-4">

@@ -1,4 +1,5 @@
 import { useTranslation } from 'react-i18next';
+import { Combobox } from '@/components/admin/combobox';
 import { Button } from '@/components/ui/button';
 import {
     Dialog,
@@ -8,13 +9,6 @@ import {
     DialogTitle,
 } from '@/components/ui/dialog';
 import { Label } from '@/components/ui/label';
-import {
-    Select,
-    SelectContent,
-    SelectItem,
-    SelectTrigger,
-    SelectValue,
-} from '@/components/ui/select';
 import { addChatAttachmentToField } from '@/lib/item-chat-api';
 import type { ChatAttachment, ChatScope } from '@/lib/item-chat-api';
 import type { CollectionFieldRow } from '@/types/collections';
@@ -69,27 +63,15 @@ export function ItemChatAddToFieldDialog({
                         <Label htmlFor="item-chat-add-field">
                             {t('collections.itemChat.selectField')}
                         </Label>
-                        <Select
+                        <Combobox
+                            id="item-chat-add-field"
                             value={fieldName}
-                            onValueChange={(value) => onFieldNameChange(value)}
-                        >
-                            <SelectTrigger
-                                id="item-chat-add-field"
-                                className="w-full"
-                            >
-                                <SelectValue />
-                            </SelectTrigger>
-                            <SelectContent>
-                                {fileFields.map((field) => (
-                                    <SelectItem
-                                        key={field.id}
-                                        value={field.name}
-                                    >
-                                        {field.name} ({field.type})
-                                    </SelectItem>
-                                ))}
-                            </SelectContent>
-                        </Select>
+                            options={fileFields.map((field) => ({
+                                value: field.name,
+                                label: `${field.name} (${field.type})`,
+                            }))}
+                            onValueChange={onFieldNameChange}
+                        />
                     </div>
                 )}
                 <DialogFooter>

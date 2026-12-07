@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Combobox } from '@/components/admin/combobox';
 import { SettingCheckbox } from '@/components/collections/field-settings/settings-layout';
 import { Checkbox } from '@/components/ui/checkbox';
 import {
@@ -250,35 +251,23 @@ export function RelationalSettings({
                                 'collections.fieldSettings.relational.relatedCollection',
                             )}
                         </FieldLabel>
-                        <Select
-                            value={relatedCollectionId || 'none'}
-                            onValueChange={(value) => {
-                                const next = value === 'none' ? '' : value;
-                                onRelatedCollectionIdChange(next);
-                            }}
-                        >
-                            <SelectTrigger
-                                id="related_collection_id"
-                                className="w-full"
-                            >
-                                <SelectValue />
-                            </SelectTrigger>
-                            <SelectContent>
-                                <SelectItem value="none">
-                                    {t(
+                        <Combobox
+                            id="related_collection_id"
+                            value={relatedCollectionId}
+                            options={[
+                                {
+                                    value: '',
+                                    label: t(
                                         'collections.fieldSettings.relational.selectCollection',
-                                    )}
-                                </SelectItem>
-                                {relatedCollections.map((relatedCollection) => (
-                                    <SelectItem
-                                        key={relatedCollection.id}
-                                        value={String(relatedCollection.id)}
-                                    >
-                                        {relatedCollection.name}
-                                    </SelectItem>
-                                ))}
-                            </SelectContent>
-                        </Select>
+                                    ),
+                                },
+                                ...relatedCollections.map((collection) => ({
+                                    value: String(collection.id),
+                                    label: collection.name,
+                                })),
+                            ]}
+                            onValueChange={onRelatedCollectionIdChange}
+                        />
                     </Field>
                     <Field>
                         <FieldLabel htmlFor="display_field">

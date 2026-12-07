@@ -7,7 +7,10 @@ import { Spinner } from '@/components/ui/spinner';
 import { cn } from '@/lib/utils';
 
 export type FormFooterProcessingSlot =
-    'primary' | 'cancel' | 'auxiliary' | 'destructive';
+    | 'primary'
+    | 'cancel'
+    | 'auxiliary'
+    | 'destructive';
 
 /** Secondary footer action (Test connection, Preview, Send test email). */
 export type FormFooterAuxiliaryAction = {

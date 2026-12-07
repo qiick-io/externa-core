@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Combobox } from '@/components/admin/combobox';
 import { ConfirmDestructiveDialog } from '@/components/confirm-destructive-dialog';
 import { EmptyStatus } from '@/components/empty-status';
 import { Button } from '@/components/ui/button';
@@ -38,13 +39,6 @@ import {
     InputGroupInput,
 } from '@/components/ui/input-group';
 import { Label } from '@/components/ui/label';
-import {
-    Select,
-    SelectContent,
-    SelectItem,
-    SelectTrigger,
-    SelectValue,
-} from '@/components/ui/select';
 import { Spinner } from '@/components/ui/spinner';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Textarea } from '@/components/ui/textarea';
@@ -357,36 +351,23 @@ export function AiContextAttachDialog({
                                 />
                             </InputGroup>
                             {tab === 'items' ? (
-                                <Select
+                                <Combobox
+                                    aria-label={t('ai.context.collectionAria')}
                                     value={
                                         collectionId == null
                                             ? ''
                                             : String(collectionId)
                                     }
+                                    options={collections.map((collection) => ({
+                                        value: String(collection.id),
+                                        label: collection.name,
+                                    }))}
                                     onValueChange={(value) =>
                                         setCollectionId(
                                             value ? Number(value) : null,
                                         )
                                     }
-                                >
-                                    <SelectTrigger
-                                        aria-label={t(
-                                            'ai.context.collectionAria',
-                                        )}
-                                    >
-                                        <SelectValue />
-                                    </SelectTrigger>
-                                    <SelectContent>
-                                        {collections.map((collection) => (
-                                            <SelectItem
-                                                key={collection.id}
-                                                value={String(collection.id)}
-                                            >
-                                                {collection.name}
-                                            </SelectItem>
-                                        ))}
-                                    </SelectContent>
-                                </Select>
+                                />
                             ) : null}
                             {tab === 'files' && onPickUploadFiles ? (
                                 <Button

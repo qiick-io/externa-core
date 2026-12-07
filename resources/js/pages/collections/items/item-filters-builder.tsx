@@ -1,6 +1,7 @@
 import { Filter, Plus, X } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
+import { Combobox } from '@/components/admin/combobox';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -220,31 +221,20 @@ export function ItemFiltersBuilder({
                                     key={rule.id}
                                     className="flex flex-wrap items-center gap-2"
                                 >
-                                    <Select
+                                    <Combobox
+                                        aria-label={t('a11y.filterField')}
+                                        className="min-w-24 flex-1"
                                         value={rule.field}
-                                        onValueChange={(value) =>
-                                            updateRule(rule.id, {
-                                                field: value,
-                                            })
+                                        options={filterableFields.map(
+                                            (field) => ({
+                                                value: field.name,
+                                                label: field.name,
+                                            }),
+                                        )}
+                                        onValueChange={(field) =>
+                                            updateRule(rule.id, { field })
                                         }
-                                    >
-                                        <SelectTrigger
-                                            className="min-w-24 flex-1"
-                                            aria-label={t('a11y.filterField')}
-                                        >
-                                            <SelectValue />
-                                        </SelectTrigger>
-                                        <SelectContent>
-                                            {filterableFields.map((field) => (
-                                                <SelectItem
-                                                    key={field.name}
-                                                    value={field.name}
-                                                >
-                                                    {field.name}
-                                                </SelectItem>
-                                            ))}
-                                        </SelectContent>
-                                    </Select>
+                                    />
                                     <Select
                                         value={rule.operator}
                                         onValueChange={(value) =>

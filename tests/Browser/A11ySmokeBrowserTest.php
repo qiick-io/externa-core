@@ -114,6 +114,70 @@ it('has no critical/serious axe issues on key authenticated routes in light and 
     }
 });
 
+it('focuses an empty required time zone and saves the selected profile preferences', function (string $mode): void {
+    $user = User::factory()->create(['locale' => 'en', 'timezone' => '']);
+    $this->actingAs($user);
+
+    $page = visitA11y('/settings/profile', $mode);
+    $save = '[data-test="update-profile-button"]';
+
+    $page->assertAttribute('#timezone', 'aria-required', 'true')
+        ->click($save)
+        ->assertPresent('#timezone:focus')
+        ->assertMissing('#timezone-error')
+        ->click('#timezone');
+
+    $browserPage = $page->page();
+    $browserPage->getByRole('dialog')->getByRole('combobox')->fill('Europe/Rome');
+    $browserPage->getByRole('option', ['name' => 'Europe/Rome', 'exact' => true])->click();
+    $page->click('#locale');
+    $browserPage->getByRole('option', ['name' => 'Italiano', 'exact' => true])->click();
+
+    $page->click($save)
+        ->waitForText('Saved')
+        ->assertNoJavaScriptErrors();
+
+    $user->refresh();
+    expect($user->timezone)->toBe('Europe/Rome')
+        ->and($user->locale)->toBe('it');
+})->with(['light', 'dark']);
+
+it('saves a condition referencing a field literally named none', function (): void {
+    $user = User::factory()->create(['locale' => 'en']);
+    $user->assignRole(RoleEnum::SuperAdmin->value);
+    $this->actingAs($user);
+
+    $collection = Collection::factory()->create(['name' => 'Articles', 'slug' => 'articles']);
+    CollectionField::factory()->for($collection)->create(['name' => 'title', 'type' => FieldTypeEnum::String]);
+    CollectionField::factory()->for($collection)->create(['name' => 'none', 'type' => FieldTypeEnum::String]);
+    $field = CollectionField::factory()->for($collection)->create([
+        'name' => 'subtitle',
+        'type' => FieldTypeEnum::String,
+        'settings' => ['conditions' => [
+            'logic' => 'and',
+            'rules' => [['field' => 'title', 'operator' => 'not_empty']],
+            'hidden' => true,
+        ]],
+    ]);
+
+    $page = visit(route('collections.fields.index', $collection, false));
+    $page->click('subtitle');
+
+    $browserPage = $page->page();
+    $picker = $browserPage->getByRole('combobox', ['name' => 'Field', 'exact' => true]);
+    $picker->click();
+    $browserPage->getByRole('option', ['name' => 'Select field…', 'exact' => true])->click();
+    $picker->click();
+    $browserPage->getByRole('combobox', ['name' => 'Search', 'exact' => true])->fill('none');
+    $browserPage->getByRole('option', ['name' => 'none', 'exact' => true])->click();
+
+    $page->click('form button[type="submit"]')
+        ->assertMissing('[role="dialog"] form')
+        ->assertNoJavaScriptErrors();
+
+    expect($field->fresh()->settings['conditions']['rules'][0]['field'])->toBe('none');
+});
+
 it('has no critical/serious axe issues on dashboard with high-contrast', function () {
     $user = User::factory()->create();
     $user->assignRole(RoleEnum::SuperAdmin->value);
@@ -467,7 +531,8 @@ JS,
     $page->page()->waitForSelector($reorder.' [data-reorder-dir="up"]:focus');
     $page->page()->waitForSelector('#app-live-polite:text("Moved to position")');
     $page->click($save);
-    $page->page()->waitForSelector('[role="status"]:has('.$save.') :text-is("Saved")');
+    // FormFooterActions keeps the status region beside Save, not wrapping it.
+    $page->page()->waitForSelector('[role="group"]:has('.$save.') [role="status"] :text-is("Saved")');
     $page->assertNoJavaScriptErrors();
 
     $settings->forgetRawCache();

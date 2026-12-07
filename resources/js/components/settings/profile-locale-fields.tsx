@@ -59,8 +59,12 @@ export default function ProfileLocaleFields({
                     {t('settings.profile.locale')}
                 </FieldLabel>
 
-                <input type="hidden" name="locale" value={locale} />
-                <Select value={locale} onValueChange={setLocale} required>
+                <Select
+                    name="locale"
+                    value={locale}
+                    onValueChange={setLocale}
+                    required
+                >
                     <SelectTrigger
                         id="locale"
                         className="w-full"

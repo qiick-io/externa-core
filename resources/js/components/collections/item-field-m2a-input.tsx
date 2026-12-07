@@ -1,17 +1,11 @@
 import { ArrowDown, ArrowUp, GripVertical } from 'lucide-react';
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Combobox } from '@/components/admin/combobox';
 
 import { PaginatedMultiSelect } from '@/components/admin/paginated-multi-select';
 import { Button } from '@/components/ui/button';
 import { ButtonGroup } from '@/components/ui/button-group';
-import {
-    Select,
-    SelectContent,
-    SelectItem,
-    SelectTrigger,
-    SelectValue,
-} from '@/components/ui/select';
 import { parseM2aFieldSettings } from '@/lib/collection-field-types';
 import type { RelatedCollectionOption } from '@/lib/collection-field-types';
 import { createSortableList } from '@/lib/create-sortable-list';
@@ -211,8 +205,18 @@ export function M2aFieldInput({
                                         <GripVertical className="size-4" />
                                     </button>
                                 ) : null}
-                                <Select
+                                <Combobox
+                                    aria-label={t(
+                                        'collections.fieldSettings.relational.relatedCollection',
+                                    )}
+                                    className="max-w-xs"
                                     value={String(block.related_collection_id)}
+                                    options={allowedCollections.map(
+                                        (collection) => ({
+                                            value: String(collection.id),
+                                            label: collection.name,
+                                        }),
+                                    )}
                                     disabled={readonly}
                                     onValueChange={(value) =>
                                         updateBlock(block.id, {
@@ -221,25 +225,7 @@ export function M2aFieldInput({
                                             related_item_id: 0,
                                         })
                                     }
-                                >
-                                    <SelectTrigger className="max-w-xs">
-                                        <SelectValue />
-                                    </SelectTrigger>
-                                    <SelectContent>
-                                        {allowedCollections.map(
-                                            (collection) => (
-                                                <SelectItem
-                                                    key={collection.id}
-                                                    value={String(
-                                                        collection.id,
-                                                    )}
-                                                >
-                                                    {collection.name}
-                                                </SelectItem>
-                                            ),
-                                        )}
-                                    </SelectContent>
-                                </Select>
+                                />
                                 {!readonly ? (
                                     <div className="ml-auto flex gap-1">
                                         <ButtonGroup>
