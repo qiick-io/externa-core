@@ -8,6 +8,11 @@ type FilterBarVisitOptions = {
     onSuccess?: () => void;
 };
 
+type FilterBarVisit = (
+    params: Record<string, string | null>,
+    signal?: AbortSignal,
+) => void;
+
 /**
  * Applies filter bar changes as an Inertia visit to the same page with the new query: the
  * given parameters are set (or dropped when `null` or `''`), the page parameter is reset and
@@ -16,24 +21,24 @@ type FilterBarVisitOptions = {
  *
  * The address only changes once Inertia responds, so a second change while one is in flight
  * starts from the pending query: the debounced search can never bring back a filter that was
- * just cleared.
+ * just cleared. Pass the `AbortSignal` from `useDebouncedSearch` so typing again cancels the
+ * in-flight visit through Inertia's cancel token.
  *
- * @returns `visit(params)`, stable across renders.
+ * @returns `visit(params, signal?)`, stable across renders.
  */
 export function useFilterBarVisit({
     only,
     onSuccess,
-}: FilterBarVisitOptions = {}): (
-    params: Record<string, string | null>,
-) => void {
+}: FilterBarVisitOptions = {}): FilterBarVisit {
     const pendingVisit = useRef<URL | null>(null);
     const latestOptions = useRef({ only, onSuccess });
+    const activeCancel = useRef<(() => void) | null>(null);
 
     useLayoutEffect(() => {
         latestOptions.current = { only, onSuccess };
     }, [only, onSuccess]);
 
-    return useCallback((params: Record<string, string | null>) => {
+    return useCallback((params, signal) => {
         const url = new URL(
             pendingVisit.current?.href ?? window.location.href,
             window.location.origin,
@@ -52,7 +57,24 @@ export function useFilterBarVisit({
             return;
         }
 
+        // A pre-aborted signal must not cancel the live visit or start a new one.
+        if (signal?.aborted) {
+            return;
+        }
+
+        activeCancel.current?.();
+        activeCancel.current = null;
+
         pendingVisit.current = url;
+
+        const abortVisit = () => {
+            activeCancel.current?.();
+        };
+
+        if (signal) {
+            signal.addEventListener('abort', abortVisit, { once: true });
+        }
+
         router.get(
             url.pathname + url.search,
             {},
@@ -61,11 +83,26 @@ export function useFilterBarVisit({
                 preserveScroll: true,
                 preserveState: true,
                 replace: true,
+                onCancelToken: (cancelToken) => {
+                    activeCancel.current = () => {
+                        cancelToken.cancel();
+                    };
+
+                    if (signal?.aborted) {
+                        cancelToken.cancel();
+                    }
+                },
                 onSuccess: () => latestOptions.current.onSuccess?.(),
                 onFinish: () => {
+                    if (signal) {
+                        signal.removeEventListener('abort', abortVisit);
+                    }
+
                     if (pendingVisit.current === url) {
                         pendingVisit.current = null;
                     }
+
+                    activeCancel.current = null;
                 },
             },
         );

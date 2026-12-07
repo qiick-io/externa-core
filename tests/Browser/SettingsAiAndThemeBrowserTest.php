@@ -38,9 +38,11 @@ JS)
 });
 
 it('keeps the personal colour mode in Account Profile', function (): void {
-    visit('/settings/profile')->inLightMode()
-        ->select('#personal-appearance', 'dark')
-        ->assertPresent('html.dark')
+    $page = visit('/settings/profile')->inLightMode();
+    $browserPage = $page->page();
+    $browserPage->locator('#personal-appearance')->click();
+    $browserPage->getByRole('option', ['name' => 'Dark', 'exact' => true])->click();
+    $page->assertPresent('html.dark')
         ->click('nav a[href="/settings/appearance"]')
         ->assertPathIs('/settings/appearance')
         ->assertPresent('html.dark')

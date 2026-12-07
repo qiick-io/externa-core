@@ -2,6 +2,7 @@ import { useForm } from '@inertiajs/react';
 import { KeyRound } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Combobox } from '@/components/admin/combobox';
 import { ApiKeyForm } from '@/components/api-keys/api-key-form';
 import type { ApiKeyFormValues } from '@/components/api-keys/api-key-form';
 import { FormFooterActions } from '@/components/form-footer-actions';
@@ -22,10 +23,6 @@ import {
     FieldLabel,
 } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
-import {
-    NativeSelect,
-    NativeSelectOption,
-} from '@/components/ui/native-select';
 import { useReturnFocus } from '@/hooks/use-return-focus';
 import type { ApiKeyScopeAction } from '@/lib/api-key-scopes';
 import apiKeys from '@/routes/api-keys';
@@ -215,38 +212,32 @@ export function ApiKeyCreateDialog({
                                     <FieldLabel htmlFor="api-key-owner">
                                         {t('settings.apiKeys.owner')}
                                     </FieldLabel>
-                                    <NativeSelect
+                                    <Combobox
                                         id="api-key-owner"
+                                        name="owner_id"
+                                        required
                                         value={form.data.owner_id}
-                                        onChange={(event) =>
-                                            form.setData(
-                                                'owner_id',
-                                                event.target.value,
-                                            )
-                                        }
+                                        options={owners.map((owner) => ({
+                                            value: String(owner.id),
+                                            label: t(
+                                                'settings.apiKeys.ownerOption',
+                                                {
+                                                    name: owner.name,
+                                                    email: owner.email,
+                                                },
+                                            ),
+                                        }))}
                                         disabled={form.processing}
+                                        onValueChange={(value) =>
+                                            form.setData('owner_id', value)
+                                        }
                                         aria-invalid={Boolean(ownerError)}
                                         aria-describedby={
                                             ownerError
-                                                ? 'api-key-owner-error'
+                                                ? 'api-key-owner-hint api-key-owner-error'
                                                 : 'api-key-owner-hint'
                                         }
-                                    >
-                                        {owners.map((owner) => (
-                                            <NativeSelectOption
-                                                key={owner.id}
-                                                value={owner.id}
-                                            >
-                                                {t(
-                                                    'settings.apiKeys.ownerOption',
-                                                    {
-                                                        name: owner.name,
-                                                        email: owner.email,
-                                                    },
-                                                )}
-                                            </NativeSelectOption>
-                                        ))}
-                                    </NativeSelect>
+                                    />
                                     <FieldDescription id="api-key-owner-hint">
                                         {t('settings.apiKeys.ownerHelp')}
                                     </FieldDescription>

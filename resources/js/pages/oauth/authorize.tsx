@@ -2,6 +2,7 @@ import { Head, useForm } from '@inertiajs/react';
 import { ShieldAlert } from 'lucide-react';
 import type { FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Combobox } from '@/components/admin/combobox';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -15,7 +16,6 @@ import {
     FieldLegend,
     FieldSet,
 } from '@/components/ui/field';
-import { NativeSelect } from '@/components/ui/native-select';
 import { Spinner } from '@/components/ui/spinner';
 import AuthLayout from '@/layouts/auth-layout';
 import { approve, deny } from '@/routes/passport/authorizations';
@@ -116,6 +116,14 @@ export default function OAuthAuthorize({
 
     const submitApproval = (event: FormEvent<HTMLFormElement>): void => {
         event.preventDefault();
+        const roleField = event.currentTarget.querySelector<HTMLInputElement>(
+            'input[name="role_id"]',
+        );
+
+        if (roleField?.checkValidity() === false) {
+            return;
+        }
+
         approval.submit(approve());
     };
 
@@ -218,37 +226,42 @@ export default function OAuthAuthorize({
                                 <FieldLabel htmlFor="role_id">
                                     {t('oauth.authorize.roleLabel')}
                                 </FieldLabel>
-                                <NativeSelect
+                                <Combobox
                                     id="role_id"
+                                    name="role_id"
+                                    required
                                     value={String(approval.data.role_id)}
-                                    onChange={(event) =>
+                                    options={[
+                                        {
+                                            value: '',
+                                            label: t(
+                                                'oauth.authorize.rolePlaceholder',
+                                            ),
+                                        },
+                                        ...roles.map((role) => ({
+                                            value: String(role.id),
+                                            label: role.name,
+                                        })),
+                                    ]}
+                                    onValueChange={(value) =>
                                         approval.setData(
                                             'role_id',
-                                            event.target.value === ''
-                                                ? ''
-                                                : Number(event.target.value),
+                                            value === '' ? '' : Number(value),
                                         )
                                     }
-                                    aria-invalid={
+                                    aria-invalid={Boolean(
+                                        approval.errors.role_id,
+                                    )}
+                                    aria-describedby={
                                         approval.errors.role_id
-                                            ? true
-                                            : undefined
+                                            ? 'oauth-role-hint oauth-role-error'
+                                            : 'oauth-role-hint'
                                     }
-                                    data-test="oauth-role"
-                                >
-                                    <option value="">
-                                        {t('oauth.authorize.rolePlaceholder')}
-                                    </option>
-                                    {roles.map((role) => (
-                                        <option key={role.id} value={role.id}>
-                                            {role.name}
-                                        </option>
-                                    ))}
-                                </NativeSelect>
-                                <FieldDescription>
+                                />
+                                <FieldDescription id="oauth-role-hint">
                                     {t('oauth.authorize.roleDescription')}
                                 </FieldDescription>
-                                <FieldError>
+                                <FieldError id="oauth-role-error">
                                     {approval.errors.role_id}
                                 </FieldError>
                             </Field>

@@ -20,9 +20,12 @@ import {
 } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import {
-    NativeSelect,
-    NativeSelectOption,
-} from '@/components/ui/native-select';
+    Select,
+    SelectContent,
+    SelectItem,
+    SelectTrigger,
+    SelectValue,
+} from '@/components/ui/select';
 import { Separator } from '@/components/ui/separator';
 import { useAppearance } from '@/hooks/use-appearance';
 import type { Appearance } from '@/hooks/use-appearance';
@@ -55,13 +58,11 @@ function PersonalAppearance() {
             <FieldLabel htmlFor="personal-appearance">
                 {t('settings.profile.personalAppearance')}
             </FieldLabel>
-            <NativeSelect
-                id="personal-appearance"
+            <Select
                 value={appearance}
-                aria-describedby="personal-appearance-description"
-                onChange={(event) => {
+                onValueChange={(value) => {
                     const selected = APPEARANCE_OPTIONS.find(
-                        (option) => option === event.currentTarget.value,
+                        (option) => option === value,
                     );
 
                     if (selected) {
@@ -69,12 +70,20 @@ function PersonalAppearance() {
                     }
                 }}
             >
-                {APPEARANCE_OPTIONS.map((option) => (
-                    <NativeSelectOption key={option} value={option}>
-                        {t(`settings.appearance.${option}`)}
-                    </NativeSelectOption>
-                ))}
-            </NativeSelect>
+                <SelectTrigger
+                    id="personal-appearance"
+                    aria-describedby="personal-appearance-description"
+                >
+                    <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                    {APPEARANCE_OPTIONS.map((option) => (
+                        <SelectItem key={option} value={option}>
+                            {t(`settings.appearance.${option}`)}
+                        </SelectItem>
+                    ))}
+                </SelectContent>
+            </Select>
             <FieldDescription id="personal-appearance-description">
                 {t('settings.profile.personalAppearanceDescription')}
             </FieldDescription>
@@ -156,6 +165,18 @@ export default function Profile({
                             }}
                             className="space-y-6"
                             noValidate
+                            onSubmitCapture={(event) => {
+                                const timezoneField =
+                                    event.currentTarget.querySelector<HTMLInputElement>(
+                                        'input[name="timezone"]',
+                                    );
+
+                                // Keep server validation for the other profile fields.
+                                if (timezoneField?.checkValidity() === false) {
+                                    event.preventDefault();
+                                    event.stopPropagation();
+                                }
+                            }}
                         >
                             {({ processing, recentlySuccessful, errors }) => (
                                 <>
