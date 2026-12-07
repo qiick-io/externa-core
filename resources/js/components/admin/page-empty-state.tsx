@@ -1,6 +1,6 @@
-import { ArrowUpRight } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
+import { ExternalLink } from '@/components/external-link';
 import { Button } from '@/components/ui/button';
 import {
     Empty,
@@ -68,10 +68,9 @@ export function PageEmptyState({
                             asChild
                             className="text-muted-foreground"
                         >
-                            <a href={docsHref} target="_blank" rel="noreferrer">
+                            <ExternalLink href={docsHref}>
                                 {docsLabel}
-                                <ArrowUpRight className="size-3.5" />
-                            </a>
+                            </ExternalLink>
                         </Button>
                     ) : null}
                 </EmptyContent>

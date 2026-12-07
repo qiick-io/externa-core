@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Combobox } from '@/components/admin/combobox';
 import { ConfirmDestructiveDialog } from '@/components/confirm-destructive-dialog';
 import { EmptyStatus } from '@/components/empty-status';
 import { Button } from '@/components/ui/button';
@@ -38,7 +39,6 @@ import {
     InputGroupInput,
 } from '@/components/ui/input-group';
 import { Label } from '@/components/ui/label';
-import { NativeSelect } from '@/components/ui/native-select';
 import { Spinner } from '@/components/ui/spinner';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Textarea } from '@/components/ui/textarea';
@@ -351,30 +351,23 @@ export function AiContextAttachDialog({
                                 />
                             </InputGroup>
                             {tab === 'items' ? (
-                                <NativeSelect
-                                    value={collectionId ?? ''}
-                                    // Keep arrow keys in the select, away from the cmdk list.
-                                    onKeyDown={(event) =>
-                                        event.stopPropagation()
+                                <Combobox
+                                    aria-label={t('ai.context.collectionAria')}
+                                    value={
+                                        collectionId == null
+                                            ? ''
+                                            : String(collectionId)
                                     }
-                                    onChange={(event) =>
+                                    options={collections.map((collection) => ({
+                                        value: String(collection.id),
+                                        label: collection.name,
+                                    }))}
+                                    onValueChange={(value) =>
                                         setCollectionId(
-                                            event.target.value
-                                                ? Number(event.target.value)
-                                                : null,
+                                            value ? Number(value) : null,
                                         )
                                     }
-                                    aria-label={t('ai.context.collectionAria')}
-                                >
-                                    {collections.map((collection) => (
-                                        <option
-                                            key={collection.id}
-                                            value={collection.id}
-                                        >
-                                            {collection.name}
-                                        </option>
-                                    ))}
-                                </NativeSelect>
+                                />
                             ) : null}
                             {tab === 'files' && onPickUploadFiles ? (
                                 <Button

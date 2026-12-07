@@ -6,6 +6,7 @@ import {
     nextBlockTypeDefaults,
     nextNestedFieldName,
 } from '@/components/collections/field-settings/type-settings/blocks-defaults';
+import { BlocksNestedFieldTypeSelect } from '@/components/collections/field-settings/type-settings/blocks-nested-field-type-select';
 import {
     NestedM2aSettings,
     NestedRelationSettings,
@@ -15,12 +16,10 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Field, FieldDescription, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { NativeSelect } from '@/components/ui/native-select';
 import {
     DEFAULT_BLOCKS_DEPTH,
     MAX_BLOCKS_DEPTH,
     blocksAllowedFieldTypesForDepth,
-    fieldTypeLabel,
     fieldTypeSupportsTranslatable,
     parseBlocksFieldSettings,
 } from '@/lib/collection-field-types';
@@ -281,55 +280,17 @@ export function BlocksSettingsEditor({
                                                     })
                                                 }
                                             />
-                                            <NativeSelect
-                                                value={field.type}
-                                                onChange={(event) => {
-                                                    const type =
-                                                        event.target.value;
+                                            <BlocksNestedFieldTypeSelect
+                                                field={field}
+                                                fieldIndex={fieldIndex}
+                                                allowedTypes={allowedTypes}
+                                                fields={blockType.fields}
+                                                onFieldsChange={(fields) =>
                                                     updateBlock(blockIndex, {
-                                                        fields: blockType.fields.map(
-                                                            (entry, index) =>
-                                                                index ===
-                                                                fieldIndex
-                                                                    ? {
-                                                                          ...entry,
-                                                                          type,
-                                                                          translatable:
-                                                                              fieldTypeSupportsTranslatable(
-                                                                                  type,
-                                                                              )
-                                                                                  ? entry.translatable
-                                                                                  : false,
-                                                                          settings:
-                                                                              type ===
-                                                                              'blocks'
-                                                                                  ? {
-                                                                                        block_types:
-                                                                                            parseBlocksFieldSettings(
-                                                                                                entry.settings,
-                                                                                            )
-                                                                                                .blockTypes,
-                                                                                    }
-                                                                                  : {},
-                                                                      }
-                                                                    : entry,
-                                                        ),
-                                                    });
-                                                }}
-                                                className="w-full"
-                                            >
-                                                {allowedTypes.map((type) => (
-                                                    <option
-                                                        key={type}
-                                                        value={type}
-                                                    >
-                                                        {fieldTypeLabel(
-                                                            type,
-                                                            t,
-                                                        )}
-                                                    </option>
-                                                ))}
-                                            </NativeSelect>
+                                                        fields,
+                                                    })
+                                                }
+                                            />
                                             <label className="flex items-center gap-2 text-sm">
                                                 <Checkbox
                                                     checked={field.translatable}

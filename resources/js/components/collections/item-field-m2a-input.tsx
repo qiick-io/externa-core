@@ -1,11 +1,11 @@
 import { ArrowDown, ArrowUp, GripVertical } from 'lucide-react';
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Combobox } from '@/components/admin/combobox';
 
 import { PaginatedMultiSelect } from '@/components/admin/paginated-multi-select';
 import { Button } from '@/components/ui/button';
 import { ButtonGroup } from '@/components/ui/button-group';
-import { NativeSelect } from '@/components/ui/native-select';
 import { parseM2aFieldSettings } from '@/lib/collection-field-types';
 import type { RelatedCollectionOption } from '@/lib/collection-field-types';
 import { createSortableList } from '@/lib/create-sortable-list';
@@ -205,28 +205,27 @@ export function M2aFieldInput({
                                         <GripVertical className="size-4" />
                                     </button>
                                 ) : null}
-                                <NativeSelect
+                                <Combobox
+                                    aria-label={t(
+                                        'collections.fieldSettings.relational.relatedCollection',
+                                    )}
                                     className="max-w-xs"
-                                    value={block.related_collection_id}
+                                    value={String(block.related_collection_id)}
+                                    options={allowedCollections.map(
+                                        (collection) => ({
+                                            value: String(collection.id),
+                                            label: collection.name,
+                                        }),
+                                    )}
                                     disabled={readonly}
-                                    onChange={(event) =>
+                                    onValueChange={(value) =>
                                         updateBlock(block.id, {
-                                            related_collection_id: Number(
-                                                event.target.value,
-                                            ),
+                                            related_collection_id:
+                                                Number(value),
                                             related_item_id: 0,
                                         })
                                     }
-                                >
-                                    {allowedCollections.map((collection) => (
-                                        <option
-                                            key={collection.id}
-                                            value={collection.id}
-                                        >
-                                            {collection.name}
-                                        </option>
-                                    ))}
-                                </NativeSelect>
+                                />
                                 {!readonly ? (
                                     <div className="ml-auto flex gap-1">
                                         <ButtonGroup>
@@ -307,7 +306,7 @@ export function M2aFieldInput({
                         <input
                             type="hidden"
                             name={`${name}[${index}][related_item_id]`}
-                            value={block.related_item_id}
+                            value={String(block.related_item_id)}
                         />
                     </Fragment>
                 ))}
