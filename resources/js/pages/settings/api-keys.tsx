@@ -1,5 +1,6 @@
 import { Head, router, usePage } from '@inertiajs/react';
 import type { ColumnDef } from '@tanstack/react-table';
+import type { TFunction } from 'i18next';
 import { KeyRound, UserRoundCog } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import type { MouseEvent } from 'react';
@@ -48,6 +49,66 @@ type ApiKeyIssuanceFlash = {
         previous_secret_valid_until?: string | null;
     } | null;
 };
+
+/** Columns that identify the assigned role, owner and legacy service scope in Externa. */
+function apiKeyProductColumns(t: TFunction): ColumnDef<ApiKeyRow>[] {
+    return [
+        {
+            id: 'role',
+            header: t('apiKeys.form.role'),
+            cell: ({ row }) => row.original.role?.name ?? '—',
+        },
+        {
+            id: 'owner',
+            header: t('settings.apiKeys.owner'),
+            cell: ({ row }) => (
+                <div className="flex flex-col items-start gap-1">
+                    <span>
+                        {row.original.legacy_service?.responsible_name ??
+                            row.original.owner?.name ??
+                            '—'}
+                    </span>
+                    {row.original.is_owner_unverified && (
+                        <Badge variant="warning">
+                            {t('settings.apiKeys.ownerUnverified')}
+                        </Badge>
+                    )}
+                </div>
+            ),
+        },
+        {
+            id: 'collection_slugs',
+            header: t('settings.apiKeys.collectionAllowlist'),
+            cell: ({ row }) => row.original.collection_slugs?.join(', ') || '—',
+        },
+        {
+            id: 'imported',
+            header: t('settings.apiKeys.service.source'),
+            cell: ({ row }) => {
+                const service = row.original.legacy_service;
+
+                return service ? (
+                    <div className="flex flex-col items-start gap-1">
+                        <Badge
+                            variant={
+                                service.requires_responsible_admin
+                                    ? 'warning'
+                                    : 'muted'
+                            }
+                        >
+                            {t('settings.apiKeys.service.imported')}
+                        </Badge>
+                        {service.requires_responsible_admin && (
+                            <span className="text-sm text-muted-foreground">
+                                {t('settings.apiKeys.service.assignOrReissue')}
+                            </span>
+                        )}
+                    </div>
+                ) : null;
+            },
+        },
+    ];
+}
 
 /** Manage organisation-issued CMS keys and preserve imported-key repair. */
 export default function ApiKeysSettings({
@@ -144,66 +205,9 @@ export default function ApiKeysSettings({
     );
     const renderActions = actionsColumn?.cell;
 
-    const productColumns: ColumnDef<ApiKeyRow>[] = [
-        {
-            id: 'role',
-            header: t('apiKeys.form.role'),
-            cell: ({ row }) => row.original.role?.name ?? '—',
-        },
-        {
-            id: 'owner',
-            header: t('settings.apiKeys.owner'),
-            cell: ({ row }) => (
-                <div className="flex flex-col items-start gap-1">
-                    <span>
-                        {row.original.legacy_service?.responsible_name ??
-                            row.original.owner?.name ??
-                            '—'}
-                    </span>
-                    {row.original.is_owner_unverified && (
-                        <Badge variant="warning">
-                            {t('settings.apiKeys.ownerUnverified')}
-                        </Badge>
-                    )}
-                </div>
-            ),
-        },
-        {
-            id: 'collection_slugs',
-            header: t('settings.apiKeys.collectionAllowlist'),
-            cell: ({ row }) => row.original.collection_slugs?.join(', ') || '—',
-        },
-        {
-            id: 'imported',
-            header: t('settings.apiKeys.service.source'),
-            cell: ({ row }) => {
-                const service = row.original.legacy_service;
-
-                return service ? (
-                    <div className="flex flex-col items-start gap-1">
-                        <Badge
-                            variant={
-                                service.requires_responsible_admin
-                                    ? 'warning'
-                                    : 'muted'
-                            }
-                        >
-                            {t('settings.apiKeys.service.imported')}
-                        </Badge>
-                        {service.requires_responsible_admin && (
-                            <span className="text-sm text-muted-foreground">
-                                {t('settings.apiKeys.service.assignOrReissue')}
-                            </span>
-                        )}
-                    </div>
-                ) : null;
-            },
-        },
-    ];
-
     const columns = [
         ...baselineColumns.filter((column) => column.id !== 'actions'),
-        ...productColumns,
+        ...apiKeyProductColumns(t),
         ...(canManageKeys &&
         actionsColumn &&
         typeof renderActions === 'function'
