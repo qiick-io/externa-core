@@ -60,6 +60,7 @@ class ProjectIntegrationsSettingsController extends Controller
             'deployLastRun' => $deployStatus->lastRun(),
             'mcpOAuth' => [
                 'isEnabled' => $oauthSettings->isEnabled(),
+                'hasValidIssuer' => $oauthServer->hasValidIssuer(),
                 'url' => $oauthServer->resourceIdentifier(),
             ],
         ]);

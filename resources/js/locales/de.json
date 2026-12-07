@@ -745,6 +745,7 @@
                     "title": "KI-Clients",
                     "allow": "KI-Clients die Verbindung über OAuth erlauben",
                     "description": "Beim Ausschalten werden neue Verbindungen und vorhandene OAuth-Tokens blockiert. Noch gültige Tokens können nach dem Einschalten wieder funktionieren.",
+                    "issuerWarning": "OAuth ist nicht verfügbar. Verwende für APP_URL eine HTTPS-URL. HTTP ist nur für localhost, 127.0.0.1 und [::1] zulässig.",
                     "url": "MCP-URL",
                     "copy": "MCP-URL kopieren",
                     "copyFailed": "Die MCP-URL konnte nicht kopiert werden. Kopiere den ausgewählten Text mit der Tastatur.",

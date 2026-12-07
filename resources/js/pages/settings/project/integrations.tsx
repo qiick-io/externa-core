@@ -29,7 +29,7 @@ type Props = {
     webhookEvents: WebhookEventCatalogEntry[];
     webhookDeliveries: WebhookDeliverySummary;
     deployLastRun: DeployLastRun | null;
-    mcpOAuth: { isEnabled: boolean; url: string };
+    mcpOAuth: { isEnabled: boolean; hasValidIssuer: boolean; url: string };
 };
 
 /**

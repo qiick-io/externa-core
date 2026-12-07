@@ -97,7 +97,7 @@ return [
     ],
 
     'mcp' => [
-        'enabled' => true,
+        'enabled' => (bool) env('AI_MCP_ENABLED', true),
         // When false, write/mutating MCP tools are not registered (even if AI_WRITE_TOOLS is on).
         // On by default (#766): a resource write scope is the user's consent to MCP writes.
         'write_enabled' => (bool) env('AI_MCP_WRITE_ENABLED', true),
@@ -111,6 +111,7 @@ return [
         // connector registers itself (RFC 7591) and a user grants it narrow, revocable access on
         // a consent screen. The project integrations setting controls OAuth at request time.
         'oauth' => [
+            'enabled' => (bool) env('AI_MCP_OAUTH_ENABLED', true),
             'access_token_ttl_minutes' => (int) env('AI_MCP_OAUTH_ACCESS_TOKEN_TTL_MINUTES', 60),
             'refresh_token_ttl_days' => (int) env('AI_MCP_OAUTH_REFRESH_TOKEN_TTL_DAYS', 30),
             // Unauthenticated client registrations per IP (IPv6: /64) per minute.

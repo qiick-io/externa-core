@@ -17,11 +17,16 @@ import { update } from '@/routes/project/integrations/mcp-oauth';
 
 type McpOAuthSectionProps = {
     isEnabled: boolean;
+    hasValidIssuer: boolean;
     url: string;
 };
 
 /** Instance OAuth gate and connection steps for remote AI clients. */
-export function McpOAuthSection({ isEnabled, url }: McpOAuthSectionProps) {
+export function McpOAuthSection({
+    isEnabled,
+    hasValidIssuer,
+    url,
+}: McpOAuthSectionProps) {
     const { t } = useTranslation();
     const [isEnabledSelection, setIsEnabledSelection] = useState(isEnabled);
     const [clipboardMessage, setClipboardMessage] = useState('');
@@ -75,7 +80,9 @@ export function McpOAuthSection({ isEnabled, url }: McpOAuthSectionProps) {
                             </div>
                             <FieldDescription id={descriptionId}>
                                 {t(
-                                    'settings.project.integrations.mcpOAuth.description',
+                                    hasValidIssuer
+                                        ? 'settings.project.integrations.mcpOAuth.description'
+                                        : 'settings.project.integrations.mcpOAuth.issuerWarning',
                                 )}
                             </FieldDescription>
                             <FieldError>{errors.isEnabled}</FieldError>

@@ -745,6 +745,7 @@
                     "title": "AI clients",
                     "allow": "Allow AI clients to connect with OAuth",
                     "description": "Turning this off blocks new connections and existing OAuth tokens. Unexpired tokens can work again when you turn it back on.",
+                    "issuerWarning": "OAuth is unavailable. Set APP_URL to an HTTPS URL. HTTP is allowed only on localhost, 127.0.0.1 and [::1].",
                     "url": "MCP URL",
                     "copy": "Copy MCP URL",
                     "copyFailed": "The MCP URL could not be copied. Copy the selected text with your keyboard.",

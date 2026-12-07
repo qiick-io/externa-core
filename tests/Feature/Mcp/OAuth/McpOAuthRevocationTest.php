@@ -214,6 +214,19 @@ it('hides a grant and refuses tokens after an admin blocks the client', function
     OAuth::mcpRequest($this, $issued['access_token'])->assertUnauthorized();
 });
 
+it('explains why OAuth is unavailable on a public HTTP instance', function (): void {
+    config(['app.url' => 'http://externa.example']);
+    $admin = grantAiPermissions(User::factory()->create(), [PermissionEnum::CanManageProjectSettings->value]);
+
+    $this->actingAs($admin)->get(route('project.integrations.edit'))->assertOk()
+        ->assertInertia(fn ($page) => $page->where('mcpOAuth.hasValidIssuer', false));
+
+    $this->withSession(['auth.password_confirmed_at' => time()])
+        ->putJson(route('project.integrations.mcp-oauth.update'), ['isEnabled' => true])
+        ->assertUnprocessable()
+        ->assertJsonPath('errors.isEnabled.0', 'APP_URL must use HTTPS. HTTP is allowed only on localhost, 127.0.0.1 or [::1].');
+});
+
 it('uses the audited admin switch to block existing OAuth tokens without discarding legacy grants', function (): void {
     $issued = OAuth::issueAccessToken($this, $this->user, ['scopes' => ['collections:read'], 'role_id' => $this->role->id]);
     $url = route('project.integrations.mcp-oauth.update');

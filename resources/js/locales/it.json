@@ -745,6 +745,7 @@
                     "title": "Client IA",
                     "allow": "Consenti ai client IA di connettersi con OAuth",
                     "description": "La disattivazione blocca le nuove connessioni e i token OAuth esistenti. I token non scaduti possono funzionare di nuovo dopo la riattivazione.",
+                    "issuerWarning": "OAuth non è disponibile. Imposta APP_URL su un URL HTTPS. HTTP è consentito solo su localhost, 127.0.0.1 e [::1].",
                     "url": "URL MCP",
                     "copy": "Copia URL MCP",
                     "copyFailed": "Impossibile copiare l'URL MCP. Copia il testo selezionato con la tastiera.",
