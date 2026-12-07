@@ -52,8 +52,9 @@ it('lets an instance super-admin grant a non-super-admin role and call /mcp with
 
 it('keeps a plain resource-scoped API key working when the owner cannot grant that scope', function (): void {
     $owner = User::factory()->create(['is_active' => true]);
+    $owner->givePermissionTo(PermissionEnum::CanUseAi->value);
     $role = Role::query()->create([
-        'name' => 'mcp-key-no-ai-'.uniqid(),
+        'name' => 'mcp-key-with-narrow-scope-'.uniqid(),
         'guard_name' => 'web',
         'is_system' => false,
         'is_assignable' => true,

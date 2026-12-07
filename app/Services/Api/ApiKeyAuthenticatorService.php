@@ -84,14 +84,14 @@ final class ApiKeyAuthenticatorService
      *
      * @throws ApiKeyRejectedException `invalid_token` for an unknown, revoked or expired key, an
      *                                 inactive owner, a missing or super-admin role, or (when
-     *                                 `$isOwnerRequired`) an ownerless key; `ip_not_allowed`
+     *                                 `$isMcpRequest`) an ownerless key; `ip_not_allowed`
      *                                 outside the allowlist; `insufficient_scope` for a key
      *                                 holding no scope at all, or lacking `$requiredScope`
      */
     public function authenticate(
         Request $request,
         string $presentedToken,
-        bool $isOwnerRequired = false,
+        bool $isMcpRequest = false,
         ?ApiKeyScopeEnum $requiredScope = null,
     ): ApiKey {
         $apiKey = $this->findByToken($presentedToken);
@@ -100,7 +100,7 @@ final class ApiKeyAuthenticatorService
             throw ApiKeyRejectedException::unknownKey();
         }
 
-        $this->authorizeCredential($request, $apiKey, $isOwnerRequired, $requiredScope);
+        $this->authorizeCredential($request, $apiKey, $isMcpRequest, $requiredScope);
 
         return $apiKey;
     }
@@ -118,10 +118,10 @@ final class ApiKeyAuthenticatorService
     public function authorizeCredential(
         Request $request,
         ApiKey $apiKey,
-        bool $isOwnerRequired = false,
+        bool $isMcpRequest = false,
         ?ApiKeyScopeEnum $requiredScope = null,
     ): void {
-        $this->assertCredentialActive($apiKey, $isOwnerRequired);
+        $this->assertCredentialActive($apiKey, $isMcpRequest);
         $isOAuthGrant = $apiKey->isOAuthGrant();
 
         if (! $apiKey->allowsIp((string) $request->ip())) {
@@ -140,7 +140,7 @@ final class ApiKeyAuthenticatorService
     }
 
     /** Check the live owner and role binding without consuming an API request or recording usage. */
-    public function assertCredentialActive(ApiKey $apiKey, bool $isOwnerRequired = false): void
+    public function assertCredentialActive(ApiKey $apiKey, bool $isMcpRequest = false): void
     {
         $isOAuthGrant = $apiKey->isOAuthGrant();
 
@@ -152,13 +152,44 @@ final class ApiKeyAuthenticatorService
             throw ApiKeyRejectedException::expiredKey($isOAuthGrant);
         }
 
-        $this->assertOwnerCanAct($apiKey, $isOwnerRequired);
+        $this->assertOwnerCanAct($apiKey, $isMcpRequest);
         $this->assertRoleCanAct($apiKey);
+
+        if ($isMcpRequest || $isOAuthGrant) {
+            if (! $apiKey->hasMcpAccess()) {
+                throw ApiKeyRejectedException::mcpNotEnabled();
+            }
+
+            if (! $this->canAccessMcp($apiKey)) {
+                throw ApiKeyRejectedException::unusableKey($isOAuthGrant
+                    ? __('The account that authorized this access token can no longer grant its scopes.')
+                    : __('The API key owner is not allowed to use MCP.'));
+            }
+        }
+
         $this->organisations->runInOrganisation(
             $apiKey->organisation_id ?? Organisation::DEFAULT_ID,
             fn () => $this->assertOwnerStillHoldsGrant($apiKey),
         );
+    }
 
+    /** Both MCP doors and the access summary use the owner's current AI permission. */
+    public function canAccessMcp(ApiKey $apiKey): bool
+    {
+        $owner = $apiKey->owner;
+
+        if (! $apiKey->hasMcpAccess() || ! $owner instanceof User) {
+            return false;
+        }
+
+        return $this->organisations->runInOrganisation($apiKey->organisation_id ?? Organisation::DEFAULT_ID, function () use ($owner): bool {
+            $this->permissionResolver->forget($owner);
+            $owner->unsetRelation('roles');
+            $owner->unsetRelation('permissions');
+            $owner->unsetRelation('groups');
+
+            return $this->permissionResolver->hasPermission($owner, PermissionEnum::CanUseAi->value);
+        });
     }
 
     /**
@@ -231,10 +262,8 @@ final class ApiKeyAuthenticatorService
      * row, and they still hold the role they approved (an instance super-admin may keep any
      * non-super-admin role they granted). Plain API keys keep the 1.5 owner ceiling (ACL
      * intersection) without a second canGrantScope pass — that would break released 1.x keys
-     * whose owner lacks AI access.
-     *
-     * The permission resolver is forgotten for this owner first so a demotion in another
-     * request (or earlier in the same long-lived worker) is never masked by an in-memory cache.
+     * whose owner lacks permission to issue its scopes through the web UI. The MCP admission
+     * check has already refreshed the owner's permissions.
      */
     private function assertOwnerStillHoldsGrant(ApiKey $apiKey): void
     {
@@ -246,17 +275,6 @@ final class ApiKeyAuthenticatorService
 
         if (! $owner instanceof User) {
             return;
-        }
-
-        $this->permissionResolver->forget($owner);
-        $owner->unsetRelation('roles');
-        $owner->unsetRelation('permissions');
-        $owner->unsetRelation('groups');
-
-        if (! $this->permissionResolver->hasPermission($owner, PermissionEnum::CanUseAi->value)) {
-            throw ApiKeyRejectedException::unusableKey(
-                __('The account that authorized this access token can no longer grant its scopes.'),
-            );
         }
 
         $role = $apiKey->role;

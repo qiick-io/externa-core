@@ -92,7 +92,7 @@ final class McpAccessTokenAuthenticatorService
         $this->apiKeyAuthenticator->authorizeCredential(
             $request,
             $grant,
-            isOwnerRequired: true,
+            isMcpRequest: true,
         );
 
         return $grant;

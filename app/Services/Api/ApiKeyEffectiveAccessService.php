@@ -151,6 +151,7 @@ final readonly class ApiKeyEffectiveAccessService
 
         if ($owner instanceof User && $key->allowsMcpScope(ApiKeyScopeEnum::CollectionsWrite)
             && (bool) config('ai.mcp.enabled') && (bool) config('ai.mcp.write_enabled')
+            && $this->authenticator->canAccessMcp($key)
             && $schemaTool !== null && $this->tools->passesConfigGates($schemaTool)) {
             foreach ([
                 'create collections' => PermissionEnum::CanCreateCollections,

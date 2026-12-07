@@ -15,6 +15,7 @@ use App\Models\PendingToolCall;
 use App\Models\Role;
 use App\Models\User;
 use App\Services\Ai\AiToolExecutorService;
+use App\Services\Api\ApiKeyEffectiveAccessService;
 use App\Services\Collections\CollectionItemValuesAssemblerService;
 use Database\Seeders\PermissionSeeder;
 use Laravel\Ai\Tools\Request;
@@ -150,6 +151,18 @@ describe('defaults', function (): void {
 });
 
 describe('refusals', function (): void {
+    it('omits MCP schema actions from the summary after the owner loses AI access', function (): void {
+        schemaMcpKey($this->owner, $this->role);
+        $key = ApiKey::query()->sole();
+        $access = app(ApiKeyEffectiveAccessService::class);
+        expect($access->forKey($key)['can'])->toContain('create collections');
+
+        $this->role->revokePermissionTo(PermissionEnum::CanUseAi->value);
+
+        expect($access->forKey($key)['can'])->not->toContain('create collections')
+            ->and($access->forKey($key)['cannot'])->toContain('create collections');
+    });
+
     it('refuses MCP writes when the write switch is off', function (string $switch): void {
         config([$switch => false]);
         $key = schemaMcpKey($this->owner, $this->role);

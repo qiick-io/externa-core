@@ -108,7 +108,7 @@ class AuthenticateMcpRequestMiddleware
         return $this->apiKeyAuthenticator->authenticate(
             $request,
             $bearer,
-            isOwnerRequired: true,
+            isMcpRequest: true,
         );
     }
 

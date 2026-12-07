@@ -52,9 +52,7 @@ function makeOwnedMcpKey(array $scopes = ['collections:read', 'files:read'], arr
         'is_assignable' => true,
     ]);
 
-    if ($permissions !== []) {
-        $role->syncPermissions($permissions);
-    }
+    $role->syncPermissions([PermissionEnum::CanUseAi->value, ...$permissions]);
 
     $user = User::factory()->create(['is_active' => true]);
     $user->syncRoles([$role]);
@@ -72,6 +70,19 @@ function makeOwnedMcpKey(array $scopes = ['collections:read', 'files:read'], arr
 
     return ['user' => $user, 'key' => $key, 'plain' => $secret['plain'], 'role' => $role];
 }
+
+it('requires the current API key owner to be allowed to use AI over MCP', function (): void {
+    ['role' => $role, 'plain' => $plain] = makeOwnedMcpKey();
+    $headers = mcpHeaders('tools/list', extraHeaders: ['Authorization' => 'Bearer '.$plain]);
+
+    $this->postJson('/mcp', mcpJsonRpc('tools/list'), $headers)->assertOk();
+
+    $role->revokePermissionTo(PermissionEnum::CanUseAi->value);
+
+    $this->postJson('/mcp', mcpJsonRpc('tools/list'), $headers)
+        ->assertUnauthorized()
+        ->assertJsonPath('error', 'invalid_token');
+});
 
 /**
  * @param  array<string, mixed>  $params

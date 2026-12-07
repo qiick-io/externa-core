@@ -99,6 +99,11 @@ final class ApiKeyRejectedException extends HttpException
         );
     }
 
+    public static function mcpNotEnabled(): self
+    {
+        return new self(403, __('This API key is restricted to the public API.'), 'insufficient_scope');
+    }
+
     public static function ipNotAllowed(): self
     {
         return new self(403, __('API key is not allowed from this IP address.'), 'ip_not_allowed');
