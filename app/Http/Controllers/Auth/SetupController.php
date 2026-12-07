@@ -27,6 +27,7 @@ class SetupController extends Controller
         }
 
         return Inertia::render('auth/setup', [
+            'defaultOrganisationName' => $setupTokens->defaultOrganisationName(),
             'passwordRules' => Password::defaults()->toPasswordRulesString(),
         ]);
     }

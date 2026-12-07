@@ -106,9 +106,12 @@ it('uses the instance password policy and keeps the token out of flashed input',
     $this->postJson(route('setup.validate'), ['setup_token' => $token])->assertNoContent();
 });
 
-it('creates and signs in the first owner and consumes the link', function (): void {
+it('creates and signs in the first owner and consumes the link', function (array $organisationInput, string $expectedName): void {
+    config(['app.name' => 'Instance Studio']);
     $token = app(SetupTokenService::class)->issue();
     $payload = firstOwnerSetupPayload($token);
+    unset($payload['organisation_name']);
+    $payload = [...$payload, ...$organisationInput];
 
     $this->post(route('setup.store'), $payload)->assertRedirect(route('dashboard'));
 
@@ -118,16 +121,24 @@ it('creates and signs in the first owner and consumes the link', function (): vo
         ->and($owner->email_verified_at)->not->toBeNull()
         ->and(Hash::check($payload['password'], $owner->password))->toBeTrue()
         ->and($owner->hasRole(RoleEnum::SuperAdmin->value))->toBeTrue();
-    $this->assertDatabaseHas('organisations', ['id' => Organisation::DEFAULT_ID, 'name' => 'First Studio']);
+    $this->assertDatabaseHas('organisations', ['id' => Organisation::DEFAULT_ID, 'name' => $expectedName]);
     $this->assertDatabaseHas('users', ['id' => $owner->id, 'organisation_id' => Organisation::DEFAULT_ID]);
     $this->assertDatabaseHas('principals', ['user_id' => $owner->id, 'organisation_id' => Organisation::DEFAULT_ID, 'type' => 'user']);
     $this->assertDatabaseCount('api_keys', 0);
     expect(Setting::query()->where('group', 'setup')->sole()->value)->toBeTrue();
 
+    $this->get(route('setup.show'))
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page->component('auth/setup-closed'));
     $this->postJson(route('setup.store'), $payload)->assertForbidden();
     $this->artisan('externa:setup-link')->assertFailed();
     $this->assertDatabaseCount('users', 1);
-});
+})->with([
+    'custom name' => [['organisation_name' => 'First Studio'], 'First Studio'],
+    'blank name' => [['organisation_name' => ''], 'Instance Studio'],
+    'whitespace name' => [['organisation_name' => '   '], 'Instance Studio'],
+    'omitted name' => [[], 'Instance Studio'],
+]);
 
 /** @return array{setup_token: ?string, organisation_name: string, first_name: string, last_name: string, email: string, password: string, password_confirmation: string} */
 function firstOwnerSetupPayload(?string $token): array

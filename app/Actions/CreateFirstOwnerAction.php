@@ -23,15 +23,14 @@ final readonly class CreateFirstOwnerAction
         private RoleSeeder $seedRoles,
         private CreateInitialSuperAdminAction $createSuperAdmin,
         private PrincipalDirectory $principals,
+        private RenameInstallationOrganisationAction $renameOrganisation,
     ) {}
 
     /** Returns null if the link expired, was replaced or was claimed by another request. */
     public function execute(#[\SensitiveParameter] FirstOwnerData $owner, #[\SensitiveParameter] string $token): ?User
     {
         return $this->setupTokens->claim($token, function () use ($owner): User {
-            // The migrations assign the installation's resources to this stable organisation.
-            $organisation = Organisation::query()->findOrFail(Organisation::DEFAULT_ID);
-            $organisation->forceFill(['name' => $owner->organisationName])->save();
+            $this->renameOrganisation->execute($owner->organisationName);
 
             $this->syncPermissions->execute();
             $this->seedRoles->run();

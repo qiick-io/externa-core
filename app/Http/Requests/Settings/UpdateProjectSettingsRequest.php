@@ -24,6 +24,7 @@ class UpdateProjectSettingsRequest extends FormRequest
     public function rules(): array
     {
         return [
+            'organisation_name' => ['sometimes', 'required', 'string', 'max:255'],
             'app_name' => ['nullable', 'string', 'max:255'],
             'name' => ['nullable', 'string', 'max:255'],
             'description' => ['nullable', 'string', 'max:5000'],
