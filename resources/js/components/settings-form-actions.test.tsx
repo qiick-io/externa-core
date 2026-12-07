@@ -1,5 +1,5 @@
 import { cleanup, render, screen } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vite-plus/test';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vite-plus/test';
 import { SettingsFormActions } from './settings-form-actions';
 
 vi.mock('react-i18next', () => ({
@@ -17,6 +17,23 @@ vi.mock('@/components/unsaved-changes-toolbar', () => ({
     UnsavedChangesToolbar: () => null,
 }));
 
+beforeAll(() => {
+    // FormFooterActions reads matchMedia for the desktop footer layout.
+    Object.defineProperty(window, 'matchMedia', {
+        writable: true,
+        value: (query: string) => ({
+            matches: false,
+            media: query,
+            onchange: null,
+            addEventListener: () => undefined,
+            removeEventListener: () => undefined,
+            addListener: () => undefined,
+            removeListener: () => undefined,
+            dispatchEvent: () => false,
+        }),
+    });
+});
+
 afterEach(() => {
     cleanup();
 });
@@ -26,10 +43,12 @@ describe('SettingsFormActions', () => {
         render(<SettingsFormActions processing recentlySuccessful={false} />);
 
         const status = screen.getByRole('status');
+        const footer = screen.getByRole('group');
 
         expect(status).toHaveAttribute('aria-live', 'polite');
-        expect(status).toHaveAttribute('aria-busy', 'true');
         expect(status).toHaveTextContent('Saving');
+        // FormFooterActions puts aria-busy on the footer group and primary button.
+        expect(footer).toHaveAttribute('aria-busy', 'true');
         expect(screen.getByRole('button', { name: 'Save' })).toHaveAttribute(
             'aria-busy',
             'true',
@@ -40,8 +59,9 @@ describe('SettingsFormActions', () => {
         render(<SettingsFormActions processing={false} recentlySuccessful />);
 
         const status = screen.getByRole('status');
+        const footer = screen.getByRole('group');
 
-        expect(status).not.toHaveAttribute('aria-busy');
+        expect(footer).not.toHaveAttribute('aria-busy');
         expect(status).toHaveTextContent('Saved.');
     });
 });

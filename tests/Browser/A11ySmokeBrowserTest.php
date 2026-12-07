@@ -467,7 +467,8 @@ JS,
     $page->page()->waitForSelector($reorder.' [data-reorder-dir="up"]:focus');
     $page->page()->waitForSelector('#app-live-polite:text("Moved to position")');
     $page->click($save);
-    $page->page()->waitForSelector('[role="status"]:has('.$save.') :text-is("Saved")');
+    // FormFooterActions keeps the status region beside Save, not wrapping it.
+    $page->page()->waitForSelector('[role="group"]:has('.$save.') [role="status"] :text-is("Saved")');
     $page->assertNoJavaScriptErrors();
 
     $settings->forgetRawCache();

@@ -1,7 +1,8 @@
 import { Head, router, usePage } from '@inertiajs/react';
 import type { ColumnDef } from '@tanstack/react-table';
 import { KeyRound, UserRoundCog } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import type { MouseEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ApiKeyCreateDialog } from '@/components/admin/api-key-create-dialog';
 import { ApiKeyServiceReplacementDialog } from '@/components/admin/api-key-service-replacement-dialog';
@@ -78,6 +79,21 @@ export default function ApiKeysSettings({
     const [isRotating, setIsRotating] = useState(false);
     const [serviceToReplace, setServiceToReplace] =
         useState<LegacyApiKeyService | null>(null);
+    const returnFocusRef = useRef<HTMLElement | null>(null);
+    const secretReturnFocusRef = useRef<HTMLElement | null>(null);
+    const headerCreateRef = useRef<HTMLButtonElement>(null);
+
+    const openCreate = (event: MouseEvent<HTMLButtonElement>): void => {
+        returnFocusRef.current = event.currentTarget;
+        setIsCreateOpen(true);
+    };
+
+    useEffect(() => {
+        if (secret) {
+            secretReturnFocusRef.current = returnFocusRef.current;
+            returnFocusRef.current = null;
+        }
+    }, [secret]);
 
     const closeRevoke = () => setKeyToRevoke(null);
     const rotateKey = (key: ApiKeyRow) => {
@@ -221,8 +237,25 @@ export default function ApiKeysSettings({
     ];
 
     const title = t('settings.layout.apiKeys');
-    const createButton = canManageKeys ? (
-        <Button type="button" onClick={() => setIsCreateOpen(true)}>
+    // Header keeps the fallback ref. The empty-state Create must not share it:
+    // creating the first key unmounts that button and would clear the ref.
+    const headerCreateButton = canManageKeys ? (
+        <Button
+            ref={headerCreateRef}
+            type="button"
+            data-test="api-key-create-open"
+            onClick={openCreate}
+        >
+            <KeyRound />
+            {t('settings.apiKeys.create')}
+        </Button>
+    ) : undefined;
+    const emptyStateCreateButton = canManageKeys ? (
+        <Button
+            type="button"
+            data-test="api-key-create-open"
+            onClick={openCreate}
+        >
             <KeyRound />
             {t('settings.apiKeys.create')}
         </Button>
@@ -234,7 +267,7 @@ export default function ApiKeysSettings({
                 { title: t('settings.layout.title'), href: editProfile() },
                 { title, href: apiKeysRoutes.index.url() },
             ]}
-            headerActions={createButton}
+            headerActions={headerCreateButton}
         >
             <Head title={title} />
 
@@ -250,7 +283,7 @@ export default function ApiKeysSettings({
                             icon={KeyRound}
                             title={t('emptyState.apiKeys.title')}
                             description={t('emptyState.apiKeys.description')}
-                            action={createButton}
+                            action={emptyStateCreateButton}
                             docsHref="https://docs.qiick.io/externa"
                             docsLabel={t('common.learnMore')}
                             compact
@@ -293,12 +326,21 @@ export default function ApiKeysSettings({
                           }).format(new Date(validUntil))
                         : undefined
                 }
-                onAcknowledge={() =>
+                onAcknowledge={() => {
                     router.flash({
                         plain_text_api_key: null,
                         api_key_issuance: null,
-                    })
-                }
+                    });
+
+                    const opener = secretReturnFocusRef.current;
+                    secretReturnFocusRef.current = null;
+                    window.setTimeout(() =>
+                        (opener?.isConnected
+                            ? opener
+                            : headerCreateRef.current
+                        )?.focus(),
+                    );
+                }}
             />
 
             <ApiKeyRevokeDialog
