@@ -87,7 +87,18 @@ it('issues, rotates and revokes a scoped key using the fleet settings flow', fun
         ->and($key->collection_slugs)->toBe(['posts'])
         ->and($key->expires_at?->toIso8601String())->toBe($expiry->toIso8601String());
 
-    $page->click('[data-test="api-key-rotate"]')
+    $summary = '[data-test="api-key-access-summary"]';
+    $tooltip = '[data-slot="tooltip-content"]';
+    $denial = $tooltip.' p:last-child';
+    $deniedAction = __('read collections and items', locale: $locale);
+    $browserPage->locator($summary)->focus();
+    $page->waitForText($deniedAction)->assertSeeIn($denial, $deniedAction);
+    $page->keys($summary, 'Escape');
+    $browserPage->locator($tooltip)->waitFor(['state' => 'hidden']);
+
+    $page->click($summary)->waitForText($deniedAction)->assertSeeIn($denial, $deniedAction)
+        ->keys($summary, 'Escape')
+        ->click('[data-test="api-key-rotate"]')
         ->assertPresent($secret)
         ->assertDisabled($done)
         ->click($acknowledge)

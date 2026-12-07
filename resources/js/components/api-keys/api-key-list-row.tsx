@@ -8,6 +8,7 @@ import { ConfirmDestructiveDialog } from '@/components/confirm-destructive-dialo
 import { ApiKeyEffectiveAccess } from '@/components/api-keys/api-key-effective-access';
 import type { ApiKeyEffectiveAccessData } from '@/components/api-keys/api-key-effective-access';
 import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
 import {
     Tooltip,
     TooltipContent,
@@ -105,6 +106,36 @@ export type UseApiKeyColumnsOptions<Row extends ApiKeyListRow> = {
     now?: Date;
 };
 
+/** Keeps the standard row height while exposing both sentences on focus or press. */
+function ApiKeyAccessCell({ summary }: { summary: ApiKeyEffectiveAccessData }) {
+    const [isOpen, setOpen] = useState(false);
+
+    return (
+        <Tooltip open={isOpen} onOpenChange={setOpen}>
+            <TooltipTrigger asChild>
+                <Button
+                    variant="ghost"
+                    size="sm"
+                    className="block max-w-64 min-w-6 truncate px-0 text-start text-sm font-normal"
+                    data-test="api-key-access-summary"
+                    onClick={(event) => {
+                        event.preventDefault();
+                        setOpen(true);
+                    }}
+                >
+                    {summary.can}
+                </Button>
+            </TooltipTrigger>
+            <TooltipContent
+                aria-label={summary.cannot}
+                className="max-w-sm text-start [&_p]:text-current"
+            >
+                <ApiKeyEffectiveAccess summary={summary} />
+            </TooltipContent>
+        </Tooltip>
+    );
+}
+
 /**
  * The `DataTable` columns of the key list: name, key prefix, permissions, last used,
  * expires, status and the row actions, in that order. The app splices its own columns in
@@ -154,7 +185,7 @@ export function useApiKeyColumns<Row extends ApiKeyListRow>({
                 cell: ({ row }) => {
                     if (row.original.effective_access) {
                         return (
-                            <ApiKeyEffectiveAccess
+                            <ApiKeyAccessCell
                                 summary={row.original.effective_access}
                             />
                         );
