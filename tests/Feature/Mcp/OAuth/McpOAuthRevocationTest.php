@@ -6,6 +6,7 @@ use App\Enums\PermissionEnum;
 use App\Models\ApiKey;
 use App\Models\Role;
 use App\Models\User;
+use App\Services\Mcp\McpOAuthSettingsService;
 use Database\Seeders\PermissionSeeder;
 use Laravel\Passport\AuthCode;
 use Laravel\Passport\RefreshToken;
@@ -165,9 +166,9 @@ it('withdraws the client\'s tokens too when the owner is deactivated', function 
 it('keeps Connected apps reachable while OAuth is off so leftover grants can be revoked', function (): void {
     $issued = OAuth::issueAccessToken($this, $this->user, ['scopes' => ['collections:read'], 'role_id' => $this->role->id]);
 
-    $this->actingAs($this->user)->get('/settings/profile')->assertInertia(fn ($page) => $page->where('isMcpOAuthEnabled', true));
+    $this->actingAs($this->user)->get(route('connected-apps.index'))->assertInertia(fn ($page) => $page->where('isMcpOAuthEnabled', true));
 
-    config(['ai.mcp.oauth.enabled' => false]);
+    app(McpOAuthSettingsService::class)->persist(false);
 
     $this->actingAs($this->user)
         ->get('/settings/connected-apps')
@@ -183,7 +184,7 @@ it('keeps Connected apps reachable while OAuth is off so leftover grants can be 
 
     expect($issued['grant']->fresh()->isRevoked())->toBeTrue();
 
-    $this->actingAs($this->user)->get('/settings/profile')->assertInertia(fn ($page) => $page->where('isMcpOAuthEnabled', false));
+    $this->actingAs($this->user)->get(route('connected-apps.index'))->assertInertia(fn ($page) => $page->where('isMcpOAuthEnabled', false));
 });
 
 it('hides a grant and refuses tokens after an admin blocks the client', function (): void {
@@ -211,4 +212,43 @@ it('hides a grant and refuses tokens after an admin blocks the client', function
         ->assertInertia(fn ($page) => $page->has('connectedApps', 0));
 
     OAuth::mcpRequest($this, $issued['access_token'])->assertUnauthorized();
+});
+
+it('explains why OAuth is unavailable on a public HTTP instance', function (): void {
+    config(['app.url' => 'http://externa.example']);
+    $admin = grantAiPermissions(User::factory()->create(), [PermissionEnum::CanManageProjectSettings->value]);
+
+    $this->actingAs($admin)->get(route('project.integrations.edit'))->assertOk()
+        ->assertInertia(fn ($page) => $page->where('mcpOAuth.hasValidIssuer', false));
+
+    $this->withSession(['auth.password_confirmed_at' => time()])
+        ->putJson(route('project.integrations.mcp-oauth.update'), ['isEnabled' => true])
+        ->assertUnprocessable()
+        ->assertJsonPath('errors.isEnabled.0', 'APP_URL must use HTTPS. HTTP is allowed only on localhost, 127.0.0.1 or [::1].');
+});
+
+it('uses the audited admin switch to block existing OAuth tokens without discarding legacy grants', function (): void {
+    $issued = OAuth::issueAccessToken($this, $this->user, ['scopes' => ['collections:read'], 'role_id' => $this->role->id]);
+    $url = route('project.integrations.mcp-oauth.update');
+    $this->actingAs($this->user)->put($url, ['isEnabled' => false])->assertForbidden();
+
+    $admin = grantAiPermissions(User::factory()->create(), [PermissionEnum::CanManageProjectSettings->value]);
+    $this->actingAs($admin)->get(route('project.integrations.edit'))->assertOk()
+        ->assertInertia(fn ($page) => $page->where('mcpOAuth.isEnabled', true)
+            ->where('mcpOAuth.url', OAuth::resource()));
+    $this->put($url, ['isEnabled' => false])->assertRedirect(route('password.confirm'));
+
+    $this->withSession(['auth.password_confirmed_at' => time()]);
+    $this->putJson($url, ['isEnabled' => 'invalid'])->assertUnprocessable();
+    $this->put($url, ['isEnabled' => false])->assertRedirect(route('project.integrations.edit'));
+
+    expect(Activity::query()->where('event', 'mcp_oauth_disabled')->sole()->causer_id)->toBe($admin->id);
+    $this->get('/oauth/authorize')->assertNotFound();
+    $this->postJson('/oauth/token', ['grant_type' => 'refresh_token'])->assertNotFound();
+    OAuth::mcpRequest($this, $issued['access_token'])->assertUnauthorized();
+    expect($issued['grant']->fresh()->isRevoked())->toBeFalse();
+
+    $this->put($url, ['isEnabled' => true])->assertRedirect(route('project.integrations.edit'));
+    OAuth::mcpRequest($this, $issued['access_token'])->assertOk();
+    expect(Activity::query()->where('event', 'mcp_oauth_enabled')->sole()->causer_id)->toBe($admin->id);
 });

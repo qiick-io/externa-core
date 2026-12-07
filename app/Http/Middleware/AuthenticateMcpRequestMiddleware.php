@@ -26,8 +26,7 @@ use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
  * Authenticate an owned API key or OAuth access token with a usable resource scope.
  * The individual tools and resources check the scope for their operation.
  *
- * Two doors, one decision. A token shaped like an API key (`ext_…`, `ek_…`) is checked by
- * {@see ApiKeyAuthenticatorService}; anything else, with OAuth on, by
+ * With OAuth ready, non-API-key tokens are checked by
  * {@see McpAccessTokenAuthenticatorService}, which resolves the token to its grant row and runs
  * that row through the same checks. Both end here with the same `ApiAccessData`, the same
  * request attributes and the same guard user, so every tool, scope, `collection_slugs`, owner
@@ -44,6 +43,8 @@ use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
  */
 class AuthenticateMcpRequestMiddleware
 {
+    private const int JWT_SEGMENT_SEPARATORS = 2;
+
     public function __construct(
         private readonly ApiKeyAuthenticatorService $apiKeyAuthenticator,
         private readonly McpAccessTokenAuthenticatorService $accessTokenAuthenticator,
@@ -90,19 +91,19 @@ class AuthenticateMcpRequestMiddleware
      * The API key, or the OAuth grant row, the bearer token acts as.
      *
      * OAuth door only when ready (keys present): `isEnabled()` alone would let league throw when
-     * keys are missing. A non-key bearer while OAuth is on but keys are absent answers 503 here
+     * keys are missing. A JWT-shaped bearer while OAuth is on but keys are absent answers 503 here
      * so connectors get a clear signal — never `error=invalid_token`.
      */
     private function authenticateCredential(Request $request, string $bearer): ApiKey
     {
-        $isApiKeyShaped = ApiKey::publicPrefixOf($bearer) !== null;
+        if (ApiKey::publicPrefixOf($bearer) === null && $this->oauthServer->isEnabled()) {
+            if ($this->oauthServer->hasPassportKeys()) {
+                return $this->accessTokenAuthenticator->authenticate($request);
+            }
 
-        if (! $isApiKeyShaped && $this->oauthServer->isEnabled() && ! $this->oauthServer->hasPassportKeys()) {
-            throw MissingPassportKeysException::make();
-        }
-
-        if (! $isApiKeyShaped && $this->oauthServer->isReady()) {
-            return $this->accessTokenAuthenticator->authenticate($request);
+            if (substr_count($bearer, '.') === self::JWT_SEGMENT_SEPARATORS) {
+                throw MissingPassportKeysException::make();
+            }
         }
 
         return $this->apiKeyAuthenticator->authenticate(

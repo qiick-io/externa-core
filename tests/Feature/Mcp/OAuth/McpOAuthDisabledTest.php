@@ -6,19 +6,19 @@ use App\Enums\ApiKeyScopeEnum;
 use App\Enums\PermissionEnum;
 use App\Models\Role;
 use App\Models\User;
+use App\Services\Mcp\McpOAuthSettingsService;
 use Database\Seeders\PermissionSeeder;
+use Illuminate\Support\Env;
 use Illuminate\Support\Facades\Route;
 use Tests\Support\McpOAuthTestHelpers as OAuth;
 
 /**
- * An install that never configures OAuth notices nothing (#802): no OAuth or discovery route
- * answers, `/mcp` sends the challenge it sent in 1.5.0, a token that is not an API key is just
- * an unknown API key, and API keys keep working.
+ * Switching OAuth off hides discovery and the authorization routes, and leaves API keys usable.
  */
 beforeEach(function (): void {
     $this->seed(PermissionSeeder::class);
     OAuth::enableOAuth();
-    config(['ai.mcp.oauth.enabled' => false]);
+    app(McpOAuthSettingsService::class)->persist(false);
 });
 
 dataset('oauth routes', [
@@ -37,10 +37,60 @@ it('answers 404 on every OAuth route while OAuth is off', function (string $meth
 })->with('oauth routes');
 
 it('answers 404 on every OAuth route while MCP itself is off, even with OAuth on', function (string $method, string $uri): void {
-    config(['ai.mcp.enabled' => false, 'ai.mcp.oauth.enabled' => true]);
+    config(['ai.mcp.enabled' => false]);
+    app(McpOAuthSettingsService::class)->persist(true);
 
     $this->actingAs(User::factory()->create())->json($method, $uri)->assertNotFound();
 })->with('oauth routes');
+
+it('keeps OAuth unavailable until the configured issuer uses HTTPS', function (string $method, string $uri): void {
+    config(['app.url' => 'http://externa.example']);
+    app(McpOAuthSettingsService::class)->persist(true);
+
+    $this->actingAs(User::factory()->create())->json($method, $uri)->assertNotFound();
+})->with('oauth routes');
+
+it('supports HTTP OAuth development on the three loopback hosts', function (string $origin): void {
+    config(['app.url' => $origin]);
+    app(McpOAuthSettingsService::class)->persist(true);
+
+    $this->getJson($origin.'/.well-known/oauth-authorization-server')->assertOk();
+})->with(['http://localhost:8000', 'http://127.0.0.1:8000', 'http://[::1]:8000']);
+
+it('explains an unusable issuer in the deployment check', function (): void {
+    config(['app.url' => 'http://externa.example']);
+    app(McpOAuthSettingsService::class)->persist(true);
+
+    $this->artisan('mcp-oauth:check')
+        ->expectsOutputToContain('APP_URL must use HTTPS')
+        ->assertFailed();
+});
+
+it('honours the deployment opt-out carried over from a released install', function (string $name, bool $isMcpEnabled): void {
+    $environment = Env::getRepository();
+    $previous = $environment->get($name);
+
+    try {
+        expect($environment->set($name, 'false'))->toBeTrue();
+        $config = require config_path('ai.php');
+    } finally {
+        if ($previous === null) {
+            $environment->clear($name);
+        } else {
+            $environment->set($name, $previous);
+        }
+    }
+
+    config(['ai.mcp' => $config['mcp']]);
+    app(McpOAuthSettingsService::class)->persist(true);
+
+    $this->getJson('/.well-known/oauth-authorization-server')->assertNotFound();
+    $response = $this->postJson('/mcp', [], ['Accept' => 'application/json, text/event-stream']);
+    $response->assertStatus($isMcpEnabled ? 401 : 404);
+})->with([
+    'MCP disabled' => ['AI_MCP_ENABLED', false],
+    'only OAuth disabled' => ['AI_MCP_OAUTH_ENABLED', true],
+]);
 
 it('registers none of Passport\'s own routes', function (): void {
     $uris = collect(Route::getRoutes()->getRoutes())->map(fn (Illuminate\Routing\Route $route): string => $route->uri());

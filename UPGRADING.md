@@ -5,6 +5,16 @@ extra warning gets a short section here; the full upgrade steps stay in `CHANGEL
 
 ## 1.6.0 (Unreleased)
 
+### Remote MCP OAuth is on by default
+
+On upgrade, MCP and its OAuth issuer default to on when their environment settings are unset. Existing explicit opt-outs are preserved. `AI_MCP_ENABLED=false` disables the entire MCP endpoint, and `AI_MCP_OAUTH_ENABLED=false` disables OAuth while leaving API-key access available. Review **Settings → Integrations → AI clients** after upgrading. Turn off **Allow AI clients to connect with OAuth** if the instance should accept only API keys. While off, OAuth requests and already-issued tokens are blocked. Existing grants are retained, and unexpired tokens can work again when OAuth is enabled. Revoke a grant in **Connected apps** to remove that client's access permanently.
+
+OAuth requires an HTTPS `APP_URL`. HTTP is allowed only on `localhost`, `127.0.0.1` and `[::1]`. Run `php artisan mcp-oauth:check` to verify the configured issuer and Passport keys.
+
+Keep the current Passport signing keys and the same HTTPS `APP_URL` across upgrade and deploys. Externa's install, upgrade and Docker startup generate a key pair when one is missing. On ephemeral hosts and deployments with multiple replicas, use a shared persistent mount or provide the same `PASSPORT_PRIVATE_KEY` and `PASSPORT_PUBLIC_KEY` to every replica. Retaining those keys preserves existing clients, grants and tokens. Without keys, OAuth routes return 503 and the readiness probe reports `passport_keys: missing`. The CMS and API key endpoints remain ready.
+
+Connectors send the RFC 8707 resource identifier `{APP_URL}/mcp`. Private-use redirect schemes still require `MCP_OAUTH_CUSTOM_SCHEMES`. Unused registrations and blocked redirect hosts still follow their existing retention and enforcement rules.
+
 ### Public registration (temporary fleet divergence)
 
 Externa keeps Fortify `Features::registration()` so existing installs that turned

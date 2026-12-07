@@ -15,6 +15,7 @@ use App\Http\Controllers\Settings\BrowserSessionController;
 use App\Http\Controllers\Settings\ConnectedMcpClientController;
 use App\Http\Controllers\Settings\LocaleController;
 use App\Http\Controllers\Settings\MailSettingsController;
+use App\Http\Controllers\Settings\McpOAuthSettingsController;
 use App\Http\Controllers\Settings\NotificationPreferencesController;
 use App\Http\Controllers\Settings\PerformanceSettingsController;
 use App\Http\Controllers\Settings\ProfileController;
@@ -123,6 +124,10 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('settings/project/integrations', [ProjectIntegrationsSettingsController::class, 'edit'])
         ->middleware($canManageProject)
         ->name('project.integrations.edit');
+
+    Route::put('settings/project/integrations/mcp-oauth', McpOAuthSettingsController::class)
+        ->middleware([$canManageProject, RequireRecentAuthenticationMiddleware::class])
+        ->name('project.integrations.mcp-oauth.update');
 
     Route::put('settings/project/integrations', [ProjectIntegrationsSettingsController::class, 'update'])
         ->middleware($canManageProject)

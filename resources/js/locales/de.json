@@ -741,6 +741,21 @@
             "oidcOnlyHint": "Blendet das Passwortformular aus. Ein Break-Glass-Super-Admin mit zweitem Faktor kann sich unter /login?local=1 anmelden, wenn der IdP ausfällt.",
             "oidcBackchannelHint": "Registrieren Sie diese Back-Channel-Logout-URI beim IdP: {{url}}",
             "integrations": {
+                "mcpOAuth": {
+                    "title": "KI-Clients",
+                    "allow": "KI-Clients die Verbindung über OAuth erlauben",
+                    "description": "Beim Ausschalten werden neue Verbindungen und vorhandene OAuth-Tokens blockiert. Noch gültige Tokens können nach dem Einschalten wieder funktionieren.",
+                    "issuerWarning": "OAuth ist nicht verfügbar. Verwende für APP_URL eine HTTPS-URL. HTTP ist nur für localhost, 127.0.0.1 und [::1] zulässig.",
+                    "url": "MCP-URL",
+                    "copy": "MCP-URL kopieren",
+                    "copyFailed": "Die MCP-URL konnte nicht kopiert werden. Kopiere den ausgewählten Text mit der Tastatur.",
+                    "claude": "Claude.ai",
+                    "claudeInstructions": "Füge unter Anpassen → Connectors einen eigenen Connector hinzu. Füge die MCP-URL ein, wähle OAuth und die automatische Registrierung (DCR) und melde dich an.",
+                    "chatGpt": "ChatGPT",
+                    "chatGptInstructions": "Wähle unter Plugins die Option zum Hinzufügen eines benutzerdefinierten MCP-Servers. Füge die MCP-URL ein, wähle OAuth und melde dich an.",
+                    "claudeCode": "Claude Code",
+                    "claudeCodeInstructions": "Führe diesen Befehl aus, öffne dann /mcp in Claude Code und melde dich an."
+                },
                 "mcpClientsTitle": "MCP-OAuth-Clients",
                 "mcpClientsDescription": "Verwalten Sie Apps, die sich als MCP-OAuth-Clients bei dieser Installation registrieren.",
                 "mcpClientsLink": "MCP-OAuth-Clients öffnen"

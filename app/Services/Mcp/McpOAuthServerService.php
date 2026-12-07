@@ -26,6 +26,8 @@ use Laravel\Passport\Passport;
  */
 final class McpOAuthServerService
 {
+    public const string ISSUER_REQUIREMENT = 'APP_URL must use HTTPS. HTTP is allowed only on localhost, 127.0.0.1 or [::1].';
+
     /** The MCP endpoint path, relative to the app URL. */
     public const string MCP_PATH = 'mcp';
 
@@ -38,13 +40,22 @@ final class McpOAuthServerService
     /** @var list<string> */
     public const array SUPPORTED_CODE_CHALLENGE_METHODS = ['S256'];
 
+    public function __construct(private readonly McpOAuthSettingsService $settings) {}
+
     /**
      * Whether OAuth for remote MCP clients is configured on. It needs the MCP endpoint itself:
      * OAuth on with MCP off serves nothing. Keys are checked separately ({@see hasPassportKeys()}).
      */
     public function isEnabled(): bool
     {
-        return (bool) config('ai.mcp.enabled', false) && (bool) config('ai.mcp.oauth.enabled', false);
+        return $this->hasValidIssuer() && $this->isConfiguredEnabled();
+    }
+
+    public function isConfiguredEnabled(): bool
+    {
+        return (bool) config('ai.mcp.enabled', true)
+            && (bool) config('ai.mcp.oauth.enabled', true)
+            && $this->settings->isEnabled();
     }
 
     /**
@@ -84,6 +95,22 @@ final class McpOAuthServerService
     public function issuer(): string
     {
         return rtrim((string) config('app.url'), '/');
+    }
+
+    /** Allow plaintext only for the explicit loopback development hosts. */
+    public function hasValidIssuer(): bool
+    {
+        $issuer = parse_url($this->issuer());
+
+        if ($issuer === false) {
+            return false;
+        }
+
+        $scheme = strtolower($issuer['scheme'] ?? '');
+        $host = strtolower($issuer['host'] ?? '');
+
+        return $host !== ''
+            && ($scheme === 'https' || ($scheme === 'http' && in_array($host, ['localhost', '127.0.0.1', '[::1]'], true)));
     }
 
     /**

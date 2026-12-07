@@ -10,6 +10,7 @@ import type {
 import { IntegrationsDeploySection } from '@/components/settings/project-integrations/integrations-deploy-section';
 import { IntegrationsNotifiersSection } from '@/components/settings/project-integrations/integrations-notifiers-section';
 import { IntegrationsWebhookSection } from '@/components/settings/project-integrations/integrations-webhook-section';
+import { McpOAuthSection } from '@/components/settings/project-integrations/mcp-oauth-section';
 import { SettingsFormActions } from '@/components/settings-form-actions';
 import { Separator } from '@/components/ui/separator';
 import { useSettingsFormState } from '@/hooks/use-settings-form-state';
@@ -28,6 +29,7 @@ type Props = {
     webhookEvents: WebhookEventCatalogEntry[];
     webhookDeliveries: WebhookDeliverySummary;
     deployLastRun: DeployLastRun | null;
+    mcpOAuth: { isEnabled: boolean; hasValidIssuer: boolean; url: string };
 };
 
 /**
@@ -38,6 +40,7 @@ export default function ProjectIntegrationsSettingsPage({
     webhookEvents,
     webhookDeliveries,
     deployLastRun,
+    mcpOAuth,
 }: Props) {
     const { t } = useTranslation();
     const initialForm = useMemo(() => buildFormState(project), [project]);
@@ -60,6 +63,7 @@ export default function ProjectIntegrationsSettingsPage({
             </h1>
 
             <SettingsLayout>
+                <McpOAuthSection {...mcpOAuth} />
                 <Form
                     {...ProjectIntegrationsSettingsController.update.form()}
                     options={{ preserveScroll: true }}

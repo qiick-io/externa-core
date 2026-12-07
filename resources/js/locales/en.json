@@ -741,6 +741,21 @@
             "oidcOnlyHint": "Hide the password form. A break-glass super-admin with a second factor can still sign in at /login?local=1 if the IdP is down.",
             "oidcBackchannelHint": "Register this back-channel logout URI on the IdP: {{url}}",
             "integrations": {
+                "mcpOAuth": {
+                    "title": "AI clients",
+                    "allow": "Allow AI clients to connect with OAuth",
+                    "description": "Turning this off blocks new connections and existing OAuth tokens. Unexpired tokens can work again when you turn it back on.",
+                    "issuerWarning": "OAuth is unavailable. Set APP_URL to an HTTPS URL. HTTP is allowed only on localhost, 127.0.0.1 and [::1].",
+                    "url": "MCP URL",
+                    "copy": "Copy MCP URL",
+                    "copyFailed": "The MCP URL could not be copied. Copy the selected text with your keyboard.",
+                    "claude": "Claude.ai",
+                    "claudeInstructions": "In Customize → Connectors, add a custom connector. Paste the MCP URL, choose OAuth and Automatic registration (DCR), then sign in.",
+                    "chatGpt": "ChatGPT",
+                    "chatGptInstructions": "In Plugins, choose Add custom MCP server. Paste the MCP URL, select OAuth, and sign in.",
+                    "claudeCode": "Claude Code",
+                    "claudeCodeInstructions": "Run this command, then open /mcp in Claude Code and sign in."
+                },
                 "mcpClientsTitle": "MCP OAuth clients",
                 "mcpClientsDescription": "Manage apps that register as MCP OAuth clients against this install.",
                 "mcpClientsLink": "Open MCP OAuth clients"

@@ -46,7 +46,6 @@
         <!-- Existing chat tests exercise direct chats; StandaloneChatDeprecationTest covers the off state. -->
         <env name="EXTERNA_CHAT_STANDALONE" value="true"/>
         <!-- OAuth for MCP clients (#802) stays off unless a test turns it on, whatever the local .env says. -->
-        <env name="AI_MCP_OAUTH_ENABLED" value="false" force="true"/>
         <!-- Compose oidc profile sets these on app; keep Pest on issuer-only discovery. -->
         <env name="OIDC_DISCOVERY_BASE" value="" force="true"/>
         <env name="OIDC_SERVER_ORIGIN" value="" force="true"/>

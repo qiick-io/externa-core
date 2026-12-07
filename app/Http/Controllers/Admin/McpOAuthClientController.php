@@ -34,6 +34,7 @@ class McpOAuthClientController extends Controller
             'clients' => $adminService->clients(),
             'blockedHosts' => $adminService->blockedHosts(),
             'hasPassportKeys' => $oauthServer->hasPassportKeys(),
+            'isMcpOAuthEnabled' => $oauthServer->isEnabled(),
         ]);
     }
 

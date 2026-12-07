@@ -7,6 +7,7 @@ use App\Models\ApiKey;
 use App\Models\OAuthBlockedRedirectHost;
 use App\Models\Role;
 use App\Models\User;
+use App\Services\Mcp\McpOAuthSettingsService;
 use Database\Seeders\PermissionSeeder;
 use Laravel\Passport\Client;
 use Tests\Support\McpOAuthTestHelpers as OAuth;
@@ -17,7 +18,7 @@ beforeEach(function (): void {
 });
 
 it('keeps client administration reachable to managers when OAuth is disabled', function (): void {
-    config(['ai.mcp.oauth.enabled' => false]);
+    app(McpOAuthSettingsService::class)->persist(false);
     $manager = grantAiPermissions(User::factory()->create(), [PermissionEnum::CanManageApiKeys->value]);
 
     $this->actingAs($manager)->get(route('mcp-oauth-clients.index'))
@@ -33,7 +34,6 @@ it('keeps client administration reachable to managers when OAuth is disabled', f
 it('answers 503 with a clear error when OAuth is on but Passport keys are missing', function (): void {
     config([
         'ai.mcp.enabled' => true,
-        'ai.mcp.oauth.enabled' => true,
         'passport.private_key' => null,
         'passport.public_key' => null,
     ]);
@@ -45,6 +45,8 @@ it('answers 503 with a clear error when OAuth is on but Passport keys are missin
             unlink($path);
         }
     }
+
+    $this->getJson('/health/ready')->assertOk()->assertJsonPath('checks.passport_keys', 'missing');
 
     $this->getJson('/.well-known/oauth-authorization-server')
         ->assertStatus(503)
@@ -61,7 +63,7 @@ it('reports passport_keys on the ready probe only while OAuth is configured on',
 
     $this->getJson('/health/ready')->assertOk()->assertJsonPath('checks.passport_keys', 'ok');
 
-    config(['ai.mcp.oauth.enabled' => false]);
+    app(McpOAuthSettingsService::class)->persist(false);
 
     expect($this->getJson('/health/ready')->json('checks'))->not->toHaveKey('passport_keys');
 });

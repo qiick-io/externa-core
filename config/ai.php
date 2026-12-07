@@ -97,7 +97,7 @@ return [
     ],
 
     'mcp' => [
-        'enabled' => (bool) env('AI_MCP_ENABLED', false),
+        'enabled' => (bool) env('AI_MCP_ENABLED', true),
         // When false, write/mutating MCP tools are not registered (even if AI_WRITE_TOOLS is on).
         // On by default (#766): a resource write scope is the user's consent to MCP writes.
         'write_enabled' => (bool) env('AI_MCP_WRITE_ENABLED', true),
@@ -109,10 +109,9 @@ return [
         'auth_failures_per_minute' => (int) env('AI_MCP_AUTH_FAILURES_PER_MINUTE', 20),
         // OAuth for remote MCP clients (#802): externa as its own authorization server, so a
         // connector registers itself (RFC 7591) and a user grants it narrow, revocable access on
-        // a consent screen instead of pasting an API key. Off by default: until it is on, every
-        // OAuth and discovery route answers 404 and `/mcp` accepts API keys only, as before.
+        // a consent screen. The project integrations setting controls OAuth at request time.
         'oauth' => [
-            'enabled' => (bool) env('AI_MCP_OAUTH_ENABLED', false),
+            'enabled' => (bool) env('AI_MCP_OAUTH_ENABLED', true),
             'access_token_ttl_minutes' => (int) env('AI_MCP_OAUTH_ACCESS_TOKEN_TTL_MINUTES', 60),
             'refresh_token_ttl_days' => (int) env('AI_MCP_OAUTH_REFRESH_TOKEN_TTL_DAYS', 30),
             // Unauthenticated client registrations per IP (IPv6: /64) per minute.

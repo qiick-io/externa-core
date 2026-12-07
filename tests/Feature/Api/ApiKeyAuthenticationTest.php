@@ -162,10 +162,10 @@ describe('invalid_token', function (): void {
         $mcpKey = makeAuthenticationMcpKey([ApiKeyScopeEnum::CollectionsRead->value]);
         $mcpKey['key']->forceFill([$state === 'expired' ? 'expires_at' : 'revoked_at' => now()->subMinute()])->save();
 
-        // laravel/mcp adds its realm to the challenge; the error code is the shared one.
+        // OAuth discovery adds the resource metadata link to the same API key error.
         discoverMcpWithToken($mcpKey['plain'])
             ->assertUnauthorized()
-            ->assertHeader('WWW-Authenticate', 'Bearer realm="mcp", error="invalid_token"')
+            ->assertHeader('WWW-Authenticate', 'Bearer realm="mcp", resource_metadata="'.rtrim((string) config('app.url'), '/').'/.well-known/oauth-protected-resource/mcp", error="invalid_token"')
             ->assertJsonPath('error', 'invalid_token');
     })->with(['expired', 'revoked']);
 

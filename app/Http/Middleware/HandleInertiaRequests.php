@@ -12,7 +12,6 @@ use App\Services\Chat\ChatUnreadService;
 use App\Services\Chat\StandaloneChatService;
 use App\Services\Dashboard\DashboardHealthMetricsService;
 use App\Services\Deploy\DeployHookStatusService;
-use App\Services\Mcp\McpOAuthServerService;
 use App\Services\Settings\ProjectAppearanceService;
 use App\Services\Settings\ProjectSettingsService;
 use App\Services\Settings\UserNotificationPreferencesService;
@@ -63,9 +62,6 @@ class HandleInertiaRequests extends Middleware
             'name' => $projectSettings->general()->displayName(),
             'appVersion' => app(AppVersionService::class)->current(),
             'appBuild' => app(AppBuildService::class)->current(),
-            // Settings → MCP OAuth clients (admin) exists only while OAuth is on (#815).
-            // Connected apps stays in the nav either way so grants remain revocable (#816).
-            'isMcpOAuthEnabled' => app(McpOAuthServerService::class)->isEnabled(),
             // Standalone direct / group chats (deprecated in 1.6): off hides the /chat hub in the nav.
             'isStandaloneChatEnabled' => fn (): bool => app(StandaloneChatService::class)->isEnabled(),
             'auth' => [

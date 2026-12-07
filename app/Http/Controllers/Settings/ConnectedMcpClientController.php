@@ -39,6 +39,7 @@ class ConnectedMcpClientController extends Controller
             'canManageClients' => $canManageClients,
             'clients' => $canManageClients ? $adminService->clients() : [],
             'blockedHosts' => $canManageClients ? $adminService->blockedHosts() : [],
+            'isMcpOAuthEnabled' => $oauthServer->isEnabled(),
             'hasPassportKeys' => $canManageClients ? $oauthServer->hasPassportKeys() : false,
         ]);
     }

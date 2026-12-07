@@ -11,6 +11,8 @@ use App\Http\Requests\Settings\TriggerDeployHooksRequest;
 use App\Http\Requests\Settings\UpdateProjectIntegrationsSettingsRequest;
 use App\Services\Deploy\DeployHookDispatcherService;
 use App\Services\Deploy\DeployHookStatusService;
+use App\Services\Mcp\McpOAuthServerService;
+use App\Services\Mcp\McpOAuthSettingsService;
 use App\Services\Settings\ProjectSettingsService;
 use App\Services\Settings\SettingsRepositoryService;
 use App\Services\Webhooks\OutboundWebhookCatalogService;
@@ -39,6 +41,8 @@ class ProjectIntegrationsSettingsController extends Controller
     public function edit(
         OutboundWebhookDeliveryLogService $deliveryLog,
         DeployHookStatusService $deployStatus,
+        McpOAuthServerService $oauthServer,
+        McpOAuthSettingsService $oauthSettings,
     ): Response {
         return Inertia::render('settings/project/integrations', [
             'project' => $this->projectSettings->forEditOnly([
@@ -54,6 +58,11 @@ class ProjectIntegrationsSettingsController extends Controller
             'webhookEvents' => OutboundWebhookCatalogService::all(),
             'webhookDeliveries' => $deliveryLog->summary(),
             'deployLastRun' => $deployStatus->lastRun(),
+            'mcpOAuth' => [
+                'isEnabled' => $oauthSettings->isEnabled(),
+                'hasValidIssuer' => $oauthServer->hasValidIssuer(),
+                'url' => $oauthServer->resourceIdentifier(),
+            ],
         ]);
     }
 

@@ -77,7 +77,7 @@ Use this when shipping a production instance. App-level gates: [Security checkli
 - [ ] Queue + scheduler running (`activitylog:clean`, file/AI jobs) — see [Operations](https://docs.qiick.io/externa/operations)
 - [ ] Review Public API CORS / API keys / IP allowlists — [Public CMS API](https://docs.qiick.io/externa/public-cms-api) / [Deployment](https://docs.qiick.io/externa/deployment)
 - [ ] Optional: require MFA project-wide (`two_factor_required`) — [Passkeys](https://docs.qiick.io/externa/passkeys)
-- [ ] Keep `AI_MCP_ENABLED` / `AI_MCP_WRITE_ENABLED` off unless needed; MCP keys need an **owner** and `mcp:read` (writes also need `mcp:write`)
+- [ ] Disable remote MCP OAuth in Settings → Integrations when the instance only uses API keys. Use `AI_MCP_WRITE_ENABLED=false` for read-only access. MCP credentials require an active owner and the appropriate tool scopes.
 
 ## MCP server (optional, #121)
 
