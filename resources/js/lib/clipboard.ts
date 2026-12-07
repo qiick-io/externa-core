@@ -48,10 +48,10 @@ export async function copyTextToClipboard(
         textarea.focus();
         textarea.select();
         textarea.setSelectionRange(0, textarea.value.length);
-        const copied = document.execCommand('copy');
+        const hasCopied = document.execCommand('copy');
         document.body.removeChild(textarea);
 
-        return copied;
+        return hasCopied;
     } catch {
         return false;
     }
@@ -72,4 +72,37 @@ export async function readTextFromClipboard(): Promise<string | null> {
     }
 
     return null;
+}
+
+type CopyTextWithFeedbackOptions = {
+    text: string;
+    sourceField?: HTMLInputElement | HTMLTextAreaElement | null;
+    /** Called on success; use `toast.success('Copied')` or a transient control label, not both. */
+    onSuccess: () => void;
+    /** Called on failure; keep the text selected and announce the failure. */
+    onFailure: () => void;
+};
+
+/**
+ * Copy helper for product UI: one success surface (toast **or** transient label) and an
+ * explicit failure path. Never claim success when the copy failed.
+ *
+ * @param options - Text, optional source field, and success / failure handlers
+ * @returns Whether the copy succeeded
+ */
+export async function copyTextWithFeedback(
+    options: CopyTextWithFeedbackOptions,
+): Promise<boolean> {
+    const hasCopied = await copyTextToClipboard(
+        options.text,
+        options.sourceField,
+    );
+
+    if (hasCopied) {
+        options.onSuccess();
+    } else {
+        options.onFailure();
+    }
+
+    return hasCopied;
 }

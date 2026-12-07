@@ -48,13 +48,17 @@ import {
     PopoverContent,
     PopoverTrigger,
 } from '@/components/ui/popover';
-import { formatWireDate, isFilterActive, optionLabel } from '@/lib/filter-bar';
+import {
+    formatWireDate,
+    isFilterActive,
+    optionLabel,
+} from '../../lib/filter-bar';
 import type {
     FilterDefinition,
     FilterValue,
     FilterValues,
     OptionLabels,
-} from '@/lib/filter-bar';
+} from '../../lib/filter-bar';
 
 /**
  * The Filters button and what it opens: a popover on desktop, a bottom sheet on phones, both
@@ -77,10 +81,6 @@ export function useFilterValueText(): (
     const { t, i18n } = useTranslation();
 
     return (definition, value, labels) => {
-        if (definition.type === 'custom') {
-            return definition.valueText ?? '';
-        }
-
         if (value === undefined || typeof value === 'boolean') {
             return '';
         }

@@ -1,4 +1,4 @@
-import type { ComponentType, ReactNode } from 'react';
+import type { ComponentType } from 'react';
 
 /**
  * Filter definitions and values of the list filter bar (docs/list-page.md, "Filter bar"), and
@@ -67,29 +67,12 @@ export type RangeFilterDefinition = FilterDefinitionBase &
         | { type: 'dateRange'; withTime?: boolean }
     );
 
-/**
- * A product-owned editor shown as the field's second step. Externa uses it for the
- * collection items' advanced rule builder, whose nested query cannot be expressed by the
- * registry's select / range fields. The page owns the visit; `toParams` keeps the chip and
- * the query in sync without duplicating that visit.
- */
-export type CustomFilterDefinition = FilterDefinitionBase & {
-    type: 'custom';
-    editor: (onDone: () => void) => ReactNode;
-    fromQuery?: (query: URLSearchParams) => FilterValue | undefined;
-    toParams?: (
-        value: FilterValue | undefined,
-    ) => Record<string, string | null>;
-    valueText?: string;
-};
-
 export type FilterDefinition =
     | SelectFilterDefinition
     | MultiSelectFilterDefinition
     | BooleanFilterDefinition
     | TextFilterDefinition
-    | RangeFilterDefinition
-    | CustomFilterDefinition;
+    | RangeFilterDefinition;
 
 /** Both bounds as wire strings; `''` is an open bound. */
 export type FilterRangeValue = { from: string; to: string };
@@ -165,12 +148,6 @@ export function parseFilterValues(
     for (const definition of definitions) {
         const raw = query.get(filterParam(definition));
 
-        if (definition.type === 'custom') {
-            values[definition.key] = definition.fromQuery?.(query);
-
-            continue;
-        }
-
         if (raw === null || raw === '') {
             if (definition.type === 'select' && definition.defaultValue) {
                 values[definition.key] = definition.defaultValue;
@@ -219,12 +196,6 @@ export function filterValuesToParams(
     for (const definition of definitions) {
         const value = values[definition.key];
         const param = filterParam(definition);
-
-        if (definition.type === 'custom' && definition.toParams) {
-            Object.assign(params, definition.toParams(value));
-
-            continue;
-        }
 
         if (!isFilterActive(definition, value) || value === undefined) {
             params[param] = null;

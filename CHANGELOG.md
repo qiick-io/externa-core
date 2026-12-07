@@ -11,6 +11,8 @@ Version source of truth: `composer.json` `version` (mirrored in `package.json`).
 
 ### Fixed
 
+- Pin `@qiick` / standards to app-ui #414 merge `2ef7bc1`; adopt registry Combobox (#931).
+
 - Profile Combobox validation wiring; field-condition empty sentinel no longer collides with a field named `none` (#931).
 
 ### Added

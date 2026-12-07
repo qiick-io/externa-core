@@ -24,14 +24,14 @@ One answer per topic for every qiick package and product (decision of 2026-11-24
 - **F27 Public APIs:** an API is versioned in its path (`/api/v1`), described by a hand-written OpenAPI file that a test compares with the routes, answers errors in the F11 shape, and retires a version only after announcing it with `Deprecation` and `Sunset` headers.
 - **F39 OpenAPI 3.1:** every OpenAPI file declares `openapi: 3.1.x` (JSON Schema 2020-12, never 3.0 or Swagger 2.0), and conformance C26 matches it with the routes in both directions: no route missing from the file, no documented operation without a route.
 - **F28 UI quality:** a product with a UI calls the shared `ui-quality` and drift checks, and proves its screens in a browser test in light and dark.
-- **F48 Date and time controls** and **F49 data tables** are in the UI rules. Products use the shared pickers and data table.
+- **F48 Date and time controls**, **F49 data tables** and **F50 select / combobox controls** are in the UI rules. Products use the shared pickers, data table, Select, Combobox and PaginatedMultiSelect; native `<select>` is forbidden outside the exceptions in forms.md.
 - **F15–F17** (repository settings, labels and project, agent rules) are in the repository rules. **F19–F24, F26, F29–F34, F36–F38 and F40–F42** (security, supply chain, privacy, EU regulations and operations) are in the security, data and operations rules; **F43–F46** (governance files, licensing, reviews and docs, periodic cross-review) in the repository rules.
 
 With a `conventions` object in `qiick-standards.json`, `app-ui-drift / standards` runs the static checks of these rules; an exception is a `conventions.divergences` entry with `reason`, `decision` and `review_by`.
 
 ## How the conventions are checked
 
-`standards/scripts/check-conventions.mjs` runs from the standards drift check (`sync-standards.mjs --check`). F48 and F49 run in products. The other checks run when `qiick-standards.json` has a `conventions` object. The checks read source text. The repo's tests and the fleet conformance suite prove behaviour. Run with `--all` to see what a repo would have to fix before it adopts the other checks.
+`standards/scripts/check-conventions.mjs` runs from the standards drift check (`sync-standards.mjs --check`). F48, F49 and F50 run in products. The other checks run when `qiick-standards.json` has a `conventions` object. The checks read source text. The repo's tests and the fleet conformance suite prove behaviour. Run with `--all` to see what a repo would have to fix before it adopts the other checks.
 
 ```json
 {

@@ -20,18 +20,18 @@ import type { FilterBarView } from '@/components/admin/filter-bar-views';
 import { PageEmptyState } from '@/components/admin/page-empty-state';
 import { RemovableBadge } from '@/components/removable-badge';
 import { Button } from '@/components/ui/button';
+import { cn } from '@/lib/utils';
 import {
     activeFilters,
     defaultFilterValues,
     filterBarOverflowCount,
-} from '@/lib/filter-bar';
+} from '../../lib/filter-bar';
 import type {
     FilterDefinition,
     FilterValue,
     FilterValues,
     OptionLabels,
-} from '@/lib/filter-bar';
-import { cn } from '@/lib/utils';
+} from '../../lib/filter-bar';
 
 export type {
     FilterBarTimePreset,

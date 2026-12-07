@@ -88,7 +88,7 @@ export function NavUser({
                             <a
                                 href={build.url}
                                 target="_blank"
-                                rel="noreferrer"
+                                rel="noopener noreferrer"
                                 className="font-mono underline underline-offset-2"
                                 aria-label={t('userMenu.buildCommit', {
                                     id: build.id,
