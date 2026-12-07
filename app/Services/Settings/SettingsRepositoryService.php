@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Settings;
 
+use App\Models\Organisation;
 use App\Models\Setting;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
@@ -160,5 +161,11 @@ class SettingsRepositoryService
         }
 
         app(ProjectSettingsService::class)->forgetRawCache();
+    }
+
+    /** The name is stored on the installation organisation, outside the settings bag. */
+    public function installationOrganisationName(): string
+    {
+        return Organisation::query()->findOrFail(Organisation::DEFAULT_ID)->name;
     }
 }

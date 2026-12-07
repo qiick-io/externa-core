@@ -52,6 +52,14 @@ final class SetupTokenService
         });
     }
 
+    /** The setup form and empty submissions use the same installation name. */
+    public function defaultOrganisationName(): string
+    {
+        $instanceName = str(config()->string('app.name'))->trim()->substr(0, 255)->toString();
+
+        return $instanceName !== '' ? $instanceName : 'Externa';
+    }
+
     public function isValid(#[\SensitiveParameter] mixed $token): bool
     {
         return $this->matches($this->state()->first()?->value, $token) && ! $this->hasUsers();

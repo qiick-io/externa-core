@@ -11,6 +11,7 @@ Version source of truth: `composer.json` `version` (mirrored in `package.json`).
 
 ### Changed
 
+- **Organisation name at setup** (#938). Setup prefills the optional name with the app name and uses that default when the field is blank. Administrators can rename the organisation under **Settings → General**.
 - **Shared selection controls** (#931): fixed choices use Select and searchable lists use Combobox. The app-ui #414 pin enables F50 and adds trailing selection checks.
 - **API key create uses a right drawer** (#929, qiick-io/app-ui#408): sticky header / scrolling body / sticky footer; secret still once after save. Shared `FormFooterActions` for create and settings Save. Dialog/drawer sticky overlay layout (full height on phones).
 

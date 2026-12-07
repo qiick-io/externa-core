@@ -97,7 +97,6 @@ return [
     'App\Http\Controllers\Settings\ProjectFilesSettingsController',
     'App\Http\Controllers\Settings\ProjectLocalizationSettingsController',
     'App\Http\Controllers\Settings\ProjectSecuritySettingsController',
-    'App\Http\Controllers\Settings\ProjectSettingsController',
     'App\Http\Exceptions\RenderNotFoundResponse',
     'App\Http\Middleware\ApiRequestCostMiddleware',
     'App\Http\Middleware\EnsureCanManageFilesMiddleware',
