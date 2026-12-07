@@ -51,12 +51,14 @@ export default function ConnectedApps({
     canManageClients,
     clients,
     blockedHosts,
+    isMcpOAuthEnabled,
     hasPassportKeys,
 }: {
     connectedApps: ConnectedApp[];
     canManageClients: boolean;
     clients: OAuthClientRow[];
     blockedHosts: BlockedHostRow[];
+    isMcpOAuthEnabled: boolean;
     hasPassportKeys: boolean;
 }) {
     const { t } = useTranslation();
@@ -182,6 +184,7 @@ export default function ConnectedApps({
                                     <McpOAuthClientsPanel
                                         clients={clients}
                                         blockedHosts={blockedHosts}
+                                        isMcpOAuthEnabled={isMcpOAuthEnabled}
                                         hasPassportKeys={hasPassportKeys}
                                     />
                                 </TabsContent>

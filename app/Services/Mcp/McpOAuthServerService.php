@@ -38,13 +38,15 @@ final class McpOAuthServerService
     /** @var list<string> */
     public const array SUPPORTED_CODE_CHALLENGE_METHODS = ['S256'];
 
+    public function __construct(private readonly McpOAuthSettingsService $settings) {}
+
     /**
      * Whether OAuth for remote MCP clients is configured on. It needs the MCP endpoint itself:
      * OAuth on with MCP off serves nothing. Keys are checked separately ({@see hasPassportKeys()}).
      */
     public function isEnabled(): bool
     {
-        return (bool) config('ai.mcp.enabled', false) && (bool) config('ai.mcp.oauth.enabled', false);
+        return (bool) config('ai.mcp.enabled', false) && $this->settings->isEnabled();
     }
 
     /**

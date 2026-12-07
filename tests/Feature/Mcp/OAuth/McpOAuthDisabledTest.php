@@ -6,19 +6,18 @@ use App\Enums\ApiKeyScopeEnum;
 use App\Enums\PermissionEnum;
 use App\Models\Role;
 use App\Models\User;
+use App\Services\Mcp\McpOAuthSettingsService;
 use Database\Seeders\PermissionSeeder;
 use Illuminate\Support\Facades\Route;
 use Tests\Support\McpOAuthTestHelpers as OAuth;
 
 /**
- * An install that never configures OAuth notices nothing (#802): no OAuth or discovery route
- * answers, `/mcp` sends the challenge it sent in 1.5.0, a token that is not an API key is just
- * an unknown API key, and API keys keep working.
+ * Switching OAuth off hides discovery and the authorization routes, and leaves API keys usable.
  */
 beforeEach(function (): void {
     $this->seed(PermissionSeeder::class);
     OAuth::enableOAuth();
-    config(['ai.mcp.oauth.enabled' => false]);
+    app(McpOAuthSettingsService::class)->persist(false);
 });
 
 dataset('oauth routes', [
@@ -37,7 +36,8 @@ it('answers 404 on every OAuth route while OAuth is off', function (string $meth
 })->with('oauth routes');
 
 it('answers 404 on every OAuth route while MCP itself is off, even with OAuth on', function (string $method, string $uri): void {
-    config(['ai.mcp.enabled' => false, 'ai.mcp.oauth.enabled' => true]);
+    config(['ai.mcp.enabled' => false]);
+    app(McpOAuthSettingsService::class)->persist(true);
 
     $this->actingAs(User::factory()->create())->json($method, $uri)->assertNotFound();
 })->with('oauth routes');

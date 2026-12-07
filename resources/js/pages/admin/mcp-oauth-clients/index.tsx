@@ -27,6 +27,7 @@ type BlockedHostRow = {
 type Props = {
     clients: OAuthClientRow[];
     blockedHosts: BlockedHostRow[];
+    isMcpOAuthEnabled: boolean;
     hasPassportKeys: boolean;
 };
 

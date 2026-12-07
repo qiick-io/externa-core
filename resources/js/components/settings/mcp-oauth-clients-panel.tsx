@@ -1,4 +1,4 @@
-import { router, useForm, usePage } from '@inertiajs/react';
+import { router, useForm } from '@inertiajs/react';
 import type { ColumnDef } from '@tanstack/react-table';
 import type { FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -26,6 +26,7 @@ type BlockedHostRow = {
 type Props = {
     clients: OAuthClientRow[];
     blockedHosts: BlockedHostRow[];
+    isMcpOAuthEnabled: boolean;
     hasPassportKeys: boolean;
 };
 
@@ -36,10 +37,10 @@ type Props = {
 export function McpOAuthClientsPanel({
     clients,
     blockedHosts,
+    isMcpOAuthEnabled,
     hasPassportKeys,
 }: Props) {
     const { t } = useTranslation();
-    const { isMcpOAuthEnabled } = usePage().props;
     const blockHostForm = useForm({ host: '' });
 
     const clientColumns: ColumnDef<OAuthClientRow>[] = [

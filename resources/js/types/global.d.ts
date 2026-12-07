@@ -11,7 +11,6 @@ declare module '@inertiajs/core' {
             name: string;
             appVersion: string;
             appBuild: string | null;
-            isMcpOAuthEnabled: boolean;
             auth: Auth;
             locale: string;
             availableLocales: Record<string, string>;
@@ -46,7 +45,6 @@ declare module '@inertiajs/core' {
             projectAppearance: ProjectAppearance;
             projectSettings: SharedProjectSettings;
             /** OAuth for remote MCP clients is on: Settings → Connected apps exists. */
-            isMcpOAuthEnabled: boolean;
             /** Standalone direct / group chats (deprecated in 1.6, removed in 2.0): the /chat hub is in the nav. */
             isStandaloneChatEnabled: boolean;
             deploy: SharedDeployProps;

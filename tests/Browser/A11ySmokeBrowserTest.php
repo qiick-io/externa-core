@@ -13,6 +13,7 @@ use App\Services\Settings\ProjectSettingsService;
 use Database\Seeders\PermissionSeeder;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Support\Facades\Cache;
+use Pest\Browser\Support\Selector;
 
 /**
  * Required axe smoke for admin key routes (#255).
@@ -538,3 +539,24 @@ JS,
     $settings->forgetRawCache();
     expect(array_column($settings->raw()['sidebar_modules'], 'id'))->toBe($expectedOrder);
 });
+
+it('makes the AI client setting and URL accessible by keyboard', function (string $mode): void {
+    $admin = User::factory()->create();
+    $admin->assignRole(RoleEnum::SuperAdmin->value);
+    $this->actingAs($admin);
+    $switch = Selector::getByRoleSelector('switch', ['name' => 'Allow AI clients to connect with OAuth', 'exact' => true]);
+    $url = Selector::getByRoleSelector('textbox', ['name' => 'MCP URL', 'exact' => true]);
+    $copy = Selector::getByRoleSelector('button', ['name' => 'Copy MCP URL', 'exact' => true]);
+
+    visitA11y(route('project.integrations.edit', absolute: false), $mode)
+        ->assertAttribute($switch, 'aria-checked', 'true')
+        ->keys($switch, 'Space')
+        ->assertAttribute($switch, 'aria-checked', 'false')
+        ->assertVisible($url)
+        ->assertVisible($copy)
+        ->assertSee('Claude.ai')
+        ->assertSee('ChatGPT')
+        ->assertSee('Claude Code')
+        ->assertNoAccessibilityIssues(1)
+        ->assertNoJavaScriptErrors();
+})->with(['light', 'dark']);

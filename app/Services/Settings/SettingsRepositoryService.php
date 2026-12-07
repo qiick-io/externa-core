@@ -34,13 +34,16 @@ class SettingsRepositoryService
     /**
      * Read a single setting value.
      */
-    public function get(string $scope, string $group, string $key, ?int $scopeId = null, mixed $default = null): mixed
+    public function get(string $scope, string $group, string $key, ?int $scopeId = null, mixed $default = null, bool $isPrimaryRead = false): mixed
     {
-        return $this->scopeRefService->runWithScopeRefFallback(function () use ($scope, $group, $key, $scopeId, $default): mixed {
-            $row = $this->scopedQuery($scope, $scopeId)
-                ->where('group', $group)
-                ->where('key', $key)
-                ->first();
+        return $this->scopeRefService->runWithScopeRefFallback(function () use ($scope, $group, $key, $scopeId, $default, $isPrimaryRead): mixed {
+            $query = $this->scopedQuery($scope, $scopeId)->where('group', $group)->where('key', $key);
+
+            if ($isPrimaryRead) {
+                $query->useWritePdo();
+            }
+
+            $row = $query->first();
 
             return $row?->value ?? $default;
         });
