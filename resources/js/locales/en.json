@@ -3308,8 +3308,7 @@
             "unavailable": "Could not check what this key can do."
         },
         "detail": {
-            "title": "API key details",
-            "edit": "Edit API key"
+            "title": "API key details"
         }
     },
     "datePicker": {

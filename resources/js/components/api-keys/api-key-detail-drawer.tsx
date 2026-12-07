@@ -26,7 +26,6 @@ type ApiKeyDetailDrawerProps = {
     apiKey: ApiKeyListRow | null;
     timeZone: string;
     onClose: () => void;
-    onEdit?: () => void;
 };
 
 /** Present the key's current access and metadata without exposing its secret again. */
@@ -34,7 +33,6 @@ export function ApiKeyDetailDrawer({
     apiKey,
     timeZone,
     onClose,
-    onEdit,
 }: ApiKeyDetailDrawerProps) {
     const { t, i18n } = useTranslation();
     const returnFocus = useReturnFocus();
@@ -135,11 +133,6 @@ export function ApiKeyDetailDrawer({
                     <SheetClose asChild>
                         <Button variant="outline">{t('a11y.close')}</Button>
                     </SheetClose>
-                    {onEdit && (
-                        <Button onClick={onEdit}>
-                            {t('apiKeys.detail.edit')}
-                        </Button>
-                    )}
                 </SheetFooter>
             </SheetContent>
         </Sheet>

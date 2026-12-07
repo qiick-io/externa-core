@@ -3308,8 +3308,7 @@
             "unavailable": "Die Berechtigungen dieses Schlüssels konnten nicht geprüft werden."
         },
         "detail": {
-            "title": "Details zum API-Schlüssel",
-            "edit": "API-Schlüssel bearbeiten"
+            "title": "Details zum API-Schlüssel"
         }
     },
     "datePicker": {

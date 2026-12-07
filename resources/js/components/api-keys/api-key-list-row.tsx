@@ -114,7 +114,7 @@ export function ApiKeyStatusBadge({ status }: { status: ApiKeyStatus }) {
     );
 }
 
-export type ApiKeyRowActionsProps = {
+type ApiKeyRowActionsProps = {
     keyName: string;
     status: ApiKeyStatus;
     /** Omit when the product does not rotate from this screen. */
@@ -126,7 +126,7 @@ export type ApiKeyRowActionsProps = {
  * The row actions of the list pattern: ghost 24px icon buttons, Revoke last in the
  * destructive colour. Only an active key rotates; a revoked key has nothing left to do.
  */
-export function ApiKeyRowActions({
+function ApiKeyRowActions({
     keyName,
     status,
     onRotate,
