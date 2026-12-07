@@ -3243,14 +3243,17 @@
             "restrictions": "Restrictions",
             "restrictionsDescription": "Optional limits on how the key can be used.",
             "expiresAt": "Expires",
-            "expiresAtDescription": "Required. The key stops working at this time (at most 365 days from now). You are notified before it does.",
+            "expiresAtDescription": "The key stops working at this time. Choose an expiry within {{maximum}} days.",
             "ipAllowlist": "Allowed IP addresses",
             "ipAllowlistDescription": "Addresses or CIDR ranges, separated by commas. Requests from anywhere else are refused.",
             "ipAllowlistPlaceholder": "203.0.113.4, 10.0.0.0/8",
             "rateLimit": "Requests per minute",
             "rateLimitDescription": "Requests above this limit are refused with 429 until the minute is over.",
             "role": "Role",
-            "selectRole": "Choose a role"
+            "selectRole": "Choose a role",
+            "create": "Create API key",
+            "createDescription": "Name the key after the client that uses it, pick what it may do, and set a required expiry within {{maximum}} days.",
+            "expiryUnavailableTime": "This time does not exist in your time zone. Choose another time."
         },
         "scopes": {
             "legend": "Permissions",
@@ -3286,7 +3289,9 @@
             "neverUsed": "Never used",
             "noPermissions": "No permissions",
             "rotate": "Rotate {{name}}",
-            "revoke": "Revoke {{name}}"
+            "revoke": "Revoke {{name}}",
+            "morePermissions_one": "{{count}} more permission",
+            "morePermissions_other": "{{count}} more permissions"
         },
         "status": {
             "active": "Active",
@@ -3297,6 +3302,14 @@
             "title": "Revoke “{{name}}”?",
             "description": "Every request with this key is refused from now on. The key stays in the list and in the activity log; it cannot be used again.",
             "confirm": "Revoke"
+        },
+        "effectiveAccess": {
+            "loading": "Checking what this key can do…",
+            "unavailable": "Could not check what this key can do."
+        },
+        "detail": {
+            "title": "API key details",
+            "edit": "Edit API key"
         }
     },
     "datePicker": {

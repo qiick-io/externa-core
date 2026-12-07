@@ -15,6 +15,7 @@ import {
     useApiKeyColumns,
 } from '@/components/api-keys/api-key-list-row';
 import type { ApiKeyListRow } from '@/components/api-keys/api-key-list-row';
+import { ApiKeyDetailDrawer } from '@/components/api-keys/api-key-detail-drawer';
 import { ApiKeySecretDialog } from '@/components/api-keys/api-key-secret-dialog';
 import Heading from '@/components/heading';
 import { Badge } from '@/components/ui/badge';
@@ -23,6 +24,7 @@ import { PermissionEnum } from '@/enums/permission-enum';
 import { useCan } from '@/hooks/use-can';
 import AppLayout from '@/layouts/app-layout';
 import SettingsLayout from '@/layouts/settings/layout';
+import { isDatePickerTimeZone } from '@/lib/date-picker';
 import { normalizePaginated } from '@/lib/pagination';
 import type { LaravelPaginated } from '@/lib/pagination';
 import apiKeysRoutes from '@/routes/api-keys';
@@ -66,6 +68,11 @@ export default function ApiKeysSettings({
     expiryDays: { default: number; maximum: number };
 }) {
     const { t, i18n } = useTranslation();
+    const { auth } = usePage().props;
+    const profileTimeZone = auth.user?.timezone ?? 'UTC';
+    const timeZone = isDatePickerTimeZone(profileTimeZone)
+        ? profileTimeZone
+        : 'UTC';
     const { can } = useCan();
     const canManageKeys = can(PermissionEnum.CanManageApiKeys);
     const { plain_text_api_key: secret, api_key_issuance: issuance } = usePage()
@@ -73,6 +80,7 @@ export default function ApiKeysSettings({
     const validUntil = issuance?.previous_secret_valid_until;
 
     const apiKeys = normalizePaginated(apiKeysProp);
+    const [selectedKey, setSelectedKey] = useState<ApiKeyRow | null>(null);
     const [isCreateOpen, setIsCreateOpen] = useState(false);
     const [keyToRevoke, setKeyToRevoke] = useState<ApiKeyRow | null>(null);
     const [isRevoking, setIsRevoking] = useState(false);
@@ -129,6 +137,7 @@ export default function ApiKeysSettings({
         onRotate: rotateKey,
         onRevoke: setKeyToRevoke,
         now: new Date(statusCheckedAt),
+        timeZone,
     });
     const actionsColumn = baselineColumns.find(
         (column) => column.id === 'actions',
@@ -247,7 +256,7 @@ export default function ApiKeysSettings({
             onClick={openCreate}
         >
             <KeyRound />
-            {t('settings.apiKeys.create')}
+            {t('apiKeys.form.create')}
         </Button>
     ) : undefined;
     const emptyStateCreateButton = canManageKeys ? (
@@ -257,7 +266,7 @@ export default function ApiKeysSettings({
             onClick={openCreate}
         >
             <KeyRound />
-            {t('settings.apiKeys.create')}
+            {t('apiKeys.form.create')}
         </Button>
     ) : undefined;
 
@@ -297,6 +306,7 @@ export default function ApiKeysSettings({
                             }}
                             data={apiKeys.data}
                             getRowId={(key) => String(key.id)}
+                            onRowClick={setSelectedKey}
                             pagination={apiKeys}
                         />
                     )}
@@ -310,9 +320,17 @@ export default function ApiKeysSettings({
                     currentUserId={currentUserId}
                     grantableScopes={grantableScopes}
                     expiryDays={expiryDays}
+                    timeZone={timeZone}
                     onClose={() => setIsCreateOpen(false)}
                 />
             )}
+
+            <ApiKeyDetailDrawer
+                key={selectedKey?.id}
+                apiKey={selectedKey}
+                timeZone={timeZone}
+                onClose={() => setSelectedKey(null)}
+            />
 
             <ApiKeySecretDialog
                 secret={secret ?? null}
@@ -323,6 +341,7 @@ export default function ApiKeysSettings({
                         ? new Intl.DateTimeFormat(i18n.language, {
                               dateStyle: 'medium',
                               timeStyle: 'short',
+                              timeZone,
                           }).format(new Date(validUntil))
                         : undefined
                 }

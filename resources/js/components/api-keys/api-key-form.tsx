@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Combobox } from '@/components/admin/combobox';
@@ -15,11 +15,15 @@ import {
     FieldSet,
 } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
+import { dateFromWire, isDatePickerTimeZone } from '../../lib/date-picker';
+
+const DEFAULT_EXPIRY_DAYS = 90;
+const MAXIMUM_EXPIRY_DAYS = 365;
 
 /**
  * The baseline fields of a new key, keyed like the columns and the request payload
- * (docs/api-keys.md), as the strings the inputs hold. The app converts empty strings to
- * null and the rate limit to a number when it submits.
+ * (docs/api-keys.md), as the strings the inputs hold. The app resolves the expiry
+ * to an instant and converts the optional rate limit to a number when it submits.
  */
 export type ApiKeyFormValues = {
     name: string;
@@ -40,7 +44,7 @@ export type ApiKeyFormProps = {
         field: FieldName,
         value: ApiKeyFormValues[FieldName],
     ) => void;
-    onSubmit: () => void;
+    onSubmit: (expiryInstant: Date) => void;
     /** Server validation messages, keyed like the values. */
     errors?: Partial<Record<keyof ApiKeyFormValues, string>>;
     resources: readonly ApiKeyScopeResource[];
@@ -52,21 +56,115 @@ export type ApiKeyFormProps = {
         onChange: (value: string) => void;
         error?: string;
     };
-    /** Requiredness, date precision and the zone used to interpret the expiry. */
+    /** Date precision and the zone used to interpret the required expiry. */
     expiry?: {
-        isRequired?: boolean;
         hasTime?: boolean;
         timeZone?: string;
-        min?: string;
-        max?: string;
+        defaultDays?: number;
+        maximumDays?: number;
     };
     /** Hide restrictions the issuing endpoint does not accept. */
     hiddenRestrictions?: readonly ('ip_allowlist' | 'rate_limit_per_minute')[];
     /** The app's own fields (owner, tenancy, collections), after the name. */
     children?: ReactNode;
-    /** Product perimeter fields and the server preview, after Permissions. */
+    /**
+     * Product scoping that belongs after Permissions (for example Instituta Brain access).
+     * Prefer this over `children` when the fields are not owner/tenancy picks for the name.
+     */
     afterPermissions?: ReactNode;
 };
+
+/** Project an instant into the picker's locale-independent wall time. */
+function expiryWallTimeFormatter(timeZone: string) {
+    const format = new Intl.DateTimeFormat('en-GB', {
+        timeZone,
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit',
+        hourCycle: 'h23',
+    });
+
+    return (instant: Date) => {
+        const parts = Object.fromEntries(
+            format
+                .formatToParts(instant)
+                .map(({ type, value }) => [type, value]),
+        );
+
+        return `${parts.year}-${parts.month}-${parts.day}T${parts.hour}:${parts.minute}`;
+    };
+}
+
+/** Apply elapsed-day limits to instants before projecting them into the picker's wall time. */
+export function apiKeyExpiryBounds(
+    reference: Date,
+    {
+        hasTime = true,
+        timeZone = 'UTC',
+        defaultDays = DEFAULT_EXPIRY_DAYS,
+        maximumDays = MAXIMUM_EXPIRY_DAYS,
+    }: NonNullable<ApiKeyFormProps['expiry']> = {},
+) {
+    const formatWallTime = expiryWallTimeFormatter(timeZone);
+    const wireValue = (instant: Date) =>
+        hasTime
+            ? formatWallTime(instant)
+            : formatWallTime(instant).slice(0, 10);
+    const expiresIn = (days: number) => {
+        const instant = new Date(reference);
+        instant.setUTCDate(instant.getUTCDate() + days);
+
+        return wireValue(instant);
+    };
+    const nextMinute = new Date(reference);
+    nextMinute.setUTCMinutes(nextMinute.getUTCMinutes() + 1);
+    const tomorrow = dateFromWire(wireValue(reference).slice(0, 10));
+    tomorrow?.setUTCDate(tomorrow.getUTCDate() + 1);
+
+    return {
+        initialValue: expiresIn(Math.min(defaultDays, maximumDays)),
+        min: hasTime
+            ? wireValue(nextMinute)
+            : tomorrow?.toISOString().slice(0, 10),
+        max: expiresIn(maximumDays),
+    };
+}
+
+/**
+ * Find the instants whose wall time matches the picker. A DST gap has no match.
+ * If an offset goes back, the earlier occurrence limits the key's lifetime.
+ */
+function apiKeyExpiryInstant(
+    wallTime: string,
+    timeZone: string,
+): Date | undefined {
+    const wallDateTime = wallTime.includes('T')
+        ? wallTime
+        : `${wallTime}T00:00`;
+    const nominalTimestamp = Date.parse(`${wallDateTime}:00Z`);
+
+    if (!Number.isFinite(nominalTimestamp)) {
+        return undefined;
+    }
+
+    const formatWallTime = expiryWallTimeFormatter(timeZone);
+    const day = 86_400_000;
+    const [previous, next] = [nominalTimestamp - day, nominalTimestamp + day];
+    const matchingInstants = [previous, next]
+        .map((timestamp) => {
+            const wallTimestamp = Date.parse(
+                `${formatWallTime(new Date(timestamp))}:00Z`,
+            );
+
+            return new Date(nominalTimestamp - (wallTimestamp - timestamp));
+        })
+        .filter((instant) => formatWallTime(instant) === wallDateTime)
+        .sort((left, right) => left.getTime() - right.getTime());
+
+    return matchingInstants[0];
+}
 
 /**
  * Shared issuing fields and product-specific slots. The app supplies dialog chrome,
@@ -89,6 +187,46 @@ export function ApiKeyForm({
 }: ApiKeyFormProps) {
     const { t } = useTranslation();
     const [shouldShowMissingName, setShouldShowMissingName] = useState(false);
+    const [invalidExpiry, setInvalidExpiry] = useState<string>();
+    const [openedAt] = useState(() => new Date());
+    const hasInitializedExpiry = useRef(false);
+    const hasExpiryTime = expiry?.hasTime ?? true;
+    const expiryTimeZone = expiry?.timeZone ?? 'UTC';
+    const defaultExpiryDays = expiry?.defaultDays ?? DEFAULT_EXPIRY_DAYS;
+    const maximumExpiryDays = expiry?.maximumDays ?? MAXIMUM_EXPIRY_DAYS;
+    const expiryBounds = useMemo(
+        () =>
+            isDatePickerTimeZone(expiryTimeZone)
+                ? apiKeyExpiryBounds(openedAt, {
+                      hasTime: hasExpiryTime,
+                      timeZone: expiryTimeZone,
+                      defaultDays: defaultExpiryDays,
+                      maximumDays: maximumExpiryDays,
+                  })
+                : undefined,
+        [
+            openedAt,
+            hasExpiryTime,
+            expiryTimeZone,
+            defaultExpiryDays,
+            maximumExpiryDays,
+        ],
+    );
+    const defaultExpiry = expiryBounds?.initialValue;
+
+    useEffect(() => {
+        if (hasInitializedExpiry.current || !defaultExpiry || isProcessing) {
+            return;
+        }
+
+        hasInitializedExpiry.current = true;
+
+        // Seed the controlled payload once. Clearing a required field must leave it empty.
+        if (values.expires_at === '') {
+            onFieldChange('expires_at', defaultExpiry);
+        }
+    }, [defaultExpiry, isProcessing, onFieldChange, values.expires_at]);
+
     const nameError =
         errors.name ||
         (shouldShowMissingName && !values.name
@@ -116,25 +254,30 @@ export function ApiKeyForm({
                 }
 
                 if (!event.currentTarget.checkValidity()) {
-                    const invalidField =
-                        event.currentTarget.querySelector<HTMLElement>(
-                            ':invalid',
-                        );
-
-                    if (
-                        invalidField instanceof HTMLInputElement &&
-                        invalidField.getAttribute('aria-hidden') === 'true'
-                    ) {
-                        // The Combobox sends invalid-event focus to its visible trigger.
-                        invalidField.checkValidity();
-                    } else {
-                        invalidField?.focus();
-                    }
+                    event.currentTarget
+                        .querySelector<HTMLElement>(':invalid')
+                        ?.focus();
 
                     return;
                 }
 
-                onSubmit();
+                const expiryInstant = apiKeyExpiryInstant(
+                    values.expires_at,
+                    expiryTimeZone,
+                );
+
+                if (!expiryInstant) {
+                    setInvalidExpiry(values.expires_at);
+                    event.currentTarget
+                        .querySelector<HTMLElement>(
+                            '[data-api-key-expiry] input',
+                        )
+                        ?.focus();
+
+                    return;
+                }
+
+                onSubmit(expiryInstant);
             }}
         >
             <FieldGroup className="gap-6">
@@ -176,17 +319,17 @@ export function ApiKeyForm({
                         </FieldLabel>
                         <Combobox
                             id={`${id}-role`}
-                            name="role_id"
-                            required
+                            name="role"
                             value={role.value}
                             options={role.options}
                             placeholder={t('apiKeys.form.selectRole')}
                             disabled={isProcessing}
-                            onValueChange={role.onChange}
+                            required
                             aria-invalid={Boolean(role.error)}
                             aria-describedby={
                                 role.error ? `${id}-role-error` : undefined
                             }
+                            onValueChange={role.onChange}
                         />
                         <FieldError id={`${id}-role-error`}>
                             {role.error}
@@ -204,20 +347,33 @@ export function ApiKeyForm({
 
                 {afterPermissions}
 
-                <DatePicker
-                    label={t('apiKeys.form.expiresAt')}
-                    value={values.expires_at || null}
-                    onChange={(value) =>
-                        onFieldChange('expires_at', value ?? '')
-                    }
-                    hasTime={expiry?.hasTime ?? true}
-                    required={expiry?.isRequired}
-                    timeZone={expiry?.timeZone}
-                    min={expiry?.min}
-                    max={expiry?.max}
-                    disabled={isProcessing}
-                    error={errors.expires_at}
-                />
+                <div data-api-key-expiry className="space-y-2">
+                    <DatePicker
+                        label={t('apiKeys.form.expiresAt')}
+                        value={values.expires_at || null}
+                        onChange={(value) => {
+                            setInvalidExpiry(undefined);
+                            onFieldChange('expires_at', value ?? '');
+                        }}
+                        hasTime={hasExpiryTime}
+                        required
+                        timeZone={expiryTimeZone}
+                        min={expiryBounds?.min}
+                        max={expiryBounds?.max}
+                        disabled={isProcessing}
+                        error={
+                            errors.expires_at ||
+                            (invalidExpiry === values.expires_at
+                                ? t('apiKeys.form.expiryUnavailableTime')
+                                : undefined)
+                        }
+                    />
+                    <FieldDescription>
+                        {t('apiKeys.form.expiresAtDescription', {
+                            maximum: maximumExpiryDays,
+                        })}
+                    </FieldDescription>
+                </div>
 
                 {(hasIpAllowlist || hasRateLimit) && (
                     <FieldSet className="gap-4">

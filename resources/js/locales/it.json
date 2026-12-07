@@ -3243,14 +3243,17 @@
             "restrictions": "Restrizioni",
             "restrictionsDescription": "Limiti facoltativi all’uso della chiave.",
             "expiresAt": "Scadenza",
-            "expiresAtDescription": "Obbligatoria. La chiave smette di funzionare a quest’ora (al massimo tra 365 giorni). Ricevi un avviso prima che accada.",
+            "expiresAtDescription": "La chiave smette di funzionare a quest’ora. Scegli una scadenza entro {{maximum}} giorni.",
             "ipAllowlist": "Indirizzi IP consentiti",
             "ipAllowlistDescription": "Indirizzi o intervalli CIDR, separati da virgole. Le richieste da qualsiasi altro indirizzo vengono rifiutate.",
             "ipAllowlistPlaceholder": "203.0.113.4, 10.0.0.0/8",
             "rateLimit": "Richieste al minuto",
             "rateLimitDescription": "Le richieste oltre questo limite vengono rifiutate con 429 fino alla fine del minuto.",
             "role": "Ruolo",
-            "selectRole": "Seleziona un ruolo"
+            "selectRole": "Seleziona un ruolo",
+            "create": "Crea chiave API",
+            "createDescription": "Dai alla chiave il nome del client che la usa, scegli cosa può fare e imposta una scadenza obbligatoria entro {{maximum}} giorni.",
+            "expiryUnavailableTime": "Questo orario non esiste nel tuo fuso orario. Scegli un altro orario."
         },
         "scopes": {
             "legend": "Permessi",
@@ -3286,7 +3289,9 @@
             "neverUsed": "Mai utilizzata",
             "noPermissions": "Nessun permesso",
             "rotate": "Ruota {{name}}",
-            "revoke": "Revoca {{name}}"
+            "revoke": "Revoca {{name}}",
+            "morePermissions_one": "{{count}} altro permesso",
+            "morePermissions_other": "{{count}} altri permessi"
         },
         "status": {
             "active": "Attiva",
@@ -3297,6 +3302,14 @@
             "title": "Revocare “{{name}}”?",
             "description": "Da ora ogni richiesta con questa chiave viene rifiutata. La chiave resta nell’elenco e nel registro attività; non può più essere usata.",
             "confirm": "Revoca"
+        },
+        "effectiveAccess": {
+            "loading": "Verifica delle autorizzazioni della chiave…",
+            "unavailable": "Impossibile verificare le autorizzazioni di questa chiave."
+        },
+        "detail": {
+            "title": "Dettagli della chiave API",
+            "edit": "Modifica chiave API"
         }
     },
     "datePicker": {
