@@ -1,7 +1,10 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Http\Controllers\Settings;
 
+use App\Actions\RenameInstallationOrganisationAction;
 use App\Http\Controllers\Controller;
 use App\Http\Controllers\Settings\Concerns\LogsProjectSettingsUpdateTrait;
 use App\Http\Requests\Settings\UpdateProjectSettingsRequest;
@@ -29,6 +32,7 @@ class ProjectSettingsController extends Controller
     public function edit(): Response
     {
         return Inertia::render('settings/project', [
+            'organisationName' => $this->settings->installationOrganisationName(),
             'project' => $this->projectSettings->forEditOnly([
                 'app_name',
                 'name',
@@ -44,7 +48,7 @@ class ProjectSettingsController extends Controller
     /**
      * Persist general project settings.
      */
-    public function update(UpdateProjectSettingsRequest $request): RedirectResponse
+    public function update(UpdateProjectSettingsRequest $request, RenameInstallationOrganisationAction $renameOrganisation): RedirectResponse
     {
         $values = $request->projectValues();
 
@@ -53,6 +57,12 @@ class ProjectSettingsController extends Controller
             'project',
             $values,
         );
+
+        if ($request->has('organisation_name')) {
+            $name = $request->string('organisation_name')->toString();
+            $renameOrganisation->execute($name);
+            $values['organisation_name'] = $name;
+        }
 
         $this->logProjectSettingsUpdate($request, 'general', $values);
 

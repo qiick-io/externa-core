@@ -33,10 +33,15 @@ type GeneralProjectSettings = Pick<
 
 type Props = {
     project: GeneralProjectSettings;
+    organisationName: string;
 };
 
-function buildFormState(project: GeneralProjectSettings) {
+function buildFormState(
+    project: GeneralProjectSettings,
+    organisationName: string,
+) {
     return {
+        organisation_name: organisationName,
         app_name: project.app_name ?? project.name ?? '',
         description: project.description ?? '',
         url: project.url ?? '',
@@ -49,9 +54,15 @@ function buildFormState(project: GeneralProjectSettings) {
 /**
  * General project settings (identity + reporting links).
  */
-export default function ProjectSettingsPage({ project }: Props) {
+export default function ProjectSettingsPage({
+    project,
+    organisationName,
+}: Props) {
     const { t } = useTranslation();
-    const initialForm = useMemo(() => buildFormState(project), [project]);
+    const initialForm = useMemo(
+        () => buildFormState(project, organisationName),
+        [project, organisationName],
+    );
     const { form, setForm, isDirty, markSaved } =
         useSettingsFormState(initialForm);
 
@@ -88,6 +99,45 @@ export default function ProjectSettingsPage({ project }: Props) {
                                 />
 
                                 <FieldGroup className="gap-6">
+                                    <Field
+                                        data-invalid={
+                                            errors.organisation_name
+                                                ? true
+                                                : undefined
+                                        }
+                                    >
+                                        <FieldLabel htmlFor="organisation_name">
+                                            {t(
+                                                'settings.project.organisationName',
+                                            )}
+                                        </FieldLabel>
+                                        <Input
+                                            id="organisation_name"
+                                            name="organisation_name"
+                                            value={form.organisation_name}
+                                            onChange={(event) =>
+                                                setForm((current) => ({
+                                                    ...current,
+                                                    organisation_name:
+                                                        event.target.value,
+                                                }))
+                                            }
+                                            required
+                                            aria-invalid={
+                                                errors.organisation_name
+                                                    ? true
+                                                    : undefined
+                                            }
+                                            aria-describedby={
+                                                errors.organisation_name
+                                                    ? 'organisation-name-error'
+                                                    : undefined
+                                            }
+                                        />
+                                        <FieldError id="organisation-name-error">
+                                            {errors.organisation_name}
+                                        </FieldError>
+                                    </Field>
                                     <Field
                                         data-invalid={
                                             errors.app_name || errors.name

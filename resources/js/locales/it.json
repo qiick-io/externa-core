@@ -318,7 +318,9 @@
             "checkingLink": "Verifica del link di configurazione…",
             "getLink": "Sul server, esegui php artisan externa:setup-link e apri il link che stampa. Il link funziona una sola volta e scade dopo un’ora.",
             "requiredHint": "I campi contrassegnati con * sono obbligatori.",
-            "organisationName": "Nome dell’organizzazione",
+            "organisationName": "Nome dell’organizzazione (facoltativo)",
+            "organisationNameHint": "Puoi modificarlo in seguito nelle impostazioni.",
+            "invalidLink": "Il link di configurazione non è valido o è scaduto.",
             "submit": "Crea organizzazione e account proprietario",
             "closedTitle": "Externa è già configurata",
             "closedDescription": "Questa installazione ha già un proprietario. Accedi o apri la dashboard.",
@@ -513,6 +515,7 @@
             "passkeysNeedHttps": "Le passkey richiedono HTTPS."
         },
         "project": {
+            "organisationName": "Nome dell’organizzazione",
             "breadcrumb": "Generale",
             "head": "Generale",
             "generalTitle": "Generale",

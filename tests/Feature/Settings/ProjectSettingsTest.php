@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Enums\PermissionEnum;
+use App\Models\Organisation;
 use App\Models\Role;
 use App\Models\User;
 use App\Services\Settings\ProjectSettingsService;
@@ -31,6 +32,18 @@ test('users without permission receive 403 on project get and put', function () 
     $this->actingAs($user)
         ->put(route('project.update'), baseProjectPayload())
         ->assertForbidden();
+});
+
+test('renames the installation organisation without replacing it', function (): void {
+    $manager = grantProjectSettingsPermissions(User::factory()->create(), [PermissionEnum::CanManageProjectSettings->value]);
+    $this->actingAs($manager)->put(route('project.update'), baseProjectPayload(['organisation_name' => 'Renamed Studio']))
+        ->assertRedirect(route('project.edit'));
+    $this->actingAs($manager)->put(route('project.update'), baseProjectPayload())
+        ->assertRedirect(route('project.edit'));
+
+    $this->assertDatabaseHas('organisations', ['id' => Organisation::DEFAULT_ID, 'name' => 'Renamed Studio']);
+    $this->actingAs($manager)->get(route('project.edit'))
+        ->assertInertia(fn (AssertableInertia $page) => $page->where('organisationName', 'Renamed Studio'));
 });
 
 test('authorized users can view and update project settings', function () {

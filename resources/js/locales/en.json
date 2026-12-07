@@ -318,7 +318,9 @@
             "checkingLink": "Checking the setup link…",
             "getLink": "On the server, run php artisan externa:setup-link and open the link it prints. The link works once and expires after one hour.",
             "requiredHint": "Fields marked with * are required.",
-            "organisationName": "Organisation name",
+            "organisationName": "Organisation name (optional)",
+            "organisationNameHint": "You can change this later in Settings.",
+            "invalidLink": "This setup link is invalid or has expired.",
             "submit": "Create organisation and owner",
             "closedTitle": "Externa is already set up",
             "closedDescription": "This install already has an owner. Sign in or open the dashboard.",
@@ -513,6 +515,7 @@
             "passkeysNeedHttps": "Passkeys need HTTPS."
         },
         "project": {
+            "organisationName": "Organisation name",
             "breadcrumb": "General",
             "head": "General",
             "generalTitle": "General",
