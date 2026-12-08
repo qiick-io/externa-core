@@ -443,6 +443,7 @@ export function useAiChat(options: UseAiChatOptions = {}) {
         abortControllerRef.current = abortController;
 
         const settleTurn = (): void => {
+            // oxlint-disable-next-line react/immutability -- turn-local completion flag, not render state
             completed = true;
             inFlightTurnRef.current = null;
             abortControllerRef.current = null;
