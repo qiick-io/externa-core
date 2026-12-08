@@ -9,6 +9,13 @@ Version source of truth: `composer.json` `version` (mirrored in `package.json`).
 
 ## [Unreleased]
 
+## [1.5.10] - 2026-12-08
+
+### Security
+
+- Update Vite+ from 1.4.0 to 1.5.1 to fix GHSA-5qr3-w62x-jmwx (project-configured registry code execution).
+- Update `spomky-labs/cbor-php`, `spomky-labs/pki-framework` and `web-auth/webauthn-lib` to patched releases to resolve passkey security advisories.
+
 ## [1.5.9] - 2026-12-04
 
 ### Security
