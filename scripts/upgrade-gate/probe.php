@@ -52,7 +52,12 @@ if ($phase === 'seed') {
         fn (string $migration): bool => $prerequisites[$migration] ?? true,
     ));
     $snapshot = ReleaseUpgradeFixtures::seed($pending);
-    if (DB::getDriverName() === 'mysql') {
+    // The UTC normalization is only valid when the target converts the group tables'
+    // TIMESTAMP columns to DATETIME (2026_12_03_114004_enforce_access_group_boundaries).
+    // On a target that keeps TIMESTAMP, the after-read stays in the session time zone and
+    // the raw snapshot comparison is already frame-consistent.
+    if (DB::getDriverName() === 'mysql'
+        && in_array('2026_12_03_114004_enforce_access_group_boundaries', $availableMigrations, true)) {
         $snapshot['mysqlGroupTimestampsUtc'] = snapshotGateGroupTimestampsUtc($snapshot['tables']);
     }
 
