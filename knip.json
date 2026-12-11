@@ -12,7 +12,6 @@
         "resources/js/enums/permission-enum.ts",
         "resources/js/components/admin/data-table-faceted-filter.tsx",
         "resources/js/components/layout/page-header.tsx",
-        "resources/js/components/stat-card.tsx",
         "resources/js/lib/ai-message-parts.ts",
         "resources/js/lib/live-announcer.ts",
         "resources/js/lib/toast.ts",
@@ -42,6 +41,10 @@
             "types"
         ],
         "resources/js/components/form-footer-actions.tsx": [
+            "types"
+        ],
+        "resources/js/components/charts/kpi-tile.tsx": [
+            "exports",
             "types"
         ]
     }

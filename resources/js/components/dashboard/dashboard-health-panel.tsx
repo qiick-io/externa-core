@@ -1,7 +1,8 @@
 import { Activity, Inbox } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { PageEmptyState } from '@/components/admin/page-empty-state';
-import { StatCard } from '@/components/stat-card';
+import { KpiTile } from '@/components/charts/kpi-tile';
+import { Badge } from '@/components/ui/badge';
 import {
     Card,
     CardContent,
@@ -19,13 +20,20 @@ import {
 } from '@/components/ui/table';
 import { DashboardBarChart } from '@/components/dashboard/dashboard-bar-chart';
 import type { HealthMetrics } from '@/components/dashboard/dashboard-types';
+import { PermissionEnum } from '@/enums/permission-enum';
+import { useCan } from '@/hooks/use-can';
+import jobs from '@/routes/jobs';
 
 /**
- * The Health tab: queue, broadcast and Redis status, Pulse counters for the last 24 hours
- * and Horizon workloads, each with its own empty state when the service is not available.
+ * The Health tab: a services card with the queue, broadcast, Redis and Horizon status, the
+ * pending jobs, Pulse counters for the last 24 hours and Horizon workloads, each with its own
+ * empty state when the service is not available. Statuses are badges, not key numbers.
+ * Job counts link to the job monitor only when it lists the same store; Horizon and Pulse
+ * have their own non-Inertia dashboards, so their tiles stay unlinked.
  */
 export function DashboardHealthPanel({ health }: { health?: HealthMetrics }) {
     const { t } = useTranslation();
+    const { can } = useCan();
 
     if (!health) {
         return (
@@ -39,6 +47,12 @@ export function DashboardHealthPanel({ health }: { health?: HealthMetrics }) {
     }
 
     const horizon = health.horizon;
+    const jobsHref = can(PermissionEnum.CanShowJobs)
+        ? jobs.index.url()
+        : undefined;
+    // The job monitor lists the database `jobs` table only.
+    const pendingJobsHref =
+        health.queue_connection === 'database' ? jobsHref : undefined;
     const pulseQuiet =
         health.exceptions_24h === 0 &&
         health.slow_jobs_24h === 0 &&
@@ -57,14 +71,7 @@ export function DashboardHealthPanel({ health }: { health?: HealthMetrics }) {
     const pulseContext = health.pulse_enabled
         ? t('dashboard.healthPulseDesc', { ingest: health.pulse_ingest })
         : t('dashboard.healthPulseOff');
-    const horizonStats = [
-        {
-            label: t('dashboard.healthHorizonStatus'),
-            value:
-                horizon.status === 'running'
-                    ? t('dashboard.healthHorizonRunning')
-                    : t('dashboard.healthHorizonStopped'),
-        },
+    const horizonStats: { label: string; value: string; href?: string }[] = [
         {
             label: t('dashboard.healthHorizonPending'),
             value: horizon.pending.toLocaleString(),
@@ -84,53 +91,36 @@ export function DashboardHealthPanel({ health }: { health?: HealthMetrics }) {
         {
             label: t('dashboard.healthFailedJobs'),
             value: health.failed_jobs.toLocaleString(),
+            href: jobsHref,
         },
     ];
 
     return (
         <div className="flex flex-col gap-4" data-test="dashboard-health">
-            <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-12">
-                <StatCard
-                    className="xl:col-span-3"
-                    label={t('dashboard.healthQueue')}
-                    value={health.queue_connection}
-                />
-                <StatCard
-                    className="xl:col-span-3"
-                    label={t('dashboard.healthBroadcast')}
-                    value={health.broadcast_connection}
-                />
-                <StatCard
-                    className="xl:col-span-3"
-                    label={t('dashboard.healthRedis')}
-                    value={
-                        health.redis_ok
-                            ? t('dashboard.healthOk')
-                            : t('dashboard.healthDown')
-                    }
-                />
-                <StatCard
-                    className="xl:col-span-3"
+            <section className="grid grid-cols-1 gap-4 xl:grid-cols-12">
+                <HealthServicesCard health={health} />
+                <KpiTile
+                    className="xl:col-span-4"
                     label={t('dashboard.healthPendingJobs')}
                     value={health.pending_jobs.toLocaleString()}
-                    headline={t('dashboard.statFailedJobsHeadline', {
+                    secondary={t('dashboard.statFailedJobsHeadline', {
                         count: health.failed_jobs,
                     })}
+                    href={pendingJobsHref}
                 />
             </section>
 
             {health.pulse_available ? (
                 <section
-                    className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-12"
+                    className="grid grid-cols-1 gap-4 sm:grid-cols-2 sm:*:last:odd:col-span-2 xl:grid-cols-3 xl:*:last:odd:col-span-1"
                     aria-label={t('dashboard.healthPulseTitle')}
                 >
                     {pulseChart.map((row) => (
-                        <StatCard
+                        <KpiTile
                             key={row.metric}
-                            className="xl:col-span-4"
                             label={row.metric}
                             value={row.count.toLocaleString()}
-                            context={pulseContext}
+                            secondary={pulseContext}
                         />
                     ))}
                 </section>
@@ -200,16 +190,16 @@ export function DashboardHealthPanel({ health }: { health?: HealthMetrics }) {
 
             {horizon.available ? (
                 <section
-                    className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-12"
+                    className="grid grid-cols-1 gap-4 sm:grid-cols-2 sm:*:last:odd:col-span-2 xl:grid-cols-5 xl:*:last:odd:col-span-1"
                     aria-label={t('dashboard.healthHorizonTitle')}
                 >
                     {horizonStats.map((stat) => (
-                        <StatCard
+                        <KpiTile
                             key={stat.label}
-                            className="xl:col-span-4"
                             label={stat.label}
                             value={stat.value}
-                            context={t('dashboard.healthHorizonTitle')}
+                            secondary={t('dashboard.healthHorizonTitle')}
+                            href={stat.href}
                         />
                     ))}
                 </section>
@@ -317,5 +307,77 @@ export function DashboardHealthPanel({ health }: { health?: HealthMetrics }) {
                 </Card>
             </section>
         </div>
+    );
+}
+
+/**
+ * The service statuses: readings, not counts, so badges rather than KPI tiles. The badge text
+ * carries the state; its colour only repeats it.
+ */
+function HealthServicesCard({ health }: { health: HealthMetrics }) {
+    const { t } = useTranslation();
+    const horizon = health.horizon;
+    const services = [
+        {
+            label: t('dashboard.healthQueue'),
+            value: health.queue_connection || t('dashboard.healthNotSet'),
+            variant: 'secondary' as const,
+        },
+        {
+            label: t('dashboard.healthBroadcast'),
+            value: health.broadcast_connection || t('dashboard.healthNotSet'),
+            variant: 'secondary' as const,
+        },
+        {
+            label: t('dashboard.healthRedis'),
+            value: health.redis_ok
+                ? t('dashboard.healthOk')
+                : t('dashboard.healthDown'),
+            variant: health.redis_ok
+                ? ('success' as const)
+                : ('destructive' as const),
+        },
+        ...(horizon.available
+            ? [
+                  {
+                      label: t('dashboard.healthHorizonTitle'),
+                      value:
+                          horizon.status === 'running'
+                              ? t('dashboard.healthHorizonRunning')
+                              : t('dashboard.healthHorizonStopped'),
+                      variant:
+                          horizon.status === 'running'
+                              ? ('success' as const)
+                              : ('destructive' as const),
+                  },
+              ]
+            : []),
+    ];
+
+    return (
+        <Card className="xl:col-span-8">
+            <CardHeader className="pb-3">
+                <CardTitle>{t('dashboard.healthServicesTitle')}</CardTitle>
+            </CardHeader>
+            <CardContent>
+                <dl className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                    {services.map((service) => (
+                        <div
+                            key={service.label}
+                            className="flex flex-col gap-1.5"
+                        >
+                            <dt className="text-sm text-muted-foreground">
+                                {service.label}
+                            </dt>
+                            <dd>
+                                <Badge variant={service.variant}>
+                                    {service.value}
+                                </Badge>
+                            </dd>
+                        </div>
+                    ))}
+                </dl>
+            </CardContent>
+        </Card>
     );
 }
