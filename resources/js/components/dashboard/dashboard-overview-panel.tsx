@@ -1,14 +1,18 @@
 import { useTranslation } from 'react-i18next';
-import { StatCard } from '@/components/stat-card';
+import { KpiTile } from '@/components/charts/kpi-tile';
+import { PermissionEnum } from '@/enums/permission-enum';
+import { useCan } from '@/hooks/use-can';
 import { formatBytes } from '@/lib/format';
+import files from '@/routes/files';
 import { DashboardActivityStorageRow } from '@/components/dashboard/dashboard-activity-storage-row';
 import { DashboardAuditRow } from '@/components/dashboard/dashboard-audit-row';
 import { DashboardInsightsSection } from '@/components/dashboard/dashboard-insights-section';
 import type { DashboardOverviewMetrics } from '@/components/dashboard/dashboard-types';
 
 /**
- * The Overview tab: file and upload stat cards, then the insights, activity / storage and
- * audit rows. The defaults cover props the server leaves out of older payloads.
+ * The Overview tab: file and upload key numbers, then the insights, activity / storage and
+ * audit rows. The defaults cover props the server leaves out of older payloads. Files links
+ * to the file manager when the viewer may open it; the uploads have no list to open.
  */
 export function DashboardOverviewPanel({
     latestActivity,
@@ -25,35 +29,37 @@ export function DashboardOverviewPanel({
     contentEventBreakdown = { created: 0, updated: 0, deleted: 0 },
 }: DashboardOverviewMetrics) {
     const { t } = useTranslation();
+    const { can } = useCan();
+    const filesHref = can(PermissionEnum.CanShowFiles)
+        ? files.index.url()
+        : undefined;
 
     return (
         <div className="flex flex-col gap-4">
-            <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-12">
-                <StatCard
-                    className="xl:col-span-3"
+            {/* No sparklines or deltas: none of these counts keeps a previous period. */}
+            <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+                <KpiTile
                     label={t('dashboard.files')}
                     value={fileStats.files_count.toLocaleString()}
-                    headline={t('dashboard.statFilesHeadline', {
+                    secondary={t('dashboard.statFilesHeadline', {
                         count: fileStats.folders_count,
                     })}
+                    href={filesHref}
                 />
-                <StatCard
-                    className="xl:col-span-3"
+                <KpiTile
                     label={t('dashboard.totalSize')}
                     value={formatBytes(fileStats.files_size_sum)}
-                    context={t('dashboard.statSizeContext')}
+                    secondary={t('dashboard.statSizeContext')}
                 />
-                <StatCard
-                    className="xl:col-span-3"
+                <KpiTile
                     label={t('dashboard.statUploadsInProgress')}
                     value={uploadHealth.in_progress_count.toLocaleString()}
-                    context={t('dashboard.statInProgressContext')}
+                    secondary={t('dashboard.statInProgressContext')}
                 />
-                <StatCard
-                    className="xl:col-span-3"
+                <KpiTile
                     label={t('dashboard.statStaleUploads')}
                     value={uploadHealth.stale_count.toLocaleString()}
-                    context={t('dashboard.statStaleContext')}
+                    secondary={t('dashboard.statStaleContext')}
                 />
             </section>
 
