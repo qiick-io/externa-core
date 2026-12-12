@@ -51,7 +51,7 @@ test('authentication security saves shared password policy and oidc toggle field
 
     $this->actingAs($user)
         ->put(route('project.security.update'), baseSecurityPayload([
-            'password_policy' => 'medium',
+            'password_policy' => 'strong',
             'login_max_attempts' => 7,
             'two_factor_required' => false,
             'oidc_enabled' => false,
@@ -69,7 +69,7 @@ test('authentication security saves shared password policy and oidc toggle field
     $repository = app(SettingsRepositoryService::class);
 
     expect($repository->get(SettingsRepositoryService::SCOPE_PROJECT, 'project', 'password_policy'))
-        ->toBe('medium')
+        ->toBe('strong')
         ->and($repository->get(SettingsRepositoryService::SCOPE_PROJECT, 'project', 'login_max_attempts'))
         ->toBe(7)
         ->and($repository->get(SettingsRepositoryService::SCOPE_PROJECT, 'project', 'oidc_enabled'))

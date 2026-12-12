@@ -6,6 +6,7 @@ namespace App\Services\Settings\Project;
 
 use App\Services\Settings\ProjectSettingsService;
 use App\Traits\NormalizesProjectSettingValuesTrait;
+use Closure;
 use Illuminate\Validation\Rules\Password;
 
 /**
@@ -21,6 +22,19 @@ use Illuminate\Validation\Rules\Password;
 class ProjectSecuritySettingsService
 {
     use NormalizesProjectSettingValuesTrait;
+
+    /** NIST SP 800-63B-4 §3.1.1.2: at least 15 characters when the password can be the only factor. */
+    public const PASSWORD_MIN_LENGTH = 15;
+
+    /** Well above the 64 characters NIST asks verifiers to accept. */
+    public const PASSWORD_MAX_LENGTH = 128;
+
+    /**
+     * bcrypt reads only the first 72 bytes. Hashes are bcrypt until the Argon2id
+     * release, which accepts a bcrypt match only below this length, so a longer
+     * password written now could not sign in after the upgrade.
+     */
+    public const BCRYPT_MAX_BYTES = 72;
 
     public function __construct(
         private readonly ProjectSettingsService $projectSettings,
@@ -61,26 +75,36 @@ class ProjectSecuritySettingsService
         return max(1, (int) $this->projectSettings->raw()['login_max_attempts']);
     }
 
+    /**
+     * Always `strong`: a password can be the only factor (a user with a passkey and
+     * no TOTP signs in with the password alone), so no shorter policy applies.
+     */
     public function passwordPolicy(): string
     {
         return $this->projectSettings->raw()['password_policy'];
     }
 
+    /** Have I Been Pwned range check (k-anonymity); off by default, as it calls an outside service. */
+    public function isBreachCheckEnabled(): bool
+    {
+        return (bool) $this->projectSettings->raw()['breach_check'];
+    }
+
     /**
-     * Password rule driven by project password_policy.
+     * NIST SP 800-63B-4 §3.1.1.2: a length rule only, with no composition rules,
+     * plus the breach check when the operator turns it on.
      */
     public function passwordRule(): Password
     {
-        return match ($this->passwordPolicy()) {
-            'weak' => Password::min(6),
-            'strong' => Password::min(12)
-                ->mixedCase()
-                ->letters()
-                ->numbers()
-                ->symbols()
-                ->uncompromised(),
-            default => Password::min(8)->mixedCase()->numbers(),
-        };
+        $rule = Password::min(self::PASSWORD_MIN_LENGTH)
+            ->max(self::PASSWORD_MAX_LENGTH)
+            ->rules([function (string $attribute, mixed $value, Closure $fail): void {
+                if (is_string($value) && strlen($value) >= self::BCRYPT_MAX_BYTES) {
+                    $fail('validation.password.bytes')->translate(['max' => self::BCRYPT_MAX_BYTES - 1]);
+                }
+            }]);
+
+        return $this->isBreachCheckEnabled() ? $rule->uncompromised() : $rule;
     }
 
     public function isOidcEnabled(): bool
@@ -159,17 +183,15 @@ class ProjectSecuritySettingsService
      */
     public function normalize(array $raw): array
     {
-        $policy = is_string($raw['password_policy'] ?? null) ? $raw['password_policy'] : 'weak';
-        if (! in_array($policy, config('settings.project.password_policies', ['weak']), true)) {
-            $policy = 'weak';
-        }
 
         $attempts = is_numeric($raw['login_max_attempts'] ?? null)
             ? (int) $raw['login_max_attempts']
             : 5;
 
         return [
-            'password_policy' => $policy,
+            // A stored weak or medium value from 1.5 reads as strong; the row is not rewritten.
+            'password_policy' => 'strong',
+            'breach_check' => (bool) ($raw['breach_check'] ?? false),
             'login_max_attempts' => max(1, min(100, $attempts)),
             'registration_enabled' => (bool) ($raw['registration_enabled'] ?? false),
             'default_user_role' => is_string($raw['default_user_role'] ?? null) && $raw['default_user_role'] !== ''

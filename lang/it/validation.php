@@ -110,6 +110,7 @@ return [
     'not_regex' => 'Il formato di :attribute non è valido.',
     'numeric' => ':Attribute deve essere un numero.',
     'password' => [
+        'bytes' => ':Attribute non può superare :max byte.',
         'letters' => ':Attribute deve contenere almeno un carattere.',
         'mixed' => ':Attribute deve contenere almeno un carattere maiuscolo ed un carattere minuscolo.',
         'numbers' => ':Attribute deve contenere almeno un numero.',

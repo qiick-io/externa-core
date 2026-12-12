@@ -15,6 +15,30 @@ Keep the current Passport signing keys and the same HTTPS `APP_URL` across upgra
 
 Connectors send the RFC 8707 resource identifier `{APP_URL}/mcp`. Private-use redirect schemes still require `MCP_OAUTH_CUSTOM_SCHEMES`. Unused registrations and blocked redirect hosts still follow their existing retention and enforcement rules.
 
+### Password policy and the Argon2id preparation
+
+This release prepares the move to Argon2id password hashes, which the next
+minor makes. Upgrade through this release before that one, and roll that one
+back only to this release, never further.
+
+- **Policy.** New and changed passwords need 15 to 128 characters, with no
+  composition rules (NIST SP 800-63B-4 §3.1.1.2). Externa always uses this
+  policy, because a user with a passkey and no TOTP signs in with the
+  password alone. A stored `weak` or `medium` setting reads as `strong`;
+  existing passwords keep working until they are changed.
+- **Breach check.** **Check new passwords against known breaches** sends the
+  first five characters of the password's SHA-1 hash to Have I Been Pwned. It
+  is off by default; turn it on only if the server may call
+  `api.pwnedpasswords.com`.
+- **Hashing.** `config/hashing.php` keeps writing bcrypt, also verifies
+  Argon2id hashes and turns off rehashing at sign-in. Do not set
+  `HASH_DRIVER`; this release ignores it.
+- **72 bytes.** bcrypt reads only the first 72 bytes, so new passwords must be
+  shorter than 72 bytes until the Argon2id release. Users whose current
+  password is 72 bytes or longer still sign in on this release, but the
+  Argon2id release refuses that password: they reset it through
+  **Forgot password**, which needs no sign-in.
+
 ### Public registration (temporary fleet divergence)
 
 Externa keeps Fortify `Features::registration()` so existing installs that turned

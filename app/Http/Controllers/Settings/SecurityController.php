@@ -10,6 +10,7 @@ use App\Http\Requests\Settings\TwoFactorAuthenticationRequest;
 use App\Services\Settings\Project\ProjectSecuritySettingsService;
 use Illuminate\Auth\Middleware\RequirePassword;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Support\Facades\Hash;
 use Inertia\Inertia;
 use Inertia\Response;
 use Laravel\Fortify\Features;
@@ -86,7 +87,7 @@ class SecurityController extends Controller
     public function update(PasswordUpdateRequest $request): RedirectResponse
     {
         $request->user()->update([
-            'password' => $request->password,
+            'password' => Hash::make($request->string('password')->toString()),
         ]);
 
         return back();

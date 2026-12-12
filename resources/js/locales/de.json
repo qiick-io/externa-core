@@ -538,18 +538,18 @@
             "passwordPolicy": "Passwortsicherheit",
             "passwordPolicies": {
                 "weak": {
-                    "label": "Schwach",
-                    "description": "Mindestens 6 Zeichen. Keine Groß-/Kleinschreibung, Zahlen oder Sonderzeichen erforderlich."
+                    "label": "Schwach"
                 },
                 "medium": {
-                    "label": "Mittel",
-                    "description": "Mindestens 8 Zeichen, mit Groß- und Kleinbuchstaben sowie mindestens einer Zahl."
+                    "label": "Mittel"
                 },
                 "strong": {
                     "label": "Stark",
-                    "description": "Mindestens 12 Zeichen, Groß-/Kleinbuchstaben, Buchstaben, Zahlen, Sonderzeichen und nicht in bekannten Datenlecks."
+                    "description": "Mindestens 15 und höchstens 128 Zeichen, kürzer als 72 Bytes. Lange Passphrasen sind willkommen; eine Mischung von Zeichenarten ist nicht nötig."
                 }
             },
+            "breachCheck": "Neue Passwörter mit bekannten Datenlecks abgleichen",
+            "breachCheckHint": "Sendet die ersten 5 Zeichen des SHA-1-Hashes des Passworts an Have I Been Pwned (k-Anonymität); das Passwort selbst verlässt den Server nie. Standardmäßig aus.",
             "loginMaxAttempts": "Max. Login-Versuche pro Minute",
             "twoFactorRequired": "Zwei-Faktor-Authentifizierung für alle Benutzer verlangen",
             "twoFactorRequiredHint": "Wenn aktiv, müssen Benutzer TOTP-2FA aktivieren oder einen Passkey auf der Sicherheitsseite registrieren, bevor sie die App nutzen.",

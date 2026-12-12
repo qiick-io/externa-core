@@ -15,7 +15,6 @@ import {
     TooltipTrigger,
 } from '@/components/ui/tooltip';
 import { evaluatePasswordStrength } from '@/lib/password-strength';
-import type { PasswordPolicy } from '@/lib/password-strength';
 import { cn } from '@/lib/utils';
 
 type PasswordInputProps = Omit<ComponentProps<'input'>, 'type'> & {
@@ -24,7 +23,6 @@ type PasswordInputProps = Omit<ComponentProps<'input'>, 'type'> & {
     generateLabel?: string;
     onGenerated?: (password: string) => void;
     showStrength?: boolean;
-    strengthPolicy?: PasswordPolicy;
     strengthId?: string;
 };
 
@@ -82,7 +80,6 @@ export default function PasswordInput({
     generateLabel,
     onGenerated,
     showStrength = false,
-    strengthPolicy = 'medium',
     strengthId,
     ...props
 }: PasswordInputProps) {
@@ -94,9 +91,7 @@ export default function PasswordInput({
             : typeof props.defaultValue === 'string'
               ? props.defaultValue
               : '';
-    const strength = showStrength
-        ? evaluatePasswordStrength(value, strengthPolicy)
-        : null;
+    const strength = showStrength ? evaluatePasswordStrength(value) : null;
     const meterColor =
         strength?.level === 'strong'
             ? '[&_[data-slot=progress-indicator]]:bg-success'
@@ -174,7 +169,7 @@ export default function PasswordInput({
                     />
                     <p className="text-xs text-muted-foreground">
                         {t(
-                            `settings.project.passwordPolicies.${strengthPolicy}.description`,
+                            'settings.project.passwordPolicies.strong.description',
                         )}
                     </p>
                     {value !== '' && (

@@ -24,11 +24,12 @@ class UpdateProjectSecuritySettingsRequest extends FormRequest
      */
     public function rules(): array
     {
-        $policies = config('settings.project.password_policies', ['medium']);
+        $policies = config('settings.project.password_policies', ['strong']);
         $guard = config('auth.defaults.guard', 'web');
 
         return [
             'password_policy' => ['required', 'string', Rule::in($policies)],
+            'breach_check' => ['required', 'boolean'],
             'login_max_attempts' => ['required', 'integer', 'min:1', 'max:100'],
             'registration_enabled' => ['required', 'boolean'],
             'default_user_role' => [
@@ -94,6 +95,7 @@ class UpdateProjectSecuritySettingsRequest extends FormRequest
 
         return [
             'password_policy' => $validated['password_policy'],
+            'breach_check' => (bool) $validated['breach_check'],
             'login_max_attempts' => (int) $validated['login_max_attempts'],
             'registration_enabled' => (bool) $validated['registration_enabled'],
             'default_user_role' => $validated['default_user_role'] ?? null,

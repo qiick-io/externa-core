@@ -69,7 +69,7 @@ it('creates a super admin in production when a strong INITIAL_SUPER_ADMIN_PASSWO
     $this->seed([PermissionSeeder::class, RoleSeeder::class]);
 
     app()->detectEnvironment(fn (): string => 'production');
-    config(['super_admin.password' => 'Password1']);
+    config(['super_admin.password' => 'harbour-lantern-copper']);
 
     $this->artisan('db:seed', ['--class' => CreateSuperAdminSeeder::class, '--force' => true])
         ->assertSuccessful();
@@ -77,7 +77,7 @@ it('creates a super admin in production when a strong INITIAL_SUPER_ADMIN_PASSWO
     $user = User::query()->where('email', 'superadmin@example.com')->first();
 
     expect($user)->not->toBeNull()
-        ->and(Hash::check('Password1', $user->password))->toBeTrue()
+        ->and(Hash::check('harbour-lantern-copper', $user->password))->toBeTrue()
         ->and($user->hasRole(RoleEnum::SuperAdmin->value))->toBeTrue();
 });
 

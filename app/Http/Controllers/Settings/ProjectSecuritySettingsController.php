@@ -34,6 +34,7 @@ class ProjectSecuritySettingsController extends Controller
         return Inertia::render('settings/project/security', [
             'project' => $this->projectSettings->forEditOnly([
                 'password_policy',
+                'breach_check',
                 'login_max_attempts',
                 'registration_enabled',
                 'default_user_role',
@@ -60,7 +61,6 @@ class ProjectSecuritySettingsController extends Controller
                 ])
                 ->values()
                 ->all(),
-            'passwordPolicies' => config('settings.project.password_policies', ['medium']),
             'oidcCallbackUrl' => url('/auth/oidc/callback'),
             'oidcBackchannelLogoutUrl' => url('/auth/oidc/backchannel-logout'),
         ]);

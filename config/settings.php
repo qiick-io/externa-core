@@ -47,6 +47,7 @@ return [
             'fallback_content_locales',
             'sidebar_modules',
             'password_policy',
+            'breach_check',
             'login_max_attempts',
             'registration_enabled',
             'default_user_role',
@@ -103,8 +104,10 @@ return [
                 ['id' => 'groups', 'enabled' => true, 'locked' => false],
                 ['id' => 'settings', 'enabled' => true, 'locked' => false],
             ],
-            // ponytail: weak matches prior non-prod Password::defaults(null); tighten via settings UI
-            'password_policy' => 'weak',
+            // NIST SP 800-63B-4: 15 characters, no composition rules (ProjectSecuritySettingsService).
+            'password_policy' => 'strong',
+            // Have I Been Pwned range check; off so a self-hosted install calls no outside service.
+            'breach_check' => false,
             'login_max_attempts' => 5,
             // Secure-by-default for fresh installs; existing DB-stored values win (#272).
             'registration_enabled' => false,
@@ -209,7 +212,7 @@ return [
         'sidebar_pinned_module_ids' => [
             'ai',
         ],
-        'password_policies' => ['weak', 'medium', 'strong'],
+        'password_policies' => ['strong'],
         'allowed_transformations' => ['thumbnail'],
         // Fits mapped in FileTransformService (GD). Formats limited to what GD can encode.
         'transform_fits' => ['contain', 'cover', 'inside', 'outside'],

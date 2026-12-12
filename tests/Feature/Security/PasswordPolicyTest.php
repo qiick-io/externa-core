@@ -1,0 +1,111 @@
+<?php
+
+declare(strict_types=1);
+
+use App\Enums\PermissionEnum;
+use App\Models\User;
+use App\Services\Settings\ProjectSettingsService;
+use App\Services\Settings\SettingsRepositoryService;
+use Database\Seeders\PermissionSeeder;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\Rules\Password;
+
+/*
+ * NIST SP 800-63B-4 password policy and the preparation release for Argon2id:
+ * bcrypt writes, Argon2id reads, no rehash at sign-in.
+ */
+
+function passwordPasses(string $password): bool
+{
+    return Validator::make(['password' => $password], ['password' => [Password::defaults()]])->passes();
+}
+
+function storeRawPasswordHash(User $user, string $hash): void
+{
+    // The hashed cast refuses a hash of another algorithm, so write the column directly, as 1.6 would.
+    DB::table('users')->where('id', $user->getKey())->update(['password' => $hash]);
+}
+
+it('accepts 15 characters with no composition and refuses 14', function () {
+    expect(passwordPasses('harbour lantern'))->toBeTrue()
+        ->and(passwordPasses('harbourlantern'))->toBeFalse()
+        ->and(passwordPasses(str_repeat('é', 15)))->toBeTrue();
+});
+
+it('refuses a password of 72 bytes or more while hashes are bcrypt', function () {
+    expect(passwordPasses(str_repeat('a', 71)))->toBeTrue()
+        ->and(passwordPasses(str_repeat('a', 72)))->toBeFalse()
+        ->and(passwordPasses(str_repeat('é', 36)))->toBeFalse();
+});
+
+it('reads a stored weak or medium policy as strong without rewriting the row', function (string $stored) {
+    app(SettingsRepositoryService::class)->set(SettingsRepositoryService::SCOPE_PROJECT, 'project', 'password_policy', $stored);
+    app()->forgetScopedInstances();
+
+    expect(app(ProjectSettingsService::class)->security()->passwordPolicy())->toBe('strong')
+        ->and(passwordPasses('Short1!x'))->toBeFalse()
+        ->and(app(SettingsRepositoryService::class)->get(SettingsRepositoryService::SCOPE_PROJECT, 'project', 'password_policy'))->toBe($stored);
+})->with(['weak', 'medium']);
+
+it('makes no breach lookup unless the operator turns breach_check on', function () {
+    Http::preventStrayRequests();
+    $suffix = strtoupper(substr(sha1('harbour lantern copper'), 5));
+    Http::fake(['api.pwnedpasswords.com/*' => Http::response("{$suffix}:42\r\n")]);
+
+    expect(passwordPasses('harbour lantern copper'))->toBeTrue();
+    Http::assertNothingSent();
+
+    app(SettingsRepositoryService::class)->set(SettingsRepositoryService::SCOPE_PROJECT, 'project', 'breach_check', true);
+    app()->forgetScopedInstances();
+
+    expect(passwordPasses('harbour lantern copper'))->toBeFalse();
+    Http::assertSent(fn ($request): bool => str_starts_with($request->url(), 'https://api.pwnedpasswords.com/range/'.strtoupper(substr(sha1('harbour lantern copper'), 0, 5))));
+});
+
+it('writes bcrypt and verifies an Argon2id hash written by the next release', function () {
+    expect(password_get_info(Hash::make('harbour lantern copper'))['algoName'])->toBe('bcrypt')
+        ->and(Hash::check('harbour lantern copper', password_hash('harbour lantern copper', PASSWORD_ARGON2ID)))->toBeTrue();
+});
+
+it('signs in with an Argon2id or old-cost bcrypt hash and never rewrites it', function (string $algorithm, array $options) {
+    $this->seed(PermissionSeeder::class);
+    $user = User::factory()->create();
+    $user->givePermissionTo(PermissionEnum::CanShowDashboard->value);
+    $stored = password_hash('harbour lantern copper', $algorithm, $options);
+    storeRawPasswordHash($user, $stored);
+
+    $this->post(route('login.store'), ['email' => $user->email, 'password' => 'harbour lantern copper']);
+
+    $this->assertAuthenticatedAs($user);
+    expect(DB::table('users')->where('id', $user->getKey())->value('password'))->toBe($stored);
+})->with([
+    'argon2id' => [PASSWORD_ARGON2ID, []],
+    'bcrypt at another cost' => [PASSWORD_BCRYPT, ['cost' => 5]],
+]);
+
+it('refuses a wrong password against an Argon2id hash', function () {
+    $user = User::factory()->create();
+    storeRawPasswordHash($user, password_hash('harbour lantern copper', PASSWORD_ARGON2ID));
+
+    $this->post(route('login.store'), ['email' => $user->email, 'password' => 'harbour lantern coppe']);
+
+    $this->assertGuest();
+});
+
+it('hashes a hash-shaped password from an administrator instead of storing it as given', function () {
+    $this->seed(PermissionSeeder::class);
+    $admin = User::factory()->create();
+    $admin->givePermissionTo([PermissionEnum::CanCreateUsers->value, PermissionEnum::CanEditUsers->value]);
+    $user = User::factory()->create();
+    $hashShaped = Hash::make('someone else entirely');
+
+    $this->actingAs($admin)->put(route('users.update', $user), ['first_name' => 'Edited', 'password' => $hashShaped]);
+
+    $stored = $user->refresh()->password;
+    expect($stored)->not->toBe($hashShaped)
+        ->and(Hash::check($hashShaped, $stored))->toBeTrue()
+        ->and(Hash::check('someone else entirely', $stored))->toBeFalse();
+});

@@ -1178,7 +1178,7 @@ test('manage users tool creates user with CanCreateUsers', function () {
         'first_name' => 'Ai',
         'last_name' => 'Created',
         'email' => 'ai.created@example.com',
-        'password' => 'password',
+        'password' => 'harbour-lantern-copper',
     ]));
 
     expect($result)->toContain('"ok": true')

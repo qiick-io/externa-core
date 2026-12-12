@@ -19,6 +19,7 @@ use App\Services\Users\UsernameUniquenessService;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\Rules\Password;
 use Illuminate\Validation\ValidationException;
 use Laravel\Ai\Contracts\Approvable;
@@ -205,7 +206,7 @@ class ManageUsers implements Approvable, ClassifiesToolActionsContract, Tool
             'last_name' => trim((string) $request->string('last_name')) ?: null,
             'email' => $email,
             'username' => $username,
-            'password' => $password,
+            'password' => Hash::make($password),
             'is_active' => $request->has('is_active') ? $request->boolean('is_active') : true,
             'organisation_id' => app(OrganisationScopeService::class)->organisation($actor),
         ]);
@@ -304,7 +305,7 @@ class ManageUsers implements Approvable, ClassifiesToolActionsContract, Tool
                 return $passwordError;
             }
 
-            $attributes['password'] = $password;
+            $attributes['password'] = Hash::make($password);
         }
 
         if ($request->has('is_active')) {
@@ -469,7 +470,7 @@ class ManageUsers implements Approvable, ClassifiesToolActionsContract, Tool
 
     private function validatePassword(string $password): ?string
     {
-        $rule = Password::defaults() ?? Password::min(8);
+        $rule = Password::defaults();
 
         $validator = validator(
             ['password' => $password],
