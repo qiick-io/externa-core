@@ -247,13 +247,9 @@ export function FileWhereUsedSection({
                 whereUsedRefs.length > 0 && (
                     <div className="space-y-2">
                         <p className="text-xs text-muted-foreground">
-                            {whereUsedRefs.length === 1
-                                ? t('files.detail.referenceCount', {
-                                      count: whereUsedRefs.length,
-                                  })
-                                : t('files.detail.referenceCountPlural', {
-                                      count: whereUsedRefs.length,
-                                  })}
+                            {t('files.detail.referenceCount', {
+                                count: whereUsedRefs.length,
+                            })}
                         </p>
                         <ItemGroup
                             className="-mx-1"

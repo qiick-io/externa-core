@@ -229,7 +229,7 @@ class CollectionFieldConvertService
                 counts: $counts,
                 matrix: $this->matrix->documentedMatrix(),
                 error: $failed > 0
-                    ? __('Conversion aborted: :count value(s) cannot be converted. Nothing was written.', ['count' => $failed])
+                    ? trans_choice('Conversion aborted: :count value cannot be converted. Nothing was written.|Conversion aborted: :count values cannot be converted. Nothing was written.', $failed, ['count' => $failed])
                     : null,
                 fieldId: $field->id,
             );

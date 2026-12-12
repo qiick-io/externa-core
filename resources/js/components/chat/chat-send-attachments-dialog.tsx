@@ -172,20 +172,14 @@ export function ChatSendAttachmentsDialog({
         const allMedia = items.every((item) => isMediaFile(item.file));
 
         if (allImages) {
-            return n === 1
-                ? t('collections.itemChat.sendPhoto')
-                : t('collections.itemChat.sendPhotos', { count: n });
+            return t('collections.itemChat.sendPhotos', { count: n });
         }
 
         if (allMedia) {
-            return n === 1
-                ? t('collections.itemChat.sendMedia')
-                : t('collections.itemChat.sendMediaMany', { count: n });
+            return t('collections.itemChat.sendMedia', { count: n });
         }
 
-        return n === 1
-            ? t('collections.itemChat.sendFile')
-            : t('collections.itemChat.sendFiles', { count: n });
+        return t('collections.itemChat.sendFiles', { count: n });
     }, [items, t]);
 
     const mentionMenu = {

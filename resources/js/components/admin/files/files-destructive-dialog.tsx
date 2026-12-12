@@ -29,28 +29,20 @@ export function FilesDestructiveDialog({
                     destructive.cancelDestructive();
                 }
             }}
-            title={
+            title={t(
                 destructiveIsForce
-                    ? destructiveCount === 1
-                        ? t('files.delete.titleForceOne')
-                        : t('files.delete.titleForceMany', {
-                              count: destructiveCount,
-                          })
-                    : destructiveCount === 1
-                      ? t('files.delete.titleOne')
-                      : t('files.delete.titleMany', {
-                            count: destructiveCount,
-                        })
-            }
+                    ? 'files.delete.titleForce'
+                    : 'files.delete.title',
+                { count: destructiveCount },
+            )}
             description={
                 <>
-                    {destructiveIsForce
-                        ? destructiveCount === 1
-                            ? t('files.delete.descForceOne')
-                            : t('files.delete.descForceMany')
-                        : destructiveCount === 1
-                          ? t('files.delete.descOne')
-                          : t('files.delete.descMany')}
+                    {t(
+                        destructiveIsForce
+                            ? 'files.delete.descForce'
+                            : 'files.delete.desc',
+                        { count: destructiveCount },
+                    )}
                     {isDestructiveRefLoading && (
                         <> {t('files.delete.scanningRefs')}</>
                     )}

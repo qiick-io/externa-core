@@ -10,13 +10,9 @@ test('admin locale files share the same key set', function () {
 });
 
 test('a11y locale keys exist in en, de, and it', function () {
-    $en = array_keys(localeSubtree(localeFilePath('en.json'), 'a11y'));
-    $it = array_keys(localeSubtree(localeFilePath('it.json'), 'a11y'));
-    $de = array_keys(localeSubtree(localeFilePath('de.json'), 'a11y'));
-
-    sort($en);
-    sort($it);
-    sort($de);
+    $en = pluralBaseKeys(array_keys(localeSubtree(localeFilePath('en.json'), 'a11y')));
+    $it = pluralBaseKeys(array_keys(localeSubtree(localeFilePath('it.json'), 'a11y')));
+    $de = pluralBaseKeys(array_keys(localeSubtree(localeFilePath('de.json'), 'a11y')));
 
     expect($en)->not->toBeEmpty()
         ->and($it)->toEqual($en)
@@ -62,9 +58,26 @@ function localeKeys(string $path): array
         }
     };
     $walk($decoded);
-    sort($keys);
 
-    return $keys;
+    return pluralBaseKeys($keys);
+}
+
+/**
+ * Keys with i18next plural suffixes folded to their base key: languages need different
+ * CLDR categories (Italian adds `_many`), which scripts/check-i18n-plurals.mjs checks.
+ *
+ * @param  list<string>  $keys
+ * @return list<string>
+ */
+function pluralBaseKeys(array $keys): array
+{
+    $bases = array_values(array_unique(array_map(
+        static fn (string $key): string => (string) preg_replace('/_(?:zero|one|two|few|many|other)$/', '', $key),
+        $keys,
+    )));
+    sort($bases);
+
+    return $bases;
 }
 
 /**
