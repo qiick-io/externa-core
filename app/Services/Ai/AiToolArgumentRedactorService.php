@@ -36,6 +36,30 @@ class AiToolArgumentRedactorService
     ];
 
     /**
+     * Credentials a tool call carries in its arguments (a new user's password). Unlike
+     * the audit list, this one leaves names and emails readable in the chat history.
+     *
+     * @var list<string>
+     */
+    public const CREDENTIAL_KEYS = [
+        'password',
+        'password_confirmation',
+        'secret',
+        'client_secret',
+        'api_key',
+        'apikey',
+    ];
+
+    /**
+     * @param  array<string, mixed>  $input
+     * @return array<string, mixed>
+     */
+    public function redactCredentials(array $input): array
+    {
+        return $this->redactRecursive($input, self::CREDENTIAL_KEYS);
+    }
+
+    /**
      * @param  array<string, mixed>  $input
      * @return array<string, mixed>
      */

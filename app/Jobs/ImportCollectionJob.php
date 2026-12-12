@@ -8,6 +8,7 @@ use App\Models\AiSyncSource;
 use Illuminate\Auth\AuthManager;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
+use Illuminate\JsonSchema\JsonSchemaTypeFactory;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
 use Laravel\Ai\Tools\Request;
@@ -167,14 +168,20 @@ class ImportCollectionJob implements ShouldQueue
             'auth_bearer' => $this->authBearer,
             'profile' => $this->profile,
             'limit' => 500,
-            'force_sync' => true,
         ];
 
-        return match ($this->sourceType) {
-            'csv', 'excel' => (string) (new ImportCollectionCsv)->handle(new Request($payload)),
-            'remote_json' => (string) (new ImportRemoteJson)->handle(new Request($payload)),
-            default => 'Error: Tipo sorgente non supportato.',
+        $tool = match ($this->sourceType) {
+            'csv', 'excel' => new ImportCollectionCsv,
+            'remote_json' => new ImportRemoteJson,
+            default => null,
         };
+
+        if ($tool === null) {
+            return 'Error: Tipo sorgente non supportato.';
+        }
+
+        // Tools refuse arguments their schema does not declare, so pass only this tool's own.
+        return (string) $tool->withSyncForced()->handle(new Request(array_intersect_key($payload, $tool->schema(new JsonSchemaTypeFactory))));
     }
 
     /**

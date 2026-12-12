@@ -19,6 +19,9 @@ use Illuminate\Support\Str;
  *
  * @return array{users: array<string, int>, collections: array<string, list<int>>, files: array<string, int>, keys: array<string, string>}
  */
+const UPGRADE_GATE_PASSWORD = 'Upgrade smoke fixture 785!';
+const UPGRADE_GATE_LONG_PASSWORD = 'Upgrade smoke fixture with a legacy passphrase that runs past seventy-two bytes 785!';
+
 function seedUpgradeInstallation(): array
 {
     $stamp = '2026-09-10 12:00:00';
@@ -35,13 +38,19 @@ function seedUpgradeInstallation(): array
             'last_name' => ucfirst($name),
             'email' => "gate-{$name}@example.test",
             'email_verified_at' => $stamp,
-            'password' => Hash::make('Upgrade smoke fixture 785!'),
+            'password' => Hash::make(UPGRADE_GATE_PASSWORD),
             'is_active' => true,
         ])->getKey();
         DB::table('model_has_roles')->insert(['model_type' => User::class, 'model_id' => $users[$name], 'role_id' => $roleId]);
     }
 
     $users['unverified'] = User::factory()->unverified()->create(['email' => 'gate-unverified@example.test'])->getKey();
+    // A legacy bcrypt password of 72 bytes or more: bcrypt kept only its first 72 bytes.
+    $users['long-password'] = User::factory()->create([
+        'email' => 'gate-long-password@example.test',
+        'password' => Hash::make(UPGRADE_GATE_LONG_PASSWORD),
+        'is_active' => true,
+    ])->getKey();
     DB::table('model_has_roles')->insert(['model_type' => User::class, 'model_id' => $users['unverified'], 'role_id' => $roles['reader']]);
 
     $files = [];

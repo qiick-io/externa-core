@@ -103,7 +103,7 @@ class ImportRemoteJson implements Approvable, Tool
                 $collectionName = $this->suggestCollectionName($url);
             }
 
-            if (! $dryRun && ! $request->boolean('force_sync') && $request->boolean('async')) {
+            if (! $dryRun && ! $this->isSyncForced && $request->boolean('async')) {
                 return $this->dispatchImport(
                     $this->authenticatedUser()->id,
                     $url,
@@ -132,7 +132,7 @@ class ImportRemoteJson implements Approvable, Tool
 
             if (
                 ! $dryRun
-                && ! $request->boolean('force_sync')
+                && ! $this->isSyncForced
                 && $totalFound > self::ASYNC_THRESHOLD
             ) {
                 return $this->dispatchImport(

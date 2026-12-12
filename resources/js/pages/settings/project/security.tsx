@@ -18,7 +18,6 @@ import type { BreadcrumbItem, ProjectRoleOption } from '@/types';
 type Props = {
     project: SecurityProjectSettings;
     roles: ProjectRoleOption[];
-    passwordPolicies: Array<'weak' | 'medium' | 'strong'>;
     oidcCallbackUrl: string;
     oidcBackchannelLogoutUrl: string;
 };
@@ -29,7 +28,6 @@ type Props = {
 export default function ProjectSecuritySettingsPage({
     project,
     roles,
-    passwordPolicies,
     oidcCallbackUrl,
     oidcBackchannelLogoutUrl,
 }: Props) {
@@ -87,6 +85,11 @@ export default function ProjectSecuritySettingsPage({
                             />
                             <input
                                 type="hidden"
+                                name="breach_check"
+                                value={form.breach_check ? '1' : '0'}
+                            />
+                            <input
+                                type="hidden"
                                 name="default_user_role"
                                 value={form.default_user_role}
                             />
@@ -115,7 +118,6 @@ export default function ProjectSecuritySettingsPage({
                                 form={form}
                                 setForm={setForm}
                                 errors={errors}
-                                passwordPolicies={passwordPolicies}
                             />
 
                             <Separator />

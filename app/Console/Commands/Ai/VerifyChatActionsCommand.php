@@ -314,7 +314,7 @@ PROMPT,
                 'key' => 'create-user-with-role',
                 'prompt' => <<<PROMPT
 Usa ManageUsers action=create:
-first_name=E2E last_name=User email="{$userEmail}" password="Password1!x"
+first_name=E2E last_name=User email="{$userEmail}"
 role_names_json=["{$roleName}"]
 Se il ruolo non esiste, crealo prima con ManageRoles.
 PROMPT,
@@ -342,7 +342,6 @@ PROMPT,
                         'first_name' => 'E2E',
                         'last_name' => 'User',
                         'email' => $userEmail,
-                        'password' => 'Password1!x',
                         'role_names_json' => [$roleName],
                     ]));
                 },

@@ -7,6 +7,7 @@ namespace App\Actions;
 use App\Data\InitialSuperAdminData;
 use App\Enums\RoleEnum;
 use App\Models\User;
+use Illuminate\Support\Facades\Hash;
 
 /**
  * Creates the first super-admin when missing; never rewrites an existing user (#821).
@@ -27,7 +28,7 @@ class CreateInitialSuperAdminAction
 
         $user->first_name = $data->firstName;
         $user->last_name = $data->lastName;
-        $user->password = $data->password;
+        $user->password = Hash::make($data->password);
         $user->email_verified_at = now();
         $user->is_active = true;
         $user->save();

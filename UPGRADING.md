@@ -5,6 +5,16 @@ extra warning gets a short section here; the full upgrade steps stay in `CHANGEL
 
 ## 1.6.0 (Unreleased)
 
+### Primary keys for managed MySQL
+
+`php artisan migrate` (or `externa:upgrade`) gives `user_group_user`, `user_group_role` and `taggables` a composite primary key in place of their unique index. No rows change. It also runs on a server with `sql_require_primary_key` on, such as Laravel Cloud's MySQL. Fresh installs create the key directly.
+
+- **Plan a short window for large tables.** Adding a primary key rewrites each table. On MySQL and MariaDB InnoDB rebuilds it and needs temporary disk space about the table's size. On PostgreSQL the table is locked for writes and reads while its key index is built. On SQLite the table is copied while the database is locked for writes. On MySQL, MariaDB and PostgreSQL each table waits at most 30 seconds for its lock; SQLite waits for the connection's `busy_timeout`. An open transaction that read the table, such as a long request or a queue worker, holds that lock. If the wait runs out, the migration stops without changing that table, and the tables it already keyed stay keyed. Stop the workers or wait for the long transaction to end, then run the upgrade again.
+- **A stopped upgrade is finished by the next run.** Each table changes in one atomic step, and the migration checks the live schema before each step.
+- **Generated invisible primary keys** (`my_row_id`, which `sql_generate_invisible_primary_key` adds; Azure Database for MySQL turns it on by default) already satisfy `sql_require_primary_key`: those tables are left as they are, unique index included.
+- **Only Externa's own schema is converted.** Before changing anything, the migration checks the three tables for indexes Externa does not create (including its released unique index rebuilt with another definition), for triggers on them (on SQLite also triggers on other tables that reference them), and for views that read them. If it finds any, it stops, lists them, and changes nothing. Drop or move them (and recreate them after the upgrade if you still need them), then run the upgrade again. It also refuses to run inside an open database transaction.
+- **Rolling back.** The migration cannot be reversed. A 1.5.x application runs unchanged on the keyed tables, because their columns do not change. To return to the 1.5.x schema itself, restore the backup taken before the upgrade.
+
 ### Remote MCP OAuth is on by default
 
 On upgrade, MCP and its OAuth issuer default to on when their environment settings are unset. Existing explicit opt-outs are preserved. `AI_MCP_ENABLED=false` disables the entire MCP endpoint, and `AI_MCP_OAUTH_ENABLED=false` disables OAuth while leaving API-key access available. Review **Settings → Integrations → AI clients** after upgrading. Turn off **Allow AI clients to connect with OAuth** if the instance should accept only API keys. While off, OAuth requests and already-issued tokens are blocked. Existing grants are retained, and unexpired tokens can work again when OAuth is enabled. Revoke a grant in **Connected apps** to remove that client's access permanently.
@@ -14,6 +24,67 @@ OAuth requires an HTTPS `APP_URL`. HTTP is allowed only on `localhost`, `127.0.0
 Keep the current Passport signing keys and the same HTTPS `APP_URL` across upgrade and deploys. Externa's install, upgrade and Docker startup generate a key pair when one is missing. On ephemeral hosts and deployments with multiple replicas, use a shared persistent mount or provide the same `PASSPORT_PRIVATE_KEY` and `PASSPORT_PUBLIC_KEY` to every replica. Retaining those keys preserves existing clients, grants and tokens. Without keys, OAuth routes return 503 and the readiness probe reports `passport_keys: missing`. The CMS and API key endpoints remain ready.
 
 Connectors send the RFC 8707 resource identifier `{APP_URL}/mcp`. Private-use redirect schemes still require `MCP_OAUTH_CUSTOM_SCHEMES`. Unused registrations and blocked redirect hosts still follow their existing retention and enforcement rules.
+
+### Password policy and the Argon2id preparation
+
+This release prepares the move to Argon2id password hashes, which the next
+minor makes. Upgrade through this release before that one, and roll that one
+back only to this release, never further.
+
+- **Policy.** New and changed passwords need 15 to 128 characters, with no
+  composition rules (NIST SP 800-63B-4 §3.1.1.2). Externa always uses this
+  policy, because a user with a passkey and no TOTP signs in with the
+  password alone. A stored `weak` or `medium` setting reads as `strong`;
+  existing passwords keep working until they are changed.
+- **Breach check.** **Check new passwords against known breaches** sends the
+  first five characters of the password's SHA-1 hash to Have I Been Pwned. It
+  is off by default; turn it on only if the server may call
+  `api.pwnedpasswords.com`. In 1.5 the `strong` policy included this check, so
+  an installation that had saved `strong` keeps it on after the upgrade; every
+  other installation must turn it on itself. The activity log records each
+  change of this setting with its old and new value.
+- **Hashing.** `config/hashing.php` keeps writing bcrypt, also verifies
+  Argon2id hashes and turns off rehashing at sign-in. Do not set
+  `HASH_DRIVER`; this release ignores it.
+- **72 bytes.** bcrypt reads only the first 72 bytes and cannot hash a null
+  character, so new passwords, including `INITIAL_SUPER_ADMIN_PASSWORD` in
+  `local` and `testing`, must be shorter than 72 bytes and contain no null
+  character until the Argon2id release. Users whose current
+  password is 72 bytes or longer still sign in on this release, but the
+  Argon2id release refuses that password: they reset it through
+  **Forgot password**, which needs no sign-in.
+
+**Cut over every process before the Argon2id release.** The Argon2id release
+is safe only once no process still runs 1.5 code or a 1.5 configuration: such
+a process fails to verify an Argon2id hash, or turns it back into bcrypt at
+the next sign-in.
+
+1. Deploy this release, then rebuild the configuration cache
+   (`php artisan config:cache`, or your pipeline's `optimize` step) and check
+   it with `php artisan config:show hashing`: `driver` is `bcrypt`,
+   `bcrypt.verify` is `false` and `rehash_on_login` is `false`.
+   `externa:upgrade` clears the cache but does not rebuild it.
+2. Restart every web and queue process: PHP-FPM or the web container,
+   `php artisan octane:reload` under Octane, `php artisan horizon:terminate`
+   under Horizon and `php artisan queue:restart` for plain workers.
+   `externa:upgrade` only signals plain queue workers.
+3. Upgrade to the Argon2id release only after every process older than this
+   release has stopped. That release removes `config/hashing.php`; rebuild the
+   configuration cache again and check `php artisan config:show hashing`
+   against that release's values: `driver` is `argon2id` and
+   `rehash_on_login` is `true`, and run `php artisan access:check` on every
+   host. A cache left over from this release still shows `bcrypt`. Then
+   restart every web and queue process as in step 2.
+4. While processes of this release and of the Argon2id release serve
+   traffic side by side (a rolling deploy, or the whole of a rollback to this
+   release), pause every password write: registration, first-run setup,
+   **Forgot password** resets, password changes under **Settings**,
+   administrator user create and edit, the AI assistant's user tool and
+   `db:seed` with `INITIAL_SUPER_ADMIN_PASSWORD`. Alternatively, stop every
+   process of one release before any process of the other serves traffic.
+   This is the laravel-access rollout rule: a password written during the
+   overlap gets bcrypt or Argon2id depending on which process served it. A
+   1.5 process must never run next to the Argon2id release.
 
 ### Public registration (temporary fleet divergence)
 
