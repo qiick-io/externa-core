@@ -173,3 +173,23 @@ it('rolls the mark back when its audit row cannot be written', function (): void
     expect(fn () => $migration->up())->toThrow(QueryException::class)
         ->and(DB::table('api_keys')->where('id', $mcpOnly['key']->id)->value('is_legacy_mcp_only'))->toBeFalsy();
 });
+
+it('lists the collections index to a marked key and reads it as empty, as 1.5.x did', function (): void {
+    $legacy = legacyMcpKey($this->owner, $this->role, ['mcp:read']);
+    $call = fn (string $method, array $params): array => $this->postJson('/mcp', [
+        'jsonrpc' => '2.0', 'id' => 1, 'method' => $method, 'params' => [...$params, '_meta' => [
+            'io.modelcontextprotocol/protocolVersion' => '2026-07-28',
+            'io.modelcontextprotocol/clientCapabilities' => new stdClass,
+            'io.modelcontextprotocol/clientInfo' => ['name' => 'externa-pest', 'version' => '1.0.0'],
+        ]],
+    ], [
+        'Accept' => 'application/json, text/event-stream', 'MCP-Protocol-Version' => '2026-07-28',
+        'Mcp-Method' => $method, 'Mcp-Name' => $params['uri'] ?? '', 'Authorization' => 'Bearer '.$legacy['plain'],
+    ])->assertOk()->json();
+
+    $listed = array_column($call('resources/list', [])['result']['resources'] ?? [], 'uri');
+    $index = $call('resources/read', ['uri' => 'externa://collections']);
+
+    expect($listed)->toContain('externa://collections')
+        ->and(json_decode($index['result']['contents'][0]['text'] ?? 'null', true))->toBe(['collections' => []]);
+});

@@ -246,6 +246,11 @@ function seedUpgradeKeys(array $roles, array $users, array $timestamps): array
             continue;
         }
 
+        // The parity keys model 1.5.x resource scopes; earlier releases had no such key shape.
+        if (in_array($name, ['mcp-channel', 'mcp-resource'], true) && ! $hasUnifiedScopes) {
+            continue;
+        }
+
         if ($name === 'rotated' && ! Schema::hasColumn('api_keys', 'previous_key_hash')) {
             continue;
         }

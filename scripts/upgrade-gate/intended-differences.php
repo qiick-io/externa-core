@@ -21,9 +21,23 @@ return [
     'graphql_denials' => [
         '1.6.0', 'CHANGELOG.md#unreleased (#910)',
         'Internal server error', 'This action is unauthorized for the collection.',
+        // The REST twin must be one of these denials, unchanged across the upgrade.
+        [
+            ['message' => 'This action is unauthorized for the collection.'],
+            ['message' => 'The API key lacks the collections:read scope.', 'error' => 'insufficient_scope', 'scope' => 'collections:read'],
+        ],
     ],
     // 1.6 requires the key owner to hold can-use-ai for MCP, for every key; the fixture key's owner lacks it.
-    'mcp_owner_requires_ai' => ['1.6.0', 'UPGRADING.md "MCP access for API keys" (#934)', ['key:mcp-only' => 'user:reader']],
+    'mcp_owner_requires_ai' => [
+        '1.6.0', 'UPGRADING.md "MCP access for API keys" (#934)', ['key:mcp-only' => 'user:reader'],
+        ['status' => 401, 'body' => ['message' => 'The API key owner is not allowed to use MCP.', 'error' => 'invalid_token']],
+    ],
+    // 1.6 checks MCP access before the IP allowlist: a key without MCP access is refused for that first.
+    'mcp_refusal_order' => [
+        '1.6.0', 'UPGRADING.md "MCP access for API keys" (#934)', ['key:ip-restricted'],
+        ['status' => 403, 'body' => ['message' => 'API key is not allowed from this IP address.', 'error' => 'ip_not_allowed']],
+        ['status' => 403, 'body' => ['message' => 'This API key is restricted to the public API.', 'error' => 'insufficient_scope']],
+    ],
     'bearer' => [
         'key:ip-restricted' => [
             '1.5.0', 'CHANGELOG.md#150---2026-11-18 (#781)',

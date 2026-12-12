@@ -72,37 +72,77 @@ it('accepts a null GraphQL item only for a filtered key while REST still answers
     'unrelated actor loses its error' => ['user:reader', 404, 1],
 ]);
 
-it('reports any MCP tool outcome an MCP-scoped key loses or gains', function (array $before, array $after, int $violations): void {
+function gateMcpProbe(string $outcome, int $status = 200): array
+{
+    return ['status' => $status, 'body' => ['outcome' => $outcome]];
+}
+
+function compareGateMcp(array $before, array $after, array $permissionsBefore = [], array $permissionsAfter = []): array
+{
     ob_start();
 
     try {
-        $result = compareGateResponses([], [], ['key:mcp-channel' => $before], ['key:mcp-channel' => $after], 'v1.5.10');
+        return compareGateResponses(['key:mcp-only' => $before], ['key:mcp-only' => $after], $permissionsBefore, $permissionsAfter, 'v1.5.10');
     } finally {
         ob_end_clean();
     }
+}
 
-    expect($result)->toHaveCount($violations);
+it('reports any changed MCP outcome, including a refusal that becomes a success', function (string $before, string $after, int $violations): void {
+    expect(compareGateMcp(['mcp:tool:get_item' => gateMcpProbe($before)], ['mcp:tool:get_item' => gateMcpProbe($after)]))->toHaveCount($violations);
 })->with([
-    'same outcomes' => [['mcp:get_item' => false, 'mcp:list_collections' => true], ['mcp:get_item' => false, 'mcp:list_collections' => true], 0],
-    'gained a tool' => [['mcp:get_item' => false], ['mcp:get_item' => true], 1],
-    'lost a tool' => [['mcp:list_collections' => true], ['mcp:list_collections' => false], 1],
+    'same denial' => ['tool-error', 'tool-error', 0],
+    'same rows' => ['ok:ids=1,2', 'ok:ids=1,2', 0],
+    'gained the tool' => ['tool-error', 'ok:ids=1', 1],
+    'lost the tool' => ['ok:ids=1', 'rpc:-32602', 1],
+    'returns other rows' => ['ok:ids=1', 'ok:ids=1,2', 1],
 ]);
 
-it('accepts the MCP door refusal only for the documented key whose owner cannot use AI in either release', function (bool $ownerCanUseAiAfter, bool $stillAnswers, int $violations): void {
-    $owner = ['session:can-use-ai' => false];
-    $before = ['key:mcp-only' => ['mcp:list_collections' => true, 'mcp:get_item' => false], 'user:reader' => $owner];
-    $after = ['key:mcp-only' => ['mcp:list_collections' => false, 'mcp:get_item' => $stillAnswers], 'user:reader' => ['session:can-use-ai' => $ownerCanUseAiAfter]];
+it('accepts the MCP door refusal only for the documented key, owner and exact reason', function (bool $ownerCanUseAiAfter, string $message, int $expected): void {
+    $refused = ['status' => 401, 'body' => ['message' => $message, 'error' => 'invalid_token']];
+    $owner = ['user:reader' => ['session:can-use-ai' => false]];
+    $violations = compareGateMcp(
+        ['mcp:tool:list_collections' => gateMcpProbe('ok:ids=1')],
+        ['mcp:tool:list_collections' => gateMcpProbe('http:401:invalid_token', 401), 'mcpraw:tool:list_collections' => $refused],
+        $owner, ['user:reader' => ['session:can-use-ai' => $ownerCanUseAiAfter]],
+    );
+
+    expect($violations)->toHaveCount($expected);
+})->with([
+    'documented refusal' => [false, 'The API key owner is not allowed to use MCP.', 0],
+    // The owner's own gain is reported too.
+    'owner can use AI after the upgrade' => [true, 'The API key owner is not allowed to use MCP.', 2],
+    'another refusal reason' => [false, 'The API key has been revoked.', 1],
+]);
+
+it('refuses a GraphQL swap whose REST twin is a different but stable 403', function (): void {
+    $masked = ['status' => 200, 'body' => ['errors' => [gateGraphqlError('Internal server error', 'item')], 'data' => ['item' => null]]];
+    $policy = ['status' => 200, 'body' => ['errors' => [gateGraphqlError('This action is unauthorized for the collection.', 'item')], 'data' => ['item' => null]]];
+    $otherDenial = ['status' => 403, 'body' => ['message' => 'API key is not allowed from this IP address.', 'error' => 'ip_not_allowed']];
+
+    expect(compareGateFixture('anonymous',
+        ['graphql:archive:detail:5' => $masked, 'rest:archive:detail:5' => $otherDenial],
+        ['graphql:archive:detail:5' => $policy, 'rest:archive:detail:5' => $otherDenial]))->toHaveCount(1);
+});
+
+it('accepts the IP-then-MCP refusal order change only for the documented key and exact refusals', function (string $actor, string $afterMessage, int $expected): void {
+    $ipRefusal = ['status' => 403, 'body' => ['message' => 'API key is not allowed from this IP address.', 'error' => 'ip_not_allowed']];
+    $afterRefusal = ['status' => 403, 'body' => ['message' => $afterMessage, 'error' => 'insufficient_scope']];
     ob_start();
 
     try {
-        $result = compareGateResponses([], [], $before, $after, 'v1.5.10');
+        $violations = compareGateResponses(
+            [$actor => ['mcp:tool:get_item' => gateMcpProbe('http:403:ip_not_allowed', 403), 'mcpraw:tool:get_item' => $ipRefusal]],
+            [$actor => ['mcp:tool:get_item' => gateMcpProbe('http:403:insufficient_scope', 403), 'mcpraw:tool:get_item' => $afterRefusal]],
+            [], [], 'v1.5.10',
+        );
     } finally {
         ob_end_clean();
     }
 
-    expect($result)->toHaveCount($violations);
+    expect($violations)->toHaveCount($expected);
 })->with([
-    'refused at the door' => [false, false, 0],
-    'owner can use AI after the upgrade' => [true, false, 2],
-    'another tool still answers' => [false, true, 2],
+    'documented key' => ['key:ip-restricted', 'This API key is restricted to the public API.', 0],
+    'another key' => ['key:owned', 'This API key is restricted to the public API.', 1],
+    'another refusal' => ['key:ip-restricted', 'The API key holds no scopes.', 1],
 ]);

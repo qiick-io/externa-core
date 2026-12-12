@@ -16,7 +16,7 @@ if [[ ! "$engine" =~ ^(sqlite|mysql|pgsql)$ || "$evidence" != /* || ! "$mode" =~
 fi
 
 if (( $# == 0 )); then
-    set -- v1.0.0 v1.2.3 v1.3.0 v1.4.0 v1.5.3 v1.5.8
+    set -- v1.0.0 v1.2.3 v1.3.0 v1.4.0 v1.5.3 v1.5.8 v1.5.10
 fi
 for source in "$@"; do
     [[ "$source" =~ ^v1\.[0-9]+\.[0-9]+$ ]]
