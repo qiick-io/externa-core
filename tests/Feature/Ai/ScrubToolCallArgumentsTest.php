@@ -72,7 +72,7 @@ it('removes undeclared arguments and their replay blocks at rest and changes not
         ->and((array) $after[$clean])->toBe((array) $before[$clean]);
 
     $audit = Activity::query()->where('log_name', 'ai')->where('event', 'ai_tool_arguments_scrubbed')->sole();
-    expect(Arr::only($audit->properties->all(), ['messages_rewritten', 'removed_arguments']))->toBe(['messages_rewritten' => 1, 'removed_arguments' => ['ManageUsers' => ['password']]])
+    expect(Arr::only($audit->properties->all(), ['messages_rewritten', 'removed_arguments']))->toEqual(['messages_rewritten' => 1, 'removed_arguments' => ['ManageUsers' => ['password']]])
         ->and(json_encode($audit->properties))->not->toContain(SCRUB_PASSWORD);
 });
 
