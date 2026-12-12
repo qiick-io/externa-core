@@ -5,6 +5,10 @@ extra warning gets a short section here; the full upgrade steps stay in `CHANGEL
 
 ## 1.6.0 (Unreleased)
 
+### Primary keys for managed MySQL
+
+`php artisan migrate` (or `externa:upgrade`) gives `user_group_user`, `user_group_role` and `taggables` a composite primary key in place of their unique index. No rows change. It also runs on a server with `sql_require_primary_key` on, such as Laravel Cloud's MySQL. Fresh installs create the key directly.
+
 ### Remote MCP OAuth is on by default
 
 On upgrade, MCP and its OAuth issuer default to on when their environment settings are unset. Existing explicit opt-outs are preserved. `AI_MCP_ENABLED=false` disables the entire MCP endpoint, and `AI_MCP_OAUTH_ENABLED=false` disables OAuth while leaving API-key access available. Review **Settings → Integrations → AI clients** after upgrading. Turn off **Allow AI clients to connect with OAuth** if the instance should accept only API keys. While off, OAuth requests and already-issued tokens are blocked. Existing grants are retained, and unexpired tokens can work again when OAuth is enabled. Revoke a grant in **Connected apps** to remove that client's access permanently.

@@ -83,6 +83,11 @@ final class ReleaseUpgradeFixtures
     /**
      * Cache tables: the upgrade clears them on purpose (`optimize:clear`).
      */
+    /**
+     * Turns the unique index of user_group_user, user_group_role and taggables into their primary key.
+     */
+    public const PIVOT_PRIMARY_KEYS_MIGRATION = '2026_12_03_113723_key_group_pivots_and_taggables_with_primary_keys';
+
     private const DISPOSABLE_TABLES = ['cache', 'cache_locks'];
 
     /**
@@ -460,7 +465,55 @@ final class ReleaseUpgradeFixtures
             self::USERS_PUBLIC_ID_MIGRATION => self::seedUsersWithoutPublicId(...),
             self::SETTINGS_SCOPE_REF_MIGRATION => self::seedDuplicateInstanceSettings(...),
             self::USERS_EMAIL_CASE_MIGRATION => self::seedUsersWithLegacyEmails(...),
+            self::PIVOT_PRIMARY_KEYS_MIGRATION => self::seedKeylessPivots(...),
         ];
+    }
+
+    /**
+     * Rows in the three 1.5.x tables that had a unique index and no primary key. The table-wide
+     * invariant finds each again by content: keying the tables must keep every row unchanged.
+     *
+     * @return array<never, never>
+     */
+    private static function seedKeylessPivots(): array
+    {
+        foreach (['user_group_user', 'user_group_role', 'taggables'] as $table) {
+            if (collect(Schema::getIndexes($table))->contains('primary', true)) {
+                throw new RuntimeException("{$table} already has a primary key: seed against the release schema, not this branch.");
+            }
+        }
+
+        $userId = DB::table('users')->insertGetId([
+            'is_active' => true,
+            'first_name' => 'Keyless',
+            'last_name' => 'Pivot',
+            'email' => 'keyless-pivot-upgrade@example.com',
+            'password' => '$2y$12$AG/kAh9FGl311e5Mzv2qluJgB7Un2wIlKvvmXT4U6HVsGIymh2gnS',
+            'locale' => 'en',
+            'timezone' => 'UTC',
+            'created_at' => self::FIXTURE_CREATED_AT,
+            'updated_at' => self::FIXTURE_UPDATED_AT,
+        ]);
+        $roleId = DB::table('roles')->insertGetId(['name' => 'keyless-pivot-editor', 'guard_name' => 'web', 'created_at' => self::FIXTURE_CREATED_AT, 'updated_at' => self::FIXTURE_UPDATED_AT]);
+        $groupIds = [];
+
+        foreach (['Keyless pivot A', 'Keyless pivot B'] as $name) {
+            $groupIds[] = DB::table('user_groups')->insertGetId(['name' => $name, 'created_at' => self::FIXTURE_CREATED_AT, 'updated_at' => self::FIXTURE_UPDATED_AT]);
+        }
+
+        foreach ($groupIds as $groupId) {
+            DB::table('user_group_user')->insert(['user_group_id' => $groupId, 'user_id' => $userId, 'created_at' => self::FIXTURE_CREATED_AT, 'updated_at' => self::FIXTURE_UPDATED_AT]);
+        }
+
+        DB::table('user_group_role')->insert(['user_group_id' => $groupIds[0], 'role_id' => $roleId, 'created_at' => self::FIXTURE_CREATED_AT, 'updated_at' => self::FIXTURE_UPDATED_AT]);
+        $tagId = DB::table('tags')->insertGetId(['name' => '{"en":"Keyless"}', 'slug' => '{"en":"keyless"}', 'created_at' => self::FIXTURE_CREATED_AT, 'updated_at' => self::FIXTURE_UPDATED_AT]);
+
+        // The same morph id under two types: the key must include taggable_type.
+        foreach (['App\\Models\\File', 'App\\Models\\CollectionItem'] as $taggableType) {
+            DB::table('taggables')->insert(['tag_id' => $tagId, 'taggable_id' => 7, 'taggable_type' => $taggableType]);
+        }
+
+        return [];
     }
 
     /**

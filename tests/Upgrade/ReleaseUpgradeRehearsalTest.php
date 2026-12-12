@@ -97,7 +97,7 @@ test('a populated install of the last release upgrades without losing or rewriti
         Artisan::call('migrate:fresh', ['--path' => $releaseMigrationsDirectory, '--realpath' => true, '--force' => true]);
         $snapshot = ReleaseUpgradeFixtures::seed($pendingMigrations);
 
-        expect(Artisan::call('migrate', ['--force' => true]))->toBe(0, Artisan::output());
+        migrateRequiringPrimaryKeys('migrate', []);
     } finally {
         File::deleteDirectory($releaseTree);
     }
@@ -629,4 +629,90 @@ test('super-admin group upgrades preserve released permissions and archive compe
 
     Schema::table('user_groups', fn ($table) => $table->dropUnique('user_groups_name_unique'));
     (new AssertsGroupTablesSchema(DB::connection(), Organisation::DEFAULT_ID))->assertShape();
+});
+
+/**
+ * Tables, columns, indexes and foreign keys by content (index and constraint names left out),
+ * with the order columns were added in left out too: an upgrade appends where a fresh install
+ * declares in place.
+ *
+ * @return array<string, mixed>
+ */
+function schemaShape(): array
+{
+    $shape = [];
+
+    foreach (Schema::getTableListing(Schema::getCurrentSchemaListing(), schemaQualified: false) as $table) {
+        $shape[$table] = [
+            'columns' => collect(Schema::getColumns($table))
+                ->mapWithKeys(fn (array $column): array => [$column['name'] => [$column['type'], $column['nullable'], $column['default'], $column['auto_increment']]])
+                ->sortKeys()
+                ->all(),
+            'indexes' => collect(Schema::getIndexes($table))
+                ->map(fn (array $index): string => ($index['primary'] ? 'primary' : ($index['unique'] ? 'unique' : 'index')).'('.implode(',', $index['columns']).')')
+                ->sort()
+                ->values()
+                ->all(),
+            'foreignKeys' => collect(Schema::getForeignKeys($table))
+                ->map(fn (array $key): string => implode(',', $key['columns']).'->'.$key['foreign_table'].'('.implode(',', $key['foreign_columns']).') '.$key['on_delete'])
+                ->sort()
+                ->values()
+                ->all(),
+        ];
+    }
+
+    ksort($shape);
+
+    return [
+        'tables' => $shape,
+        'views' => collect(Schema::getViews(Schema::getCurrentSchemaListing()))->pluck('name')->sort()->values()->all(),
+    ];
+}
+
+/**
+ * Runs one migrate command as managed MySQL (Laravel Cloud) would, which refuses keyless tables
+ * (error 3750). The session is reset after: the connection outlives the test, and the release
+ * migrations create keyless tables.
+ *
+ * @param  array<string, mixed>  $options
+ */
+function migrateRequiringPrimaryKeys(string $command, array $options): void
+{
+    $isMysql = DB::getDriverName() === 'mysql';
+
+    if ($isMysql) {
+        DB::statement('SET SESSION sql_require_primary_key = ON');
+    }
+
+    try {
+        expect(Artisan::call($command, [...$options, '--force' => true]))->toBe(0, Artisan::output());
+    } finally {
+        if ($isMysql) {
+            DB::statement('SET SESSION sql_require_primary_key = OFF');
+        }
+    }
+}
+
+test('a fresh install and an upgraded install of the last release end with the same schema', function () {
+    $releaseTag = lastReleaseTag();
+    $releaseTree = sys_get_temp_dir().'/externa-release-'.bin2hex(random_bytes(4));
+    File::ensureDirectoryExists($releaseTree);
+
+    try {
+        Process::path(base_path())
+            ->run('git archive '.escapeshellarg($releaseTag).' database/migrations | tar -x -C '.escapeshellarg($releaseTree))
+            ->throw();
+
+        // The release itself was installed where keyless tables were allowed.
+        Artisan::call('migrate:fresh', ['--path' => $releaseTree.'/database/migrations', '--realpath' => true, '--force' => true]);
+    } finally {
+        File::deleteDirectory($releaseTree);
+    }
+
+    migrateRequiringPrimaryKeys('migrate', []);
+    $upgradedShape = schemaShape();
+
+    migrateRequiringPrimaryKeys('migrate:fresh', ['--drop-views' => true]);
+
+    expect($upgradedShape)->toBe(schemaShape());
 });
