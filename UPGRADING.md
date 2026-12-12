@@ -25,6 +25,67 @@ Keep the current Passport signing keys and the same HTTPS `APP_URL` across upgra
 
 Connectors send the RFC 8707 resource identifier `{APP_URL}/mcp`. Private-use redirect schemes still require `MCP_OAUTH_CUSTOM_SCHEMES`. Unused registrations and blocked redirect hosts still follow their existing retention and enforcement rules.
 
+### Password policy and the Argon2id preparation
+
+This release prepares the move to Argon2id password hashes, which the next
+minor makes. Upgrade through this release before that one, and roll that one
+back only to this release, never further.
+
+- **Policy.** New and changed passwords need 15 to 128 characters, with no
+  composition rules (NIST SP 800-63B-4 §3.1.1.2). Externa always uses this
+  policy, because a user with a passkey and no TOTP signs in with the
+  password alone. A stored `weak` or `medium` setting reads as `strong`;
+  existing passwords keep working until they are changed.
+- **Breach check.** **Check new passwords against known breaches** sends the
+  first five characters of the password's SHA-1 hash to Have I Been Pwned. It
+  is off by default; turn it on only if the server may call
+  `api.pwnedpasswords.com`. In 1.5 the `strong` policy included this check, so
+  an installation that had saved `strong` keeps it on after the upgrade; every
+  other installation must turn it on itself. The activity log records each
+  change of this setting with its old and new value.
+- **Hashing.** `config/hashing.php` keeps writing bcrypt, also verifies
+  Argon2id hashes and turns off rehashing at sign-in. Do not set
+  `HASH_DRIVER`; this release ignores it.
+- **72 bytes.** bcrypt reads only the first 72 bytes and cannot hash a null
+  character, so new passwords, including `INITIAL_SUPER_ADMIN_PASSWORD` in
+  `local` and `testing`, must be shorter than 72 bytes and contain no null
+  character until the Argon2id release. Users whose current
+  password is 72 bytes or longer still sign in on this release, but the
+  Argon2id release refuses that password: they reset it through
+  **Forgot password**, which needs no sign-in.
+
+**Cut over every process before the Argon2id release.** The Argon2id release
+is safe only once no process still runs 1.5 code or a 1.5 configuration: such
+a process fails to verify an Argon2id hash, or turns it back into bcrypt at
+the next sign-in.
+
+1. Deploy this release, then rebuild the configuration cache
+   (`php artisan config:cache`, or your pipeline's `optimize` step) and check
+   it with `php artisan config:show hashing`: `driver` is `bcrypt`,
+   `bcrypt.verify` is `false` and `rehash_on_login` is `false`.
+   `externa:upgrade` clears the cache but does not rebuild it.
+2. Restart every web and queue process: PHP-FPM or the web container,
+   `php artisan octane:reload` under Octane, `php artisan horizon:terminate`
+   under Horizon and `php artisan queue:restart` for plain workers.
+   `externa:upgrade` only signals plain queue workers.
+3. Upgrade to the Argon2id release only after every process older than this
+   release has stopped. That release removes `config/hashing.php`; rebuild the
+   configuration cache again and check `php artisan config:show hashing`
+   against that release's values: `driver` is `argon2id` and
+   `rehash_on_login` is `true`, and run `php artisan access:check` on every
+   host. A cache left over from this release still shows `bcrypt`. Then
+   restart every web and queue process as in step 2.
+4. While processes of this release and of the Argon2id release serve
+   traffic side by side (a rolling deploy, or the whole of a rollback to this
+   release), pause every password write: registration, first-run setup,
+   **Forgot password** resets, password changes under **Settings**,
+   administrator user create and edit, the AI assistant's user tool and
+   `db:seed` with `INITIAL_SUPER_ADMIN_PASSWORD`. Alternatively, stop every
+   process of one release before any process of the other serves traffic.
+   This is the laravel-access rollout rule: a password written during the
+   overlap gets bcrypt or Argon2id depending on which process served it. A
+   1.5 process must never run next to the Argon2id release.
+
 ### Public registration (temporary fleet divergence)
 
 Externa keeps Fortify `Features::registration()` so existing installs that turned

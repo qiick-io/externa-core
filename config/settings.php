@@ -47,6 +47,7 @@ return [
             'fallback_content_locales',
             'sidebar_modules',
             'password_policy',
+            'breach_check',
             'login_max_attempts',
             'registration_enabled',
             'default_user_role',
@@ -103,8 +104,11 @@ return [
                 ['id' => 'groups', 'enabled' => true, 'locked' => false],
                 ['id' => 'settings', 'enabled' => true, 'locked' => false],
             ],
-            // ponytail: weak matches prior non-prod Password::defaults(null); tighten via settings UI
-            'password_policy' => 'weak',
+            // Read as strong (ProjectSecuritySettingsService). Null means never saved, which keeps
+            // breach_check off unless a 1.5 install had saved strong, the policy that included it.
+            'password_policy' => null,
+            // Null until saved; see ProjectSecuritySettingsService::normalize().
+            'breach_check' => null,
             'login_max_attempts' => 5,
             // Secure-by-default for fresh installs; existing DB-stored values win (#272).
             'registration_enabled' => false,
@@ -209,7 +213,7 @@ return [
         'sidebar_pinned_module_ids' => [
             'ai',
         ],
-        'password_policies' => ['weak', 'medium', 'strong'],
+        'password_policies' => ['strong'],
         'allowed_transformations' => ['thumbnail'],
         // Fits mapped in FileTransformService (GD). Formats limited to what GD can encode.
         'transform_fits' => ['contain', 'cover', 'inside', 'outside'],

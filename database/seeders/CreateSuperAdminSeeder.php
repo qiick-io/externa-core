@@ -6,6 +6,7 @@ namespace Database\Seeders;
 
 use App\Actions\CreateInitialSuperAdminAction;
 use App\Data\InitialSuperAdminData;
+use App\Services\Settings\Project\ProjectSecuritySettingsService;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rules\Password;
@@ -32,6 +33,11 @@ class CreateSuperAdminSeeder extends Seeder
     {
         if (! is_string($password) || $password === '') {
             return 'INITIAL_SUPER_ADMIN_PASSWORD is empty.';
+        }
+
+        // Even the weak local seed password is hashed with bcrypt until the Argon2id release.
+        if (ProjectSecuritySettingsService::bcryptInputError($password) !== null) {
+            return 'INITIAL_SUPER_ADMIN_PASSWORD must be shorter than 72 bytes and contain no null character.';
         }
 
         if (in_array($environment, self::ENVIRONMENTS, true)) {

@@ -9,6 +9,7 @@
     "fallback_content_locales",
     "sidebar_modules",
     "password_policy",
+    "breach_check",
     "login_max_attempts",
     "registration_enabled",
     "default_user_role",

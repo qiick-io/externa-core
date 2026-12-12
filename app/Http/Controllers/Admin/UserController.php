@@ -18,6 +18,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Hash;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -126,7 +127,7 @@ class UserController extends Controller
             'last_name' => $data['last_name'] ?? null,
             'email' => $data['email'],
             'username' => $data['username'] ?? null,
-            'password' => $data['password'],
+            'password' => Hash::make($data['password']),
             'is_active' => $data['is_active'] ?? true,
             'organisation_id' => $this->organisations->organisation($actor),
         ]);
@@ -154,7 +155,7 @@ class UserController extends Controller
         ])->filter(fn ($value) => $value !== null)->all();
 
         if (! empty($data['password'] ?? null)) {
-            $attributes['password'] = $data['password'];
+            $attributes['password'] = Hash::make($data['password']);
         }
 
         $user->update($attributes);

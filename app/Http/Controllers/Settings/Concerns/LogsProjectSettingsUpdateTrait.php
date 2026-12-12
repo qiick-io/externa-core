@@ -13,12 +13,14 @@ trait LogsProjectSettingsUpdateTrait
     /**
      * @param  array<string, mixed>  $values
      * @param  list<string>  $secretKeys
+     * @param  array<string, array{old: bool, new: bool}>  $changes  boolean switches that changed, logged with their values
      */
     protected function logProjectSettingsUpdate(
         Request $request,
         string $section,
         array $values,
         array $secretKeys = [],
+        array $changes = [],
     ): void {
         $keys = array_keys($values);
 
@@ -33,6 +35,7 @@ trait LogsProjectSettingsUpdateTrait
                 'keys' => $keys,
                 'secret_keys_updated' => $secretKeys !== []
                     && count(array_intersect($keys, $secretKeys)) > 0,
+                ...$changes === [] ? [] : ['changes' => $changes],
             ])
             ->log('Project settings updated');
     }

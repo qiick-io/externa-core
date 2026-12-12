@@ -543,18 +543,18 @@
             "passwordPolicy": "Password security",
             "passwordPolicies": {
                 "weak": {
-                    "label": "Weak",
-                    "description": "Minimum 6 characters. No mixed case, numbers, or symbols required."
+                    "label": "Weak"
                 },
                 "medium": {
-                    "label": "Medium",
-                    "description": "Minimum 8 characters, with mixed case letters and at least one number."
+                    "label": "Medium"
                 },
                 "strong": {
                     "label": "Strong",
-                    "description": "Minimum 12 characters, mixed case, letters, numbers, symbols, and not found in known data breaches."
+                    "description": "At least 15 and at most 128 characters, shorter than 72 bytes. Long passphrases are welcome; no mix of character types is required."
                 }
             },
+            "breachCheck": "Check new passwords against known breaches",
+            "breachCheckHint": "Sends the first 5 characters of the password's SHA-1 hash to Have I Been Pwned (k-anonymity); the password itself never leaves the server. Off by default.",
             "loginMaxAttempts": "Max login attempts per minute",
             "twoFactorRequired": "Require two-factor authentication for all users",
             "twoFactorRequiredHint": "When enabled, users must enable TOTP 2FA or register a passkey on the Security page before using the app.",

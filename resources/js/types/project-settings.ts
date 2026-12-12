@@ -24,7 +24,8 @@ export type ProjectSettingsForm = {
     default_content_locale: string;
     fallback_content_locales: string[];
     sidebar_modules: SidebarModuleSetting[];
-    password_policy: 'weak' | 'medium' | 'strong';
+    password_policy: 'strong';
+    breach_check: boolean;
     login_max_attempts: number;
     registration_enabled: boolean;
     default_user_role: string | null;
@@ -113,7 +114,7 @@ export type SharedProjectSettings = {
     defaultLanguage: string;
     isRegistrationEnabled: boolean;
     isEmailVerificationRequired: boolean;
-    passwordPolicy: 'weak' | 'medium' | 'strong';
+    passwordPolicy: 'strong';
     sidebarModules: SidebarModuleSetting[];
     reportIssueUrl: string | null;
     reportBugUrl: string | null;

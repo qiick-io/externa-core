@@ -457,18 +457,6 @@ parameters:
 			path: app/Services/Ai/AiConversationContextService.php
 
 		-
-			message: '#^Method App\\Services\\Ai\\AiConversationMessagePresenterService\:\:present\(\) should return array\{id\: string, role\: string, content\: string, attachments\: list\<array\{id\: string\|null, name\: string, mime\: string\|null, size\: int\|null\}\>, tool_calls\: list\<array\<string, mixed\>\>, tool_results\: list\<array\<string, mixed\>\>, pending_approvals\: list\<array\<string, mixed\>\>, steps\: list\<array\{reasoning\: string, content\: string, tools\: list\<array\<string, mixed\>\>, provider_tools\: list\<array\<string, mixed\>\>\}\>, \.\.\.\} but returns array\{id\: string, role\: string, content\: string, attachments\: list\<array\{id\: string\|null, name\: string, mime\: string\|null, size\: int\|null\}\>, tool_calls\: array, tool_results\: array, pending_approvals\: list\<array\{id\: string, tool\: string, arguments\: array\<string, mixed\>, reason\: string\|null\}\>, steps\: list\<array\{reasoning\: string, content\: string, tools\: list\<array\<string, mixed\>\>, provider_tools\: list\<array\<string, mixed\>\>\}\>, \.\.\.\}\.$#'
-			identifier: return.type
-			count: 1
-			path: app/Services/Ai/AiConversationMessagePresenterService.php
-
-		-
-			message: '#^Method App\\Services\\Ai\\AiConversationMessagePresenterService\:\:presentToolCall\(\) should return array\{id\: string, name\: string, arguments\: mixed, state\: string, result\: mixed, error\: string\|null\} but returns array\{id\: string, name\: string, arguments\: mixed, state\: ''approval\-requested''\|''input\-available''\|''output\-available''\|''output\-denied''\|''output\-error'', result\: mixed, error\: string\|false\|null\}\.$#'
-			identifier: return.type
-			count: 1
-			path: app/Services/Ai/AiConversationMessagePresenterService.php
-
-		-
 			message: '#^Parameter \#2 \$permissions of method App\\Services\\Ai\\AiToolRegistryService\:\:userCanAny\(\) expects list\<App\\Enums\\PermissionEnum\>, array given\.$#'
 			identifier: argument.type
 			count: 1

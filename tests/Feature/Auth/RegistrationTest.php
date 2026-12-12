@@ -26,8 +26,8 @@ test('new users can register', function () {
         'first_name' => 'Test',
         'last_name' => 'User',
         'email' => 'test@example.com',
-        'password' => 'password',
-        'password_confirmation' => 'password',
+        'password' => 'harbour-lantern-copper',
+        'password_confirmation' => 'harbour-lantern-copper',
     ]);
 
     $this->assertAuthenticated();

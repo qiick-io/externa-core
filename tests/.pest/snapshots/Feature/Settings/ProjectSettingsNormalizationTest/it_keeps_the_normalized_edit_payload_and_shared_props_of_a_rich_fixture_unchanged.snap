@@ -61,6 +61,7 @@
         }
     ],
     "password_policy": "strong",
+    "breach_check": true,
     "login_max_attempts": 100,
     "registration_enabled": true,
     "default_user_role": "editor",

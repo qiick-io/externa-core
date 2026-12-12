@@ -1,18 +1,23 @@
 import { expect, test } from 'vite-plus/test';
 import { evaluatePasswordStrength } from './password-strength.ts';
 
-test('weak policy pass does not imply full green bar', () => {
-    const strength = evaluatePasswordStrength('1234567', 'weak');
+test('a short password with every character class does not meet the policy', () => {
+    const strength = evaluatePasswordStrength('SecurePass1!');
 
-    expect(strength.level).toBe('weak');
-    expect(strength.meetsPolicy).toBe(true);
-    expect(strength.progress < 50).toBeTruthy();
+    expect(strength.level).toBe('medium');
+    expect(strength.meetsPolicy).toBe(false);
+    expect(strength.progress < 100).toBeTruthy();
 });
 
-test('strong password fills bar and meets strong policy', () => {
-    const strength = evaluatePasswordStrength('SecurePass1!', 'strong');
+test('a 15-character lower-case passphrase meets the policy and fills the bar', () => {
+    const strength = evaluatePasswordStrength('harbour lantern');
 
     expect(strength.level).toBe('strong');
     expect(strength.meetsPolicy).toBe(true);
     expect(strength.progress).toBe(100);
+});
+
+test('a password of 72 bytes or more does not meet the policy', () => {
+    expect(evaluatePasswordStrength('é'.repeat(36)).meetsPolicy).toBe(false);
+    expect(evaluatePasswordStrength('a'.repeat(71)).meetsPolicy).toBe(true);
 });

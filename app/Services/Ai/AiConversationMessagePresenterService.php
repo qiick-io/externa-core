@@ -40,8 +40,8 @@ class AiConversationMessagePresenterService
     public function present(ConversationMessage $message, bool $isLastMessage): array
     {
         $content = $this->normalizeContent($message->content);
-        $toolCalls = $message->tool_calls;
-        $toolResults = $message->tool_results;
+        $toolCalls = $this->withoutCredentials($message->tool_calls);
+        $toolResults = $this->withoutCredentials($message->tool_results);
         $pendingApprovals = AiPendingApprovals::fromMessage($message);
 
         if ($message->role === 'assistant' && trim($content) === '') {
@@ -77,6 +77,25 @@ class AiConversationMessagePresenterService
             'status' => $message->status?->value,
             'created_at' => $createdAt instanceof CarbonInterface ? $createdAt->toIso8601String() : null,
         ];
+    }
+
+    /**
+     * Rows stored before credential redaction, and calls still awaiting approval, keep a
+     * tool's credential arguments; the chat never needs them back.
+     *
+     * @param  array<int, mixed>  $calls
+     * @return list<array<string, mixed>>
+     */
+    private function withoutCredentials(array $calls): array
+    {
+        $redactor = app(AiToolArgumentRedactorService::class);
+
+        return array_values(array_map(
+            fn (array $call): array => is_array($call['arguments'] ?? null)
+                ? [...$call, 'arguments' => $redactor->redactCredentials($call['arguments'])]
+                : $call,
+            array_filter($calls, 'is_array'),
+        ));
     }
 
     /**
@@ -140,10 +159,10 @@ class AiConversationMessagePresenterService
         return [
             'id' => is_string($toolCall['id'] ?? null) ? $toolCall['id'] : '',
             'name' => is_string($toolCall['name'] ?? null) ? $toolCall['name'] : 'tool',
-            'arguments' => $toolCall['arguments'] ?? [],
+            'arguments' => is_array($toolCall['arguments'] ?? null) ? app(AiToolArgumentRedactorService::class)->redactCredentials($toolCall['arguments']) : [],
             'state' => $state,
             'result' => $failed ? null : $result,
-            'error' => $failed ? (is_string($result) ? $result : json_encode($result, JSON_UNESCAPED_UNICODE)) : null,
+            'error' => $failed ? (is_string($result) ? $result : (json_encode($result, JSON_UNESCAPED_UNICODE) ?: null)) : null,
         ];
     }
 

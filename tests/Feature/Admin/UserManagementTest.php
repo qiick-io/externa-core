@@ -131,7 +131,7 @@ test('authorized users can create update and sync roles and groups', function ()
         'last_name' => 'Person',
         'email' => 'new.person@example.com',
         'username' => 'newperson',
-        'password' => 'password',
+        'password' => 'harbour-lantern-copper',
         'is_active' => true,
         'role_ids' => [$role->id],
         'group_ids' => [$group->id],
@@ -145,7 +145,7 @@ test('authorized users can create update and sync roles and groups', function ()
 
     $this->put(route('users.update', $created), [
         'first_name' => 'Updated',
-        'password' => 'new-password',
+        'password' => 'new-harbour-lantern-copper',
         'role_ids' => [],
         'group_ids' => [],
     ])->assertRedirect(route('users.index'));
@@ -155,7 +155,7 @@ test('authorized users can create update and sync roles and groups', function ()
     expect($created->first_name)->toBe('Updated')
         ->and($created->roles)->toBeEmpty()
         ->and($created->groups)->toBeEmpty()
-        ->and(Hash::check('new-password', $created->password))->toBeTrue();
+        ->and(Hash::check('new-harbour-lantern-copper', $created->password))->toBeTrue();
 });
 
 test('creating user requires role and valid email', function () {
@@ -265,7 +265,7 @@ test('the admin form stores the email lower-cased and reports a case variant as 
     $this->post(route('users.store'), [
         'first_name' => 'Mixed',
         'email' => ' Mixed.Case@Example.COM ',
-        'password' => 'password',
+        'password' => 'harbour-lantern-copper',
         'is_active' => true,
         'role_ids' => [$role->id],
     ])->assertRedirect(route('users.index'));
@@ -275,7 +275,7 @@ test('the admin form stores the email lower-cased and reports a case variant as 
     $this->post(route('users.store'), [
         'first_name' => 'Twin',
         'email' => 'MIXED.case@example.com',
-        'password' => 'password',
+        'password' => 'harbour-lantern-copper',
         'is_active' => true,
         'role_ids' => [$role->id],
     ])->assertSessionHasErrors('email');

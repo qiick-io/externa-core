@@ -2,6 +2,7 @@
 
 namespace App\Ai\Support;
 
+use App\Services\Ai\AiToolArgumentRedactorService;
 use Laravel\Ai\Approvals\PendingApproval;
 use Laravel\Ai\Enums\MessageStatus;
 use Laravel\Ai\Models\ConversationMessage;
@@ -30,7 +31,7 @@ final class AiPendingApprovals
             $pending[] = [
                 'id' => (string) ($toolCall['id'] ?? ''),
                 'tool' => (string) ($toolCall['name'] ?? ''),
-                'arguments' => is_array($toolCall['arguments'] ?? null) ? $toolCall['arguments'] : [],
+                'arguments' => is_array($toolCall['arguments'] ?? null) ? app(AiToolArgumentRedactorService::class)->redactCredentials($toolCall['arguments']) : [],
                 'reason' => is_string($toolCall['approval_reason'] ?? null) ? $toolCall['approval_reason'] : null,
             ];
         }
