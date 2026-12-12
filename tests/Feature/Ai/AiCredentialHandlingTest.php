@@ -3,18 +3,16 @@
 declare(strict_types=1);
 
 use App\Ai\Agents\AppAssistant;
-use App\Ai\Storage\CredentialRedactingConversationStore;
 use App\Ai\Tools\ManageUsers;
 use App\Enums\PermissionEnum;
 use App\Models\User;
 use Database\Seeders\PermissionSeeder;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Hash;
+use Illuminate\Auth\Notifications\ResetPassword;
+use Illuminate\JsonSchema\JsonSchemaTypeFactory;
+use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Str;
-use Laravel\Ai\Contracts\ConversationStore;
 use Laravel\Ai\Enums\MessageStatus;
 use Laravel\Ai\Models\ConversationMessage;
-use Laravel\Ai\Responses\Data\ToolResult;
 use Laravel\Ai\Tools\Request;
 
 const AI_CREDENTIAL_PASSWORD = 'harbour-lantern-copper';
@@ -25,7 +23,7 @@ beforeEach(function () {
     $this->withoutVite();
 });
 
-/** A conversation whose assistant turn holds one ManageUsers call carrying a password. */
+/** A conversation stored by an earlier release, whose ManageUsers call carried a password. */
 function conversationWithPasswordCall(User $user, MessageStatus $status, bool $isAnswered): string
 {
     $conversationId = (string) Str::uuid7();
@@ -56,31 +54,53 @@ function conversationWithPasswordCall(User $user, MessageStatus $status, bool $i
     return $conversationId;
 }
 
-function storedPasswordArgument(string $conversationId): mixed
-{
-    $steps = json_decode((string) DB::table('agent_conversation_messages')->where('conversation_id', $conversationId)->value('steps'), true);
-
-    return $steps[0]['tool_calls'][0]['arguments']['password'] ?? null;
-}
-
-it('uses the credential-redacting conversation store', function () {
-    expect(app(ConversationStore::class))->toBeInstanceOf(CredentialRedactingConversationStore::class);
+it('offers the model no password argument', function () {
+    expect((new ManageUsers)->schema(new JsonSchemaTypeFactory))->not->toHaveKey('password');
 });
 
-it('keeps a pending call intact for the approved run and redacts it once answered', function () {
-    $user = grantAiPermissions(User::factory()->create(), [PermissionEnum::CanUseAi->value]);
-    $conversationId = conversationWithPasswordCall($user, MessageStatus::Paused, isAnswered: false);
+it('creates a user without a password and emails a link to choose one', function () {
+    Notification::fake();
+    $this->actingAs(grantAiPermissions(User::factory()->create(), [
+        PermissionEnum::CanUseAi->value,
+        PermissionEnum::CanCreateUsers->value,
+    ]));
 
-    expect(storedPasswordArgument($conversationId))->toBe(AI_CREDENTIAL_PASSWORD);
+    $result = json_decode((string) (new ManageUsers)->handle(new Request([
+        'action' => 'create',
+        'first_name' => 'Ai',
+        'email' => 'ai.created@example.com',
+    ])), true);
 
-    app(ConversationStore::class)->storeApprovalResults($conversationId, [
-        new ToolResult('call_1', 'ManageUsers', ['action' => 'create', 'password' => AI_CREDENTIAL_PASSWORD], '{"ok": true}'),
-    ]);
-
-    expect(storedPasswordArgument($conversationId))->toBe('[redacted]');
+    $user = User::query()->where('email', 'ai.created@example.com')->firstOrFail();
+    expect($result['ok'] ?? null)->toBeTrue()
+        ->and($result['password_setup_email_sent'] ?? null)->toBeTrue()
+        ->and($user->password)->toBeNull();
+    Notification::assertSentTo($user, ResetPassword::class);
 });
 
-it('never returns a stored password argument to the chat', function (MessageStatus $status, bool $isAnswered, string $path) {
+it('refuses a password on create and update without writing anything', function (string $action) {
+    $this->actingAs(grantAiPermissions(User::factory()->create(), [
+        PermissionEnum::CanUseAi->value,
+        PermissionEnum::CanCreateUsers->value,
+        PermissionEnum::CanEditUsers->value,
+    ]));
+    $user = User::factory()->create();
+    $before = $user->password;
+
+    $result = (string) (new ManageUsers)->handle(new Request([
+        'action' => $action,
+        'user_id' => $user->id,
+        'first_name' => 'Ai',
+        'email' => 'ai.refused@example.com',
+        'password' => AI_CREDENTIAL_PASSWORD,
+    ]));
+
+    expect($result)->toStartWith('Error: This tool cannot set passwords.')
+        ->and(User::withTrashed()->where('email', 'ai.refused@example.com')->exists())->toBeFalse()
+        ->and($user->refresh()->password)->toBe($before);
+})->with(['create', 'update']);
+
+it('never returns a password argument stored by an earlier release to the chat', function (MessageStatus $status, bool $isAnswered, string $path) {
     $user = grantAiPermissions(User::factory()->create(), [PermissionEnum::CanUseAi->value]);
     $conversationId = conversationWithPasswordCall($user, $status, $isAnswered);
 
@@ -91,10 +111,11 @@ it('never returns a stored password argument to the chat', function (MessageStat
         ->and($response->getContent())->not->toContain(AI_CREDENTIAL_PASSWORD);
 })->with([
     'awaiting approval' => [MessageStatus::Paused, false, 'messages.0.pending_approvals.0.arguments'],
-    'answered before redaction existed' => [MessageStatus::Completed, true, 'messages.0.steps.0.tools.0.arguments'],
+    'answered' => [MessageStatus::Completed, true, 'messages.0.steps.0.tools.0.arguments'],
 ]);
 
 it('rolls back a created user when the role list is rejected', function () {
+    Notification::fake();
     $this->actingAs(grantAiPermissions(User::factory()->create(), [
         PermissionEnum::CanUseAi->value,
         PermissionEnum::CanCreateUsers->value,
@@ -104,30 +125,28 @@ it('rolls back a created user when the role list is rejected', function () {
         'action' => 'create',
         'first_name' => 'Ai',
         'email' => 'rolled.back@example.com',
-        'password' => AI_CREDENTIAL_PASSWORD,
         'role_names_json' => ['no-such-role'],
     ]));
 
     expect($result)->toBe('Error: One or more role names are invalid.')
         ->and(User::withTrashed()->where('email', 'rolled.back@example.com')->exists())->toBeFalse();
+    Notification::assertNothingSent();
 });
 
-it('keeps the old password when an update is rejected for its role list', function () {
+it('keeps the old name when an update is rejected for its role list', function () {
     $this->actingAs(grantAiPermissions(User::factory()->create(), [
         PermissionEnum::CanUseAi->value,
         PermissionEnum::CanEditUsers->value,
     ]));
-    $user = User::factory()->create();
-    $before = $user->password;
+    $user = User::factory()->create(['first_name' => 'Before']);
 
     $result = (string) (new ManageUsers)->handle(new Request([
         'action' => 'update',
         'user_id' => $user->id,
-        'password' => AI_CREDENTIAL_PASSWORD,
+        'first_name' => 'After',
         'role_names_json' => ['no-such-role'],
     ]));
 
     expect($result)->toBe('Error: One or more role names are invalid.')
-        ->and($user->refresh()->password)->toBe($before)
-        ->and(Hash::check(AI_CREDENTIAL_PASSWORD, $user->password))->toBeFalse();
+        ->and($user->refresh()->first_name)->toBe('Before');
 });

@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Providers;
 
 use App\Actions\Fortify\DisableTwoFactorAuthenticationAction;
-use App\Ai\Storage\CredentialRedactingConversationStore;
 use App\Console\Commands\ImportLegacyOidcSubjectsCommand;
 use App\Http\Middleware\RequireRecentAuthenticationMiddleware;
 use App\Listeners\AddQueueJobLogContextListener;
@@ -68,7 +67,6 @@ use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Validation\Rules\Password;
-use Laravel\Ai\Contracts\ConversationStore;
 use Laravel\Ai\Events\ToolApprovalRequested;
 use Laravel\Ai\Events\ToolApprovalResolved;
 use Laravel\Ai\Models\Conversation;
@@ -111,9 +109,6 @@ class AppServiceProvider extends ServiceProvider
         $this->app->scoped(LegacyPermissionCacheService::class);
         $this->app->singleton(ProjectSettingsService::class);
         $this->app->singleton(AiToolArgumentRedactorService::class);
-        $this->app->singleton(ConversationStore::class, fn (): CredentialRedactingConversationStore => new CredentialRedactingConversationStore(
-            config('ai.conversations.connection'),
-        ));
         $this->app->singleton(AiToolWriteGateService::class);
         $this->app->singleton(AiToolApprovalService::class);
         $this->app->singleton(AiToolRegistryService::class);

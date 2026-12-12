@@ -1158,7 +1158,6 @@ test('manage users tool denies create without CanCreateUsers', function () {
         'action' => 'create',
         'first_name' => 'Blocked',
         'email' => 'blocked.ai@example.com',
-        'password' => 'password',
     ]));
 
     expect($result)->toContain('Missing permission')
@@ -1178,7 +1177,6 @@ test('manage users tool creates user with CanCreateUsers', function () {
         'first_name' => 'Ai',
         'last_name' => 'Created',
         'email' => 'ai.created@example.com',
-        'password' => 'harbour-lantern-copper',
     ]));
 
     expect($result)->toContain('"ok": true')

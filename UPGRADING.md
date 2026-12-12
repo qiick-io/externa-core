@@ -59,12 +59,19 @@ the next sign-in.
    under Horizon and `php artisan queue:restart` for plain workers.
    `externa:upgrade` only signals plain queue workers.
 3. Upgrade to the Argon2id release only after every process older than this
-   release has stopped. Repeat steps 1 and 2 after that upgrade.
-4. Processes of this release and of the Argon2id release may run side by
-   side (a rolling deploy or a rollback to this release): this release
-   verifies Argon2id, never rehashes at sign-in, and writes only bcrypt
-   hashes of fewer than 72 bytes, which the Argon2id release accepts. A 1.5
-   process must never run next to the Argon2id release.
+   release has stopped. That release removes `config/hashing.php`; rebuild the
+   configuration cache again and check `php artisan config:show hashing`
+   against that release's values: `driver` is `argon2id` and
+   `rehash_on_login` is `true`, and run `php artisan access:check` on every
+   host. A cache left over from this release still shows `bcrypt`. Then
+   restart every web and queue process as in step 2.
+4. Pause password resets, password changes and administrator password edits
+   while processes of this release and of the Argon2id release serve traffic
+   side by side (a rolling deploy, or a rollback to this release), or stop
+   every process of one release before the other serves traffic, as the
+   laravel-access rollout guide requires: a password written during the
+   overlap gets bcrypt or Argon2id depending on which process served it. A
+   1.5 process must never run next to the Argon2id release.
 
 ### Public registration (temporary fleet divergence)
 
