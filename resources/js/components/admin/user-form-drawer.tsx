@@ -1,4 +1,4 @@
-import { useForm, usePage } from '@inertiajs/react';
+import { useForm } from '@inertiajs/react';
 import { useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { RoleMultiSelect } from '@/components/admin/role-multi-select';
@@ -61,7 +61,6 @@ export function UserFormDrawer({
 }: UserFormDrawerProps) {
     const { t } = useTranslation();
     const form = useForm({ ...EMPTY_USER_FORM });
-    const { projectSettings } = usePage().props;
     const isCreate = editing === null;
     const roleIsRequired = isCreate;
 
@@ -315,7 +314,6 @@ export function UserFormDrawer({
                                     form.setData('password', password)
                                 }
                                 showStrength={isCreate}
-                                strengthPolicy={projectSettings.passwordPolicy}
                                 strengthId="user_password_strength"
                                 aria-invalid={
                                     form.errors.password ? true : undefined

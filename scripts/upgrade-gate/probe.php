@@ -5,11 +5,13 @@ declare(strict_types=1);
 use App\Models\User;
 use Illuminate\Contracts\Console\Kernel as ConsoleKernel;
 use Illuminate\Contracts\Http\Kernel as HttpKernel;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Schema;
+use Laravel\Fortify\Fortify;
 use Tests\Support\ReleaseUpgradeFixtures;
 
 [, $phase, $evidence, $repository] = $argv;
@@ -104,6 +106,7 @@ if ($phase === 'after') {
     $violations = ReleaseUpgradeFixtures::violations($snapshot, shouldCheckUpgradeWrittenColumns: true);
     array_push($violations, ...verifyGateLegacyTransforms($snapshot['tables']));
     array_push($violations, ...compareGateInventory(readGateJson($evidence.'/inventory-before.json'), $inventory));
+    array_push($violations, ...verifyGatePasswordSignIn($fixture));
 
     foreach (readGateJson($evidence.'/files-before.json') as $path => $hash) {
         if (($files[$path] ?? null) !== $hash) {
@@ -365,6 +368,43 @@ function verifyGateLegacyTransforms(array $tables): array
 }
 
 /** @param list<string> $violations */
+/**
+ * Release users keep signing in with their bcrypt passwords through the Fortify
+ * login callback, and no sign-in rewrites a stored hash (rehash_on_login is off
+ * until the Argon2id release). The legacy password of 72 bytes or more still
+ * signs in here; the Argon2id release refuses it and the user resets it.
+ *
+ * @param  array{users: array<string, int>}  $fixture
+ * @return list<string>
+ */
+function verifyGatePasswordSignIn(array $fixture): array
+{
+    $violations = [];
+    $accounts = ['admin' => UPGRADE_GATE_PASSWORD, 'reader' => UPGRADE_GATE_PASSWORD, 'long-password' => UPGRADE_GATE_LONG_PASSWORD];
+
+    foreach ($accounts as $name => $password) {
+        $user = User::query()->findOrFail($fixture['users'][$name]);
+        $hash = $user->password;
+        $request = Request::create('http://localhost/login', 'POST', ['email' => $user->email, 'password' => $password]);
+        $signedIn = (Fortify::$authenticateUsingCallback)($request);
+
+        if (! $signedIn instanceof User || ! $signedIn->is($user)) {
+            $violations[] = "Release user {$name} can no longer sign in with the bcrypt password.";
+        }
+
+        if (User::query()->whereKey($user->getKey())->value('password') !== $hash) {
+            $violations[] = "Signing in rewrote the stored password hash of release user {$name}.";
+        }
+
+        $wrong = Request::create('http://localhost/login', 'POST', ['email' => $user->email, 'password' => $password.'x']);
+        if ($name !== 'long-password' && (Fortify::$authenticateUsingCallback)($wrong) !== null) {
+            $violations[] = "Release user {$name} signed in with a wrong password.";
+        }
+    }
+
+    return $violations;
+}
+
 function reportGateViolations(array $violations): int
 {
     foreach ($violations as $violation) {

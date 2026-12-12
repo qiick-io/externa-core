@@ -60,7 +60,8 @@
             "locked": false
         }
     ],
-    "password_policy": "weak",
+    "password_policy": "strong",
+    "breach_check": false,
     "login_max_attempts": 5,
     "registration_enabled": false,
     "default_user_role": null,

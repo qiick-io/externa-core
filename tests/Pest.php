@@ -381,7 +381,8 @@ function baseLocalizationPayload(array $overrides = []): array
 function baseSecurityPayload(array $overrides = []): array
 {
     return array_merge([
-        'password_policy' => 'weak',
+        'password_policy' => 'strong',
+        'breach_check' => false,
         'login_max_attempts' => 5,
         'registration_enabled' => true,
         'email_verification_required' => false,

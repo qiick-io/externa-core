@@ -18,13 +18,14 @@ use App\Services\Authorization\SuperAdminGuardService;
 use App\Services\Users\UsernameUniquenessService;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
-use Illuminate\Validation\Rules\Password;
 use Illuminate\Validation\ValidationException;
 use Laravel\Ai\Contracts\Approvable;
 use Laravel\Ai\Contracts\Tool;
 use Laravel\Ai\Tools\Request;
 use Stringable;
+use Throwable;
 
 /**
  * AI tool for listing and mutating application users (CRUD, restore, force-delete).
@@ -61,7 +62,7 @@ class ManageUsers implements Approvable, ClassifiesToolActionsContract, Tool
      */
     public function description(): Stringable|string
     {
-        return 'List, get, create, update, or soft-delete application users. Creating users requires can-create-users.';
+        return 'List, get, create, update, or soft-delete application users. Creating users requires can-create-users. This tool never sets passwords: a created user sets one with Forgot password, or an administrator sets one in the Users page.';
     }
 
     /**
@@ -101,7 +102,6 @@ class ManageUsers implements Approvable, ClassifiesToolActionsContract, Tool
             'last_name' => $schema->string(),
             'email' => $schema->string(),
             'username' => $schema->string(),
-            'password' => $schema->string(),
             'is_active' => $schema->boolean(),
             'role_names_json' => $schema->string()->description('Optional JSON array of role names to sync'),
             'query' => $schema->string(),
@@ -160,10 +160,8 @@ class ManageUsers implements Approvable, ClassifiesToolActionsContract, Tool
 
         $firstName = trim((string) $request->string('first_name'));
         $email = User::normaliseEmail((string) $request->string('email'));
-        $password = (string) $request->string('password');
-
-        if ($firstName === '' || $email === '' || $password === '') {
-            return 'Error: first_name, email, and password are required.';
+        if ($firstName === '' || $email === '') {
+            return 'Error: first_name and email are required.';
         }
 
         if (! filter_var($email, FILTER_VALIDATE_EMAIL)) {
@@ -172,12 +170,6 @@ class ManageUsers implements Approvable, ClassifiesToolActionsContract, Tool
 
         if (User::withTrashed()->where('email', $email)->exists()) {
             return 'Error: A user with this email already exists.';
-        }
-
-        $passwordError = $this->validatePassword($password);
-
-        if ($passwordError !== null) {
-            return $passwordError;
         }
 
         $username = User::normalizeUsername(trim((string) $request->string('username')));
@@ -200,28 +192,33 @@ class ManageUsers implements Approvable, ClassifiesToolActionsContract, Tool
             return 'Error: Unauthenticated.';
         }
 
-        $user = User::query()->forceCreate([
-            'first_name' => $firstName,
-            'last_name' => trim((string) $request->string('last_name')) ?: null,
-            'email' => $email,
-            'username' => $username,
-            'password' => $password,
-            'is_active' => $request->has('is_active') ? $request->boolean('is_active') : true,
-            'organisation_id' => app(OrganisationScopeService::class)->organisation($actor),
-        ]);
+        $user = null;
+        $roleError = $this->committedUnlessError(function () use (&$user, $request, $firstName, $email, $username, $actor): ?string {
+            $user = User::query()->forceCreate([
+                'first_name' => $firstName,
+                'last_name' => trim((string) $request->string('last_name')) ?: null,
+                'email' => $email,
+                'username' => $username,
+                'password' => null,
+                'is_active' => $request->has('is_active') ? $request->boolean('is_active') : true,
+                'organisation_id' => app(OrganisationScopeService::class)->organisation($actor),
+            ]);
 
-        $roleError = $this->syncRoles($user, $request);
+            return $this->syncRoles($user, $request);
+        });
 
-        if ($roleError !== null) {
-            $user->delete();
-
-            return $roleError;
+        if ($roleError !== null || ! $user instanceof User) {
+            return $roleError ?? 'Error: The user could not be created.';
         }
 
         $this->logAiMutation($user, 'create_user');
         $user->load('roles:id,name');
 
-        return json_encode(['ok' => true, 'user' => $this->serializeUser($user)], JSON_PRETTY_PRINT) ?: '{}';
+        return json_encode([
+            'ok' => true,
+            'user' => $this->serializeUser($user),
+            'password_setup' => 'The user has no password yet. They set one with Forgot password, or an administrator sets one in the Users edit drawer.',
+        ], JSON_PRETTY_PRINT) ?: '{}';
     }
 
     private function updateUser(Request $request): string
@@ -296,17 +293,6 @@ class ManageUsers implements Approvable, ClassifiesToolActionsContract, Tool
             $attributes['username'] = $username;
         }
 
-        if ($request->filled('password')) {
-            $password = (string) $request->string('password');
-            $passwordError = $this->validatePassword($password);
-
-            if ($passwordError !== null) {
-                return $passwordError;
-            }
-
-            $attributes['password'] = $password;
-        }
-
         if ($request->has('is_active')) {
             $attributes['is_active'] = $request->boolean('is_active');
         }
@@ -321,11 +307,13 @@ class ManageUsers implements Approvable, ClassifiesToolActionsContract, Tool
             }
         }
 
-        if ($attributes !== []) {
-            $user->update($attributes);
-        }
+        $roleError = $this->committedUnlessError(function () use ($user, $attributes, $request): ?string {
+            if ($attributes !== []) {
+                $user->update($attributes);
+            }
 
-        $roleError = $this->syncRoles($user, $request);
+            return $this->syncRoles($user, $request);
+        });
 
         if ($roleError !== null) {
             return $roleError;
@@ -467,22 +455,6 @@ class ManageUsers implements Approvable, ClassifiesToolActionsContract, Tool
         return null;
     }
 
-    private function validatePassword(string $password): ?string
-    {
-        $rule = Password::defaults() ?? Password::min(8);
-
-        $validator = validator(
-            ['password' => $password],
-            ['password' => ['required', 'string', $rule]],
-        );
-
-        if ($validator->fails()) {
-            return 'Error: '.$validator->errors()->first('password');
-        }
-
-        return null;
-    }
-
     /**
      * Same format gate as Profile and Admin ({@see User::usernameFormatRules()}).
      */
@@ -496,6 +468,35 @@ class ManageUsers implements Approvable, ClassifiesToolActionsContract, Tool
         if ($validator->fails()) {
             return 'Error: '.$validator->errors()->first('username');
         }
+
+        return null;
+    }
+
+    /**
+     * Runs the write and keeps it only when it reports no error, so a rejected role list never
+     * leaves a created user or a half-applied update behind.
+     *
+     * @param  callable(): ?string  $write
+     */
+    private function committedUnlessError(callable $write): ?string
+    {
+        DB::beginTransaction();
+
+        try {
+            $error = $write();
+        } catch (Throwable $exception) {
+            DB::rollBack();
+
+            throw $exception;
+        }
+
+        if ($error !== null) {
+            DB::rollBack();
+
+            return $error;
+        }
+
+        DB::commit();
 
         return null;
     }
