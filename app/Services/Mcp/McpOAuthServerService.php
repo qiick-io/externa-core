@@ -116,6 +116,8 @@ final class McpOAuthServerService
     /**
      * RFC 8707 resource identifier of the MCP endpoint: the audience every access token is issued
      * for and checked against on every call.
+     *
+     * @return non-empty-string
      */
     public function resourceIdentifier(): string
     {

@@ -8,13 +8,17 @@ use App\Exceptions\ApiKeyRejectedException;
 use App\Models\ApiKey;
 use App\Services\Api\ApiKeyAuthenticatorService;
 use Illuminate\Http\Request;
+use JsonException;
 use Laravel\Passport\Client;
 use Laravel\Passport\Token;
+use Lcobucci\JWT\Encoding\CannotDecodeContent;
+use Lcobucci\JWT\Encoding\JoseEncoder;
 use Lcobucci\JWT\Validation\Constraint\LooseValidAt;
 use Lcobucci\JWT\Validation\RequiredConstraintsViolated;
 use League\OAuth2\Server\Exception\OAuthServerException;
 use League\OAuth2\Server\ResourceServer;
 use Psr\Http\Message\ServerRequestInterface;
+use stdClass;
 use Symfony\Bridge\PsrHttpMessage\Factory\PsrHttpFactory;
 
 /**
@@ -24,7 +28,10 @@ use Symfony\Bridge\PsrHttpMessage\Factory\PsrHttpFactory;
  * In order, each failure answering `401 invalid_token` (RFC 6750) unless noted:
  *
  * 1. Passport's resource server verifies the signature, the expiry and that the token row is not
- *    revoked (a purged row counts as revoked).
+ *    revoked (a purged row counts as revoked). Around it, the RFC 9068 profile
+ *    ({@see McpOAuthAccessTokenService}): `typ` `at+jwt`, `iss` this issuer, `aud` naming this
+ *    endpoint, `exp` and `iat` as numbers, `sub`, `client_id` and `scope` as strings. A token
+ *    issued before that profile is refused here; the client refreshes it.
  * 2. The token names this endpoint as its audience (RFC 8707): a token recorded for another
  *    resource, or for none, is refused even though this server issued it.
  * 3. Its client still exists and is not revoked.
@@ -53,18 +60,31 @@ final class McpAccessTokenAuthenticatorService
      */
     public function authenticate(Request $request): ApiKey
     {
+        $presented = $this->presentedToken($request);
         $verifiedRequest = $this->verifySignedToken($request);
+        $claims = $presented['claims'];
 
         $tokenId = (string) $verifiedRequest->getAttribute('oauth_access_token_id');
-        $clientId = (string) $verifiedRequest->getAttribute('oauth_client_id');
         $userId = (string) $verifiedRequest->getAttribute('oauth_user_id');
         /** @var mixed $tokenScopes */
         $tokenScopes = $verifiedRequest->getAttribute('oauth_scopes');
+
+        // League verified the same JWT the profile was read from (same jti).
+        if ($tokenId !== ($claims['jti'] ?? null) || ! $this->hasAccessTokenProfile($presented['type'], $claims, $presented['audience'])) {
+            throw ApiKeyRejectedException::invalidAccessToken(__('The access token is not valid.'));
+        }
 
         $token = Token::query()->find($tokenId);
 
         if (! $token instanceof Token) {
             throw ApiKeyRejectedException::revokedKey(isAccessToken: true);
+        }
+
+        // League names the client after aud[0], which is now the resource: the row names it.
+        $clientId = (string) $token->getAttribute('client_id');
+
+        if (($claims['client_id'] ?? null) !== $clientId) {
+            throw ApiKeyRejectedException::invalidAccessToken(__('The access token is not valid.'));
         }
 
         if ($token->getAttribute('audience') !== $this->oauthServer->resourceIdentifier()) {
@@ -120,6 +140,108 @@ final class McpAccessTokenAuthenticatorService
 
             throw ApiKeyRejectedException::invalidAccessToken(__('The access token is not valid.'));
         }
+    }
+
+    /**
+     * The presented JWT's `typ` and claims as JSON typed them, extracted exactly as League does.
+     * Refuses here, before League reads them, a `jti` that is not a string (League passes it to a
+     * string parameter) and an `aud` that is not a string or a list of strings (League reads
+     * `aud[0]`): a 401, never a 500.
+     *
+     * @return array{type: mixed, claims: array<string, mixed>, audience: non-empty-list<non-empty-string>}
+     *
+     * @throws ApiKeyRejectedException
+     */
+    private function presentedToken(Request $request): array
+    {
+        $jwt = trim((string) preg_replace('/^\s*Bearer\s/i', '', (string) $request->headers->get('Authorization', '')));
+        $parts = explode('.', $jwt);
+        $header = count($parts) === 3 ? self::decodeSegment($parts[0]) : null;
+        $claims = count($parts) === 3 ? self::decodeSegment($parts[1]) : null;
+
+        if ($header === null || $claims === null) {
+            throw ApiKeyRejectedException::invalidAccessToken(__('The access token is not valid.'));
+        }
+
+        $claims = get_object_vars($claims);
+        $audience = self::audienceOf($claims['aud'] ?? null);
+
+        if ($audience === null || ! self::isNonEmptyString($claims['jti'] ?? null)) {
+            throw ApiKeyRejectedException::invalidAccessToken(__('The access token is not valid.'));
+        }
+
+        return ['type' => get_object_vars($header)['typ'] ?? null, 'claims' => $claims, 'audience' => $audience];
+    }
+
+    /**
+     * A string or a non-empty JSON array of non-empty strings (RFC 7519 §4.1.3), as a list; null
+     * for anything else, a JSON object included.
+     *
+     * @return non-empty-list<non-empty-string>|null
+     */
+    private static function audienceOf(mixed $audience): ?array
+    {
+        $audience = is_string($audience) ? [$audience] : $audience;
+
+        if (! is_array($audience) || ! array_is_list($audience)) {
+            return null;
+        }
+
+        $values = [];
+
+        foreach ($audience as $value) {
+            if (! is_string($value) || $value === '') {
+                return null;
+            }
+
+            $values[] = $value;
+        }
+
+        return $values === [] ? null : $values;
+    }
+
+    /**
+     * RFC 9068 §2.1, §2.2 and §4: `typ` compares as a media type, case-insensitively and with an
+     * optional `application/` prefix (RFC 7515 §4.1.9); `iss` exactly the issuer; this endpoint
+     * among the audiences (RFC 8707); `exp` and `iat` JSON numbers (League enforces `exp` only
+     * when present); `sub`, `client_id` and `scope` non-empty strings.
+     *
+     * @param  array<string, mixed>  $claims
+     * @param  non-empty-list<non-empty-string>  $audience
+     */
+    private function hasAccessTokenProfile(mixed $type, array $claims, array $audience): bool
+    {
+        return is_string($type) && in_array(strtolower($type), [McpOAuthAccessTokenService::TYPE, 'application/'.McpOAuthAccessTokenService::TYPE], true)
+            && ($claims['iss'] ?? null) === $this->oauthServer->issuer()
+            && in_array($this->oauthServer->resourceIdentifier(), $audience, true)
+            && self::isNumericDate($claims['exp'] ?? null)
+            && self::isNumericDate($claims['iat'] ?? null)
+            && self::isNonEmptyString($claims['sub'] ?? null)
+            && self::isNonEmptyString($claims['client_id'] ?? null)
+            && self::isNonEmptyString($claims['scope'] ?? null);
+    }
+
+    /** A JOSE header or payload segment as a JSON object; null for anything else. */
+    private static function decodeSegment(string $segment): ?stdClass
+    {
+        try {
+            $decoded = json_decode((new JoseEncoder)->base64UrlDecode($segment), flags: JSON_THROW_ON_ERROR);
+        } catch (CannotDecodeContent|JsonException) {
+            return null;
+        }
+
+        return $decoded instanceof stdClass ? $decoded : null;
+    }
+
+    /** A JSON number (RFC 7519 §2 NumericDate), never a numeric string. */
+    private static function isNumericDate(mixed $value): bool
+    {
+        return is_int($value) || is_float($value);
+    }
+
+    private static function isNonEmptyString(mixed $value): bool
+    {
+        return is_string($value) && $value !== '';
     }
 
     private function isExpiry(OAuthServerException $exception): bool

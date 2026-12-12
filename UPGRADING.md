@@ -23,7 +23,7 @@ OAuth requires an HTTPS `APP_URL`. HTTP is allowed only on `localhost`, `127.0.0
 
 Keep the current Passport signing keys and the same HTTPS `APP_URL` across upgrade and deploys. Externa's install, upgrade and Docker startup generate a key pair when one is missing. On ephemeral hosts and deployments with multiple replicas, use a shared persistent mount or provide the same `PASSPORT_PRIVATE_KEY` and `PASSPORT_PUBLIC_KEY` to every replica. Retaining those keys preserves existing clients, grants and tokens. Without keys, OAuth routes return 503 and the readiness probe reports `passport_keys: missing`. The CMS and API key endpoints remain ready.
 
-Connectors send the RFC 8707 resource identifier `{APP_URL}/mcp`. Private-use redirect schemes still require `MCP_OAUTH_CUSTOM_SCHEMES`. Unused registrations and blocked redirect hosts still follow their existing retention and enforcement rules.
+Access tokens follow RFC 9068 (`typ: at+jwt`, `iss`, `aud` `{APP_URL}/mcp`, `client_id`, `scope`). On an install that ran a 1.6.0 development build, access tokens issued before this format are refused once with `401 invalid_token`; connectors refresh them and continue. Connectors send the RFC 8707 resource identifier `{APP_URL}/mcp`. Private-use redirect schemes still require `MCP_OAUTH_CUSTOM_SCHEMES`. Unused registrations and blocked redirect hosts still follow their existing retention and enforcement rules.
 
 ### Password policy and the Argon2id preparation
 

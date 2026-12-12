@@ -8,7 +8,9 @@ use App\Http\Controllers\Mcp\AuthorizeMcpClientController;
 use App\Http\Responses\McpOAuthBearerTokenResponse;
 use App\Models\User;
 use App\Services\Http\ClientThrottleKeyService;
+use App\Services\Mcp\McpAccessTokenAuthenticatorService;
 use App\Services\Mcp\McpClientConsentService;
+use App\Services\Mcp\McpOAuthAccessTokenService;
 use App\Services\Mcp\McpOAuthRefreshTokenRepositoryService;
 use App\Services\Mcp\McpOAuthServerService;
 use Illuminate\Cache\RateLimiting\Limit;
@@ -37,6 +39,8 @@ use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
  * - Grants: authorization code with PKCE and refresh tokens (rotated on use, Passport's default).
  *   The token response names the wire `scope` ({@see McpOAuthBearerTokenResponse}).
  *   The device grant is off; the token endpoint refuses client credentials.
+ * - Access tokens: RFC 9068 JWTs ({@see McpOAuthAccessTokenService}), checked at `/mcp` by
+ *   {@see McpAccessTokenAuthenticatorService}.
  * - Consent view: {@see Passport::authorizationView()} → Inertia `oauth/authorize`.
  * - Every issued access token is bound to its grant row and audience by
  *   {@see BindMcpAccessTokenListener}, which event discovery registers (app/Listeners).
@@ -69,6 +73,7 @@ class McpOAuthServiceProvider extends ServiceProvider
         Passport::tokensExpireIn($oauthServer->accessTokenLifetime());
         Passport::refreshTokensExpireIn($oauthServer->refreshTokenLifetime());
         Passport::useAuthorizationServerResponseType(new McpOAuthBearerTokenResponse);
+        Passport::useAccessTokenEntity(McpOAuthAccessTokenService::class);
 
         Passport::authorizationView(static function (array $parameters): SymfonyResponse {
             /** @var Request $request */
