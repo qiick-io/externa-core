@@ -15,6 +15,7 @@ use App\Models\ApiKey;
 use App\Models\User;
 use App\Policies\AiConversationPolicy;
 use App\Services\Ai\AiToolApprovalService;
+use App\Services\Ai\AiToolArgumentAllowlistService;
 use App\Services\Ai\AiToolArgumentRedactorService;
 use App\Services\Ai\AiToolExecutorService;
 use App\Services\Ai\AiToolRegistryService;
@@ -111,6 +112,7 @@ class AppServiceProvider extends ServiceProvider
         $this->app->scoped(LegacyPermissionCacheService::class);
         $this->app->singleton(ProjectSettingsService::class);
         $this->app->singleton(AiToolArgumentRedactorService::class);
+        $this->app->singleton(AiToolArgumentAllowlistService::class);
         $this->app->singleton(ConversationStore::class, fn (): AllowlistedConversationStore => new AllowlistedConversationStore(
             config('ai.conversations.connection'),
         ));

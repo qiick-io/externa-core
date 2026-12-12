@@ -6,6 +6,7 @@ use App\Ai\Agents\AppAssistant;
 use App\Ai\Tools\ManageUsers;
 use App\Enums\PermissionEnum;
 use App\Models\User;
+use App\Services\Ai\AiToolArgumentAllowlistService;
 use Database\Seeders\PermissionSeeder;
 use Illuminate\JsonSchema\JsonSchemaTypeFactory;
 use Illuminate\Support\Facades\DB;
@@ -16,6 +17,8 @@ use Laravel\Ai\Enums\MessageStatus;
 use Laravel\Ai\Models\Conversation;
 use Laravel\Ai\Models\ConversationMessage;
 use Laravel\Ai\Responses\Data\ToolCall;
+use Laravel\Ai\Streaming\Events\ToolInputDelta;
+use Laravel\Ai\Streaming\Events\ToolInputError;
 use Laravel\Ai\Tools\Request;
 
 const AI_CREDENTIAL_PASSWORD = 'harbour-lantern-copper';
@@ -95,9 +98,13 @@ it('stores a call without an undeclared argument and refuses it when the approva
     ]);
     $this->actingAs($user);
 
-    $this->post(route('ai.chat'), ['message' => 'Create a user'])->assertOk()->streamedContent();
+    $streamed = $this->post(route('ai.chat'), ['message' => 'Create a user'])->assertOk()->streamedContent();
     $conversationId = (string) Conversation::query()->value('id');
 
+    expect($streamed)->not->toContain(AI_CREDENTIAL_PASSWORD)
+        ->and($streamed)->toContain('"type":"tool_call"')
+        ->and($streamed)->toContain('"type":"tool_approval_request"')
+        ->and($streamed)->toContain('invented@example.com');
     expect(DB::table('agent_conversation_messages')->where('conversation_id', $conversationId)->pluck('steps')->implode(''))
         ->not->toContain(AI_CREDENTIAL_PASSWORD);
 
@@ -193,4 +200,13 @@ it('keeps the old name when an update is rejected for its role list', function (
 
     expect($result)->toBe('Error: One or more role names are invalid.')
         ->and($user->refresh()->first_name)->toBe('Before');
+});
+
+it('streams no raw tool input, which cannot be allowlisted', function () {
+    $allowlist = app(AiToolArgumentAllowlistService::class);
+    $raw = '{"action":"create","password":"'.AI_CREDENTIAL_PASSWORD.'"}';
+
+    expect($allowlist->streamPayload(new ToolInputDelta('event_1', 'call_1', $raw, 1)))->toBeNull()
+        ->and($allowlist->streamPayload(new ToolInputError('event_2', 'call_1', 'ManageUsers', $raw, 'Invalid JSON', 1)))
+        ->not->toContain(AI_CREDENTIAL_PASSWORD)->toContain('Invalid JSON');
 });

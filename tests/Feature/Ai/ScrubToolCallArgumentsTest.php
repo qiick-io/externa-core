@@ -1,0 +1,96 @@
+<?php
+
+declare(strict_types=1);
+
+use App\Ai\Agents\AppAssistant;
+use App\Models\User;
+use Illuminate\Support\Arr;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+use Spatie\Activitylog\Models\Activity;
+
+const SCRUB_PASSWORD = 'harbour-lantern-copper';
+
+/**
+ * A row as Externa 1.5.x stored it: ManageUsers still declared `password`, so the call kept it,
+ * and a paused turn kept the provider's raw tool_use block, which repeats the arguments.
+ *
+ * @param  array<string, mixed>  $arguments
+ */
+function storeReleasedAssistantRow(User $user, array $arguments, string $status = 'completed'): string
+{
+    $conversationId = (string) Str::uuid7();
+    $user->conversations()->create(['id' => $conversationId, 'title' => 'Users']);
+    $id = (string) Str::uuid7();
+
+    DB::table('agent_conversation_messages')->insert([
+        'id' => $id,
+        'conversation_id' => $conversationId,
+        'participant_type' => $user->getMorphClass(),
+        'participant_id' => $user->id,
+        'agent' => AppAssistant::class,
+        'role' => 'assistant',
+        'content' => 'Created the user.',
+        'attachments' => '[]',
+        'steps' => json_encode([
+            [
+                'content' => '',
+                'tool_calls' => [['id' => 'call_1', 'name' => 'ManageUsers', 'arguments' => $arguments, 'result' => '{"ok":true}']],
+                'reasoning' => '',
+                'replay_blocks' => [['type' => 'tool_use', 'id' => 'call_1', 'name' => 'ManageUsers', 'input' => $arguments]],
+                'provider_tool_calls' => [],
+            ],
+            ['content' => 'Created the user.', 'tool_calls' => [], 'reasoning' => '', 'replay_blocks' => [['type' => 'text', 'text' => 'Created the user.']], 'provider_tool_calls' => []],
+        ]),
+        'usage' => '{"prompt_tokens":10}',
+        'meta' => '{"provider":"anthropic"}',
+        'status' => $status,
+        'created_at' => '2026-11-01 10:00:00',
+        'updated_at' => '2026-11-01 10:00:00',
+    ]);
+
+    return $id;
+}
+
+it('removes undeclared arguments and their replay blocks at rest and changes nothing else', function () {
+    $user = User::factory()->create();
+    $leaked = storeReleasedAssistantRow($user, ['action' => 'create', 'email' => 'new.person@example.com', 'password' => SCRUB_PASSWORD], 'paused');
+    $clean = storeReleasedAssistantRow($user, ['action' => 'list', 'query' => 'ada']);
+    $before = DB::table('agent_conversation_messages')->get()->keyBy('id');
+
+    $this->artisan('ai:scrub-tool-call-arguments')->expectsOutput('Rewrote 1 stored AI message(s).')->assertSuccessful();
+
+    $after = DB::table('agent_conversation_messages')->get()->keyBy('id');
+    $steps = json_decode((string) $after[$leaked]->steps, true);
+
+    expect($after[$leaked]->steps)->not->toContain(SCRUB_PASSWORD)
+        ->and($steps[0]['tool_calls'][0]['arguments'])->toBe(['action' => 'create', 'email' => 'new.person@example.com', 'undeclared_arguments_removed' => ['password']])
+        ->and($steps[0]['tool_calls'][0]['result'])->toBe('{"ok":true}')
+        ->and($steps[0]['replay_blocks'])->toBe([])
+        ->and($steps[1]['replay_blocks'])->toBe([['type' => 'text', 'text' => 'Created the user.']])
+        ->and(Arr::except((array) $after[$leaked], ['steps']))->toBe(Arr::except((array) $before[$leaked], ['steps']))
+        ->and((array) $after[$clean])->toBe((array) $before[$clean]);
+
+    $audit = Activity::query()->where('log_name', 'ai')->where('event', 'ai_tool_arguments_scrubbed')->sole();
+    expect(Arr::only($audit->properties->all(), ['messages_rewritten', 'removed_arguments']))->toBe(['messages_rewritten' => 1, 'removed_arguments' => ['ManageUsers' => ['password']]])
+        ->and(json_encode($audit->properties))->not->toContain(SCRUB_PASSWORD);
+});
+
+it('changes nothing and writes no audit entry when run again', function () {
+    storeReleasedAssistantRow(User::factory()->create(), ['action' => 'create', 'email' => 'new.person@example.com', 'password' => SCRUB_PASSWORD]);
+    $this->artisan('ai:scrub-tool-call-arguments')->assertSuccessful();
+    $once = DB::table('agent_conversation_messages')->pluck('steps')->all();
+
+    $this->artisan('ai:scrub-tool-call-arguments')->expectsOutput('Rewrote 0 stored AI message(s).')->assertSuccessful();
+
+    expect(DB::table('agent_conversation_messages')->pluck('steps')->all())->toBe($once)
+        ->and(Activity::query()->where('event', 'ai_tool_arguments_scrubbed')->count())->toBe(1);
+});
+
+it('runs the cleanup once through the upgrade migration', function () {
+    storeReleasedAssistantRow(User::factory()->create(), ['action' => 'create', 'email' => 'new.person@example.com', 'password' => SCRUB_PASSWORD]);
+
+    (require database_path('migrations/2026_12_12_120000_scrub_undeclared_ai_tool_call_arguments.php'))->up();
+
+    expect(DB::table('agent_conversation_messages')->pluck('steps')->implode(''))->not->toContain(SCRUB_PASSWORD);
+});

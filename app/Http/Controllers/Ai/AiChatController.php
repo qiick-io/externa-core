@@ -14,6 +14,7 @@ use App\Http\Requests\Ai\SendAiChatMessageRequest;
 use App\Models\AiChatAttachment;
 use App\Models\User;
 use App\Services\Ai\AiConversationContextService;
+use App\Services\Ai\AiToolArgumentAllowlistService;
 use Illuminate\Support\Collection as SupportCollection;
 use Illuminate\Support\Facades\Gate;
 use Laravel\Ai\Approvals\Decisions;
@@ -264,7 +265,11 @@ class AiChatController extends Controller
                         return;
                     }
 
-                    $emit((string) $event);
+                    $payload = app(AiToolArgumentAllowlistService::class)->streamPayload($event);
+
+                    if ($payload !== null) {
+                        $emit($payload);
+                    }
                 }
 
                 if ($stream->conversationId !== null) {

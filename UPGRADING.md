@@ -86,6 +86,29 @@ the next sign-in.
    overlap gets bcrypt or Argon2id depending on which process served it. A
    1.5 process must never run next to the Argon2id release.
 
+### Passwords removed from stored AI conversations
+
+Releases before 1.6 accepted a `password` argument in the AI assistant's
+user tool and kept it in the conversation history (`agent_conversation_messages.steps`),
+both in the stored tool call and in the provider's raw replay blocks. 1.6 already
+hides these from the chat and from the model. The upgrade also removes them from the
+database:
+
+- `php artisan migrate` (and `externa:upgrade` or the Docker entrypoint) runs
+  `php artisan ai:scrub-tool-call-arguments` once. It reads assistant messages in
+  batches of 200 and rewrites each stored tool call to the arguments its tool declares.
+  A removed argument is listed by name under `undeclared_arguments_removed`, and the
+  step's replay blocks are emptied. Only the `steps` column of affected rows changes;
+  `updated_at` is kept.
+- The run writes one `ai_tool_arguments_scrubbed` entry to the activity log with the
+  number of rewritten messages and the removed argument names. Values are never logged.
+- The command is safe to run again; a second run changes nothing and logs nothing.
+- The cleanup is not reversible. Database backups taken before the upgrade still
+  contain the old values: expire them on your normal schedule, and run the command
+  again after restoring one.
+- A tool call that was still waiting for approval and lost an argument is refused when
+  it is approved, as in 1.6 already; ask the assistant again.
+
 ### Public registration (temporary fleet divergence)
 
 Externa keeps Fortify `Features::registration()` so existing installs that turned
