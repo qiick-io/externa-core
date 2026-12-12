@@ -341,6 +341,15 @@ function compareGateResponses(array $before, array $after, array $permissionsBef
                 continue;
             }
 
+            $documentedChange = gateDocumentedResponseChange($actor, $label, $response, $current,
+                $before[$actor], $after[$actor] ?? [], $sourceVersion, $allowlist);
+
+            if ($documentedChange !== null) {
+                printf("DOCUMENTED API %s %s %s\n", $actor, $label, $documentedChange);
+
+                continue;
+            }
+
             $documentedAdditions = [];
 
             if (is_array($current)) {
@@ -370,6 +379,53 @@ function compareGateResponses(array $before, array $after, array $permissionsBef
     }
 
     return $violations;
+}
+
+/**
+ * Accept two documented wire changes that can only deny, never disclose. A key that held only
+ * the retired channel scopes must now get exactly the no-scope denial. A GraphQL denial that
+ * 1.5.x masked as an internal error may only show the policy message with the same null data,
+ * or, for an item outside the read filter, a bare null item that REST still answers with 404.
+ *
+ * @param  array{status: int, body: mixed}  $before
+ * @param  array{status: int, body: mixed}|null  $after
+ * @param  array<string, array{status: int, body: mixed}>  $actorBefore
+ * @param  array<string, array{status: int, body: mixed}>  $actorAfter
+ * @param  array<string, mixed>  $allowlist
+ */
+function gateDocumentedResponseChange(string $actor, string $label, array $before, ?array $after,
+    array $actorBefore, array $actorAfter, string $sourceVersion, array $allowlist): ?string
+{
+    $channel = $allowlist['channel_scopes'];
+
+    if ($actor === 'key:mcp-only' && version_compare($sourceVersion, $channel[0], '<')
+        && canonicalGateResponse($after) === canonicalGateResponse($channel[2])) {
+        return $channel[1];
+    }
+
+    [$version, $note, $maskedMessage, $policyMessage] = $allowlist['graphql_denials'];
+    $errors = $before['body']['errors'] ?? null;
+
+    if (! str_starts_with($label, 'graphql:') || ! version_compare($sourceVersion, $version, '<')
+        || $after === null || $before['status'] !== 200 || ! is_array($errors) || count($errors) !== 1
+        || ($errors[0]['message'] ?? null) !== $maskedMessage) {
+        return null;
+    }
+
+    $expected = $before;
+    $expected['body']['errors'][0]['message'] = $policyMessage;
+
+    if (canonicalGateResponse($after) === canonicalGateResponse($expected)) {
+        return $note;
+    }
+
+    $restLabel = preg_replace('/^graphql:/', 'rest:', $label);
+    $isFilteredItem = str_contains($label, ':detail:')
+        && canonicalGateResponse($before['body']['data'] ?? null) === ['item' => null]
+        && canonicalGateResponse($after) === ['body' => ['data' => ['item' => null]], 'status' => 200]
+        && ($actorBefore[$restLabel]['status'] ?? null) === 404 && ($actorAfter[$restLabel]['status'] ?? null) === 404;
+
+    return $isFilteredItem ? $note : null;
 }
 
 /**

@@ -95,6 +95,12 @@ and an OAuth grant require their owner to hold **Can use AI** to connect to
 MCP. The public API continues to use the key's resource scopes and owner
 permissions.
 
+A 1.5.x key whose only scopes are `mcp:read` and `mcp:write` holds no resource
+scope after upgrading. Every request with it, MCP included, is refused with
+`403 insufficient_scope` and "The API key holds no scopes." Find these keys
+under Settings → API keys and issue the client a replacement key that holds the
+`collections` and `files` scopes it needs, with MCP access.
+
 On a rollback to 1.5.9, retain the added credential column. Keys issued by
 1.6 can use the public API on 1.5.9. Their MCP access resumes when 1.6 is
 restored.
