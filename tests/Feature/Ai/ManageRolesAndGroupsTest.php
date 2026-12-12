@@ -191,7 +191,7 @@ test('manage roles refuses to delete a role that API keys still use', function (
         'role_id' => $role->id,
     ]));
 
-    expect($result)->toBe('Error: This role cannot be deleted while 1 API key(s) still use it.')
+    expect($result)->toBe('Error: This role cannot be deleted while 1 API key still uses it.')
         ->and(Role::query()->whereKey($role->id)->exists())->toBeTrue();
 });
 

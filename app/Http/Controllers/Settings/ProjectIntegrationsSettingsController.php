@@ -104,7 +104,7 @@ class ProjectIntegrationsSettingsController extends Controller
             return back()->with('error', __('Configure at least one deploy hook before triggering a deploy.'));
         }
 
-        return back()->with('success', __('Deploy queued for :count hook(s).', [
+        return back()->with('success', trans_choice('Deploy queued for :count hook.|Deploy queued for :count hooks.', count($hookIds), [
             'count' => count($hookIds),
         ]));
     }
