@@ -89,7 +89,9 @@ return new class extends Migration
     {
         $connection = DB::connection();
 
-        if ($connection->transactionLevel() !== 0) {
+        // Laravel's counter misses a transaction begun on the PDO itself; MySQL's first ALTER
+        // would silently commit the caller's work in it.
+        if ($connection->transactionLevel() !== 0 || $connection->getPdo()->inTransaction()) {
             throw new RuntimeException('Run this migration outside an open database transaction: it changes each table in its own atomic step.');
         }
 
@@ -153,7 +155,8 @@ return new class extends Migration
 
         foreach (Schema::getIndexes($table) as $index) {
             $isStock = $index['primary']
-                || ($index['unique'] && $index['name'] === $legacyUnique && $index['columns'] === self::PRIMARY_KEYS[$table])
+                || ($index['unique'] && $index['name'] === $legacyUnique && $index['columns'] === self::PRIMARY_KEYS[$table]
+                    && $this->hasStockUniqueDefinition($connection, $table, $legacyUnique))
                 || (! $index['unique'] && (self::STOCK_INDEXES[$table][$index['name']] ?? null) === $index['columns']);
 
             if (! $isStock) {
@@ -161,9 +164,7 @@ return new class extends Migration
             }
         }
 
-        foreach ($this->triggerNames($connection, $table) as $trigger) {
-            $found[] = "trigger {$trigger} on {$table}";
-        }
+        array_push($found, ...$this->triggers($connection, $table));
 
         foreach (Schema::getViews(Schema::getCurrentSchemaListing()) as $view) {
             if (preg_match('/\b'.preg_quote($table, '/').'\b/i', (string) $view['definition']) === 1) {
@@ -175,17 +176,53 @@ return new class extends Migration
     }
 
     /**
+     * Triggers on the table and, on SQLite, triggers on any table that reference it: SQLite
+     * revalidates those when the rebuilt table takes the name, and fails if one is attached elsewhere.
+     *
      * @return list<string>
      */
-    private function triggerNames(Connection $connection, string $table): array
+    private function triggers(Connection $connection, string $table): array
     {
-        $rows = match ($connection->getDriverName()) {
-            'sqlite' => $connection->select("SELECT name FROM sqlite_master WHERE type = 'trigger' AND tbl_name = ?", [$table]),
-            'pgsql' => $connection->select('SELECT DISTINCT trigger_name AS name FROM information_schema.triggers WHERE event_object_schema = current_schema() AND event_object_table = ?', [$table]),
-            default => $connection->select('SELECT trigger_name AS name FROM information_schema.triggers WHERE event_object_schema = DATABASE() AND event_object_table = ?', [$table]),
-        };
+        if ($connection->getDriverName() === 'sqlite') {
+            return collect($connection->select("SELECT name, tbl_name, sql FROM sqlite_master WHERE type = 'trigger'"))
+                ->filter(fn (object $trigger): bool => $trigger->tbl_name === $table || preg_match('/\b'.preg_quote($table, '/').'\b/i', (string) $trigger->sql) === 1)
+                ->map(fn (object $trigger): string => "trigger {$trigger->name} on {$trigger->tbl_name}".($trigger->tbl_name === $table ? '' : ", which references {$table}"))
+                ->values()
+                ->all();
+        }
 
-        return array_map(fn (object $row): string => (string) $row->name, $rows);
+        $rows = $connection->getDriverName() === 'pgsql'
+            ? $connection->select('SELECT DISTINCT trigger_name AS name FROM information_schema.triggers WHERE event_object_schema = current_schema() AND event_object_table = ?', [$table])
+            : $connection->select('SELECT trigger_name AS name FROM information_schema.triggers WHERE event_object_schema = DATABASE() AND event_object_table = ?', [$table]);
+
+        return array_map(fn (object $row): string => "trigger {$row->name} on {$table}", $rows);
+    }
+
+    /**
+     * Whether the index under the released name is exactly what Laravel created in 1.5.x: a plain
+     * ascending unique index (a unique constraint on PostgreSQL) on the key columns, without a
+     * predicate, collation, prefix length, included columns or deferral.
+     */
+    private function hasStockUniqueDefinition(Connection $connection, string $table, string $name): bool
+    {
+        $columns = self::PRIMARY_KEYS[$table];
+        $compact = fn (string $definition): string => strtolower((string) preg_replace('/[\s"`\[\]]+/', '', $definition));
+
+        return match ($connection->getDriverName()) {
+            'sqlite' => $compact((string) $connection->scalar("SELECT sql FROM sqlite_master WHERE type = 'index' AND name = ?", [$name]))
+                === $compact("create unique index {$name} on {$table} (".implode(',', $columns).')'),
+            'pgsql' => collect($connection->select(
+                'SELECT pg_get_indexdef(index_class.oid) AS definition, COALESCE(pg_constraint.condeferrable, false) AS is_deferrable FROM pg_class index_class JOIN pg_index ON pg_index.indexrelid = index_class.oid LEFT JOIN pg_constraint ON pg_constraint.conindid = index_class.oid WHERE index_class.relname = ? AND pg_index.indrelid = ?::regclass',
+                [$name, $table],
+            ))->contains(fn (object $index): bool => ! $index->is_deferrable && in_array($compact((string) $index->definition), [
+                $compact("create unique index {$name} on {$table} using btree (".implode(',', $columns).')'),
+                $compact("create unique index {$name} on ".$connection->scalar('SELECT current_schema()').".{$table} using btree (".implode(',', $columns).')'),
+            ], true)),
+            default => collect($connection->select(
+                'SELECT sub_part AS prefix_length, collation AS direction, index_type AS index_type FROM information_schema.statistics WHERE table_schema = DATABASE() AND table_name = ? AND index_name = ?',
+                [$table, $name],
+            ))->every(fn (object $column): bool => $column->prefix_length === null && $column->direction === 'A' && $column->index_type === 'BTREE'),
+        };
     }
 
     /**

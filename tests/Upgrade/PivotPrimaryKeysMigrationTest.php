@@ -159,7 +159,11 @@ test('it keys the three tables and keeps their rows, rowids, stock indexes and f
     expect(pivotKeysDependents())->toBe($dependents);
 });
 
-test('it refuses custom schema on the tables and changes nothing', function (string $customisation, Closure $customise) {
+test('it refuses custom schema on the tables and changes nothing', function (string $customisation, Closure $customise, ?string $onlyOnDriver = null) {
+    if ($onlyOnDriver !== null && DB::getDriverName() !== $onlyOnDriver) {
+        $this->markTestSkipped("Only {$onlyOnDriver} needs this check.");
+    }
+
     pivotKeysPopulatedRelease();
     $customise();
     $rows = pivotKeysRows();
@@ -177,6 +181,26 @@ test('it refuses custom schema on the tables and changes nothing', function (str
         'unique index taggables_custom on taggables (tag_id, taggable_id, taggable_type)',
         fn () => DB::statement('CREATE UNIQUE INDEX taggables_custom ON taggables (tag_id, taggable_id, taggable_type)'),
     ],
+    'the released unique index name with a custom definition' => [
+        'unique index taggables_tag_id_taggable_id_taggable_type_unique on taggables',
+        fn () => match (DB::getDriverName()) {
+            'sqlite' => [
+                DB::statement('DROP INDEX taggables_tag_id_taggable_id_taggable_type_unique'),
+                DB::statement('CREATE UNIQUE INDEX taggables_tag_id_taggable_id_taggable_type_unique ON taggables (tag_id, taggable_id, taggable_type COLLATE NOCASE) WHERE tag_id = 1'),
+            ],
+            'pgsql' => [
+                DB::statement('ALTER TABLE taggables DROP CONSTRAINT taggables_tag_id_taggable_id_taggable_type_unique'),
+                DB::statement('CREATE UNIQUE INDEX taggables_tag_id_taggable_id_taggable_type_unique ON taggables (tag_id, taggable_id, taggable_type) WHERE tag_id = 1'),
+            ],
+            // No partial indexes on MySQL: a descending key part changes the definition instead.
+            default => DB::statement('ALTER TABLE taggables DROP INDEX taggables_tag_id_taggable_id_taggable_type_unique, ADD UNIQUE INDEX taggables_tag_id_taggable_id_taggable_type_unique (tag_id, taggable_id, taggable_type DESC)'),
+        },
+    ],
+    'a trigger on another table that writes to taggables' => [
+        'trigger tags_cleanup_probe on tags, which references taggables',
+        fn () => DB::statement('CREATE TRIGGER tags_cleanup_probe AFTER DELETE ON tags BEGIN DELETE FROM taggables WHERE tag_id = OLD.id; END'),
+        'sqlite',
+    ],
     'a trigger' => [
         'trigger taggables_audit_probe on taggables',
         fn () => match (DB::getDriverName()) {
@@ -193,6 +217,28 @@ test('it refuses custom schema on the tables and changes nothing', function (str
         fn () => DB::statement('CREATE VIEW taggable_uses_probe AS SELECT tag_id, COUNT(*) AS uses FROM taggables GROUP BY tag_id'),
     ],
 ]);
+
+test('it refuses a transaction begun on the PDO itself and leaves the caller its rollback', function () {
+    pivotKeysPopulatedRelease();
+    $rows = pivotKeysRows();
+    $pdo = DB::connection()->getPdo();
+    $pdo->beginTransaction();
+    DB::table('taggables')->where('taggable_type', 'App\\Models\\File')->delete();
+
+    try {
+        expect(DB::transactionLevel())->toBe(0)
+            ->and(fn () => pivotKeysMigration()->up())->toThrow(RuntimeException::class, 'outside an open database transaction');
+    } finally {
+        // MySQL would have committed the delete at its first ALTER; the caller can still undo it.
+        expect($pdo->rollBack())->toBeTrue();
+    }
+
+    expect(pivotKeysRows())->toBe($rows);
+
+    foreach (array_keys(PIVOT_KEYS) as $table) {
+        expect(pivotKeysState($table))->toBe(['primary' => null, 'hasUnique' => true], $table);
+    }
+});
 
 test('it refuses to run inside an open transaction and changes nothing', function () {
     pivotKeysPopulatedRelease();
