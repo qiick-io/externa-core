@@ -485,6 +485,10 @@
                 "collections": "Collezioni",
                 "files": "File",
                 "mcp": "MCP"
+            },
+            "legacyMcp": {
+                "badge": "Solo MCP (migrata)",
+                "help": "Mantenuta dalla 1.5: questa chiave raggiunge MCP ma non ha scope per collezioni o file. Per dare accesso, emetti una nuova chiave con gli scope necessari e revoca questa."
             }
         },
         "notificationSounds": {

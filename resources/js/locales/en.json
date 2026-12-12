@@ -480,6 +480,10 @@
                 "collections": "Collections",
                 "files": "Files",
                 "mcp": "MCP"
+            },
+            "legacyMcp": {
+                "badge": "MCP only (migrated)",
+                "help": "Kept from 1.5: this key reaches MCP but holds no collection or file scope. To give a client access, issue a new key with the scopes it needs and revoke this one."
             }
         },
         "notificationSounds": {

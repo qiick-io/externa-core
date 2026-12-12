@@ -70,6 +70,7 @@ class ApiKeyResource extends JsonResource
                 static fn (ApiKeyScopeEnum $scope): string => $scope->value,
                 $this->resource->grantedScopes(),
             ),
+            'is_legacy_mcp_only' => $this->resource->isLegacyMcpOnly(),
             'ip_allowlist' => $this->ip_allowlist,
             'rate_limit_per_minute' => $this->rate_limit_per_minute,
             'expires_at' => $this->expires_at?->toIso8601String(),

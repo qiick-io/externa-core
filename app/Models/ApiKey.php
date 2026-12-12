@@ -52,6 +52,7 @@ use Symfony\Component\HttpFoundation\IpUtils;
  * @property int $ceiling_version
  * @property bool $has_legacy_unverified_owner
  * @property bool $has_resource_mcp_access
+ * @property bool $is_legacy_mcp_only
  * @property int|null $created_by
  * @property string|null $oauth_client_id
  * @property list<string>|null $collection_slugs
@@ -137,6 +138,7 @@ class ApiKey extends Model
             'ceiling_version' => 'integer',
             'has_legacy_unverified_owner' => 'boolean',
             'has_resource_mcp_access' => 'boolean',
+            'is_legacy_mcp_only' => 'boolean',
             'expires_at' => 'datetime',
             'previous_key_valid_until' => 'datetime',
             'last_used_at' => 'datetime',
@@ -153,6 +155,17 @@ class ApiKey extends Model
     public function grantedScopes(): array
     {
         return ApiKeyScopeEnum::highestPerResource(ApiKeyScopeEnum::parseStored($this->scopes));
+    }
+
+    /**
+     * A 1.5.x key whose only scopes were `mcp:read` / `mcp:write`, marked by the upgrade. It holds
+     * no resource scope, exactly as in 1.5.x, but is still admitted where 1.5.x admitted it
+     * ({@see ApiKeyAuthenticatorService::authorizeCredential()}). Read without the strict-model
+     * guard: upgrade migrations load keys before the column exists.
+     */
+    public function isLegacyMcpOnly(): bool
+    {
+        return (bool) ($this->attributes['is_legacy_mcp_only'] ?? false);
     }
 
     /**

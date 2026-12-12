@@ -480,6 +480,10 @@
                 "collections": "Sammlungen",
                 "files": "Dateien",
                 "mcp": "MCP"
+            },
+            "legacyMcp": {
+                "badge": "Nur MCP (migriert)",
+                "help": "Aus 1.5 übernommen: Dieser Schlüssel erreicht MCP, hat aber keinen Scope für Collections oder Dateien. Für Zugriff einen neuen Schlüssel mit den nötigen Scopes ausstellen und diesen widerrufen."
             }
         },
         "notificationSounds": {

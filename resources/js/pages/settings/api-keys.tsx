@@ -38,6 +38,7 @@ type ApiKeyRow = ApiKeyListRow & {
     owner: { id: number; name: string } | null;
     is_owner_unverified: boolean;
     legacy_service: LegacyApiKeyService | null;
+    is_legacy_mcp_only: boolean;
     collection_slugs: string[] | null;
 };
 
@@ -86,6 +87,17 @@ function apiKeyProductColumns(t: TFunction): ColumnDef<ApiKeyRow>[] {
             header: t('settings.apiKeys.service.source'),
             cell: ({ row }) => {
                 const service = row.original.legacy_service;
+
+                if (row.original.is_legacy_mcp_only) {
+                    return (
+                        <Badge
+                            variant="muted"
+                            title={t('settings.apiKeys.legacyMcp.help')}
+                        >
+                            {t('settings.apiKeys.legacyMcp.badge')}
+                        </Badge>
+                    );
+                }
 
                 return service ? (
                     <div className="flex flex-col items-start gap-1">

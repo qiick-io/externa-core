@@ -75,9 +75,16 @@ trait DelegatesToRegistryMcpToolTrait
     public function shouldRegister(): bool
     {
         $apiKey = $this->aiRequestApiAccess()?->apiKey;
+        $isWriteEnabled = (bool) config('ai.tools.write_enabled', true) && (bool) config('ai.mcp.write_enabled', true);
+
+        // 1.5.x offered every read tool, and write tools with mcp:write; each tool's resource check then refused.
+        if ($apiKey?->isLegacyMcpOnly() === true) {
+            return ! $this->isWriteTool()
+                || ($isWriteEnabled && in_array(ApiKeyScopeEnum::LEGACY_MCP_WRITE, $apiKey->scopes ?? [], true));
+        }
 
         return $apiKey?->allowsMcpScope($this->requiredScope()) === true
-            && (! $this->isWriteTool() || ((bool) config('ai.tools.write_enabled', true) && (bool) config('ai.mcp.write_enabled', true)));
+            && (! $this->isWriteTool() || $isWriteEnabled);
     }
 
     public function handle(Request $request): Response|ResponseFactory
