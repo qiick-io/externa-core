@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vite-plus/test';
+import { describe, expect, it, vi } from 'vite-plus/test';
 import {
     appLocale,
     formatBytes,
@@ -18,6 +18,15 @@ describe('format helpers', () => {
         expect(speechRecognitionLang('en')).toBe('en-US');
         expect(speechRecognitionLang('fr')).toBe('en-US');
         expect(appLocale('it-IT')).toBe('it');
+    });
+
+    it('asks speech recognition for the browser region of the app language', () => {
+        expect(appLocale('it', ['it-CH'])).toBe('it-CH');
+        expect(appLocale('en', ['en-GB', 'it-IT'])).toBe('en-GB');
+        expect(appLocale('de', ['en-GB'])).toBe('de');
+        vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['it-CH']);
+        expect(speechRecognitionLang('it')).toBe('it-CH');
+        vi.restoreAllMocks();
     });
 
     it('formats numbers with an explicit language', () => {

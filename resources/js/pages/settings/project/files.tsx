@@ -25,6 +25,7 @@ import type {
     ProjectSettingsForm,
     TransformPreset,
 } from '@/types';
+import { examplePlaceholder } from '@/lib/example-placeholder';
 
 type FilesProjectSettings = Pick<
     ProjectSettingsForm,
@@ -346,7 +347,9 @@ export default function ProjectFilesSettingsPage({
                                                         event.target.value,
                                                 }))
                                             }
-                                            placeholder="png, jpg, pdf"
+                                            placeholder={examplePlaceholder(
+                                                'png, jpg, pdf',
+                                            )}
                                             aria-invalid={
                                                 errors.upload_allowed_extensions
                                                     ? true

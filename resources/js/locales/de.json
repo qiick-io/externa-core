@@ -49,7 +49,8 @@
         "sort": "Sortieren",
         "collapse": "Einklappen",
         "expand": "Ausklappen",
-        "pageOf": "Seite {{page}} von {{total}}"
+        "pageOf": "Seite {{page}} von {{total}}",
+        "examplePlaceholder": "z. B. {{example}}"
     },
     "picker": {
         "search": "Suchen…",
@@ -743,7 +744,7 @@
                 "breadcrumb": "Integrationen",
                 "head": "Integrationen"
             },
-            "deployHookNamePlaceholder": "Produktion",
+            "deployHookNamePlaceholder": "z. B. Produktion",
             "oidcAutoLink": "Bestehende Benutzer per verifizierter E-Mail verknüpfen",
             "oidcAutoLinkHint": "Wenn aktiv, wird ein SSO-Login mit verifizierter E-Mail, die lokal bereits existiert, mit diesem Konto verknüpft. Nur für einen vertrauenswürdigen IdP einschalten, bei dem Benutzer keine beliebige E-Mail wählen können.",
             "oidcOnly": "Nur-SSO-Modus",
@@ -1007,7 +1008,7 @@
             "approvalsRequiredHint": "Redakteure reichen Entwürfe zur Prüfung ein. Veröffentlichen ist gesperrt, bis ein Prüfer freigibt. Erfordert Versionierung.",
             "previewUrl": "Live-Preview-URL",
             "previewUrlHint": "Frontend-Vorlage mit Tokens: {{id}}, {{slug}}, {{collection}}, {{locale}}, {{version}}, {{token}}. Leer = Projekt-Standard.",
-            "previewUrlPlaceholder": "https://example.com/preview/{{collection}}/{{id}}?version={{version}}&token={{token}}",
+            "previewUrlPlaceholder": "z. B. https://example.com/preview/{{collection}}/{{id}}?version={{version}}&token={{token}}",
             "revisionRetention": "Revisionsaufbewahrung",
             "revisionRetentionHint": "Leer lassen, um den Projektstandard zu nutzen (Einstellungen → Projekt → Revisionsaufbewahrung). Leer auf beiden Ebenen behält Revisionen unbegrenzt. Limits gelten für Verlaufs-Snapshots (auch wenn Entwurf/Veröffentlichen aus ist).",
             "revisionRetentionCount": "Max. Revisionen",
@@ -1820,7 +1821,7 @@
                 "blockN": "Block {{n}}",
                 "fieldCount_one": "{{count}} Feld",
                 "fieldCount_other": "{{count}} Felder",
-                "labelPlaceholder": "Rich-Text",
+                "labelPlaceholder": "z. B. Rich-Text",
                 "i18n": "I18n",
                 "remove": "Entfernen",
                 "conditions": "Bedingungen (bezogen auf andere Felder in diesem Block)",
@@ -2666,7 +2667,9 @@
         "selected": "Ausgewählt",
         "sheetDescription": "Wählen Sie ein Feld und dann seine Werte. Änderungen gelten sofort.",
         "timeRange": "Zeitraum",
-        "to": "Bis"
+        "to": "Bis",
+        "selectedValues_one": "{{count}} ausgewählt",
+        "selectedValues_other": "{{count}} ausgewählt"
     },
     "unsavedChanges": {
         "title": "Ungespeicherte Änderungen",
@@ -3289,14 +3292,24 @@
             "expiresAtDescription": "Der Schlüssel funktioniert ab diesem Zeitpunkt nicht mehr. Wählen Sie ein Ablaufdatum innerhalb von {{maximum}} Tagen.",
             "ipAllowlist": "Erlaubte IP-Adressen",
             "ipAllowlistDescription": "Adressen oder CIDR-Bereiche, durch Kommas getrennt. Anfragen von anderen Adressen werden abgelehnt.",
-            "ipAllowlistPlaceholder": "203.0.113.4, 10.0.0.0/8",
+            "ipAllowlistPlaceholder": "z. B. 203.0.113.4, 10.0.0.0/8",
             "rateLimit": "Anfragen pro Minute",
             "rateLimitDescription": "Anfragen über diesem Limit werden bis zum Ende der Minute mit 429 abgelehnt.",
             "role": "Rolle",
             "selectRole": "Rolle auswählen",
             "create": "API-Schlüssel erstellen",
             "createDescription": "Benennen Sie den Schlüssel nach dem Client, der ihn verwendet, legen Sie seine Berechtigungen fest und wählen Sie ein Ablaufdatum innerhalb von {{maximum}} Tagen.",
-            "expiryUnavailableTime": "Diese Uhrzeit gibt es in Ihrer Zeitzone nicht. Wählen Sie eine andere Uhrzeit."
+            "expiryUnavailableTime": "Diese Uhrzeit gibt es in Ihrer Zeitzone nicht. Wählen Sie eine andere Uhrzeit.",
+            "sections": {
+                "keyDetails": "Schlüsseldetails",
+                "permissions": "Berechtigungen",
+                "expiry": "Ablauf",
+                "restrictions": "Einschränkungen"
+            },
+            "nameHelpLabel": "Hilfe zum Schlüsselnamen",
+            "expiresAtHelpLabel": "Hilfe zum Ablaufdatum",
+            "ipAllowlistHelpLabel": "Hilfe zu erlaubten IP-Adressen",
+            "rateLimitHelpLabel": "Hilfe zur Anfragerate"
         },
         "scopes": {
             "legend": "Berechtigungen",
@@ -3305,7 +3318,12 @@
             "unavailable": "Mit Ihrem Konto können Sie keinen Zugriff auf diese Ressource gewähren.",
             "unavailableLevel": "Die gewählte Zugriffsstufe ist nicht verfügbar. Wählen Sie eine andere Stufe.",
             "read": "Lesen",
-            "write": "Schreiben"
+            "write": "Schreiben",
+            "helpLabel": "Hilfe zu Berechtigungen",
+            "setAll": "Alle setzen auf",
+            "setAllPlaceholder": "Stufe wählen",
+            "maximum": "Maximal verfügbar",
+            "maximumAvailable": "Höchste gewährbare Stufe: {{level}}."
         },
         "secret": {
             "createdTitle": "Schlüssel für „{{name}}“ kopieren",
@@ -3347,8 +3365,8 @@
             "confirm": "Widerrufen"
         },
         "effectiveAccess": {
-            "loading": "Berechtigungen dieses Schlüssels werden geprüft…",
-            "unavailable": "Die Berechtigungen dieses Schlüssels konnten nicht geprüft werden."
+            "loading": "Zugriff wird geprüft…",
+            "unavailable": "Der Zugriff konnte nicht geprüft werden."
         },
         "detail": {
             "title": "Details zum API-Schlüssel"
@@ -3464,5 +3482,9 @@
         "groupGeneral": "Allgemein",
         "groupNavigation": "Navigation",
         "groupList": "Liste"
+    },
+    "dataTable": {
+        "selectedRows_one": "{{count}} ausgewählt",
+        "selectedRows_other": "{{count}} ausgewählt"
     }
 }

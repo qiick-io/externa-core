@@ -43,6 +43,7 @@ import {
     resolveCollectionColor,
 } from '@/types/collections';
 import type { CollectionRow } from '@/types/collections';
+import { examplePlaceholder } from '@/lib/example-placeholder';
 
 export type CollectionFormDrawerProps = {
     editing: CollectionRow | null;
@@ -219,7 +220,9 @@ export function CollectionFormDrawer({
                                     )
                                 }
                                 required
-                                placeholder="my-collection"
+                                placeholder={examplePlaceholder(
+                                    'my-collection',
+                                )}
                                 pattern="[a-z0-9]+(?:-[a-z0-9]+)*"
                                 className="font-mono"
                                 aria-invalid={Boolean(slugError)}

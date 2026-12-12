@@ -28,6 +28,7 @@ import type {
     RelatedCollectionOption,
 } from '@/lib/collection-field-types';
 import { parseFieldConditions } from '@/lib/field-conditions';
+import { examplePlaceholder } from '@/lib/example-placeholder';
 
 /**
  * Block types of a blocks field: keys, labels, nested fields with their
@@ -225,7 +226,9 @@ export function BlocksSettingsEditor({
                                     </FieldLabel>
                                     <Input
                                         value={blockType.key}
-                                        placeholder="rich_text"
+                                        placeholder={examplePlaceholder(
+                                            'rich_text',
+                                        )}
                                         onChange={(event) =>
                                             updateBlock(blockIndex, {
                                                 key: event.target.value,
@@ -262,7 +265,9 @@ export function BlocksSettingsEditor({
                                         <div className="grid gap-3 sm:grid-cols-[1fr_1fr_auto_auto]">
                                             <Input
                                                 value={field.name}
-                                                placeholder="title"
+                                                placeholder={examplePlaceholder(
+                                                    'title',
+                                                )}
                                                 onChange={(event) =>
                                                     updateBlock(blockIndex, {
                                                         fields: blockType.fields.map(

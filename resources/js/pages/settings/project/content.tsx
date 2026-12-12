@@ -18,6 +18,7 @@ import AppLayout from '@/layouts/app-layout';
 import SettingsLayout from '@/layouts/settings/layout';
 import { edit as editContent } from '@/routes/project/content';
 import type { BreadcrumbItem, ProjectSettingsForm } from '@/types';
+import { examplePlaceholder } from '@/lib/example-placeholder';
 
 type ContentProjectSettings = Pick<
     ProjectSettingsForm,
@@ -231,7 +232,9 @@ export default function ProjectContentSettingsPage({ project }: Props) {
                                                         event.target.value,
                                                 }))
                                             }
-                                            placeholder="https://example.com/preview/{{collection}}/{{id}}?token={{token}}"
+                                            placeholder={examplePlaceholder(
+                                                'https://example.com/preview/{{collection}}/{{id}}?token={{token}}',
+                                            )}
                                             data-test="project-preview-url-default"
                                             aria-invalid={
                                                 errors.preview_url_default
