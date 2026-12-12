@@ -17,6 +17,7 @@ import {
     PopoverContent,
     PopoverTrigger,
 } from '@/components/ui/popover';
+import { appLocale } from '@/lib/format';
 import {
     dateFromWire,
     datePickerDayValue,
@@ -89,8 +90,9 @@ export function DatePicker({
     const [edit, setEdit] = useState<DatePickerEdit | null>(null);
     const [isValidationVisible, setIsValidationVisible] = useState(false);
     const [today, setToday] = useState<Date>();
-    const locale = getCalendarLocale(i18n.language);
-    const language = locale.code;
+    // The regional locale orders the typed date; the calendar uses its closest translation.
+    const language = appLocale(i18n.language);
+    const locale = getCalendarLocale(language);
     const { example, format, parse } = datePickerFormat(language, hasTime);
     const formatted = format(value);
     const editContext = JSON.stringify([value, language, hasTime, min, max]);

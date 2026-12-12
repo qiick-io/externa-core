@@ -18,6 +18,7 @@ import type {
 } from '@/components/settings/project-integrations/integrations-form-state';
 import { webhookTest } from '@/routes/project/integrations';
 import type { WebhookDeliverySummary } from '@/types';
+import { examplePlaceholder } from '@/lib/example-placeholder';
 
 /**
  * Outgoing webhook URL and signing secret, the "send test" action and the recent
@@ -75,7 +76,9 @@ export function IntegrationsWebhookSection({
                                 webhook_url: event.target.value,
                             }))
                         }
-                        placeholder="https://example.com/webhooks/externa"
+                        placeholder={examplePlaceholder(
+                            'https://example.com/webhooks/externa',
+                        )}
                         aria-invalid={errors.webhook_url ? true : undefined}
                         aria-describedby={
                             errors.webhook_url

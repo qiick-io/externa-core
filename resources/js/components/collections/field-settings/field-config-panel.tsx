@@ -55,6 +55,7 @@ import type {
 import type { FieldConditions } from '@/lib/field-conditions';
 import { FIELD_KEY_PATTERN, slugify, slugifyInput } from '@/lib/slugify';
 import type { CollectionFieldRow } from '@/types';
+import { examplePlaceholder } from '@/lib/example-placeholder';
 
 type FieldConfigPanelProps = {
     mode: 'create' | 'edit';
@@ -323,7 +324,7 @@ export function FieldConfigPanel({
                                         : slugify(current),
                                 )
                             }
-                            placeholder="my-field"
+                            placeholder={examplePlaceholder('my-field')}
                             pattern="[a-z0-9]+(?:[-_][a-z0-9]+)*"
                             className="w-full"
                             aria-invalid={Boolean(keyError)}

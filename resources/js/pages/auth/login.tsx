@@ -26,6 +26,7 @@ import AuthLayout from '@/layouts/auth-layout';
 import { register } from '@/routes';
 import { store } from '@/routes/login';
 import { request } from '@/routes/password';
+import { examplePlaceholder } from '@/lib/example-placeholder';
 
 type Props = {
     status?: string;
@@ -201,7 +202,9 @@ export default function Login({
                                         // oxlint-disable-next-line jsx-a11y/no-autofocus -- focus primary field when surface opens
                                         autoFocus
                                         autoComplete="email"
-                                        placeholder="email@example.com"
+                                        placeholder={examplePlaceholder(
+                                            'email@example.com',
+                                        )}
                                         aria-invalid={
                                             errors.email ? true : undefined
                                         }

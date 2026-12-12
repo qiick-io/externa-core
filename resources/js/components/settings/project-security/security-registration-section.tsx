@@ -19,6 +19,7 @@ import {
 import { Textarea } from '@/components/ui/textarea';
 import type { SecurityFormState } from '@/components/settings/project-security/security-form-state';
 import type { ProjectRoleOption } from '@/types';
+import { examplePlaceholder } from '@/lib/example-placeholder';
 
 /**
  * Self-registration: whether it is open, the role new users get, email verification and
@@ -179,7 +180,9 @@ export function SecurityRegistrationSection({
                                 allowed_domains: event.target.value,
                             }))
                         }
-                        placeholder="example.com, company.org"
+                        placeholder={examplePlaceholder(
+                            'example.com, company.org',
+                        )}
                         aria-invalid={errors.allowed_domains ? true : undefined}
                         aria-describedby={
                             errors.allowed_domains

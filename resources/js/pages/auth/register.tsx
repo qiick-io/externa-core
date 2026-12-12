@@ -14,6 +14,7 @@ import { Spinner } from '@/components/ui/spinner';
 import AuthLayout from '@/layouts/auth-layout';
 import { login } from '@/routes';
 import { store } from '@/routes/register';
+import { examplePlaceholder } from '@/lib/example-placeholder';
 
 /**
  * User registration form.
@@ -108,7 +109,9 @@ export default function Register() {
                                     required
                                     autoComplete="email"
                                     name="email"
-                                    placeholder="email@example.com"
+                                    placeholder={examplePlaceholder(
+                                        'email@example.com',
+                                    )}
                                     aria-invalid={
                                         errors.email ? true : undefined
                                     }

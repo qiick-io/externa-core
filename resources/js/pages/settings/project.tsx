@@ -19,6 +19,7 @@ import AppLayout from '@/layouts/app-layout';
 import SettingsLayout from '@/layouts/settings/layout';
 import { edit as editProject } from '@/routes/project';
 import type { BreadcrumbItem, ProjectSettingsForm } from '@/types';
+import { examplePlaceholder } from '@/lib/example-placeholder';
 
 type GeneralProjectSettings = Pick<
     ProjectSettingsForm,
@@ -231,7 +232,9 @@ export default function ProjectSettingsPage({
                                                     url: event.target.value,
                                                 }))
                                             }
-                                            placeholder="https://example.com"
+                                            placeholder={examplePlaceholder(
+                                                'https://example.com',
+                                            )}
                                             aria-invalid={
                                                 errors.url ? true : undefined
                                             }

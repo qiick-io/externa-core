@@ -4,24 +4,46 @@
 import i18n from '@/lib/i18n';
 import { scalarToString } from '@/lib/scalar-to-string';
 
+const FLEET_LANGUAGES = ['en', 'it', 'de'];
+
 /**
  * Resolve the active app locale for Intl formatters (falls back to English).
+ *
+ * The app language only says `en`, `it` or `de`; the browser's preferred languages carry the
+ * user's region. The first preferred tag with the same base wins, so an English interface in a
+ * British browser writes 24/11/2026 instead of the US 11/24/2026. Date pickers use the same
+ * locale, so a typed value, its format example and every displayed date agree.
  */
-export function appLocale(language = i18n.language): string {
-    const raw = (language || 'en').split('-')[0]?.toLowerCase() ?? 'en';
+export function appLocale(
+    language = i18n.language,
+    preferredLanguages: readonly string[] = globalThis.navigator?.languages ??
+        [],
+): string {
+    const baseLanguage =
+        (language || 'en').split('-')[0]?.toLowerCase() ?? 'en';
+    const fleetLanguage = FLEET_LANGUAGES.includes(baseLanguage)
+        ? baseLanguage
+        : 'en';
+    const regionalLanguage = preferredLanguages.find(
+        (preferredLanguage) =>
+            preferredLanguage.split('-')[0]?.toLowerCase() === fleetLanguage,
+    );
 
-    if (raw === 'it' || raw === 'de' || raw === 'en') {
-        return raw;
-    }
-
-    return 'en';
+    return regionalLanguage ?? fleetLanguage;
 }
 
 /**
  * BCP 47 tag for Web Speech Recognition from the app UI locale.
  */
 export function speechRecognitionLang(language = i18n.language): string {
-    switch (appLocale(language)) {
+    const locale = appLocale(language);
+
+    // A regional tag from the browser (en-GB, it-CH) is already what recognition needs.
+    if (locale.includes('-')) {
+        return locale;
+    }
+
+    switch (locale) {
         case 'it':
             return 'it-IT';
         case 'de':

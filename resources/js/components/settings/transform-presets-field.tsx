@@ -30,6 +30,7 @@ import {
 } from '@/components/ui/select';
 import { Slider } from '@/components/ui/slider';
 import type { TransformPreset } from '@/types';
+import { examplePlaceholder } from '@/lib/example-placeholder';
 
 type Fit = TransformPreset['fit'];
 type Format = TransformPreset['format'];
@@ -246,7 +247,7 @@ export function TransformPresetsField({
                                         key: event.target.value,
                                     }))
                                 }
-                                placeholder="thumbnail"
+                                placeholder={examplePlaceholder('thumbnail')}
                                 autoComplete="off"
                             />
                         </div>

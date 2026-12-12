@@ -103,7 +103,7 @@ export function DataTableFacetedFilter({
                                         variant="secondary"
                                         className="rounded-sm px-1 font-normal"
                                     >
-                                        {t('common.selectedCount', {
+                                        {t('filterBar.selectedValues', {
                                             count: selected.size,
                                         })}
                                     </Badge>

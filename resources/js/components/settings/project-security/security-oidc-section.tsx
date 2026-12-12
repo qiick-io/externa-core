@@ -14,6 +14,7 @@ import type {
     SecurityFormState,
     SecurityProjectSettings,
 } from '@/components/settings/project-security/security-form-state';
+import { examplePlaceholder } from '@/lib/example-placeholder';
 
 /**
  * OpenID Connect single sign-on: issuer, client credentials, button label, just-in-time
@@ -82,7 +83,9 @@ export function SecurityOidcSection({
                         id="oidc_issuer"
                         name="oidc_issuer"
                         type="url"
-                        placeholder="https://idp.example.com/realms/externa"
+                        placeholder={examplePlaceholder(
+                            'https://idp.example.com/realms/externa',
+                        )}
                         value={form.oidc_issuer}
                         onChange={(event) =>
                             setForm((current) => ({
