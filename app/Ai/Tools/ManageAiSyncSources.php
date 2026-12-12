@@ -89,7 +89,7 @@ class ManageAiSyncSources implements Approvable, ClassifiesToolActionsContract, 
             'action' => $schema->string()->required()->description('list|create|update|enable|disable|delete'),
             'source_id' => $schema->integer(),
             'collection_id' => $schema->integer(),
-            'url' => $schema->string(),
+            'url' => $schema->string()->description('Public JSON/API URL without credentials: no user:password@ and no token or key query parameter'),
             'upsert_key' => $schema->string(),
             'interval_minutes' => $schema->integer()->description('Minimum 1 minute'),
         ];

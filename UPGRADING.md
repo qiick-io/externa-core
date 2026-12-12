@@ -104,10 +104,21 @@ and in the provider's raw replay blocks. MCP calls waiting for approval kept the
   assistant changes a source's URL, the stored token is cleared, so it is never sent to
   a host the assistant chose. Externa has no screen for setting a sync source's token
   yet; a source that needs one stays as it is.
-- **Only declared arguments are stored, shown, streamed or replayed.** An argument the
-  tool does not declare is dropped, and the call is marked with
-  `undeclared_arguments_removed: true`. A marked call that waits for approval is refused
-  when approved; ask the assistant again.
+- **Only declared, well-formed arguments are kept.** Externa drops an argument the
+  tool does not declare, or a value of the wrong shape (such as an object where a string
+  is declared). It also drops a URL with credentials: `user:password@`, or a token-,
+  key-, secret- or signature-named query parameter. This applies when a call is stored,
+  parked for MCP approval, shown, streamed, or replayed to the model from stored history.
+  The call is then marked with `undeclared_arguments_removed: true`. A marked call that
+  waits for approval is refused when approved; ask the assistant again. A live call whose
+  URL has credentials is refused before it runs or is logged, and so is a scheduled sync
+  source whose stored URL has them. A token in a URL's path cannot be recognised and is
+  kept as URL data. Within one live turn the model still sees its own calls as it made
+  them; the guarantee covers what is recorded.
+- **Diagnostics name no model-chosen keys.** A refusal, and the cleanup's audit entry,
+  name only declared arguments and retired ones (`password`, `password_confirmation`,
+  `auth_bearer`, `auth_header`). Any other key is counted as "other", because its name
+  could itself be a secret.
 - `php artisan migrate` (and `externa:upgrade` or the Docker entrypoint) runs
   `php artisan ai:scrub-tool-call-arguments` once. It reads assistant messages and
   pending tool calls in batches of 200 and applies the same rule. Each changed row is
@@ -116,8 +127,8 @@ and in the provider's raw replay blocks. MCP calls waiting for approval kept the
   or `arguments` column of affected rows changes, and `updated_at` is kept. A step that
   lost an argument also loses its provider replay blocks.
 - The run writes one `ai_tool_arguments_scrubbed` entry to the activity log. It records
-  counts and the names of the removed arguments, limited to known tool names and
-  identifier-like argument names. Values are never logged. A run that fails part-way
+  counts and the names of the removed arguments, limited to known tool names and to
+  declared or retired argument names (others count as "other"). Values are never logged. A run that fails part-way
   keeps the rows it already rewrote and records no entry; run it again.
 - The command is safe to run again; a second run changes nothing and logs nothing.
 - **Plan the cutover.** A process still running 1.5 code keeps storing the old arguments

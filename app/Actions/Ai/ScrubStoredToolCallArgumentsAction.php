@@ -25,12 +25,6 @@ final class ScrubStoredToolCallArgumentsAction
     /** Rows read per query, so a large history is never loaded at once. */
     private const int BATCH_SIZE = 200;
 
-    /** Argument names the audit entry may quote; any other model-chosen key is counted as "(unnamed)". */
-    private const string REPORTABLE_NAME = '/^[A-Za-z][A-Za-z0-9_]{0,63}$/';
-
-    /** Distinct names kept per tool for the audit entry, so a hostile history cannot grow it without bound. */
-    private const int MAX_REPORTED_NAMES = 50;
-
     /** @var array<string, array<string, true>> removed argument names, by tool name */
     private array $removed = [];
 
@@ -142,16 +136,13 @@ final class ScrubStoredToolCallArgumentsAction
     private function allowlisted(string $tool, array $arguments): array
     {
         $kept = $this->allowlist->arguments($tool, $arguments);
-        // Names only, bounded: tool and argument names are chosen by the model and could hold a secret.
-        $reportedTool = $this->registry->get($tool) !== null ? $tool : '(unknown)';
+        // Names only, from a fixed set: a model-chosen tool or argument name could itself be a secret.
+        $reportedTool = $this->registry->get($tool) !== null ? $tool : 'unknown';
 
         foreach (array_keys(array_diff_key($arguments, $kept)) as $name) {
-            if ($name === AiToolArgumentAllowlistService::REMOVED_ARGUMENTS_KEY || count($this->removed[$reportedTool] ?? []) >= self::MAX_REPORTED_NAMES) {
-                continue;
+            if ($name !== AiToolArgumentAllowlistService::REMOVED_ARGUMENTS_KEY) {
+                $this->removed[$reportedTool][$this->allowlist->reportableName($tool, (string) $name)] = true;
             }
-
-            $reported = preg_match(self::REPORTABLE_NAME, (string) $name) === 1 ? (string) $name : '(unnamed)';
-            $this->removed[$reportedTool][$reported] = true;
         }
 
         return $kept;

@@ -12,9 +12,11 @@ use Laravel\Ai\Streaming\Events\ToolInputDelta;
 use Laravel\Ai\Streaming\Events\ToolInputError;
 
 /**
- * Keeps only the arguments a tool's schema declares. A key the model invents, such as a
- * password, is dropped wherever a tool call is stored, replayed or streamed to the browser,
- * and the call is marked so that LogsAiToolUseTrait refuses it if an approval resumes it.
+ * Keeps only the arguments a tool's schema declares, each with a value of its declared type.
+ * A key the model invents (such as a password), a value of the wrong shape (such as an object
+ * where a string is declared) and a URL that carries credentials are dropped wherever a tool
+ * call is stored, replayed from stored history, parked for MCP approval or streamed to the
+ * browser, and the call is marked so that LogsAiToolUseTrait refuses it if an approval resumes it.
  */
 class AiToolArgumentAllowlistService
 {
@@ -25,8 +27,22 @@ class AiToolArgumentAllowlistService
      */
     public const REMOVED_ARGUMENTS_KEY = 'undeclared_arguments_removed';
 
-    /** @var array<string, array<string, true>> declared argument names by tool name */
-    private array $declared = [];
+    /**
+     * Arguments earlier releases accepted. Diagnostics may name these; any other undeclared name
+     * was chosen by the model, could itself be a secret, and is only counted.
+     *
+     * @var list<string>
+     */
+    public const RETIRED_ARGUMENTS = ['password', 'password_confirmation', 'auth_bearer', 'auth_header'];
+
+    /** Query parameter names that carry a credential, matched exactly (lower case). */
+    private const CREDENTIAL_QUERY_NAMES = ['key', 'sig', 'pwd', 'pass', 'sid', 'auth', 'authorization'];
+
+    /** Query parameter name fragments that carry a credential. */
+    private const string CREDENTIAL_QUERY_PATTERN = '/token|secret|passw|api_?key|apikey|signature|bearer|jwt|credential|session/i';
+
+    /** @var array<string, array<string, array<mixed>>> declared properties by registered tool name */
+    private array $properties = [];
 
     public function __construct(private readonly AiToolRegistryService $registry) {}
 
@@ -36,19 +52,126 @@ class AiToolArgumentAllowlistService
      */
     public function arguments(string $tool, array $arguments): array
     {
-        if (! isset($this->declared[$tool])) {
-            $properties = $this->registry->get($tool)?->inputSchema()['properties'] ?? [];
-            $this->declared[$tool] = array_fill_keys(array_map('strval', array_keys((array) $properties)), true);
+        $properties = $this->properties($tool);
+        $allowlisted = [];
+
+        foreach ($arguments as $name => $value) {
+            if ($name !== self::REMOVED_ARGUMENTS_KEY && isset($properties[$name]) && $this->isValid((string) $name, $properties[$name], $value)) {
+                $allowlisted[$name] = $value;
+            }
         }
 
-        $allowlisted = array_intersect_key($arguments, $this->declared[$tool]);
-
-        // Any undeclared key, an earlier marker included, leaves only a fixed marker behind.
+        // Anything dropped, an earlier marker included, leaves only a fixed marker behind.
         if ($allowlisted !== $arguments) {
             $allowlisted[self::REMOVED_ARGUMENTS_KEY] = true;
         }
 
         return $allowlisted;
+    }
+
+    /**
+     * Declared URL arguments whose value carries credentials; a live call with one must not run or be recorded.
+     *
+     * @param  array<mixed>  $arguments
+     * @return list<string>
+     */
+    public function credentialUrlArguments(string $tool, array $arguments): array
+    {
+        return array_values(array_filter(
+            array_map('strval', array_keys(array_intersect_key($arguments, $this->properties($tool)))),
+            fn (string $name): bool => $this->isUrlArgument($name) && is_string($arguments[$name]) && $this->hasCredentials($arguments[$name]),
+        ));
+    }
+
+    /**
+     * The name diagnostics may show for an argument: a declared or retired name, else "other".
+     */
+    public function reportableName(string $tool, string $name): string
+    {
+        return isset($this->properties($tool)[$name]) || in_array($name, [...self::RETIRED_ARGUMENTS, self::REMOVED_ARGUMENTS_KEY], true)
+            ? $name
+            : 'other';
+    }
+
+    /**
+     * @return array<string, array<mixed>>
+     */
+    private function properties(string $tool): array
+    {
+        if (isset($this->properties[$tool])) {
+            return $this->properties[$tool];
+        }
+
+        $definition = $this->registry->get($tool);
+
+        if ($definition === null) {
+            // Not cached: unknown names (from old or hostile rows) all declare nothing.
+            return [];
+        }
+
+        $properties = [];
+
+        foreach ((array) ($definition->inputSchema()['properties'] ?? []) as $name => $property) {
+            $properties[(string) $name] = is_array($property) ? $property : [];
+        }
+
+        return $this->properties[$tool] = $properties;
+    }
+
+    /**
+     * @param  array<mixed>  $property
+     */
+    private function isValid(string $name, array $property, mixed $value): bool
+    {
+        if ($value === null) {
+            return true;
+        }
+
+        $isValid = match ($property['type'] ?? null) {
+            'string' => is_string($value),
+            'integer' => is_int($value) || (is_string($value) && preg_match('/^-?\d+$/', $value) === 1),
+            'number' => is_int($value) || is_float($value) || (is_string($value) && is_numeric($value)),
+            'boolean' => is_bool($value) || in_array($value, [0, 1, '0', '1', 'true', 'false'], true),
+            'array' => is_array($value) && array_is_list($value)
+                && array_filter($value, fn (mixed $item): bool => ! $this->isValid($name, (array) ($property['items'] ?? []), $item)) === [],
+            default => is_scalar($value),
+        };
+
+        return $isValid && ! ($this->isUrlArgument($name) && is_string($value) && $this->hasCredentials($value));
+    }
+
+    private function isUrlArgument(string $name): bool
+    {
+        return $name === 'url' || str_ends_with($name, '_url');
+    }
+
+    /**
+     * A URL with user info (`user:pass@`) or a credential-named query parameter. A token placed
+     * in the path cannot be told apart from an ordinary path and is kept as URL data.
+     */
+    private function hasCredentials(string $url): bool
+    {
+        $parts = parse_url(trim($url));
+
+        if (! is_array($parts)) {
+            return str_contains($url, '@');
+        }
+
+        if (isset($parts['user']) || isset($parts['pass'])) {
+            return true;
+        }
+
+        parse_str($parts['query'] ?? '', $query);
+
+        foreach (array_keys($query) as $parameter) {
+            $parameter = strtolower((string) $parameter);
+
+            if (in_array($parameter, self::CREDENTIAL_QUERY_NAMES, true) || preg_match(self::CREDENTIAL_QUERY_PATTERN, $parameter) === 1) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**

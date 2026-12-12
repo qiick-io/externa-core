@@ -20,6 +20,7 @@ class AiToolApprovalService
     public function __construct(
         private readonly AiToolArgumentRedactorService $redactor,
         private readonly AiToolWriteGateService $writeGate,
+        private readonly AiToolArgumentAllowlistService $allowlist,
     ) {}
 
     /**
@@ -36,11 +37,11 @@ class AiToolApprovalService
     ): PendingToolCall {
         $ttl = max(1, (int) config('ai.tools.approval_ttl_minutes', 15));
 
-        // Persist raw args so an approved call can still execute; audit/UI redact separately.
+        // Declared, well-formed arguments only (a dropped one marks the call, so its approval is refused).
         return PendingToolCall::query()->create([
             'tool' => $tool,
             'surface' => $surface,
-            'arguments' => $arguments,
+            'arguments' => $this->allowlist->arguments($tool, $arguments),
             'status' => PendingToolCallStatusEnum::Pending,
             'requested_by' => $actor instanceof User ? $actor->id : null,
             'api_key_id' => $apiKey?->id,

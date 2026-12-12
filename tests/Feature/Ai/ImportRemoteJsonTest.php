@@ -169,13 +169,13 @@ test('import remote json tool takes no credentials and never logs one it is give
         'collection_name' => 'auth-import',
         'auth_bearer' => $secret,
         'auth_header' => 'Bearer '.$secret,
-        'token:'.$secret => 'x',
+        'tok_'.str_replace('-', '_', $secret) => 'x',
     ]));
 
     $properties = Activity::query()->where('event', 'ai_tool')->where('log_name', 'ai')->latest('id')->sole()->properties->toArray();
 
     expect((new ImportRemoteJson)->schema(new JsonSchemaTypeFactory))->not->toHaveKeys(['auth_bearer', 'auth_header'])
-        ->and($result)->toBe('Error: This tool does not accept: auth_bearer, auth_header, (unnamed). Nothing was changed.')
+        ->and($result)->toBe('Error: This tool does not accept: auth_bearer, auth_header, 1 other argument. Nothing was changed.')
         ->and(json_encode($properties))->not->toContain($secret);
     Http::assertNothingSent();
 });
@@ -246,3 +246,21 @@ test('a failed remote request logs and reports no client message, which can quot
         ->and($thrown?->getPrevious())->toBeNull();
     Log::shouldHaveReceived('warning')->withArgs(fn (string $message, array $context): bool => ! str_contains((string) json_encode($context), 'leaked-sync-token'));
 });
+
+test('import remote json tool refuses a URL with credentials before fetching or logging it', function (string $url) {
+    $this->actingAs(grantAiPermissions(User::factory()->create(), [
+        PermissionEnum::CanUseAi->value,
+        PermissionEnum::CanCreateCollections->value,
+    ]));
+    Http::fake();
+
+    $result = (string) (new ImportRemoteJson)->handle(new Request(['url' => $url, 'collection_name' => 'leaky']));
+
+    expect($result)->toStartWith('Error: url must be a public URL without credentials')
+        ->and(json_encode(Activity::query()->where('event', 'ai_tool')->sole()->properties))->not->toContain('url-secret-77');
+    Http::assertNothingSent();
+})->with([
+    'user info' => 'https://importer:url-secret-77@example.com/items',
+    'token query' => 'https://example.com/items?access_token=url-secret-77',
+    'key query' => 'https://example.com/items?page=2&key=url-secret-77',
+]);

@@ -67,7 +67,7 @@ class ImportRemoteJson implements Approvable, Tool
      */
     public function description(): Stringable|string
     {
-        return 'Import records from a public (or Bearer-authenticated) JSON/API URL into a collection. '
+        return 'Import records from a public JSON/API URL into a collection. '
             .'Fetches JSON, extracts a list of objects (supports raw arrays, {data:[...]}, {items:[...]}, or a single object), '
             .'optionally reshapes via profile=directus|wordpress, '
             .'flattens first-level keys (nested objects/arrays become JSON strings), creates the collection/fields when needed, then imports items. '
@@ -241,7 +241,7 @@ class ImportRemoteJson implements Approvable, Tool
     public function schema(JsonSchema $schema): array
     {
         return [
-            'url' => $schema->string()->required()->description('Public or Bearer-authenticated JSON/API URL'),
+            'url' => $schema->string()->required()->description('Public JSON/API URL without credentials: no user:password@ and no token or key query parameter'),
             'collection_id' => $schema->integer()->description('Target collection id (optional if collection_name is set)'),
             'collection_name' => $schema->string()->description(
                 'Collection name: find existing or create new. If omitted with no collection_id, derived from the URL path'

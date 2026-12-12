@@ -79,7 +79,7 @@ it('removes undeclared arguments and their replay blocks at rest and changes not
 
 it('removes the old credential arguments from stored turns and MCP approvals, with bounded audit names', function () {
     $user = User::factory()->create();
-    $row = storeReleasedAssistantRow($user, ['url' => 'https://example.com/items', 'auth_bearer' => SCRUB_PASSWORD, 'token:'.SCRUB_PASSWORD => 'x'], 'completed', 'ImportRemoteJson');
+    $row = storeReleasedAssistantRow($user, ['url' => 'https://example.com/items', 'auth_bearer' => SCRUB_PASSWORD, 'tok_'.str_replace('-', '_', SCRUB_PASSWORD) => 'x', 'collection_name' => ['note' => SCRUB_PASSWORD]], 'completed', 'ImportRemoteJson');
     $leakedCall = PendingToolCall::factory()->create(['tool' => 'ImportRemoteJson', 'arguments' => ['url' => 'https://example.com/items', 'auth_header' => 'Bearer '.SCRUB_PASSWORD]]);
     $forgedMarker = PendingToolCall::factory()->create(['tool' => 'ManageAiSyncSources', 'arguments' => ['action' => 'list', 'undeclared_arguments_removed' => [SCRUB_PASSWORD]]]);
     $otherCall = PendingToolCall::factory()->create();
@@ -101,7 +101,7 @@ it('removes the old credential arguments from stored turns and MCP approvals, wi
     expect(Arr::only($audit->properties->all(), ['messages_rewritten', 'pending_calls_rewritten', 'removed_arguments']))->toEqual([
         'messages_rewritten' => 1,
         'pending_calls_rewritten' => 2,
-        'removed_arguments' => ['ImportRemoteJson' => ['auth_bearer', '(unnamed)', 'auth_header']],
+        'removed_arguments' => ['ImportRemoteJson' => ['auth_bearer', 'other', 'collection_name', 'auth_header']],
     ])->and(json_encode($audit->properties))->not->toContain(SCRUB_PASSWORD);
 });
 

@@ -4,9 +4,11 @@ namespace App\Ai\Concerns;
 
 use App\Ai\Support\AiActivityLogger;
 use App\Models\User;
+use App\Services\Ai\AiToolArgumentAllowlistService;
 use App\Services\Ai\AiToolArgumentRedactorService;
 use Illuminate\JsonSchema\JsonSchemaTypeFactory;
 use Laravel\Ai\Tools\Request;
+use Laravel\Ai\Tools\ToolNameResolver;
 use Stringable;
 use Throwable;
 
@@ -25,18 +27,25 @@ trait LogsAiToolUseTrait
     {
         $user = $this->resolveToolUser();
         $conversationId = $this->resolveConversationId();
+        $allowlist = app(AiToolArgumentAllowlistService::class);
+        $tool = ToolNameResolver::resolve($this);
         $declared = $this->schema(new JsonSchemaTypeFactory);
-        // Undeclared values (a token the model invented) are never logged, only declared ones, redacted.
-        $input = $this->redactSensitiveToolInput(array_intersect_key($request->all(), $declared));
+        $credentialUrls = $allowlist->credentialUrlArguments($tool, $request->all());
+        // Undeclared values (a token the model invented) and URLs with credentials are never logged.
+        $input = $this->redactSensitiveToolInput(array_diff_key(array_intersect_key($request->all(), $declared), array_flip($credentialUrls)));
         $toolName = class_basename(static::class);
         $undeclared = array_diff(array_map('strval', array_keys($request->all())), array_keys($declared));
 
         if ($undeclared !== []) {
             // Live and approved calls alike: an argument the schema does not declare (a password the
             // model invented, or one the conversation store removed) means the call never runs. Only
-            // identifier-like names are echoed back, because a model-chosen key can itself be a secret.
-            $names = array_map(fn (string $name): string => preg_match('/^[A-Za-z][A-Za-z0-9_]{0,63}$/', $name) === 1 ? $name : '(unnamed)', $undeclared);
-            $callback = fn (): string => 'Error: This tool does not accept: '.implode(', ', array_unique($names)).'. Nothing was changed.';
+            // retired names are echoed back; any other model-chosen key could itself be a secret.
+            $named = array_values(array_filter($undeclared, fn (string $name): bool => $allowlist->reportableName($tool, $name) !== 'other'));
+            $others = count($undeclared) - count($named);
+            $listed = implode(', ', [...$named, ...($others > 0 ? [$others.' other '.($others === 1 ? 'argument' : 'arguments')] : [])]);
+            $callback = fn (): string => 'Error: This tool does not accept: '.$listed.'. Nothing was changed.';
+        } elseif ($credentialUrls !== []) {
+            $callback = fn (): string => 'Error: '.implode(', ', $credentialUrls).' must be a public URL without credentials (no user:password@ and no token or key query parameter). Nothing was changed.';
         }
 
         try {

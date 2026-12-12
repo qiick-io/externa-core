@@ -6,6 +6,7 @@ use App\Ai\Agents\AppAssistant;
 use App\Ai\Tools\ManageUsers;
 use App\Enums\PermissionEnum;
 use App\Models\User;
+use App\Services\Ai\AiToolApprovalService;
 use App\Services\Ai\AiToolArgumentAllowlistService;
 use Database\Seeders\PermissionSeeder;
 use Illuminate\JsonSchema\JsonSchemaTypeFactory;
@@ -209,4 +210,37 @@ it('streams no raw tool input, which cannot be allowlisted', function () {
     expect($allowlist->streamPayload(new ToolInputDelta('event_1', 'call_1', $raw, 1)))->toBeNull()
         ->and($allowlist->streamPayload(new ToolInputError('event_2', 'call_1', 'ManageUsers', $raw, 'Invalid JSON', 1)))
         ->not->toContain(AI_CREDENTIAL_PASSWORD)->toContain('Invalid JSON');
+});
+
+it('replaces malformed and credential-bearing values before a parked call is stored, streamed or replayed', function () {
+    config(['ai.tools.write_enabled' => true, 'ai.tools.write_allow' => ['ImportRemoteJson']]);
+    $user = grantAiPermissions(User::factory()->create(), [PermissionEnum::CanUseAi->value, PermissionEnum::CanCreateCollections->value]);
+    AppAssistant::fake([
+        new ToolCall('call_import', 'ImportRemoteJson', [
+            'url' => 'https://importer:'.AI_CREDENTIAL_PASSWORD.'@example.com/items',
+            'collection_name' => ['password' => AI_CREDENTIAL_PASSWORD],
+            'limit' => '25',
+        ]),
+        'Imported.',
+    ]);
+    $this->actingAs($user);
+
+    $streamed = $this->post(route('ai.chat'), ['message' => 'Import it'])->assertOk()->streamedContent();
+    $conversationId = (string) Conversation::query()->value('id');
+    $steps = json_decode((string) DB::table('agent_conversation_messages')->where('role', 'assistant')->value('steps'), true);
+    $replayed = app(ConversationStore::class)->getLatestConversationMessages($conversationId, 10);
+
+    expect($streamed)->not->toContain(AI_CREDENTIAL_PASSWORD)
+        ->and($steps[0]['tool_calls'][0]['arguments'])->toBe(['limit' => '25', 'undeclared_arguments_removed' => true])
+        ->and(serialize($replayed))->not->toContain(AI_CREDENTIAL_PASSWORD);
+});
+
+it('keeps only well-formed declared values when an MCP call is parked for approval', function () {
+    $pending = app(AiToolApprovalService::class)->createPending('ManageCollections', [
+        'action' => 'reorder_fields',
+        'field_ids' => [3, ['token' => AI_CREDENTIAL_PASSWORD]],
+        'collection_id' => 7,
+    ]);
+
+    expect($pending->fresh()->arguments)->toBe(['action' => 'reorder_fields', 'collection_id' => 7, 'undeclared_arguments_removed' => true]);
 });
