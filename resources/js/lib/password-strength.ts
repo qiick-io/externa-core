@@ -1,11 +1,9 @@
 /**
  * The project password policy is length only (NIST SP 800-63B-4, no composition
  * rules); the server rule in ProjectSecuritySettingsService is the authority.
+ * Strength levels shown by the meter:
  */
-export type PasswordPolicy = 'strong';
-
-/** Strength levels shown by the meter. */
-export type PasswordStrengthLevel = 'weak' | 'medium' | 'strong';
+type PasswordStrengthLevel = 'weak' | 'medium' | 'strong';
 
 export type PasswordStrength = {
     progress: number;
@@ -13,7 +11,7 @@ export type PasswordStrength = {
     meetsPolicy: boolean;
 };
 
-export const PASSWORD_MIN_LENGTH = 15;
+const PASSWORD_MIN_LENGTH = 15;
 const MEDIUM_LENGTH = 8;
 /** Hashes stay bcrypt until the Argon2id release, so a password must be below 72 bytes. */
 const BCRYPT_MAX_BYTES = 72;
