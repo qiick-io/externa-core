@@ -173,3 +173,12 @@ it('ships config without a default password', function () {
     expect($configSource)->toMatch("/env\\('INITIAL_SUPER_ADMIN_PASSWORD'\\)/")
         ->and($configSource)->not->toMatch("/env\\('INITIAL_SUPER_ADMIN_PASSWORD',\\s*'password'\\)/");
 });
+
+it('skips a local seed password that bcrypt cannot hash whole', function (string $password) {
+    $this->seed([PermissionSeeder::class, RoleSeeder::class]);
+    config(['super_admin.password' => $password]);
+
+    $this->seed(CreateSuperAdminSeeder::class);
+
+    expect(User::query()->where('email', config('super_admin.email'))->exists())->toBeFalse();
+})->with(['72 bytes' => [str_repeat('a', 72)], 'null character' => ["pass\0word"]]);

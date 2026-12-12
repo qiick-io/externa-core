@@ -104,10 +104,11 @@ return [
                 ['id' => 'groups', 'enabled' => true, 'locked' => false],
                 ['id' => 'settings', 'enabled' => true, 'locked' => false],
             ],
-            // NIST SP 800-63B-4: 15 characters, no composition rules (ProjectSecuritySettingsService).
-            'password_policy' => 'strong',
-            // Have I Been Pwned range check; off so a self-hosted install calls no outside service.
-            'breach_check' => false,
+            // Read as strong (ProjectSecuritySettingsService). Null means never saved, which keeps
+            // breach_check off unless a 1.5 install had saved strong, the policy that included it.
+            'password_policy' => null,
+            // Null until saved; see ProjectSecuritySettingsService::normalize().
+            'breach_check' => null,
             'login_max_attempts' => 5,
             // Secure-by-default for fresh installs; existing DB-stored values win (#272).
             'registration_enabled' => false,

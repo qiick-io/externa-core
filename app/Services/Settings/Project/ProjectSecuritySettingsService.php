@@ -99,12 +99,29 @@ class ProjectSecuritySettingsService
         $rule = Password::min(self::PASSWORD_MIN_LENGTH)
             ->max(self::PASSWORD_MAX_LENGTH)
             ->rules([function (string $attribute, mixed $value, Closure $fail): void {
-                if (is_string($value) && strlen($value) >= self::BCRYPT_MAX_BYTES) {
-                    $fail('validation.password.bytes')->translate(['max' => self::BCRYPT_MAX_BYTES - 1]);
+                $error = is_string($value) ? self::bcryptInputError($value) : null;
+
+                if ($error !== null) {
+                    $fail($error)->translate(['max' => self::BCRYPT_MAX_BYTES - 1]);
                 }
             }]);
 
         return $this->isBreachCheckEnabled() ? $rule->uncompromised() : $rule;
+    }
+
+    /**
+     * The translation key for a password bcrypt cannot hash faithfully, or null. bcrypt
+     * reads 72 bytes at most and PHP refuses a NUL byte; the Argon2id release accepts a
+     * bcrypt match only for input it could have hashed whole. Every writer checks this,
+     * including the local seed password that skips the policy.
+     */
+    public static function bcryptInputError(string $password): ?string
+    {
+        return match (true) {
+            str_contains($password, "\0") => 'validation.password.null_byte',
+            strlen($password) >= self::BCRYPT_MAX_BYTES => 'validation.password.bytes',
+            default => null,
+        };
     }
 
     public function isOidcEnabled(): bool
@@ -191,7 +208,10 @@ class ProjectSecuritySettingsService
         return [
             // A stored weak or medium value from 1.5 reads as strong; the row is not rewritten.
             'password_policy' => 'strong',
-            'breach_check' => (bool) ($raw['breach_check'] ?? false),
+            // Off by default; a 1.5 install that saved strong (which ran the check) keeps it on.
+            'breach_check' => array_key_exists('breach_check', $raw) && $raw['breach_check'] !== null
+                ? (bool) $raw['breach_check']
+                : ($raw['password_policy'] ?? null) === 'strong',
             'login_max_attempts' => max(1, min(100, $attempts)),
             'registration_enabled' => (bool) ($raw['registration_enabled'] ?? false),
             'default_user_role' => is_string($raw['default_user_role'] ?? null) && $raw['default_user_role'] !== ''

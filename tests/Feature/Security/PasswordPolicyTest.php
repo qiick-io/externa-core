@@ -12,6 +12,7 @@ use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rules\Password;
+use Spatie\Activitylog\Models\Activity;
 
 /*
  * NIST SP 800-63B-4 password policy and the preparation release for Argon2id:
@@ -108,4 +109,39 @@ it('hashes a hash-shaped password from an administrator instead of storing it as
     expect($stored)->not->toBe($hashShaped)
         ->and(Hash::check($hashShaped, $stored))->toBeTrue()
         ->and(Hash::check('someone else entirely', $stored))->toBeFalse();
+});
+
+it('refuses a null character instead of failing to hash it', function () {
+    $this->seed(PermissionSeeder::class);
+    $admin = User::factory()->create();
+    $admin->givePermissionTo([PermissionEnum::CanCreateUsers->value]);
+
+    expect(passwordPasses("harbour lantern\0copper"))->toBeFalse();
+
+    $this->actingAs($admin)
+        ->post(route('users.store'), ['first_name' => 'Nul', 'email' => 'nul@example.com', 'password' => "harbour lantern\0copper"])
+        ->assertSessionHasErrors('password');
+});
+
+it('keeps the breach check of a 1.5 install that had saved strong, and only that one', function (string $stored, bool $isEnabled) {
+    app(SettingsRepositoryService::class)->set(SettingsRepositoryService::SCOPE_PROJECT, 'project', 'password_policy', $stored);
+    app()->forgetScopedInstances();
+
+    expect(app(ProjectSettingsService::class)->security()->isBreachCheckEnabled())->toBe($isEnabled);
+})->with([['strong', true], ['medium', false], ['weak', false]]);
+
+it('logs each breach check change with its old and new value', function () {
+    $this->seed(PermissionSeeder::class);
+    $admin = User::factory()->create();
+    $admin->givePermissionTo(PermissionEnum::CanManageProjectSettings->value);
+    $latestChanges = fn (): mixed => Activity::query()->where('event', 'settings_updated')->latest('id')->first()?->properties['changes'] ?? null;
+
+    $this->actingAs($admin)->put(route('project.security.update'), baseSecurityPayload(['breach_check' => true]))->assertSessionHasNoErrors();
+    expect($latestChanges())->toBe(['breach_check' => ['old' => false, 'new' => true]]);
+
+    $this->put(route('project.security.update'), baseSecurityPayload(['breach_check' => true, 'login_max_attempts' => 6]))->assertSessionHasNoErrors();
+    expect($latestChanges())->toBeNull();
+
+    $this->put(route('project.security.update'), baseSecurityPayload(['breach_check' => false]))->assertSessionHasNoErrors();
+    expect($latestChanges())->toBe(['breach_check' => ['old' => true, 'new' => false]]);
 });

@@ -29,15 +29,42 @@ back only to this release, never further.
 - **Breach check.** **Check new passwords against known breaches** sends the
   first five characters of the password's SHA-1 hash to Have I Been Pwned. It
   is off by default; turn it on only if the server may call
-  `api.pwnedpasswords.com`.
+  `api.pwnedpasswords.com`. In 1.5 the `strong` policy included this check, so
+  an installation that had saved `strong` keeps it on after the upgrade; every
+  other installation must turn it on itself. The activity log records each
+  change of this setting with its old and new value.
 - **Hashing.** `config/hashing.php` keeps writing bcrypt, also verifies
   Argon2id hashes and turns off rehashing at sign-in. Do not set
   `HASH_DRIVER`; this release ignores it.
-- **72 bytes.** bcrypt reads only the first 72 bytes, so new passwords must be
-  shorter than 72 bytes until the Argon2id release. Users whose current
+- **72 bytes.** bcrypt reads only the first 72 bytes and cannot hash a null
+  character, so new passwords, including `INITIAL_SUPER_ADMIN_PASSWORD` in
+  `local` and `testing`, must be shorter than 72 bytes and contain no null
+  character until the Argon2id release. Users whose current
   password is 72 bytes or longer still sign in on this release, but the
   Argon2id release refuses that password: they reset it through
   **Forgot password**, which needs no sign-in.
+
+**Cut over every process before the Argon2id release.** The Argon2id release
+is safe only once no process still runs 1.5 code or a 1.5 configuration: such
+a process fails to verify an Argon2id hash, or turns it back into bcrypt at
+the next sign-in.
+
+1. Deploy this release, then rebuild the configuration cache
+   (`php artisan config:cache`, or your pipeline's `optimize` step) and check
+   it with `php artisan config:show hashing`: `driver` is `bcrypt`,
+   `bcrypt.verify` is `false` and `rehash_on_login` is `false`.
+   `externa:upgrade` clears the cache but does not rebuild it.
+2. Restart every web and queue process: PHP-FPM or the web container,
+   `php artisan octane:reload` under Octane, `php artisan horizon:terminate`
+   under Horizon and `php artisan queue:restart` for plain workers.
+   `externa:upgrade` only signals plain queue workers.
+3. Upgrade to the Argon2id release only after every process older than this
+   release has stopped. Repeat steps 1 and 2 after that upgrade.
+4. Processes of this release and of the Argon2id release may run side by
+   side (a rolling deploy or a rollback to this release): this release
+   verifies Argon2id, never rehashes at sign-in, and writes only bcrypt
+   hashes of fewer than 72 bytes, which the Argon2id release accepts. A 1.5
+   process must never run next to the Argon2id release.
 
 ### Public registration (temporary fleet divergence)
 

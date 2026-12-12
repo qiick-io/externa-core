@@ -18,6 +18,7 @@ use App\Services\Authorization\SuperAdminGuardService;
 use App\Services\Users\UsernameUniquenessService;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\Rules\Password;
@@ -26,6 +27,7 @@ use Laravel\Ai\Contracts\Approvable;
 use Laravel\Ai\Contracts\Tool;
 use Laravel\Ai\Tools\Request;
 use Stringable;
+use Throwable;
 
 /**
  * AI tool for listing and mutating application users (CRUD, restore, force-delete).
@@ -201,22 +203,23 @@ class ManageUsers implements Approvable, ClassifiesToolActionsContract, Tool
             return 'Error: Unauthenticated.';
         }
 
-        $user = User::query()->forceCreate([
-            'first_name' => $firstName,
-            'last_name' => trim((string) $request->string('last_name')) ?: null,
-            'email' => $email,
-            'username' => $username,
-            'password' => Hash::make($password),
-            'is_active' => $request->has('is_active') ? $request->boolean('is_active') : true,
-            'organisation_id' => app(OrganisationScopeService::class)->organisation($actor),
-        ]);
+        $user = null;
+        $roleError = $this->committedUnlessError(function () use (&$user, $request, $firstName, $email, $username, $password, $actor): ?string {
+            $user = User::query()->forceCreate([
+                'first_name' => $firstName,
+                'last_name' => trim((string) $request->string('last_name')) ?: null,
+                'email' => $email,
+                'username' => $username,
+                'password' => Hash::make($password),
+                'is_active' => $request->has('is_active') ? $request->boolean('is_active') : true,
+                'organisation_id' => app(OrganisationScopeService::class)->organisation($actor),
+            ]);
 
-        $roleError = $this->syncRoles($user, $request);
+            return $this->syncRoles($user, $request);
+        });
 
-        if ($roleError !== null) {
-            $user->delete();
-
-            return $roleError;
+        if ($roleError !== null || ! $user instanceof User) {
+            return $roleError ?? 'Error: The user could not be created.';
         }
 
         $this->logAiMutation($user, 'create_user');
@@ -322,11 +325,13 @@ class ManageUsers implements Approvable, ClassifiesToolActionsContract, Tool
             }
         }
 
-        if ($attributes !== []) {
-            $user->update($attributes);
-        }
+        $roleError = $this->committedUnlessError(function () use ($user, $attributes, $request): ?string {
+            if ($attributes !== []) {
+                $user->update($attributes);
+            }
 
-        $roleError = $this->syncRoles($user, $request);
+            return $this->syncRoles($user, $request);
+        });
 
         if ($roleError !== null) {
             return $roleError;
@@ -497,6 +502,35 @@ class ManageUsers implements Approvable, ClassifiesToolActionsContract, Tool
         if ($validator->fails()) {
             return 'Error: '.$validator->errors()->first('username');
         }
+
+        return null;
+    }
+
+    /**
+     * Runs the write and keeps it only when it reports no error, so a rejected role list never
+     * leaves a created user or a changed password behind.
+     *
+     * @param  callable(): ?string  $write
+     */
+    private function committedUnlessError(callable $write): ?string
+    {
+        DB::beginTransaction();
+
+        try {
+            $error = $write();
+        } catch (Throwable $exception) {
+            DB::rollBack();
+
+            throw $exception;
+        }
+
+        if ($error !== null) {
+            DB::rollBack();
+
+            return $error;
+        }
+
+        DB::commit();
 
         return null;
     }

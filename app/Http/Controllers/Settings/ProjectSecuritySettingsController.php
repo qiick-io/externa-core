@@ -72,6 +72,7 @@ class ProjectSecuritySettingsController extends Controller
     public function update(UpdateProjectSecuritySettingsRequest $request): RedirectResponse
     {
         $values = $request->projectValues();
+        $wasBreachCheckEnabled = $this->projectSettings->security()->isBreachCheckEnabled();
 
         $this->settings->setMany(
             SettingsRepositoryService::SCOPE_PROJECT,
@@ -84,6 +85,10 @@ class ProjectSecuritySettingsController extends Controller
             'security',
             $values,
             ['oidc_client_secret'],
+            // The breach check sends hash prefixes to an outside service: record when it changes.
+            $values['breach_check'] === $wasBreachCheckEnabled
+                ? []
+                : ['breach_check' => ['old' => $wasBreachCheckEnabled, 'new' => $values['breach_check']]],
         );
 
         return to_route('project.security.edit');
