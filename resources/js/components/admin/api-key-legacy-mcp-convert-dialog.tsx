@@ -14,7 +14,7 @@ import {
 } from '@/components/ui/alert-dialog';
 import apiKeysRoutes from '@/routes/api-keys';
 
-export type LegacyMcpApiKey = { id: number; name: string; scopes: string[] };
+type LegacyMcpApiKey = { id: number; name: string; scopes: string[] };
 
 /**
  * Confirm turning a migrated 1.5.x MCP-only key into an ordinary key. The key keeps its scopes
