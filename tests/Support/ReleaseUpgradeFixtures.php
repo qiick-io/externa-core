@@ -475,10 +475,11 @@ final class ReleaseUpgradeFixtures
      *
      * @return array<never, never>
      */
-    private static function seedKeylessPivots(): array
+    public static function seedKeylessPivots(): array
     {
         foreach (['user_group_user', 'user_group_role', 'taggables'] as $table) {
-            if (collect(Schema::getIndexes($table))->contains('primary', true)) {
+            // MySQL's generated invisible primary key (my_row_id) is the release schema on such servers.
+            if (collect(Schema::getIndexes($table))->contains(fn (array $index): bool => $index['primary'] && $index['columns'] !== ['my_row_id'])) {
                 throw new RuntimeException("{$table} already has a primary key: seed against the release schema, not this branch.");
             }
         }

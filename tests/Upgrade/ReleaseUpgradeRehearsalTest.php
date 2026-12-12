@@ -39,6 +39,7 @@ use Qiick\Access\Testing\AssertsRolesSchema;
 use Qiick\Access\Testing\AssertsSpatieTeamSchema;
 use Qiick\Access\Testing\PerimeterConformanceService;
 use Qiick\Oidc\Testing\FakeIdentityProvider;
+use Tests\Support\ReleaseSchema;
 use Tests\Support\ReleaseUpgradeFixtures;
 
 /**
@@ -53,19 +54,6 @@ use Tests\Support\ReleaseUpgradeFixtures;
  * so CI calls it on each engine in full mode only (`upgrade-rehearsal` in tests.yml). Locally:
  * `DB_CONNECTION=pgsql DB_DATABASE=externa_core … vendor/bin/pest tests/Upgrade`.
  */
-function lastReleaseTag(): string
-{
-    foreach (['origin/main', 'main'] as $mainRef) {
-        $describe = Process::path(base_path())->run(['git', 'describe', '--tags', '--abbrev=0', '--match', 'v*', $mainRef]);
-
-        if ($describe->successful()) {
-            return trim($describe->output());
-        }
-    }
-
-    throw new RuntimeException('No v* release tag reachable from main: fetch main and the tags first.');
-}
-
 /**
  * @return list<string> migration names (no `.php`) in the directory
  */
@@ -79,7 +67,7 @@ function migrationNames(string $migrationsDirectory): array
 }
 
 test('a populated install of the last release upgrades without losing or rewriting data', function () {
-    $releaseTag = lastReleaseTag();
+    $releaseTag = ReleaseSchema::lastTag();
     $releaseTree = sys_get_temp_dir().'/externa-release-'.bin2hex(random_bytes(4));
     File::ensureDirectoryExists($releaseTree);
 
@@ -95,9 +83,13 @@ test('a populated install of the last release upgrades without losing or rewriti
         ));
 
         Artisan::call('migrate:fresh', ['--path' => $releaseMigrationsDirectory, '--realpath' => true, '--force' => true]);
+
+        useUtcSession();
         $snapshot = ReleaseUpgradeFixtures::seed($pendingMigrations);
 
         migrateRequiringPrimaryKeys('migrate', []);
+        // The connection was rebuilt for the migrate: back to UTC before the snapshot is compared.
+        useUtcSession();
     } finally {
         File::deleteDirectory($releaseTree);
     }
@@ -632,6 +624,17 @@ test('super-admin group upgrades preserve released permissions and archive compe
 });
 
 /**
+ * 114004 turns the group TIMESTAMP columns into DATETIME read in UTC: seed and snapshot in UTC
+ * too, or a MySQL server in another time zone reports the same instants as rewritten.
+ */
+function useUtcSession(): void
+{
+    if (in_array(DB::getDriverName(), ['mysql', 'mariadb'], true)) {
+        DB::statement("SET time_zone = '+00:00'");
+    }
+}
+
+/**
  * Tables, columns, indexes and foreign keys by content (index and constraint names left out),
  * with the order columns were added in left out too: an upgrade appends where a fresh install
  * declares in place.
@@ -654,7 +657,7 @@ function schemaShape(): array
                 ->values()
                 ->all(),
             'foreignKeys' => collect(Schema::getForeignKeys($table))
-                ->map(fn (array $key): string => implode(',', $key['columns']).'->'.$key['foreign_table'].'('.implode(',', $key['foreign_columns']).') '.$key['on_delete'])
+                ->map(fn (array $key): string => implode(',', $key['columns']).'->'.$key['foreign_table'].'('.implode(',', $key['foreign_columns']).') '.$key['on_delete'].' '.$key['on_update'])
                 ->sort()
                 ->values()
                 ->all(),
@@ -678,36 +681,13 @@ function schemaShape(): array
  */
 function migrateRequiringPrimaryKeys(string $command, array $options): void
 {
-    $isMysql = DB::getDriverName() === 'mysql';
-
-    if ($isMysql) {
-        DB::statement('SET SESSION sql_require_primary_key = ON');
-    }
-
-    try {
-        expect(Artisan::call($command, [...$options, '--force' => true]))->toBe(0, Artisan::output());
-    } finally {
-        if ($isMysql) {
-            DB::statement('SET SESSION sql_require_primary_key = OFF');
-        }
-    }
+    ReleaseSchema::requiringPrimaryKeys(
+        fn () => expect(Artisan::call($command, [...$options, '--force' => true]))->toBe(0, Artisan::output()),
+    );
 }
 
 test('a fresh install and an upgraded install of the last release end with the same schema', function () {
-    $releaseTag = lastReleaseTag();
-    $releaseTree = sys_get_temp_dir().'/externa-release-'.bin2hex(random_bytes(4));
-    File::ensureDirectoryExists($releaseTree);
-
-    try {
-        Process::path(base_path())
-            ->run('git archive '.escapeshellarg($releaseTag).' database/migrations | tar -x -C '.escapeshellarg($releaseTree))
-            ->throw();
-
-        // The release itself was installed where keyless tables were allowed.
-        Artisan::call('migrate:fresh', ['--path' => $releaseTree.'/database/migrations', '--realpath' => true, '--force' => true]);
-    } finally {
-        File::deleteDirectory($releaseTree);
-    }
+    ReleaseSchema::migrateFresh(ReleaseSchema::lastTag());
 
     migrateRequiringPrimaryKeys('migrate', []);
     $upgradedShape = schemaShape();
