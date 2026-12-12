@@ -5,6 +5,16 @@ extra warning gets a short section here; the full upgrade steps stay in `CHANGEL
 
 ## 1.6.0 (Unreleased)
 
+### Primary keys for managed MySQL
+
+`php artisan migrate` (or `externa:upgrade`) gives `user_group_user`, `user_group_role` and `taggables` a composite primary key in place of their unique index. No rows change. It also runs on a server with `sql_require_primary_key` on, such as Laravel Cloud's MySQL. Fresh installs create the key directly.
+
+- **Plan a short window for large tables.** Adding a primary key rewrites each table. On MySQL and MariaDB InnoDB rebuilds it and needs temporary disk space about the table's size. On PostgreSQL the table is locked for writes and reads while its key index is built. On SQLite the table is copied while the database is locked for writes. On MySQL, MariaDB and PostgreSQL each table waits at most 30 seconds for its lock; SQLite waits for the connection's `busy_timeout`. An open transaction that read the table, such as a long request or a queue worker, holds that lock. If the wait runs out, the migration stops without changing that table, and the tables it already keyed stay keyed. Stop the workers or wait for the long transaction to end, then run the upgrade again.
+- **A stopped upgrade is finished by the next run.** Each table changes in one atomic step, and the migration checks the live schema before each step.
+- **Generated invisible primary keys** (`my_row_id`, which `sql_generate_invisible_primary_key` adds; Azure Database for MySQL turns it on by default) already satisfy `sql_require_primary_key`: those tables are left as they are, unique index included.
+- **Only Externa's own schema is converted.** Before changing anything, the migration checks the three tables for indexes Externa does not create (including its released unique index rebuilt with another definition), for triggers on them (on SQLite also triggers on other tables that reference them), and for views that read them. If it finds any, it stops, lists them, and changes nothing. Drop or move them (and recreate them after the upgrade if you still need them), then run the upgrade again. It also refuses to run inside an open database transaction.
+- **Rolling back.** The migration cannot be reversed. A 1.5.x application runs unchanged on the keyed tables, because their columns do not change. To return to the 1.5.x schema itself, restore the backup taken before the upgrade.
+
 ### Remote MCP OAuth is on by default
 
 On upgrade, MCP and its OAuth issuer default to on when their environment settings are unset. Existing explicit opt-outs are preserved. `AI_MCP_ENABLED=false` disables the entire MCP endpoint, and `AI_MCP_OAUTH_ENABLED=false` disables OAuth while leaving API-key access available. Review **Settings → Integrations → AI clients** after upgrading. Turn off **Allow AI clients to connect with OAuth** if the instance should accept only API keys. While off, OAuth requests and already-issued tokens are blocked. Existing grants are retained, and unexpired tokens can work again when OAuth is enabled. Revoke a grant in **Connected apps** to remove that client's access permanently.

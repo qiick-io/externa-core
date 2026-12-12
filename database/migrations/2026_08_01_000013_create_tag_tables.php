@@ -21,7 +21,7 @@ return new class extends Migration
             $table->foreignId('tag_id')->constrained()->cascadeOnDelete();
             $table->morphs('taggable');
 
-            $table->unique(['tag_id', 'taggable_id', 'taggable_type']);
+            $table->primary(['tag_id', 'taggable_id', 'taggable_type']);
         });
     }
 
