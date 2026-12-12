@@ -264,3 +264,15 @@ test('import remote json tool refuses a URL with credentials before fetching or 
     'token query' => 'https://example.com/items?access_token=url-secret-77',
     'key query' => 'https://example.com/items?page=2&key=url-secret-77',
 ]);
+
+test('import remote json tool logs no declared value of the wrong shape', function () {
+    $this->actingAs(grantAiPermissions(User::factory()->create(), [
+        PermissionEnum::CanUseAi->value,
+        PermissionEnum::CanCreateCollections->value,
+    ]));
+    Http::fake(['https://example.com/items*' => Http::response(['items' => [['id' => 1, 'name' => 'Alpha']]])]);
+
+    (new ImportRemoteJson)->handle(new Request(['url' => 'https://example.com/items', 'collection_name' => ['note' => 'shape-secret-19']]));
+
+    expect(json_encode(Activity::query()->where('event', 'ai_tool')->sole()->properties))->not->toContain('shape-secret-19');
+});

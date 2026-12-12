@@ -19,6 +19,7 @@ use App\Mcp\Adapters\RegistryMcpToolAdapter;
 use App\Models\Collection;
 use App\Models\CollectionItem;
 use App\Models\User;
+use App\Services\Ai\AiToolArgumentAllowlistService;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Laravel\Ai\Contracts\Tool as LaravelAiTool;
 use Laravel\Ai\Tools\Request as AiToolRequest;
@@ -208,7 +209,7 @@ trait DelegatesToRegistryMcpToolTrait
             AiActivityLogger::toolDecision(
                 actor: $actor,
                 tool: $this->name(),
-                arguments: $arguments,
+                arguments: app(AiToolArgumentAllowlistService::class)->arguments($this->registryToolName(), $arguments),
                 decision: $failed ? 'denied' : 'executed',
                 status: $failed ? 'denied' : 'ok',
                 surface: 'mcp',

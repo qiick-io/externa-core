@@ -56,8 +56,9 @@ class AiToolApprovalService
      */
     public function redactedArguments(PendingToolCall $pending): array
     {
+        // Rows parked by an older process during the cutover may still hold unfiltered arguments.
         return $this->redactor->redact(
-            is_array($pending->arguments) ? $pending->arguments : [],
+            $this->allowlist->arguments($pending->tool, is_array($pending->arguments) ? $pending->arguments : []),
         );
     }
 

@@ -436,7 +436,8 @@ describe('through both doors', function (): void {
             $outcome = app(AiToolExecutorService::class)->approveAndExecute($pending, $this->owner);
 
             // The tool runs, and the key's collection scope refuses it: the draft stays unpublished.
-            expect($outcome->result)->toContain('unauthorized for the collection')
+            expect($outcome->isOk())->toBeFalse()
+                ->and($outcome->message)->toContain('unauthorized for the collection')
                 ->and($this->newsItem->fresh()->draft_data)->not->toBeNull();
         });
 

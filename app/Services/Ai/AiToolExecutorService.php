@@ -330,6 +330,23 @@ class AiToolExecutorService
         }
 
         if (isset($pending) && $pending instanceof PendingToolCall) {
+            if (str_starts_with($result, 'Error:')) {
+                // The tool refused the approved call: the row and the approver see a failure, not success.
+                $this->approvals->markFailed($pending, $result);
+
+                return $this->finish(
+                    new AiToolExecutionResultData(status: 'denied', message: $result, pendingId: $pendingId),
+                    $actorUser,
+                    $name,
+                    $arguments,
+                    decision: 'failed',
+                    surface: $surface,
+                    pendingId: $pendingId,
+                    approver: $approverUser,
+                    result: $result,
+                );
+            }
+
             $this->approvals->markExecuted($pending, $result);
         }
 
@@ -376,10 +393,29 @@ class AiToolExecutorService
 
         $pending->refresh();
         $actor = $pending->requester;
+        $arguments = app(AiToolArgumentAllowlistService::class)->arguments($pending->tool, is_array($pending->arguments) ? $pending->arguments : []);
 
-        return $this->withApiAccess($apiAccess, fn (): AiToolExecutionResultData => $this->execute(
+        if (array_key_exists(AiToolArgumentAllowlistService::REMOVED_ARGUMENTS_KEY, $arguments)) {
+            // An argument was dropped when the call was parked (or holds one an older process kept):
+            // running it without that argument would not be what was approved.
+            $message = 'This call lost arguments the tool does not accept, so it was not run. Ask for it again.';
+            $this->approvals->markFailed($pending, $message);
+
+            return $this->finish(
+                new AiToolExecutionResultData(status: 'denied', message: $message, pendingId: $pending->uuid),
+                $actor,
+                $pending->tool,
+                $arguments,
+                decision: 'failed',
+                surface: $pending->surface,
+                pendingId: $pending->uuid,
+                approver: $approver,
+            );
+        }
+
+        $outcome = $this->withApiAccess($apiAccess, fn (): AiToolExecutionResultData => $this->execute(
             $pending->tool,
-            is_array($pending->arguments) ? $pending->arguments : [],
+            $arguments,
             $actor,
             [
                 'surface' => $pending->surface,
@@ -388,6 +424,13 @@ class AiToolExecutorService
                 'include_write' => true,
             ],
         ));
+
+        // A check that refused the call before it ran (validation, abilities) leaves the row approved.
+        if ($pending->refresh()->status === PendingToolCallStatusEnum::Approved) {
+            $this->approvals->markFailed($pending, $outcome->message ?? 'Tool call was not executed.');
+        }
+
+        return $outcome;
     }
 
     /**

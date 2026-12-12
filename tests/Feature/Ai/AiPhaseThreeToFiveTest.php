@@ -6,6 +6,7 @@ use App\Ai\Tools\ImportRemoteJson;
 use App\Ai\Tools\ManageAiSyncSources;
 use App\Ai\Tools\ManageCollectionItems;
 use App\Ai\Tools\RollbackLastAiTurn;
+use App\Console\Commands\RunAiSyncSourcesCommand;
 use App\Enums\FieldTypeEnum;
 use App\Enums\PermissionEnum;
 use App\Http\Controllers\Ai\CollectionImportWebhookController;
@@ -21,11 +22,13 @@ use Illuminate\Http\Client\Request as HttpRequest;
 use Illuminate\JsonSchema\JsonSchemaTypeFactory;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Laravel\Ai\Models\Conversation;
 use Laravel\Ai\Tools\Request;
+use Spatie\Activitylog\Models\Activity;
 
 beforeEach(function () {
     // These tests exercise destructive and security actions, off by default since #766.
@@ -230,6 +233,39 @@ test('a sync source sends its stored token only from the server and loses it whe
 
     expect((string) (new ManageAiSyncSources)->handle(new Request(['action' => 'update', 'source_id' => $source->id, 'url' => 'https://93.184.216.35/products'])))->toContain('"ok": true');
     expect($source->fresh()->auth_bearer)->toBeNull();
+});
+
+test('a sync source whose stored URL holds credentials is hidden from the assistant and skipped by the scheduler', function () {
+    Queue::fake();
+    Log::spy();
+    $user = grantAiPermissions(User::factory()->create(), [
+        PermissionEnum::CanUseAi->value,
+        PermissionEnum::CanCreateCollections->value,
+    ]);
+    $this->actingAs($user);
+    $collection = Collection::factory()->create();
+    $leaky = AiSyncSource::query()->create([
+        'user_id' => $user->id, 'collection_id' => $collection->id, 'interval_minutes' => 15, 'enabled' => true,
+        'url' => 'https://93.184.216.34/products?api_key=legacy-url-secret',
+    ]);
+    $clean = AiSyncSource::query()->create([
+        'user_id' => $user->id, 'collection_id' => $collection->id, 'interval_minutes' => 15, 'enabled' => true,
+        'url' => 'https://93.184.216.34/clean',
+    ]);
+
+    $listed = (string) (new ManageAiSyncSources)->handle(new Request(['action' => 'list']));
+
+    expect($listed)->not->toContain('legacy-url-secret')->toContain('The URL of source #'.$leaky->id.' contains credentials')
+        ->and(Activity::query()->where('event', 'ai_tool')->pluck('properties')->toJson())->not->toContain('legacy-url-secret');
+
+    $this->artisan('ai:run-sync-sources')
+        ->expectsOutputToContain('Sync source #'.$leaky->id.' skipped: its URL contains credentials')
+        ->assertSuccessful();
+
+    Queue::assertPushed(ImportCollectionJob::class, 1);
+    Queue::assertPushed(ImportCollectionJob::class, fn (ImportCollectionJob $job): bool => $job->syncSourceId === $clean->id);
+    expect($leaky->fresh()->last_status)->toBe(RunAiSyncSourcesCommand::CREDENTIAL_URL_STATUS);
+    Log::shouldHaveReceived('warning')->with('AI sync source skipped: its URL contains credentials', ['source_id' => $leaky->id]);
 });
 
 test('collection import webhook rejects bad signature and accepts valid HMAC', function () {

@@ -21,6 +21,7 @@ use Laravel\Ai\Responses\Data\ToolCall;
 use Laravel\Ai\Streaming\Events\ToolInputDelta;
 use Laravel\Ai\Streaming\Events\ToolInputError;
 use Laravel\Ai\Tools\Request;
+use Spatie\Activitylog\Models\Activity;
 
 const AI_CREDENTIAL_PASSWORD = 'harbour-lantern-copper';
 
@@ -232,7 +233,9 @@ it('replaces malformed and credential-bearing values before a parked call is sto
 
     expect($streamed)->not->toContain(AI_CREDENTIAL_PASSWORD)
         ->and($steps[0]['tool_calls'][0]['arguments'])->toBe(['limit' => '25', 'undeclared_arguments_removed' => true])
-        ->and(serialize($replayed))->not->toContain(AI_CREDENTIAL_PASSWORD);
+        ->and(serialize($replayed))->not->toContain(AI_CREDENTIAL_PASSWORD)
+        // The chat approval listener audits the request: only declared, well-formed values.
+        ->and(Activity::query()->where('event', 'ai_tool')->pluck('properties')->toJson())->toContain('pending_approval')->not->toContain(AI_CREDENTIAL_PASSWORD);
 });
 
 it('keeps only well-formed declared values when an MCP call is parked for approval', function () {
@@ -244,3 +247,17 @@ it('keeps only well-formed declared values when an MCP call is parked for approv
 
     expect($pending->fresh()->arguments)->toBe(['action' => 'reorder_fields', 'collection_id' => 7, 'undeclared_arguments_removed' => true]);
 });
+
+it('recognises credentials in a URL query whatever its form, failing closed on unparsable input', function (string $url, bool $hasCredentials) {
+    expect(app(AiToolArgumentAllowlistService::class)->hasCredentials($url))->toBe($hasCredentials);
+})->with([
+    'plain' => ['https://example.com/items?page=2&author=5&filter[status]=published', false],
+    'hyphenated api-key' => ['https://example.com/items?api-key=x', true],
+    'bracketed name' => ['https://example.com/items?auth[token]=x', true],
+    'percent-encoded name' => ['https://example.com/items?access%5Ftoken=x', true],
+    'mixed case' => ['https://example.com/items?Access_Token=x', true],
+    'user info' => ['https://u:p@example.com/items', true],
+    'unparsable' => ['http:///example.com?token=x', true],
+    'too many parameters' => ['https://example.com/items?'.implode('&', array_map(fn (int $i): string => "p{$i}=1", range(1, 101))), true],
+    'odd brackets' => ['https://example.com/items?a[=b&c]]=d', false],
+]);

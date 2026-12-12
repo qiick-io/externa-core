@@ -104,6 +104,17 @@ and in the provider's raw replay blocks. MCP calls waiting for approval kept the
   assistant changes a source's URL, the stored token is cleared, so it is never sent to
   a host the assistant chose. Externa has no screen for setting a sync source's token
   yet; a source that needs one stays as it is.
+- **Sync sources with credentials in the URL stop running.** A source saved by an
+  earlier release with `user:password@` or a token or key query parameter in its URL is
+  no longer queued. `ai:run-sync-sources` prints `Sync source #<id> skipped: its URL
+  contains credentials` and logs a warning with the `source_id`. The source's
+  `last_status` reads `blocked: URL contains credentials`, and the assistant lists the
+  source without its URL. List them after the upgrade with
+  `php artisan tinker --execute "App\Models\AiSyncSource::all()->filter(fn (\$s) => app(App\Services\Ai\AiToolArgumentAllowlistService::class)->hasCredentials(\$s->url))->pluck('id')"`.
+  To repair one whose API takes a Bearer token, move the token out of the URL in `php artisan tinker`:
+  `App\Models\AiSyncSource::find(<id>)->update(['url' => '<URL without the credential>', 'auth_bearer' => '<token>'])`.
+  The token is stored encrypted and sent as `Authorization: Bearer`. An API that only
+  accepts the key in the URL cannot be synced; disable or delete that source.
 - **Only declared, well-formed arguments are kept.** Externa drops an argument the
   tool does not declare, or a value of the wrong shape (such as an object where a string
   is declared). It also drops a URL with credentials: `user:password@`, or a token-,
@@ -111,8 +122,7 @@ and in the provider's raw replay blocks. MCP calls waiting for approval kept the
   parked for MCP approval, shown, streamed, or replayed to the model from stored history.
   The call is then marked with `undeclared_arguments_removed: true`. A marked call that
   waits for approval is refused when approved; ask the assistant again. A live call whose
-  URL has credentials is refused before it runs or is logged, and so is a scheduled sync
-  source whose stored URL has them. A token in a URL's path cannot be recognised and is
+  URL has credentials is refused before it runs or is logged. A token in a URL's path cannot be recognised and is
   kept as URL data. Within one live turn the model still sees its own calls as it made
   them; the guarantee covers what is recorded.
 - **Diagnostics name no model-chosen keys.** A refusal, and the cleanup's audit entry,

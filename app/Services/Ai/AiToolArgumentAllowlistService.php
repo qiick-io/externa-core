@@ -38,8 +38,11 @@ class AiToolArgumentAllowlistService
     /** Query parameter names that carry a credential, matched exactly (lower case). */
     private const CREDENTIAL_QUERY_NAMES = ['key', 'sig', 'pwd', 'pass', 'sid', 'auth', 'authorization'];
 
-    /** Query parameter name fragments that carry a credential. */
+    /** Query parameter name fragments that carry a credential (after `-` is read as `_`). */
     private const string CREDENTIAL_QUERY_PATTERN = '/token|secret|passw|api_?key|apikey|signature|bearer|jwt|credential|session/i';
+
+    /** More query parameters than this is not a URL the assistant needs; it fails closed. */
+    private const int MAX_QUERY_PARAMETERS = 100;
 
     /** @var array<string, array<string, array<mixed>>> declared properties by registered tool name */
     private array $properties = [];
@@ -146,32 +149,50 @@ class AiToolArgumentAllowlistService
     }
 
     /**
-     * A URL with user info (`user:pass@`) or a credential-named query parameter. A token placed
-     * in the path cannot be told apart from an ordinary path and is kept as URL data.
+     * Whether a URL carries credentials: user info (`user:pass@`), a credential-named query
+     * parameter (bracketed names and `api-key` style included), or a value PHP cannot parse as a
+     * URL, which fails closed. The query is split by hand with a fixed parameter limit, so no
+     * php.ini input limit, warning or exception is involved. A token placed in the path cannot be
+     * told apart from an ordinary path and is kept as URL data.
      */
-    private function hasCredentials(string $url): bool
+    public function hasCredentials(string $url): bool
     {
         $parts = parse_url(trim($url));
 
         if (! is_array($parts)) {
-            return str_contains($url, '@');
+            return true;
         }
 
         if (isset($parts['user']) || isset($parts['pass'])) {
             return true;
         }
 
-        parse_str($parts['query'] ?? '', $query);
+        $pairs = preg_split('/[&;]/', $parts['query'] ?? '', self::MAX_QUERY_PARAMETERS + 1) ?: [];
 
-        foreach (array_keys($query) as $parameter) {
-            $parameter = strtolower((string) $parameter);
+        if (count($pairs) > self::MAX_QUERY_PARAMETERS) {
+            return true;
+        }
 
-            if (in_array($parameter, self::CREDENTIAL_QUERY_NAMES, true) || preg_match(self::CREDENTIAL_QUERY_PATTERN, $parameter) === 1) {
-                return true;
+        foreach ($pairs as $pair) {
+            // Every segment of a bracketed name (`auth[token]`), percent-decoded once, `-` read as `_`.
+            $name = strtolower(str_replace('-', '_', rawurldecode(str_replace('+', ' ', explode('=', $pair, 2)[0]))));
+
+            foreach (preg_split('/[\[\]]+/', $name, -1, PREG_SPLIT_NO_EMPTY) ?: [] as $segment) {
+                if (in_array($segment, self::CREDENTIAL_QUERY_NAMES, true) || preg_match(self::CREDENTIAL_QUERY_PATTERN, $segment) === 1) {
+                    return true;
+                }
             }
         }
 
         return false;
+    }
+
+    /**
+     * Whether the tool is in the registry, so its schema can filter arguments for an audit entry.
+     */
+    public function isRegistered(string $tool): bool
+    {
+        return $this->properties($tool) !== [] || $this->registry->get($tool) !== null;
     }
 
     /**

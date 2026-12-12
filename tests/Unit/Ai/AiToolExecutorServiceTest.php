@@ -175,7 +175,8 @@ it('refuses an approved MCP schema write that the key role may not make, though 
 
     $outcome = app(AiToolExecutorService::class)->approveAndExecute($pending, $actor);
 
-    expect($outcome->result)->toContain('The API key role lacks the can-create-collections permission')
+    expect($outcome->isOk())->toBeFalse()
+        ->and($outcome->message)->toContain('The API key role lacks the can-create-collections permission')
         ->and(Collection::query()->where('slug', 'pending-collection')->exists())->toBeFalse();
 });
 

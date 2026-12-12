@@ -10,6 +10,7 @@ use App\Contracts\Ai\ClassifiesToolActionsContract;
 use App\Enums\PermissionEnum;
 use App\Models\AiSyncSource;
 use App\Models\Collection;
+use App\Services\Ai\AiToolArgumentAllowlistService;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Laravel\Ai\Contracts\Approvable;
 use Laravel\Ai\Contracts\Tool;
@@ -101,7 +102,7 @@ class ManageAiSyncSources implements Approvable, ClassifiesToolActionsContract, 
             ->where('user_id', $this->authenticatedUser()?->id)
             ->latest('id')
             ->get()
-            ->makeHidden('auth_bearer');
+            ->map($this->sourcePayload(...));
 
         return json_encode(['sources' => $sources], JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE) ?: '{}';
     }
@@ -213,7 +214,25 @@ class ManageAiSyncSources implements Approvable, ClassifiesToolActionsContract, 
     {
         return json_encode([
             'ok' => true,
-            'source' => $source->makeHidden('auth_bearer'),
+            'source' => $this->sourcePayload($source),
         ], JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE) ?: '{}';
+    }
+
+    /**
+     * A source as the model sees it: never its token, and never a URL with credentials (a source
+     * saved by an earlier release may hold one); that source is named by id so it can be fixed.
+     *
+     * @return array<string, mixed>
+     */
+    private function sourcePayload(AiSyncSource $source): array
+    {
+        $payload = $source->makeHidden('auth_bearer')->toArray();
+
+        if (app(AiToolArgumentAllowlistService::class)->hasCredentials((string) $source->url)) {
+            $payload['url'] = null;
+            $payload['url_hidden'] = 'The URL of source #'.$source->id.' contains credentials, so it is not shown and the source does not run. Set a public URL.';
+        }
+
+        return $payload;
     }
 }
