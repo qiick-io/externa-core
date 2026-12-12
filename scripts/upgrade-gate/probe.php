@@ -115,7 +115,7 @@ if ($phase === 'after') {
     }
 }
 
-[$responses, $permissions] = captureGateResponses($application->make(HttpKernel::class), $fixture);
+[$responses, $permissions] = captureGateResponses($application->make(HttpKernel::class), $fixture, basename($evidence));
 writeGateJson("{$evidence}/responses-{$phase}.json", $responses);
 writeGateJson("{$evidence}/permissions-{$phase}.json", $permissions);
 

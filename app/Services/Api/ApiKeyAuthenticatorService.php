@@ -128,7 +128,8 @@ final class ApiKeyAuthenticatorService
             throw ApiKeyRejectedException::ipNotAllowed();
         }
 
-        if ($apiKey->grantedScopes() === []) {
+        // 1.5.x admitted keys holding only channel scopes; each route still refuses the missing resource scope.
+        if ($apiKey->grantedScopes() === [] && ! $apiKey->isLegacyMcpOnly()) {
             throw ApiKeyRejectedException::noScopes($isOAuthGrant);
         }
 

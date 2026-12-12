@@ -164,7 +164,20 @@ key to enable MCP access for a client that previously used a public-API-only
 key. Rotating that key's secret keeps its original access. Both an API key
 and an OAuth grant require their owner to hold **Can use AI** to connect to
 MCP. The public API continues to use the key's resource scopes and owner
-permissions.
+permissions. MCP access is checked before a key's IP allowlist, so a key without
+MCP access is refused for that reason first.
+
+A 1.5.x key with an owner whose only scopes are `mcp:read` and `mcp:write` keeps
+exactly its 1.5.x access. 1.5.x let such a key connect to MCP, offered it the
+same tools and resources, and refused every collection, file and schema action
+because it held no `collections` or `files` scope. `list_collections` and the
+`externa://collections` resource answer with an empty list. Its owner
+needs **Can use AI**, as for every MCP key. The upgrade marks it **MCP only (migrated)** and records one
+`legacy_mcp_only_marked` entry per key in the `api-keys` activity log. Its stored
+scopes are not changed and it gains no access. The public REST and GraphQL API
+refuse it as 1.5.x did. To give such a client real access, issue a new key with
+the scopes it needs under Settings → API keys and revoke the old one. Ownerless
+`mcp:*` keys stay refused, as they were on 1.5.x.
 
 On a rollback to 1.5.9, retain the added credential column. Keys issued by
 1.6 can use the public API on 1.5.9. Their MCP access resumes when 1.6 is

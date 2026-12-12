@@ -178,6 +178,11 @@ function seedUpgradeInstallation(): array
                 'field_id' => $field, 'item_id' => $itemId, 'value' => json_encode($status, JSON_THROW_ON_ERROR), ...$timestamps,
             ]);
         }
+
+        // A pending draft gives the MCP publish probe something to promote.
+        if ($slug === 'translation' && Schema::hasColumn('collections_items', 'draft_data')) {
+            DB::table('collections_items')->where('id', $items['ready'])->update(['draft_data' => '{"status":"ready"}']);
+        }
     }
 
     $keys = seedUpgradeKeys($roles, $users, $timestamps);
@@ -233,13 +238,21 @@ function seedUpgradeKeys(array $roles, array $users, array $timestamps): array
         'filtered' => ['editorial-filter', 'admin', false, 'read'],
         'ownerless-filtered' => ['editorial-filter', null, true, 'none'],
         'mcp-only' => ['reader', 'reader', true, 'none'],
+        // MCP tool parity: channel scopes only, and channel plus resource scopes, owned by an AI user.
+        'mcp-channel' => ['admin', 'admin', false, 'none'],
+        'mcp-resource' => ['admin', 'admin', false, 'all'],
         'unverified' => ['reader', 'unverified', true, 'read'],
         'revoked' => ['admin', 'admin', false, 'all'],
         'expired' => ['admin', 'admin', false, 'all'],
         'ip-restricted' => ['admin', 'admin', false, 'all'],
         'rotated' => ['admin', 'admin', false, 'all'],
     ] as $name => [$role, $owner, $isReadOnly, $fileScope]) {
-        if ($name === 'mcp-only' && ! Schema::hasColumn('api_keys', 'scopes')) {
+        if (str_starts_with($name, 'mcp-') && ! Schema::hasColumn('api_keys', 'scopes')) {
+            continue;
+        }
+
+        // The parity keys model 1.5.x resource scopes; earlier releases had no such key shape.
+        if (in_array($name, ['mcp-channel', 'mcp-resource'], true) && ! $hasUnifiedScopes) {
             continue;
         }
 
@@ -271,12 +284,16 @@ function seedUpgradeKeys(array $roles, array $users, array $timestamps): array
         }
 
         if (Schema::hasColumn('api_keys', 'scopes')) {
-            $scopes = $hasUnifiedScopes && $name !== 'mcp-only'
+            $scopes = $hasUnifiedScopes && ! in_array($name, ['mcp-only', 'mcp-channel'], true)
                 ? [$isReadOnly ? 'collections:read' : 'collections:write']
                 : ['mcp:read', 'mcp:write'];
 
             if ($hasUnifiedScopes && $fileScope !== 'none') {
                 $scopes[] = $fileScope === 'read' ? 'files:read' : 'files:write';
+            }
+
+            if ($hasUnifiedScopes && $name === 'mcp-resource') {
+                $scopes[] = 'mcp:write';
             }
 
             $row['scopes'] = json_encode($scopes, JSON_THROW_ON_ERROR);
