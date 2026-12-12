@@ -317,3 +317,46 @@ it('limits failed MCP authentications per IP before the per-key throttle (#441)'
     $this->postJson('/mcp', mcpJsonRpc('server/discover', id: 2), $headers)->assertUnauthorized();
     $this->postJson('/mcp', mcpJsonRpc('server/discover', id: 3), $headers)->assertStatus(429);
 });
+
+/**
+ * Calls list_items over HTTP for a readable collection holding one item.
+ *
+ * @param  array<string, mixed>  $extraArguments
+ */
+function callListItemsOnReadableCollection(object $test, array $extraArguments): array
+{
+    $collection = Collection::factory()->create(['name' => 'Posts']);
+    $item = $collection->items()->create([]);
+    $auth = makeOwnedMcpKey(['collections:read'], [PermissionEnum::CanUseAi->value, ...allCollectionPermissions()]);
+    grantRoleActions($auth['role'], $collection, [CollectionPermissionActionEnum::Read]);
+    $arguments = ['collection_id' => $collection->id, ...$extraArguments];
+
+    $response = $test->postJson('/mcp', mcpJsonRpc('tools/call', ['name' => 'list_items', 'arguments' => $arguments]), [
+        ...mcpHeaders('tools/call', 'list_items'),
+        'Authorization' => 'Bearer '.$auth['plain'],
+    ])->assertOk();
+
+    return [$response, $item->id];
+}
+
+it('lists items when filter_json is absent (item 244)', function (): void {
+    [$response, $itemId] = callListItemsOnReadableCollection($this, []);
+
+    $response->assertJsonPath('result.isError', false);
+    expect(collect(json_decode((string) $response->json('result.content.0.text'), true)['rows'])->pluck('id')->all())
+        ->toBe([$itemId]);
+});
+
+it('lists items when filter_json is an empty object (item 244)', function (): void {
+    [$response, $itemId] = callListItemsOnReadableCollection($this, ['filter_json' => '{}']);
+
+    $response->assertJsonPath('result.isError', false);
+    expect(collect(json_decode((string) $response->json('result.content.0.text'), true)['rows'])->pluck('id')->all())
+        ->toBe([$itemId]);
+});
+
+it('still rejects filter_json that is not a JSON object (item 244)', function (string $filterJson): void {
+    [$response] = callListItemsOnReadableCollection($this, ['filter_json' => $filterJson]);
+
+    $response->assertJsonPath('result.isError', true)->assertSee('filter_json must be a JSON object');
+})->with(['malformed' => '{"status":', 'list' => '[]', 'scalar' => '"published"']);

@@ -13,6 +13,7 @@ use App\Services\Collections\CollectionItemValuesAssemblerService;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Laravel\Ai\Contracts\Tool;
 use Laravel\Ai\Tools\Request;
+use stdClass;
 use Stringable;
 
 /**
@@ -96,12 +97,13 @@ class QueryCollectionItems implements Tool
             return [];
         }
 
-        $decoded = json_decode($raw, true);
+        // Decode as objects: with assoc=true `{}` and `[]` both become [] and `{}` was refused as a list.
+        $decoded = json_decode($raw);
 
-        if (! is_array($decoded) || array_is_list($decoded)) {
+        if (! $decoded instanceof stdClass) {
             return 'Error: filter_json must be a JSON object.';
         }
 
-        return array_map(fn (mixed $value): string => is_scalar($value) ? (string) $value : '', $decoded);
+        return array_map(fn (mixed $value): string => is_scalar($value) ? (string) $value : '', get_object_vars($decoded));
     }
 }
