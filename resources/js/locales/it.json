@@ -3194,10 +3194,17 @@
         "description": "I permessi sono definiti in <code>PermissionEnum</code> e sincronizzati nel database. Assegnali ai ruoli dalla pagina di modifica del ruolo."
     },
     "passwordInput": {
+        "show": "Mostra password",
+        "hide": "Nascondi password",
+        "generate": "Genera una password casuale",
         "strength": "Robustezza della password",
-        "meetsPolicy": "Rispetta la policy password del progetto.",
-        "keepGoing": "Continua per rispettare la policy password del progetto.",
-        "generate": "Genera una password sicura"
+        "levels": {
+            "weak": "Debole",
+            "medium": "Media",
+            "strong": "Forte"
+        },
+        "meetsPolicy": "Rispetta la policy delle password.",
+        "belowPolicy": "Continua per rispettare la policy delle password."
     },
     "jobs": {
         "title": "Job",

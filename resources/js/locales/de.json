@@ -3142,10 +3142,17 @@
         "description": "Berechtigungen sind in <code>PermissionEnum</code> definiert und werden mit der Datenbank synchronisiert. Weisen Sie sie auf der Bearbeitungsseite der Rolle den Rollen zu."
     },
     "passwordInput": {
+        "show": "Passwort anzeigen",
+        "hide": "Passwort ausblenden",
+        "generate": "Zufälliges Passwort erzeugen",
         "strength": "Passwortstärke",
-        "meetsPolicy": "Erfüllt die Passwortrichtlinie des Projekts.",
-        "keepGoing": "Weiter so, um die Passwortrichtlinie des Projekts zu erfüllen.",
-        "generate": "Sicheres Passwort generieren"
+        "levels": {
+            "weak": "Schwach",
+            "medium": "Mittel",
+            "strong": "Stark"
+        },
+        "meetsPolicy": "Erfüllt die Passwortrichtlinie.",
+        "belowPolicy": "Noch etwas länger, um die Passwortrichtlinie zu erfüllen."
     },
     "jobs": {
         "title": "Jobs",
