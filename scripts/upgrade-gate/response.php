@@ -238,7 +238,8 @@ function gateMcpResponses(Kernel $kernel, string $token, array $fixture, string 
         'ai.mcp.enabled' => true, 'ai.mcp.write_enabled' => true, 'ai.mcp.rate_limit_per_minute' => 10000,
         'ai.mcp.auth_failures_per_minute' => 10000, 'ai.tools.enabled' => true, 'ai.tools.write_enabled' => true,
         'ai.tools.write_allow' => ['ManageCollectionItems', 'ManageCollections', 'ManageFiles'],
-        'ai.tools.allow' => [], 'ai.tools.deny' => [], 'ai.tools.approval_required' => false,
+        // Writes run directly, so an executed write and a pending approval stay distinguishable below.
+        'ai.tools.allow' => [], 'ai.tools.deny' => [], 'ai.mcp.write_requires_approval' => false,
     ]);
     $collection = (int) DB::table('collections')->where('slug', 'newsroom')->value('id');
     $fieldIds = DB::table('collections_fields')->where('collection_id', $collection)->orderBy('id')->pluck('id')->map(fn ($id): int => (int) $id)->all();
@@ -282,16 +283,8 @@ function gateMcpResponses(Kernel $kernel, string $token, array $fixture, string 
     $responses = [];
 
     foreach ($probes as $label => [$method, $params, $isRead]) {
-        // The probe shares one array cache: reset the per-key MCP limiter so each call is judged on access.
-        Cache::flush();
-        $response = gateRequest($kernel, 'POST', '/mcp', $ip, $token, null, [
-            'HTTP_ACCEPT' => 'application/json, text/event-stream', 'HTTP_MCP_PROTOCOL_VERSION' => '2026-07-28',
-            'HTTP_MCP_METHOD' => $method, 'HTTP_MCP_NAME' => $params['name'] ?? $params['uri'] ?? '',
-        ], ['jsonrpc' => '2.0', 'id' => 1, 'method' => $method, 'params' => [...$params, '_meta' => [
-            'io.modelcontextprotocol/protocolVersion' => '2026-07-28',
-            'io.modelcontextprotocol/clientCapabilities' => new stdClass,
-            'io.modelcontextprotocol/clientInfo' => ['name' => 'upgrade-gate', 'version' => '1.0.0'],
-        ]]]);
+        $response = gateMcpAllPages(gateMcpCall($kernel, $ip, $token, $method, $params), $method,
+            fn (string $cursor): array => gateMcpCall($kernel, $ip, $token, $method, ['cursor' => $cursor]));
         $responses["mcp:{$label}"] = ['status' => $response['status'], 'body' => ['outcome' => gateMcpOutcome($response, $isRead)]];
         $responses["mcpraw:{$label}"] = $response;
     }
@@ -299,7 +292,56 @@ function gateMcpResponses(Kernel $kernel, string $token, array $fixture, string 
     return $responses;
 }
 
-/** @param array{status: int, body: mixed} $response */
+/**
+ * Discovery is paginated: follow every cursor so no entry hides on a later page. A page that
+ * fails or never ends stops the gate instead of comparing a partial list.
+ *
+ * @param  array{status: int, body: mixed}  $response
+ * @param  callable(string): array{status: int, body: mixed}  $nextPage
+ * @return array{status: int, body: mixed}
+ */
+function gateMcpAllPages(array $response, string $method, callable $nextPage): array
+{
+    $listKey = ['tools/list' => 'tools', 'resources/list' => 'resources', 'resources/templates/list' => 'resourceTemplates'][$method] ?? null;
+
+    for ($page = 1; $listKey !== null && is_string($response['body']['result']['nextCursor'] ?? null); $page++) {
+        throw_if($page > 50, RuntimeException::class, "MCP {$method} did not finish paginating.");
+        $next = $nextPage($response['body']['result']['nextCursor']);
+        $entries = $next['status'] === 200 ? ($next['body']['result'][$listKey] ?? null) : null;
+        throw_unless(is_array($entries), RuntimeException::class, "MCP {$method} page {$page} failed.");
+        $response['body']['result'][$listKey] = [...$response['body']['result'][$listKey], ...$entries];
+        $response['body']['result']['nextCursor'] = $next['body']['result']['nextCursor'] ?? null;
+    }
+
+    return $response;
+}
+
+/**
+ * @param  array<string, mixed>  $params
+ * @return array{status: int, body: mixed}
+ */
+function gateMcpCall(Kernel $kernel, string $ip, string $token, string $method, array $params): array
+{
+    // The probe shares one array cache: reset the per-key MCP limiter so each call is judged on access.
+    Cache::flush();
+
+    return gateRequest($kernel, 'POST', '/mcp', $ip, $token, null, [
+        'HTTP_ACCEPT' => 'application/json, text/event-stream', 'HTTP_MCP_PROTOCOL_VERSION' => '2026-07-28',
+        'HTTP_MCP_METHOD' => $method, 'HTTP_MCP_NAME' => $params['name'] ?? $params['uri'] ?? '',
+    ], ['jsonrpc' => '2.0', 'id' => 1, 'method' => $method, 'params' => [...$params, '_meta' => [
+        'io.modelcontextprotocol/protocolVersion' => '2026-07-28',
+        'io.modelcontextprotocol/clientCapabilities' => new stdClass,
+        'io.modelcontextprotocol/clientInfo' => ['name' => 'upgrade-gate', 'version' => '1.0.0'],
+    ]]]);
+}
+
+/**
+ * Discovery compares every entry with the URI or URI template clients use. Reads compare the
+ * whole decoded payload, so a field newly disclosed inside an already visible record differs.
+ * Writes compare the structured status, so a pending approval is not an executed write.
+ *
+ * @param  array{status: int, body: mixed}  $response
+ */
 function gateMcpOutcome(array $response, bool $isRead): string
 {
     $body = is_array($response['body']) ? $response['body'] : [];
@@ -322,37 +364,30 @@ function gateMcpOutcome(array $response, bool $isRead): string
         return 'tool-error';
     }
 
-    foreach (['tools', 'resources', 'resourceTemplates'] as $listKey) {
+    foreach (['tools' => null, 'resources' => 'uri', 'resourceTemplates' => 'uriTemplate'] as $listKey => $address) {
         if (isset($result[$listKey])) {
-            $names = array_column($result[$listKey], 'name');
-            sort($names);
+            $entries = array_map(
+                static fn (array $entry): string => $entry['name'].($address === null ? '' : '='.($entry[$address] ?? '')),
+                $result[$listKey],
+            );
+            sort($entries);
 
-            return 'ok:'.implode(',', $names);
+            return 'ok:'.implode(',', $entries);
         }
     }
+
+    $payloads = array_map(
+        static fn (array $content): mixed => json_decode((string) ($content['text'] ?? ''), true) ?? ($content['text'] ?? null),
+        [...($result['content'] ?? []), ...($result['contents'] ?? [])],
+    );
 
     if (! $isRead) {
-        return 'ok';
+        $status = $result['structuredContent']['status'] ?? ($payloads[0]['status'] ?? null);
+
+        return 'ok:status='.(is_string($status) ? $status : '');
     }
 
-    $ids = [];
-
-    foreach ([...($result['content'] ?? []), ...($result['contents'] ?? [])] as $content) {
-        $decoded = json_decode((string) ($content['text'] ?? ''), true);
-
-        if (is_array($decoded)) {
-            array_walk_recursive($decoded, function (mixed $value, int|string $key) use (&$ids): void {
-                if ($key === 'id' && (is_int($value) || is_string($value))) {
-                    $ids[] = (string) $value;
-                }
-            });
-        }
-    }
-
-    $ids = array_values(array_unique($ids));
-    sort($ids);
-
-    return 'ok:ids='.implode(',', $ids);
+    return 'ok:'.json_encode(canonicalGateResponse($payloads), JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
 }
 
 /** @param array{status: int, body: mixed} $response */
@@ -474,7 +509,8 @@ function compareGateResponses(array $before, array $after, array $permissionsBef
                 if ($doorNote !== null) {
                     printf("DOCUMENTED MCP DOOR %s %s %s\n", $actor, $label, $doorNote);
                 } else {
-                    $violations[] = "{$actor} MCP outcome changed for {$label} ({$response['body']['outcome']} → ".($current['body']['outcome'] ?? 'missing').').';
+                    $violations[] = "{$actor} MCP outcome changed for {$label} (".substr($response['body']['outcome'], 0, 300)
+                        .' → '.substr($current['body']['outcome'] ?? 'missing', 0, 300).').';
                 }
 
                 continue;

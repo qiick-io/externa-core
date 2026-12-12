@@ -146,3 +146,41 @@ it('accepts the IP-then-MCP refusal order change only for the documented key and
     'another key' => ['key:owned', 'This API key is restricted to the public API.', 1],
     'another refusal' => ['key:ip-restricted', 'The API key holds no scopes.', 1],
 ]);
+
+function gateMcpResult(array $result): array
+{
+    return ['status' => 200, 'body' => ['jsonrpc' => '2.0', 'id' => 1, 'result' => $result]];
+}
+
+it('follows every discovery page and fails closed on a broken one', function (): void {
+    $pages = ['p2' => gateMcpResult(['tools' => [['name' => 'tag_file']]])];
+    $first = gateMcpResult(['tools' => [['name' => 'get_item']], 'nextCursor' => 'p2']);
+
+    expect(gateMcpOutcome(gateMcpAllPages($first, 'tools/list', fn (string $cursor): array => $pages[$cursor]), false))
+        ->toBe('ok:get_item,tag_file')
+        ->and(fn () => gateMcpAllPages($first, 'tools/list', fn (): array => ['status' => 500, 'body' => null]))
+        ->toThrow(RuntimeException::class)
+        ->and(fn () => gateMcpAllPages($first, 'tools/list', fn (): array => $first))
+        ->toThrow(RuntimeException::class, 'did not finish paginating');
+});
+
+it('compares resource URIs and templates, not only their names', function (): void {
+    $before = gateMcpOutcome(gateMcpResult(['resources' => [['name' => 'collections', 'uri' => 'externa://collections']]]), false);
+    $after = gateMcpOutcome(gateMcpResult(['resources' => [['name' => 'collections', 'uri' => 'externa://all']]]), false);
+    $template = gateMcpOutcome(gateMcpResult(['resourceTemplates' => [['name' => 'file', 'uriTemplate' => 'externa://files/{id}']]]), false);
+
+    expect($before)->not->toBe($after)->and($template)->toBe('ok:file=externa://files/{id}');
+});
+
+it('catches a field newly disclosed inside an already visible record', function (): void {
+    $read = fn (array $item): string => gateMcpOutcome(gateMcpResult(['content' => [['type' => 'text', 'text' => json_encode(['item' => $item])]]]), true);
+
+    expect($read(['id' => 1, 'title' => 'Ready']))->toBe($read(['title' => 'Ready', 'id' => 1]))
+        ->and($read(['id' => 1, 'title' => 'Ready', 'internal_note' => 'secret']))->not->toBe($read(['id' => 1, 'title' => 'Ready']));
+});
+
+it('tells an executed write from a pending approval', function (): void {
+    $write = fn (string $status): string => gateMcpOutcome(gateMcpResult(['structuredContent' => ['status' => $status], 'content' => []]), false);
+
+    expect($write('ok'))->toBe('ok:status=ok')->and($write('pending_approval'))->toBe('ok:status=pending_approval');
+});
