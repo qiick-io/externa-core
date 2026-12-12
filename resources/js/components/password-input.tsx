@@ -80,7 +80,8 @@ export function PasswordInput({
     const { t } = useTranslation();
     const { passwordGuidance, passwordMinLength } =
         usePage<PasswordPolicyPageProps>().props;
-    const strengthId = useId();
+    const guidanceId = useId();
+    const policyStatusId = useId();
     const [isPasswordVisible, setIsPasswordVisible] = useState(false);
     // Uncontrolled forms (Inertia <Form>) still need the typed value for the meter.
     const [typedValue, setTypedValue] = useState(
@@ -93,8 +94,13 @@ export function PasswordInput({
     const strength = isNewPassword
         ? evaluatePasswordStrength(value, passwordMinLength)
         : null;
+    // The stable guidance and, once something is typed, the policy line; the meter itself is visual.
     const describedBy =
-        [inputProps['aria-describedby'], strength ? strengthId : undefined]
+        [
+            inputProps['aria-describedby'],
+            strength ? guidanceId : undefined,
+            strength && value !== '' ? policyStatusId : undefined,
+        ]
             .filter(Boolean)
             .join(' ') || undefined;
 
@@ -149,7 +155,7 @@ export function PasswordInput({
                 </button>
             </div>
             {strength && (
-                <div id={strengthId} className="space-y-1">
+                <div className="space-y-1">
                     <div className="flex items-center justify-between text-xs">
                         <span className="text-muted-foreground">
                             {t('passwordInput.strength')}
@@ -171,10 +177,14 @@ export function PasswordInput({
                             STRENGTH_METER_COLORS[strength.level],
                         )}
                     />
-                    <p className="text-xs text-muted-foreground">
+                    <p
+                        id={guidanceId}
+                        className="text-xs text-muted-foreground"
+                    >
                         {passwordGuidance}
                     </p>
                     <p
+                        id={policyStatusId}
                         aria-live="polite"
                         className={cn(
                             'text-xs',
