@@ -96,15 +96,15 @@ MCP. The public API continues to use the key's resource scopes and owner
 permissions.
 
 A 1.5.x key with an owner whose only scopes are `mcp:read` and `mcp:write` keeps
-its released access. The upgrade marks it **MCP only (migrated)** and records
-one `legacy_mcp_only_marked` entry per key in the `api-keys` activity log. Its
-stored scopes are not rewritten. Over MCP, `mcp:read` stands for every
-`<resource>:read` and `mcp:write` for every `<resource>:write`, capped by the
-owner's live permissions as before. The public REST and GraphQL API still refuse
-the key, as 1.5.x did. New keys cannot be MCP only. To give such a key the public
-API as well, use **Convert** on its row under Settings → API keys. Conversion
-stores the same resource scopes, keeps MCP access and is logged. Ownerless
-`mcp:*` keys stay unusable, as they were on 1.5.x.
+exactly its 1.5.x access. 1.5.x let such a key connect to MCP, offered it the
+same tools and refused every collection, file and schema action except
+`list_collections`, because it held no `collections` or `files` scope. Its owner
+needs **Can use AI**, as for every MCP key. The upgrade marks it **MCP only (migrated)** and records one
+`legacy_mcp_only_marked` entry per key in the `api-keys` activity log. Its stored
+scopes are not changed and it gains no access. The public REST and GraphQL API
+refuse it as 1.5.x did. To give such a client real access, issue a new key with
+the scopes it needs under Settings → API keys and revoke the old one. Ownerless
+`mcp:*` keys stay refused, as they were on 1.5.x.
 
 On a rollback to 1.5.9, retain the added credential column. Keys issued by
 1.6 can use the public API on 1.5.9. Their MCP access resumes when 1.6 is

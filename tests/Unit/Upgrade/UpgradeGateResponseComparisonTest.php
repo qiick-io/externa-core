@@ -24,26 +24,38 @@ function compareGateFixture(string $actor, array $before, array $after, string $
     }
 }
 
-it('accepts a masked GraphQL denial that now shows the policy message with the same null data', function (): void {
+function gateRestDenial(): array
+{
+    return ['status' => 403, 'body' => ['message' => 'This action is unauthorized for the collection.']];
+}
+
+it('accepts a masked GraphQL denial only when REST shows the same policy denial in both releases', function (array $rest, string $source, int $violations): void {
     $masked = ['status' => 200, 'body' => ['errors' => [gateGraphqlError('Internal server error', 'item')], 'data' => ['item' => null]]];
     $policy = ['status' => 200, 'body' => ['errors' => [gateGraphqlError('This action is unauthorized for the collection.', 'item')], 'data' => ['item' => null]]];
 
-    expect(compareGateFixture('anonymous', ['graphql:archive:detail:5' => $masked], ['graphql:archive:detail:5' => $policy]))->toBe([])
-        ->and(compareGateFixture('anonymous', ['graphql:archive:detail:5' => $masked], ['graphql:archive:detail:5' => $policy], 'v1.6.0'))
-        ->toHaveCount(1);
-});
-
-it('refuses a masked GraphQL denial that now returns data or another message', function (array $after): void {
-    $masked = ['status' => 200, 'body' => ['errors' => [gateGraphqlError('Internal server error', 'items')]]];
-
-    expect(compareGateFixture('anonymous', ['graphql:archive:list:en' => $masked], ['graphql:archive:list:en' => $after]))
-        ->toHaveCount(1);
+    expect(compareGateFixture('anonymous',
+        ['graphql:archive:detail:5' => $masked, 'rest:archive:detail:5' => $rest],
+        ['graphql:archive:detail:5' => $policy, 'rest:archive:detail:5' => $rest], $source))->toHaveCount($violations);
 })->with([
-    'data disclosed' => [['status' => 200, 'body' => ['data' => ['items' => ['data' => [['id' => '5']], 'meta' => ['total' => 1]]]]]],
-    'other message' => [['status' => 200, 'body' => ['errors' => [gateGraphqlError('Validation failed.', 'items')]]]],
+    'documented denial' => [gateRestDenial(), 'v1.5.10', 0],
+    'already a 1.6 source' => [gateRestDenial(), 'v1.6.0', 1],
+    'unrelated error: REST allows the read' => [['status' => 200, 'body' => ['data' => ['id' => 5]]], 'v1.5.10', 1],
+    'unrelated error: REST fails differently' => [['status' => 500, 'body' => ['message' => 'Server Error']], 'v1.5.10', 1],
 ]);
 
-it('accepts a null GraphQL item only while REST still answers 404 for the same item', function (int $restAfter, int $violations): void {
+it('refuses a masked GraphQL denial that now returns data, another message or another query field', function (string $label, array $after): void {
+    $masked = ['status' => 200, 'body' => ['errors' => [gateGraphqlError('Internal server error', 'items')]]];
+    $rest = 'rest:'.substr($label, strlen('graphql:'));
+
+    expect(compareGateFixture('anonymous', [$label => $masked, $rest => gateRestDenial()], [$label => $after, $rest => gateRestDenial()]))
+        ->toHaveCount(1);
+})->with([
+    'data disclosed' => ['graphql:archive:list:en', ['status' => 200, 'body' => ['data' => ['items' => ['data' => [['id' => '5']], 'meta' => ['total' => 1]]]]]],
+    'other message' => ['graphql:archive:list:en', ['status' => 200, 'body' => ['errors' => [gateGraphqlError('Validation failed.', 'items')]]]],
+    'not an items query' => ['graphql:collections', ['status' => 200, 'body' => ['errors' => [gateGraphqlError('This action is unauthorized for the collection.', 'items')]]]],
+]);
+
+it('accepts a null GraphQL item only for a filtered key while REST still answers 404', function (string $actor, int $restAfter, int $violations): void {
     $before = [
         'graphql:newsroom:detail:2' => ['status' => 200, 'body' => ['errors' => [gateGraphqlError('Internal server error', 'item')], 'data' => ['item' => null]]],
         'rest:newsroom:detail:2' => ['status' => 404, 'body' => ['message' => '']],
@@ -53,8 +65,44 @@ it('accepts a null GraphQL item only while REST still answers 404 for the same i
         'rest:newsroom:detail:2' => ['status' => $restAfter, 'body' => $restAfter === 404 ? ['message' => ''] : ['data' => ['id' => 2]]],
     ];
 
-    expect(compareGateFixture('key:filtered', $before, $after))->toHaveCount($violations);
+    expect(compareGateFixture($actor, $before, $after))->toHaveCount($violations);
 })->with([
-    'filtered in both releases' => [404, 0],
-    'readable after the upgrade' => [200, 2],
+    'filtered in both releases' => ['key:filtered', 404, 0],
+    'readable after the upgrade' => ['key:filtered', 200, 2],
+    'unrelated actor loses its error' => ['user:reader', 404, 1],
+]);
+
+it('reports any MCP tool outcome an MCP-scoped key loses or gains', function (array $before, array $after, int $violations): void {
+    ob_start();
+
+    try {
+        $result = compareGateResponses([], [], ['key:mcp-channel' => $before], ['key:mcp-channel' => $after], 'v1.5.10');
+    } finally {
+        ob_end_clean();
+    }
+
+    expect($result)->toHaveCount($violations);
+})->with([
+    'same outcomes' => [['mcp:get_item' => false, 'mcp:list_collections' => true], ['mcp:get_item' => false, 'mcp:list_collections' => true], 0],
+    'gained a tool' => [['mcp:get_item' => false], ['mcp:get_item' => true], 1],
+    'lost a tool' => [['mcp:list_collections' => true], ['mcp:list_collections' => false], 1],
+]);
+
+it('accepts the MCP door refusal only for the documented key whose owner cannot use AI in either release', function (bool $ownerCanUseAiAfter, bool $stillAnswers, int $violations): void {
+    $owner = ['session:can-use-ai' => false];
+    $before = ['key:mcp-only' => ['mcp:list_collections' => true, 'mcp:get_item' => false], 'user:reader' => $owner];
+    $after = ['key:mcp-only' => ['mcp:list_collections' => false, 'mcp:get_item' => $stillAnswers], 'user:reader' => ['session:can-use-ai' => $ownerCanUseAiAfter]];
+    ob_start();
+
+    try {
+        $result = compareGateResponses([], [], $before, $after, 'v1.5.10');
+    } finally {
+        ob_end_clean();
+    }
+
+    expect($result)->toHaveCount($violations);
+})->with([
+    'refused at the door' => [false, false, 0],
+    'owner can use AI after the upgrade' => [true, false, 2],
+    'another tool still answers' => [false, true, 2],
 ]);

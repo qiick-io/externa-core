@@ -14,6 +14,7 @@ use App\Services\Collections\CollectionItemDataNormalizerService;
 use App\Services\Collections\CollectionItemValuesWriterService;
 use Database\Seeders\PermissionSeeder;
 use Database\Seeders\RoleSeeder;
+use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -102,36 +103,29 @@ function legacyMcpTool(string $plain, string $tool, array $arguments): array
     ])->json() ?? [];
 }
 
-it('reads the same items over MCP as an ordinary read key and cannot write with mcp:read', function (): void {
-    $legacy = legacyMcpKey($this->owner, $this->role, ['mcp:read']);
-    $ordinary = legacyMcpKey($this->owner, $this->role, ['collections:read', 'files:read'], isMarked: false);
-    $ordinary['key']->forceFill(['has_resource_mcp_access' => true])->save();
-    $read = ['item_id' => CollectionItem::query()->value('id')];
+it('admits a marked key to MCP but denies every item read and write, as 1.5.x did', function (string $scope): void {
+    $legacy = legacyMcpKey($this->owner, $this->role, $scope === 'write' ? ['mcp:read', 'mcp:write'] : ['mcp:read']);
 
-    $legacyRead = legacyMcpTool($legacy['plain'], 'get_item', $read);
-
-    expect($legacyRead['result']['isError'] ?? null)->toBeFalse()
-        ->and($legacyRead['result']['content'][0]['text'])->toContain('Released copy')
-        ->toBe(legacyMcpTool($ordinary['plain'], 'get_item', $read)['result']['content'][0]['text']);
-
+    $read = legacyMcpTool($legacy['plain'], 'get_item', ['item_id' => CollectionItem::query()->value('id')]);
     $write = legacyMcpTool($legacy['plain'], 'create_item', [
         'collection_id' => $this->collection->id, 'data_json' => '{"title":"New"}',
     ]);
 
-    // A read key is not offered create_item at all, and a direct call is refused.
-    expect(($write['result']['isError'] ?? false) || isset($write['error']) || ! isset($write['result']))->toBeTrue()
-        ->and(CollectionItem::query()->count())->toBe(1);
-});
+    // 1.5.x listed the tool and refused the call; 1.6 does not offer it to a key without the scope.
+    expect(($read['result']['isError'] ?? false) || isset($read['error']))->toBeTrue()
+        ->and(json_encode($read))->not->toContain('Released copy')
+        ->and(($write['result']['isError'] ?? false) || isset($write['error']) || ! isset($write['result']))->toBeTrue()
+        ->and(CollectionItem::query()->count())->toBe(1)
+        ->and($legacy['key']->fresh()->grantedScopes())->toBe([]);
+})->with(['read', 'write']);
 
-it('lets an mcp:write key write over MCP within its owner', function (): void {
-    $legacy = legacyMcpKey($this->owner, $this->role, ['mcp:read', 'mcp:write']);
+it('still refuses an unmarked key that holds no scope at the MCP door', function (): void {
+    $unmarked = legacyMcpKey($this->owner, $this->role, ['mcp:read'], isMarked: false);
 
-    $write = legacyMcpTool($legacy['plain'], 'create_item', [
-        'collection_id' => $this->collection->id, 'data_json' => '{"title":"Written over MCP"}',
-    ]);
+    $response = legacyMcpTool($unmarked['plain'], 'get_item', ['item_id' => CollectionItem::query()->value('id')]);
 
-    expect($write['result']['isError'] ?? null)->toBeFalse()
-        ->and(CollectionItem::query()->count())->toBe(2);
+    expect($response['error'] ?? null)->toBe('insufficient_scope')
+        ->and($response['message'] ?? null)->toBe('The API key holds no scopes.');
 });
 
 it('keeps the 1.5.x refusal on REST and GraphQL', function (): void {
@@ -150,44 +144,11 @@ it('keeps the 1.5.x refusal on REST and GraphQL', function (): void {
         ->assertJsonPath('errors.0.message', 'This action is unauthorized for the collection.');
 });
 
-it('does not derive resource scopes for an unmarked or mixed stored value', function (): void {
-    expect(legacyMcpKey($this->owner, $this->role, ['mcp:read'], isMarked: false)['key']->grantedScopes())->toBe([])
-        ->and(ApiKey::legacyMcpResourceScopes(['mcp:read', 'collections:read']))->toBe([])
-        ->and(ApiKey::legacyMcpResourceScopes(['mcp:read', 'bogus']))->toBe([])
-        ->and(ApiKey::legacyMcpResourceScopes([]))->toBe([]);
-});
-
-it('converts a migrated key to an ordinary key with the same scopes and logs it', function (): void {
-    $legacy = legacyMcpKey($this->owner, $this->role, ['mcp:read']);
-    $admin = User::factory()->create(['is_active' => true]);
-    $admin->assignRole('super-admin');
-
-    $this->actingAs($admin)->post(route('api-keys.convert-legacy-mcp', $legacy['key']))->assertRedirect(route('api-keys.index'));
-
-    $key = $legacy['key']->fresh();
-    expect($key->scopes)->toBe(['collections:read', 'files:read'])
-        ->and($key->is_legacy_mcp_only)->toBeFalse()
-        ->and($key->has_resource_mcp_access)->toBeTrue()
-        ->and(Activity::query()->where('event', 'legacy_mcp_converted')->where('subject_id', $key->id)->exists())->toBeTrue();
-
-    $this->getJson('/api/v1/collections/desk/items', ['Authorization' => 'Bearer '.$legacy['plain']])->assertOk();
-});
-
-it('refuses to convert an ordinary key or without the manage permission', function (): void {
-    $ordinary = legacyMcpKey($this->owner, $this->role, ['collections:read'], isMarked: false);
-    $legacy = legacyMcpKey($this->owner, $this->role, ['mcp:read']);
-    $admin = User::factory()->create(['is_active' => true]);
-    $admin->assignRole('super-admin');
-
-    $this->actingAs($admin)->post(route('api-keys.convert-legacy-mcp', $ordinary['key']))->assertForbidden();
-    $this->actingAs($this->owner)->post(route('api-keys.convert-legacy-mcp', $legacy['key']))->assertForbidden();
-
-    expect($legacy['key']->fresh()->is_legacy_mcp_only)->toBeTrue();
-});
-
 it('marks only owned keys whose scopes are all channel scopes, once, with an audit entry', function (): void {
     $mcpOnly = legacyMcpKey($this->owner, $this->role, ['mcp:read'], isMarked: false);
-    $mixed = legacyMcpKey($this->owner, $this->role, ['collections:read', 'mcp:read'], isMarked: false);
+    legacyMcpKey($this->owner, $this->role, ['collections:read', 'mcp:read'], isMarked: false);
+    $nested = legacyMcpKey($this->owner, $this->role, ['mcp:read'], isMarked: false);
+    DB::table('api_keys')->where('id', $nested['key']->id)->update(['scopes' => '["mcp:read",["mcp:write"]]']);
     $ownerless = legacyMcpKey($this->owner, $this->role, ['mcp:write'], isMarked: false);
     DB::table('api_keys')->where('id', $ownerless['key']->id)->update(['owner_id' => null]);
     $migration = require database_path('migrations/2026_12_03_114011_mark_legacy_mcp_only_api_keys.php');
@@ -201,5 +162,14 @@ it('marks only owned keys whose scopes are all channel scopes, once, with an aud
     $audits = Activity::query()->where('event', 'legacy_mcp_only_marked')->get();
     expect($audits)->toHaveCount(1)
         ->and($audits->first()->subject_id)->toBe($mcpOnly['key']->id)
-        ->and($audits->first()->properties['mcp_resource_scopes'])->toBe(['collections:read', 'files:read']);
+        ->and($audits->first()->properties['scopes'])->toBe(['mcp:read']);
+});
+
+it('rolls the mark back when its audit row cannot be written', function (): void {
+    $mcpOnly = legacyMcpKey($this->owner, $this->role, ['mcp:read'], isMarked: false);
+    config(['activitylog.table_name' => 'missing_activity_log']);
+    $migration = require database_path('migrations/2026_12_03_114011_mark_legacy_mcp_only_api_keys.php');
+
+    expect(fn () => $migration->up())->toThrow(QueryException::class)
+        ->and(DB::table('api_keys')->where('id', $mcpOnly['key']->id)->value('is_legacy_mcp_only'))->toBeFalsy();
 });

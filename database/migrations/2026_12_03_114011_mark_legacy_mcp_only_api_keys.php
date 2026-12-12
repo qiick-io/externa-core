@@ -8,13 +8,14 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 /**
- * 1.5.x keys whose only scopes are `mcp:read` / `mcp:write` used MCP on every resource, capped by
- * their owner, and were refused by the public API. Mark them so 1.6 keeps exactly that access:
- * `ApiKey::grantedScopes()` derives the resource scopes on MCP and withholds them from the
- * public API. Runs before 2026_12_03_114013 so the owner binding writes the matching ceiling.
+ * 1.5.x admitted keys whose only scopes are `mcp:read` / `mcp:write` to MCP, then refused every
+ * collection, file and schema action for lack of a resource scope. 1.6 retired the channel scopes,
+ * so such a key would hold no scope and be refused at the door. Mark it so the authenticator keeps
+ * admitting it while it still holds no resource scope: exactly the 1.5.x access, and an empty
+ * ceiling, which is what 2026_12_03_114013 stages for it.
  *
- * Lossless: `scopes` is never rewritten, so a rollback to 1.5.x sees the released row. Ownerless
- * keys are skipped because 1.5.x refused them on MCP too. Re-running marks nothing twice.
+ * Lossless: `scopes` is never rewritten. Ownerless keys are skipped because 1.5.x refused them on
+ * MCP too. Each mark is committed with its audit row, so a re-run marks and logs nothing twice.
  */
 return new class extends Migration
 {
@@ -36,13 +37,20 @@ return new class extends Migration
             foreach ($keys as $key) {
                 $scopes = json_decode((string) $key->scopes, true);
 
-                if (! is_array($scopes) || $scopes === [] || ! array_is_list($scopes)
-                    || array_diff($scopes, self::LEGACY_MCP_SCOPES) !== []) {
+                if (! is_array($scopes) || $scopes === [] || ! array_is_list($scopes)) {
                     continue;
                 }
 
-                DB::table('api_keys')->where('id', $key->id)->update(['is_legacy_mcp_only' => true]);
-                $this->audit((int) $key->id, (string) $key->uuid, $scopes);
+                foreach ($scopes as $scope) {
+                    if (! in_array($scope, self::LEGACY_MCP_SCOPES, true)) {
+                        continue 2;
+                    }
+                }
+
+                DB::transaction(function () use ($key, $scopes): void {
+                    DB::table('api_keys')->where('id', $key->id)->update(['is_legacy_mcp_only' => true]);
+                    $this->audit((int) $key->id, (string) $key->uuid, $scopes);
+                });
             }
         });
     }
@@ -65,17 +73,13 @@ return new class extends Migration
         DB::table((string) config('activitylog.table_name', 'activity_log'))->insert([
             'log_name' => 'api-keys',
             'event' => 'legacy_mcp_only_marked',
-            'description' => 'Released MCP-only API key kept on MCP',
+            'description' => 'Released MCP-only API key kept on MCP without resource scopes',
             // No morph map: activity rows name the model class, frozen here.
             'subject_type' => 'App\\Models\\ApiKey',
             'subject_id' => $keyId,
             'properties' => json_encode([
                 'api_key_public_id' => $publicId,
                 'scopes' => $scopes,
-                // Frozen copy of the 1.6 resources: `write` stands in for `read`.
-                'mcp_resource_scopes' => in_array('mcp:write', $scopes, true)
-                    ? ['collections:write', 'files:write']
-                    : ['collections:read', 'files:read'],
             ], JSON_THROW_ON_ERROR),
             'created_at' => $now,
             'updated_at' => $now,

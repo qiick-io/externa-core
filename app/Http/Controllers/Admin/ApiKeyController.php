@@ -4,14 +4,12 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Admin;
 
-use App\Actions\ApiKeys\ConvertLegacyMcpApiKeyAction;
 use App\Actions\ApiKeys\CreateApiKeyAction;
 use App\Actions\ApiKeys\RevokeApiKeyAction;
 use App\Data\Api\ApiKeyData;
 use App\Enums\ApiKeyScopeEnum;
 use App\Enums\RoleEnum;
 use App\Http\Controllers\Controller;
-use App\Http\Requests\Admin\ConvertLegacyMcpApiKeyRequest;
 use App\Http\Requests\Admin\StoreApiKeyRequest;
 use App\Http\Requests\Concerns\ValidatesListPerPageTrait;
 use App\Http\Resources\Admin\ApiKeyResource;
@@ -99,17 +97,6 @@ class ApiKeyController extends Controller
         return redirect()
             ->route('api-keys.index')
             ->with('success', __('API key created.'));
-    }
-
-    public function convertLegacyMcp(ConvertLegacyMcpApiKeyRequest $request, ApiKey $apiKey, ConvertLegacyMcpApiKeyAction $convertAction): RedirectResponse
-    {
-        /** @var User $actor */
-        $actor = $request->user();
-        $convertAction->execute($apiKey, $actor);
-
-        return redirect()
-            ->route('api-keys.index')
-            ->with('success', __('API key converted. It now works on the public API and MCP with the same scopes.'));
     }
 
     public function destroy(Request $request, ApiKey $apiKey, RevokeApiKeyAction $revokeApiKeyAction): RedirectResponse

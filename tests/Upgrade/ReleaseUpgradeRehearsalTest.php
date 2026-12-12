@@ -631,7 +631,7 @@ test('super-admin group upgrades preserve released permissions and archive compe
     (new AssertsGroupTablesSchema(DB::connection(), Organisation::DEFAULT_ID))->assertShape();
 });
 
-test('upgrading v1.5.10 keeps an mcp:read-only key on MCP with its released reads and no writes', function (): void {
+test('upgrading v1.5.10 keeps an mcp:read-only key admitted to MCP with exactly its released denials', function (): void {
     $releaseTree = sys_get_temp_dir().'/externa-release-'.bin2hex(random_bytes(4));
     File::ensureDirectoryExists($releaseTree);
 
@@ -667,8 +667,9 @@ test('upgrading v1.5.10 keeps an mcp:read-only key on MCP with its released read
         }
 
         $secret = ApiKey::generateSecret();
+        $keyUuid = (string) Str::uuid();
         $keyId = DB::table('api_keys')->insertGetId([
-            'uuid' => (string) Str::uuid(), 'name' => 'Desk assistant', 'key_prefix' => $secret['prefix'],
+            'uuid' => $keyUuid, 'name' => 'Desk assistant', 'key_prefix' => $secret['prefix'],
             'key_hash' => $secret['hash'], 'role_id' => $roleId, 'owner_id' => $ownerId,
             'scopes' => json_encode(['mcp:read'], JSON_THROW_ON_ERROR),
         ]);
@@ -692,14 +693,20 @@ test('upgrading v1.5.10 keeps an mcp:read-only key on MCP with its released read
         'MCP-Protocol-Version' => '2026-07-28', 'Mcp-Method' => 'tools/call', 'Mcp-Name' => $tool,
     ])->json() ?? [];
 
+    // 1.5.10 admitted the key, then refused each item action for lack of a resource scope.
+    $listed = $mcp('list_collections', []);
     $read = $mcp('get_item', ['item_id' => $itemId]);
     $write = $mcp('create_item', ['collection_id' => $collectionId, 'data_json' => '{"title":"New"}']);
+    $key = DB::table('api_keys')->where('id', $keyId)->first();
 
-    expect(DB::table('api_keys')->where('id', $keyId)->value('scopes'))->toBe('["mcp:read"]')
-        ->and(DB::table('api_keys')->where('id', $keyId)->value('is_legacy_mcp_only'))->toBeTruthy()
-        ->and($read['result']['isError'] ?? null)->toBeFalse()
-        ->and($read['result']['content'][0]['text'] ?? '')->toContain('Released copy')
-        ->and(($write['result']['isError'] ?? false) || ! isset($write['result']))->toBeTrue()
+    expect($key->scopes)->toBe('["mcp:read"]')
+        ->and((bool) $key->is_legacy_mcp_only)->toBeTrue()
+        ->and($key->ceiling_principal_id)->not->toBeNull()
+        ->and(DB::table('resource_grants')->where('source_public_id', $keyUuid)->count())->toBe(0)
+        ->and($listed)->toHaveKey('jsonrpc')
+        ->and(($read['result']['isError'] ?? false) || isset($read['error']))->toBeTrue()
+        ->and(json_encode($read))->not->toContain('Released copy')
+        ->and(($write['result']['isError'] ?? false) || isset($write['error']))->toBeTrue()
         ->and(DB::table('collections_items')->count())->toBe(1);
 
     $this->getJson('/api/v1/collections/desk/items', ['Authorization' => 'Bearer '.$secret['plain']])

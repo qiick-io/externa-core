@@ -19,8 +19,7 @@ use Symfony\Component\HttpFoundation\Response;
  * Resolve public vs API-key actor for /api/v1 and bind ApiAccessData on the container.
  *
  * A Bearer token is judged by {@see ApiKeyAuthenticatorService} (the same checks and the same
- * RFC 6750 answers as MCP), then held to the key's `rate_limit_per_minute`. A migrated 1.5.x
- * MCP-only key passes authentication but holds no scope here, so routes refuse it as 1.5.x did.
+ * RFC 6750 answers as MCP), then held to the key's `rate_limit_per_minute`.
  */
 class ResolveApiAccessMiddleware
 {
@@ -77,7 +76,6 @@ class ResolveApiAccessMiddleware
     private function resolveFromApiKey(Request $request, string $bearer): ApiAccessData
     {
         $apiKey = $this->apiKeyAuthenticator->authenticate($request, $bearer);
-        $apiKey->restrictToPublicApi();
 
         $limit = $apiKey->rate_limit_per_minute
             ?? (int) config('api.default_rate_limit_per_minute', 60);

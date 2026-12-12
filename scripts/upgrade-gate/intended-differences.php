@@ -22,6 +22,8 @@ return [
         '1.6.0', 'CHANGELOG.md#unreleased (#910)',
         'Internal server error', 'This action is unauthorized for the collection.',
     ],
+    // 1.6 requires the key owner to hold can-use-ai for MCP, for every key; the fixture key's owner lacks it.
+    'mcp_owner_requires_ai' => ['1.6.0', 'UPGRADING.md "MCP access for API keys" (#934)', ['key:mcp-only' => 'user:reader']],
     'bearer' => [
         'key:ip-restricted' => [
             '1.5.0', 'CHANGELOG.md#150---2026-11-18 (#781)',

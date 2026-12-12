@@ -7,6 +7,7 @@ use Illuminate\Contracts\Http\Kernel;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Route;
@@ -207,11 +208,72 @@ function captureGateResponses(Kernel $kernel, array $fixture): array
             }
         }
 
+        if ($actor['token'] !== null) {
+            $matrix += gateMcpAbilities($kernel, $actor['token'], $fixture, "127.24.0.{$actorNumber}");
+        }
+
         $responses[$name] = $actorResponses;
         $permissions[$name] = $matrix;
     }
 
     return [$responses, $permissions];
+}
+
+/**
+ * Call every MCP tool with the released and the upgraded code. Writes roll back with the probe.
+ * Only the outcome is compared: tool wording and payload shapes may change between releases.
+ *
+ * @param  array{users: array<string, int>, collections: array<string, list<int>>, files: array<string, int>, keys: array<string, string>}  $fixture
+ * @return array<string, bool>
+ */
+function gateMcpAbilities(Kernel $kernel, string $token, array $fixture, string $ip): array
+{
+    config([
+        'ai.mcp.enabled' => true, 'ai.mcp.write_enabled' => true, 'ai.mcp.rate_limit_per_minute' => 10000,
+        'ai.mcp.auth_failures_per_minute' => 10000, 'ai.tools.enabled' => true, 'ai.tools.write_enabled' => true,
+        'ai.tools.write_allow' => ['ManageCollectionItems', 'ManageCollections', 'ManageFiles'],
+        'ai.tools.allow' => [], 'ai.tools.deny' => [],
+    ]);
+    $collection = (int) DB::table('collections')->where('slug', 'newsroom')->value('id');
+    $fieldIds = DB::table('collections_fields')->where('collection_id', $collection)->orderBy('id')->pluck('id')->map(fn ($id): int => (int) $id)->all();
+    $item = $fixture['collections']['newsroom'][0];
+    $file = $fixture['files']['public'];
+    $abilities = [];
+
+    foreach ([
+        'list_collections' => [],
+        'describe_collection' => ['collection_id' => $collection],
+        'list_items' => ['collection_id' => $collection, 'filter_json' => '{"status":"ready"}'],
+        'get_item' => ['item_id' => $item],
+        'search' => ['collection_id' => $collection, 'query' => 'Editorial'],
+        'list_files' => [],
+        'get_file' => ['file_id' => $file],
+        'create_item' => ['collection_id' => $collection, 'data_json' => '{"title":"Gate probe"}'],
+        'update_item' => ['item_id' => $item, 'data_json' => '{"title":"Gate probe"}'],
+        'publish_item' => ['item_id' => $item],
+        'create_collection' => ['name' => 'Gate probe', 'slug' => 'gate-probe'],
+        'create_field' => ['collection_id' => $collection, 'name' => 'gate_probe', 'type' => 'string'],
+        'update_field' => ['field_id' => $fieldIds[0], 'translatable' => false],
+        'reorder_fields' => ['collection_id' => $collection, 'field_ids' => $fieldIds],
+        'move_file' => ['file_id' => $file, 'target_parent_id' => 0],
+        'tag_file' => ['file_id' => $file, 'tags_json' => '["gate"]'],
+    ] as $tool => $arguments) {
+        // The probe shares one array cache: reset the per-key MCP limiter so each tool is judged on access.
+        Cache::flush();
+        $response = gateRequest($kernel, 'POST', '/mcp', $ip, $token, null, [
+            'HTTP_ACCEPT' => 'application/json, text/event-stream', 'HTTP_MCP_PROTOCOL_VERSION' => '2026-07-28',
+            'HTTP_MCP_METHOD' => 'tools/call', 'HTTP_MCP_NAME' => $tool,
+        ], ['jsonrpc' => '2.0', 'id' => 1, 'method' => 'tools/call', 'params' => [
+            'name' => $tool, 'arguments' => $arguments, '_meta' => [
+                'io.modelcontextprotocol/protocolVersion' => '2026-07-28',
+                'io.modelcontextprotocol/clientCapabilities' => new stdClass,
+                'io.modelcontextprotocol/clientInfo' => ['name' => 'upgrade-gate', 'version' => '1.0.0'],
+            ],
+        ]]);
+        $abilities["mcp:{$tool}"] = $response['status'] === 200 && ($response['body']['result']['isError'] ?? true) === false;
+    }
+
+    return $abilities;
 }
 
 /** @param array{status: int, body: mixed} $response */
@@ -309,7 +371,28 @@ function compareGateResponses(array $before, array $after, array $permissionsBef
             $violations[] = "{$actor} gained {$ability}.";
         }
 
+        [$aiVersion, $aiNote, $aiOwners] = $allowlist['mcp_owner_requires_ai'];
+        $aiOwner = $aiOwners[$actor] ?? null;
+        // Refused at the MCP door: the owner cannot use AI in either release, and no tool answers.
+        $isRefusedForAi = $aiOwner !== null && version_compare($sourceVersion, $aiVersion, '<')
+            && ($permissionsBefore[$aiOwner]['session:can-use-ai'] ?? true) === false
+            && ($permissionsAfter[$aiOwner]['session:can-use-ai'] ?? true) === false
+            && array_filter($current, fn (bool $isAllowed, string $ability): bool => $isAllowed && str_starts_with($ability, 'mcp:'), ARRAY_FILTER_USE_BOTH) === [];
+
         foreach ($lost as $ability) {
+            if ($isRefusedForAi && str_starts_with($ability, 'mcp:')) {
+                printf("DOCUMENTED MCP DOOR %s %s %s\n", $actor, $ability, $aiNote);
+
+                continue;
+            }
+
+            // MCP-scoped keys must keep every released tool outcome, denied or allowed (exact parity).
+            if (str_starts_with($actor, 'key:mcp-') && str_starts_with($ability, 'mcp:')) {
+                $violations[] = "{$actor} lost {$ability}.";
+
+                continue;
+            }
+
             printf("NARROWED %s %s\n", $actor, $ability);
         }
     }
@@ -382,10 +465,10 @@ function compareGateResponses(array $before, array $after, array $permissionsBef
 }
 
 /**
- * Accept two documented wire changes that can only deny, never disclose. A key that held only
- * the retired channel scopes must now get exactly the no-scope denial. A GraphQL denial that
- * 1.5.x masked as an internal error may only show the policy message with the same null data,
- * or, for an item outside the read filter, a bare null item that REST still answers with 404.
+ * #910: 1.5.x masked GraphQL `items` / `item` denials as an internal error. Accept only that swap,
+ * and only with proof it was the same denial: the actor's REST twin answers the same 403 (policy
+ * or missing scope) in both releases. A filtered key's held `newsroom` row may instead become a bare null item,
+ * while REST answers 404 in both releases. Anything else stays a violation.
  *
  * @param  array{status: int, body: mixed}  $before
  * @param  array{status: int, body: mixed}|null  $after
@@ -399,21 +482,27 @@ function gateDocumentedResponseChange(string $actor, string $label, array $befor
     [$version, $note, $maskedMessage, $policyMessage] = $allowlist['graphql_denials'];
     $errors = $before['body']['errors'] ?? null;
 
-    if (! str_starts_with($label, 'graphql:') || ! version_compare($sourceVersion, $version, '<')
+    if (preg_match('/^graphql:([a-z-]+):(list|detail):[^:]+$/D', $label, $matches) !== 1
+        || ! version_compare($sourceVersion, $version, '<')
         || $after === null || $before['status'] !== 200 || ! is_array($errors) || count($errors) !== 1
-        || ($errors[0]['message'] ?? null) !== $maskedMessage) {
+        || ($errors[0]['message'] ?? null) !== $maskedMessage
+        || ($errors[0]['path'] ?? null) !== [$matches[2] === 'list' ? 'items' : 'item']) {
         return null;
     }
 
+    $restLabel = 'rest:'.substr($label, strlen('graphql:'));
+    $restBefore = $actorBefore[$restLabel] ?? null;
     $expected = $before;
     $expected['body']['errors'][0]['message'] = $policyMessage;
 
-    if (canonicalGateResponse($after) === canonicalGateResponse($expected)) {
+    if (canonicalGateResponse($after) === canonicalGateResponse($expected)
+        && ($restBefore['status'] ?? null) === 403
+        && canonicalGateResponse($restBefore) === canonicalGateResponse($actorAfter[$restLabel] ?? null)) {
         return $note;
     }
 
-    $restLabel = preg_replace('/^graphql:/', 'rest:', $label);
-    $isFilteredItem = str_contains($label, ':detail:')
+    $isFilteredItem = $matches[2] === 'detail' && $matches[1] === 'newsroom'
+        && in_array($actor, ['key:filtered', 'key:ownerless-filtered'], true)
         && canonicalGateResponse($before['body']['data'] ?? null) === ['item' => null]
         && canonicalGateResponse($after) === ['body' => ['data' => ['item' => null]], 'status' => 200]
         && ($actorBefore[$restLabel]['status'] ?? null) === 404 && ($actorAfter[$restLabel]['status'] ?? null) === 404;

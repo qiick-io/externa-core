@@ -483,11 +483,7 @@
             },
             "legacyMcp": {
                 "badge": "Nur MCP (migriert)",
-                "help": "Aus 1.5 übernommen: Dieser Schlüssel funktioniert nur über MCP, innerhalb der Berechtigungen seines Besitzers.",
-                "convert": "{{name}} in einen normalen Schlüssel umwandeln",
-                "title": "{{name}} in einen normalen Schlüssel umwandeln?",
-                "description": "Der Schlüssel behält seine Scopes ({{scopes}}) und seinen MCP-Zugriff. Zusätzlich funktioniert er mit der öffentlichen REST- und GraphQL-API. Die Berechtigungen seines Besitzers begrenzen ihn weiterhin.",
-                "confirm": "Schlüssel umwandeln"
+                "help": "Aus 1.5 übernommen: Dieser Schlüssel erreicht MCP, hat aber keinen Scope für Collections oder Dateien. Für Zugriff einen neuen Schlüssel mit den nötigen Scopes ausstellen und diesen widerrufen."
             }
         },
         "notificationSounds": {

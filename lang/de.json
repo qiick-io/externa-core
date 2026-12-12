@@ -306,6 +306,5 @@
     "read private files": "private Dateien lesen",
     "upload files": "Dateien hochladen",
     "edit files": "Dateien bearbeiten",
-    "delete files": "Dateien löschen",
-    "API key converted. It now works on the public API and MCP with the same scopes.": "API-Schlüssel umgewandelt. Er funktioniert jetzt mit der öffentlichen API und MCP mit denselben Scopes."
+    "delete files": "Dateien löschen"
 }

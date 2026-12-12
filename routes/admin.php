@@ -148,10 +148,6 @@ Route::middleware(['auth', 'verified'])->group(function () {
             ->middleware('permission:'.PermissionEnum::CanManageApiKeys->value)
             ->name('api-keys.rotate');
 
-        Route::post('api-keys/{apiKey}/convert-legacy-mcp', [ApiKeyController::class, 'convertLegacyMcp'])
-            ->middleware('permission:'.PermissionEnum::CanManageApiKeys->value)
-            ->name('api-keys.convert-legacy-mcp');
-
         Route::delete('api-keys/{apiKey}', [ApiKeyController::class, 'destroy'])
             ->middleware('permission:'.PermissionEnum::CanManageApiKeys->value)
             ->name('api-keys.destroy');
