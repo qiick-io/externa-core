@@ -396,13 +396,6 @@ function compareGateResponses(array $before, array $after, array $permissionsBef
 function gateDocumentedResponseChange(string $actor, string $label, array $before, ?array $after,
     array $actorBefore, array $actorAfter, string $sourceVersion, array $allowlist): ?string
 {
-    $channel = $allowlist['channel_scopes'];
-
-    if ($actor === 'key:mcp-only' && version_compare($sourceVersion, $channel[0], '<')
-        && canonicalGateResponse($after) === canonicalGateResponse($channel[2])) {
-        return $channel[1];
-    }
-
     [$version, $note, $maskedMessage, $policyMessage] = $allowlist['graphql_denials'];
     $errors = $before['body']['errors'] ?? null;
 

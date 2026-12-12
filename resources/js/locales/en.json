@@ -480,6 +480,14 @@
                 "collections": "Collections",
                 "files": "Files",
                 "mcp": "MCP"
+            },
+            "legacyMcp": {
+                "badge": "MCP only (migrated)",
+                "help": "Kept from 1.5: this key works on MCP only, within its owner's permissions.",
+                "convert": "Convert {{name}} to an ordinary key",
+                "title": "Convert {{name}} to an ordinary key?",
+                "description": "The key keeps its scopes ({{scopes}}) and its MCP access. It also starts to work on the public REST and GraphQL API. Its owner's permissions still cap it.",
+                "confirm": "Convert key"
             }
         },
         "notificationSounds": {

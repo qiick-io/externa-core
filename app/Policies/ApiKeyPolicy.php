@@ -49,6 +49,15 @@ final class ApiKeyPolicy
             && $this->canManageKey($user, $apiKey);
     }
 
+    /** Only the 1.5.x upgrade marks a key MCP-only; an administrator may turn it into an ordinary key. */
+    public function convertLegacyMcp(?User $user, ApiKey $apiKey): bool
+    {
+        return ! $apiKey->isOAuthGrant()
+            && $apiKey->isLegacyMcpOnly()
+            && $apiKey->isActive()
+            && $this->canManageKey($user, $apiKey);
+    }
+
     public function delete(?User $user, ApiKey $apiKey): bool
     {
         return ! $apiKey->isOAuthGrant() && $this->canManageKey($user, $apiKey);

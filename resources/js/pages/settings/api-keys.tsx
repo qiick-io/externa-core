@@ -1,11 +1,12 @@
 import { Head, router, usePage } from '@inertiajs/react';
 import type { ColumnDef } from '@tanstack/react-table';
 import type { TFunction } from 'i18next';
-import { KeyRound, UserRoundCog } from 'lucide-react';
+import { ArrowRightLeft, KeyRound, UserRoundCog } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import type { MouseEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ApiKeyCreateDialog } from '@/components/admin/api-key-create-dialog';
+import { ApiKeyLegacyMcpConvertDialog } from '@/components/admin/api-key-legacy-mcp-convert-dialog';
 import { ApiKeyServiceReplacementDialog } from '@/components/admin/api-key-service-replacement-dialog';
 import type { LegacyApiKeyService } from '@/components/admin/api-key-service-replacement-dialog';
 import { DataTable } from '@/components/admin/data-table';
@@ -38,6 +39,7 @@ type ApiKeyRow = ApiKeyListRow & {
     owner: { id: number; name: string } | null;
     is_owner_unverified: boolean;
     legacy_service: LegacyApiKeyService | null;
+    is_legacy_mcp_only: boolean;
     collection_slugs: string[] | null;
 };
 
@@ -86,6 +88,17 @@ function apiKeyProductColumns(t: TFunction): ColumnDef<ApiKeyRow>[] {
             header: t('settings.apiKeys.service.source'),
             cell: ({ row }) => {
                 const service = row.original.legacy_service;
+
+                if (row.original.is_legacy_mcp_only) {
+                    return (
+                        <Badge
+                            variant="muted"
+                            title={t('settings.apiKeys.legacyMcp.help')}
+                        >
+                            {t('settings.apiKeys.legacyMcp.badge')}
+                        </Badge>
+                    );
+                }
 
                 return service ? (
                     <div className="flex flex-col items-start gap-1">
@@ -146,6 +159,7 @@ export default function ApiKeysSettings({
     const [keyToRevoke, setKeyToRevoke] = useState<ApiKeyRow | null>(null);
     const [isRevoking, setIsRevoking] = useState(false);
     const [isRotating, setIsRotating] = useState(false);
+    const [keyToConvert, setKeyToConvert] = useState<ApiKeyRow | null>(null);
     const [serviceToReplace, setServiceToReplace] =
         useState<LegacyApiKeyService | null>(null);
     const returnFocusRef = useRef<HTMLElement | null>(null);
@@ -215,7 +229,9 @@ export default function ApiKeysSettings({
                   {
                       ...actionsColumn,
                       size: apiKeys.data.some(
-                          (key) => key.legacy_service && !key.revoked_at,
+                          (key) =>
+                              (key.legacy_service || key.is_legacy_mcp_only) &&
+                              !key.revoked_at,
                       )
                           ? 96
                           : actionsColumn.size,
@@ -231,7 +247,9 @@ export default function ApiKeysSettings({
                                           size="icon-sm"
                                           label={t(
                                               'settings.apiKeys.service.replaceKey',
-                                              { name: key.name },
+                                              {
+                                                  name: key.name,
+                                              },
                                           )}
                                           onClick={() =>
                                               setServiceToReplace(service)
@@ -240,6 +258,25 @@ export default function ApiKeysSettings({
                                           <UserRoundCog className="size-3.5" />
                                       </HeaderIconButton>
                                   )}
+                                  {key.is_legacy_mcp_only &&
+                                      !key.revoked_at && (
+                                          <HeaderIconButton
+                                              type="button"
+                                              size="icon-sm"
+                                              label={t(
+                                                  'settings.apiKeys.legacyMcp.convert',
+                                                  {
+                                                      name: key.name,
+                                                  },
+                                              )}
+                                              data-test="api-key-convert-legacy-mcp"
+                                              onClick={() =>
+                                                  setKeyToConvert(key)
+                                              }
+                                          >
+                                              <ArrowRightLeft className="size-3.5" />
+                                          </HeaderIconButton>
+                                      )}
                                   {renderActions(context)}
                               </div>
                           );
@@ -371,6 +408,11 @@ export default function ApiKeysSettings({
                 onOpenChange={(isOpen) => !isOpen && closeRevoke()}
                 onConfirm={revokeKey}
                 isRevoking={isRevoking}
+            />
+
+            <ApiKeyLegacyMcpConvertDialog
+                apiKey={keyToConvert}
+                onClose={() => setKeyToConvert(null)}
             />
 
             {serviceToReplace && (

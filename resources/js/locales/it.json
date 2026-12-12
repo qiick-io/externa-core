@@ -485,6 +485,14 @@
                 "collections": "Collezioni",
                 "files": "File",
                 "mcp": "MCP"
+            },
+            "legacyMcp": {
+                "badge": "Solo MCP (migrata)",
+                "help": "Mantenuta dalla 1.5: questa chiave funziona solo via MCP, entro i permessi del proprietario.",
+                "convert": "Converti {{name}} in una chiave ordinaria",
+                "title": "Convertire {{name}} in una chiave ordinaria?",
+                "description": "La chiave mantiene i suoi scope ({{scopes}}) e l'accesso MCP. Inizia a funzionare anche sull'API pubblica REST e GraphQL. I permessi del proprietario continuano a limitarla.",
+                "confirm": "Converti chiave"
             }
         },
         "notificationSounds": {

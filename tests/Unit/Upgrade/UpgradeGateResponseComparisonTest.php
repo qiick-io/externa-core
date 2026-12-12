@@ -5,8 +5,8 @@ declare(strict_types=1);
 require_once dirname(__DIR__, 3).'/scripts/upgrade-gate/response.php';
 
 /**
- * The upgrade gate's documented 1.6 wire changes may only replace a masked error or deny a
- * credential that lost every scope. Anything that discloses data must stay a violation.
+ * The upgrade gate's documented 1.6 GraphQL change may only replace a masked error. Anything that
+ * discloses data must stay a violation.
  */
 function gateGraphqlError(string $message, string $field): array
 {
@@ -57,14 +57,4 @@ it('accepts a null GraphQL item only while REST still answers 404 for the same i
 })->with([
     'filtered in both releases' => [404, 0],
     'readable after the upgrade' => [200, 2],
-]);
-
-it('accepts only the exact no-scope denial for the key that held only channel scopes', function (string $actor, array $after, int $violations): void {
-    $before = ['graphql:collections' => ['status' => 200, 'body' => ['data' => ['collections' => [['id' => '1']]]]]];
-
-    expect(compareGateFixture($actor, $before, ['graphql:collections' => $after]))->toHaveCount($violations);
-})->with([
-    'channel-only key denied' => ['key:mcp-only', ['status' => 403, 'body' => ['message' => 'The API key holds no scopes.', 'error' => 'insufficient_scope']], 0],
-    'channel-only key with another denial' => ['key:mcp-only', ['status' => 403, 'body' => ['message' => 'Forbidden.']], 1],
-    'another key denied' => ['key:read-only', ['status' => 403, 'body' => ['message' => 'The API key holds no scopes.', 'error' => 'insufficient_scope']], 1],
 ]);

@@ -630,3 +630,78 @@ test('super-admin group upgrades preserve released permissions and archive compe
     Schema::table('user_groups', fn ($table) => $table->dropUnique('user_groups_name_unique'));
     (new AssertsGroupTablesSchema(DB::connection(), Organisation::DEFAULT_ID))->assertShape();
 });
+
+test('upgrading v1.5.10 keeps an mcp:read-only key on MCP with its released reads and no writes', function (): void {
+    $releaseTree = sys_get_temp_dir().'/externa-release-'.bin2hex(random_bytes(4));
+    File::ensureDirectoryExists($releaseTree);
+
+    try {
+        Process::path(base_path())
+            ->run('git archive v1.5.10 database/migrations | tar -x -C '.escapeshellarg($releaseTree))
+            ->throw();
+        expect(Artisan::call('migrate:fresh', [
+            '--path' => $releaseTree.'/database/migrations', '--realpath' => true, '--force' => true,
+        ]))->toBe(0, Artisan::output());
+
+        $roleId = DB::table('roles')->insertGetId(['name' => 'Desk assistant', 'guard_name' => 'web']);
+        $ownerId = DB::table('users')->insertGetId([
+            'first_name' => 'Desk editor', 'email' => 'desk-editor@example.test',
+            'password' => 'unused', 'email_verified_at' => now(),
+        ]);
+        DB::table('model_has_roles')->insert(['role_id' => $roleId, 'model_id' => $ownerId, 'model_type' => (new User)->getMorphClass()]);
+
+        foreach ([PermissionEnum::CanUseAi->value, PermissionEnum::CanShowCollections->value, PermissionEnum::CanEditCollections->value] as $name) {
+            DB::table('role_has_permissions')->insert([
+                'role_id' => $roleId,
+                'permission_id' => DB::table('permissions')->insertGetId(['name' => $name, 'guard_name' => 'web']),
+            ]);
+        }
+
+        $collectionId = DB::table('collections')->insertGetId(['name' => 'Desk', 'slug' => 'desk']);
+        $titleField = DB::table('collections_fields')->insertGetId(['collection_id' => $collectionId, 'name' => 'title', 'type' => FieldTypeEnum::String->value]);
+        $itemId = DB::table('collections_items')->insertGetId(['collection_id' => $collectionId]);
+        DB::table('collections_items_values')->insert(['item_id' => $itemId, 'field_id' => $titleField, 'value' => json_encode('Released copy', JSON_THROW_ON_ERROR)]);
+
+        foreach (['read', 'create', 'update'] as $action) {
+            DB::table('collection_permissions')->insert(['role_id' => $roleId, 'collection_id' => $collectionId, 'action' => $action, 'allowed' => true]);
+        }
+
+        $secret = ApiKey::generateSecret();
+        $keyId = DB::table('api_keys')->insertGetId([
+            'uuid' => (string) Str::uuid(), 'name' => 'Desk assistant', 'key_prefix' => $secret['prefix'],
+            'key_hash' => $secret['hash'], 'role_id' => $roleId, 'owner_id' => $ownerId,
+            'scopes' => json_encode(['mcp:read'], JSON_THROW_ON_ERROR),
+        ]);
+
+        expect(Artisan::call('migrate', ['--force' => true]))->toBe(0, Artisan::output());
+    } finally {
+        File::deleteDirectory($releaseTree);
+    }
+
+    config(['ai.mcp.enabled' => true, 'ai.mcp.write_enabled' => true, 'ai.tools.enabled' => true,
+        'ai.tools.write_enabled' => true, 'ai.tools.write_allow' => ['ManageCollectionItems']]);
+    $mcp = fn (string $tool, array $arguments) => $this->postJson('/mcp', [
+        'jsonrpc' => '2.0', 'id' => 1, 'method' => 'tools/call',
+        'params' => ['name' => $tool, 'arguments' => $arguments, '_meta' => [
+            'io.modelcontextprotocol/protocolVersion' => '2026-07-28',
+            'io.modelcontextprotocol/clientCapabilities' => new stdClass,
+            'io.modelcontextprotocol/clientInfo' => ['name' => 'Upgrade rehearsal', 'version' => '1.0.0'],
+        ]],
+    ], [
+        'Authorization' => 'Bearer '.$secret['plain'], 'Accept' => 'application/json, text/event-stream',
+        'MCP-Protocol-Version' => '2026-07-28', 'Mcp-Method' => 'tools/call', 'Mcp-Name' => $tool,
+    ])->json() ?? [];
+
+    $read = $mcp('get_item', ['item_id' => $itemId]);
+    $write = $mcp('create_item', ['collection_id' => $collectionId, 'data_json' => '{"title":"New"}']);
+
+    expect(DB::table('api_keys')->where('id', $keyId)->value('scopes'))->toBe('["mcp:read"]')
+        ->and(DB::table('api_keys')->where('id', $keyId)->value('is_legacy_mcp_only'))->toBeTruthy()
+        ->and($read['result']['isError'] ?? null)->toBeFalse()
+        ->and($read['result']['content'][0]['text'] ?? '')->toContain('Released copy')
+        ->and(($write['result']['isError'] ?? false) || ! isset($write['result']))->toBeTrue()
+        ->and(DB::table('collections_items')->count())->toBe(1);
+
+    $this->getJson('/api/v1/collections/desk/items', ['Authorization' => 'Bearer '.$secret['plain']])
+        ->assertForbidden()->assertJsonPath('scope', 'collections:read');
+});
