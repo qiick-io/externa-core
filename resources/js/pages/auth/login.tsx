@@ -3,7 +3,7 @@ import { UserCancelledError } from '@laravel/passkeys';
 import { usePasskeyVerify } from '@laravel/passkeys/react';
 import { CircleCheck, KeyRound } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import PasswordInput from '@/components/password-input';
+import { PasswordInput } from '@/components/password-input';
 import TextLink from '@/components/text-link';
 import { Alert, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';

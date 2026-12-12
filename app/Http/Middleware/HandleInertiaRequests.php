@@ -12,6 +12,7 @@ use App\Services\Chat\ChatUnreadService;
 use App\Services\Chat\StandaloneChatService;
 use App\Services\Dashboard\DashboardHealthMetricsService;
 use App\Services\Deploy\DeployHookStatusService;
+use App\Services\Settings\Project\ProjectSecuritySettingsService;
 use App\Services\Settings\ProjectAppearanceService;
 use App\Services\Settings\ProjectSettingsService;
 use App\Services\Settings\UserNotificationPreferencesService;
@@ -109,6 +110,15 @@ class HandleInertiaRequests extends Middleware
             ],
             'projectAppearance' => $projectAppearance,
             'projectSettings' => $projectSettings->shared(),
+            // The hint under every new-password field and its policy minimum (@qiick/password-input).
+            // shortcut: the package's text with Externa's own limits, because the pinned
+            // qiick/laravel-access has no PasswordPolicyService yet; share its guidance()
+            // once Externa adopts the package password policy.
+            'passwordGuidance' => fn (): string => __('Use at least :min characters, up to :max. A few unrelated words make a strong password; you do not need symbols or numbers.', [
+                'min' => ProjectSecuritySettingsService::PASSWORD_MIN_LENGTH,
+                'max' => ProjectSecuritySettingsService::PASSWORD_MAX_LENGTH,
+            ]),
+            'passwordMinLength' => ProjectSecuritySettingsService::PASSWORD_MIN_LENGTH,
             'deploy' => function () use ($user, $permissionResolver, $projectSettings): array {
                 $canTrigger = $user !== null
                     && $permissionResolver->hasPermission($user, PermissionEnum::DeployTrigger->value);

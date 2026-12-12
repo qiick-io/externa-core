@@ -44,6 +44,10 @@ declare module '@inertiajs/core' {
             };
             projectAppearance: ProjectAppearance;
             projectSettings: SharedProjectSettings;
+            /** The password policy hint shown under new-password fields. */
+            passwordGuidance: string;
+            /** The minimum length of that policy, for the strength meter. */
+            passwordMinLength: number;
             /** OAuth for remote MCP clients is on: Settings → Connected apps exists. */
             /** Standalone direct / group chats (deprecated in 1.6, removed in 2.0): the /chat hub is in the nav. */
             isStandaloneChatEnabled: boolean;

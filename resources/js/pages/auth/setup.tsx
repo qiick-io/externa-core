@@ -2,7 +2,7 @@
 import { Form, Head, useHttp } from '@inertiajs/react';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import PasswordInput from '@/components/password-input';
+import { PasswordInput } from '@/components/password-input';
 import { Button } from '@/components/ui/button';
 import {
     Field,
@@ -175,6 +175,7 @@ function FirstOwnerForm({
                         label={t('common.password')}
                         type="password"
                         autoComplete="new-password"
+                        isNewPassword
                         passwordRules={passwordRules}
                         error={errors.password}
                         isRequired
@@ -213,6 +214,7 @@ function SetupField({
     defaultValue,
     description,
     isRequired,
+    isNewPassword,
 }: {
     name: string;
     label: string;
@@ -223,6 +225,8 @@ function SetupField({
     defaultValue?: string;
     description?: string;
     isRequired?: boolean;
+    /** The password the owner chooses: the shared strength meter and guidance. */
+    isNewPassword?: boolean;
 }) {
     const isEmail = type === 'email';
     const describedBy = [
@@ -250,6 +254,7 @@ function SetupField({
                 <PasswordInput
                     {...inputProps}
                     {...{ passwordrules: passwordRules }}
+                    isNewPassword={isNewPassword}
                 />
             ) : (
                 <Input

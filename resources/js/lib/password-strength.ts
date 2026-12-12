@@ -1,38 +1,52 @@
+/** Lengths of the meter's steps: NIST SP 800-63B-4 asks 15 for a single-factor password. */
+export const STRONG_PASSWORD_LENGTH = 15;
+export const MEDIUM_PASSWORD_LENGTH = 12;
+
 /**
- * The project password policy is length only (NIST SP 800-63B-4, no composition
- * rules); the server rule in ProjectSecuritySettingsService is the authority.
- * Strength levels shown by the meter:
+ * Externa only: hashes stay bcrypt until the Argon2id release, and bcrypt reads at most 72
+ * bytes, so a longer password never meets the policy (ProjectSecuritySettingsService).
+ * Recorded in app-ui.overrides.json when the registry pin moves; drop it with bcrypt.
  */
-type PasswordStrengthLevel = 'weak' | 'medium' | 'strong';
+const BCRYPT_MAX_BYTES = 72;
+
+export type PasswordStrengthLevel = 'weak' | 'medium' | 'strong';
 
 export type PasswordStrength = {
-    progress: number;
     level: PasswordStrengthLevel;
+    /** Fill of the meter, 0–100; full at the strong length. */
+    progress: number;
+    /** Whether the value is long enough for the product's password policy. */
     meetsPolicy: boolean;
 };
 
-const PASSWORD_MIN_LENGTH = 15;
-const MEDIUM_LENGTH = 8;
-/** Hashes stay bcrypt until the Argon2id release, so a password must be below 72 bytes. */
-const BCRYPT_MAX_BYTES = 72;
-
-export function evaluatePasswordStrength(value: string): PasswordStrength {
-    // Count characters (code points), as the server's min rule does.
+/**
+ * Advisory meter for a new password. NIST SP 800-63B-4 §3.1.1.2 counts length
+ * only and forbids composition rules, so mixing character classes earns
+ * nothing here either. Length is in code points, like the server's
+ * `mb_strlen()`, not UTF-16 units. The server's policy (qiick/laravel-access)
+ * stays the only check that accepts or rejects the password.
+ */
+export function evaluatePasswordStrength(
+    value: string,
+    policyMinimumLength: number,
+): PasswordStrength {
     const length = Array.from(value).length;
-    const bytes = new TextEncoder().encode(value).length;
     const level: PasswordStrengthLevel =
-        length >= PASSWORD_MIN_LENGTH
+        length >= STRONG_PASSWORD_LENGTH
             ? 'strong'
-            : length >= MEDIUM_LENGTH
+            : length >= MEDIUM_PASSWORD_LENGTH
               ? 'medium'
               : 'weak';
 
     return {
-        progress: Math.min(
-            100,
-            Math.round((length / PASSWORD_MIN_LENGTH) * 100),
-        ),
         level,
-        meetsPolicy: length >= PASSWORD_MIN_LENGTH && bytes < BCRYPT_MAX_BYTES,
+        progress: Math.round(
+            (Math.min(length, STRONG_PASSWORD_LENGTH) /
+                STRONG_PASSWORD_LENGTH) *
+                100,
+        ),
+        meetsPolicy:
+            length >= policyMinimumLength &&
+            new TextEncoder().encode(value).length < BCRYPT_MAX_BYTES,
     };
 }

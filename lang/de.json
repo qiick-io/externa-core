@@ -306,5 +306,6 @@
     "read private files": "private Dateien lesen",
     "upload files": "Dateien hochladen",
     "edit files": "Dateien bearbeiten",
-    "delete files": "Dateien löschen"
+    "delete files": "Dateien löschen",
+    "Use at least :min characters, up to :max. A few unrelated words make a strong password; you do not need symbols or numbers.": "Verwende mindestens :min Zeichen, höchstens :max. Ein paar Wörter ohne Zusammenhang ergeben ein starkes Passwort; Sonderzeichen oder Ziffern brauchst du nicht."
 }

@@ -1,8 +1,11 @@
 <?php
 
+declare(strict_types=1);
+
 use App\Models\User;
 use Illuminate\Auth\Notifications\ResetPassword;
 use Illuminate\Support\Facades\Notification;
+use Inertia\Testing\AssertableInertia as Assert;
 use Laravel\Fortify\Features;
 
 beforeEach(function () {
@@ -39,6 +42,15 @@ test('reset password screen can be rendered', function () {
 
         return true;
     });
+});
+
+test('reset password screen shares the password guidance and its minimum', function () {
+    // @qiick/password-input reads both top-level props under every new-password field.
+    $this->get(route('password.reset', ['token' => 'any-token']))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('passwordGuidance', 'Use at least 15 characters, up to 128. A few unrelated words make a strong password; you do not need symbols or numbers.')
+            ->where('passwordMinLength', 15));
 });
 
 test('password can be reset with valid token', function () {

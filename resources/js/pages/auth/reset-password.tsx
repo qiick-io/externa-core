@@ -1,6 +1,6 @@
 import { Form, Head } from '@inertiajs/react';
 import { useTranslation } from 'react-i18next';
-import PasswordInput from '@/components/password-input';
+import { PasswordInput } from '@/components/password-input';
 import { Button } from '@/components/ui/button';
 import {
     Field,
@@ -70,7 +70,7 @@ export default function ResetPassword({ token, email }: Props) {
                             <PasswordInput
                                 id="password"
                                 name="password"
-                                autoComplete="new-password"
+                                isNewPassword
                                 className="mt-1"
                                 // oxlint-disable-next-line jsx-a11y/no-autofocus -- focus primary field when surface opens
                                 autoFocus
