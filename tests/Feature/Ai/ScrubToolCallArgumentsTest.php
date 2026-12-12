@@ -65,7 +65,7 @@ it('removes undeclared arguments and their replay blocks at rest and changes not
     $steps = json_decode((string) $after[$leaked]->steps, true);
 
     expect($after[$leaked]->steps)->not->toContain(SCRUB_PASSWORD)
-        ->and($steps[0]['tool_calls'][0]['arguments'])->toBe(['action' => 'create', 'email' => 'new.person@example.com', 'undeclared_arguments_removed' => ['password']])
+        ->and($steps[0]['tool_calls'][0]['arguments'])->toBe(['action' => 'create', 'email' => 'new.person@example.com', 'undeclared_arguments_removed' => true])
         ->and($steps[0]['tool_calls'][0]['result'])->toBe('{"ok":true}')
         ->and($steps[0]['replay_blocks'])->toBe([])
         ->and($steps[1]['replay_blocks'])->toBe([['type' => 'text', 'text' => 'Created the user.']])
@@ -77,32 +77,41 @@ it('removes undeclared arguments and their replay blocks at rest and changes not
         ->and(json_encode($audit->properties))->not->toContain(SCRUB_PASSWORD);
 });
 
-it('redacts declared credentials in stored turns and MCP approvals, keeping sealed references', function () {
+it('removes the old credential arguments from stored turns and MCP approvals, with bounded audit names', function () {
     $user = User::factory()->create();
-    $row = storeReleasedAssistantRow($user, ['url' => 'https://example.com/items', 'auth_bearer' => SCRUB_PASSWORD], 'completed', 'ImportRemoteJson');
+    $row = storeReleasedAssistantRow($user, ['url' => 'https://example.com/items', 'auth_bearer' => SCRUB_PASSWORD, 'token:'.SCRUB_PASSWORD => 'x'], 'completed', 'ImportRemoteJson');
     $leakedCall = PendingToolCall::factory()->create(['tool' => 'ImportRemoteJson', 'arguments' => ['url' => 'https://example.com/items', 'auth_header' => 'Bearer '.SCRUB_PASSWORD]]);
-    $sealedCall = PendingToolCall::factory()->create(['tool' => 'ManageAiSyncSources', 'arguments' => ['action' => 'create', 'auth_bearer' => '[sealed:abc]']]);
+    $forgedMarker = PendingToolCall::factory()->create(['tool' => 'ManageAiSyncSources', 'arguments' => ['action' => 'list', 'undeclared_arguments_removed' => [SCRUB_PASSWORD]]]);
     $otherCall = PendingToolCall::factory()->create();
     $before = DB::table('pending_tool_calls')->get()->keyBy('id');
 
-    $this->artisan('ai:scrub-tool-call-arguments')->expectsOutput('Rewrote 1 stored AI message(s) and 1 pending tool call(s).')->assertSuccessful();
+    $this->artisan('ai:scrub-tool-call-arguments')->expectsOutput('Rewrote 1 stored AI message(s) and 2 pending tool call(s).')->assertSuccessful();
 
     $steps = json_decode((string) DB::table('agent_conversation_messages')->where('id', $row)->value('steps'), true);
     $after = DB::table('pending_tool_calls')->get()->keyBy('id');
 
-    expect($steps[0]['tool_calls'][0]['arguments'])->toBe(['url' => 'https://example.com/items', 'auth_bearer' => '[redacted]'])
+    expect($steps[0]['tool_calls'][0]['arguments'])->toBe(['url' => 'https://example.com/items', 'undeclared_arguments_removed' => true])
         ->and($steps[0]['replay_blocks'])->toBe([])
-        ->and($leakedCall->fresh()->arguments)->toBe(['url' => 'https://example.com/items', 'auth_header' => '[redacted]'])
+        ->and($leakedCall->fresh()->arguments)->toBe(['url' => 'https://example.com/items', 'undeclared_arguments_removed' => true])
+        ->and($forgedMarker->fresh()->arguments)->toBe(['action' => 'list', 'undeclared_arguments_removed' => true])
         ->and(Arr::except((array) $after[$leakedCall->id], ['arguments']))->toBe(Arr::except((array) $before[$leakedCall->id], ['arguments']))
-        ->and((array) $after[$sealedCall->id])->toBe((array) $before[$sealedCall->id])
         ->and((array) $after[$otherCall->id])->toBe((array) $before[$otherCall->id]);
 
     $audit = Activity::query()->where('event', 'ai_tool_arguments_scrubbed')->sole();
-    expect(Arr::only($audit->properties->all(), ['messages_rewritten', 'pending_calls_rewritten', 'redacted_arguments']))->toEqual([
+    expect(Arr::only($audit->properties->all(), ['messages_rewritten', 'pending_calls_rewritten', 'removed_arguments']))->toEqual([
         'messages_rewritten' => 1,
-        'pending_calls_rewritten' => 1,
-        'redacted_arguments' => ['ImportRemoteJson' => ['auth_bearer', 'auth_header']],
+        'pending_calls_rewritten' => 2,
+        'removed_arguments' => ['ImportRemoteJson' => ['auth_bearer', '(unnamed)', 'auth_header']],
     ])->and(json_encode($audit->properties))->not->toContain(SCRUB_PASSWORD);
+});
+
+it('never binds the old value of a row it rewrites', function () {
+    storeReleasedAssistantRow(User::factory()->create(), ['url' => 'https://example.com/items', 'auth_bearer' => SCRUB_PASSWORD], 'completed', 'ImportRemoteJson');
+    DB::enableQueryLog();
+
+    $this->artisan('ai:scrub-tool-call-arguments')->assertSuccessful();
+
+    expect(json_encode(DB::getQueryLog()))->not->toContain(SCRUB_PASSWORD);
 });
 
 it('changes nothing and writes no audit entry when run again', function () {

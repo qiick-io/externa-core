@@ -19,18 +19,16 @@ use Laravel\Ai\Streaming\Events\ToolInputError;
 class AiToolArgumentAllowlistService
 {
     /**
-     * Names (never values) of removed arguments. The key is undeclared too, so a stored call
-     * that lost an argument is refused when an approval resumes it instead of running without it.
+     * Set to `true` on a call that lost an argument. The key is undeclared too, so such a stored
+     * call is refused when an approval resumes it instead of running without the argument. It
+     * holds no names or values: a model-supplied key or value never survives under it.
      */
     public const REMOVED_ARGUMENTS_KEY = 'undeclared_arguments_removed';
 
     /** @var array<string, array<string, true>> declared argument names by tool name */
     private array $declared = [];
 
-    public function __construct(
-        private readonly AiToolRegistryService $registry,
-        private readonly AiSensitiveToolArgumentService $sensitive,
-    ) {}
+    public function __construct(private readonly AiToolRegistryService $registry) {}
 
     /**
      * @param  array<mixed>  $arguments
@@ -43,57 +41,40 @@ class AiToolArgumentAllowlistService
             $this->declared[$tool] = array_fill_keys(array_map('strval', array_keys((array) $properties)), true);
         }
 
-        $kept = $this->declared[$tool] + [self::REMOVED_ARGUMENTS_KEY => true];
-        $allowlisted = array_intersect_key($arguments, $kept);
-        $removed = array_keys(array_diff_key($arguments, $kept));
+        $allowlisted = array_intersect_key($arguments, $this->declared[$tool]);
 
-        if ($removed !== []) {
-            $previous = is_array($allowlisted[self::REMOVED_ARGUMENTS_KEY] ?? null) ? $allowlisted[self::REMOVED_ARGUMENTS_KEY] : [];
-            $allowlisted[self::REMOVED_ARGUMENTS_KEY] = array_values(array_unique([...$previous, ...$removed]));
+        // Any undeclared key, an earlier marker included, leaves only a fixed marker behind.
+        if ($allowlisted !== $arguments) {
+            $allowlisted[self::REMOVED_ARGUMENTS_KEY] = true;
         }
 
         return $allowlisted;
     }
 
     /**
-     * The tool calls of one stored step: declared arguments only, and no credential value. When
-     * $isStoring, a call that waits for approval gets its credentials sealed until the approval
-     * expires and every other call gets them redacted; when reading, a sealed reference of a
-     * waiting call stays and everything else is redacted. When this changes the calls, the caller
-     * must also empty the step's `replay_blocks`: those raw provider blocks still carry the
-     * removed values, and without them the SDK rebuilds the turn from the calls.
-     *
-     * @param  array<mixed>  $toolCalls
-     * @return array<mixed>
-     */
-    public function toolCalls(array $toolCalls, bool $isStoring = false): array
-    {
-        return array_map(function (mixed $toolCall) use ($isStoring): mixed {
-            if (! is_array($toolCall) || ! is_array($toolCall['arguments'] ?? null)) {
-                return $toolCall;
-            }
-
-            $tool = (string) ($toolCall['name'] ?? '');
-            $arguments = $this->arguments($tool, $toolCall['arguments']);
-            $isAwaitingApproval = PendingApproval::isPending($toolCall) && ($toolCall['denied'] ?? false) !== true;
-
-            $arguments = $isStoring && $isAwaitingApproval
-                ? $this->sensitive->seal($tool, $arguments, now()->addMinutes(max(1, (int) config('ai.tools.approval_ttl_minutes', 15))))
-                : $this->sensitive->redact($tool, $arguments, isKeepingSealed: $isAwaitingApproval);
-
-            return [...$toolCall, 'arguments' => $arguments];
-        }, $toolCalls);
-    }
-
-    /**
-     * Arguments as they may leave the server: declared only, credentials redacted.
+     * Arguments as the chat shows them: declared only, with credential-named values redacted.
      *
      * @param  array<mixed>  $arguments
      * @return array<mixed>
      */
     public function displayed(string $tool, array $arguments): array
     {
-        return $this->sensitive->redact($tool, $this->arguments($tool, $arguments), isKeepingSealed: false);
+        return app(AiToolArgumentRedactorService::class)->redactCredentials($this->arguments($tool, $arguments));
+    }
+
+    /**
+     * The tool calls of one stored step. When this changes them, the caller must also empty the
+     * step's `replay_blocks`: those raw provider blocks still carry the dropped keys, and without
+     * them the SDK rebuilds the turn from the calls.
+     *
+     * @param  array<mixed>  $toolCalls
+     * @return array<mixed>
+     */
+    public function toolCalls(array $toolCalls): array
+    {
+        return array_map(fn (mixed $toolCall): mixed => is_array($toolCall) && is_array($toolCall['arguments'] ?? null)
+            ? [...$toolCall, 'arguments' => $this->arguments((string) ($toolCall['name'] ?? ''), $toolCall['arguments'])]
+            : $toolCall, $toolCalls);
     }
 
     /**

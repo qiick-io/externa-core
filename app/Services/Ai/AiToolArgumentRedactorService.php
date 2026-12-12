@@ -36,8 +36,10 @@ class AiToolArgumentRedactorService
     ];
 
     /**
-     * Credentials a tool call carries in its arguments (a new user's password). Unlike
-     * the audit list, this one leaves names and emails readable in the chat history.
+     * Credentials a tool call may carry in its arguments (a password or token, mostly from
+     * calls stored by earlier releases). Unlike the audit list, this one leaves names and
+     * emails readable in the chat history, and the audit log always redacts these keys,
+     * whatever `ai.tools.redact_keys` configures.
      *
      * @var list<string>
      */
@@ -48,6 +50,11 @@ class AiToolArgumentRedactorService
         'client_secret',
         'api_key',
         'apikey',
+        'auth_bearer',
+        'auth_header',
+        'authorization',
+        'bearer',
+        'token',
     ];
 
     /**
@@ -78,7 +85,7 @@ class AiToolArgumentRedactorService
         $configured = config('ai.tools.redact_keys', self::DEFAULT_SENSITIVE_KEYS);
 
         if (! is_array($configured)) {
-            return self::DEFAULT_SENSITIVE_KEYS;
+            $configured = self::DEFAULT_SENSITIVE_KEYS;
         }
 
         $keys = [];
@@ -95,7 +102,7 @@ class AiToolArgumentRedactorService
             }
         }
 
-        return $keys !== [] ? array_values(array_unique($keys)) : self::DEFAULT_SENSITIVE_KEYS;
+        return array_values(array_unique([...($keys !== [] ? $keys : self::DEFAULT_SENSITIVE_KEYS), ...self::CREDENTIAL_KEYS]));
     }
 
     /**

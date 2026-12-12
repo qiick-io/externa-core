@@ -7,7 +7,6 @@ use App\Ai\Concerns\LogsAiToolUseTrait;
 use App\Ai\Concerns\RequiresDestructiveApprovalTrait;
 use App\Ai\Support\SafeRemoteUrlValidator;
 use App\Contracts\Ai\ClassifiesToolActionsContract;
-use App\Contracts\Ai\DeclaresSensitiveArgumentsContract;
 use App\Enums\PermissionEnum;
 use App\Models\AiSyncSource;
 use App\Models\Collection;
@@ -20,7 +19,7 @@ use Stringable;
 /**
  * AI tool for configuring and inspecting AI sync sources.
  */
-class ManageAiSyncSources implements Approvable, ClassifiesToolActionsContract, DeclaresSensitiveArgumentsContract, Tool
+class ManageAiSyncSources implements Approvable, ClassifiesToolActionsContract, Tool
 {
     use ChecksAiPermissionsTrait;
     use LogsAiToolUseTrait;
@@ -47,7 +46,7 @@ class ManageAiSyncSources implements Approvable, ClassifiesToolActionsContract, 
      */
     public function description(): Stringable|string
     {
-        return 'List, create, update, enable, disable, or delete scheduled remote JSON collection sync sources.';
+        return 'List, create, update, enable, disable, or delete scheduled remote JSON collection sync sources. Sources fetch public URLs; this tool sends and stores no credentials.';
     }
 
     /**
@@ -82,14 +81,6 @@ class ManageAiSyncSources implements Approvable, ClassifiesToolActionsContract, 
     }
 
     /**
-     * @return list<string>
-     */
-    public function sensitiveArguments(): array
-    {
-        return ['auth_bearer'];
-    }
-
-    /**
      * @return array<string, mixed>
      */
     public function schema(JsonSchema $schema): array
@@ -101,7 +92,6 @@ class ManageAiSyncSources implements Approvable, ClassifiesToolActionsContract, 
             'url' => $schema->string(),
             'upsert_key' => $schema->string(),
             'interval_minutes' => $schema->integer()->description('Minimum 1 minute'),
-            'auth_bearer' => $schema->string()->description('Optional encrypted Bearer token'),
         ];
     }
 
@@ -136,7 +126,6 @@ class ManageAiSyncSources implements Approvable, ClassifiesToolActionsContract, 
             'url' => $url,
             'upsert_key' => trim((string) $request->string('upsert_key')) ?: null,
             'interval_minutes' => max(1, $request->integer('interval_minutes', 60)),
-            'auth_bearer' => trim((string) $request->string('auth_bearer')) ?: null,
             'enabled' => true,
         ]);
 
@@ -161,6 +150,11 @@ class ManageAiSyncSources implements Approvable, ClassifiesToolActionsContract, 
             }
 
             $attributes['url'] = $url;
+
+            if ($url !== $source->url) {
+                // A stored token belongs to the old host; never send it to a URL the assistant chose.
+                $attributes['auth_bearer'] = null;
+            }
         }
 
         if ($request->filled('upsert_key')) {
@@ -169,10 +163,6 @@ class ManageAiSyncSources implements Approvable, ClassifiesToolActionsContract, 
 
         if ($request->filled('interval_minutes')) {
             $attributes['interval_minutes'] = max(1, $request->integer('interval_minutes'));
-        }
-
-        if ($request->filled('auth_bearer')) {
-            $attributes['auth_bearer'] = trim((string) $request->string('auth_bearer')) ?: null;
         }
 
         if ($attributes === []) {

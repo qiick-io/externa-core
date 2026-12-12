@@ -8,7 +8,6 @@ use App\Ai\Concerns\LogsAiToolUseTrait;
 use App\Ai\Support\CmsImport\CmsImportProfiles;
 use App\Ai\Support\SafeRemoteFetcher;
 use App\Ai\Support\SafeRemoteUrlValidator;
-use App\Contracts\Ai\DeclaresSensitiveArgumentsContract;
 use App\Enums\PermissionEnum;
 use App\Jobs\ImportCollectionJob;
 use App\Models\Collection;
@@ -25,12 +24,25 @@ use Throwable;
 /**
  * AI tool that imports collection records from a validated remote JSON URL.
  */
-class ImportRemoteJson implements Approvable, DeclaresSensitiveArgumentsContract, Tool
+class ImportRemoteJson implements Approvable, Tool
 {
     use ChecksAiPermissionsTrait;
     use ImportsCollectionRecordsTrait;
     use InteractsWithApprovals;
     use LogsAiToolUseTrait;
+
+    /**
+     * Token of a sync source a scheduled ImportCollectionJob runs, read from its encrypted column.
+     * Never a model argument: the assistant handles no credentials, so it imports public URLs only.
+     */
+    private ?string $storedBearer = null;
+
+    public function withStoredBearer(?string $bearer): static
+    {
+        $this->storedBearer = $bearer;
+
+        return $this;
+    }
 
     private const DEFAULT_LIMIT = 200;
 
@@ -59,7 +71,7 @@ class ImportRemoteJson implements Approvable, DeclaresSensitiveArgumentsContract
             .'Fetches JSON, extracts a list of objects (supports raw arrays, {data:[...]}, {items:[...]}, or a single object), '
             .'optionally reshapes via profile=directus|wordpress, '
             .'flattens first-level keys (nested objects/arrays become JSON strings), creates the collection/fields when needed, then imports items. '
-            .'Use when the user pastes an API URL. Optional auth_bearer or auth_header for Authorization.';
+            .'Use when the user pastes a public API URL. It sends no credentials: URLs that need a token cannot be imported here.';
     }
 
     /**
@@ -79,8 +91,6 @@ class ImportRemoteJson implements Approvable, DeclaresSensitiveArgumentsContract
             $url = trim((string) $request->string('url'));
             $collectionId = $request->integer('collection_id');
             $collectionName = trim((string) $request->string('collection_name'));
-            $authBearer = trim((string) $request->string('auth_bearer'));
-            $authHeader = trim((string) $request->string('auth_header'));
             $upsertKey = trim((string) $request->string('upsert_key'));
             $dryRun = $request->boolean('dry_run');
             $profile = CmsImportProfiles::normalize((string) $request->string('profile'));
@@ -111,14 +121,13 @@ class ImportRemoteJson implements Approvable, DeclaresSensitiveArgumentsContract
                     $collectionId,
                     $collectionName,
                     $upsertKey,
-                    $authBearer !== '' ? $authBearer : $authHeader,
                     null,
                     $profile,
                 );
             }
 
             try {
-                $payload = $this->fetchJson($url, $authBearer, $authHeader);
+                $payload = $this->fetchJson($url);
             } catch (Throwable) {
                 return 'Error: Unable to download JSON.';
             }
@@ -142,7 +151,6 @@ class ImportRemoteJson implements Approvable, DeclaresSensitiveArgumentsContract
                     $collectionId,
                     $collectionName,
                     $upsertKey,
-                    $authBearer !== '' ? $authBearer : $authHeader,
                     $totalFound,
                     $profile,
                 );
@@ -228,14 +236,6 @@ class ImportRemoteJson implements Approvable, DeclaresSensitiveArgumentsContract
     }
 
     /**
-     * @return list<string>
-     */
-    public function sensitiveArguments(): array
-    {
-        return ['auth_bearer', 'auth_header'];
-    }
-
-    /**
      * @return array<string, mixed>
      */
     public function schema(JsonSchema $schema): array
@@ -245,10 +245,6 @@ class ImportRemoteJson implements Approvable, DeclaresSensitiveArgumentsContract
             'collection_id' => $schema->integer()->description('Target collection id (optional if collection_name is set)'),
             'collection_name' => $schema->string()->description(
                 'Collection name: find existing or create new. If omitted with no collection_id, derived from the URL path'
-            ),
-            'auth_bearer' => $schema->string()->description('Optional Bearer token (sent as Authorization: Bearer …)'),
-            'auth_header' => $schema->string()->description(
-                'Optional full Authorization header value (e.g. "Bearer xxx"). Ignored when auth_bearer is set'
             ),
             'limit' => $schema->integer()->description(
                 'Max records to import (default '.self::DEFAULT_LIMIT.', max '.self::MAX_LIMIT.')'
@@ -268,7 +264,6 @@ class ImportRemoteJson implements Approvable, DeclaresSensitiveArgumentsContract
         int $collectionId,
         string $collectionName,
         string $upsertKey,
-        string $authBearer,
         ?int $total = null,
         ?string $profile = null,
     ): string {
@@ -280,7 +275,6 @@ class ImportRemoteJson implements Approvable, DeclaresSensitiveArgumentsContract
             collectionId: $collectionId > 0 ? $collectionId : null,
             collectionName: $collectionName !== '' ? $collectionName : null,
             upsertKey: $upsertKey !== '' ? $upsertKey : null,
-            authBearer: $authBearer !== '' ? $authBearer : null,
             profile: $profile,
         );
         $job->setQueuedTotal($total);
@@ -298,16 +292,14 @@ class ImportRemoteJson implements Approvable, DeclaresSensitiveArgumentsContract
     /**
      * @return array<string, mixed>|list<mixed>
      */
-    private function fetchJson(string $url, string $authBearer, string $authHeader): array
+    private function fetchJson(string $url): array
     {
         $headers = [
             'Accept' => 'application/json',
         ];
 
-        if ($authBearer !== '') {
-            $headers['Authorization'] = 'Bearer '.$authBearer;
-        } elseif ($authHeader !== '') {
-            $headers['Authorization'] = $authHeader;
+        if ($this->storedBearer !== null && $this->storedBearer !== '') {
+            $headers['Authorization'] = 'Bearer '.$this->storedBearer;
         }
 
         $fetched = SafeRemoteFetcher::get(

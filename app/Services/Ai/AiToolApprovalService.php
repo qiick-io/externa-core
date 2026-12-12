@@ -20,7 +20,6 @@ class AiToolApprovalService
     public function __construct(
         private readonly AiToolArgumentRedactorService $redactor,
         private readonly AiToolWriteGateService $writeGate,
-        private readonly AiSensitiveToolArgumentService $sensitive,
     ) {}
 
     /**
@@ -37,17 +36,15 @@ class AiToolApprovalService
     ): PendingToolCall {
         $ttl = max(1, (int) config('ai.tools.approval_ttl_minutes', 15));
 
-        $expiresAt ??= now()->addMinutes($ttl);
-
-        // Credentials are sealed until the approval expires; the rest is kept so the approved call can run.
+        // Persist raw args so an approved call can still execute; audit/UI redact separately.
         return PendingToolCall::query()->create([
             'tool' => $tool,
             'surface' => $surface,
-            'arguments' => $this->sensitive->seal($tool, $arguments, $expiresAt),
+            'arguments' => $arguments,
             'status' => PendingToolCallStatusEnum::Pending,
             'requested_by' => $actor instanceof User ? $actor->id : null,
             'api_key_id' => $apiKey?->id,
-            'expires_at' => $expiresAt,
+            'expires_at' => $expiresAt ?? now()->addMinutes($ttl),
         ]);
     }
 

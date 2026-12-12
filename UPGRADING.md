@@ -86,46 +86,55 @@ the next sign-in.
    overlap gets bcrypt or Argon2id depending on which process served it. A
    1.5 process must never run next to the Argon2id release.
 
-### Passwords and tokens removed from stored AI tool calls
+### The AI assistant no longer handles credentials
 
 Releases before 1.6 kept tool call arguments as the model sent them. That included the
-`password` argument of the AI assistant's user tool, and the Bearer token or
-Authorization header given to **ImportRemoteJson** and **ManageAiSyncSources**. They
-were stored in the conversation history (`agent_conversation_messages.steps`), both in
-the stored tool call and in the provider's raw replay blocks. MCP calls waiting for
-approval kept the same arguments in `pending_tool_calls.arguments`. 1.6 stores none of
-them, and the upgrade removes them from the database:
+`password` argument of the AI user tool, and the `auth_bearer` / `auth_header`
+credentials of **ImportRemoteJson** and **ManageAiSyncSources**. They were stored in the
+conversation history (`agent_conversation_messages.steps`), both in the stored tool call
+and in the provider's raw replay blocks. MCP calls waiting for approval kept them in
+`pending_tool_calls.arguments`.
 
-- **Credentials are never stored in clear.** These tools mark credential arguments
-  `writeOnly` in their input schema. A call that runs at once uses the value in memory
-  and is stored with `[redacted]`. A call that waits for approval (in the chat or over
-  MCP) is stored with a `[sealed:…]` reference instead. The value is kept encrypted in
-  the cache until the approval expires (`AI_TOOLS_APPROVAL_TTL`, 15 minutes by default),
-  and the approved call takes it back once. If the approval comes later, or the cache
-  was cleared, the tool refuses the call and the assistant asks for the credential
-  again. Chat approvals that carry a credential therefore now expire too. The chat
-  stream sends `[redacted]` in place of these values.
-- **Cache.** Sealed values live in the default cache store (`CACHE_STORE`). With the
-  `array` store, or one that the web and queue processes do not share, approved calls
-  that carry a credential are always refused.
+- **No credential arguments.** The AI tools no longer accept a password, Bearer token or
+  Authorization header. A call that sends one is refused and nothing runs. The assistant
+  imports and syncs **public URLs only**.
+- **Existing sync sources keep their token.** A token stored on a sync source
+  (`ai_sync_sources.auth_bearer`, encrypted) is still sent by the scheduled
+  `ai:run-sync-sources` import, from the server; the assistant never sees it. If the
+  assistant changes a source's URL, the stored token is cleared, so it is never sent to
+  a host the assistant chose. Externa has no screen for setting a sync source's token
+  yet; a source that needs one stays as it is.
+- **Only declared arguments are stored, shown, streamed or replayed.** An argument the
+  tool does not declare is dropped, and the call is marked with
+  `undeclared_arguments_removed: true`. A marked call that waits for approval is refused
+  when approved; ask the assistant again.
 - `php artisan migrate` (and `externa:upgrade` or the Docker entrypoint) runs
   `php artisan ai:scrub-tool-call-arguments` once. It reads assistant messages and
-  pending tool calls in batches of 200. It rewrites each stored tool call to the
-  arguments its tool declares and replaces each credential value with `[redacted]`. A
-  removed argument is listed by name under `undeclared_arguments_removed`, and the
-  step's replay blocks are emptied. Only the `steps` or `arguments` column of affected
-  rows changes; `updated_at` is kept.
+  pending tool calls in batches of 200 and applies the same rule. Each changed row is
+  re-read and written in its own short transaction, and the migration runs outside a
+  wrapping transaction, so a large history is never locked as a whole. Only the `steps`
+  or `arguments` column of affected rows changes, and `updated_at` is kept. A step that
+  lost an argument also loses its provider replay blocks.
 - The run writes one `ai_tool_arguments_scrubbed` entry to the activity log. It records
-  the number of rewritten messages and pending calls, and the names of the removed and
-  redacted arguments. Values are never logged.
+  counts and the names of the removed arguments, limited to known tool names and
+  identifier-like argument names. Values are never logged. A run that fails part-way
+  keeps the rows it already rewrote and records no entry; run it again.
 - The command is safe to run again; a second run changes nothing and logs nothing.
-- The cleanup is not reversible. Database backups taken before the upgrade still
-  contain the old values: expire them on your normal schedule, and run the command
-  again after restoring one.
-- A tool call that was still waiting for approval and lost an argument or a credential
-  is refused when it is approved; ask the assistant again.
-- Queued remote imports (`ImportCollectionJob`) are now encrypted on the queue, because
-  they carry the Bearer token. Jobs queued before the upgrade still run.
+- **Plan the cutover.** A process still running 1.5 code keeps storing the old arguments
+  until it stops. Run the command again after every 1.5 web and queue process has
+  stopped. `externa:upgrade` restarts queue workers, but it does not stop other web
+  replicas.
+- **Remaining copies are not cleaned.** The cleanup is not reversible, and it covers only
+  structured tool arguments. Database backups taken before the upgrade still contain
+  the old values, as do queued or failed job payloads and Horizon records written by
+  1.5, old log files, and any token a user typed into a chat message (stored as message
+  text). Expire them on your normal schedule, and run the command again after restoring
+  a backup.
+- The audit log redacts credential-named arguments (`password`, `auth_bearer`,
+  `auth_header`, `token`, …) even if `ai.tools.redact_keys` leaves them out. A failed
+  remote download now logs only the exception class, never the client message.
+- Queued imports (`ImportCollectionJob`) are encrypted on the queue, because a scheduled
+  sync carries its source's token. Jobs queued before the upgrade still run.
 
 ### Public registration (temporary fleet divergence)
 

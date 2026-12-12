@@ -1,13 +1,17 @@
 <?php
 
 use App\Ai\Agents\AppAssistant;
+use App\Ai\Support\SafeRemoteFetcher;
 use App\Ai\Tools\ImportRemoteJson;
 use App\Enums\PermissionEnum;
 use App\Models\Collection;
 use App\Models\CollectionItem;
 use App\Models\User;
 use Database\Seeders\PermissionSeeder;
+use Illuminate\Http\Client\ConnectionException;
+use Illuminate\JsonSchema\JsonSchemaTypeFactory;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 use Laravel\Ai\Tools\Request;
 use Spatie\Activitylog\Models\Activity;
 
@@ -151,42 +155,29 @@ test('import remote json tool denies without create permission', function () {
     Http::assertNothingSent();
 });
 
-test('import remote json tool redacts bearer token in activity log', function () {
+test('import remote json tool takes no credentials and never logs one it is given', function () {
     $user = grantAiPermissions(User::factory()->create(), [
         PermissionEnum::CanUseAi->value,
         PermissionEnum::CanCreateCollections->value,
     ]);
     $this->actingAs($user);
-
-    Http::fake([
-        'https://example.com/items*' => Http::response([
-            'items' => [
-                ['id' => 9, 'name' => 'Alpha'],
-            ],
-        ], 200),
-    ]);
-
+    Http::fake();
     $secret = 'super-secret-token-value-xyz';
 
-    (string) (new ImportRemoteJson)->handle(new Request([
+    $result = (string) (new ImportRemoteJson)->handle(new Request([
         'url' => 'https://example.com/items',
         'collection_name' => 'auth-import',
         'auth_bearer' => $secret,
+        'auth_header' => 'Bearer '.$secret,
+        'token:'.$secret => 'x',
     ]));
 
-    $activity = Activity::query()
-        ->where('event', 'ai_tool')
-        ->where('log_name', 'ai')
-        ->latest('id')
-        ->first();
+    $properties = Activity::query()->where('event', 'ai_tool')->where('log_name', 'ai')->latest('id')->sole()->properties->toArray();
 
-    expect($activity)->not->toBeNull();
-
-    $properties = $activity->properties->toArray();
-    $input = $properties['input'] ?? [];
-
-    expect($input['auth_bearer'] ?? null)->toBe('[redacted]')
+    expect((new ImportRemoteJson)->schema(new JsonSchemaTypeFactory))->not->toHaveKeys(['auth_bearer', 'auth_header'])
+        ->and($result)->toBe('Error: This tool does not accept: auth_bearer, auth_header, (unnamed). Nothing was changed.')
         ->and(json_encode($properties))->not->toContain($secret);
+    Http::assertNothingSent();
 });
 
 test('import remote json tool is only registered with create permission', function () {
@@ -238,4 +229,20 @@ test('import remote json tool imports a deep directus menu export from a recorde
     $collection = Collection::query()->where('name', 'directus-menu-deep')->firstOrFail();
 
     expect(CollectionItem::query()->where('collection_id', $collection->id)->count())->toBe(3);
+});
+
+test('a failed remote request logs and reports no client message, which can quote request headers', function () {
+    Log::spy();
+    Http::fake(fn () => throw new ConnectionException('Invalid header value: Bearer leaked-sync-token'));
+
+    try {
+        SafeRemoteFetcher::get('https://93.184.216.34/items', 1024, headers: ['Authorization' => 'Bearer leaked-sync-token']);
+        $thrown = null;
+    } catch (RuntimeException $exception) {
+        $thrown = $exception;
+    }
+
+    expect($thrown?->getMessage())->toBe('Remote download failed.')
+        ->and($thrown?->getPrevious())->toBeNull();
+    Log::shouldHaveReceived('warning')->withArgs(fn (string $message, array $context): bool => ! str_contains((string) json_encode($context), 'leaked-sync-token'));
 });

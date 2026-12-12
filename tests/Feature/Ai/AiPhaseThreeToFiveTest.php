@@ -17,7 +17,10 @@ use App\Models\CollectionField;
 use App\Models\CollectionItem;
 use App\Models\User;
 use Database\Seeders\PermissionSeeder;
+use Illuminate\Http\Client\Request as HttpRequest;
+use Illuminate\JsonSchema\JsonSchemaTypeFactory;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -188,6 +191,45 @@ test('sync source can be created and the command queues it', function () {
     Queue::assertPushed(ImportCollectionJob::class, fn (ImportCollectionJob $job): bool => (
         $job->userId === $user->id && $job->collectionId === $collection->id
     ));
+});
+
+test('a sync source sends its stored token only from the server and loses it when the assistant changes the URL', function () {
+    $user = grantAiPermissions(User::factory()->create(), [
+        PermissionEnum::CanUseAi->value,
+        PermissionEnum::CanCreateCollections->value,
+        PermissionEnum::CanEditCollections->value,
+    ]);
+    $this->actingAs($user);
+    $collection = Collection::factory()->create();
+    $source = AiSyncSource::query()->create([
+        'user_id' => $user->id,
+        'collection_id' => $collection->id,
+        'url' => 'https://93.184.216.34/products',
+        'interval_minutes' => 15,
+        'auth_bearer' => 'stored-sync-token',
+        'enabled' => true,
+    ]);
+    Http::fake(['https://93.184.216.34/*' => Http::response(['items' => [['id' => 1, 'name' => 'Alpha']]])]);
+
+    dispatch_sync(new ImportCollectionJob(
+        userId: $user->id,
+        conversationId: null,
+        sourceType: 'remote_json',
+        url: $source->url,
+        collectionId: $collection->id,
+        authBearer: $source->auth_bearer,
+        syncSourceId: $source->id,
+    ));
+
+    Http::assertSent(fn (HttpRequest $request): bool => $request->header('Authorization') === ['Bearer stored-sync-token']);
+    expect((new ManageAiSyncSources)->schema(new JsonSchemaTypeFactory))->not->toHaveKey('auth_bearer');
+    $this->actingAs($user); // the job signs its user out when it ends
+
+    expect((string) (new ManageAiSyncSources)->handle(new Request(['action' => 'update', 'source_id' => $source->id, 'url' => $source->url, 'interval_minutes' => 30])))->toContain('"ok": true');
+    expect($source->fresh()->auth_bearer)->toBe('stored-sync-token');
+
+    expect((string) (new ManageAiSyncSources)->handle(new Request(['action' => 'update', 'source_id' => $source->id, 'url' => 'https://93.184.216.35/products'])))->toContain('"ok": true');
+    expect($source->fresh()->auth_bearer)->toBeNull();
 });
 
 test('collection import webhook rejects bad signature and accepts valid HMAC', function () {

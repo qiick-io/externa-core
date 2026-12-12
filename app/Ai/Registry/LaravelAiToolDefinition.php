@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Ai\Registry;
 
-use App\Contracts\Ai\DeclaresSensitiveArgumentsContract;
 use App\Contracts\Ai\ToolDefinitionContract;
 use App\Enums\AiToolKindEnum;
 use Illuminate\Contracts\Auth\Authenticatable;
@@ -48,13 +47,6 @@ final class LaravelAiToolDefinition implements ToolDefinitionContract
         )->toArray();
 
         $schema['properties'] ??= (object) [];
-
-        // JSON Schema `writeOnly`: the value is sent to the tool but never returned or stored.
-        foreach ($this->tool instanceof DeclaresSensitiveArgumentsContract ? $this->tool->sensitiveArguments() : [] as $name) {
-            if (is_array($schema['properties']) && is_array($schema['properties'][$name] ?? null)) {
-                $schema['properties'][$name]['writeOnly'] = true;
-            }
-        }
 
         return $schema;
     }

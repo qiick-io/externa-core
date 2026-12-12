@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Ai\Support;
 
-use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use RuntimeException;
@@ -52,20 +51,15 @@ final class SafeRemoteFetcher
                 ->withHeaders($headers);
 
             $response = $pending->get($authorized['url']);
-        } catch (ConnectionException $exception) {
-            Log::warning('SafeRemoteFetcher connection failed', [
-                'host' => $host,
-                'message' => $exception->getMessage(),
-            ]);
-
-            throw new RuntimeException('Remote download failed.', 0, $exception);
         } catch (Throwable $exception) {
+            // Client messages can quote request headers (a sync source's Bearer token), so log
+            // the exception class only and do not chain it into what callers report.
             Log::warning('SafeRemoteFetcher request failed', [
                 'host' => $host,
-                'message' => $exception->getMessage(),
+                'error' => $exception::class,
             ]);
 
-            throw new RuntimeException('Remote download failed.', 0, $exception);
+            throw new RuntimeException('Remote download failed.');
         }
 
         $status = $response->status();

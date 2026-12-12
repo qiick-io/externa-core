@@ -157,7 +157,7 @@ it('never returns a password argument stored by an earlier release to the chat',
 
     $response = $this->actingAs($user)->getJson(route('ai.conversations.show', $conversationId))->assertOk();
 
-    expect($response->json("{$path}.password"))->toBe('[redacted]')
+    expect($response->json($path))->not->toHaveKey('password')
         ->and($response->json("{$path}.email"))->toBe('new.person@example.com')
         ->and($response->getContent())->not->toContain(AI_CREDENTIAL_PASSWORD);
 })->with([

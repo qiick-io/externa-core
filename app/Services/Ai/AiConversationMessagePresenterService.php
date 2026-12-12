@@ -88,11 +88,11 @@ class AiConversationMessagePresenterService
      */
     private function withoutCredentials(array $calls): array
     {
-        $redactor = app(AiToolArgumentRedactorService::class);
+        $allowlist = app(AiToolArgumentAllowlistService::class);
 
         return array_values(array_map(
             fn (array $call): array => is_array($call['arguments'] ?? null)
-                ? [...$call, 'arguments' => $redactor->redactCredentials($call['arguments'])]
+                ? [...$call, 'arguments' => $allowlist->displayed((string) ($call['name'] ?? ''), $call['arguments'])]
                 : $call,
             array_filter($calls, 'is_array'),
         ));
@@ -159,7 +159,7 @@ class AiConversationMessagePresenterService
         return [
             'id' => is_string($toolCall['id'] ?? null) ? $toolCall['id'] : '',
             'name' => is_string($toolCall['name'] ?? null) ? $toolCall['name'] : 'tool',
-            'arguments' => is_array($toolCall['arguments'] ?? null) ? app(AiToolArgumentRedactorService::class)->redactCredentials($toolCall['arguments']) : [],
+            'arguments' => is_array($toolCall['arguments'] ?? null) ? app(AiToolArgumentAllowlistService::class)->displayed(is_string($toolCall['name'] ?? null) ? $toolCall['name'] : '', $toolCall['arguments']) : [],
             'state' => $state,
             'result' => $failed ? null : $result,
             'error' => $failed ? (is_string($result) ? $result : (json_encode($result, JSON_UNESCAPED_UNICODE) ?: null)) : null,

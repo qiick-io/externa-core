@@ -167,7 +167,6 @@ class ImportCollectionJob implements ShouldBeEncrypted, ShouldQueue
             'collection_name' => $this->collectionName,
             'upsert_key' => $this->upsertKey,
             'dry_run' => $this->dryRun,
-            'auth_bearer' => $this->authBearer,
             'profile' => $this->profile,
             'limit' => 500,
         ];
@@ -180,6 +179,10 @@ class ImportCollectionJob implements ShouldBeEncrypted, ShouldQueue
 
         if ($tool === null) {
             return 'Error: Tipo sorgente non supportato.';
+        }
+
+        if ($tool instanceof ImportRemoteJson) {
+            $tool->withStoredBearer($this->authBearer);
         }
 
         // Tools refuse arguments their schema does not declare, so pass only this tool's own.
