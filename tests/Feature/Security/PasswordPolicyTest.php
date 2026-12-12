@@ -7,6 +7,7 @@ use App\Models\User;
 use App\Services\Settings\ProjectSettingsService;
 use App\Services\Settings\SettingsRepositoryService;
 use Database\Seeders\PermissionSeeder;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Http;
@@ -134,14 +135,16 @@ it('logs each breach check change with its old and new value', function () {
     $this->seed(PermissionSeeder::class);
     $admin = User::factory()->create();
     $admin->givePermissionTo(PermissionEnum::CanManageProjectSettings->value);
-    $latestChanges = fn (): mixed => Activity::query()->where('event', 'settings_updated')->latest('id')->first()?->properties['changes'] ?? null;
+    // MySQL's JSON column reorders object keys: sort them so the strict comparison is engine-independent.
+    $latestChanges = fn (): mixed => collect(Activity::query()->where('event', 'settings_updated')->latest('id')->first()?->properties['changes'] ?? null)
+        ->map(fn (array $change): array => Arr::sortRecursive($change))->sortKeys()->all() ?: null;
 
     $this->actingAs($admin)->put(route('project.security.update'), baseSecurityPayload(['breach_check' => true]))->assertSessionHasNoErrors();
-    expect($latestChanges())->toBe(['breach_check' => ['old' => false, 'new' => true]]);
+    expect($latestChanges())->toBe(['breach_check' => ['new' => true, 'old' => false]]);
 
     $this->put(route('project.security.update'), baseSecurityPayload(['breach_check' => true, 'login_max_attempts' => 6]))->assertSessionHasNoErrors();
     expect($latestChanges())->toBeNull();
 
     $this->put(route('project.security.update'), baseSecurityPayload(['breach_check' => false]))->assertSessionHasNoErrors();
-    expect($latestChanges())->toBe(['breach_check' => ['old' => true, 'new' => false]]);
+    expect($latestChanges())->toBe(['breach_check' => ['new' => false, 'old' => true]]);
 });
