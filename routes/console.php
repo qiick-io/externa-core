@@ -31,4 +31,6 @@ Schedule::when(static fn (): bool => ! app(ResourceGrantRollbackService::class)-
     Schedule::command('collections:prune-revisions')->daily();
     Schedule::command('api-keys:notify-expiring')->daily()->onOneServer();
     Schedule::command('mcp:prune-unused-oauth-clients')->hourly()->onOneServer();
+    // Revoked and long-expired OAuth rows; keeps refresh lineage until it expires (PurgeMcpOAuthTokensCommand).
+    Schedule::command('passport:purge')->daily()->onOneServer()->withoutOverlapping();
 });
