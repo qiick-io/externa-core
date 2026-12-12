@@ -65,11 +65,14 @@ the next sign-in.
    `rehash_on_login` is `true`, and run `php artisan access:check` on every
    host. A cache left over from this release still shows `bcrypt`. Then
    restart every web and queue process as in step 2.
-4. Pause password resets, password changes and administrator password edits
-   while processes of this release and of the Argon2id release serve traffic
-   side by side (a rolling deploy, or a rollback to this release), or stop
-   every process of one release before the other serves traffic, as the
-   laravel-access rollout guide requires: a password written during the
+4. While processes of this release and of the Argon2id release serve
+   traffic side by side (a rolling deploy, or the whole of a rollback to this
+   release), pause every password write: registration, first-run setup,
+   **Forgot password** resets, password changes under **Settings**,
+   administrator user create and edit, the AI assistant's user tool and
+   `db:seed` with `INITIAL_SUPER_ADMIN_PASSWORD`. Alternatively, stop every
+   process of one release before any process of the other serves traffic.
+   This is the laravel-access rollout rule: a password written during the
    overlap gets bcrypt or Argon2id depending on which process served it. A
    1.5 process must never run next to the Argon2id release.
 

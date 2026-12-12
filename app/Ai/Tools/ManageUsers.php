@@ -219,14 +219,44 @@ class ManageUsers implements Approvable, ClassifiesToolActionsContract, Tool
 
         $this->logAiMutation($user, 'create_user');
         $user->load('roles:id,name');
-        // The user chooses their own password through the reset link; the assistant never sees one.
-        $passwordLink = Password::broker()->sendResetLink(['email' => $user->email]);
+        $isEmailSent = $this->sendPasswordSetupEmail($user);
 
         return json_encode([
             'ok' => true,
             'user' => $this->serializeUser($user),
-            'password_setup_email_sent' => $passwordLink === Password::RESET_LINK_SENT,
+            'password_setup_email_sent' => $isEmailSent,
+            'password_setup' => $isEmailSent
+                ? 'The user received an email to choose a password.'
+                : 'The user has no password yet and no email was sent. Once mail delivery works they can use Forgot password, or an administrator can set a password in the Users edit drawer.',
         ], JSON_PRETTY_PRINT) ?: '{}';
+    }
+
+    /**
+     * The user chooses their own password through Fortify's reset link; the assistant never
+     * sees one. A log or array mailer would only write the live link to a log, so those
+     * (alone or inside a failover) never get it.
+     */
+    private function sendPasswordSetupEmail(User $user): bool
+    {
+        $mailers = config('mail.mailers');
+        $default = (string) config('mail.default');
+        $mailer = is_array($mailers) ? ($mailers[$default] ?? null) : null;
+        $chain = is_array($mailer) && in_array($mailer['transport'] ?? null, ['failover', 'roundrobin'], true)
+            ? (array) ($mailer['mailers'] ?? [])
+            : [$default];
+        $transports = array_map(fn (mixed $name): mixed => is_array($mailers) ? ($mailers[$name]['transport'] ?? null) : null, $chain);
+
+        if ($transports === [] || array_intersect($transports, ['log', 'array', null]) !== []) {
+            return false;
+        }
+
+        try {
+            return Password::broker(config('fortify.passwords'))->sendResetLink(['email' => $user->email]) === Password::RESET_LINK_SENT;
+        } catch (Throwable $exception) {
+            report($exception);
+
+            return false;
+        }
     }
 
     private function updateUser(Request $request): string

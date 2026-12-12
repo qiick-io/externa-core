@@ -9,10 +9,15 @@ use App\Models\User;
 use Database\Seeders\PermissionSeeder;
 use Illuminate\Auth\Notifications\ResetPassword;
 use Illuminate\JsonSchema\JsonSchemaTypeFactory;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Facades\Password;
 use Illuminate\Support\Str;
+use Laravel\Ai\Contracts\ConversationStore;
 use Laravel\Ai\Enums\MessageStatus;
+use Laravel\Ai\Models\Conversation;
 use Laravel\Ai\Models\ConversationMessage;
+use Laravel\Ai\Responses\Data\ToolCall;
 use Laravel\Ai\Tools\Request;
 
 const AI_CREDENTIAL_PASSWORD = 'harbour-lantern-copper';
@@ -58,24 +63,91 @@ it('offers the model no password argument', function () {
     expect((new ManageUsers)->schema(new JsonSchemaTypeFactory))->not->toHaveKey('password');
 });
 
-it('creates a user without a password and emails a link to choose one', function () {
-    Notification::fake();
-    $this->actingAs(grantAiPermissions(User::factory()->create(), [
+function createUserThroughAi(string $email = 'ai.created@example.com'): array
+{
+    test()->actingAs(grantAiPermissions(User::factory()->create(), [
         PermissionEnum::CanUseAi->value,
         PermissionEnum::CanCreateUsers->value,
     ]));
 
-    $result = json_decode((string) (new ManageUsers)->handle(new Request([
+    return json_decode((string) (new ManageUsers)->handle(new Request([
         'action' => 'create',
         'first_name' => 'Ai',
-        'email' => 'ai.created@example.com',
+        'email' => $email,
     ])), true);
+}
+
+it('creates a user without a password and emails a link through a delivering mailer', function () {
+    Notification::fake();
+    config(['mail.default' => 'smtp']);
+
+    $result = createUserThroughAi();
 
     $user = User::query()->where('email', 'ai.created@example.com')->firstOrFail();
     expect($result['ok'] ?? null)->toBeTrue()
         ->and($result['password_setup_email_sent'] ?? null)->toBeTrue()
         ->and($user->password)->toBeNull();
     Notification::assertSentTo($user, ResetPassword::class);
+});
+
+it('sends no reset link through a mailer that only logs or keeps it, and says so', function (string $mailer) {
+    Notification::fake();
+    config(['mail.default' => $mailer]);
+
+    $result = createUserThroughAi();
+
+    expect($result['ok'] ?? null)->toBeTrue()
+        ->and($result['password_setup_email_sent'] ?? null)->toBeFalse()
+        ->and($result['password_setup'] ?? '')->toContain('no email was sent');
+    Notification::assertNothingSent();
+})->with(['log', 'array', 'failover']);
+
+it('keeps the created user and reports no email when sending fails', function () {
+    config(['mail.default' => 'smtp']);
+    Password::shouldReceive('broker')->andThrow(new RuntimeException('Connection refused'));
+
+    $result = createUserThroughAi();
+
+    expect($result['ok'] ?? null)->toBeTrue()
+        ->and($result['password_setup_email_sent'] ?? null)->toBeFalse()
+        ->and(User::query()->where('email', 'ai.created@example.com')->exists())->toBeTrue();
+});
+
+it('drops an argument the tool does not declare before storing, approving or replaying a call', function () {
+    Notification::fake();
+    config(['ai.tools.write_enabled' => true, 'ai.tools.write_allow' => ['ManageUsers'], 'mail.default' => 'smtp']);
+    $user = grantAiPermissions(User::factory()->create(), [PermissionEnum::CanUseAi->value, PermissionEnum::CanCreateUsers->value]);
+    AppAssistant::fake([
+        new ToolCall('call_create', 'ManageUsers', ['action' => 'create', 'first_name' => 'Ai', 'email' => 'invented@example.com', 'password' => AI_CREDENTIAL_PASSWORD]),
+        'Created.',
+    ]);
+    $this->actingAs($user);
+
+    $this->post(route('ai.chat'), ['message' => 'Create a user'])->assertOk()->streamedContent();
+    $conversationId = (string) Conversation::query()->value('id');
+
+    expect(DB::table('agent_conversation_messages')->where('conversation_id', $conversationId)->pluck('steps')->implode(''))
+        ->not->toContain(AI_CREDENTIAL_PASSWORD);
+
+    $this->post(route('ai.chat'), ['conversation_id' => $conversationId, 'approvals' => [['id' => 'call_create', 'approved' => true]]])
+        ->assertOk()->streamedContent();
+
+    expect(User::query()->where('email', 'invented@example.com')->exists())->toBeTrue()
+        ->and(User::query()->where('email', 'invented@example.com')->value('password'))->toBeNull()
+        ->and(DB::table('agent_conversation_messages')->pluck('steps')->implode(''))->not->toContain(AI_CREDENTIAL_PASSWORD);
+});
+
+it('replays a row stored by an earlier release without its undeclared arguments or raw provider blocks', function () {
+    $user = User::factory()->create();
+    $conversationId = conversationWithPasswordCall($user, MessageStatus::Completed, isAnswered: true);
+    $steps = json_decode((string) DB::table('agent_conversation_messages')->where('conversation_id', $conversationId)->value('steps'), true);
+    $steps[0]['replay_blocks'] = [['type' => 'tool_use', 'input' => ['password' => AI_CREDENTIAL_PASSWORD]]];
+    DB::table('agent_conversation_messages')->where('conversation_id', $conversationId)->update(['steps' => json_encode($steps)]);
+
+    $replayed = app(ConversationStore::class)->getLatestConversationMessages($conversationId, 10);
+
+    expect(serialize($replayed))->not->toContain(AI_CREDENTIAL_PASSWORD)
+        ->and(serialize($replayed))->toContain('new.person@example.com');
 });
 
 it('refuses a password on create and update without writing anything', function (string $action) {
