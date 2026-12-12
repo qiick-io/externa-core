@@ -34,7 +34,7 @@ test('single delete is refused while active API keys still use the role', functi
     expect(Role::query()->whereKey($role->id)->exists())->toBeTrue()
         ->and(ApiKey::query()->where('role_id', $role->id)->count())->toBe(2)
         ->and(Gate::forUser($this->actor)->inspect('delete', $role)->message())
-        ->toBe('This role cannot be deleted while 2 API key(s) still use it.');
+        ->toBe('This role cannot be deleted while 2 API keys still use it.');
 });
 
 test('single delete is refused while only revoked API keys still use the role', function (): void {
@@ -47,7 +47,14 @@ test('single delete is refused while only revoked API keys still use the role', 
     expect(Role::query()->whereKey($role->id)->exists())->toBeTrue()
         ->and(ApiKey::query()->where('role_id', $role->id)->count())->toBe(1)
         ->and(Gate::forUser($this->actor)->inspect('delete', $role)->message())
-        ->toBe('This role cannot be deleted while 1 API key(s) still use it.');
+        ->toBe('This role cannot be deleted while 1 API key still uses it.');
+
+    app()->setLocale('it');
+    expect(Gate::forUser($this->actor)->inspect('delete', $role)->message())
+        ->toBe('Questo ruolo non può essere eliminato mentre 1 chiave API lo usa ancora.');
+    app()->setLocale('de');
+    expect(Gate::forUser($this->actor)->inspect('delete', $role)->message())
+        ->toBe('Diese Rolle kann nicht gelöscht werden, solange noch 1 API-Schlüssel sie verwendet.');
 });
 
 test('bulk delete skips roles that API keys still use and reports them', function (): void {
@@ -63,7 +70,7 @@ test('bulk delete skips roles that API keys still use and reports them', functio
         ->assertRedirect()
         ->assertSessionHas(
             'success',
-            '1 role(s) deleted. 1 role(s) skipped because API keys still use them.',
+            '1 role deleted. 1 role skipped because API keys still use it.',
         );
 
     expect(Role::query()->whereKey($bound->id)->exists())->toBeTrue()
@@ -85,7 +92,7 @@ test('bulk delete reports when every selected role is skipped for API keys', fun
         ->assertRedirect()
         ->assertSessionHas(
             'success',
-            '2 role(s) skipped because API keys still use them.',
+            '2 roles skipped because API keys still use them.',
         );
 
     expect(Role::query()->whereKey([$first->id, $second->id])->count())->toBe(2);

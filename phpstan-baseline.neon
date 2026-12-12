@@ -589,12 +589,6 @@ parameters:
 			path: app/Services/Chat/ChatUnreadService.php
 
 		-
-			message: '#^Parameter \$error of class App\\Data\\Collections\\FieldConvertResultData constructor expects string\|null, array\|string\|null given\.$#'
-			identifier: argument.type
-			count: 1
-			path: app/Services/Collections/CollectionFieldConvertService.php
-
-		-
 			message: '#^Parameter \$items of class App\\Data\\Collections\\FieldConvertResultData constructor expects list\<array\{item_id\: int, status\: ''failed''\|''ok''\|''skipped''\|''unchanged'', reason\: string\|null, has_draft\: bool, published_before\: mixed, published_after\: mixed, draft_before\: mixed, draft_after\: mixed\}\>, list\<array\{item_id\: int, status\: string, reason\: string\|null, has_draft\: bool, published_before\: mixed, published_after\: mixed, draft_before\: mixed, draft_after\: mixed\}\> given\.$#'
 			identifier: argument.type
 			count: 2

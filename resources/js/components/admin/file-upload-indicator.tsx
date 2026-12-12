@@ -110,11 +110,7 @@ function buildSummaryLabel(
         });
     }
 
-    if (completedUploads.length === 1) {
-        return t('files.uploadIndicator.oneComplete');
-    }
-
-    return t('files.uploadIndicator.manyComplete', {
+    return t('files.uploadIndicator.completeCount', {
         count: completedUploads.length,
     });
 }
