@@ -51,7 +51,8 @@
         "sort": "Ordina",
         "collapse": "Comprimi",
         "expand": "Espandi",
-        "pageOf": "Pagina {{page}} di {{total}}"
+        "pageOf": "Pagina {{page}} di {{total}}",
+        "examplePlaceholder": "es. {{example}}"
     },
     "picker": {
         "search": "Cerca…",
@@ -749,7 +750,7 @@
                 "breadcrumb": "Integrazioni",
                 "head": "Integrazioni"
             },
-            "deployHookNamePlaceholder": "Produzione",
+            "deployHookNamePlaceholder": "es. Produzione",
             "oidcAutoLink": "Collega utenti esistenti tramite email verificata",
             "oidcAutoLinkHint": "Se attivo, un accesso SSO con email verificata già presente in locale viene collegato a quell'account. Attivalo solo per un IdP attendibile in cui gli utenti non possono scegliere un'email arbitraria.",
             "oidcOnly": "Modalità solo SSO",
@@ -1013,7 +1014,7 @@
             "approvalsRequiredHint": "Gli editor inviano le bozze in revisione. Pubblica resta bloccato finché un revisore non approva. Richiede versioning.",
             "previewUrl": "URL Live Preview",
             "previewUrlHint": "Template frontend con token: {{id}}, {{slug}}, {{collection}}, {{locale}}, {{version}}, {{token}}. Vuoto = default in Impostazioni progetto.",
-            "previewUrlPlaceholder": "https://example.com/preview/{{collection}}/{{id}}?version={{version}}&token={{token}}",
+            "previewUrlPlaceholder": "es. https://example.com/preview/{{collection}}/{{id}}?version={{version}}&token={{token}}",
             "revisionRetention": "Conservazione revisioni",
             "revisionRetentionHint": "Lascia vuoto per usare il default di progetto (Impostazioni → Progetto → Conservazione revisioni). Vuoto a entrambi i livelli conserva le revisioni per sempre. I limiti valgono sugli snapshot della cronologia (anche se Bozza/Pubblica è disattivato).",
             "revisionRetentionCount": "Revisioni massime",
@@ -1838,7 +1839,7 @@
                 "fieldCount_one": "{{count}} campo",
                 "fieldCount_many": "{{count}} campi",
                 "fieldCount_other": "{{count}} campi",
-                "labelPlaceholder": "Testo formattato",
+                "labelPlaceholder": "es. Testo formattato",
                 "i18n": "I18n",
                 "remove": "Rimuovi",
                 "conditions": "Condizioni (rispetto agli altri campi del blocco)",
@@ -2698,7 +2699,10 @@
         "selected": "Selezionato",
         "sheetDescription": "Scegli un campo, poi i suoi valori. Le modifiche si applicano subito.",
         "timeRange": "Periodo",
-        "to": "A"
+        "to": "A",
+        "selectedValues_one": "{{count}} selezionato",
+        "selectedValues_many": "{{count}} selezionati",
+        "selectedValues_other": "{{count}} selezionati"
     },
     "unsavedChanges": {
         "title": "Modifiche non salvate",
@@ -3335,14 +3339,24 @@
             "expiresAtDescription": "La chiave smette di funzionare a quest’ora. Scegli una scadenza entro {{maximum}} giorni.",
             "ipAllowlist": "Indirizzi IP consentiti",
             "ipAllowlistDescription": "Indirizzi o intervalli CIDR, separati da virgole. Le richieste da qualsiasi altro indirizzo vengono rifiutate.",
-            "ipAllowlistPlaceholder": "203.0.113.4, 10.0.0.0/8",
+            "ipAllowlistPlaceholder": "es. 203.0.113.4, 10.0.0.0/8",
             "rateLimit": "Richieste al minuto",
             "rateLimitDescription": "Le richieste oltre questo limite vengono rifiutate con 429 fino alla fine del minuto.",
             "role": "Ruolo",
             "selectRole": "Seleziona un ruolo",
             "create": "Crea chiave API",
             "createDescription": "Dai alla chiave il nome del client che la usa, scegli cosa può fare e imposta una scadenza obbligatoria entro {{maximum}} giorni.",
-            "expiryUnavailableTime": "Questo orario non esiste nel tuo fuso orario. Scegli un altro orario."
+            "expiryUnavailableTime": "Questo orario non esiste nel tuo fuso orario. Scegli un altro orario.",
+            "sections": {
+                "keyDetails": "Dettagli della chiave",
+                "permissions": "Permessi",
+                "expiry": "Scadenza",
+                "restrictions": "Restrizioni"
+            },
+            "nameHelpLabel": "Informazioni sul nome della chiave",
+            "expiresAtHelpLabel": "Informazioni sulla scadenza",
+            "ipAllowlistHelpLabel": "Informazioni sugli indirizzi IP consentiti",
+            "rateLimitHelpLabel": "Informazioni sul limite di richieste"
         },
         "scopes": {
             "legend": "Permessi",
@@ -3351,7 +3365,12 @@
             "unavailable": "Il tuo account non può concedere l’accesso a questa risorsa.",
             "unavailableLevel": "Il livello di accesso selezionato non è disponibile. Scegli un altro livello.",
             "read": "Lettura",
-            "write": "Scrittura"
+            "write": "Scrittura",
+            "helpLabel": "Informazioni sui permessi",
+            "setAll": "Imposta tutti a",
+            "setAllPlaceholder": "Scegli un livello",
+            "maximum": "Massimo disponibile",
+            "maximumAvailable": "Il massimo che puoi concedere: {{level}}."
         },
         "secret": {
             "createdTitle": "Copia la chiave per “{{name}}”",
@@ -3394,8 +3413,8 @@
             "confirm": "Revoca"
         },
         "effectiveAccess": {
-            "loading": "Verifica delle autorizzazioni della chiave…",
-            "unavailable": "Impossibile verificare le autorizzazioni di questa chiave."
+            "loading": "Verifica dell'accesso…",
+            "unavailable": "Impossibile verificare l'accesso."
         },
         "detail": {
             "title": "Dettagli della chiave API"
@@ -3511,5 +3530,10 @@
         "groupGeneral": "Generale",
         "groupNavigation": "Navigazione",
         "groupList": "Elenco"
+    },
+    "dataTable": {
+        "selectedRows_one": "{{count}} selezionato",
+        "selectedRows_many": "{{count}} selezionati",
+        "selectedRows_other": "{{count}} selezionati"
     }
 }

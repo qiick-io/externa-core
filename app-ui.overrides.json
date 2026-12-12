@@ -31,7 +31,7 @@
     "resources/js/components/admin/date-picker.tsx": "Carry existing browser test hooks through the shared DatePicker when it replaces native Externa date fields.",
     "resources/js/lib/date-picker.ts": "Keep the shared date and clock helpers plus a parser for Externa collection fields that accept seconds.",
     "resources/js/components/admin/time-picker.tsx": "Externa collection fields use the same time picker with optional seconds and preserve their existing read-only and validation states.",
-    "resources/js/components/api-keys/api-key-form.tsx": "Backports the shared role Combobox and timezone-aware issue form from app-ui #424 before the next fleet registry pin.",
+    "resources/js/components/api-keys/api-key-form.tsx": "Backports the shared role Combobox, the timezone-aware issue form and the shared section titles (Key details, Permissions, Expiry, Restrictions, separated by dividers, no extra expiry description) from the registry form. Keeps Externa's scope picker and inline field hints until Externa adopts the registry scope picker and field-help.",
     "resources/js/lib/format.ts": "Externa keeps product-specific format helpers beyond the shared registry format module (#917 pin bump).",
     "resources/js/components/admin/filter-bar.tsx": "Externa filter-bar keeps product filter wiring; registry parity deferred while settings map pin lands (#917).",
     "resources/js/components/admin/data-table.tsx": "Externa data-table keeps loading and empty-state behaviour used by admin tables; registry empty-row extraction deferred (#917).",

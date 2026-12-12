@@ -49,7 +49,8 @@
         "sort": "Sort",
         "collapse": "Collapse",
         "expand": "Expand",
-        "pageOf": "Page {{page}} of {{total}}"
+        "pageOf": "Page {{page}} of {{total}}",
+        "examplePlaceholder": "e.g. {{example}}"
     },
     "picker": {
         "search": "Search…",
@@ -743,7 +744,7 @@
                 "breadcrumb": "Integrations",
                 "head": "Integrations"
             },
-            "deployHookNamePlaceholder": "Production",
+            "deployHookNamePlaceholder": "e.g. Production",
             "oidcAutoLink": "Link existing users by verified email",
             "oidcAutoLinkHint": "When on, an SSO login with a verified email that already exists locally is linked to that account. Turn on only for a trusted IdP where users cannot choose an arbitrary email.",
             "oidcOnly": "SSO-only mode",
@@ -1007,7 +1008,7 @@
             "approvalsRequiredHint": "Editors submit drafts for review. Publish is blocked until a reviewer approves. Requires versioning.",
             "previewUrl": "Live Preview URL",
             "previewUrlHint": "Frontend template with tokens: {{id}}, {{slug}}, {{collection}}, {{locale}}, {{version}}, {{token}}. Leave empty to use Project settings default.",
-            "previewUrlPlaceholder": "https://example.com/preview/{{collection}}/{{id}}?version={{version}}&token={{token}}",
+            "previewUrlPlaceholder": "e.g. https://example.com/preview/{{collection}}/{{id}}?version={{version}}&token={{token}}",
             "revisionRetention": "Revision retention",
             "revisionRetentionHint": "Leave empty to use the project default (Settings → Project → Revision retention). Empty at both levels keeps revisions forever. Limits apply to history snapshots (including when Draft/Publish is off).",
             "revisionRetentionCount": "Max revisions",
@@ -1820,7 +1821,7 @@
                 "blockN": "Block {{n}}",
                 "fieldCount_one": "{{count}} field",
                 "fieldCount_other": "{{count}} fields",
-                "labelPlaceholder": "Rich text",
+                "labelPlaceholder": "e.g. Rich text",
                 "i18n": "I18n",
                 "remove": "Remove",
                 "conditions": "Conditions (vs siblings in this block)",
@@ -2666,7 +2667,9 @@
         "selected": "Selected",
         "sheetDescription": "Pick a field, then its values. Changes apply right away.",
         "timeRange": "Time range",
-        "to": "To"
+        "to": "To",
+        "selectedValues_one": "{{count}} selected",
+        "selectedValues_other": "{{count}} selected"
     },
     "unsavedChanges": {
         "title": "Unsaved changes",
@@ -3282,14 +3285,24 @@
             "expiresAtDescription": "The key stops working at this time. Choose an expiry within {{maximum}} days.",
             "ipAllowlist": "Allowed IP addresses",
             "ipAllowlistDescription": "Addresses or CIDR ranges, separated by commas. Requests from anywhere else are refused.",
-            "ipAllowlistPlaceholder": "203.0.113.4, 10.0.0.0/8",
+            "ipAllowlistPlaceholder": "e.g. 203.0.113.4, 10.0.0.0/8",
             "rateLimit": "Requests per minute",
             "rateLimitDescription": "Requests above this limit are refused with 429 until the minute is over.",
             "role": "Role",
             "selectRole": "Choose a role",
             "create": "Create API key",
             "createDescription": "Name the key after the client that uses it, pick what it may do, and set a required expiry within {{maximum}} days.",
-            "expiryUnavailableTime": "This time does not exist in your time zone. Choose another time."
+            "expiryUnavailableTime": "This time does not exist in your time zone. Choose another time.",
+            "sections": {
+                "keyDetails": "Key details",
+                "permissions": "Permissions",
+                "expiry": "Expiry",
+                "restrictions": "Restrictions"
+            },
+            "nameHelpLabel": "About the key name",
+            "expiresAtHelpLabel": "About the expiry",
+            "ipAllowlistHelpLabel": "About allowed IP addresses",
+            "rateLimitHelpLabel": "About the request rate limit"
         },
         "scopes": {
             "legend": "Permissions",
@@ -3298,7 +3311,12 @@
             "unavailable": "Your account cannot grant access to this resource.",
             "unavailableLevel": "The selected access level is unavailable. Choose another level.",
             "read": "Read",
-            "write": "Write"
+            "write": "Write",
+            "helpLabel": "About permissions",
+            "setAll": "Set all to",
+            "setAllPlaceholder": "Choose a level",
+            "maximum": "Maximum available",
+            "maximumAvailable": "Highest you can grant: {{level}}."
         },
         "secret": {
             "createdTitle": "Copy the key for “{{name}}”",
@@ -3340,8 +3358,8 @@
             "confirm": "Revoke"
         },
         "effectiveAccess": {
-            "loading": "Checking what this key can do…",
-            "unavailable": "Could not check what this key can do."
+            "loading": "Checking access…",
+            "unavailable": "Could not check access."
         },
         "detail": {
             "title": "API key details"
@@ -3457,5 +3475,9 @@
         "groupGeneral": "General",
         "groupNavigation": "Navigation",
         "groupList": "List"
+    },
+    "dataTable": {
+        "selectedRows_one": "{{count}} selected",
+        "selectedRows_other": "{{count}} selected"
     }
 }

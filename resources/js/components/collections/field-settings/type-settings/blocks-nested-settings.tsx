@@ -13,6 +13,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { parseAllowedCollectionIds } from '@/lib/collection-field-types';
 import type { RelatedCollectionOption } from '@/lib/collection-field-types';
 import { scalarToString } from '@/lib/scalar-to-string';
+import { examplePlaceholder } from '@/lib/example-placeholder';
 
 /** Relation settings of a many-to-many / one-to-many field nested in a block type. */
 export function NestedRelationSettings({
@@ -86,7 +87,7 @@ export function NestedRelationSettings({
                             display_field: event.target.value,
                         })
                     }
-                    placeholder="title"
+                    placeholder={examplePlaceholder('title')}
                 />
             </Field>
             {showJunctionFields ? (
@@ -115,7 +116,9 @@ export function NestedRelationSettings({
                             }
                         }}
                         className="min-h-18 font-mono text-xs md:text-xs"
-                        placeholder='[{"name":"caption","type":"string"}]'
+                        placeholder={examplePlaceholder(
+                            '[{"name":"caption","type":"string"}]',
+                        )}
                     />
                 </Field>
             ) : null}

@@ -15,6 +15,7 @@ import { Spinner } from '@/components/ui/spinner';
 import AuthLayout from '@/layouts/auth-layout';
 import { login } from '@/routes';
 import { email } from '@/routes/password';
+import { examplePlaceholder } from '@/lib/example-placeholder';
 
 /**
  * Request a password reset link.
@@ -55,7 +56,9 @@ export default function ForgotPassword({ status }: { status?: string }) {
                                     autoComplete="off"
                                     // oxlint-disable-next-line jsx-a11y/no-autofocus -- focus primary field when surface opens
                                     autoFocus
-                                    placeholder="email@example.com"
+                                    placeholder={examplePlaceholder(
+                                        'email@example.com',
+                                    )}
                                     aria-invalid={
                                         errors.email ? true : undefined
                                     }

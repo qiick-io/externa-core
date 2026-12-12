@@ -27,6 +27,7 @@ import type {
     ApiAutocompleteFieldSettings,
     StringFieldSettings,
 } from '@/lib/collection-field-types';
+import { examplePlaceholder } from '@/lib/example-placeholder';
 
 type TextNumbersSettingsProps = {
     fieldType: string;
@@ -518,7 +519,7 @@ function ApiAutocompleteSettingsPanel({
                             url: event.target.value,
                         }))
                     }
-                    placeholder="/demo/cities?q={{value}}"
+                    placeholder={examplePlaceholder('/demo/cities?q={{value}}')}
                 />
                 <FieldDescription>
                     {t(
@@ -541,7 +542,7 @@ function ApiAutocompleteSettingsPanel({
                                 resultsPath: event.target.value,
                             }))
                         }
-                        placeholder="data"
+                        placeholder={examplePlaceholder('data')}
                     />
                 </Field>
                 <Field>
@@ -557,7 +558,7 @@ function ApiAutocompleteSettingsPanel({
                                 textPath: event.target.value,
                             }))
                         }
-                        placeholder="label"
+                        placeholder={examplePlaceholder('label')}
                     />
                 </Field>
                 <Field>
@@ -573,7 +574,7 @@ function ApiAutocompleteSettingsPanel({
                                 valuePath: event.target.value,
                             }))
                         }
-                        placeholder="value"
+                        placeholder={examplePlaceholder('value')}
                     />
                 </Field>
             </div>
