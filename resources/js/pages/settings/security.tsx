@@ -6,7 +6,7 @@ import { Fragment, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import SecurityController from '@/actions/App/Http/Controllers/Settings/SecurityController';
 import Heading from '@/components/heading';
-import PasswordInput from '@/components/password-input';
+import { PasswordInput } from '@/components/password-input';
 import TwoFactorRecoveryCodes from '@/components/two-factor-recovery-codes';
 import TwoFactorSetupModal from '@/components/two-factor-setup-modal';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
@@ -240,7 +240,7 @@ export default function Security({
                                                 ref={passwordInput}
                                                 name="password"
                                                 className="mt-1"
-                                                autoComplete="new-password"
+                                                isNewPassword
                                                 placeholder={t(
                                                     'settings.security.newPassword',
                                                 )}
