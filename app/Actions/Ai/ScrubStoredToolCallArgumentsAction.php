@@ -85,7 +85,7 @@ final class ScrubStoredToolCallArgumentsAction
             }
 
             return $clean;
-        });
+        }, isGuarded: true);
     }
 
     private function scrubPendingCalls(): int
@@ -100,24 +100,26 @@ final class ScrubStoredToolCallArgumentsAction
             $this->collectNames((string) $row->tool, $arguments, $clean);
 
             return $clean;
-        }, ['tool']);
+        }, isGuarded: false, extraColumns: ['tool']);
     }
 
     /**
-     * Rewrite one JSON column in batches, writing a row only when it changed and only if no one
-     * changed it meanwhile (a value written since went through the same rules already).
+     * Rewrite one JSON column in batches, writing a row only when it changed. With
+     * $isGuarded the write also requires the column to be unchanged since the read (a value
+     * written since went through the same rules already); text columns only, because
+     * PostgreSQL has no equality operator for `json`.
      *
      * @param  callable(mixed, stdClass): mixed  $clean
      * @param  list<string>  $extraColumns
      */
-    private function rewrite(Builder $query, string $column, callable $clean, array $extraColumns = []): int
+    private function rewrite(Builder $query, string $column, callable $clean, bool $isGuarded, array $extraColumns = []): int
     {
         $rewritten = 0;
         $writer = clone $query;
 
         $query->select(['id', $column, ...$extraColumns])->chunkById(
             self::BATCH_SIZE,
-            function (Collection $rows) use ($writer, $column, $clean, &$rewritten): void {
+            function (Collection $rows) use ($writer, $column, $clean, $isGuarded, &$rewritten): void {
                 foreach ($rows as $row) {
                     $original = json_decode((string) $row->{$column}, true);
                     $cleaned = $clean($original, $row);
@@ -126,7 +128,8 @@ final class ScrubStoredToolCallArgumentsAction
                         continue;
                     }
 
-                    $rewritten += (clone $writer)->where('id', $row->id)->where($column, $row->{$column})
+                    $rewritten += (clone $writer)->where('id', $row->id)
+                        ->when($isGuarded, fn (Builder $guarded): Builder => $guarded->where($column, $row->{$column}))
                         ->update([$column => json_encode($cleaned)]);
                 }
             },
