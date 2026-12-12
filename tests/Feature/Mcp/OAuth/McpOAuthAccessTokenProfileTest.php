@@ -12,6 +12,7 @@ use Laravel\Passport\Bridge\AccessToken;
 use Laravel\Passport\Bridge\Client as BridgeClient;
 use Laravel\Passport\Bridge\Scope;
 use Laravel\Passport\Client;
+use Laravel\Passport\RefreshToken;
 use Laravel\Passport\Token;
 use League\OAuth2\Server\CryptKey;
 use Tests\Support\McpOAuthTestHelpers as OAuth;
@@ -49,14 +50,18 @@ function decodeAccessToken(string $jwt): array
     return [$decode($header), $decode($payload)];
 }
 
-/** A token row bound to the grant, as `BindMcpAccessTokenAction` writes it. */
-function bindTokenRow(string $tokenId, User $user, ApiKey $grant): void
+/**
+ * A token row bound to the grant, as `BindMcpAccessTokenAction` writes it.
+ *
+ * @param  list<string>  $scopes
+ */
+function bindTokenRow(string $tokenId, User $user, ApiKey $grant, array $scopes = ['mcp:use']): void
 {
     Token::query()->forceCreate([
         'id' => $tokenId,
         'user_id' => $user->id,
         'client_id' => $grant->oauth_client_id,
-        'scopes' => ['mcp:use'],
+        'scopes' => $scopes,
         'revoked' => false,
         'expires_at' => now()->addHour(),
         'api_key_id' => $grant->id,
@@ -83,12 +88,13 @@ function signRawAccessToken(array $header, array|object $payload): string
 /**
  * The claims this server signs, bound to a fresh token row for `$grant`.
  *
+ * @param  list<string>  $rowScopes
  * @return array<string, mixed>
  */
-function profileClaims(User $user, ApiKey $grant): array
+function profileClaims(User $user, ApiKey $grant, array $rowScopes = ['mcp:use']): array
 {
     $tokenId = bin2hex(random_bytes(40));
-    bindTokenRow($tokenId, $user, $grant);
+    bindTokenRow($tokenId, $user, $grant, $rowScopes);
 
     return [
         'iss' => app(McpOAuthServerService::class)->issuer(),
@@ -134,12 +140,13 @@ it('refuses an access token issued before RFC 9068 once, and the client refreshe
     /** @var Client $client */
     $client = Client::query()->findOrFail($issued['client_id']);
 
-    // Passport's own entity: what this server signed before the upgrade (`typ: JWT`, `aud` the client).
+    // Passport's own entity: what this server signed before the upgrade (`typ: JWT`, `aud` the
+    // client), for the very row the client's refresh token belongs to.
     $legacy = new AccessToken((string) $this->user->id, [new Scope('mcp:use')], new BridgeClient((string) $client->getKey(), $client->name, $client->redirect_uris));
-    $legacy->setIdentifier(bin2hex(random_bytes(40)));
+    $legacy->setIdentifier(decodeAccessToken($issued['access_token'])[1]['jti']);
     $legacy->setExpiryDateTime(new DateTimeImmutable('+1 hour'));
     $legacy->setPrivateKey(new CryptKey((string) config('passport.private_key'), null, false));
-    bindTokenRow($legacy->getIdentifier(), $this->user, $issued['grant']);
+    expect(RefreshToken::query()->where('access_token_id', $legacy->getIdentifier())->exists())->toBeTrue();
 
     $refused = OAuth::mcpRequest($this, $legacy->toString());
     $refused->assertStatus(401)->assertJsonPath('error', 'invalid_token');
@@ -193,8 +200,32 @@ it('refuses a signed token that breaks the profile with invalid_token, never a 5
     'exp missing' => static fn (array $header, array $claims): array => [$header, array_diff_key($claims, ['exp' => true])],
     'exp a numeric string' => static fn (array $header, array $claims): array => [$header, [...$claims, 'exp' => (string) (time() + 3600)]],
     'iat missing' => static fn (array $header, array $claims): array => [$header, array_diff_key($claims, ['iat' => true])],
+    'sub a list' => static fn (array $header, array $claims): array => [$header, [...$claims, 'sub' => [$claims['sub']]]],
+    'sub an object' => static fn (array $header, array $claims): array => [$header, [...$claims, 'sub' => (object) ['id' => $claims['sub']]]],
+    'nbf a numeric string' => static fn (array $header, array $claims): array => [$header, [...$claims, 'nbf' => (string) (time() - 60)]],
+    'scopes missing' => static fn (array $header, array $claims): array => [$header, array_diff_key($claims, ['scopes' => true])],
+    'scopes a string' => static fn (array $header, array $claims): array => [$header, [...$claims, 'scopes' => 'mcp:use']],
+    'scopes with a list member' => static fn (array $header, array $claims): array => [$header, [...$claims, 'scopes' => [['mcp:use']]]],
+    'scopes an object' => static fn (array $header, array $claims): array => [$header, [...$claims, 'scopes' => (object) ['0' => 'mcp:use']]],
     'sub missing' => static fn (array $header, array $claims): array => [$header, array_diff_key($claims, ['sub' => true])],
     'client_id missing' => static fn (array $header, array $claims): array => [$header, array_diff_key($claims, ['client_id' => true])],
     'client_id another client' => static fn (array $header, array $claims): array => [$header, [...$claims, 'client_id' => '00000000-0000-4000-8000-000000000000']],
     'scope missing' => static fn (array $header, array $claims): array => [$header, array_diff_key($claims, ['scope' => true])],
+]);
+
+it('refuses a token whose scope representations disagree', function (array $rowScopes, Closure $change): void {
+    $issued = OAuth::issueAccessToken($this, $this->user, ['scopes' => ['collections:read'], 'role_id' => $this->role->id]);
+    $claims = $change(profileClaims($this->user, $issued['grant'], $rowScopes));
+
+    $response = OAuth::mcpRequest($this, signRawAccessToken(['typ' => 'at+jwt'], $claims));
+
+    $response->assertStatus(401)->assertJsonPath('error', 'invalid_token');
+    $response->assertJsonPath('message', 'The access token no longer matches what was authorized. Authorize the client again.');
+})->with([
+    'signed scope without mcp:use' => [['mcp:use'], static fn (array $claims): array => [...$claims, 'scope' => 'collections:read']],
+    'signed scope with another scope too' => [['mcp:use'], static fn (array $claims): array => [...$claims, 'scope' => 'mcp:use collections:write']],
+    'signed scope with a double space' => [['mcp:use'], static fn (array $claims): array => [...$claims, 'scope' => 'mcp:use  mcp:use']],
+    'scopes list without mcp:use' => [['mcp:use'], static fn (array $claims): array => [...$claims, 'scopes' => ['collections:read']]],
+    'token row without mcp:use' => [['collections:read'], static fn (array $claims): array => $claims],
+    'token row with another scope too' => [['mcp:use', 'collections:write'], static fn (array $claims): array => $claims],
 ]);

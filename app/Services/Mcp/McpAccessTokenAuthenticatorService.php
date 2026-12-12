@@ -64,13 +64,18 @@ final class McpAccessTokenAuthenticatorService
         $verifiedRequest = $this->verifySignedToken($request);
         $claims = $presented['claims'];
 
+        // Checked as a non-empty string before League ran.
         $tokenId = (string) $verifiedRequest->getAttribute('oauth_access_token_id');
-        $userId = (string) $verifiedRequest->getAttribute('oauth_user_id');
-        /** @var mixed $tokenScopes */
-        $tokenScopes = $verifiedRequest->getAttribute('oauth_scopes');
 
-        // League verified the same JWT the profile was read from (same jti).
+        // League verified the same JWT the profile was read from (same jti). Nothing below reads
+        // a claim the profile has not typed: League's own attributes keep whatever JSON held.
         if ($tokenId !== ($claims['jti'] ?? null) || ! $this->hasAccessTokenProfile($presented['type'], $claims, $presented['audience'])) {
+            throw ApiKeyRejectedException::invalidAccessToken(__('The access token is not valid.'));
+        }
+
+        $userId = $claims['sub'] ?? null;
+
+        if (! is_string($userId)) {
             throw ApiKeyRejectedException::invalidAccessToken(__('The access token is not valid.'));
         }
 
@@ -105,7 +110,7 @@ final class McpAccessTokenAuthenticatorService
 
         $grant = $this->grantFor($token, $clientId, $userId);
 
-        if (! $this->hasWireScope($tokenScopes)) {
+        if (! $this->hasWireScope($claims, $token)) {
             throw ApiKeyRejectedException::invalidAccessToken(__('The access token no longer matches what was authorized. Authorize the client again.'));
         }
 
@@ -204,7 +209,8 @@ final class McpAccessTokenAuthenticatorService
      * RFC 9068 §2.1, §2.2 and §4: `typ` compares as a media type, case-insensitively and with an
      * optional `application/` prefix (RFC 7515 §4.1.9); `iss` exactly the issuer; this endpoint
      * among the audiences (RFC 8707); `exp` and `iat` JSON numbers (League enforces `exp` only
-     * when present); `sub`, `client_id` and `scope` non-empty strings.
+     * when present, so `nbf` too when present); `sub`, `client_id` and `scope` non-empty strings;
+     * League's `scopes` member a list of strings.
      *
      * @param  array<string, mixed>  $claims
      * @param  non-empty-list<non-empty-string>  $audience
@@ -216,6 +222,8 @@ final class McpAccessTokenAuthenticatorService
             && in_array($this->oauthServer->resourceIdentifier(), $audience, true)
             && self::isNumericDate($claims['exp'] ?? null)
             && self::isNumericDate($claims['iat'] ?? null)
+            && (! array_key_exists('nbf', $claims) || self::isNumericDate($claims['nbf']))
+            && self::scopeSetOf($claims['scopes'] ?? null) !== null
             && self::isNonEmptyString($claims['sub'] ?? null)
             && self::isNonEmptyString($claims['client_id'] ?? null)
             && self::isNonEmptyString($claims['scope'] ?? null);
@@ -286,21 +294,47 @@ final class McpAccessTokenAuthenticatorService
     }
 
     /**
-     * Whether the token carries exactly laravel/mcp's `mcp:use` wire scope. The grant row's
-     * API-key scopes authorize the call in {@see ApiKeyAuthenticatorService::authorizeCredential()}.
+     * Whether the signed RFC 9068 `scope` (§2.2.3), League's `scopes` list and the token row's
+     * stored scopes all say exactly laravel/mcp's `mcp:use`: a token whose representations
+     * disagree is refused. The grant row's API-key scopes authorize the call in
+     * {@see ApiKeyAuthenticatorService::authorizeCredential()}.
+     *
+     * @param  array<string, mixed>  $claims  typed by hasAccessTokenProfile()
      */
-    private function hasWireScope(mixed $tokenScopes): bool
+    private function hasWireScope(array $claims, Token $token): bool
     {
-        if (! is_array($tokenScopes)) {
-            return false;
+        $expected = [McpOAuthServerService::WIRE_SCOPE];
+        $signedScope = $claims['scope'] ?? null;
+
+        return is_string($signedScope)
+            && self::scopeSetOf(explode(' ', $signedScope)) === $expected
+            && self::scopeSetOf($claims['scopes'] ?? null) === $expected
+            && self::scopeSetOf($token->getAttribute('scopes')) === $expected;
+    }
+
+    /**
+     * A JSON list of non-empty strings as a sorted set; null for anything else.
+     *
+     * @return list<non-empty-string>|null
+     */
+    private static function scopeSetOf(mixed $scopes): ?array
+    {
+        if (! is_array($scopes) || ! array_is_list($scopes)) {
+            return null;
         }
 
-        $normalized = array_values(array_unique(array_map(
-            static fn (mixed $scope): string => (string) $scope,
-            $tokenScopes,
-        )));
-        sort($normalized);
+        $set = [];
 
-        return $normalized === [McpOAuthServerService::WIRE_SCOPE];
+        foreach ($scopes as $scope) {
+            if (! self::isNonEmptyString($scope)) {
+                return null;
+            }
+
+            $set[$scope] = $scope;
+        }
+
+        sort($set);
+
+        return $set;
     }
 }

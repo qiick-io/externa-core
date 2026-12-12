@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Providers;
 
+use App\Console\Commands\PurgeMcpOAuthTokensCommand;
 use App\Http\Controllers\Mcp\AuthorizeMcpClientController;
 use App\Http\Responses\McpOAuthBearerTokenResponse;
 use App\Models\User;
@@ -22,6 +23,7 @@ use Illuminate\Support\ServiceProvider;
 use Inertia\Inertia;
 use Laravel\Passport\Bridge\RefreshTokenRepository as PassportRefreshTokenRepository;
 use Laravel\Passport\Client;
+use Laravel\Passport\Console\PurgeCommand;
 use Laravel\Passport\Passport;
 use Laravel\Passport\Scope;
 use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
@@ -59,6 +61,9 @@ class McpOAuthServiceProvider extends ServiceProvider
 
         // RFC 9700 §4.14.2: reused refresh tokens revoke the whole token family.
         $this->app->bind(PassportRefreshTokenRepository::class, McpOAuthRefreshTokenRepositoryService::class);
+
+        // `passport:purge` keeps the rows replay detection needs until the refresh token expires.
+        $this->app->bind(PurgeCommand::class, PurgeMcpOAuthTokensCommand::class);
     }
 
     public function boot(McpOAuthServerService $oauthServer): void
