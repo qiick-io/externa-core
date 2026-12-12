@@ -128,38 +128,87 @@ function pivotKeysInterruptAfter(string $pattern): void
     });
 }
 
-test('it keys the three tables and keeps their rows, indexes, foreign keys, triggers and views', function () {
+test('it keys the three tables and keeps their rows, rowids, stock indexes and foreign keys', function () {
     pivotKeysPopulatedRelease();
+    $isSqlite = DB::getDriverName() === 'sqlite';
 
-    match (DB::getDriverName()) {
-        'sqlite' => [
-            DB::statement('CREATE INDEX taggables_recent_probe ON taggables (taggable_id DESC) WHERE tag_id > 0'),
-            DB::statement('CREATE TRIGGER taggables_audit_probe AFTER INSERT ON taggables BEGIN SELECT 1; END'),
-        ],
-        'pgsql' => DB::statement('CREATE INDEX taggables_recent_probe ON taggables (taggable_id DESC) WHERE tag_id > 0'),
-        default => DB::statement('CREATE INDEX taggables_recent_probe ON taggables (taggable_id DESC)'),
-    };
-    DB::statement('CREATE VIEW taggable_uses_probe AS SELECT tag_id, COUNT(*) AS uses FROM taggables GROUP BY tag_id');
+    if ($isSqlite) {
+        // A hole in the rowid sequence: the rebuild must not renumber the rows after it.
+        DB::table('taggables')->where('taggable_type', 'App\\Models\\File')->delete();
+        DB::table('taggables')->insert(['tag_id' => DB::table('tags')->value('id'), 'taggable_id' => 8, 'taggable_type' => 'App\\Models\\File']);
+        $rowids = DB::table('taggables')->orderBy('rowid')->get(['rowid', 'taggable_id', 'taggable_type'])->all();
+    }
 
     $rows = pivotKeysRows();
     $dependents = pivotKeysDependents();
-    $viewRows = DB::table('taggable_uses_probe')->get()->all();
 
     ReleaseSchema::requiringPrimaryKeys(fn () => pivotKeysMigration()->up());
 
     expectPivotsKeyed();
     expect(pivotKeysRows())->toBe($rows)
-        ->and(pivotKeysDependents())->toBe($dependents)
-        ->and(DB::table('taggable_uses_probe')->get()->all())->toEqual($viewRows);
+        ->and(pivotKeysDependents())->toBe($dependents);
 
-    if (DB::getDriverName() === 'sqlite') {
-        expect(DB::scalar('PRAGMA foreign_keys'))->toBe(1);
+    if ($isSqlite) {
+        expect(DB::scalar('PRAGMA foreign_keys'))->toBe(1)
+            ->and(DB::table('taggables')->orderBy('rowid')->get(['rowid', 'taggable_id', 'taggable_type'])->all())->toEqual($rowids);
     }
 
     // A second run finds nothing to do.
     ReleaseSchema::requiringPrimaryKeys(fn () => pivotKeysMigration()->up());
     expectPivotsKeyed();
     expect(pivotKeysDependents())->toBe($dependents);
+});
+
+test('it refuses custom schema on the tables and changes nothing', function (string $customisation, Closure $customise) {
+    pivotKeysPopulatedRelease();
+    $customise();
+    $rows = pivotKeysRows();
+
+    expect(fn () => ReleaseSchema::requiringPrimaryKeys(fn () => pivotKeysMigration()->up()))
+        ->toThrow(RuntimeException::class, $customisation);
+
+    foreach (array_keys(PIVOT_KEYS) as $table) {
+        expect(pivotKeysState($table))->toBe(['primary' => null, 'hasUnique' => true], $table);
+    }
+
+    expect(pivotKeysRows())->toBe($rows);
+})->with([
+    'an extra unique index' => [
+        'unique index taggables_custom on taggables (tag_id, taggable_id, taggable_type)',
+        fn () => DB::statement('CREATE UNIQUE INDEX taggables_custom ON taggables (tag_id, taggable_id, taggable_type)'),
+    ],
+    'a trigger' => [
+        'trigger taggables_audit_probe on taggables',
+        fn () => match (DB::getDriverName()) {
+            'sqlite' => DB::statement('CREATE TRIGGER taggables_audit_probe AFTER INSERT ON taggables BEGIN SELECT 1; END'),
+            'pgsql' => [
+                DB::statement('CREATE OR REPLACE FUNCTION taggables_audit_probe() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RETURN NEW; END $$'),
+                DB::statement('CREATE TRIGGER taggables_audit_probe AFTER INSERT ON taggables FOR EACH ROW EXECUTE FUNCTION taggables_audit_probe()'),
+            ],
+            default => DB::statement('CREATE TRIGGER taggables_audit_probe AFTER INSERT ON taggables FOR EACH ROW SET @taggables_audit_probe = 1'),
+        },
+    ],
+    'a view' => [
+        'view taggable_uses_probe, which reads taggables',
+        fn () => DB::statement('CREATE VIEW taggable_uses_probe AS SELECT tag_id, COUNT(*) AS uses FROM taggables GROUP BY tag_id'),
+    ],
+]);
+
+test('it refuses to run inside an open transaction and changes nothing', function () {
+    pivotKeysPopulatedRelease();
+
+    DB::beginTransaction();
+
+    try {
+        expect(fn () => pivotKeysMigration()->up())
+            ->toThrow(RuntimeException::class, 'outside an open database transaction');
+    } finally {
+        DB::rollBack();
+    }
+
+    foreach (array_keys(PIVOT_KEYS) as $table) {
+        expect(pivotKeysState($table))->toBe(['primary' => null, 'hasUnique' => true], $table);
+    }
 });
 
 test('a run stopped after it touched a table leaves it whole, and the next run finishes', function () {
@@ -253,33 +302,26 @@ test('on SQLite no other connection can write between the copy and the swap', fu
     }
 });
 
-test('on MySQL it replaces a generated invisible primary key and keeps the generated ids', function () {
+test('on MySQL it leaves tables with a generated invisible primary key as they are', function (string $metadata) {
     if (DB::getDriverName() !== 'mysql') {
         $this->markTestSkipped('Generated invisible primary keys are MySQL only.');
     }
 
     // As on Azure Database for MySQL, which generates them by default.
     ReleaseSchema::withMysqlSession(['sql_generate_invisible_primary_key' => 'ON'], pivotKeysPopulatedRelease(...));
-
-    expect(pivotKeysState('taggables')['primary'])->toBe(['my_row_id']);
-    $generatedIds = collect(PIVOT_KEYS)
-        ->map(fn (array $columns, string $table): array => DB::table($table)->orderBy('my_row_id')->get(['my_row_id', ...$columns])->map(fn (object $row): array => (array) $row)->all())
-        ->all();
     $rows = pivotKeysRows();
 
-    ReleaseSchema::requiringPrimaryKeys(fn () => pivotKeysMigration()->up());
+    ReleaseSchema::withMysqlSession(
+        ['sql_require_primary_key' => 'ON', 'show_gipk_in_create_table_and_information_schema' => $metadata],
+        fn () => pivotKeysMigration()->up(),
+    );
 
-    expectPivotsKeyed();
-
-    foreach (PIVOT_KEYS as $table => $columns) {
-        expect(DB::table($table)->orderBy('my_row_id')->get(['my_row_id', ...$columns])->map(fn (object $row): array => (array) $row)->all())->toBe($generatedIds[$table])
-            ->and(Schema::hasIndex($table, ['my_row_id'], 'unique'))->toBeTrue()
-            ->and(DB::scalar('SELECT extra FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = ? AND column_name = ?', [$table, 'my_row_id']))->toContain('INVISIBLE');
+    foreach (array_keys(PIVOT_KEYS) as $table) {
+        expect(pivotKeysState($table))->toBe(['primary' => ['my_row_id'], 'hasUnique' => true], $table);
     }
 
-    // The invisible column stays out of SELECT *, so the rows read as before.
     expect(pivotKeysRows())->toBe($rows);
-});
+})->with(['generated key shown' => 'ON', 'generated key hidden from information_schema' => 'OFF']);
 
 test('it stops waiting for a held table lock and keeps the tables already keyed', function () {
     if (DB::getDriverName() === 'sqlite') {
