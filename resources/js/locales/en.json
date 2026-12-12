@@ -3141,10 +3141,17 @@
         "description": "Permissions are defined in <code>PermissionEnum</code> and synced to the database. Assign them to roles on the role edit page."
     },
     "passwordInput": {
+        "show": "Show password",
+        "hide": "Hide password",
+        "generate": "Generate a random password",
         "strength": "Password strength",
-        "meetsPolicy": "Meets project password policy.",
-        "keepGoing": "Keep going to meet project password policy.",
-        "generate": "Generate secure password"
+        "levels": {
+            "weak": "Weak",
+            "medium": "Medium",
+            "strong": "Strong"
+        },
+        "meetsPolicy": "Meets the password policy.",
+        "belowPolicy": "Keep going to meet the password policy."
     },
     "jobs": {
         "title": "Jobs",

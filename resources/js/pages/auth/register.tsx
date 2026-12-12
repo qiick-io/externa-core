@@ -1,6 +1,6 @@
 import { Form, Head } from '@inertiajs/react';
 import { useTranslation } from 'react-i18next';
-import PasswordInput from '@/components/password-input';
+import { PasswordInput } from '@/components/password-input';
 import TextLink from '@/components/text-link';
 import { Button } from '@/components/ui/button';
 import {
@@ -135,7 +135,7 @@ export default function Register() {
                                 <PasswordInput
                                     id="password"
                                     required
-                                    autoComplete="new-password"
+                                    isNewPassword
                                     name="password"
                                     placeholder={t('common.password')}
                                     aria-invalid={

@@ -3,7 +3,7 @@ import { useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { RoleMultiSelect } from '@/components/admin/role-multi-select';
 import { UserGroupMultiSelect } from '@/components/admin/user-group-multi-select';
-import PasswordInput from '@/components/password-input';
+import { PasswordInput } from '@/components/password-input';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import {
@@ -308,20 +308,18 @@ export function UserFormDrawer({
                                 required={isCreate}
                                 disabled={readOnly}
                                 autoComplete="new-password"
-                                showGenerateButton={isCreate}
-                                generateLabel={t('passwordInput.generate')}
+                                hasGenerateButton={isCreate}
                                 onGenerated={(password) =>
                                     form.setData('password', password)
                                 }
-                                showStrength={isCreate}
-                                strengthId="user_password_strength"
+                                isNewPassword
                                 aria-invalid={
                                     form.errors.password ? true : undefined
                                 }
                                 aria-describedby={
                                     form.errors.password
-                                        ? 'user-password-error user_password_strength'
-                                        : 'user_password_strength'
+                                        ? 'user-password-error'
+                                        : undefined
                                 }
                             />
                             <FieldError id="user-password-error">
