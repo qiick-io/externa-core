@@ -242,6 +242,10 @@ function gateMcpResponses(Kernel $kernel, string $token, array $fixture, string 
     ]);
     $collection = (int) DB::table('collections')->where('slug', 'newsroom')->value('id');
     $fieldIds = DB::table('collections_fields')->where('collection_id', $collection)->orderBy('id')->pluck('id')->map(fn ($id): int => (int) $id)->all();
+    $statusField = (int) DB::table('collections_fields')->where('collection_id', $collection)->where('name', 'status')->value('id');
+    // Item writes target the two-field `translation` desk, whose ready item carries a draft.
+    $desk = (int) DB::table('collections')->where('slug', 'translation')->value('id');
+    $deskItem = $fixture['collections']['translation'][0];
     $item = $fixture['collections']['newsroom'][0];
     $file = $fixture['files']['public'];
     $probes = [
@@ -262,12 +266,12 @@ function gateMcpResponses(Kernel $kernel, string $token, array $fixture, string 
         'search' => [['collection_id' => $collection, 'query' => 'Editorial'], true],
         'list_files' => [[], true],
         'get_file' => [['file_id' => $file], true],
-        'create_item' => [['collection_id' => $collection, 'data_json' => '{"title":"Gate probe","status":"ready"}'], false],
-        'update_item' => [['item_id' => $item, 'data_json' => '{"title":"Gate probe"}'], false],
-        'publish_item' => [['item_id' => $item], false],
+        'create_item' => [['collection_id' => $desk, 'data_json' => '{"title":{"en":"Gate probe"},"status":"ready"}'], false],
+        'update_item' => [['item_id' => $deskItem, 'data_json' => '{"title":{"en":"Gate probe"}}'], false],
+        'publish_item' => [['item_id' => $deskItem], false],
         'create_collection' => [['name' => 'Gate probe', 'slug' => 'gate-probe'], false],
         'create_field' => [['collection_id' => $collection, 'name' => 'gate_probe', 'type' => 'string'], false],
-        'update_field' => [['field_id' => $fieldIds[0], 'translatable' => false], false],
+        'update_field' => [['field_id' => $statusField, 'settings_json' => '{"label":"Status"}'], false],
         'reorder_fields' => [['collection_id' => $collection, 'field_ids' => $fieldIds], false],
         'move_file' => [['file_id' => $file, 'target_parent_id' => 0], false],
         'tag_file' => [['file_id' => $file, 'tags_json' => '["gate"]'], false],

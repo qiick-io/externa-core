@@ -178,6 +178,11 @@ function seedUpgradeInstallation(): array
                 'field_id' => $field, 'item_id' => $itemId, 'value' => json_encode($status, JSON_THROW_ON_ERROR), ...$timestamps,
             ]);
         }
+
+        // A pending draft gives the MCP publish probe something to promote.
+        if ($slug === 'translation' && Schema::hasColumn('collections_items', 'draft_data')) {
+            DB::table('collections_items')->where('id', $items['ready'])->update(['draft_data' => '{"status":"ready"}']);
+        }
     }
 
     $keys = seedUpgradeKeys($roles, $users, $timestamps);
