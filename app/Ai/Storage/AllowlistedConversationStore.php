@@ -14,11 +14,18 @@ use Override;
 /**
  * Keeps only the arguments a tool's schema declares, before a tool call is stored and
  * whenever a stored turn is read back (model replay, approval resume, rewrites). A key
- * the model invents, such as a password, is never stored, replayed or executed; this
- * also cleans rows written by earlier releases as they are read.
+ * the model invents, such as a password, is never stored or replayed from history, and
+ * the call is marked so that LogsAiToolUseTrait refuses it if an approval resumes it.
+ * Rows written by earlier releases are cleaned the same way as they are read.
  */
 class AllowlistedConversationStore extends DatabaseConversationStore
 {
+    /**
+     * Names (never values) of removed arguments. The key is undeclared too, so a stored call
+     * that lost an argument is refused when an approval resumes it instead of running without it.
+     */
+    public const REMOVED_ARGUMENTS_KEY = 'undeclared_arguments_removed';
+
     /** @var array<string, array<string, true>> declared argument names by tool name */
     private array $declared = [];
 
@@ -76,6 +83,15 @@ class AllowlistedConversationStore extends DatabaseConversationStore
             $this->declared[$tool] = array_fill_keys(array_map('strval', array_keys((array) $properties)), true);
         }
 
-        return array_intersect_key($arguments, $this->declared[$tool]);
+        $kept = $this->declared[$tool] + [self::REMOVED_ARGUMENTS_KEY => true];
+        $allowlisted = array_intersect_key($arguments, $kept);
+        $removed = array_keys(array_diff_key($arguments, $kept));
+
+        if ($removed !== []) {
+            $previous = is_array($allowlisted[self::REMOVED_ARGUMENTS_KEY] ?? null) ? $allowlisted[self::REMOVED_ARGUMENTS_KEY] : [];
+            $allowlisted[self::REMOVED_ARGUMENTS_KEY] = array_values(array_unique([...$previous, ...$removed]));
+        }
+
+        return $allowlisted;
     }
 }

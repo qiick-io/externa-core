@@ -5,6 +5,7 @@ namespace App\Ai\Concerns;
 use App\Ai\Support\AiActivityLogger;
 use App\Models\User;
 use App\Services\Ai\AiToolArgumentRedactorService;
+use Illuminate\JsonSchema\JsonSchemaTypeFactory;
 use Laravel\Ai\Tools\Request;
 use Stringable;
 use Throwable;
@@ -26,6 +27,13 @@ trait LogsAiToolUseTrait
         $conversationId = $this->resolveConversationId();
         $input = $this->redactSensitiveToolInput($request->all());
         $toolName = class_basename(static::class);
+        $undeclared = array_diff(array_map('strval', array_keys($request->all())), array_keys($this->schema(new JsonSchemaTypeFactory)));
+
+        if ($undeclared !== []) {
+            // Live and approved calls alike: an argument the schema does not declare (a password the
+            // model invented, or one the conversation store removed) means the call never runs.
+            $callback = fn (): string => 'Error: This tool does not accept: '.implode(', ', $undeclared).'. Nothing was changed.';
+        }
 
         try {
             $result = $callback();

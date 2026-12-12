@@ -110,7 +110,7 @@ class ImportCollectionCsv implements Approvable, Tool
 
             if (
                 ! $dryRun
-                && ! $request->boolean('force_sync')
+                && ! $this->isSyncForced
                 && ($request->boolean('async') || count($rows) > self::ASYNC_THRESHOLD)
             ) {
                 $job = new ImportCollectionJob(

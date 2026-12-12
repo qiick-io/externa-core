@@ -7,11 +7,9 @@ use App\Ai\Tools\ManageUsers;
 use App\Enums\PermissionEnum;
 use App\Models\User;
 use Database\Seeders\PermissionSeeder;
-use Illuminate\Auth\Notifications\ResetPassword;
 use Illuminate\JsonSchema\JsonSchemaTypeFactory;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
-use Illuminate\Support\Facades\Password;
 use Illuminate\Support\Str;
 use Laravel\Ai\Contracts\ConversationStore;
 use Laravel\Ai\Enums\MessageStatus;
@@ -77,45 +75,19 @@ function createUserThroughAi(string $email = 'ai.created@example.com'): array
     ])), true);
 }
 
-it('creates a user without a password and emails a link through a delivering mailer', function () {
+it('creates a user without a password and sends no email', function () {
     Notification::fake();
-    config(['mail.default' => 'smtp']);
-
-    $result = createUserThroughAi();
-
-    $user = User::query()->where('email', 'ai.created@example.com')->firstOrFail();
-    expect($result['ok'] ?? null)->toBeTrue()
-        ->and($result['password_setup_email_sent'] ?? null)->toBeTrue()
-        ->and($user->password)->toBeNull();
-    Notification::assertSentTo($user, ResetPassword::class);
-});
-
-it('sends no reset link through a mailer that only logs or keeps it, and says so', function (string $mailer) {
-    Notification::fake();
-    config(['mail.default' => $mailer]);
 
     $result = createUserThroughAi();
 
     expect($result['ok'] ?? null)->toBeTrue()
-        ->and($result['password_setup_email_sent'] ?? null)->toBeFalse()
-        ->and($result['password_setup'] ?? '')->toContain('no email was sent');
+        ->and($result['password_setup'] ?? '')->toContain('Forgot password')
+        ->and(User::query()->where('email', 'ai.created@example.com')->value('password'))->toBeNull();
     Notification::assertNothingSent();
-})->with(['log', 'array', 'failover']);
-
-it('keeps the created user and reports no email when sending fails', function () {
-    config(['mail.default' => 'smtp']);
-    Password::shouldReceive('broker')->andThrow(new RuntimeException('Connection refused'));
-
-    $result = createUserThroughAi();
-
-    expect($result['ok'] ?? null)->toBeTrue()
-        ->and($result['password_setup_email_sent'] ?? null)->toBeFalse()
-        ->and(User::query()->where('email', 'ai.created@example.com')->exists())->toBeTrue();
 });
 
-it('drops an argument the tool does not declare before storing, approving or replaying a call', function () {
-    Notification::fake();
-    config(['ai.tools.write_enabled' => true, 'ai.tools.write_allow' => ['ManageUsers'], 'mail.default' => 'smtp']);
+it('stores a call without an undeclared argument and refuses it when the approval resumes it', function () {
+    config(['ai.tools.write_enabled' => true, 'ai.tools.write_allow' => ['ManageUsers']]);
     $user = grantAiPermissions(User::factory()->create(), [PermissionEnum::CanUseAi->value, PermissionEnum::CanCreateUsers->value]);
     AppAssistant::fake([
         new ToolCall('call_create', 'ManageUsers', ['action' => 'create', 'first_name' => 'Ai', 'email' => 'invented@example.com', 'password' => AI_CREDENTIAL_PASSWORD]),
@@ -132,8 +104,8 @@ it('drops an argument the tool does not declare before storing, approving or rep
     $this->post(route('ai.chat'), ['conversation_id' => $conversationId, 'approvals' => [['id' => 'call_create', 'approved' => true]]])
         ->assertOk()->streamedContent();
 
-    expect(User::query()->where('email', 'invented@example.com')->exists())->toBeTrue()
-        ->and(User::query()->where('email', 'invented@example.com')->value('password'))->toBeNull()
+    expect(User::query()->where('email', 'invented@example.com')->exists())->toBeFalse()
+        ->and(DB::table('agent_conversation_messages')->pluck('steps')->implode(''))->toContain('This tool does not accept')
         ->and(DB::table('agent_conversation_messages')->pluck('steps')->implode(''))->not->toContain(AI_CREDENTIAL_PASSWORD);
 });
 
@@ -167,7 +139,7 @@ it('refuses a password on create and update without writing anything', function 
         'password' => AI_CREDENTIAL_PASSWORD,
     ]));
 
-    expect($result)->toStartWith('Error: This tool cannot set passwords.')
+    expect($result)->toBe('Error: This tool does not accept: password. Nothing was changed.')
         ->and(User::withTrashed()->where('email', 'ai.refused@example.com')->exists())->toBeFalse()
         ->and($user->refresh()->password)->toBe($before);
 })->with(['create', 'update']);

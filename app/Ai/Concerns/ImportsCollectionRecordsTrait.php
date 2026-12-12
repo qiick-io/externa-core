@@ -20,6 +20,17 @@ use Throwable;
  */
 trait ImportsCollectionRecordsTrait
 {
+    /** Set by ImportCollectionJob, which already runs off the request; never a model argument. */
+    private bool $isSyncForced = false;
+
+    /** Run the import in this process instead of queueing it again. */
+    public function withSyncForced(): static
+    {
+        $this->isSyncForced = true;
+
+        return $this;
+    }
+
     /**
      * @return array{0: Collection, 1: bool}|string
      */

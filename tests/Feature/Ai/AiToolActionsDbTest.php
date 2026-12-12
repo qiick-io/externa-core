@@ -476,7 +476,6 @@ test('ai tool actions mutate and read expected database state', function () {
     $csvResult = $invoke(new ImportCollectionCsv, [
         'attachment_id' => $csvAttachment->id,
         'collection_name' => $csvCollectionName,
-        'force_sync' => true,
     ]);
     $csvCollection = Collection::query()->findOrFail($csvResult['collection_id']);
     expect($csvCollection->items()->count())->toBe(1);
@@ -501,7 +500,6 @@ test('ai tool actions mutate and read expected database state', function () {
     $remoteResult = $invoke(new ImportRemoteJson, [
         'url' => 'https://example.com/ai-tool-items',
         'collection_name' => $remoteCollectionName,
-        'force_sync' => true,
     ]);
     expect(Collection::query()->findOrFail($remoteResult['collection_id'])->items()->count())->toBe(1);
 

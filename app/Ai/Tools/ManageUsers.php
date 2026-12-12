@@ -20,7 +20,6 @@ use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
-use Illuminate\Support\Facades\Password;
 use Illuminate\Validation\ValidationException;
 use Laravel\Ai\Contracts\Approvable;
 use Laravel\Ai\Contracts\Tool;
@@ -63,7 +62,7 @@ class ManageUsers implements Approvable, ClassifiesToolActionsContract, Tool
      */
     public function description(): Stringable|string
     {
-        return 'List, get, create, update, or soft-delete application users. Creating users requires can-create-users. This tool never sets passwords: a created user gets an email to choose their own.';
+        return 'List, get, create, update, or soft-delete application users. Creating users requires can-create-users. This tool never sets passwords: a created user sets one with Forgot password, or an administrator sets one in the Users page.';
     }
 
     /**
@@ -74,11 +73,6 @@ class ManageUsers implements Approvable, ClassifiesToolActionsContract, Tool
         return $this->withAiToolLogging($request, function () use ($request): string {
             if (($refusal = $this->writeActionRefusal($request)) !== null) {
                 return $refusal;
-            }
-
-            // Credentials never enter a conversation: they would be stored, replayed to the model and streamed.
-            if ($request->offsetExists('password')) {
-                return 'Error: This tool cannot set passwords. A new user receives an email to choose one; others use Forgot password.';
             }
 
             $action = (string) $request->string('action');
@@ -219,44 +213,12 @@ class ManageUsers implements Approvable, ClassifiesToolActionsContract, Tool
 
         $this->logAiMutation($user, 'create_user');
         $user->load('roles:id,name');
-        $isEmailSent = $this->sendPasswordSetupEmail($user);
 
         return json_encode([
             'ok' => true,
             'user' => $this->serializeUser($user),
-            'password_setup_email_sent' => $isEmailSent,
-            'password_setup' => $isEmailSent
-                ? 'The user received an email to choose a password.'
-                : 'The user has no password yet and no email was sent. Once mail delivery works they can use Forgot password, or an administrator can set a password in the Users edit drawer.',
+            'password_setup' => 'The user has no password yet. They set one with Forgot password, or an administrator sets one in the Users edit drawer.',
         ], JSON_PRETTY_PRINT) ?: '{}';
-    }
-
-    /**
-     * The user chooses their own password through Fortify's reset link; the assistant never
-     * sees one. A log or array mailer would only write the live link to a log, so those
-     * (alone or inside a failover) never get it.
-     */
-    private function sendPasswordSetupEmail(User $user): bool
-    {
-        $mailers = config('mail.mailers');
-        $default = (string) config('mail.default');
-        $mailer = is_array($mailers) ? ($mailers[$default] ?? null) : null;
-        $chain = is_array($mailer) && in_array($mailer['transport'] ?? null, ['failover', 'roundrobin'], true)
-            ? (array) ($mailer['mailers'] ?? [])
-            : [$default];
-        $transports = array_map(fn (mixed $name): mixed => is_array($mailers) ? ($mailers[$name]['transport'] ?? null) : null, $chain);
-
-        if ($transports === [] || array_intersect($transports, ['log', 'array', null]) !== []) {
-            return false;
-        }
-
-        try {
-            return Password::broker(config('fortify.passwords'))->sendResetLink(['email' => $user->email]) === Password::RESET_LINK_SENT;
-        } catch (Throwable $exception) {
-            report($exception);
-
-            return false;
-        }
     }
 
     private function updateUser(Request $request): string
