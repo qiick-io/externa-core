@@ -54,15 +54,14 @@ class RoleDeletionController extends Controller
             return __('Bulk action completed.');
         }
 
-        if ($deletedCount === 0) {
-            return __(':skipped role(s) skipped because API keys still use them.', [
-                'skipped' => $skippedApiKeyCount,
-            ]);
-        }
-
-        return __(':deleted role(s) deleted. :skipped role(s) skipped because API keys still use them.', [
-            'deleted' => $deletedCount,
+        $skipped = trans_choice(':skipped role skipped because API keys still use it.|:skipped roles skipped because API keys still use them.', $skippedApiKeyCount, [
             'skipped' => $skippedApiKeyCount,
         ]);
+
+        if ($deletedCount === 0) {
+            return $skipped;
+        }
+
+        return trans_choice(':count role deleted.|:count roles deleted.', $deletedCount, ['count' => $deletedCount]).' '.$skipped;
     }
 }

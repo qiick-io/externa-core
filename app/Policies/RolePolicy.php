@@ -98,7 +98,7 @@ final class RolePolicy
         $apiKeyCount = $role->apiKeys()->count();
 
         if ($apiKeyCount > 0) {
-            return Response::deny(__('This role cannot be deleted while :count API key(s) still use it.', [
+            return Response::deny(trans_choice('This role cannot be deleted while :count API key still uses it.|This role cannot be deleted while :count API keys still use it.', $apiKeyCount, [
                 'count' => $apiKeyCount,
             ]));
         }
