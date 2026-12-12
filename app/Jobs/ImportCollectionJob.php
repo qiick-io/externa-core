@@ -6,6 +6,7 @@ use App\Ai\Tools\ImportCollectionCsv;
 use App\Ai\Tools\ImportRemoteJson;
 use App\Models\AiSyncSource;
 use Illuminate\Auth\AuthManager;
+use Illuminate\Contracts\Queue\ShouldBeEncrypted;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\JsonSchema\JsonSchemaTypeFactory;
@@ -15,9 +16,10 @@ use Laravel\Ai\Tools\Request;
 use Throwable;
 
 /**
- * Queued collection import from CSV, Excel, or remote JSON with cache-backed status.
+ * Queued collection import from CSV, Excel, or remote JSON with cache-backed status. Encrypted
+ * on the queue, because a remote import carries its Bearer token.
  */
-class ImportCollectionJob implements ShouldQueue
+class ImportCollectionJob implements ShouldBeEncrypted, ShouldQueue
 {
     use Queueable;
 

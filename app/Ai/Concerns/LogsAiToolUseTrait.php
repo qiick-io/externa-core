@@ -3,10 +3,13 @@
 namespace App\Ai\Concerns;
 
 use App\Ai\Support\AiActivityLogger;
+use App\Contracts\Ai\DeclaresSensitiveArgumentsContract;
 use App\Models\User;
+use App\Services\Ai\AiSensitiveToolArgumentService;
 use App\Services\Ai\AiToolArgumentRedactorService;
 use Illuminate\JsonSchema\JsonSchemaTypeFactory;
 use Laravel\Ai\Tools\Request;
+use Laravel\Ai\Tools\ToolNameResolver;
 use Stringable;
 use Throwable;
 
@@ -33,6 +36,19 @@ trait LogsAiToolUseTrait
             // Live and approved calls alike: an argument the schema does not declare (a password the
             // model invented, or one the conversation store removed) means the call never runs.
             $callback = fn (): string => 'Error: This tool does not accept: '.implode(', ', $undeclared).'. Nothing was changed.';
+        } elseif ($this instanceof DeclaresSensitiveArgumentsContract) {
+            // An approved call carries sealed credentials; a redacted or expired one must not run without it.
+            [$arguments, $unavailable] = app(AiSensitiveToolArgumentService::class)->unseal(ToolNameResolver::resolve($this), $request->all());
+
+            foreach ($this->sensitiveArguments() as $name) {
+                if (array_key_exists($name, $arguments)) {
+                    $request[$name] = $arguments[$name];
+                }
+            }
+
+            if ($unavailable !== []) {
+                $callback = fn (): string => 'Error: '.implode(', ', $unavailable).' is no longer available: credentials are not kept after a call or once its approval expires. Ask the user to provide it again. Nothing was changed.';
+            }
         }
 
         try {

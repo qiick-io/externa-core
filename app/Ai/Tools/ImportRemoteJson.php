@@ -8,6 +8,7 @@ use App\Ai\Concerns\LogsAiToolUseTrait;
 use App\Ai\Support\CmsImport\CmsImportProfiles;
 use App\Ai\Support\SafeRemoteFetcher;
 use App\Ai\Support\SafeRemoteUrlValidator;
+use App\Contracts\Ai\DeclaresSensitiveArgumentsContract;
 use App\Enums\PermissionEnum;
 use App\Jobs\ImportCollectionJob;
 use App\Models\Collection;
@@ -24,7 +25,7 @@ use Throwable;
 /**
  * AI tool that imports collection records from a validated remote JSON URL.
  */
-class ImportRemoteJson implements Approvable, Tool
+class ImportRemoteJson implements Approvable, DeclaresSensitiveArgumentsContract, Tool
 {
     use ChecksAiPermissionsTrait;
     use ImportsCollectionRecordsTrait;
@@ -224,6 +225,14 @@ class ImportRemoteJson implements Approvable, Tool
                     : 'Nested objects/arrays were stored as JSON strings on first-level keys; deep nesting was not expanded.',
             ], JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE) ?: '{}';
         });
+    }
+
+    /**
+     * @return list<string>
+     */
+    public function sensitiveArguments(): array
+    {
+        return ['auth_bearer', 'auth_header'];
     }
 
     /**

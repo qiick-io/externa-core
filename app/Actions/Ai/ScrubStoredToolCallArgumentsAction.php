@@ -4,78 +4,139 @@ declare(strict_types=1);
 
 namespace App\Actions\Ai;
 
+use App\Services\Ai\AiSensitiveToolArgumentService;
 use App\Services\Ai\AiToolArgumentAllowlistService;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use stdClass;
 
 /**
- * Rewrites stored assistant turns so every tool call keeps only the arguments its tool
- * declares. Releases before 1.6 stored the AI user tool's `password` argument, and the raw
- * provider blocks that repeat it, in `agent_conversation_messages.steps`. The read path
- * already hides them; this removes them at rest. Only the `steps` column of rows that held
- * an undeclared argument changes, so running it again changes nothing.
+ * Rewrites stored tool calls so they keep no argument their tool does not declare and no
+ * credential value. Releases before 1.6 stored the AI user tool's `password` argument, the
+ * Bearer token or Authorization header of the remote import and sync source tools, and the raw
+ * provider blocks that repeat them, in `agent_conversation_messages.steps`; MCP approvals kept
+ * the credentials in `pending_tool_calls.arguments`. The read paths already hide them; this
+ * removes them at rest. Only the `steps` or `arguments` column of rows that held such a value
+ * changes, so running it again changes nothing.
  */
 final class ScrubStoredToolCallArgumentsAction
 {
     /** Rows read per query, so a large history is never loaded at once. */
     private const int BATCH_SIZE = 200;
 
-    public function __construct(private readonly AiToolArgumentAllowlistService $allowlist) {}
+    /** @var array<string, array<string, true>> undeclared argument names dropped, by tool name */
+    private array $removed = [];
+
+    /** @var array<string, array<string, true>> credential argument names redacted, by tool name */
+    private array $redacted = [];
+
+    public function __construct(
+        private readonly AiToolArgumentAllowlistService $allowlist,
+        private readonly AiSensitiveToolArgumentService $sensitive,
+    ) {}
 
     /**
-     * @return int the number of rows rewritten
+     * @return array{messages: int, pending_calls: int} rows rewritten per table
      */
-    public function execute(): int
+    public function execute(): array
     {
-        $table = DB::connection(config('ai.conversations.connection'))
-            ->table(config('ai.conversations.tables.messages', 'agent_conversation_messages'));
-        $rewritten = 0;
-        /** @var array<string, array<string, true>> $removed argument names by tool name */
-        $removed = [];
+        $this->removed = [];
+        $this->redacted = [];
+        $messages = $this->scrubMessages();
+        $pendingCalls = $this->scrubPendingCalls();
 
-        (clone $table)->where('role', 'assistant')->select(['id', 'steps'])->chunkById(
-            self::BATCH_SIZE,
-            function (Collection $rows) use ($table, &$rewritten, &$removed): void {
-                foreach ($rows as $row) {
-                    $steps = json_decode((string) $row->steps, true);
-
-                    if (! is_array($steps)) {
-                        continue;
-                    }
-
-                    $clean = array_map($this->allowlistedStep(...), $steps);
-
-                    if ($clean === $steps) {
-                        continue;
-                    }
-
-                    // A turn written meanwhile went through the allowlisting store already, so a lost race needs no retry.
-                    $updated = (clone $table)->where('id', $row->id)->where('steps', $row->steps)->update(['steps' => json_encode($clean)]);
-
-                    if ($updated > 0) {
-                        $rewritten++;
-                        $this->collectRemovedNames($steps, $clean, $removed);
-                    }
-                }
-            },
-        );
-
-        if ($rewritten > 0) {
+        if ($messages + $pendingCalls > 0) {
             activity()
                 ->useLog('ai')
                 ->event('ai_tool_arguments_scrubbed')
                 ->withProperties([
-                    'messages_rewritten' => $rewritten,
-                    'removed_arguments' => array_map(fn (array $names): array => array_keys($names), $removed),
+                    'messages_rewritten' => $messages,
+                    'pending_calls_rewritten' => $pendingCalls,
+                    'removed_arguments' => array_map(fn (array $names): array => array_keys($names), $this->removed),
+                    'redacted_arguments' => array_map(fn (array $names): array => array_keys($names), $this->redacted),
                 ])
-                ->log('Undeclared AI tool call arguments removed from stored conversations');
+                ->log('Undeclared and credential AI tool call arguments removed from storage');
         }
+
+        return ['messages' => $messages, 'pending_calls' => $pendingCalls];
+    }
+
+    private function scrubMessages(): int
+    {
+        $table = DB::connection(config('ai.conversations.connection'))
+            ->table(config('ai.conversations.tables.messages', 'agent_conversation_messages'));
+
+        return $this->rewrite($table->where('role', 'assistant'), 'steps', function (mixed $steps): mixed {
+            if (! is_array($steps)) {
+                return $steps;
+            }
+
+            $clean = array_map($this->allowlistedStep(...), $steps);
+
+            foreach ($steps as $stepIndex => $step) {
+                foreach ((is_array($step) && is_array($step['tool_calls'] ?? null)) ? $step['tool_calls'] : [] as $callIndex => $call) {
+                    $after = $clean[$stepIndex]['tool_calls'][$callIndex]['arguments'] ?? null;
+
+                    if (is_array($call) && is_array($call['arguments'] ?? null) && is_array($after)) {
+                        $this->collectNames((string) ($call['name'] ?? ''), $call['arguments'], $after);
+                    }
+                }
+            }
+
+            return $clean;
+        });
+    }
+
+    private function scrubPendingCalls(): int
+    {
+        return $this->rewrite(DB::table('pending_tool_calls'), 'arguments', function (mixed $arguments, stdClass $row): mixed {
+            if (! is_array($arguments)) {
+                return $arguments;
+            }
+
+            // A sealed value of a call still waiting stays: it holds no credential, only a cache reference.
+            $clean = $this->sensitive->redact((string) $row->tool, $arguments);
+            $this->collectNames((string) $row->tool, $arguments, $clean);
+
+            return $clean;
+        }, ['tool']);
+    }
+
+    /**
+     * Rewrite one JSON column in batches, writing a row only when it changed and only if no one
+     * changed it meanwhile (a value written since went through the same rules already).
+     *
+     * @param  callable(mixed, stdClass): mixed  $clean
+     * @param  list<string>  $extraColumns
+     */
+    private function rewrite(Builder $query, string $column, callable $clean, array $extraColumns = []): int
+    {
+        $rewritten = 0;
+        $writer = clone $query;
+
+        $query->select(['id', $column, ...$extraColumns])->chunkById(
+            self::BATCH_SIZE,
+            function (Collection $rows) use ($writer, $column, $clean, &$rewritten): void {
+                foreach ($rows as $row) {
+                    $original = json_decode((string) $row->{$column}, true);
+                    $cleaned = $clean($original, $row);
+
+                    if ($cleaned === $original) {
+                        continue;
+                    }
+
+                    $rewritten += (clone $writer)->where('id', $row->id)->where($column, $row->{$column})
+                        ->update([$column => json_encode($cleaned)]);
+                }
+            },
+        );
 
         return $rewritten;
     }
 
     /**
-     * Same rule as AllowlistedConversationStore, on a step as stored rather than as the SDK decodes it.
+     * Same rule as AllowlistedConversationStore reading a turn, on a step as stored rather than as the SDK decodes it.
      */
     private function allowlistedStep(mixed $step): mixed
     {
@@ -89,25 +150,18 @@ final class ScrubStoredToolCallArgumentsAction
     }
 
     /**
-     * Argument names (never values) the rewrite dropped, for the audit entry.
+     * Argument names (never values) the rewrite dropped or redacted, for the audit entry.
      *
      * @param  array<mixed>  $before
      * @param  array<mixed>  $after
-     * @param  array<string, array<string, true>>  $removed
      */
-    private function collectRemovedNames(array $before, array $after, array &$removed): void
+    private function collectNames(string $tool, array $before, array $after): void
     {
-        foreach ($before as $stepIndex => $step) {
-            foreach ((is_array($step) && is_array($step['tool_calls'] ?? null)) ? $step['tool_calls'] : [] as $callIndex => $call) {
-                $kept = $after[$stepIndex]['tool_calls'][$callIndex]['arguments'] ?? null;
-
-                if (! is_array($call) || ! is_array($call['arguments'] ?? null) || ! is_array($kept)) {
-                    continue;
-                }
-
-                foreach (array_keys(array_diff_key($call['arguments'], $kept)) as $name) {
-                    $removed[(string) ($call['name'] ?? '')][(string) $name] = true;
-                }
+        foreach ($before as $name => $value) {
+            if (! array_key_exists($name, $after)) {
+                $this->removed[$tool][(string) $name] = true;
+            } elseif ($after[$name] !== $value) {
+                $this->redacted[$tool][(string) $name] = true;
             }
         }
     }

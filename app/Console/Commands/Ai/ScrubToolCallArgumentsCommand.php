@@ -12,11 +12,12 @@ class ScrubToolCallArgumentsCommand extends Command
 {
     protected $signature = 'ai:scrub-tool-call-arguments';
 
-    protected $description = 'Remove tool call arguments the tool does not declare (such as passwords) from stored AI conversations';
+    protected $description = 'Remove undeclared arguments (such as passwords) and credential values from stored AI tool calls';
 
     public function handle(ScrubStoredToolCallArgumentsAction $scrub): int
     {
-        $this->info(sprintf('Rewrote %d stored AI message(s).', $scrub->execute()));
+        $rewritten = $scrub->execute();
+        $this->info(sprintf('Rewrote %d stored AI message(s) and %d pending tool call(s).', $rewritten['messages'], $rewritten['pending_calls']));
 
         return self::SUCCESS;
     }

@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Ai\Agents\AppAssistant;
+use App\Models\PendingToolCall;
 use App\Models\User;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
@@ -17,7 +18,7 @@ const SCRUB_PASSWORD = 'harbour-lantern-copper';
  *
  * @param  array<string, mixed>  $arguments
  */
-function storeReleasedAssistantRow(User $user, array $arguments, string $status = 'completed'): string
+function storeReleasedAssistantRow(User $user, array $arguments, string $status = 'completed', string $tool = 'ManageUsers'): string
 {
     $conversationId = (string) Str::uuid7();
     $user->conversations()->create(['id' => $conversationId, 'title' => 'Users']);
@@ -35,9 +36,9 @@ function storeReleasedAssistantRow(User $user, array $arguments, string $status 
         'steps' => json_encode([
             [
                 'content' => '',
-                'tool_calls' => [['id' => 'call_1', 'name' => 'ManageUsers', 'arguments' => $arguments, 'result' => '{"ok":true}']],
+                'tool_calls' => [['id' => 'call_1', 'name' => $tool, 'arguments' => $arguments, 'result' => '{"ok":true}']],
                 'reasoning' => '',
-                'replay_blocks' => [['type' => 'tool_use', 'id' => 'call_1', 'name' => 'ManageUsers', 'input' => $arguments]],
+                'replay_blocks' => [['type' => 'tool_use', 'id' => 'call_1', 'name' => $tool, 'input' => $arguments]],
                 'provider_tool_calls' => [],
             ],
             ['content' => 'Created the user.', 'tool_calls' => [], 'reasoning' => '', 'replay_blocks' => [['type' => 'text', 'text' => 'Created the user.']], 'provider_tool_calls' => []],
@@ -58,7 +59,7 @@ it('removes undeclared arguments and their replay blocks at rest and changes not
     $clean = storeReleasedAssistantRow($user, ['action' => 'list', 'query' => 'ada']);
     $before = DB::table('agent_conversation_messages')->get()->keyBy('id');
 
-    $this->artisan('ai:scrub-tool-call-arguments')->expectsOutput('Rewrote 1 stored AI message(s).')->assertSuccessful();
+    $this->artisan('ai:scrub-tool-call-arguments')->expectsOutput('Rewrote 1 stored AI message(s) and 0 pending tool call(s).')->assertSuccessful();
 
     $after = DB::table('agent_conversation_messages')->get()->keyBy('id');
     $steps = json_decode((string) $after[$leaked]->steps, true);
@@ -76,14 +77,43 @@ it('removes undeclared arguments and their replay blocks at rest and changes not
         ->and(json_encode($audit->properties))->not->toContain(SCRUB_PASSWORD);
 });
 
+it('redacts declared credentials in stored turns and MCP approvals, keeping sealed references', function () {
+    $user = User::factory()->create();
+    $row = storeReleasedAssistantRow($user, ['url' => 'https://example.com/items', 'auth_bearer' => SCRUB_PASSWORD], 'completed', 'ImportRemoteJson');
+    $leakedCall = PendingToolCall::factory()->create(['tool' => 'ImportRemoteJson', 'arguments' => ['url' => 'https://example.com/items', 'auth_header' => 'Bearer '.SCRUB_PASSWORD]]);
+    $sealedCall = PendingToolCall::factory()->create(['tool' => 'ManageAiSyncSources', 'arguments' => ['action' => 'create', 'auth_bearer' => '[sealed:abc]']]);
+    $otherCall = PendingToolCall::factory()->create();
+    $before = DB::table('pending_tool_calls')->get()->keyBy('id');
+
+    $this->artisan('ai:scrub-tool-call-arguments')->expectsOutput('Rewrote 1 stored AI message(s) and 1 pending tool call(s).')->assertSuccessful();
+
+    $steps = json_decode((string) DB::table('agent_conversation_messages')->where('id', $row)->value('steps'), true);
+    $after = DB::table('pending_tool_calls')->get()->keyBy('id');
+
+    expect($steps[0]['tool_calls'][0]['arguments'])->toBe(['url' => 'https://example.com/items', 'auth_bearer' => '[redacted]'])
+        ->and($steps[0]['replay_blocks'])->toBe([])
+        ->and($leakedCall->fresh()->arguments)->toBe(['url' => 'https://example.com/items', 'auth_header' => '[redacted]'])
+        ->and(Arr::except((array) $after[$leakedCall->id], ['arguments']))->toBe(Arr::except((array) $before[$leakedCall->id], ['arguments']))
+        ->and((array) $after[$sealedCall->id])->toBe((array) $before[$sealedCall->id])
+        ->and((array) $after[$otherCall->id])->toBe((array) $before[$otherCall->id]);
+
+    $audit = Activity::query()->where('event', 'ai_tool_arguments_scrubbed')->sole();
+    expect(Arr::only($audit->properties->all(), ['messages_rewritten', 'pending_calls_rewritten', 'redacted_arguments']))->toEqual([
+        'messages_rewritten' => 1,
+        'pending_calls_rewritten' => 1,
+        'redacted_arguments' => ['ImportRemoteJson' => ['auth_bearer', 'auth_header']],
+    ])->and(json_encode($audit->properties))->not->toContain(SCRUB_PASSWORD);
+});
+
 it('changes nothing and writes no audit entry when run again', function () {
     storeReleasedAssistantRow(User::factory()->create(), ['action' => 'create', 'email' => 'new.person@example.com', 'password' => SCRUB_PASSWORD]);
-    $this->artisan('ai:scrub-tool-call-arguments')->assertSuccessful();
-    $once = DB::table('agent_conversation_messages')->pluck('steps')->all();
+    PendingToolCall::factory()->create(['tool' => 'ImportRemoteJson', 'arguments' => ['url' => 'https://example.com/items', 'auth_header' => 'Bearer '.SCRUB_PASSWORD]]);
+    $this->artisan('ai:scrub-tool-call-arguments')->expectsOutput('Rewrote 1 stored AI message(s) and 1 pending tool call(s).')->assertSuccessful();
+    $once = [DB::table('agent_conversation_messages')->pluck('steps')->all(), DB::table('pending_tool_calls')->pluck('arguments')->all()];
 
-    $this->artisan('ai:scrub-tool-call-arguments')->expectsOutput('Rewrote 0 stored AI message(s).')->assertSuccessful();
+    $this->artisan('ai:scrub-tool-call-arguments')->expectsOutput('Rewrote 0 stored AI message(s) and 0 pending tool call(s).')->assertSuccessful();
 
-    expect(DB::table('agent_conversation_messages')->pluck('steps')->all())->toBe($once)
+    expect([DB::table('agent_conversation_messages')->pluck('steps')->all(), DB::table('pending_tool_calls')->pluck('arguments')->all()])->toBe($once)
         ->and(Activity::query()->where('event', 'ai_tool_arguments_scrubbed')->count())->toBe(1);
 });
 
