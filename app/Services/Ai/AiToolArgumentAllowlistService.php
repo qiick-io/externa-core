@@ -149,11 +149,11 @@ class AiToolArgumentAllowlistService
     }
 
     /**
-     * Whether a URL carries credentials: user info (`user:pass@`), a credential-named query
-     * parameter (bracketed names and `api-key` style included), or a value PHP cannot parse as a
-     * URL, which fails closed. The query is split by hand with a fixed parameter limit, so no
-     * php.ini input limit, warning or exception is involved. A token placed in the path cannot be
-     * told apart from an ordinary path and is kept as URL data.
+     * Whether a URL carries credentials: user info (`user:pass@`), a credential-named query or
+     * fragment parameter (bracketed names and `api-key` style included), or a value PHP cannot
+     * parse as a URL or with more than MAX_QUERY_PARAMETERS parameters, which fails closed. The
+     * parameters are split by hand, so no php.ini input limit, warning or exception is involved.
+     * A token placed in the path cannot be told apart from an ordinary path and is kept as URL data.
      */
     public function hasCredentials(string $url): bool
     {
@@ -167,15 +167,18 @@ class AiToolArgumentAllowlistService
             return true;
         }
 
-        $pairs = preg_split('/[&;]/', $parts['query'] ?? '', self::MAX_QUERY_PARAMETERS + 1) ?: [];
+        // The fragment is never sent, but an `#access_token=` there is still a credential to keep out of records.
+        $pairs = array_filter(preg_split('/[&;]/', ($parts['query'] ?? '').'&'.($parts['fragment'] ?? '')) ?: [], fn (string $pair): bool => $pair !== '');
 
         if (count($pairs) > self::MAX_QUERY_PARAMETERS) {
             return true;
         }
 
         foreach ($pairs as $pair) {
-            // Every segment of a bracketed name (`auth[token]`), percent-decoded once, `-` read as `_`.
-            $name = strtolower(str_replace('-', '_', rawurldecode(str_replace('+', ' ', explode('=', $pair, 2)[0]))));
+            // Normalised the way PHP reads a parameter name (decoded once, leading spaces dropped,
+            // spaces and dots read as `_`), plus `-` read as `_`; every bracket segment is checked.
+            $name = ltrim(urldecode(explode('=', $pair, 2)[0]), ' ');
+            $name = strtolower(str_replace([' ', '.', '-'], '_', $name));
 
             foreach (preg_split('/[\[\]]+/', $name, -1, PREG_SPLIT_NO_EMPTY) ?: [] as $segment) {
                 if (in_array($segment, self::CREDENTIAL_QUERY_NAMES, true) || preg_match(self::CREDENTIAL_QUERY_PATTERN, $segment) === 1) {

@@ -78,7 +78,8 @@ class AiToolExecutorService
                 ),
                 $actorUser,
                 $name,
-                $arguments,
+                // No schema to filter them with, so none of the arguments is recorded.
+                [],
                 decision: 'denied',
                 surface: $surface,
             );

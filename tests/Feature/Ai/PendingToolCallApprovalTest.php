@@ -316,3 +316,12 @@ it('fails an approved call that lost an argument instead of running it', functio
     'unfiltered row from an older process' => [['action' => 'create', 'name' => 'Lost', 'password' => 'x']],
     'required argument of the wrong shape' => [['action' => ['create'], 'name' => 'Lost']],
 ]);
+
+it('records no arguments when it refuses an unknown tool', function (): void {
+    $actor = grantAiPermissions(User::factory()->create(), [PermissionEnum::CanUseAi->value]);
+
+    $outcome = app(AiToolExecutorService::class)->execute('NoSuchTool', ['tok_unknown' => 'unknown-tool-secret'], $actor, ['surface' => 'mcp']);
+
+    expect($outcome->status)->toBe('not_found')
+        ->and(Activity::query()->pluck('properties')->toJson())->not->toContain('unknown-tool-secret');
+});

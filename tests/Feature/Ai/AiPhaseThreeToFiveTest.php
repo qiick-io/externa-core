@@ -268,6 +268,40 @@ test('a sync source whose stored URL holds credentials is hidden from the assist
     Log::shouldHaveReceived('warning')->with('AI sync source skipped: its URL contains credentials', ['source_id' => $leaky->id]);
 });
 
+test('the repair command lists blocked sources by id and stores a hidden token without echoing it', function () {
+    $user = User::factory()->create();
+    $collection = Collection::factory()->create();
+    $leaky = AiSyncSource::query()->create([
+        'user_id' => $user->id, 'collection_id' => $collection->id, 'interval_minutes' => 15, 'enabled' => true,
+        'url' => 'https://93.184.216.34/products?api_key=legacy-url-secret',
+        'last_status' => RunAiSyncSourcesCommand::CREDENTIAL_URL_STATUS,
+    ]);
+    AiSyncSource::query()->create([
+        'user_id' => $user->id, 'collection_id' => $collection->id, 'interval_minutes' => 15, 'enabled' => true,
+        'url' => 'https://93.184.216.34/clean',
+    ]);
+
+    $this->artisan('ai:repair-sync-source')
+        ->expectsTable(['ID', 'User', 'Collection', 'Enabled', 'Last status'], [[$leaky->id, $user->id, $collection->id, 'yes', RunAiSyncSourcesCommand::CREDENTIAL_URL_STATUS]])
+        ->doesntExpectOutputToContain('legacy-url-secret')
+        ->assertSuccessful();
+
+    $this->artisan('ai:repair-sync-source', ['source' => $leaky->id])
+        ->expectsQuestion('Public URL without credentials', 'https://93.184.216.34/products?key=still-secret')
+        ->assertFailed();
+
+    $this->artisan('ai:repair-sync-source', ['source' => $leaky->id])
+        ->expectsQuestion('Public URL without credentials', 'https://93.184.216.34/products')
+        ->expectsQuestion('Bearer token (input is hidden; leave empty for none)', 'moved-token')
+        ->doesntExpectOutputToContain('moved-token')
+        ->assertSuccessful();
+
+    expect($leaky->fresh()->only(['url', 'auth_bearer', 'last_status']))->toBe(['url' => 'https://93.184.216.34/products', 'auth_bearer' => 'moved-token', 'last_status' => null])
+        ->and(Activity::query()->where('event', 'ai_sync_source_repaired')->sole()->properties->toJson())->not->toContain('moved-token');
+
+    $this->artisan('ai:repair-sync-source')->expectsOutput('No sync source has credentials in its URL.')->assertSuccessful();
+});
+
 test('collection import webhook rejects bad signature and accepts valid HMAC', function () {
     config()->set('ai.webhook_token', 'signed-secret');
     $collection = Collection::factory()->create();

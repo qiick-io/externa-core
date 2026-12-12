@@ -109,12 +109,15 @@ and in the provider's raw replay blocks. MCP calls waiting for approval kept the
   no longer queued. `ai:run-sync-sources` prints `Sync source #<id> skipped: its URL
   contains credentials` and logs a warning with the `source_id`. The source's
   `last_status` reads `blocked: URL contains credentials`, and the assistant lists the
-  source without its URL. List them after the upgrade with
-  `php artisan tinker --execute "App\Models\AiSyncSource::all()->filter(fn (\$s) => app(App\Services\Ai\AiToolArgumentAllowlistService::class)->hasCredentials(\$s->url))->pluck('id')"`.
-  To repair one whose API takes a Bearer token, move the token out of the URL in `php artisan tinker`:
-  `App\Models\AiSyncSource::find(<id>)->update(['url' => '<URL without the credential>', 'auth_bearer' => '<token>'])`.
-  The token is stored encrypted and sent as `Authorization: Bearer`. An API that only
-  accepts the key in the URL cannot be synced; disable or delete that source.
+  source without its URL. The same status applies to a URL PHP cannot parse and to a
+  URL with more than 100 query and fragment parameters. List the affected sources by ID
+  (their URLs are never printed) with `php artisan ai:repair-sync-source`. To repair
+  one, run `php artisan ai:repair-sync-source <id>`: it asks for a public URL without
+  credentials and then for the Bearer token with a hidden prompt (leave it empty if the
+  API needs none). The token never appears in shell arguments, shell or PsySH history or
+  logs, and it is stored encrypted and sent as `Authorization: Bearer`. The activity log
+  records the repair without the token. An API that only accepts its key in the URL
+  cannot be synced; disable or delete that source.
 - **Only declared, well-formed arguments are kept.** Externa drops an argument the
   tool does not declare, or a value of the wrong shape (such as an object where a string
   is declared). It also drops a URL with credentials: `user:password@`, or a token-,

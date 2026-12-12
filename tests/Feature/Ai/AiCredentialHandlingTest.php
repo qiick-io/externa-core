@@ -260,4 +260,10 @@ it('recognises credentials in a URL query whatever its form, failing closed on u
     'unparsable' => ['http:///example.com?token=x', true],
     'too many parameters' => ['https://example.com/items?'.implode('&', array_map(fn (int $i): string => "p{$i}=1", range(1, 101))), true],
     'odd brackets' => ['https://example.com/items?a[=b&c]]=d', false],
+    'dot read as underscore by PHP' => ['https://example.com/items?api.key=x', true],
+    'space read as underscore by PHP' => ['https://example.com/items?api+key=x', true],
+    'decoded leading spaces dropped by PHP' => ['https://example.com/items?%20%20key=x', true],
+    'fragment' => ['https://example.com/items#access_token=x', true],
+    'harmless fragment' => ['https://example.com/items#section-2', false],
+    'exactly the parameter cap' => ['https://example.com/items?'.implode('&', array_map(fn (int $i): string => "p{$i}=1", range(1, 100))), false],
 ]);
