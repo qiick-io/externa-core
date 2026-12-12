@@ -6,10 +6,10 @@ use App\Enums\PermissionEnum;
 use App\Models\ApiKey;
 use App\Models\Role;
 use App\Models\User;
+use App\Services\Mcp\McpOAuthAccessTokenService;
 use Database\Seeders\PermissionSeeder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Testing\TestResponse;
-use Laravel\Passport\Bridge\AccessToken;
 use Laravel\Passport\Bridge\Client as BridgeClient;
 use Laravel\Passport\Bridge\Scope;
 use Laravel\Passport\Client;
@@ -71,7 +71,7 @@ function mintMcpAccessToken(User $user, ApiKey $grant, array $scopes): string
 {
     /** @var Client $client */
     $client = Passport::client()->newQuery()->findOrFail($grant->oauth_client_id);
-    $accessToken = new AccessToken(
+    $accessToken = new McpOAuthAccessTokenService(
         (string) $user->id,
         array_map(static fn (string $scope): Scope => new Scope($scope), $scopes),
         new BridgeClient((string) $client->getKey(), $client->name, $client->redirect_uris),
