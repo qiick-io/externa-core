@@ -24,7 +24,7 @@ pre-commit:
 commit-msg:
   commands:
     commitlint:
-      run: npx commitlint --edit {1}
+      run: npx commitlint --edit "{1}"
 
 pre-push:
   parallel: true
