@@ -8,8 +8,8 @@ use App\Models\ApiKey;
  * API key `ip_allowlist` matching: IPv4, IPv6 and IPv4-mapped clients through IpUtils.
  *
  * Semantics under test: empty allowlist allows every address; a malformed entry never matches
- * (fail closed); IPv4 single/CIDR behaviour stays identical; IPv4-mapped IPv6 clients
- * (`::ffff:x.x.x.x`) match an IPv4 allowlist entry (Symfony IpUtils treats them as the same host).
+ * (fail closed); IPv4 single/CIDR behaviour stays identical; an IPv4-mapped IPv6 address
+ * (`::ffff:x.x.x.x`) on either side matches its IPv4 form.
  */
 dataset('ipv4 allowlist matches', [
     'single address' => ['203.0.113.10', ['203.0.113.10'], true],
@@ -43,6 +43,26 @@ it('matches an ipv4-mapped ipv6 client against an ipv4 allowlist entry', functio
 })->with([
     'mapped against single' => ['::ffff:203.0.113.5', ['203.0.113.5']],
     'mapped against cidr' => ['::ffff:203.0.113.5', ['203.0.113.0/24']],
+]);
+
+it('treats an ipv4-mapped allowlist entry as its ipv4 address for an ipv4 client', function (string $clientIp, array $allowlist, bool $isAllowed): void {
+    $apiKey = new ApiKey(['ip_allowlist' => $allowlist]);
+
+    expect($apiKey->allowsIp($clientIp))->toBe($isAllowed);
+})->with([
+    'mapped single, ipv4 client' => ['203.0.113.5', ['::ffff:203.0.113.5'], true],
+    'mapped single in hex, ipv4 client' => ['203.0.113.5', ['::ffff:cb00:7105'], true],
+    'mapped /120, ipv4 client inside' => ['203.0.113.77', ['::ffff:203.0.113.0/120'], true],
+    'mapped /120, ipv4 client outside' => ['198.51.100.7', ['::ffff:203.0.113.0/120'], false],
+    'mapped single, other ipv4 client' => ['203.0.113.6', ['::ffff:203.0.113.5'], false],
+    'mapped single, mapped client' => ['::ffff:203.0.113.5', ['::ffff:203.0.113.5'], true],
+    'mapped hex client, ipv4 entry' => ['0:0:0:0:0:ffff:cb00:7105', ['203.0.113.5'], true],
+    // A mapped CIDR shorter than /96 is not an IPv4 range: it is not widened to one.
+    'mapped /80, ipv4 client' => ['203.0.113.5', ['::ffff:0:0/80'], false],
+    // IPv4-compatible (::a.b.c.d) and other IPv6 forms are not unwrapped.
+    'ipv4-compatible entry, ipv4 client' => ['203.0.113.5', ['::203.0.113.5'], false],
+    'ipv6 range, mapped client keeps its raw match' => ['::ffff:203.0.113.5', ['::/0'], true],
+    'mapped client, unrelated ipv6 entry' => ['::ffff:203.0.113.5', ['2001:db8::/32'], false],
 ]);
 
 it('never matches a malformed allowlist entry (fail closed)', function (array $allowlist): void {
