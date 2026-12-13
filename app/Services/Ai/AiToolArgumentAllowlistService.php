@@ -57,6 +57,31 @@ class AiToolArgumentAllowlistService
      */
     public function arguments(string $tool, array $arguments): array
     {
+        return $this->filtered($tool, $arguments, isCuttingUrls: true);
+    }
+
+    /**
+     * The arguments an approved call runs with when only URL cutting changed the stored copy:
+     * declared, well-formed values with full URLs. Null when nothing was cut, or when anything
+     * else was dropped (that call is refused anyway). The caller must keep it encrypted and
+     * single use; it must never be stored, shown, streamed or logged in clear.
+     *
+     * @param  array<mixed>  $arguments
+     * @return array<mixed>|null
+     */
+    public function executionArguments(string $tool, array $arguments): ?array
+    {
+        $full = $this->filtered($tool, $arguments, isCuttingUrls: false);
+
+        return array_key_exists(self::REMOVED_ARGUMENTS_KEY, $full) || $full === $this->arguments($tool, $arguments) ? null : $full;
+    }
+
+    /**
+     * @param  array<mixed>  $arguments
+     * @return array<mixed>
+     */
+    private function filtered(string $tool, array $arguments, bool $isCuttingUrls): array
+    {
         $properties = $this->properties($tool);
         $allowlisted = [];
 
@@ -67,7 +92,7 @@ class AiToolArgumentAllowlistService
         }
 
         foreach ($allowlisted as $name => $value) {
-            if ($this->isUrlArgument((string) $name) && is_string($value)) {
+            if ($isCuttingUrls && $this->isUrlArgument((string) $name) && is_string($value)) {
                 $stored = $this->storedUrl($value);
 
                 if ($stored === null) {

@@ -127,9 +127,18 @@ and in the provider's raw replay blocks. MCP calls waiting for approval kept the
   streamed, logged, or replayed to the model from stored history, and it does not depend
   on recognising a credential name. The call is then marked with
   `undeclared_arguments_removed: true`. A marked call that waits for approval is refused
-  when approved; ask the assistant again. **An approved import (`ImportRemoteJson`) from
-  a URL with a query string or fragment is therefore always refused**: use a URL without
-  one, or a sync source. A token in a URL's path cannot be recognised and is kept as URL
+  when approved; ask the assistant again. The exception is a call whose only change was a
+  cut URL, such as an import from `https://api.example.com/items?page=2`: the full
+  arguments it runs with are kept encrypted (with `APP_KEY`) for that approval only. An
+  MCP approval keeps them in the new `pending_tool_calls.execution_arguments` column
+  (encrypted cast, never serialised), added by the migration
+  `2026_12_13_100000_add_execution_arguments_to_pending_tool_calls_table`. A chat approval
+  has no row of its own, so they are kept in the cache store under a key bound to the user
+  and the tool call, for `ai.tools.approval_ttl_minutes` (`AI_TOOLS_APPROVAL_TTL`). Either
+  copy is used once, only by the same tool and only if cutting it gives exactly the
+  approved arguments. It is cleared when the call is rejected, expires or runs. If the
+  cache is cleared or the TTL passes before a chat approval, that approval is refused;
+  ask again. Import results show the source URL without its query string too. A token in a URL's path cannot be recognised and is kept as URL
   data. Within one live turn the model still sees its own calls as it made them; the
   guarantee covers what is recorded.
 - **Live calls with a credential-looking URL are refused.** As an extra, best-effort

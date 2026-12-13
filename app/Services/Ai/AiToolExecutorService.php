@@ -394,9 +394,19 @@ class AiToolExecutorService
 
         $pending->refresh();
         $actor = $pending->requester;
-        $arguments = app(AiToolArgumentAllowlistService::class)->arguments($pending->tool, is_array($pending->arguments) ? $pending->arguments : []);
+        $allowlist = app(AiToolArgumentAllowlistService::class);
+        $arguments = $allowlist->arguments($pending->tool, is_array($pending->arguments) ? $pending->arguments : []);
+        $execution = $pending->execution_arguments;
 
-        if (array_key_exists(AiToolArgumentAllowlistService::REMOVED_ARGUMENTS_KEY, $arguments)) {
+        if ($execution !== null) {
+            // Single use: taken off the row before the call runs.
+            $pending->forceFill(['execution_arguments' => null])->save();
+        }
+
+        // The full URLs run only if cutting them gives exactly the arguments that were approved.
+        $runArguments = is_array($execution) && $allowlist->arguments($pending->tool, $execution) === $arguments ? $execution : $arguments;
+
+        if (array_key_exists(AiToolArgumentAllowlistService::REMOVED_ARGUMENTS_KEY, $runArguments)) {
             // An argument was dropped when the call was parked (or holds one an older process kept):
             // running it without that argument would not be what was approved.
             $message = 'This call lost arguments the tool does not accept, so it was not run. Ask for it again.';
@@ -416,7 +426,7 @@ class AiToolExecutorService
 
         $outcome = $this->withApiAccess($apiAccess, fn (): AiToolExecutionResultData => $this->execute(
             $pending->tool,
-            $arguments,
+            $runArguments,
             $actor,
             [
                 'surface' => $pending->surface,

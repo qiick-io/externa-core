@@ -42,6 +42,8 @@ class AiToolApprovalService
             'tool' => $tool,
             'surface' => $surface,
             'arguments' => $this->allowlist->arguments($tool, $arguments),
+            // Only when a URL lost its query string or fragment: what the approved call runs with.
+            'execution_arguments' => $this->allowlist->executionArguments($tool, $arguments),
             'status' => PendingToolCallStatusEnum::Pending,
             'requested_by' => $actor instanceof User ? $actor->id : null,
             'api_key_id' => $apiKey?->id,
@@ -74,6 +76,7 @@ class AiToolApprovalService
             ->where('expires_at', '<=', $now)
             ->update([
                 'status' => PendingToolCallStatusEnum::Expired,
+                'execution_arguments' => null,
                 'resolved_at' => $now,
                 'decision_note' => 'expired',
             ]);
@@ -111,6 +114,7 @@ class AiToolApprovalService
     {
         $pending->forceFill([
             'status' => PendingToolCallStatusEnum::Executed,
+            'execution_arguments' => null,
             'result' => $result,
         ])->save();
 
@@ -121,6 +125,7 @@ class AiToolApprovalService
     {
         $pending->forceFill([
             'status' => PendingToolCallStatusEnum::Failed,
+            'execution_arguments' => null,
             'result' => $message,
         ])->save();
 
@@ -147,6 +152,8 @@ class AiToolApprovalService
             ->where('expires_at', '>', $now)
             ->update([
                 'status' => $decision,
+                // A rejected call never runs; an approved one keeps it until the executor takes it.
+                ...($decision === PendingToolCallStatusEnum::Approved ? [] : ['execution_arguments' => null]),
                 'resolved_by' => $approver->id,
                 'resolved_at' => $now,
                 'decision_note' => $note,
@@ -167,6 +174,7 @@ class AiToolApprovalService
             if ($pending->status !== PendingToolCallStatusEnum::Expired) {
                 $pending->forceFill([
                     'status' => PendingToolCallStatusEnum::Expired,
+                    'execution_arguments' => null,
                     'resolved_at' => now(),
                     'decision_note' => 'expired',
                 ])->save();

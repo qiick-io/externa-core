@@ -21,6 +21,7 @@ use Illuminate\Support\Str;
  * @property string $tool
  * @property string $surface
  * @property array<string, mixed> $arguments
+ * @property array<string, mixed>|null $execution_arguments
  * @property PendingToolCallStatusEnum $status
  * @property int|null $requested_by
  * @property int|null $resolved_by
@@ -45,6 +46,7 @@ class PendingToolCall extends Model
         'tool',
         'surface',
         'arguments',
+        'execution_arguments',
         'status',
         'requested_by',
         'api_key_id',
@@ -56,12 +58,20 @@ class PendingToolCall extends Model
     ];
 
     /**
+     * The full URL arguments an approved call runs with: encrypted at rest, never serialised.
+     *
+     * @var list<string>
+     */
+    protected $hidden = ['execution_arguments'];
+
+    /**
      * @return array<string, string>
      */
     protected function casts(): array
     {
         return [
             'arguments' => 'array',
+            'execution_arguments' => 'encrypted:array',
             'status' => PendingToolCallStatusEnum::class,
             'expires_at' => 'datetime',
             'resolved_at' => 'datetime',

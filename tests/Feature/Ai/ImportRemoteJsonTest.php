@@ -3,15 +3,28 @@
 use App\Ai\Agents\AppAssistant;
 use App\Ai\Support\SafeRemoteFetcher;
 use App\Ai\Tools\ImportRemoteJson;
+use App\Data\Ai\AiToolExecutionResultData;
 use App\Enums\PermissionEnum;
 use App\Models\Collection;
 use App\Models\CollectionItem;
+use App\Models\PendingToolCall;
 use App\Models\User;
+use App\Services\Ai\AiChatApprovalArgumentsService;
+use App\Services\Ai\AiToolApprovalService;
+use App\Services\Ai\AiToolArgumentAllowlistService;
+use App\Services\Ai\AiToolExecutorService;
 use Database\Seeders\PermissionSeeder;
 use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\Client\Request as HttpRequest;
 use Illuminate\JsonSchema\JsonSchemaTypeFactory;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
+use Laravel\Ai\Approvals\PendingApproval;
+use Laravel\Ai\Models\Conversation;
+use Laravel\Ai\Responses\Data\ToolCall;
 use Laravel\Ai\Tools\Request;
 use Spatie\Activitylog\Models\Activity;
 
@@ -275,4 +288,94 @@ test('import remote json tool logs no declared value of the wrong shape', functi
     (new ImportRemoteJson)->handle(new Request(['url' => 'https://example.com/items', 'collection_name' => ['note' => 'shape-secret-19']]));
 
     expect(json_encode(Activity::query()->where('event', 'ai_tool')->sole()->properties))->not->toContain('shape-secret-19');
+});
+
+test('an approved chat import runs with its full URL while every recorded copy lacks the query', function () {
+    $user = grantAiPermissions(User::factory()->create(), [PermissionEnum::CanUseAi->value, PermissionEnum::CanCreateCollections->value]);
+    Http::fake(['https://example.com/*' => Http::response(['data' => [['id' => 1, 'title' => 'Paged']]], 200)]);
+    AppAssistant::fake([
+        new ToolCall('call_import', 'ImportRemoteJson', ['url' => 'https://example.com/items?page=2&filter=published', 'collection_name' => 'paged']),
+        'Imported.',
+    ]);
+    $this->actingAs($user);
+
+    $streamed = $this->post(route('ai.chat'), ['message' => 'Import page 2'])->assertOk()->streamedContent();
+    $conversationId = (string) Conversation::query()->value('id');
+
+    $this->post(route('ai.chat'), ['conversation_id' => $conversationId, 'approvals' => [['id' => 'call_import', 'approved' => true]]])
+        ->assertOk()->streamedContent();
+
+    Http::assertSent(fn (HttpRequest $request): bool => $request->url() === 'https://example.com/items?page=2&filter=published');
+    expect(Collection::query()->where('name', 'paged')->exists())->toBeTrue()
+        ->and($streamed)->not->toContain('page=2')
+        ->and(DB::table('agent_conversation_messages')->pluck('steps')->implode(''))->not->toContain('page=2')
+        ->and(Activity::query()->pluck('properties')->toJson())->not->toContain('page=2')
+        // Single use: a second resume of the same call has nothing left to run with.
+        ->and(app(AiChatApprovalArgumentsService::class)->take($user->id, 'call_import', 'ImportRemoteJson', ['url' => 'https://example.com/items', 'undeclared_arguments_removed' => true]))->toBeNull();
+});
+
+test('kept chat approval arguments are bound to the user, the tool and the approved copy, and used once', function () {
+    $service = app(AiChatApprovalArgumentsService::class);
+    $full = ['url' => 'https://example.com/items?page=2', 'collection_name' => 'paged'];
+    $stored = app(AiToolArgumentAllowlistService::class)->arguments('ImportRemoteJson', $full);
+    $approval = new PendingApproval('call_1', 'ImportRemoteJson', $full);
+
+    $service->remember(1, $approval);
+    expect($service->take(2, 'call_1', 'ImportRemoteJson', $stored))->toBeNull()
+        ->and($service->take(1, 'call_1', 'ImportRemoteJson', $stored))->toBe($full)
+        ->and($service->take(1, 'call_1', 'ImportRemoteJson', $stored))->toBeNull();
+
+    $service->remember(1, $approval);
+    expect($service->take(1, 'call_1', 'ManageAiSyncSources', $stored))->toBeNull();
+
+    $service->remember(1, $approval);
+    expect($service->take(1, 'call_1', 'ImportRemoteJson', [...$stored, 'url' => 'https://other.example/items']))->toBeNull();
+
+    $service->remember(1, $approval);
+    $service->forget(1, 'call_1');
+    expect($service->take(1, 'call_1', 'ImportRemoteJson', $stored))->toBeNull();
+
+    // Nothing is kept for a URL without a query, or a call that lost another argument.
+    $service->remember(1, new PendingApproval('call_2', 'ImportRemoteJson', ['url' => 'https://example.com/items']));
+    $service->remember(1, new PendingApproval('call_3', 'ImportRemoteJson', [...$full, 'password' => 'x']));
+    expect(Cache::get('ai:chat-approval-arguments:'.hash('sha256', '1|call_2')))->toBeNull()
+        ->and(Cache::get('ai:chat-approval-arguments:'.hash('sha256', '1|call_3')))->toBeNull();
+});
+
+test('an approved MCP import runs with its full URL kept encrypted on the pending row, once', function () {
+    $actor = grantAiPermissions(User::factory()->create(), [PermissionEnum::CanUseAi->value, PermissionEnum::CanCreateCollections->value]);
+    Http::fake(['https://example.com/*' => Http::response(['data' => [['id' => 1]]], 200)]);
+    $url = 'https://example.com/items?page=2#all';
+    config(['ai.mcp.write_requires_approval' => true]);
+
+    $parked = asMcpApiKey($actor, fn (): AiToolExecutionResultData => app(AiToolExecutorService::class)->execute(
+        'ImportRemoteJson', ['url' => $url, 'collection_name' => 'mcp-paged'], $actor, ['surface' => 'mcp'],
+    ), $actor->roles()->sole());
+    $pending = PendingToolCall::query()->where('uuid', $parked->pendingId)->firstOrFail();
+    $raw = DB::table('pending_tool_calls')->where('id', $pending->id)->first();
+
+    expect($pending->arguments)->toBe(['url' => 'https://example.com/items', 'collection_name' => 'mcp-paged', 'undeclared_arguments_removed' => true])
+        ->and((string) $raw->execution_arguments)->not->toContain('page=2')
+        ->and($pending->toArray())->not->toHaveKey('execution_arguments')
+        ->and($pending->execution_arguments)->toBe(['url' => $url, 'collection_name' => 'mcp-paged']);
+
+    $outcome = app(AiToolExecutorService::class)->approveAndExecute($pending, $actor);
+
+    expect($outcome->status)->toBe('ok')
+        ->and($pending->fresh()->execution_arguments)->toBeNull()
+        ->and(Activity::query()->pluck('properties')->toJson())->not->toContain('page=2');
+    Http::assertSent(fn (HttpRequest $request): bool => str_contains($request->url(), 'page=2'));
+});
+
+test('a rejected or expired MCP approval drops its kept arguments', function () {
+    $actor = grantAiPermissions(User::factory()->create(), [PermissionEnum::CanUseAi->value]);
+    $approvals = app(AiToolApprovalService::class);
+    $rejected = $approvals->createPending('ImportRemoteJson', ['url' => 'https://example.com/a?page=2'], actor: $actor);
+    $expired = $approvals->createPending('ImportRemoteJson', ['url' => 'https://example.com/b?page=2'], actor: $actor, expiresAt: Carbon::now()->subMinute());
+
+    $approvals->reject($rejected, $actor);
+    $approvals->expireOverdue();
+
+    expect($rejected->fresh()->execution_arguments)->toBeNull()
+        ->and($expired->fresh()->execution_arguments)->toBeNull();
 });

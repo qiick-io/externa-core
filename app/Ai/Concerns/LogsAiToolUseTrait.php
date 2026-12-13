@@ -4,6 +4,7 @@ namespace App\Ai\Concerns;
 
 use App\Ai\Support\AiActivityLogger;
 use App\Models\User;
+use App\Services\Ai\AiChatApprovalArgumentsService;
 use App\Services\Ai\AiToolArgumentAllowlistService;
 use App\Services\Ai\AiToolArgumentRedactorService;
 use Illuminate\JsonSchema\JsonSchemaTypeFactory;
@@ -29,6 +30,7 @@ trait LogsAiToolUseTrait
         $conversationId = $this->resolveConversationId();
         $allowlist = app(AiToolArgumentAllowlistService::class);
         $tool = ToolNameResolver::resolve($this);
+        $request = $this->withApprovedChatArguments($request, $user, $tool);
         $declared = $this->schema(new JsonSchemaTypeFactory);
         $credentialUrls = $allowlist->credentialUrlArguments($tool, $request->all());
         // Only declared, well-formed values are logged: never a key the model invented or a value of
@@ -55,7 +57,8 @@ trait LogsAiToolUseTrait
         }
 
         try {
-            $result = $callback();
+            // The request goes to the callback: an approved chat call may run with its full URLs.
+            $result = $callback($request);
             $resultText = (string) $result;
 
             if ($user !== null) {
@@ -97,6 +100,21 @@ trait LogsAiToolUseTrait
             // ponytail: return tool errors as text so chat streaming does not 500 on DB/validation failures
             return $message;
         }
+    }
+
+    /**
+     * An approved chat call is resumed from the stored, cut copy (marked as having lost an
+     * argument); when its full URL arguments were kept for that approval, it runs with those.
+     */
+    private function withApprovedChatArguments(Request $request, ?User $user, string $tool): Request
+    {
+        if ($user === null || $request->toolCallId() === null || ! array_key_exists(AiToolArgumentAllowlistService::REMOVED_ARGUMENTS_KEY, $request->all())) {
+            return $request;
+        }
+
+        $arguments = app(AiChatApprovalArgumentsService::class)->take($user->id, $request->toolCallId(), $tool, $request->all());
+
+        return $arguments === null ? $request : new Request($arguments, $request->toolCallId(), $request->toolInvocationId());
     }
 
     protected function resolveToolUser(): ?User

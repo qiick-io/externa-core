@@ -11,6 +11,7 @@ use App\Ai\Support\SafeRemoteUrlValidator;
 use App\Enums\PermissionEnum;
 use App\Jobs\ImportCollectionJob;
 use App\Models\Collection;
+use App\Services\Ai\AiToolArgumentAllowlistService;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Illuminate\Support\Str;
 use Laravel\Ai\Approvals\Approval;
@@ -79,7 +80,7 @@ class ImportRemoteJson implements Approvable, Tool
      */
     public function handle(Request $request): Stringable|string
     {
-        return $this->withAiToolLogging($request, function () use ($request): string {
+        return $this->withAiToolLogging($request, function (Request $request): string {
             if ($error = $this->requirePermission(PermissionEnum::CanCreateCollections)) {
                 return $error;
             }
@@ -189,7 +190,8 @@ class ImportRemoteJson implements Approvable, Tool
 
                 return json_encode([
                     ...$this->previewAssociativeRows($collection, $flattened),
-                    'url' => $url,
+                    // Results are stored and shown like arguments: the URL without its query string.
+                    'url' => app(AiToolArgumentAllowlistService::class)->storedUrl($url),
                     'profile' => $profile,
                     'records_found' => $totalFound,
                 ], JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE) ?: '{}';
@@ -214,7 +216,7 @@ class ImportRemoteJson implements Approvable, Tool
             return json_encode([
                 'ok' => true,
                 'url' => route('collections.show', $collection),
-                'source_url' => $url,
+                'source_url' => app(AiToolArgumentAllowlistService::class)->storedUrl($url),
                 'profile' => $profile,
                 'collection_id' => $collection->id,
                 'collection_name' => $collection->name,
