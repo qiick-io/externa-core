@@ -56,14 +56,17 @@ class LogAiToolApprovalEventsListener
     {
         $actor = $event->conversationUser instanceof User ? $event->conversationUser : null;
 
+        // The pause this resume was accepted for, not whichever pause is current by now.
+        $pauseId = request()->attributes->get(AiChatApprovalArgumentsService::PAUSE_ATTRIBUTE);
+
         foreach ($event->toolResults as $result) {
             if (! $result instanceof ToolResult) {
                 continue;
             }
 
-            if ($actor !== null && $event->conversationId !== null) {
+            if ($actor !== null && $event->conversationId !== null && is_string($pauseId)) {
                 // Already taken if the call ran; a denied call's arguments go here.
-                app(AiChatApprovalArgumentsService::class)->forget($actor->id, $event->conversationId, $result->id);
+                app(AiChatApprovalArgumentsService::class)->forget($actor->id, $event->conversationId, $pauseId, $result->id);
             }
 
             $decision = $result->denied ? 'rejected' : 'approved';

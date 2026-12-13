@@ -135,7 +135,9 @@ and in the provider's raw replay blocks. MCP calls waiting for approval kept the
   `2026_12_13_100000_add_execution_arguments_to_pending_tool_calls_table`. A chat approval
   has no row of its own, so they are kept in the cache store under a key bound to the user,
   the conversation, a server-generated id for that pause and the tool call (a later pause
-  replaces the earlier one; an empty or repeated provider call id keeps nothing), for `ai.tools.approval_ttl_minutes` (`AI_TOOLS_APPROVAL_TTL`). Either
+  replaces the earlier one; an empty or repeated provider call id keeps nothing; a resume
+  uses and clears only the copies of the pause it was accepted for, and approving or
+  rejecting one paused turn is a single decision: a second request for it gets `409`), for `ai.tools.approval_ttl_minutes` (`AI_TOOLS_APPROVAL_TTL`). Either
   copy is used once, only by the same tool and only if cutting it gives exactly the
   approved arguments. It is cleared when the call is rejected, expires or runs. If the
   cache is cleared or the TTL passes before a chat approval, that approval is refused;

@@ -25,6 +25,7 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Laravel\Ai\Approvals\PendingApproval;
 use Laravel\Ai\Models\Conversation;
+use Laravel\Ai\Models\ConversationMessage;
 use Laravel\Ai\Responses\Data\ToolCall;
 use Laravel\Ai\Tools\Request;
 use Spatie\Activitylog\Models\Activity;
@@ -312,43 +313,102 @@ test('an approved chat import runs with its full URL while every recorded copy l
         ->and(DB::table('agent_conversation_messages')->pluck('steps')->implode(''))->not->toContain('page=2')
         ->and(Activity::query()->pluck('properties')->toJson())->not->toContain('page=2')
         // Single use: a second resume of the same call has nothing left to run with.
-        ->and(app(AiChatApprovalArgumentsService::class)->take($user->id, $conversationId, 'call_import', 'ImportRemoteJson', ['url' => 'https://example.com/items', 'undeclared_arguments_removed' => true]))->toBeNull();
+        ->and(app(AiChatApprovalArgumentsService::class)->take($user->id, $conversationId, (string) app(AiChatApprovalArgumentsService::class)->currentPause($user->id, $conversationId), 'call_import', 'ImportRemoteJson', ['url' => 'https://example.com/items', 'undeclared_arguments_removed' => true]))->toBeNull();
 });
+
+test('resolving a pause leaves the copy of the pause it published, even with a reused call id', function () {
+    $user = grantAiPermissions(User::factory()->create(), [PermissionEnum::CanUseAi->value, PermissionEnum::CanCreateCollections->value]);
+    Http::fake(['https://example.com/*' => Http::response(['data' => [['id' => 1]]], 200)]);
+    // The provider reuses the call id, and both URLs cut to the same stored arguments.
+    AppAssistant::fake([
+        new ToolCall('call_reused', 'ImportRemoteJson', ['url' => 'https://example.com/items?page=1', 'collection_name' => 'paged']),
+        new ToolCall('call_reused', 'ImportRemoteJson', ['url' => 'https://example.com/items?page=2', 'collection_name' => 'paged']),
+        'Imported both.',
+    ]);
+    $this->actingAs($user);
+    $this->post(route('ai.chat'), ['message' => 'Import pages 1 and 2'])->assertOk()->streamedContent();
+    $conversationId = (string) Conversation::query()->value('id');
+    $service = app(AiChatApprovalArgumentsService::class);
+    $firstPause = $service->currentPause($user->id, $conversationId);
+
+    // The resume runs the first import, then the SDK publishes the second pause before the
+    // first one's resolution event.
+    $this->post(route('ai.chat'), ['conversation_id' => $conversationId, 'approvals' => [['id' => 'call_reused', 'approved' => true]]])
+        ->assertOk()->streamedContent();
+    $secondPause = (string) $service->currentPause($user->id, $conversationId);
+
+    Http::assertSent(fn (HttpRequest $request): bool => $request->url() === 'https://example.com/items?page=1');
+    expect($secondPause)->not->toBe($firstPause)
+        ->and($service->take($user->id, $conversationId, $secondPause, 'call_reused', 'ImportRemoteJson', ['url' => 'https://example.com/items', 'collection_name' => 'paged', 'undeclared_arguments_removed' => true]))
+        ->toBe(['url' => 'https://example.com/items?page=2', 'collection_name' => 'paged']);
+});
+
+test('approving and rejecting a paused turn share one decision', function (bool $isApproved) {
+    $user = grantAiPermissions(User::factory()->create(), [PermissionEnum::CanUseAi->value, PermissionEnum::CanCreateCollections->value]);
+    Http::fake();
+    AppAssistant::fake([
+        new ToolCall('call_import', 'ImportRemoteJson', ['url' => 'https://example.com/items?page=2', 'collection_name' => 'paged']),
+        'Done.',
+    ]);
+    $this->actingAs($user);
+    $this->post(route('ai.chat'), ['message' => 'Import page 2'])->assertOk()->streamedContent();
+    $conversationId = (string) Conversation::query()->value('id');
+    $paused = ConversationMessage::query()->where('conversation_id', $conversationId)->latest()->latest('id')->firstOrFail();
+    $stepsBefore = $paused->steps;
+
+    // Another request for this pause already claimed the decision.
+    expect(app(AiChatApprovalArgumentsService::class)->claimDecision($user->id, $conversationId, $paused->id.'|'.hash('sha256', (string) json_encode($paused->steps))))->toBeTrue();
+
+    $this->post(route('ai.chat'), ['conversation_id' => $conversationId, 'approvals' => [['id' => 'call_import', 'approved' => $isApproved]]])
+        ->assertConflict();
+
+    Http::assertNothingSent();
+    expect($paused->fresh()->steps)->toEqual($stepsBefore);
+})->with(['approve' => [true], 'reject' => [false]]);
 
 test('kept chat approval arguments are bound to the user, conversation, pause, call and tool, and used once', function () {
     $service = app(AiChatApprovalArgumentsService::class);
     $full = ['url' => 'https://example.com/items?page=2', 'collection_name' => 'paged'];
     $stored = app(AiToolArgumentAllowlistService::class)->arguments('ImportRemoteJson', $full);
     $approval = new PendingApproval('call_1', 'ImportRemoteJson', $full);
+    // A resume uses the pause current when it was accepted.
+    $take = fn (int $user, string $conversation, string $call, string $tool, array $arguments): ?array => $service->take($user, $conversation, (string) $service->currentPause($user, $conversation), $call, $tool, $arguments);
 
     $service->rememberPause(1, 'conv_a', [$approval]);
-    expect($service->take(2, 'conv_a', 'call_1', 'ImportRemoteJson', $stored))->toBeNull()
-        ->and($service->take(1, 'conv_b', 'call_1', 'ImportRemoteJson', $stored))->toBeNull()
-        ->and($service->take(1, 'conv_a', 'call_1', 'ImportRemoteJson', $stored))->toBe($full)
-        ->and($service->take(1, 'conv_a', 'call_1', 'ImportRemoteJson', $stored))->toBeNull();
+    expect($take(2, 'conv_a', 'call_1', 'ImportRemoteJson', $stored))->toBeNull()
+        ->and($take(1, 'conv_b', 'call_1', 'ImportRemoteJson', $stored))->toBeNull()
+        ->and($take(1, 'conv_a', 'call_1', 'ImportRemoteJson', $stored))->toBe($full)
+        ->and($take(1, 'conv_a', 'call_1', 'ImportRemoteJson', $stored))->toBeNull();
 
     $service->rememberPause(1, 'conv_a', [$approval]);
-    expect($service->take(1, 'conv_a', 'call_1', 'ManageAiSyncSources', $stored))->toBeNull();
+    expect($take(1, 'conv_a', 'call_1', 'ManageAiSyncSources', $stored))->toBeNull();
 
     $service->rememberPause(1, 'conv_a', [$approval]);
-    expect($service->take(1, 'conv_a', 'call_1', 'ImportRemoteJson', [...$stored, 'url' => 'https://other.example/items']))->toBeNull();
+    expect($take(1, 'conv_a', 'call_1', 'ImportRemoteJson', [...$stored, 'url' => 'https://other.example/items']))->toBeNull();
 
     // A later pause that reuses the provider's call id, with the same cut arguments but another
     // full URL, replaces the earlier pause: only its own copy can run.
     $service->rememberPause(1, 'conv_a', [$approval]);
     $service->rememberPause(1, 'conv_a', [new PendingApproval('call_1', 'ImportRemoteJson', [...$full, 'url' => 'https://example.com/items?page=9'])]);
-    expect($service->take(1, 'conv_a', 'call_1', 'ImportRemoteJson', $stored))->toBe([...$full, 'url' => 'https://example.com/items?page=9']);
+    expect($take(1, 'conv_a', 'call_1', 'ImportRemoteJson', $stored))->toBe([...$full, 'url' => 'https://example.com/items?page=9']);
+
+    // Resolving an earlier pause forgets only its own copy, never the later pause's.
+    $service->rememberPause(1, 'conv_a', [$approval]);
+    $earlierPause = (string) $service->currentPause(1, 'conv_a');
+    $service->rememberPause(1, 'conv_a', [new PendingApproval('call_1', 'ImportRemoteJson', [...$full, 'url' => 'https://example.com/items?page=9'])]);
+    $service->forget(1, 'conv_a', $earlierPause, 'call_1');
+    expect($take(1, 'conv_a', 'call_1', 'ImportRemoteJson', $stored))->toBe([...$full, 'url' => 'https://example.com/items?page=9']);
 
     // Two overlapping resumes on a shared store: the first claims the entry before it reads it,
     // so the second gets nothing even while the entry is still there.
     $service->rememberPause(1, 'conv_a', [$approval]);
     $pauseId = Cache::get('ai:chat-approval-arguments:pause:'.hash('sha256', '1|conv_a'));
     Cache::add('ai:chat-approval-arguments:'.hash('sha256', "1|conv_a|{$pauseId}|call_1").':claimed', true);
-    expect($service->take(1, 'conv_a', 'call_1', 'ImportRemoteJson', $stored))->toBeNull();
+    expect($take(1, 'conv_a', 'call_1', 'ImportRemoteJson', $stored))->toBeNull();
 
     $service->rememberPause(1, 'conv_a', [$approval]);
-    $service->forget(1, 'conv_a', 'call_1');
-    expect($service->take(1, 'conv_a', 'call_1', 'ImportRemoteJson', $stored))->toBeNull();
+    $service->forget(1, 'conv_a', (string) $service->currentPause(1, 'conv_a'), 'call_1');
+    expect($take(1, 'conv_a', 'call_1', 'ImportRemoteJson', $stored))->toBeNull();
 
     // Nothing is kept for an empty or repeated call id, a URL without a query, or a call that
     // lost another argument.
@@ -359,10 +419,10 @@ test('kept chat approval arguments are bound to the user, conversation, pause, c
         new PendingApproval('call_2', 'ImportRemoteJson', ['url' => 'https://example.com/items']),
         new PendingApproval('call_3', 'ImportRemoteJson', [...$full, 'password' => 'x']),
     ]);
-    expect($service->take(1, 'conv_a', '', 'ImportRemoteJson', $stored))->toBeNull()
-        ->and($service->take(1, 'conv_a', 'dup', 'ImportRemoteJson', $stored))->toBeNull()
-        ->and($service->take(1, 'conv_a', 'call_2', 'ImportRemoteJson', ['url' => 'https://example.com/items']))->toBeNull()
-        ->and($service->take(1, 'conv_a', 'call_3', 'ImportRemoteJson', $stored))->toBeNull();
+    expect($take(1, 'conv_a', '', 'ImportRemoteJson', $stored))->toBeNull()
+        ->and($take(1, 'conv_a', 'dup', 'ImportRemoteJson', $stored))->toBeNull()
+        ->and($take(1, 'conv_a', 'call_2', 'ImportRemoteJson', ['url' => 'https://example.com/items']))->toBeNull()
+        ->and($take(1, 'conv_a', 'call_3', 'ImportRemoteJson', $stored))->toBeNull();
 });
 
 test('an approved MCP import runs with its full URL kept encrypted on the pending row, once', function () {

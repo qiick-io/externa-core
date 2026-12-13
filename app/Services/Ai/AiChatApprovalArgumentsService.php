@@ -18,7 +18,8 @@ use Throwable;
  * encrypted with the app key, taken once when the approved call runs, forgotten when the
  * approval is resolved, and expired after `ai.tools.approval_ttl_minutes` like an MCP approval.
  *
- * Each pause gets a server-generated id, recorded as the conversation's current pause. An entry
+ * Each pause gets a server-generated id, recorded as the conversation's current pause; a resume
+ * selects it once when accepted and uses only that pause's copies, then and at resolution. An entry
  * is keyed by and sealed with the user, the conversation, that pause id and the provider's tool
  * call id, so a copy can never be used in another conversation or after a later pause, whatever
  * call ids the provider reuses. A call id that is empty or repeated within one pause keeps
@@ -29,6 +30,9 @@ class AiChatApprovalArgumentsService
     private const string KEY_PREFIX = 'ai:chat-approval-arguments:';
 
     private const string CLAIM_SUFFIX = ':claimed';
+
+    /** Request attribute holding the pause a resume was accepted for (see AiChatController). */
+    public const string PAUSE_ATTRIBUTE = 'ai_chat_approval_pause';
 
     public function __construct(private readonly AiToolArgumentAllowlistService $allowlist) {}
 
@@ -66,18 +70,37 @@ class AiChatApprovalArgumentsService
     }
 
     /**
-     * The full arguments for an approved call of the conversation's current pause, once; null
-     * unless the entry exists, is sealed for this conversation, pause, call and tool, and cutting
-     * its URLs gives exactly the arguments the call was resumed with.
+     * Approving and rejecting a paused turn share this one decision: the first resume request
+     * claims the paused turn (its server-generated message id and stored steps), any other gets
+     * false and must not record a resolution or run a tool.
+     */
+    public function claimDecision(int $userId, string $conversationId, string $pausedTurn): bool
+    {
+        return Cache::add(self::KEY_PREFIX.'decision:'.hash('sha256', implode('|', [$userId, $conversationId, $pausedTurn])), true, $this->expiry());
+    }
+
+    /**
+     * The pause whose copies a resume may use, selected once when the resume is accepted; a
+     * pause published while it streams does not change it.
+     */
+    public function currentPause(int $userId, string $conversationId): ?string
+    {
+        $pauseId = Cache::get($this->pauseKey($userId, $conversationId));
+
+        return is_string($pauseId) ? $pauseId : null;
+    }
+
+    /**
+     * The full arguments for an approved call of the given pause, once; null unless the entry
+     * exists, is sealed for this conversation, pause, call and tool, and cutting its URLs gives
+     * exactly the arguments the call was resumed with.
      *
      * @param  array<mixed>  $storedArguments
      * @return array<mixed>|null
      */
-    public function take(int $userId, string $conversationId, string $toolCallId, string $tool, array $storedArguments): ?array
+    public function take(int $userId, string $conversationId, string $pauseId, string $toolCallId, string $tool, array $storedArguments): ?array
     {
-        $pauseId = Cache::get($this->pauseKey($userId, $conversationId));
-
-        if (! is_string($pauseId) || $toolCallId === '') {
+        if ($toolCallId === '') {
             return null;
         }
 
@@ -113,13 +136,12 @@ class AiChatApprovalArgumentsService
             : null;
     }
 
-    public function forget(int $userId, string $conversationId, string $toolCallId): void
+    /**
+     * Forgets the copy of the given pause only: a later pause may reuse the provider's call id.
+     */
+    public function forget(int $userId, string $conversationId, string $pauseId, string $toolCallId): void
     {
-        $pauseId = Cache::get($this->pauseKey($userId, $conversationId));
-
-        if (is_string($pauseId)) {
-            Cache::forget($this->key($userId, $conversationId, $pauseId, $toolCallId));
-        }
+        Cache::forget($this->key($userId, $conversationId, $pauseId, $toolCallId));
     }
 
     private function expiry(): DateTimeInterface

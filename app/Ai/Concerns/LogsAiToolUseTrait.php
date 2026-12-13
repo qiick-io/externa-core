@@ -113,12 +113,13 @@ trait LogsAiToolUseTrait
         }
 
         $conversationId = $this->resolveConversationId();
+        $pauseId = request()->attributes->get(AiChatApprovalArgumentsService::PAUSE_ATTRIBUTE);
 
-        if ($conversationId === null) {
+        if ($conversationId === null || ! is_string($pauseId)) {
             return $request;
         }
 
-        $arguments = app(AiChatApprovalArgumentsService::class)->take($user->id, $conversationId, $request->toolCallId(), $tool, $request->all());
+        $arguments = app(AiChatApprovalArgumentsService::class)->take($user->id, $conversationId, $pauseId, $request->toolCallId(), $tool, $request->all());
 
         return $arguments === null ? $request : new Request($arguments, $request->toolCallId(), $request->toolInvocationId());
     }
