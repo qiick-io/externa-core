@@ -125,15 +125,15 @@ it('refuses a GraphQL swap whose REST twin is a different but stable 403', funct
         ['graphql:archive:detail:5' => $policy, 'rest:archive:detail:5' => $otherDenial]))->toHaveCount(1);
 });
 
-it('accepts the IP-then-MCP refusal order change only for the documented key and exact refusals', function (string $actor, string $afterMessage, int $expected): void {
+it('accepts the MCP IP refusal becoming the unknown-key answer only for the documented key and exact refusals', function (string $actor, int $afterStatus, string $afterMessage, string $afterError, int $expected): void {
     $ipRefusal = ['status' => 403, 'body' => ['message' => 'API key is not allowed from this IP address.', 'error' => 'ip_not_allowed']];
-    $afterRefusal = ['status' => 403, 'body' => ['message' => $afterMessage, 'error' => 'insufficient_scope']];
+    $afterRefusal = ['status' => $afterStatus, 'body' => ['message' => $afterMessage, 'error' => $afterError]];
     ob_start();
 
     try {
         $violations = compareGateResponses(
             [$actor => ['mcp:tool:get_item' => gateMcpProbe('http:403:ip_not_allowed', 403), 'mcpraw:tool:get_item' => $ipRefusal]],
-            [$actor => ['mcp:tool:get_item' => gateMcpProbe('http:403:insufficient_scope', 403), 'mcpraw:tool:get_item' => $afterRefusal]],
+            [$actor => ['mcp:tool:get_item' => gateMcpProbe("http:{$afterStatus}:{$afterError}", $afterStatus), 'mcpraw:tool:get_item' => $afterRefusal]],
             [], [], 'v1.5.10',
         );
     } finally {
@@ -142,9 +142,22 @@ it('accepts the IP-then-MCP refusal order change only for the documented key and
 
     expect($violations)->toHaveCount($expected);
 })->with([
-    'documented key' => ['key:ip-restricted', 'This API key is restricted to the public API.', 0],
-    'another key' => ['key:owned', 'This API key is restricted to the public API.', 1],
-    'another refusal' => ['key:ip-restricted', 'The API key holds no scopes.', 1],
+    'documented key' => ['key:ip-restricted', 401, 'The API key is not valid.', 'invalid_token', 0],
+    'another key' => ['key:owned', 401, 'The API key is not valid.', 'invalid_token', 1],
+    'another refusal' => ['key:ip-restricted', 401, 'The API key has been revoked.', 'invalid_token', 1],
+    'the previous public-API-only refusal' => ['key:ip-restricted', 403, 'This API key is restricted to the public API.', 'insufficient_scope', 1],
+]);
+
+it('accepts the REST IP refusal becoming the unknown-key answer from each documented release only', function (string $source, array $before, int $expected): void {
+    $after = ['status' => 401, 'body' => ['message' => 'The API key is not valid.', 'error' => 'invalid_token']];
+
+    expect(compareGateFixture('key:ip-restricted', ['rest:collections' => $before], ['rest:collections' => $after], $source))
+        ->toHaveCount($expected);
+})->with([
+    '1.4 bare 401' => ['v1.4.0', ['status' => 401, 'body' => ['message' => 'API key is not allowed from this IP address.']], 0],
+    '1.5 ip_not_allowed' => ['v1.5.10', ['status' => 403, 'body' => ['message' => 'API key is not allowed from this IP address.', 'error' => 'ip_not_allowed']], 0],
+    '1.5 with the 1.4 body' => ['v1.5.10', ['status' => 401, 'body' => ['message' => 'API key is not allowed from this IP address.']], 1],
+    'another earlier answer' => ['v1.5.10', ['status' => 200, 'body' => ['data' => []]], 1],
 ]);
 
 function gateMcpResult(array $result): array

@@ -88,8 +88,8 @@ it('authenticates with api key and enforces ip allowlist', function (): void {
 
     $this->withToken($auth['plain'])
         ->getJson('/api/v1/collections')
-        ->assertForbidden()
-        ->assertJsonPath('error', 'ip_not_allowed');
+        ->assertUnauthorized()
+        ->assertJsonPath('error', 'invalid_token');
 
     $this->withToken($auth['plain'])
         ->withServerVariables(['REMOTE_ADDR' => '203.0.113.10'])

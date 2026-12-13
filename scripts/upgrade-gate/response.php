@@ -516,19 +516,22 @@ function compareGateResponses(array $before, array $after, array $permissionsBef
                 continue;
             }
 
-            $bearer = $allowlist['bearer'][$actor] ?? null;
+            $bearers = $allowlist['bearer'][$actor] ?? [];
 
             if (in_array($actor, ['key:ownerless-filtered', 'key:mcp-only'], true)
                 && preg_match('/^rest:(?:files|(?:file|content):(?:public|private))$/D', $label) === 1) {
-                $bearer = $allowlist['bearer']['files_scope'];
+                $bearers = $allowlist['bearer']['files_scope'];
             }
 
-            if ($bearer !== null && version_compare($sourceVersion, $bearer[0], '<')
-                && canonicalGateResponse($response) === canonicalGateResponse($bearer[2])
-                && canonicalGateResponse($current) === canonicalGateResponse($bearer[3])) {
-                printf("DOCUMENTED API %s %s %s\n", $actor, $label, $bearer[1]);
+            // An actor holds one entry, or a list of entries when its answer changed in more than one release.
+            foreach (is_string($bearers[0] ?? null) ? [$bearers] : $bearers as $bearer) {
+                if (version_compare($sourceVersion, $bearer[0], '<')
+                    && canonicalGateResponse($response) === canonicalGateResponse($bearer[2])
+                    && canonicalGateResponse($current) === canonicalGateResponse($bearer[3])) {
+                    printf("DOCUMENTED API %s %s %s\n", $actor, $label, $bearer[1]);
 
-                continue;
+                    continue 2;
+                }
             }
 
             $documentedChange = gateDocumentedResponseChange($actor, $label, $response, $current,
