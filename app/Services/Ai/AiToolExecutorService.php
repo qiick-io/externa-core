@@ -15,6 +15,7 @@ use App\Models\ApiKey;
 use App\Models\PendingToolCall;
 use App\Models\User;
 use Illuminate\Contracts\Auth\Authenticatable;
+use Illuminate\Contracts\Encryption\DecryptException;
 use InvalidArgumentException;
 use Throwable;
 
@@ -374,6 +375,13 @@ class AiToolExecutorService
     {
         try {
             $apiAccess = $this->apiAccessForApprovedCall($pending);
+            // Read before the claim, which clears the column in the same conditional UPDATE: only
+            // the approver that wins the claim runs with it. An unreadable copy runs nothing.
+            try {
+                $execution = $pending->fresh()?->execution_arguments;
+            } catch (DecryptException) {
+                $execution = null;
+            }
             $this->approvals->markApproved($pending, $approver);
         } catch (InvalidArgumentException $e) {
             return $this->finish(
@@ -396,12 +404,6 @@ class AiToolExecutorService
         $actor = $pending->requester;
         $allowlist = app(AiToolArgumentAllowlistService::class);
         $arguments = $allowlist->arguments($pending->tool, is_array($pending->arguments) ? $pending->arguments : []);
-        $execution = $pending->execution_arguments;
-
-        if ($execution !== null) {
-            // Single use: taken off the row before the call runs.
-            $pending->forceFill(['execution_arguments' => null])->save();
-        }
 
         // The full URLs run only if cutting them gives exactly the arguments that were approved.
         $runArguments = is_array($execution) && $allowlist->arguments($pending->tool, $execution) === $arguments ? $execution : $arguments;

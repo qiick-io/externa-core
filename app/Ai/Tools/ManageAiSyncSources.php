@@ -12,6 +12,7 @@ use App\Models\AiSyncSource;
 use App\Models\Collection;
 use App\Services\Ai\AiToolArgumentAllowlistService;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
+use Illuminate\Database\QueryException;
 use Laravel\Ai\Contracts\Approvable;
 use Laravel\Ai\Contracts\Tool;
 use Laravel\Ai\Tools\Request;
@@ -69,15 +70,20 @@ class ManageAiSyncSources implements Approvable, ClassifiesToolActionsContract, 
                 return $error;
             }
 
-            return match ($action) {
-                'list' => $this->listSources(),
-                'create' => $this->createSource($request),
-                'update' => $this->updateSource($request),
-                'enable' => $this->setEnabled($request, true),
-                'disable' => $this->setEnabled($request, false),
-                'delete' => $this->deleteSource($request),
-                default => 'Error: action deve essere list|create|update|enable|disable|delete.',
-            };
+            try {
+                return match ($action) {
+                    'list' => $this->listSources(),
+                    'create' => $this->createSource($request),
+                    'update' => $this->updateSource($request),
+                    'enable' => $this->setEnabled($request, true),
+                    'disable' => $this->setEnabled($request, false),
+                    'delete' => $this->deleteSource($request),
+                    default => 'Error: action deve essere list|create|update|enable|disable|delete.',
+                };
+            } catch (QueryException) {
+                // Its message interpolates the bindings, which include a source's full URL.
+                return 'Error: The sync source could not be saved. Nothing was changed.';
+            }
         });
     }
 
@@ -237,6 +243,8 @@ class ManageAiSyncSources implements Approvable, ClassifiesToolActionsContract, 
     private function sourcePayload(AiSyncSource $source): array
     {
         $payload = $source->makeHidden('auth_bearer')->toArray();
+        // Results are stored, shown and audited like arguments: scheme, host, port and path only.
+        $payload['url'] = app(AiToolArgumentAllowlistService::class)->storedUrl((string) $source->url);
 
         if (app(AiToolArgumentAllowlistService::class)->hasCredentials((string) $source->url)) {
             $payload['url'] = null;

@@ -152,8 +152,9 @@ class AiToolApprovalService
             ->where('expires_at', '>', $now)
             ->update([
                 'status' => $decision,
-                // A rejected call never runs; an approved one keeps it until the executor takes it.
-                ...($decision === PendingToolCallStatusEnum::Approved ? [] : ['execution_arguments' => null]),
+                // Detached by the claim itself: the approver read it before (AiToolExecutorService),
+                // so no approved, interrupted or failed row keeps the ciphertext.
+                'execution_arguments' => null,
                 'resolved_by' => $approver->id,
                 'resolved_at' => $now,
                 'decision_note' => $note,

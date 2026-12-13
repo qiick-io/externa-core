@@ -22,6 +22,8 @@ class AiChatApprovalArgumentsService
 {
     private const string KEY_PREFIX = 'ai:chat-approval-arguments:';
 
+    private const string CLAIM_SUFFIX = ':claimed';
+
     public function __construct(private readonly AiToolArgumentAllowlistService $allowlist) {}
 
     public function remember(int $userId, PendingApproval $approval): void
@@ -32,11 +34,18 @@ class AiChatApprovalArgumentsService
             return;
         }
 
+        // A new pause starts unclaimed.
+        Cache::forget($this->key($userId, $approval->id).self::CLAIM_SUFFIX);
         Cache::put(
             $this->key($userId, $approval->id),
             Crypt::encryptString((string) json_encode(['tool' => $approval->tool, 'arguments' => $arguments])),
-            now()->addMinutes(max(1, (int) config('ai.tools.approval_ttl_minutes', 15))),
+            now()->addMinutes($this->ttlMinutes()),
         );
+    }
+
+    private function ttlMinutes(): int
+    {
+        return max(1, (int) config('ai.tools.approval_ttl_minutes', 15));
     }
 
     /**
@@ -48,7 +57,15 @@ class AiChatApprovalArgumentsService
      */
     public function take(int $userId, string $toolCallId, string $tool, array $storedArguments): ?array
     {
-        $sealed = Cache::pull($this->key($userId, $toolCallId));
+        $key = $this->key($userId, $toolCallId);
+
+        // Cache::pull() is a get and a forget: two overlapping resumes could both read the entry.
+        // Cache::add() is atomic on every store, so exactly one resume claims it.
+        if (! Cache::add($key.self::CLAIM_SUFFIX, true, now()->addMinutes($this->ttlMinutes()))) {
+            return null;
+        }
+
+        $sealed = Cache::pull($key);
 
         if (! is_string($sealed)) {
             return null;

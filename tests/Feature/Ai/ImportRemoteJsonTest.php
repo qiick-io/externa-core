@@ -4,6 +4,7 @@ use App\Ai\Agents\AppAssistant;
 use App\Ai\Support\SafeRemoteFetcher;
 use App\Ai\Tools\ImportRemoteJson;
 use App\Data\Ai\AiToolExecutionResultData;
+use App\Enums\PendingToolCallStatusEnum;
 use App\Enums\PermissionEnum;
 use App\Models\Collection;
 use App\Models\CollectionItem;
@@ -331,6 +332,12 @@ test('kept chat approval arguments are bound to the user, the tool and the appro
     $service->remember(1, $approval);
     expect($service->take(1, 'call_1', 'ImportRemoteJson', [...$stored, 'url' => 'https://other.example/items']))->toBeNull();
 
+    // Two overlapping resumes on a shared store: the first claims the entry before it reads it,
+    // so the second gets nothing even while the entry is still there.
+    $service->remember(1, $approval);
+    Cache::add('ai:chat-approval-arguments:'.hash('sha256', '1|call_1').':claimed', true);
+    expect($service->take(1, 'call_1', 'ImportRemoteJson', $stored))->toBeNull();
+
     $service->remember(1, $approval);
     $service->forget(1, 'call_1');
     expect($service->take(1, 'call_1', 'ImportRemoteJson', $stored))->toBeNull();
@@ -365,6 +372,29 @@ test('an approved MCP import runs with its full URL kept encrypted on the pendin
         ->and($pending->fresh()->execution_arguments)->toBeNull()
         ->and(Activity::query()->pluck('properties')->toJson())->not->toContain('page=2');
     Http::assertSent(fn (HttpRequest $request): bool => str_contains($request->url(), 'page=2'));
+});
+
+test('claiming an MCP approval detaches its kept arguments, and an unreadable copy runs nothing', function () {
+    $actor = grantAiPermissions(User::factory()->create(), [PermissionEnum::CanUseAi->value, PermissionEnum::CanCreateCollections->value]);
+    Http::fake();
+    $approvals = app(AiToolApprovalService::class);
+    $claimed = $approvals->createPending('ImportRemoteJson', ['url' => 'https://example.com/a?page=2'], actor: $actor);
+    config(['ai.mcp.write_requires_approval' => true]);
+    $parked = asMcpApiKey($actor, fn (): AiToolExecutionResultData => app(AiToolExecutorService::class)->execute(
+        'ImportRemoteJson', ['url' => 'https://example.com/b?page=2', 'collection_name' => 'never'], $actor, ['surface' => 'mcp'],
+    ), $actor->roles()->sole());
+    $unreadable = PendingToolCall::query()->where('uuid', $parked->pendingId)->firstOrFail();
+    DB::table('pending_tool_calls')->where('id', $unreadable->id)->update(['execution_arguments' => 'not-a-ciphertext']);
+
+    // A worker interrupted right after the claim leaves no ciphertext on the approved row.
+    $approvals->markApproved($claimed, $actor);
+    $outcome = app(AiToolExecutorService::class)->approveAndExecute($unreadable, $actor);
+
+    expect(DB::table('pending_tool_calls')->where('id', $claimed->id)->value('execution_arguments'))->toBeNull()
+        ->and($outcome->status)->toBe('denied')
+        ->and($unreadable->fresh()->status)->toBe(PendingToolCallStatusEnum::Failed)
+        ->and(DB::table('pending_tool_calls')->where('id', $unreadable->id)->value('execution_arguments'))->toBeNull();
+    Http::assertNothingSent();
 });
 
 test('a rejected or expired MCP approval drops its kept arguments', function () {

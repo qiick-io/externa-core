@@ -8,6 +8,7 @@ use App\Ai\Support\SafeRemoteUrlValidator;
 use App\Models\AiSyncSource;
 use App\Services\Ai\AiToolArgumentAllowlistService;
 use Illuminate\Console\Command;
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Arr;
 use Symfony\Component\Console\Exception\RuntimeException;
 
@@ -73,8 +74,15 @@ class RepairAiSyncSourceCommand extends Command
         // The encrypted cast fills the stored column; the write itself is a compare-and-set on the
         // URL read above, so an assistant edit in between is never paired with this token.
         $source->forceFill(['url' => $url, 'auth_bearer' => $token !== '' ? $token : null, 'last_status' => null]);
-        $isUpdated = AiSyncSource::query()->whereKey($source->getKey())->where('url', $listedUrl)
-            ->update(Arr::only($source->getAttributes(), ['url', 'auth_bearer', 'last_status'])) === 1;
+        try {
+            $isUpdated = AiSyncSource::query()->whereKey($source->getKey())->where('url', $listedUrl)
+                ->update(Arr::only($source->getAttributes(), ['url', 'auth_bearer', 'last_status'])) === 1;
+        } catch (QueryException) {
+            // Its message interpolates the bindings: the old URL and the encrypted token.
+            $this->error("Sync source #{$source->id} could not be saved. Nothing was changed.");
+
+            return self::FAILURE;
+        }
 
         if (! $isUpdated) {
             $this->error("Sync source #{$source->id} changed in the meantime. Nothing was changed; run the command again.");

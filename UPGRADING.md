@@ -138,7 +138,22 @@ and in the provider's raw replay blocks. MCP calls waiting for approval kept the
   copy is used once, only by the same tool and only if cutting it gives exactly the
   approved arguments. It is cleared when the call is rejected, expires or runs. If the
   cache is cleared or the TTL passes before a chat approval, that approval is refused;
-  ask again. Import results show the source URL without its query string too. A token in a URL's path cannot be recognised and is kept as URL
+  ask again. With several web workers or replicas, chat approvals need the same shared
+  cache store (`CACHE_STORE`, prefix and `APP_KEY`) everywhere: an entry in a local-only
+  cache on another replica cannot be reached, and that approval is refused. Each copy is
+  claimed atomically (`Cache::add`), so two overlapping resumes of one approval run it at
+  most once. An MCP approval detaches its copy in the same conditional update that claims
+  it, so no approved, interrupted or failed row keeps the ciphertext, and an unreadable
+  copy runs nothing. Rolling back the migration drops the outstanding copies (those
+  approvals are then refused); the argument cleanup itself cannot be rolled back. An
+  import the assistant sends to the queue keeps its full URL in the encrypted job
+  command, including retries and failed-job records, until those are pruned. Import and
+  sync-source results (create, update and list) show the URL without its query string
+  too; the source row keeps the full URL the scheduler fetches. A failed sync-source
+  write reports a generic error, never the database message, which would contain the
+  URL. If you enable Laravel Pulse's slow outgoing requests recorder, it records request
+  URLs with their query strings; group or ignore those URLs in `config/pulse.php` if
+  they must stay out of Pulse. A token in a URL's path cannot be recognised and is kept as URL
   data. Within one live turn the model still sees its own calls as it made them; the
   guarantee covers what is recorded.
 - **Live calls with a credential-looking URL are refused.** As an extra, best-effort

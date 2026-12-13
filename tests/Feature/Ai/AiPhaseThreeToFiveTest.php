@@ -19,11 +19,14 @@ use App\Models\CollectionItem;
 use App\Models\User;
 use Database\Seeders\PermissionSeeder;
 use Illuminate\Console\OutputStyle;
+use Illuminate\Database\Connection;
+use Illuminate\Database\QueryException;
 use Illuminate\Http\Client\Request as HttpRequest;
 use Illuminate\JsonSchema\JsonSchemaTypeFactory;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Crypt;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Queue;
@@ -361,6 +364,54 @@ test('a repair and an assistant URL edit that overlap never pair the token with 
 
     expect(Artisan::call('ai:repair-sync-source', ['source' => $source->id]))->toBe(1)
         ->and($source->fresh()->only(['url', 'auth_bearer']))->toBe(['url' => 'https://93.184.216.35/assistant', 'auth_bearer' => null]);
+});
+
+test('sync source results and audit entries carry the URL without its query, new or stored by an earlier release', function () {
+    $user = grantAiPermissions(User::factory()->create(), [PermissionEnum::CanUseAi->value, PermissionEnum::CanCreateCollections->value, PermissionEnum::CanEditCollections->value]);
+    $this->actingAs($user);
+    $collection = Collection::factory()->create();
+    AiSyncSource::query()->create([
+        'user_id' => $user->id, 'collection_id' => $collection->id, 'interval_minutes' => 15, 'enabled' => true,
+        'url' => 'https://93.184.216.34/legacy?opaque=legacy-query-value',
+    ]);
+
+    $created = (string) (new ManageAiSyncSources)->handle(new Request(['action' => 'create', 'collection_id' => $collection->id, 'url' => 'https://93.184.216.34/items?page=2']));
+    $sourceId = json_decode($created, true)['source']['id'];
+    $updated = (string) (new ManageAiSyncSources)->handle(new Request(['action' => 'update', 'source_id' => $sourceId, 'url' => 'https://93.184.216.34/items?page=3']));
+    $listed = (string) (new ManageAiSyncSources)->handle(new Request(['action' => 'list']));
+
+    expect($created.$updated.$listed)->not->toContain('page=')->not->toContain('legacy-query-value')
+        ->and($listed)->toContain('https:\\/\\/93.184.216.34\\/items')
+        ->and(Activity::query()->pluck('properties')->toJson())->not->toContain('page=')->not->toContain('legacy-query-value')
+        // The scheduler still fetches the full URL.
+        ->and(AiSyncSource::query()->find($sourceId)->url)->toBe('https://93.184.216.34/items?page=3');
+});
+
+test('a failed sync source write reports no query bindings', function () {
+    $user = grantAiPermissions(User::factory()->create(), [PermissionEnum::CanUseAi->value, PermissionEnum::CanEditCollections->value]);
+    $this->actingAs($user);
+    $source = AiSyncSource::query()->create([
+        'user_id' => $user->id, 'collection_id' => Collection::factory()->create()->id, 'interval_minutes' => 15, 'enabled' => true,
+        'url' => 'https://93.184.216.34/products?api_key=legacy-url-secret',
+    ]);
+    // QueryException interpolates the bindings (the old URL) into its message.
+    DB::connection()->beforeExecuting(function (string $query, array $bindings, Connection $connection): void {
+        if (str_starts_with($query, 'update')) {
+            throw new QueryException($connection->getName(), $query, $bindings, new PDOException('write failed'));
+        }
+    });
+
+    $result = (string) (new ManageAiSyncSources)->handle(new Request(['action' => 'update', 'source_id' => $source->id, 'url' => 'https://93.184.216.35/assistant']));
+
+    expect($result)->toBe('Error: The sync source could not be saved. Nothing was changed.')
+        ->and(Activity::query()->pluck('properties')->toJson())->not->toContain('legacy-url-secret');
+
+    $this->artisan('ai:repair-sync-source', ['source' => $source->id])
+        ->expectsQuestion('Public URL without credentials', 'https://93.184.216.34/products')
+        ->expectsQuestion('Bearer token (input is hidden; leave empty for none)', '')
+        ->expectsOutputToContain('could not be saved')
+        ->doesntExpectOutputToContain('legacy-url-secret')
+        ->assertFailed();
 });
 
 test('collection import webhook rejects bad signature and accepts valid HMAC', function () {
