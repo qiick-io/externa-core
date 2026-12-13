@@ -62,7 +62,6 @@ final class ApiKeyAuthenticatorService
         $presentedHash = ApiKey::hashSecret($presentedToken);
         $candidateApiKeys = ApiKey::query()
             ->issuedKeys()
-            ->with(['role', 'owner'])
             ->where('key_prefix', $keyPrefix)
             ->get();
 
@@ -71,13 +70,11 @@ final class ApiKeyAuthenticatorService
                 continue;
             }
 
-            if (hash_equals($candidateApiKey->key_hash, $presentedHash)) {
-                return $candidateApiKey;
-            }
-
-            if ($candidateApiKey->isPreviousSecretValid()
-                && hash_equals((string) $candidateApiKey->previous_key_hash, $presentedHash)) {
-                return $candidateApiKey;
+            if (hash_equals($candidateApiKey->key_hash, $presentedHash)
+                || ($candidateApiKey->isPreviousSecretValid()
+                    && hash_equals((string) $candidateApiKey->previous_key_hash, $presentedHash))) {
+                // Relations load only for the matched key, so a blocked or wrong token runs the same queries as an unknown prefix.
+                return $candidateApiKey->load(['role', 'owner']);
             }
         }
 

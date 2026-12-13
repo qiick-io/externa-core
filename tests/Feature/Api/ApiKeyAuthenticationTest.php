@@ -12,10 +12,12 @@ use App\Models\ApiKey;
 use App\Models\CollectionItem;
 use App\Models\Role;
 use App\Models\User;
+use App\Services\Api\ApiKeyAuthenticatorService;
 use App\Services\Settings\ProjectSettingsService;
 use App\Services\Settings\SettingsRepositoryService;
 use Database\Seeders\PermissionSeeder;
 use Database\Seeders\RoleSeeder;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 
@@ -345,6 +347,22 @@ describe('limits and usage', function (): void {
 
         $this->withToken($this->auth['plain'])->getJson('/api/v1/collections')->assertOk();
         $this->withToken($this->auth['plain'])->getJson('/api/v1/collections')->assertTooManyRequests();
+    });
+
+    it('runs the same queries for a disallowed address as for an unknown prefix', function (): void {
+        $this->auth['key']->forceFill(['ip_allowlist' => ['203.0.113.10']])->save();
+        $queriesOf = function (string $token): array {
+            DB::flushQueryLog();
+            DB::enableQueryLog();
+            expect(app(ApiKeyAuthenticatorService::class)->findByToken($token, '198.51.100.7'))->toBeNull();
+            DB::disableQueryLog();
+
+            return array_column(DB::getQueryLog(), 'query');
+        };
+
+        // No role or owner is loaded for a key the address may not use.
+        expect($queriesOf($this->auth['plain']))->toBe($queriesOf(ApiKey::generateSecret()['plain']));
+        expect(app(ApiKeyAuthenticatorService::class)->findByToken($this->auth['plain'], '203.0.113.10')?->relationLoaded('owner'))->toBeTrue();
     });
 
     it('refuses an address outside the allowlist with the unknown-key 401', function (): void {
