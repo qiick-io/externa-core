@@ -6,6 +6,7 @@ namespace App\Ai\Support;
 
 use App\Data\Api\ApiAccessData;
 use App\Models\User;
+use App\Services\Ai\AiToolArgumentAllowlistService;
 use App\Services\Ai\AiToolArgumentRedactorService;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Str;
@@ -141,6 +142,11 @@ class AiActivityLogger
         ?string $conversationId = null,
         array $extra = [],
     ): void {
+        // Approval events and the MCP executor pass arguments as the model sent them: keep only
+        // the declared, well-formed ones with URLs cut to scheme, host, port and path; an unknown
+        // tool has no schema to filter with, so none is recorded.
+        $allowlist = app(AiToolArgumentAllowlistService::class);
+        $arguments = $allowlist->isRegistered($tool) ? $allowlist->arguments($tool, $arguments) : [];
         $redacted = app(AiToolArgumentRedactorService::class)->redact($arguments);
 
         $logger = activity()

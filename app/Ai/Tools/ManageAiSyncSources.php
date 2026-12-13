@@ -10,7 +10,9 @@ use App\Contracts\Ai\ClassifiesToolActionsContract;
 use App\Enums\PermissionEnum;
 use App\Models\AiSyncSource;
 use App\Models\Collection;
+use App\Services\Ai\AiToolArgumentAllowlistService;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
+use Illuminate\Database\QueryException;
 use Laravel\Ai\Contracts\Approvable;
 use Laravel\Ai\Contracts\Tool;
 use Laravel\Ai\Tools\Request;
@@ -46,7 +48,7 @@ class ManageAiSyncSources implements Approvable, ClassifiesToolActionsContract, 
      */
     public function description(): Stringable|string
     {
-        return 'List, create, update, enable, disable, or delete scheduled remote JSON collection sync sources.';
+        return 'List, create, update, enable, disable, or delete scheduled remote JSON collection sync sources. Sources fetch public URLs; this tool sends and stores no credentials.';
     }
 
     /**
@@ -68,15 +70,20 @@ class ManageAiSyncSources implements Approvable, ClassifiesToolActionsContract, 
                 return $error;
             }
 
-            return match ($action) {
-                'list' => $this->listSources(),
-                'create' => $this->createSource($request),
-                'update' => $this->updateSource($request),
-                'enable' => $this->setEnabled($request, true),
-                'disable' => $this->setEnabled($request, false),
-                'delete' => $this->deleteSource($request),
-                default => 'Error: action deve essere list|create|update|enable|disable|delete.',
-            };
+            try {
+                return match ($action) {
+                    'list' => $this->listSources(),
+                    'create' => $this->createSource($request),
+                    'update' => $this->updateSource($request),
+                    'enable' => $this->setEnabled($request, true),
+                    'disable' => $this->setEnabled($request, false),
+                    'delete' => $this->deleteSource($request),
+                    default => 'Error: action deve essere list|create|update|enable|disable|delete.',
+                };
+            } catch (QueryException) {
+                // Its message interpolates the bindings, which include a source's full URL.
+                return 'Error: The sync source could not be saved. Nothing was changed.';
+            }
         });
     }
 
@@ -89,10 +96,9 @@ class ManageAiSyncSources implements Approvable, ClassifiesToolActionsContract, 
             'action' => $schema->string()->required()->description('list|create|update|enable|disable|delete'),
             'source_id' => $schema->integer(),
             'collection_id' => $schema->integer(),
-            'url' => $schema->string(),
+            'url' => $schema->string()->description('Public JSON/API URL without credentials: no user:password@ and no token or key query parameter'),
             'upsert_key' => $schema->string(),
             'interval_minutes' => $schema->integer()->description('Minimum 1 minute'),
-            'auth_bearer' => $schema->string()->description('Optional encrypted Bearer token'),
         ];
     }
 
@@ -102,7 +108,7 @@ class ManageAiSyncSources implements Approvable, ClassifiesToolActionsContract, 
             ->where('user_id', $this->authenticatedUser()?->id)
             ->latest('id')
             ->get()
-            ->makeHidden('auth_bearer');
+            ->map($this->sourcePayload(...));
 
         return json_encode(['sources' => $sources], JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE) ?: '{}';
     }
@@ -127,7 +133,6 @@ class ManageAiSyncSources implements Approvable, ClassifiesToolActionsContract, 
             'url' => $url,
             'upsert_key' => trim((string) $request->string('upsert_key')) ?: null,
             'interval_minutes' => max(1, $request->integer('interval_minutes', 60)),
-            'auth_bearer' => trim((string) $request->string('auth_bearer')) ?: null,
             'enabled' => true,
         ]);
 
@@ -152,6 +157,11 @@ class ManageAiSyncSources implements Approvable, ClassifiesToolActionsContract, 
             }
 
             $attributes['url'] = $url;
+
+            if ($url !== $source->url) {
+                // A stored token belongs to the old host; never send it to a URL the assistant chose.
+                $attributes['auth_bearer'] = null;
+            }
         }
 
         if ($request->filled('upsert_key')) {
@@ -162,15 +172,21 @@ class ManageAiSyncSources implements Approvable, ClassifiesToolActionsContract, 
             $attributes['interval_minutes'] = max(1, $request->integer('interval_minutes'));
         }
 
-        if ($request->filled('auth_bearer')) {
-            $attributes['auth_bearer'] = trim((string) $request->string('auth_bearer')) ?: null;
-        }
-
         if ($attributes === []) {
             return 'Error: No fields to update.';
         }
 
-        $source->update($attributes);
+        if (isset($attributes['url'])) {
+            // Compare-and-set on the URL read above, written as one statement: a repair or edit
+            // in between makes this fail instead of pairing its token with the assistant's URL.
+            $isUpdated = AiSyncSource::query()->whereKey($source->getKey())->where('url', $source->url)->update($attributes) === 1;
+
+            if (! $isUpdated) {
+                return 'Error: The sync source changed in the meantime. Nothing was changed; read it again.';
+            }
+        } else {
+            $source->update($attributes);
+        }
 
         return $this->sourceJson($source->fresh());
     }
@@ -214,7 +230,27 @@ class ManageAiSyncSources implements Approvable, ClassifiesToolActionsContract, 
     {
         return json_encode([
             'ok' => true,
-            'source' => $source->makeHidden('auth_bearer'),
+            'source' => $this->sourcePayload($source),
         ], JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE) ?: '{}';
+    }
+
+    /**
+     * A source as the model sees it: never its token, and never a URL with credentials (a source
+     * saved by an earlier release may hold one); that source is named by id so it can be fixed.
+     *
+     * @return array<string, mixed>
+     */
+    private function sourcePayload(AiSyncSource $source): array
+    {
+        $payload = $source->makeHidden('auth_bearer')->toArray();
+        // Results are stored, shown and audited like arguments: scheme, host, port and path only.
+        $payload['url'] = app(AiToolArgumentAllowlistService::class)->storedUrl((string) $source->url);
+
+        if (app(AiToolArgumentAllowlistService::class)->hasCredentials((string) $source->url)) {
+            $payload['url'] = null;
+            $payload['url_hidden'] = 'The URL of source #'.$source->id.' contains credentials, so it is not shown and the source does not run. Set a public URL.';
+        }
+
+        return $payload;
     }
 }

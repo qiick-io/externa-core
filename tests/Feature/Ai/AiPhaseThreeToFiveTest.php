@@ -6,6 +6,7 @@ use App\Ai\Tools\ImportRemoteJson;
 use App\Ai\Tools\ManageAiSyncSources;
 use App\Ai\Tools\ManageCollectionItems;
 use App\Ai\Tools\RollbackLastAiTurn;
+use App\Console\Commands\RunAiSyncSourcesCommand;
 use App\Enums\FieldTypeEnum;
 use App\Enums\PermissionEnum;
 use App\Http\Controllers\Ai\CollectionImportWebhookController;
@@ -17,12 +18,25 @@ use App\Models\CollectionField;
 use App\Models\CollectionItem;
 use App\Models\User;
 use Database\Seeders\PermissionSeeder;
+use Illuminate\Console\OutputStyle;
+use Illuminate\Database\Connection;
+use Illuminate\Database\QueryException;
+use Illuminate\Http\Client\Request as HttpRequest;
+use Illuminate\JsonSchema\JsonSchemaTypeFactory;
+use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Crypt;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Laravel\Ai\Models\Conversation;
 use Laravel\Ai\Tools\Request;
+use Spatie\Activitylog\Models\Activity;
+use Symfony\Component\Console\Exception\RuntimeException as SymfonyRuntimeException;
+use Symfony\Component\Console\Question\Question;
 
 beforeEach(function () {
     // These tests exercise destructive and security actions, off by default since #766.
@@ -188,6 +202,216 @@ test('sync source can be created and the command queues it', function () {
     Queue::assertPushed(ImportCollectionJob::class, fn (ImportCollectionJob $job): bool => (
         $job->userId === $user->id && $job->collectionId === $collection->id
     ));
+});
+
+test('a sync source sends its stored token only from the server and loses it when the assistant changes the URL', function () {
+    $user = grantAiPermissions(User::factory()->create(), [
+        PermissionEnum::CanUseAi->value,
+        PermissionEnum::CanCreateCollections->value,
+        PermissionEnum::CanEditCollections->value,
+    ]);
+    $this->actingAs($user);
+    $collection = Collection::factory()->create();
+    $source = AiSyncSource::query()->create([
+        'user_id' => $user->id,
+        'collection_id' => $collection->id,
+        'url' => 'https://93.184.216.34/products',
+        'interval_minutes' => 15,
+        'auth_bearer' => 'stored-sync-token',
+        'enabled' => true,
+    ]);
+    Http::fake(['https://93.184.216.34/*' => Http::response(['items' => [['id' => 1, 'name' => 'Alpha']]])]);
+
+    dispatch_sync(new ImportCollectionJob(
+        userId: $user->id,
+        conversationId: null,
+        sourceType: 'remote_json',
+        url: $source->url,
+        collectionId: $collection->id,
+        authBearer: $source->auth_bearer,
+        syncSourceId: $source->id,
+    ));
+
+    Http::assertSent(fn (HttpRequest $request): bool => $request->header('Authorization') === ['Bearer stored-sync-token']);
+    expect((new ManageAiSyncSources)->schema(new JsonSchemaTypeFactory))->not->toHaveKey('auth_bearer');
+    $this->actingAs($user); // the job signs its user out when it ends
+
+    expect((string) (new ManageAiSyncSources)->handle(new Request(['action' => 'update', 'source_id' => $source->id, 'url' => $source->url, 'interval_minutes' => 30])))->toContain('"ok": true');
+    expect($source->fresh()->auth_bearer)->toBe('stored-sync-token');
+
+    expect((string) (new ManageAiSyncSources)->handle(new Request(['action' => 'update', 'source_id' => $source->id, 'url' => 'https://93.184.216.35/products'])))->toContain('"ok": true');
+    expect($source->fresh()->auth_bearer)->toBeNull();
+});
+
+test('a sync source whose stored URL holds credentials is hidden from the assistant and skipped by the scheduler', function () {
+    Queue::fake();
+    Log::spy();
+    $user = grantAiPermissions(User::factory()->create(), [
+        PermissionEnum::CanUseAi->value,
+        PermissionEnum::CanCreateCollections->value,
+    ]);
+    $this->actingAs($user);
+    $collection = Collection::factory()->create();
+    $leaky = AiSyncSource::query()->create([
+        'user_id' => $user->id, 'collection_id' => $collection->id, 'interval_minutes' => 15, 'enabled' => true,
+        'url' => 'https://93.184.216.34/products?api_key=legacy-url-secret',
+    ]);
+    $clean = AiSyncSource::query()->create([
+        'user_id' => $user->id, 'collection_id' => $collection->id, 'interval_minutes' => 15, 'enabled' => true,
+        'url' => 'https://93.184.216.34/clean',
+    ]);
+
+    $listed = (string) (new ManageAiSyncSources)->handle(new Request(['action' => 'list']));
+
+    expect($listed)->not->toContain('legacy-url-secret')->toContain('The URL of source #'.$leaky->id.' contains credentials')
+        ->and(Activity::query()->where('event', 'ai_tool')->pluck('properties')->toJson())->not->toContain('legacy-url-secret');
+
+    $this->artisan('ai:run-sync-sources')
+        ->expectsOutputToContain('Sync source #'.$leaky->id.' skipped: its URL contains credentials')
+        ->assertSuccessful();
+
+    Queue::assertPushed(ImportCollectionJob::class, 1);
+    Queue::assertPushed(ImportCollectionJob::class, fn (ImportCollectionJob $job): bool => $job->syncSourceId === $clean->id);
+    expect($leaky->fresh()->last_status)->toBe(RunAiSyncSourcesCommand::CREDENTIAL_URL_STATUS);
+    Log::shouldHaveReceived('warning')->with('AI sync source skipped: its URL contains credentials', ['source_id' => $leaky->id]);
+});
+
+test('the repair command lists blocked sources by id and stores a hidden token without echoing it', function () {
+    $user = User::factory()->create();
+    $collection = Collection::factory()->create();
+    $leaky = AiSyncSource::query()->create([
+        'user_id' => $user->id, 'collection_id' => $collection->id, 'interval_minutes' => 15, 'enabled' => true,
+        'url' => 'https://93.184.216.34/products?api_key=legacy-url-secret',
+        'last_status' => RunAiSyncSourcesCommand::CREDENTIAL_URL_STATUS,
+    ]);
+    AiSyncSource::query()->create([
+        'user_id' => $user->id, 'collection_id' => $collection->id, 'interval_minutes' => 15, 'enabled' => true,
+        'url' => 'https://93.184.216.34/clean',
+    ]);
+
+    $this->artisan('ai:repair-sync-source')
+        ->expectsTable(['ID', 'User', 'Collection', 'Enabled', 'Last status'], [[$leaky->id, $user->id, $collection->id, 'yes', RunAiSyncSourcesCommand::CREDENTIAL_URL_STATUS]])
+        ->doesntExpectOutputToContain('legacy-url-secret')
+        ->assertSuccessful();
+
+    $this->artisan('ai:repair-sync-source', ['source' => $leaky->id])
+        ->expectsQuestion('Public URL without credentials', 'https://93.184.216.34/products?key=still-secret')
+        ->assertFailed();
+
+    $this->artisan('ai:repair-sync-source', ['source' => $leaky->id])
+        ->expectsQuestion('Public URL without credentials', 'https://93.184.216.34/products')
+        ->expectsQuestion('Bearer token (input is hidden; leave empty for none)', 'moved-token')
+        ->doesntExpectOutputToContain('moved-token')
+        ->assertSuccessful();
+
+    expect($leaky->fresh()->only(['url', 'auth_bearer', 'last_status']))->toBe(['url' => 'https://93.184.216.34/products', 'auth_bearer' => 'moved-token', 'last_status' => null])
+        ->and(Activity::query()->where('event', 'ai_sync_source_repaired')->sole()->properties->toJson())->not->toContain('moved-token');
+
+    $this->artisan('ai:repair-sync-source')->expectsOutput('No sync source has credentials in its URL.')->assertSuccessful();
+});
+
+test('the repair command refuses to read the token where input cannot be hidden', function () {
+    $source = AiSyncSource::query()->create([
+        'user_id' => User::factory()->create()->id, 'collection_id' => Collection::factory()->create()->id,
+        'interval_minutes' => 15, 'enabled' => true, 'url' => 'https://93.184.216.34/products?api_key=legacy-url-secret',
+    ]);
+    $output = Mockery::mock(OutputStyle::class)->shouldIgnoreMissing();
+    $output->shouldReceive('ask')->once()->andReturn('https://93.184.216.34/products');
+    $output->shouldReceive('askQuestion')->once()->andReturnUsing(function (Question $question): string {
+        // What Symfony does on a terminal that cannot hide input once the echoing fallback is off.
+        expect($question->isHidden())->toBeTrue()->and($question->isHiddenFallback())->toBeFalse();
+
+        throw new SymfonyRuntimeException('Unable to hide the response.');
+    });
+    app()->bind(OutputStyle::class, fn () => $output);
+
+    expect(Artisan::call('ai:repair-sync-source', ['source' => $source->id]))->toBe(1)
+        ->and($source->fresh()->only(['url', 'auth_bearer']))->toBe(['url' => 'https://93.184.216.34/products?api_key=legacy-url-secret', 'auth_bearer' => null]);
+});
+
+test('a repair and an assistant URL edit that overlap never pair the token with the other URL', function () {
+    $user = grantAiPermissions(User::factory()->create(), [PermissionEnum::CanUseAi->value, PermissionEnum::CanEditCollections->value]);
+    $this->actingAs($user);
+    $source = AiSyncSource::query()->create([
+        'user_id' => $user->id, 'collection_id' => Collection::factory()->create()->id,
+        'interval_minutes' => 15, 'enabled' => true, 'url' => 'https://93.184.216.34/old',
+    ]);
+    $repairedBetweenReadAndWrite = function () use ($source): void {
+        AiSyncSource::query()->whereKey($source->id)->update(['url' => 'https://93.184.216.34/repaired', 'auth_bearer' => Crypt::encryptString('repaired-token')]);
+    };
+
+    // The assistant read the source before the repair wrote its URL and token.
+    AiSyncSource::retrieved(function () use (&$repairedBetweenReadAndWrite): void {
+        if ($repairedBetweenReadAndWrite !== null) {
+            [$write, $repairedBetweenReadAndWrite] = [$repairedBetweenReadAndWrite, null];
+            $write();
+        }
+    });
+
+    expect((string) (new ManageAiSyncSources)->handle(new Request(['action' => 'update', 'source_id' => $source->id, 'url' => 'https://93.184.216.35/assistant'])))
+        ->toStartWith('Error: The sync source changed in the meantime.')
+        ->and($source->fresh()->only(['url', 'auth_bearer']))->toBe(['url' => 'https://93.184.216.34/repaired', 'auth_bearer' => 'repaired-token']);
+
+    // The repair read the source before the assistant changed its URL.
+    $output = Mockery::mock(OutputStyle::class)->shouldIgnoreMissing();
+    $output->shouldReceive('ask')->once()->andReturn('https://93.184.216.34/console');
+    $output->shouldReceive('askQuestion')->once()->andReturnUsing(function () use ($source): string {
+        AiSyncSource::query()->whereKey($source->id)->update(['url' => 'https://93.184.216.35/assistant', 'auth_bearer' => null]);
+
+        return 'console-token';
+    });
+    app()->bind(OutputStyle::class, fn () => $output);
+
+    expect(Artisan::call('ai:repair-sync-source', ['source' => $source->id]))->toBe(1)
+        ->and($source->fresh()->only(['url', 'auth_bearer']))->toBe(['url' => 'https://93.184.216.35/assistant', 'auth_bearer' => null]);
+});
+
+test('sync source results and audit entries carry the URL without its query, new or stored by an earlier release', function () {
+    $user = grantAiPermissions(User::factory()->create(), [PermissionEnum::CanUseAi->value, PermissionEnum::CanCreateCollections->value, PermissionEnum::CanEditCollections->value]);
+    $this->actingAs($user);
+    $collection = Collection::factory()->create();
+    AiSyncSource::query()->create([
+        'user_id' => $user->id, 'collection_id' => $collection->id, 'interval_minutes' => 15, 'enabled' => true,
+        'url' => 'https://93.184.216.34/legacy?opaque=legacy-query-value',
+    ]);
+
+    $created = (string) (new ManageAiSyncSources)->handle(new Request(['action' => 'create', 'collection_id' => $collection->id, 'url' => 'https://93.184.216.34/items?page=2']));
+    $sourceId = json_decode($created, true)['source']['id'];
+    $updated = (string) (new ManageAiSyncSources)->handle(new Request(['action' => 'update', 'source_id' => $sourceId, 'url' => 'https://93.184.216.34/items?page=3']));
+    $listed = (string) (new ManageAiSyncSources)->handle(new Request(['action' => 'list']));
+
+    expect($created.$updated.$listed)->not->toContain('page=')->not->toContain('legacy-query-value')
+        ->and($listed)->toContain('https:\\/\\/93.184.216.34\\/items')
+        ->and(Activity::query()->pluck('properties')->toJson())->not->toContain('page=')->not->toContain('legacy-query-value')
+        // The scheduler still fetches the full URL.
+        ->and(AiSyncSource::query()->find($sourceId)->url)->toBe('https://93.184.216.34/items?page=3');
+});
+
+test('a failed sync source write reports no query bindings', function () {
+    $user = grantAiPermissions(User::factory()->create(), [PermissionEnum::CanUseAi->value, PermissionEnum::CanEditCollections->value]);
+    $this->actingAs($user);
+    $source = AiSyncSource::query()->create([
+        'user_id' => $user->id, 'collection_id' => Collection::factory()->create()->id, 'interval_minutes' => 15, 'enabled' => true,
+        'url' => 'https://93.184.216.34/products?api_key=legacy-url-secret',
+    ]);
+    // QueryException interpolates the bindings (the old URL) into its message.
+    DB::connection()->beforeExecuting(function (string $query, array $bindings, Connection $connection): void {
+        if (str_starts_with($query, 'update')) {
+            throw new QueryException($connection->getName(), $query, $bindings, new PDOException('write failed'));
+        }
+    });
+
+    $result = (string) (new ManageAiSyncSources)->handle(new Request(['action' => 'update', 'source_id' => $source->id, 'url' => 'https://93.184.216.35/assistant']));
+
+    expect($result)->toBe('Error: The sync source could not be saved. Nothing was changed.')
+        ->and(Activity::query()->pluck('properties')->toJson())->not->toContain('legacy-url-secret');
+
+    $this->artisan('ai:repair-sync-source', ['source' => $source->id])
+        ->expectsQuestion('Public URL without credentials', 'https://93.184.216.34/products')
+        ->expectsQuestion('Bearer token (input is hidden; leave empty for none)', '')
+        ->expectsOutputToContain('could not be saved')
+        ->doesntExpectOutputToContain('legacy-url-secret')
+        ->assertFailed();
 });
 
 test('collection import webhook rejects bad signature and accepts valid HMAC', function () {

@@ -13,7 +13,9 @@ use App\Http\Middleware\LimitConcurrentAiStreamsMiddleware;
 use App\Http\Requests\Ai\SendAiChatMessageRequest;
 use App\Models\AiChatAttachment;
 use App\Models\User;
+use App\Services\Ai\AiChatApprovalArgumentsService;
 use App\Services\Ai\AiConversationContextService;
+use App\Services\Ai\AiToolArgumentAllowlistService;
 use Illuminate\Support\Collection as SupportCollection;
 use Illuminate\Support\Facades\Gate;
 use Laravel\Ai\Approvals\Decisions;
@@ -172,6 +174,17 @@ class AiChatController extends Controller
             'No pending tool approval matches this request.',
         );
 
+        // One decision per paused turn, approve or reject: a second request for the same pause
+        // records nothing and runs nothing. The pause whose kept arguments it may use is fixed now.
+        $approvalArguments = app(AiChatApprovalArgumentsService::class);
+        abort_unless(
+            // A resume continues the same message row, so the pause is the row plus its steps.
+            $approvalArguments->claimDecision($user->id, $conversationId, $paused?->id.'|'.hash('sha256', (string) json_encode($paused?->steps))),
+            Response::HTTP_CONFLICT,
+            'These tool approvals are already being decided.',
+        );
+        request()->attributes->set(AiChatApprovalArgumentsService::PAUSE_ATTRIBUTE, $approvalArguments->currentPause($user->id, $conversationId));
+
         return (new AppAssistant($user))
             ->continue($conversationId, as: $user)
             ->stream(Decisions::from($decisions))
@@ -264,7 +277,11 @@ class AiChatController extends Controller
                         return;
                     }
 
-                    $emit((string) $event);
+                    $payload = app(AiToolArgumentAllowlistService::class)->streamPayload($event);
+
+                    if ($payload !== null) {
+                        $emit($payload);
+                    }
                 }
 
                 if ($stream->conversationId !== null) {

@@ -20,6 +20,7 @@ class AiToolApprovalService
     public function __construct(
         private readonly AiToolArgumentRedactorService $redactor,
         private readonly AiToolWriteGateService $writeGate,
+        private readonly AiToolArgumentAllowlistService $allowlist,
     ) {}
 
     /**
@@ -36,11 +37,13 @@ class AiToolApprovalService
     ): PendingToolCall {
         $ttl = max(1, (int) config('ai.tools.approval_ttl_minutes', 15));
 
-        // Persist raw args so an approved call can still execute; audit/UI redact separately.
+        // Declared, well-formed arguments only (a dropped one marks the call, so its approval is refused).
         return PendingToolCall::query()->create([
             'tool' => $tool,
             'surface' => $surface,
-            'arguments' => $arguments,
+            'arguments' => $this->allowlist->arguments($tool, $arguments),
+            // Only when a URL lost its query string or fragment: what the approved call runs with.
+            'execution_arguments' => $this->allowlist->executionArguments($tool, $arguments),
             'status' => PendingToolCallStatusEnum::Pending,
             'requested_by' => $actor instanceof User ? $actor->id : null,
             'api_key_id' => $apiKey?->id,
@@ -55,8 +58,9 @@ class AiToolApprovalService
      */
     public function redactedArguments(PendingToolCall $pending): array
     {
+        // Rows parked by an older process during the cutover may still hold unfiltered arguments.
         return $this->redactor->redact(
-            is_array($pending->arguments) ? $pending->arguments : [],
+            $this->allowlist->arguments($pending->tool, is_array($pending->arguments) ? $pending->arguments : []),
         );
     }
 
@@ -72,6 +76,7 @@ class AiToolApprovalService
             ->where('expires_at', '<=', $now)
             ->update([
                 'status' => PendingToolCallStatusEnum::Expired,
+                'execution_arguments' => null,
                 'resolved_at' => $now,
                 'decision_note' => 'expired',
             ]);
@@ -109,6 +114,7 @@ class AiToolApprovalService
     {
         $pending->forceFill([
             'status' => PendingToolCallStatusEnum::Executed,
+            'execution_arguments' => null,
             'result' => $result,
         ])->save();
 
@@ -119,6 +125,7 @@ class AiToolApprovalService
     {
         $pending->forceFill([
             'status' => PendingToolCallStatusEnum::Failed,
+            'execution_arguments' => null,
             'result' => $message,
         ])->save();
 
@@ -145,6 +152,9 @@ class AiToolApprovalService
             ->where('expires_at', '>', $now)
             ->update([
                 'status' => $decision,
+                // Detached by the claim itself: the approver read it before (AiToolExecutorService),
+                // so no approved, interrupted or failed row keeps the ciphertext.
+                'execution_arguments' => null,
                 'resolved_by' => $approver->id,
                 'resolved_at' => $now,
                 'decision_note' => $note,
@@ -165,6 +175,7 @@ class AiToolApprovalService
             if ($pending->status !== PendingToolCallStatusEnum::Expired) {
                 $pending->forceFill([
                     'status' => PendingToolCallStatusEnum::Expired,
+                    'execution_arguments' => null,
                     'resolved_at' => now(),
                     'decision_note' => 'expired',
                 ])->save();

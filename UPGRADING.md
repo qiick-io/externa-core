@@ -86,6 +86,119 @@ the next sign-in.
    overlap gets bcrypt or Argon2id depending on which process served it. A
    1.5 process must never run next to the Argon2id release.
 
+### The AI assistant no longer handles credentials
+
+Releases before 1.6 kept tool call arguments as the model sent them. That included the
+`password` argument of the AI user tool, and the `auth_bearer` / `auth_header`
+credentials of **ImportRemoteJson** and **ManageAiSyncSources**. They were stored in the
+conversation history (`agent_conversation_messages.steps`), both in the stored tool call
+and in the provider's raw replay blocks. MCP calls waiting for approval kept them in
+`pending_tool_calls.arguments`.
+
+- **No credential arguments.** The AI tools no longer accept a password, Bearer token or
+  Authorization header. A call that sends one is refused and nothing runs. The assistant
+  imports and syncs **public URLs only**.
+- **Existing sync sources keep their token.** A token stored on a sync source
+  (`ai_sync_sources.auth_bearer`, encrypted) is still sent by the scheduled
+  `ai:run-sync-sources` import, from the server; the assistant never sees it. If the
+  assistant changes a source's URL, the stored token is cleared, so it is never sent to
+  a host the assistant chose. Externa has no screen for setting a sync source's token
+  yet; a source that needs one stays as it is.
+- **Sync sources with credentials in the URL stop running.** A source saved by an
+  earlier release with `user:password@` or a token or key query parameter in its URL is
+  no longer queued. `ai:run-sync-sources` prints `Sync source #<id> skipped: its URL
+  contains credentials` and logs a warning with the `source_id`. The source's
+  `last_status` reads `blocked: URL contains credentials`, and the assistant lists the
+  source without its URL. The same status applies to a URL PHP cannot parse and to a
+  URL with more than 100 query and fragment parameters. List the affected sources by ID
+  (their URLs are never printed) with `php artisan ai:repair-sync-source`. To repair
+  one, run `php artisan ai:repair-sync-source <id>`: it asks for a public URL without
+  credentials and then for the Bearer token with a hidden prompt (leave it empty if the
+  API needs none). The token never appears in shell arguments, shell or PsySH history or
+  logs, and it is stored encrypted and sent as `Authorization: Bearer`. The activity log
+  records the repair without the token. An API that only accepts its key in the URL
+  cannot be synced; disable or delete that source.
+- **Only declared, well-formed arguments are kept, and URLs lose their query.** Externa
+  drops an argument the tool does not declare, or a value of the wrong shape (such as an
+  object where a string is declared). Every URL argument (`url` or a name ending in
+  `_url`) keeps only its scheme, host, port and path: user info, the whole query string
+  and the fragment are removed whatever their names, and a value with no scheme and host
+  is dropped. This applies when a call is stored, parked for MCP approval, shown,
+  streamed, logged, or replayed to the model from stored history, and it does not depend
+  on recognising a credential name. The call is then marked with
+  `undeclared_arguments_removed: true`. A marked call that waits for approval is refused
+  when approved; ask the assistant again. The exception is a call whose only change was a
+  cut URL, such as an import from `https://api.example.com/items?page=2`: the full
+  arguments it runs with are kept encrypted (with `APP_KEY`) for that approval only. An
+  MCP approval keeps them in the new `pending_tool_calls.execution_arguments` column
+  (encrypted cast, never serialised), added by the migration
+  `2026_12_13_100000_add_execution_arguments_to_pending_tool_calls_table`. A chat approval
+  has no row of its own, so they are kept in the cache store under a key bound to the user,
+  the conversation, a server-generated id for that pause and the tool call (a later pause
+  replaces the earlier one; an empty or repeated provider call id keeps nothing; a resume
+  uses and clears only the copies of the pause it was accepted for, and approving or
+  rejecting one paused turn is a single decision: a second request for it gets `409`), for `ai.tools.approval_ttl_minutes` (`AI_TOOLS_APPROVAL_TTL`). Either
+  copy is used once, only by the same tool and only if cutting it gives exactly the
+  approved arguments. It is cleared when the call is rejected, expires or runs. If the
+  cache is cleared or the TTL passes before a chat approval, that approval is refused;
+  ask again. With several web workers or replicas, chat approvals need the same shared
+  cache store (`CACHE_STORE`, prefix and `APP_KEY`) everywhere: an entry in a local-only
+  cache on another replica cannot be reached, and that approval is refused. Each copy is
+  claimed atomically (`Cache::add`), so two overlapping resumes of one approval run it at
+  most once. An MCP approval detaches its copy in the same conditional update that claims
+  it, so no approved, interrupted or failed row keeps the ciphertext, and an unreadable
+  copy runs nothing. Rolling back the migration drops the outstanding copies (those
+  approvals are then refused); the argument cleanup itself cannot be rolled back. An
+  import the assistant sends to the queue keeps its full URL in the encrypted job
+  command, including retries and failed-job records, until those are pruned. Import and
+  sync-source results (create, update and list) show the URL without its query string
+  too; the source row keeps the full URL the scheduler fetches. A failed sync-source
+  write reports a generic error, never the database message, which would contain the
+  URL. If you enable Laravel Pulse's slow outgoing requests recorder, it records request
+  URLs with their query strings; group or ignore those URLs in `config/pulse.php` if
+  they must stay out of Pulse. A token in a URL's path cannot be recognised and is kept as URL
+  data. Within one live turn the model still sees its own calls as it made them; the
+  guarantee covers what is recorded.
+- **Live calls with a credential-looking URL are refused.** As an extra, best-effort
+  check, a live call is refused before it runs if its URL has user info, a token-, key-,
+  secret- or signature-named query or fragment parameter, a parameter name with a
+  control character, or more than 100 parameters. Stored copies never rely on this check.
+- `ai:repair-sync-source` reads the token only with a hidden prompt. On a terminal that
+  cannot hide input it stops with an error and changes nothing. Its write, and a URL
+  change by the assistant, only apply if the source's URL is still the one they read; if
+  the other changed it in between, the command or tool reports it and changes nothing.
+- **Diagnostics name no model-chosen keys.** A refusal, and the cleanup's audit entry,
+  name only declared arguments and retired ones (`password`, `password_confirmation`,
+  `auth_bearer`, `auth_header`). Any other key is counted as "other", because its name
+  could itself be a secret.
+- `php artisan migrate` (and `externa:upgrade` or the Docker entrypoint) runs
+  `php artisan ai:scrub-tool-call-arguments` once. It reads assistant messages and
+  pending tool calls in batches of 200 and applies the same rule. Each changed row is
+  re-read and written in its own short transaction, and the migration runs outside a
+  wrapping transaction, so a large history is never locked as a whole. Only the `steps`
+  or `arguments` column of affected rows changes, and `updated_at` is kept. A step that
+  lost an argument also loses its provider replay blocks.
+- The run writes one `ai_tool_arguments_scrubbed` entry to the activity log. It records
+  counts and the names of the removed arguments, limited to known tool names and to
+  declared or retired argument names (others count as "other"). Values are never logged. A run that fails part-way
+  keeps the rows it already rewrote and records no entry; run it again.
+- The command is safe to run again; a second run changes nothing and logs nothing.
+- **Plan the cutover.** A process still running 1.5 code keeps storing the old arguments
+  until it stops. Run the command again after every 1.5 web and queue process has
+  stopped. `externa:upgrade` restarts queue workers, but it does not stop other web
+  replicas.
+- **Remaining copies are not cleaned.** The cleanup is not reversible, and it covers only
+  structured tool arguments. Database backups taken before the upgrade still contain
+  the old values, as do queued or failed job payloads and Horizon records written by
+  1.5, old log files, and any token a user typed into a chat message (stored as message
+  text). Expire them on your normal schedule, and run the command again after restoring
+  a backup.
+- The audit log redacts credential-named arguments (`password`, `auth_bearer`,
+  `auth_header`, `token`, …) even if `ai.tools.redact_keys` leaves them out. A failed
+  remote download now logs only the exception class, never the client message.
+- Queued imports (`ImportCollectionJob`) are encrypted on the queue, because a scheduled
+  sync carries its source's token. Jobs queued before the upgrade still run.
+
 ### Public registration (temporary fleet divergence)
 
 Externa keeps Fortify `Features::registration()` so existing installs that turned

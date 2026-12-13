@@ -223,7 +223,8 @@ it('requires MCP human approval for allowlisted writes and still audits denied i
     $viewerApprove = app(AiToolExecutorService::class)->approveAndExecute($viewerPending, $viewer);
     // The approved call runs under the viewer's key (#441), and ManageCollections refuses every
     // delete made with an API key (#766): the refusal names that reason, and nothing is deleted.
-    expect($viewerApprove->result ?? '')->toStartWith('Error:')
+    expect($viewerApprove->isOk())->toBeFalse()
+        ->and($viewerApprove->message ?? '')->toStartWith('Error:')
         ->toContain('delete is not available with an API key')
         ->and(Collection::query()->find($context['public_collection_id']))->not->toBeNull()
         ->and(Collection::query()->find($context['public_collection_id'])->trashed())->toBeFalse();
