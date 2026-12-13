@@ -170,7 +170,17 @@ class ManageAiSyncSources implements Approvable, ClassifiesToolActionsContract, 
             return 'Error: No fields to update.';
         }
 
-        $source->update($attributes);
+        if (isset($attributes['url'])) {
+            // Compare-and-set on the URL read above, written as one statement: a repair or edit
+            // in between makes this fail instead of pairing its token with the assistant's URL.
+            $isUpdated = AiSyncSource::query()->whereKey($source->getKey())->where('url', $source->url)->update($attributes) === 1;
+
+            if (! $isUpdated) {
+                return 'Error: The sync source changed in the meantime. Nothing was changed; read it again.';
+            }
+        } else {
+            $source->update($attributes);
+        }
 
         return $this->sourceJson($source->fresh());
     }

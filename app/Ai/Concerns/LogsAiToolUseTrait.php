@@ -31,11 +31,14 @@ trait LogsAiToolUseTrait
         $tool = ToolNameResolver::resolve($this);
         $declared = $this->schema(new JsonSchemaTypeFactory);
         $credentialUrls = $allowlist->credentialUrlArguments($tool, $request->all());
-        // Only declared, well-formed values are logged: never a key the model invented, a value of
-        // the wrong shape or a URL with credentials.
+        // Only declared, well-formed values are logged: never a key the model invented or a value of
+        // the wrong shape, and a URL only as scheme, host, port and path.
         $input = $this->redactSensitiveToolInput($allowlist->isRegistered($tool)
             ? $allowlist->arguments($tool, $request->all())
-            : array_diff_key(array_intersect_key($request->all(), $declared), array_flip($credentialUrls)));
+            : collect(array_intersect_key($request->all(), $declared))
+                ->map(fn (mixed $value, int|string $name): mixed => $allowlist->isUrlArgument((string) $name) && is_string($value) ? $allowlist->storedUrl($value) : $value)
+                ->reject(fn (mixed $value): bool => $value === null)
+                ->all());
         $toolName = class_basename(static::class);
         $undeclared = array_diff(array_map('strval', array_keys($request->all())), array_keys($declared));
 

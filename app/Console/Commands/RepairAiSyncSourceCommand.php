@@ -8,6 +8,8 @@ use App\Ai\Support\SafeRemoteUrlValidator;
 use App\Models\AiSyncSource;
 use App\Services\Ai\AiToolArgumentAllowlistService;
 use Illuminate\Console\Command;
+use Illuminate\Support\Arr;
+use Symfony\Component\Console\Exception\RuntimeException;
 
 /**
  * Lists the sync sources `ai:run-sync-sources` skips because their URL holds credentials, and
@@ -58,9 +60,27 @@ class RepairAiSyncSourceCommand extends Command
             return self::FAILURE;
         }
 
-        $token = trim((string) $this->secret('Bearer token (input is hidden; leave empty for none)'));
+        try {
+            // No fallback: where the terminal cannot hide input, Symfony would read an echoed answer.
+            $token = trim((string) $this->secret('Bearer token (input is hidden; leave empty for none)', false));
+        } catch (RuntimeException) {
+            $this->error('This terminal cannot hide the token. Nothing was changed; run the command in a terminal that supports hidden input.');
 
-        $source->update(['url' => $url, 'auth_bearer' => $token !== '' ? $token : null, 'last_status' => null]);
+            return self::FAILURE;
+        }
+
+        $listedUrl = $source->url;
+        // The encrypted cast fills the stored column; the write itself is a compare-and-set on the
+        // URL read above, so an assistant edit in between is never paired with this token.
+        $source->forceFill(['url' => $url, 'auth_bearer' => $token !== '' ? $token : null, 'last_status' => null]);
+        $isUpdated = AiSyncSource::query()->whereKey($source->getKey())->where('url', $listedUrl)
+            ->update(Arr::only($source->getAttributes(), ['url', 'auth_bearer', 'last_status'])) === 1;
+
+        if (! $isUpdated) {
+            $this->error("Sync source #{$source->id} changed in the meantime. Nothing was changed; run the command again.");
+
+            return self::FAILURE;
+        }
 
         activity()
             ->useLog('ai')

@@ -18,9 +18,12 @@ use App\Models\CollectionField;
 use App\Models\CollectionItem;
 use App\Models\User;
 use Database\Seeders\PermissionSeeder;
+use Illuminate\Console\OutputStyle;
 use Illuminate\Http\Client\Request as HttpRequest;
 use Illuminate\JsonSchema\JsonSchemaTypeFactory;
+use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Queue;
@@ -29,6 +32,8 @@ use Illuminate\Support\Str;
 use Laravel\Ai\Models\Conversation;
 use Laravel\Ai\Tools\Request;
 use Spatie\Activitylog\Models\Activity;
+use Symfony\Component\Console\Exception\RuntimeException as SymfonyRuntimeException;
+use Symfony\Component\Console\Question\Question;
 
 beforeEach(function () {
     // These tests exercise destructive and security actions, off by default since #766.
@@ -300,6 +305,62 @@ test('the repair command lists blocked sources by id and stores a hidden token w
         ->and(Activity::query()->where('event', 'ai_sync_source_repaired')->sole()->properties->toJson())->not->toContain('moved-token');
 
     $this->artisan('ai:repair-sync-source')->expectsOutput('No sync source has credentials in its URL.')->assertSuccessful();
+});
+
+test('the repair command refuses to read the token where input cannot be hidden', function () {
+    $source = AiSyncSource::query()->create([
+        'user_id' => User::factory()->create()->id, 'collection_id' => Collection::factory()->create()->id,
+        'interval_minutes' => 15, 'enabled' => true, 'url' => 'https://93.184.216.34/products?api_key=legacy-url-secret',
+    ]);
+    $output = Mockery::mock(OutputStyle::class)->shouldIgnoreMissing();
+    $output->shouldReceive('ask')->once()->andReturn('https://93.184.216.34/products');
+    $output->shouldReceive('askQuestion')->once()->andReturnUsing(function (Question $question): string {
+        // What Symfony does on a terminal that cannot hide input once the echoing fallback is off.
+        expect($question->isHidden())->toBeTrue()->and($question->isHiddenFallback())->toBeFalse();
+
+        throw new SymfonyRuntimeException('Unable to hide the response.');
+    });
+    app()->bind(OutputStyle::class, fn () => $output);
+
+    expect(Artisan::call('ai:repair-sync-source', ['source' => $source->id]))->toBe(1)
+        ->and($source->fresh()->only(['url', 'auth_bearer']))->toBe(['url' => 'https://93.184.216.34/products?api_key=legacy-url-secret', 'auth_bearer' => null]);
+});
+
+test('a repair and an assistant URL edit that overlap never pair the token with the other URL', function () {
+    $user = grantAiPermissions(User::factory()->create(), [PermissionEnum::CanUseAi->value, PermissionEnum::CanEditCollections->value]);
+    $this->actingAs($user);
+    $source = AiSyncSource::query()->create([
+        'user_id' => $user->id, 'collection_id' => Collection::factory()->create()->id,
+        'interval_minutes' => 15, 'enabled' => true, 'url' => 'https://93.184.216.34/old',
+    ]);
+    $repairedBetweenReadAndWrite = function () use ($source): void {
+        AiSyncSource::query()->whereKey($source->id)->update(['url' => 'https://93.184.216.34/repaired', 'auth_bearer' => Crypt::encryptString('repaired-token')]);
+    };
+
+    // The assistant read the source before the repair wrote its URL and token.
+    AiSyncSource::retrieved(function () use (&$repairedBetweenReadAndWrite): void {
+        if ($repairedBetweenReadAndWrite !== null) {
+            [$write, $repairedBetweenReadAndWrite] = [$repairedBetweenReadAndWrite, null];
+            $write();
+        }
+    });
+
+    expect((string) (new ManageAiSyncSources)->handle(new Request(['action' => 'update', 'source_id' => $source->id, 'url' => 'https://93.184.216.35/assistant'])))
+        ->toStartWith('Error: The sync source changed in the meantime.')
+        ->and($source->fresh()->only(['url', 'auth_bearer']))->toBe(['url' => 'https://93.184.216.34/repaired', 'auth_bearer' => 'repaired-token']);
+
+    // The repair read the source before the assistant changed its URL.
+    $output = Mockery::mock(OutputStyle::class)->shouldIgnoreMissing();
+    $output->shouldReceive('ask')->once()->andReturn('https://93.184.216.34/console');
+    $output->shouldReceive('askQuestion')->once()->andReturnUsing(function () use ($source): string {
+        AiSyncSource::query()->whereKey($source->id)->update(['url' => 'https://93.184.216.35/assistant', 'auth_bearer' => null]);
+
+        return 'console-token';
+    });
+    app()->bind(OutputStyle::class, fn () => $output);
+
+    expect(Artisan::call('ai:repair-sync-source', ['source' => $source->id]))->toBe(1)
+        ->and($source->fresh()->only(['url', 'auth_bearer']))->toBe(['url' => 'https://93.184.216.35/assistant', 'auth_bearer' => null]);
 });
 
 test('collection import webhook rejects bad signature and accepts valid HMAC', function () {

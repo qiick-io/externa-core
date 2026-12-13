@@ -118,16 +118,28 @@ and in the provider's raw replay blocks. MCP calls waiting for approval kept the
   logs, and it is stored encrypted and sent as `Authorization: Bearer`. The activity log
   records the repair without the token. An API that only accepts its key in the URL
   cannot be synced; disable or delete that source.
-- **Only declared, well-formed arguments are kept.** Externa drops an argument the
-  tool does not declare, or a value of the wrong shape (such as an object where a string
-  is declared). It also drops a URL with credentials: `user:password@`, or a token-,
-  key-, secret- or signature-named query parameter. This applies when a call is stored,
-  parked for MCP approval, shown, streamed, or replayed to the model from stored history.
-  The call is then marked with `undeclared_arguments_removed: true`. A marked call that
-  waits for approval is refused when approved; ask the assistant again. A live call whose
-  URL has credentials is refused before it runs or is logged. A token in a URL's path cannot be recognised and is
-  kept as URL data. Within one live turn the model still sees its own calls as it made
-  them; the guarantee covers what is recorded.
+- **Only declared, well-formed arguments are kept, and URLs lose their query.** Externa
+  drops an argument the tool does not declare, or a value of the wrong shape (such as an
+  object where a string is declared). Every URL argument (`url` or a name ending in
+  `_url`) keeps only its scheme, host, port and path: user info, the whole query string
+  and the fragment are removed whatever their names, and a value with no scheme and host
+  is dropped. This applies when a call is stored, parked for MCP approval, shown,
+  streamed, logged, or replayed to the model from stored history, and it does not depend
+  on recognising a credential name. The call is then marked with
+  `undeclared_arguments_removed: true`. A marked call that waits for approval is refused
+  when approved; ask the assistant again. **An approved import (`ImportRemoteJson`) from
+  a URL with a query string or fragment is therefore always refused**: use a URL without
+  one, or a sync source. A token in a URL's path cannot be recognised and is kept as URL
+  data. Within one live turn the model still sees its own calls as it made them; the
+  guarantee covers what is recorded.
+- **Live calls with a credential-looking URL are refused.** As an extra, best-effort
+  check, a live call is refused before it runs if its URL has user info, a token-, key-,
+  secret- or signature-named query or fragment parameter, a parameter name with a
+  control character, or more than 100 parameters. Stored copies never rely on this check.
+- `ai:repair-sync-source` reads the token only with a hidden prompt. On a terminal that
+  cannot hide input it stops with an error and changes nothing. Its write, and a URL
+  change by the assistant, only apply if the source's URL is still the one they read; if
+  the other changed it in between, the command or tool reports it and changes nothing.
 - **Diagnostics name no model-chosen keys.** A refusal, and the cleanup's audit entry,
   name only declared arguments and retired ones (`password`, `password_confirmation`,
   `auth_bearer`, `auth_header`). Any other key is counted as "other", because its name

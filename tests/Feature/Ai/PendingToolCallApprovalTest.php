@@ -317,11 +317,17 @@ it('fails an approved call that lost an argument instead of running it', functio
     'required argument of the wrong shape' => [['action' => ['create'], 'name' => 'Lost']],
 ]);
 
-it('records no arguments when it refuses an unknown tool', function (): void {
+it('records no arguments when it refuses an unknown tool', function (bool $isEnabled, string $status): void {
+    config(['ai.tools.enabled' => $isEnabled]);
     $actor = grantAiPermissions(User::factory()->create(), [PermissionEnum::CanUseAi->value]);
 
     $outcome = app(AiToolExecutorService::class)->execute('NoSuchTool', ['tok_unknown' => 'unknown-tool-secret'], $actor, ['surface' => 'mcp']);
 
-    expect($outcome->status)->toBe('not_found')
+    expect($outcome->status)->toBe($status)
+        ->and(Activity::query()->where('event', 'ai_tool')->exists())->toBeTrue()
         ->and(Activity::query()->pluck('properties')->toJson())->not->toContain('unknown-tool-secret');
-});
+})->with([
+    'not found' => [true, 'not_found'],
+    // The disabled branch passes the arguments on unfiltered; the logger drops them centrally.
+    'tools disabled' => [false, 'disabled'],
+]);

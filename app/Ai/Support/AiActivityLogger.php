@@ -143,9 +143,10 @@ class AiActivityLogger
         array $extra = [],
     ): void {
         // Approval events and the MCP executor pass arguments as the model sent them: keep only
-        // the declared, well-formed ones (never an invented key or a URL with credentials).
+        // the declared, well-formed ones with URLs cut to scheme, host, port and path; an unknown
+        // tool has no schema to filter with, so none is recorded.
         $allowlist = app(AiToolArgumentAllowlistService::class);
-        $arguments = $allowlist->isRegistered($tool) ? $allowlist->arguments($tool, $arguments) : $arguments;
+        $arguments = $allowlist->isRegistered($tool) ? $allowlist->arguments($tool, $arguments) : [];
         $redacted = app(AiToolArgumentRedactorService::class)->redact($arguments);
 
         $logger = activity()

@@ -218,7 +218,8 @@ it('replaces malformed and credential-bearing values before a parked call is sto
     $user = grantAiPermissions(User::factory()->create(), [PermissionEnum::CanUseAi->value, PermissionEnum::CanCreateCollections->value]);
     AppAssistant::fake([
         new ToolCall('call_import', 'ImportRemoteJson', [
-            'url' => 'https://importer:'.AI_CREDENTIAL_PASSWORD.'@example.com/items',
+            // User info, an innocently named query parameter and a fragment: none needs to be recognised.
+            'url' => 'https://importer:'.AI_CREDENTIAL_PASSWORD.'@example.com:8443/items?opaque='.AI_CREDENTIAL_PASSWORD.'#'.AI_CREDENTIAL_PASSWORD,
             'collection_name' => ['password' => AI_CREDENTIAL_PASSWORD],
             'limit' => '25',
         ]),
@@ -232,7 +233,7 @@ it('replaces malformed and credential-bearing values before a parked call is sto
     $replayed = app(ConversationStore::class)->getLatestConversationMessages($conversationId, 10);
 
     expect($streamed)->not->toContain(AI_CREDENTIAL_PASSWORD)
-        ->and($steps[0]['tool_calls'][0]['arguments'])->toBe(['limit' => '25', 'undeclared_arguments_removed' => true])
+        ->and($steps[0]['tool_calls'][0]['arguments'])->toBe(['url' => 'https://example.com:8443/items', 'limit' => '25', 'undeclared_arguments_removed' => true])
         ->and(serialize($replayed))->not->toContain(AI_CREDENTIAL_PASSWORD)
         // The chat approval listener audits the request: only declared, well-formed values.
         ->and(Activity::query()->where('event', 'ai_tool')->pluck('properties')->toJson())->toContain('pending_approval')->not->toContain(AI_CREDENTIAL_PASSWORD);
@@ -265,5 +266,8 @@ it('recognises credentials in a URL query whatever its form, failing closed on u
     'decoded leading spaces dropped by PHP' => ['https://example.com/items?%20%20key=x', true],
     'fragment' => ['https://example.com/items#access_token=x', true],
     'harmless fragment' => ['https://example.com/items#section-2', false],
+    'name cut by PHP at a NUL byte' => ['https://example.com/items?key%00x=1', true],
+    'fragment route prefix' => ['https://example.com/items#/callback?access_token=x', true],
+    'fragment leading query delimiter' => ['https://example.com/items#?token=x', true],
     'exactly the parameter cap' => ['https://example.com/items?'.implode('&', array_map(fn (int $i): string => "p{$i}=1", range(1, 100))), false],
 ]);

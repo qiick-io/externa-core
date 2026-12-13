@@ -13,10 +13,12 @@ use Laravel\Ai\Streaming\Events\ToolInputError;
 
 /**
  * Keeps only the arguments a tool's schema declares, each with a value of its declared type.
- * A key the model invents (such as a password), a value of the wrong shape (such as an object
- * where a string is declared) and a URL that carries credentials are dropped wherever a tool
- * call is stored, replayed from stored history, parked for MCP approval or streamed to the
- * browser, and the call is marked so that LogsAiToolUseTrait refuses it if an approval resumes it.
+ * A key the model invents (such as a password) and a value of the wrong shape (such as an object
+ * where a string is declared) are dropped, and every URL argument is cut to its scheme, host,
+ * port and path, wherever a tool call is stored, replayed from stored history, parked for MCP
+ * approval, logged or streamed to the browser. The call is marked so that LogsAiToolUseTrait
+ * refuses it if an approval resumes it. Cutting the URL does not depend on recognising a
+ * credential: user info, the query string and the fragment never reach a stored copy.
  */
 class AiToolArgumentAllowlistService
 {
@@ -64,7 +66,19 @@ class AiToolArgumentAllowlistService
             }
         }
 
-        // Anything dropped, an earlier marker included, leaves only a fixed marker behind.
+        foreach ($allowlisted as $name => $value) {
+            if ($this->isUrlArgument((string) $name) && is_string($value)) {
+                $stored = $this->storedUrl($value);
+
+                if ($stored === null) {
+                    unset($allowlisted[$name]);
+                } else {
+                    $allowlisted[$name] = $stored;
+                }
+            }
+        }
+
+        // Anything dropped or cut, an earlier marker included, leaves only a fixed marker behind.
         if ($allowlisted !== $arguments) {
             $allowlisted[self::REMOVED_ARGUMENTS_KEY] = true;
         }
@@ -140,20 +154,37 @@ class AiToolArgumentAllowlistService
             default => is_scalar($value),
         };
 
-        return $isValid && ! ($this->isUrlArgument($name) && is_string($value) && $this->hasCredentials($value));
+        return $isValid;
     }
 
-    private function isUrlArgument(string $name): bool
+    /**
+     * The copy of a URL that may be stored, shown, streamed or logged: scheme, host, port and path
+     * only. User info, the query string and the fragment are dropped whatever their names, so no
+     * stored copy depends on recognising a credential. Null when PHP finds no scheme and host.
+     * A token placed in the path cannot be told apart from an ordinary path and is kept.
+     */
+    public function storedUrl(string $url): ?string
+    {
+        $parts = parse_url(trim($url));
+
+        if (! is_array($parts) || ! isset($parts['scheme'], $parts['host'])) {
+            return null;
+        }
+
+        return $parts['scheme'].'://'.$parts['host'].(isset($parts['port']) ? ':'.$parts['port'] : '').($parts['path'] ?? '');
+    }
+
+    public function isUrlArgument(string $name): bool
     {
         return $name === 'url' || str_ends_with($name, '_url');
     }
 
     /**
-     * Whether a URL carries credentials: user info (`user:pass@`), a credential-named query or
-     * fragment parameter (bracketed names and `api-key` style included), or a value PHP cannot
-     * parse as a URL or with more than MAX_QUERY_PARAMETERS parameters, which fails closed. The
-     * parameters are split by hand, so no php.ini input limit, warning or exception is involved.
-     * A token placed in the path cannot be told apart from an ordinary path and is kept as URL data.
+     * Best-effort refusal on the live call path only: whether a URL carries user info, a
+     * credential-named query or fragment parameter, an ambiguous parameter name (a decoded control
+     * character such as NUL, where PHP would cut the name), or more than MAX_QUERY_PARAMETERS
+     * parameters, or whether PHP cannot parse it; all fail closed. Stored copies do not rely on
+     * this check: storedUrl() drops the query and fragment whatever their names.
      */
     public function hasCredentials(string $url): bool
     {
@@ -167,17 +198,23 @@ class AiToolArgumentAllowlistService
             return true;
         }
 
-        // The fragment is never sent, but an `#access_token=` there is still a credential to keep out of records.
-        $pairs = array_filter(preg_split('/[&;]/', ($parts['query'] ?? '').'&'.($parts['fragment'] ?? '')) ?: [], fn (string $pair): bool => $pair !== '');
+        // A fragment such as `#/callback?access_token=` or `#?token=` is split on `?` as well.
+        $parameters = ($parts['query'] ?? '').'&'.($parts['fragment'] ?? '');
 
-        if (count($pairs) > self::MAX_QUERY_PARAMETERS) {
+        // Counted before anything is split, so an oversized value allocates nothing.
+        if (substr_count($parameters, '&') + substr_count($parameters, ';') + substr_count($parameters, '?') > self::MAX_QUERY_PARAMETERS) {
             return true;
         }
 
-        foreach ($pairs as $pair) {
+        foreach (preg_split('/[&;?]/', $parameters, -1, PREG_SPLIT_NO_EMPTY) ?: [] as $pair) {
             // Normalised the way PHP reads a parameter name (decoded once, leading spaces dropped,
             // spaces and dots read as `_`), plus `-` read as `_`; every bracket segment is checked.
             $name = ltrim(urldecode(explode('=', $pair, 2)[0]), ' ');
+
+            if (preg_match('/[\x00-\x1f\x7f]/', $name) === 1) {
+                return true;
+            }
+
             $name = strtolower(str_replace([' ', '.', '-'], '_', $name));
 
             foreach (preg_split('/[\[\]]+/', $name, -1, PREG_SPLIT_NO_EMPTY) ?: [] as $segment) {
