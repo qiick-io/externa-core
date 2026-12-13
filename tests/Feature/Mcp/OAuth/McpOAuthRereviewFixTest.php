@@ -126,10 +126,9 @@ it('stores a blocked Unicode host as ASCII and matches the punycode form', funct
     ])->assertStatus(400)->assertJsonPath('error', 'invalid_redirect_uri');
 });
 
-it('registers an IPv6 loopback client and completes the OAuth flow end to end', function (): void {
-    $redirectUri = 'http://[::1]:3000/cb';
+it('preserves the requested loopback port through consent and code exchange', function (string $registeredUri, string $redirectUri): void {
     $role = Role::query()->create([
-        'name' => 'mcp-ipv6-loopback-'.uniqid(),
+        'name' => 'mcp-loopback',
         'guard_name' => 'web',
         'is_system' => false,
         'is_assignable' => true,
@@ -138,7 +137,7 @@ it('registers an IPv6 loopback client and completes the OAuth flow end to end', 
     $user = User::factory()->create(['is_active' => true, 'email_verified_at' => now()]);
     $user->syncRoles([$role]);
 
-    $clientId = OAuth::registerClient($this, $redirectUri);
+    $clientId = OAuth::registerClient($this, $registeredUri);
     $pkce = OAuth::pkcePair();
     $consentPage = OAuth::openConsent($this, $user, $clientId, $pkce['challenge'], 'mcp:use', [
         'redirect_uri' => $redirectUri,
@@ -148,9 +147,15 @@ it('registers an IPv6 loopback client and completes the OAuth flow end to end', 
         'role_id' => $role->id,
     ])->assertRedirect();
 
-    expect((string) $clientRedirect->headers->get('Location'))->toStartWith($redirectUri.'?');
+    expect((string) $clientRedirect->headers->get('Location'))->toStartWith($redirectUri.(str_contains($redirectUri, '?') ? '&' : '?'));
 
-    $accessToken = (string) OAuth::exchangeCode($this, $clientId, OAuth::codeFrom($clientRedirect), $pkce['verifier'], [
+    $code = OAuth::codeFrom($clientRedirect);
+
+    OAuth::exchangeCode($this, $clientId, $code, $pkce['verifier'], [
+        'redirect_uri' => str_replace(':49152/', ':49153/', $redirectUri),
+    ])->assertBadRequest()->assertJsonPath('error', 'invalid_request');
+
+    $accessToken = (string) OAuth::exchangeCode($this, $clientId, $code, $pkce['verifier'], [
         'redirect_uri' => $redirectUri,
     ])->assertOk()->json('access_token');
     auth()->forgetGuards();
@@ -161,7 +166,34 @@ it('registers an IPv6 loopback client and completes the OAuth flow end to end', 
         ))->toBeFalse();
 
     OAuth::mcpRequest($this, $accessToken)->assertOk();
-});
+})->with([
+    'localhost without a registered port' => ['http://localhost/cb?mode=native', 'http://localhost:49152/cb?mode=native'],
+    'IPv4 with a registered port' => ['http://127.0.0.1:3000/cb', 'http://127.0.0.1:49152/cb'],
+    'IPv6 with a registered port' => ['http://[::1]:3000/cb', 'http://[::1]:49152/cb'],
+    'IPv6 exact match' => ['http://[::1]:49152/cb', 'http://[::1]:49152/cb'],
+]);
+
+it('refuses redirect URIs that do not match a registered redirect', function (string $registeredUri, string $redirectUri): void {
+    config(['mcp.redirect_domains' => ['*']]);
+    $clientId = OAuth::registerClient($this, $registeredUri);
+    $user = User::factory()->create(['is_active' => true, 'email_verified_at' => now()]);
+
+    OAuth::openConsent($this, $user, $clientId, OAuth::pkcePair()['challenge'], 'mcp:use', [
+        'redirect_uri' => $redirectUri,
+    ])->assertClientError()->assertHeaderMissing('Location');
+})->with([
+    'path' => ['http://localhost/cb', 'http://localhost:49152/other'],
+    'query' => ['http://localhost/cb?value=1', 'http://localhost:49152/cb?value=2'],
+    'empty query' => ['http://127.0.0.1/cb', 'http://127.0.0.1:49152/cb?'],
+    'host' => ['http://localhost/cb', 'http://127.0.0.1:49152/cb'],
+    'scheme' => ['http://localhost/cb', 'https://localhost:49152/cb'],
+    'HTTPS loopback port' => ['https://localhost/cb', 'https://localhost:49152/cb'],
+    'remote port' => ['https://app.example.test/cb', 'https://app.example.test:49152/cb'],
+    'userinfo' => ['http://localhost/cb', 'http://user:pass@localhost:49152/cb'],
+    'at sign in authority' => ['http://localhost/cb', 'http://localhost:49152@app.example.test/cb'],
+    'backslash in authority' => ['http://localhost/cb', 'http://localhost:49152\\cb'],
+    'encoded host' => ['http://127.0.0.1/cb', 'http://%31%32%37.0.0.1:49152/cb'],
+]);
 
 it('applies the blocked-host check when the client id arrives only via HTTP Basic', function (): void {
     $clientId = OAuth::registerClient($this);
