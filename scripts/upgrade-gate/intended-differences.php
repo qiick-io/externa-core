@@ -32,17 +32,24 @@ return [
         '1.6.0', 'UPGRADING.md "MCP access for API keys" (#934)', ['key:mcp-only' => 'user:reader'],
         ['status' => 401, 'body' => ['message' => 'The API key owner is not allowed to use MCP.', 'error' => 'invalid_token']],
     ],
-    // 1.6 checks MCP access before the IP allowlist: a key without MCP access is refused for that first.
+    // 1.6 checks the IP allowlist before the secret: a disallowed address gets the unknown-key answer, at every door.
     'mcp_refusal_order' => [
-        '1.6.0', 'UPGRADING.md "MCP access for API keys" (#934)', ['key:ip-restricted'],
+        '1.6.0', 'CHANGELOG.md#unreleased (a disallowed address is answered like an unknown key)', ['key:ip-restricted'],
         ['status' => 403, 'body' => ['message' => 'API key is not allowed from this IP address.', 'error' => 'ip_not_allowed']],
-        ['status' => 403, 'body' => ['message' => 'This API key is restricted to the public API.', 'error' => 'insufficient_scope']],
+        ['status' => 401, 'body' => ['message' => 'The API key is not valid.', 'error' => 'invalid_token']],
     ],
     'bearer' => [
         'key:ip-restricted' => [
-            '1.5.0', 'CHANGELOG.md#150---2026-11-18 (#781)',
-            ['status' => 401, 'body' => ['message' => 'API key is not allowed from this IP address.']],
-            ['status' => 403, 'body' => ['message' => 'API key is not allowed from this IP address.', 'error' => 'ip_not_allowed']],
+            [
+                '1.5.0', 'CHANGELOG.md#150---2026-11-18 (#781) and CHANGELOG.md#unreleased',
+                ['status' => 401, 'body' => ['message' => 'API key is not allowed from this IP address.']],
+                ['status' => 401, 'body' => ['message' => 'The API key is not valid.', 'error' => 'invalid_token']],
+            ],
+            [
+                '1.6.0', 'CHANGELOG.md#unreleased (a disallowed address is answered like an unknown key)',
+                ['status' => 403, 'body' => ['message' => 'API key is not allowed from this IP address.', 'error' => 'ip_not_allowed']],
+                ['status' => 401, 'body' => ['message' => 'The API key is not valid.', 'error' => 'invalid_token']],
+            ],
         ],
         'key:expired' => [
             '1.5.0', 'CHANGELOG.md#150---2026-11-18 (#781)',

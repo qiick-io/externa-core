@@ -268,6 +268,38 @@ For a fresh Docker Quick Deploy installation using the 1.6 image:
 
 See [First-run setup](docs/installation.md) for other installation methods.
 
+### API key IP allowlist refusals are now `401 invalid_token`
+
+1.5.x answered an API key used from an address outside its `ip_allowlist` with
+`403` and `{"message": "API key is not allowed from this IP address.", "error": "ip_not_allowed"}`
+(1.4.x and earlier: `401` with that message and no `error`). 1.5.x checked the
+allowlist last: only after the current or in-grace secret matched and the key,
+its owner and its role were usable. The `403` therefore told a caller from
+outside the allowlist that the token it held was valid and active. 1.6 checks the
+allowlist first, before any secret comparison or state check, so the refusal can
+no longer depend on the secret or the key state. Because the check now runs
+before the secret, a distinct `403` would tell any caller whether the token's
+public prefix exists. 1.6 therefore answers such a request exactly like an
+unknown key:
+
+| Surface | 1.5.x | 1.6 |
+| --- | --- | --- |
+| REST and GraphQL | `403`, `error: ip_not_allowed`, no `WWW-Authenticate` | `401`, `{"message": "The API key is not valid.", "error": "invalid_token"}`, `WWW-Authenticate: Bearer error="invalid_token"` |
+| MCP | `403`, `error: ip_not_allowed` | `401`, same body, `WWW-Authenticate: Bearer realm="mcp", error="invalid_token"` (plus `resource_metadata` when remote MCP OAuth is on) |
+| Public API origin gate, token without `Origin` | `403 ip_not_allowed` | `403 "Origin required or API key."`, as for an unknown key |
+
+A request from an allowed address is unaffected. The allowlist check on a grant
+reached through a verified OAuth access token is unchanged.
+
+**What clients should do.** A client that branched on `403 ip_not_allowed` (for
+example, to show "wrong network" instead of "bad key") can no longer tell the two
+apart from the response. On a `401 invalid_token` for a key that is known to be
+valid, check both the key and the address the request leaves from (proxy, NAT,
+IPv4 or IPv6 egress) against the key's IP allowlist under **Settings → API keys**.
+Do not rotate the key on this response alone. Monitoring that alerted on
+`ip_not_allowed` should alert on repeated `401` from a known client instead.
+MCP counts these `401`s against its failed-attempt limit, as it counted the `403`s.
+
 ### Behaviour changes
 
 **MCP access for API keys.** Existing keys that were issued for the public API
@@ -277,8 +309,10 @@ key to enable MCP access for a client that previously used a public-API-only
 key. Rotating that key's secret keeps its original access. Both an API key
 and an OAuth grant require their owner to hold **Can use AI** to connect to
 MCP. The public API continues to use the key's resource scopes and owner
-permissions. MCP access is checked before a key's IP allowlist, so a key without
-MCP access is refused for that reason first.
+permissions. A key's IP allowlist is checked before its secret, MCP access and
+every other rule: a request from an address outside it gets `401`
+`invalid_token` ("The API key is not valid."), the answer for an unknown key (see
+[API key IP allowlist refusals](#api-key-ip-allowlist-refusals-are-now-401-invalid_token)).
 
 A 1.5.x key with an owner whose only scopes are `mcp:read` and `mcp:write` keeps
 exactly its 1.5.x access. 1.5.x let such a key connect to MCP, offered it the

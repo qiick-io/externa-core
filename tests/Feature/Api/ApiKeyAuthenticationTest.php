@@ -12,10 +12,12 @@ use App\Models\ApiKey;
 use App\Models\CollectionItem;
 use App\Models\Role;
 use App\Models\User;
+use App\Services\Api\ApiKeyAuthenticatorService;
 use App\Services\Settings\ProjectSettingsService;
 use App\Services\Settings\SettingsRepositoryService;
 use Database\Seeders\PermissionSeeder;
 use Database\Seeders\RoleSeeder;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 
@@ -239,7 +241,7 @@ describe('insufficient_scope', function (): void {
 });
 
 describe('rotation', function (): void {
-    it('keeps the same IP refusal before and after the previous secret is retired', function (bool $hasOriginGate): void {
+    it('answers a disallowed address like an unknown key before and after the previous secret is retired', function (bool $hasOriginGate): void {
         if ($hasOriginGate) {
             app(SettingsRepositoryService::class)->set(
                 SettingsRepositoryService::SCOPE_PROJECT, 'project', 'public_api_allowed_origins', ['https://app.example'],
@@ -253,10 +255,15 @@ describe('rotation', function (): void {
         $initialToken = $this->auth['plain'];
         $rotatedToken = app(RotateApiKeyAction::class)->execute($key, $actor)->plainTextKey;
 
-        $assertDenied = fn (string $token) => $this->withToken($token)->getJson('/api/v1/collections')
-            ->assertForbidden()
-            ->assertHeaderMissing('WWW-Authenticate')
-            ->assertExactJson(['message' => 'API key is not allowed from this IP address.', 'error' => 'ip_not_allowed']);
+        $answer = function (string $token): array {
+            $response = $this->withToken($token)->getJson('/api/v1/collections');
+
+            return [$response->status(), $response->json(), $response->headers->get('WWW-Authenticate')];
+        };
+        // Whatever the key state or secret, the answer must not tell an existing prefix from an unknown one.
+        $unknownKeyAnswer = $answer(ApiKey::generateSecret()['plain']);
+        expect($unknownKeyAnswer[0])->toBe($hasOriginGate ? 403 : 401);
+        $assertDenied = fn (string $token) => expect($answer($token))->toBe($unknownKeyAnswer);
 
         $assertDenied($initialToken);
         $assertDenied($rotatedToken);
@@ -342,12 +349,29 @@ describe('limits and usage', function (): void {
         $this->withToken($this->auth['plain'])->getJson('/api/v1/collections')->assertTooManyRequests();
     });
 
-    it('refuses an address outside the allowlist with 403', function (): void {
+    it('runs the same queries for a disallowed address as for an unknown prefix', function (): void {
+        $this->auth['key']->forceFill(['ip_allowlist' => ['203.0.113.10']])->save();
+        $queriesOf = function (string $token): array {
+            DB::flushQueryLog();
+            DB::enableQueryLog();
+            expect(app(ApiKeyAuthenticatorService::class)->findByToken($token, '198.51.100.7'))->toBeNull();
+            DB::disableQueryLog();
+
+            return array_column(DB::getQueryLog(), 'query');
+        };
+
+        // No role or owner is loaded for a key the address may not use.
+        expect($queriesOf($this->auth['plain']))->toBe($queriesOf(ApiKey::generateSecret()['plain']));
+        expect(app(ApiKeyAuthenticatorService::class)->findByToken($this->auth['plain'], '203.0.113.10')?->relationLoaded('owner'))->toBeTrue();
+    });
+
+    it('refuses an address outside the allowlist with the unknown-key 401', function (): void {
         $this->auth['key']->forceFill(['ip_allowlist' => ['203.0.113.10']])->save();
 
         $this->withToken($this->auth['plain'])->getJson('/api/v1/collections')
-            ->assertForbidden()
-            ->assertExactJson(['message' => 'API key is not allowed from this IP address.', 'error' => 'ip_not_allowed']);
+            ->assertUnauthorized()
+            ->assertHeader('WWW-Authenticate', 'Bearer error="invalid_token"')
+            ->assertExactJson(['message' => 'The API key is not valid.', 'error' => 'invalid_token']);
     });
 
     it('records the last use at most once a minute, but a new address straight away', function (): void {

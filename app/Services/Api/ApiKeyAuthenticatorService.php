@@ -47,9 +47,9 @@ final class ApiKeyAuthenticatorService
 
     /**
      * The key the token belongs to, or null when no key matches. Check the IP of each candidate
-     * before its digest or grace period so disallowed requests only receive the IP refusal.
-     *
-     * @throws ApiKeyRejectedException when the IP excludes a candidate and no allowed key matches
+     * before its digest or grace period, and treat an excluded candidate as no match: a disallowed
+     * address then gets the same answer as an unknown prefix, so it learns neither whether the
+     * secret is right nor whether the prefix exists.
      */
     public function findByToken(#[\SensitiveParameter] string $presentedToken, string $clientIp): ?ApiKey
     {
@@ -62,31 +62,20 @@ final class ApiKeyAuthenticatorService
         $presentedHash = ApiKey::hashSecret($presentedToken);
         $candidateApiKeys = ApiKey::query()
             ->issuedKeys()
-            ->with(['role', 'owner'])
             ->where('key_prefix', $keyPrefix)
             ->get();
 
-        $isIpDenied = false;
-
         foreach ($candidateApiKeys as $candidateApiKey) {
             if (! $candidateApiKey->allowsIp($clientIp)) {
-                $isIpDenied = true;
-
                 continue;
             }
 
-            if (hash_equals($candidateApiKey->key_hash, $presentedHash)) {
-                return $candidateApiKey;
+            if (hash_equals($candidateApiKey->key_hash, $presentedHash)
+                || ($candidateApiKey->isPreviousSecretValid()
+                    && hash_equals((string) $candidateApiKey->previous_key_hash, $presentedHash))) {
+                // Relations load only for the matched key, so a blocked or wrong token runs the same queries as an unknown prefix.
+                return $candidateApiKey->load(['role', 'owner']);
             }
-
-            if ($candidateApiKey->isPreviousSecretValid()
-                && hash_equals((string) $candidateApiKey->previous_key_hash, $presentedHash)) {
-                return $candidateApiKey;
-            }
-        }
-
-        if ($isIpDenied) {
-            throw ApiKeyRejectedException::ipNotAllowed();
         }
 
         return null;
@@ -99,9 +88,10 @@ final class ApiKeyAuthenticatorService
      *
      * @throws ApiKeyRejectedException `invalid_token` for an unknown, revoked or expired key, an
      *                                 inactive owner, a missing or super-admin role, or (when
-     *                                 `$isMcpRequest`) an ownerless key; `ip_not_allowed`
-     *                                 outside the allowlist; `insufficient_scope` for a key
-     *                                 holding no scope at all, or lacking `$requiredScope`
+     *                                 `$isMcpRequest`) an ownerless key, and for an address outside
+     *                                 the key's allowlist (the same answer as an unknown prefix);
+     *                                 `insufficient_scope` for a key holding no scope at all, or
+     *                                 lacking `$requiredScope`
      */
     public function authenticate(
         Request $request,
