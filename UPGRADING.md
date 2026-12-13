@@ -272,9 +272,15 @@ See [First-run setup](docs/installation.md) for other installation methods.
 
 1.5.x answered an API key used from an address outside its `ip_allowlist` with
 `403` and `{"message": "API key is not allowed from this IP address.", "error": "ip_not_allowed"}`
-(1.4.x and earlier: `401` with that message and no `error`). The allowlist is
-checked before the secret, so that `403` told a caller from any address that the
-key prefix exists. 1.6 answers such a request exactly like an unknown key:
+(1.4.x and earlier: `401` with that message and no `error`). 1.5.x checked the
+allowlist last: only after the current or in-grace secret matched and the key,
+its owner and its role were usable. The `403` therefore told a caller from
+outside the allowlist that the token it held was valid and active. 1.6 checks the
+allowlist first, before any secret comparison or state check, so the refusal can
+no longer depend on the secret or the key state. Because the check now runs
+before the secret, a distinct `403` would tell any caller whether the token's
+public prefix exists. 1.6 therefore answers such a request exactly like an
+unknown key:
 
 | Surface | 1.5.x | 1.6 |
 | --- | --- | --- |
