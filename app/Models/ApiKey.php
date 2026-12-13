@@ -94,7 +94,7 @@ class ApiKey extends Model
     /** The first 12 bytes of an IPv4-mapped IPv6 address (`::ffff:0:0/96`, RFC 4291 §2.5.5.2). */
     private const string IPV4_MAPPED_PREFIX = "\0\0\0\0\0\0\0\0\0\0\xff\xff";
 
-    /** Bits of the `::ffff:0:0/96` prefix: a mapped CIDR of /96 or longer is an IPv4 CIDR of /(n − 96). */
+    /** Bits of the `::ffff:0:0/96` prefix: a mapped CIDR of /n, n > 96, is an IPv4 CIDR of /(n − 96). */
     private const int IPV4_MAPPED_PREFIX_BITS = 96;
 
     /**
@@ -416,8 +416,8 @@ class ApiKey extends Model
     }
 
     /**
-     * An allowlist entry with an IPv4-mapped address or a mapped CIDR of /96 or longer as IPv4.
-     * A shorter mapped CIDR also covers non-mapped IPv6, so it stays IPv6.
+     * An allowlist entry with an IPv4-mapped address or a mapped CIDR longer than /96 as IPv4.
+     * A mapped /96 or shorter stays IPv6.
      */
     private static function unmappedIpv4Entry(string $entry): string
     {
@@ -432,7 +432,9 @@ class ApiKey extends Model
             return $unmappedSubnet;
         }
 
-        return ctype_digit($bits) && (int) $bits >= self::IPV4_MAPPED_PREFIX_BITS
+        // Strictly longer than /96: the whole mapped block would become IPv4 /0 and admit every
+        // native IPv4 client, which it never did. It keeps its raw match for mapped clients.
+        return ctype_digit($bits) && (int) $bits > self::IPV4_MAPPED_PREFIX_BITS
             ? $unmappedSubnet.'/'.((int) $bits - self::IPV4_MAPPED_PREFIX_BITS)
             : $entry;
     }

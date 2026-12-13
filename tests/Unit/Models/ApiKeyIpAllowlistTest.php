@@ -57,6 +57,11 @@ it('treats an ipv4-mapped allowlist entry as its ipv4 address for an ipv4 client
     'mapped single, other ipv4 client' => ['203.0.113.6', ['::ffff:203.0.113.5'], false],
     'mapped single, mapped client' => ['::ffff:203.0.113.5', ['::ffff:203.0.113.5'], true],
     'mapped hex client, ipv4 entry' => ['0:0:0:0:0:ffff:cb00:7105', ['203.0.113.5'], true],
+    // The whole mapped block must not become IPv4 /0 and open the key to every native IPv4 client.
+    'mapped /96, ipv4 client' => ['203.0.113.5', ['::ffff:0:0/96'], false],
+    'mapped /96, mapped client keeps its raw match' => ['::ffff:203.0.113.5', ['::ffff:0:0/96'], true],
+    'mapped /97, ipv4 client in that half' => ['10.0.0.1', ['::ffff:0:0/97'], true],
+    'mapped /97, ipv4 client in the other half' => ['203.0.113.5', ['::ffff:0:0/97'], false],
     // A mapped CIDR shorter than /96 is not an IPv4 range: it is not widened to one.
     'mapped /80, ipv4 client' => ['203.0.113.5', ['::ffff:0:0/80'], false],
     // IPv4-compatible (::a.b.c.d) and other IPv6 forms are not unwrapped.
