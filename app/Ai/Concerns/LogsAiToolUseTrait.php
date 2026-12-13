@@ -112,7 +112,13 @@ trait LogsAiToolUseTrait
             return $request;
         }
 
-        $arguments = app(AiChatApprovalArgumentsService::class)->take($user->id, $request->toolCallId(), $tool, $request->all());
+        $conversationId = $this->resolveConversationId();
+
+        if ($conversationId === null) {
+            return $request;
+        }
+
+        $arguments = app(AiChatApprovalArgumentsService::class)->take($user->id, $conversationId, $request->toolCallId(), $tool, $request->all());
 
         return $arguments === null ? $request : new Request($arguments, $request->toolCallId(), $request->toolInvocationId());
     }

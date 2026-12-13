@@ -22,14 +22,18 @@ class LogAiToolApprovalEventsListener
     {
         $actor = $event->conversationUser instanceof User ? $event->conversationUser : null;
 
+        if ($actor !== null && $event->conversationId !== null) {
+            // The steps keep only the cut copy; the approved calls of this pause run with these.
+            app(AiChatApprovalArgumentsService::class)->rememberPause(
+                $actor->id,
+                $event->conversationId,
+                $event->pendingApprovals->filter(fn (mixed $pending): bool => $pending instanceof PendingApproval),
+            );
+        }
+
         foreach ($event->pendingApprovals as $pending) {
             if (! $pending instanceof PendingApproval) {
                 continue;
-            }
-
-            if ($actor !== null) {
-                // The steps keep only the cut copy; the approved call runs with these.
-                app(AiChatApprovalArgumentsService::class)->remember($actor->id, $pending);
             }
 
             AiActivityLogger::toolDecision(
@@ -57,9 +61,9 @@ class LogAiToolApprovalEventsListener
                 continue;
             }
 
-            if ($actor !== null) {
+            if ($actor !== null && $event->conversationId !== null) {
                 // Already taken if the call ran; a denied call's arguments go here.
-                app(AiChatApprovalArgumentsService::class)->forget($actor->id, $result->id);
+                app(AiChatApprovalArgumentsService::class)->forget($actor->id, $event->conversationId, $result->id);
             }
 
             $decision = $result->denied ? 'rejected' : 'approved';
