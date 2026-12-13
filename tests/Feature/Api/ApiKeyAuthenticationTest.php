@@ -12,6 +12,8 @@ use App\Models\ApiKey;
 use App\Models\CollectionItem;
 use App\Models\Role;
 use App\Models\User;
+use App\Services\Settings\ProjectSettingsService;
+use App\Services\Settings\SettingsRepositoryService;
 use Database\Seeders\PermissionSeeder;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Support\Str;
@@ -237,6 +239,42 @@ describe('insufficient_scope', function (): void {
 });
 
 describe('rotation', function (): void {
+    it('keeps the same IP refusal before and after the previous secret is retired', function (bool $hasOriginGate): void {
+        if ($hasOriginGate) {
+            app(SettingsRepositoryService::class)->set(
+                SettingsRepositoryService::SCOPE_PROJECT, 'project', 'public_api_allowed_origins', ['https://app.example'],
+            );
+            app(ProjectSettingsService::class)->api()->forgetPublicApiAllowedOriginsCache();
+        }
+
+        $key = $this->auth['key'];
+        $key->forceFill(['ip_allowlist' => ['203.0.113.10']])->save();
+        $actor = User::factory()->create();
+        $initialToken = $this->auth['plain'];
+        $rotatedToken = app(RotateApiKeyAction::class)->execute($key, $actor)->plainTextKey;
+
+        $assertDenied = fn (string $token) => $this->withToken($token)->getJson('/api/v1/collections')
+            ->assertForbidden()
+            ->assertHeaderMissing('WWW-Authenticate')
+            ->assertExactJson(['message' => 'API key is not allowed from this IP address.', 'error' => 'ip_not_allowed']);
+
+        $assertDenied($initialToken);
+        $assertDenied($rotatedToken);
+        $this->travel(25)->hours();
+        $assertDenied($initialToken);
+
+        $currentToken = app(RotateApiKeyAction::class)->execute($key->fresh(), $actor)->plainTextKey;
+        $assertDenied($initialToken);
+
+        $key->refresh()->forceFill(['expires_at' => now()->subSecond()])->save();
+        $assertDenied($currentToken);
+        $key->forceFill(['expires_at' => null])->save();
+
+        app(RevokeApiKeyAction::class)->execute($key->fresh(), $actor);
+        $assertDenied($rotatedToken);
+        $assertDenied($currentToken);
+    })->with(['default API' => false, 'origin gate' => true]);
+
     it('keeps the previous secret working inside the grace window only', function (): void {
         $originalToken = $this->auth['plain'];
         $issuedApiKey = app(RotateApiKeyAction::class)->execute($this->auth['key'], User::factory()->create());

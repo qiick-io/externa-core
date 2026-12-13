@@ -95,7 +95,7 @@ it('confirms the row-loss report and replaces an immutable service principal wit
     $original = $key->ownerPrincipal()->firstOrFail();
     $ceiling = $key->ceilingPrincipal()->firstOrFail();
     $visibleRows = function () use ($secret, $item, $retainedItem): array {
-        $credential = app(ApiKeyAuthenticatorService::class)->findByToken($secret['plain']);
+        $credential = app(ApiKeyAuthenticatorService::class)->findByToken($secret['plain'], '127.0.0.1');
         request()->attributes->set('apiAccess', new ApiAccessData('api_key', $credential->role, $credential));
 
         try {
@@ -132,7 +132,7 @@ it('confirms the row-loss report and replaces an immutable service principal wit
 
     $change = $action->execute($previousRoot, $original->id, $newRoot->id, $firstPreview->confirmation);
     $replacement = Principal::query()->findOrFail($change->replacementPrincipalId);
-    $updatedKey = app(ApiKeyAuthenticatorService::class)->findByToken($secret['plain']);
+    $updatedKey = app(ApiKeyAuthenticatorService::class)->findByToken($secret['plain'], '127.0.0.1');
     $newCeiling = $updatedKey->ceilingPrincipal()->firstOrFail();
 
     expect($updatedKey->id)->toBe($key->id)
@@ -206,7 +206,7 @@ it('imports each active ownerless key once with its own scope and role ceiling',
     expect($import->execute())->toBe(2)
         ->and($import->execute())->toBe(0);
 
-    $updatedKey = app(ApiKeyAuthenticatorService::class)->findByToken($secret['plain']);
+    $updatedKey = app(ApiKeyAuthenticatorService::class)->findByToken($secret['plain'], '127.0.0.1');
     $otherKey->refresh();
     $principal = $updatedKey->ownerPrincipal()->firstOrFail();
     expect($updatedKey->id)->toBe($key->id)

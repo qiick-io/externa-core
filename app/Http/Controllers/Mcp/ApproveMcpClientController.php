@@ -9,6 +9,7 @@ use App\Data\Mcp\McpClientGrantData;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Mcp\ApproveMcpClientRequest;
 use App\Models\User;
+use App\Services\Mcp\McpClientConsentService;
 use App\Services\Mcp\McpOAuthServerService;
 use App\Traits\RedirectsToMcpClientTrait;
 use Laravel\Passport\Bridge\Scope;
@@ -43,12 +44,14 @@ class ApproveMcpClientController extends Controller
     public function __invoke(
         ApproveMcpClientRequest $request,
         GrantMcpClientAccessAction $grantMcpClientAccessAction,
+        McpClientConsentService $consentService,
         ResponseInterface $psrResponse,
     ): Response {
         $authorizationRequest = $this->getAuthRequestFromSession($request);
         $client = $this->clients->findActive($authorizationRequest->getClient()->getIdentifier());
 
         abort_if($client === null, 403);
+        $consentService->claimDecision($request);
 
         /** @var User $user checked by the request */
         $user = $request->user();

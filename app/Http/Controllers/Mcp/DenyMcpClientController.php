@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Mcp;
 
 use App\Http\Controllers\Controller;
+use App\Services\Mcp\McpClientConsentService;
 use App\Traits\RedirectsToMcpClientTrait;
 use Illuminate\Http\Request;
 use Laravel\Passport\Http\Controllers\ConvertsPsrResponses;
@@ -29,9 +30,10 @@ class DenyMcpClientController extends Controller
         private readonly AuthorizationServer $server,
     ) {}
 
-    public function __invoke(Request $request, ResponseInterface $psrResponse): Response
+    public function __invoke(Request $request, McpClientConsentService $consentService, ResponseInterface $psrResponse): Response
     {
         $authorizationRequest = $this->getAuthRequestFromSession($request);
+        $consentService->claimDecision($request);
         $authorizationRequest->setAuthorizationApproved(false);
 
         return $this->redirectToClient($request, fn (): Response => $this->withErrorHandling(fn (): Response => $this->convertResponse(
