@@ -473,7 +473,7 @@ test('super-admin group upgrades preserve released permissions and archive compe
     $principalsSchema->assertConstraints();
     expect(Artisan::call('access:check'))->toBe(0, Artisan::output());
 
-    $importedKey = app(ApiKeyAuthenticatorService::class)->findByToken($secret['plain']);
+    $importedKey = app(ApiKeyAuthenticatorService::class)->findByToken($secret['plain'], '127.0.0.1');
     expect($importedKey->id)->toBe($legacyKeyId)
         ->and($importedKey->key_hash)->toBe($releasedKey['key_hash'])
         ->and($importedKey->key_prefix)->toBe($releasedKey['key_prefix'])

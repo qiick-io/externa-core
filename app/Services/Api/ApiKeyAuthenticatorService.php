@@ -46,9 +46,12 @@ final class ApiKeyAuthenticatorService
     ) {}
 
     /**
-     * The key the token belongs to, whatever its state, or null when no key matches.
+     * The key the token belongs to, or null when no key matches. Check the IP of each candidate
+     * before its digest or grace period so disallowed requests only receive the IP refusal.
+     *
+     * @throws ApiKeyRejectedException when the IP excludes a candidate and no allowed key matches
      */
-    public function findByToken(string $presentedToken): ?ApiKey
+    public function findByToken(#[\SensitiveParameter] string $presentedToken, string $clientIp): ?ApiKey
     {
         $keyPrefix = ApiKey::publicPrefixOf($presentedToken);
 
@@ -63,7 +66,15 @@ final class ApiKeyAuthenticatorService
             ->where('key_prefix', $keyPrefix)
             ->get();
 
+        $isIpDenied = false;
+
         foreach ($candidateApiKeys as $candidateApiKey) {
+            if (! $candidateApiKey->allowsIp($clientIp)) {
+                $isIpDenied = true;
+
+                continue;
+            }
+
             if (hash_equals($candidateApiKey->key_hash, $presentedHash)) {
                 return $candidateApiKey;
             }
@@ -72,6 +83,10 @@ final class ApiKeyAuthenticatorService
                 && hash_equals((string) $candidateApiKey->previous_key_hash, $presentedHash)) {
                 return $candidateApiKey;
             }
+        }
+
+        if ($isIpDenied) {
+            throw ApiKeyRejectedException::ipNotAllowed();
         }
 
         return null;
@@ -94,7 +109,7 @@ final class ApiKeyAuthenticatorService
         bool $isMcpRequest = false,
         ?ApiKeyScopeEnum $requiredScope = null,
     ): ApiKey {
-        $apiKey = $this->findByToken($presentedToken);
+        $apiKey = $this->findByToken($presentedToken, (string) $request->ip());
 
         if ($apiKey === null) {
             throw ApiKeyRejectedException::unknownKey();

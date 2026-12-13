@@ -11,6 +11,7 @@ use App\Models\User;
 use App\Services\Api\ApiKeyAuthenticatorService;
 use Database\Seeders\PermissionSeeder;
 use Database\Seeders\RoleSeeder;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Testing\TestResponse;
 use Laravel\Passport\Token;
 use Spatie\Activitylog\Models\Activity;
@@ -249,14 +250,16 @@ describe('the consent screen', function (): void {
     it('sends access_denied back to the client when the user denies, and records nothing', function (): void {
         $clientId = OAuth::registerClient($this);
         $consentPage = OAuth::openConsent($this, $this->user, $clientId, OAuth::pkcePair()['challenge'], 'mcp:read');
+        $authToken = (string) $consentPage->inertiaProps('authToken');
 
-        $response = $this->delete('/oauth/authorize', ['auth_token' => $consentPage->inertiaProps('authToken')]);
+        $response = $this->delete('/oauth/authorize', ['auth_token' => $authToken]);
 
         $location = (string) $response->assertRedirect()->headers->get('Location');
         expect($location)->toStartWith(OAuth::REDIRECT_URI.'?')
             ->and($location)->toContain('error=access_denied')
             ->and($location)->toContain('state=state-value')
             ->and(ApiKey::query()->whereNotNull('oauth_client_id')->count())->toBe(0);
+        expect(Cache::store('database')->lock('mcp:consent:'.hash('sha256', $authToken), 60)->get())->toBeFalse();
     });
 
     it('leaves the Inertia visit with a full-page redirect to the client', function (): void {
@@ -272,6 +275,36 @@ describe('the consent screen', function (): void {
 
         $response->assertStatus(409);
         expect((string) $response->headers->get('X-Inertia-Location'))->toStartWith(OAuth::REDIRECT_URI.'?code=');
+    });
+
+    it('refuses another decision once the consent form is claimed', function (string $method): void {
+        $clientId = OAuth::registerClient($this);
+        $consentPage = OAuth::openConsent($this, $this->user, $clientId, OAuth::pkcePair()['challenge']);
+        $authToken = (string) $consentPage->inertiaProps('authToken');
+
+        $claim = Cache::store('database')->lock('mcp:consent:'.hash('sha256', $authToken), 60);
+        expect($claim->get())->toBeTrue();
+
+        $this->call($method, '/oauth/authorize', [
+            'auth_token' => $authToken,
+            'scopes' => ['collections:read'],
+            'role_id' => $this->role->id,
+            'all_collections' => true,
+        ])->assertForbidden();
+
+        expect(ApiKey::query()->where('oauth_client_id', $clientId)->exists())->toBeFalse();
+        $this->assertDatabaseCount('oauth_auth_codes', 0);
+    })->with(['POST', 'DELETE']);
+
+    it('refuses an expired consent form even while it remains in the session', function (): void {
+        config(['session.lifetime' => 1]);
+        $clientId = OAuth::registerClient($this);
+        $consentPage = OAuth::openConsent($this, $this->user, $clientId, OAuth::pkcePair()['challenge']);
+
+        $this->travel(1)->minute();
+
+        OAuth::approve($this, $consentPage, ['scopes' => ['collections:read'], 'role_id' => $this->role->id])->assertForbidden();
+        expect(ApiKey::query()->where('oauth_client_id', $clientId)->exists())->toBeFalse();
     });
 
     it('replaces an earlier grant on a new consent and revokes what the client held before', function (): void {
@@ -431,6 +464,6 @@ it('skips grant rows when it looks up a presented API key, even a token-shaped o
     $secret = ApiKey::generateSecret();
     $issued['grant']->forceFill(['key_prefix' => $secret['prefix'], 'key_hash' => $secret['hash']])->save();
 
-    expect(app(ApiKeyAuthenticatorService::class)->findByToken($secret['plain']))->toBeNull();
+    expect(app(ApiKeyAuthenticatorService::class)->findByToken($secret['plain'], '127.0.0.1'))->toBeNull();
     OAuth::mcpRequest($this, $secret['plain'])->assertUnauthorized()->assertJsonPath('message', 'The API key is not valid.');
 });

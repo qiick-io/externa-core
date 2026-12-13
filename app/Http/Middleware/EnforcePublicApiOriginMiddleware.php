@@ -34,16 +34,16 @@ class EnforcePublicApiOriginMiddleware
         }
 
         $bearer = $request->bearerToken();
-        if ($bearer === null || $bearer === '' || ! $this->isValidApiKey($bearer)) {
+        if ($bearer === null || $bearer === '' || ! $this->isValidApiKey($bearer, (string) $request->ip())) {
             return response()->json(['message' => 'Origin required or API key.'], 403);
         }
 
         return $next($request);
     }
 
-    private function isValidApiKey(string $bearer): bool
+    private function isValidApiKey(#[\SensitiveParameter] string $bearer, string $clientIp): bool
     {
-        $apiKey = app(ApiKeyAuthenticatorService::class)->findByToken($bearer);
+        $apiKey = app(ApiKeyAuthenticatorService::class)->findByToken($bearer, $clientIp);
 
         return $apiKey !== null && $apiKey->isActive();
     }
