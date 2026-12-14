@@ -11,10 +11,47 @@ import { wayfinderInertiaFormProps } from '@/lib/wayfinder-form';
 import type { CollectionView } from '@/types/collections';
 import { FormValidationFocus } from '@/hooks/use-focus-first-invalid';
 
+/** Use the panel's own disclosure when Radix omits aria-controls while closed. */
+function findItemPanelTrigger(
+    form: HTMLElement,
+    panel: Element,
+): HTMLButtonElement | null {
+    const linkedTrigger = form.querySelector<HTMLButtonElement>(
+        `button[aria-controls="${CSS.escape(panel.id)}"]`,
+    );
+
+    if (linkedTrigger) {
+        return linkedTrigger;
+    }
+
+    const owner = panel.parentElement;
+
+    if (owner?.matches('[data-slot="collapsible"]')) {
+        return owner.querySelector<HTMLButtonElement>(
+            ':scope > button[data-slot="collapsible-trigger"], :scope > [data-slot="collapsible-header"] > button[data-slot="collapsible-trigger"]',
+        );
+    }
+
+    const accordionTriggerId = panel.getAttribute('aria-labelledby');
+
+    if (owner?.matches('[data-slot="accordion-item"]') && accordionTriggerId) {
+        return owner.querySelector<HTMLButtonElement>(
+            `button[data-slot="accordion-trigger"]#${CSS.escape(accordionTriggerId)}`,
+        );
+    }
+
+    return null;
+}
+
 /** Reveal one ancestor at a time using the form layout's own disclosure controls. */
 function isFirstItemErrorRevealed(): boolean {
     const form = document.getElementById(COLLECTION_ITEM_FORM_ID);
-    const firstInvalid = form?.querySelector(
+
+    if (!form) {
+        return true;
+    }
+
+    const firstInvalid = form.querySelector(
         '[data-slot="field"][data-invalid="true"]',
     );
     const closedPanelSelector =
@@ -24,25 +61,14 @@ function isFirstItemErrorRevealed(): boolean {
     while (panel) {
         const outer = panel.parentElement?.closest(closedPanelSelector);
 
-        if (!outer || !form?.contains(outer)) {
+        if (!outer || !form.contains(outer)) {
             break;
         }
 
         panel = outer;
     }
 
-    const collapsibleRoot = panel?.closest('[data-slot="collapsible"]');
-    const trigger =
-        panel &&
-        (form?.querySelector<HTMLButtonElement>(
-            `button[aria-controls="${CSS.escape(panel.id)}"]`,
-        ) ??
-            // Radix Collapsible omits aria-controls while closed. Form-layout
-            // sections put the trigger as a direct child; group_detail wraps
-            // it in a header row beside the group menu.
-            collapsibleRoot?.querySelector<HTMLButtonElement>(
-                'button[data-slot="collapsible-trigger"]',
-            ));
+    const trigger = panel && findItemPanelTrigger(form, panel);
 
     if (!trigger || trigger.disabled) {
         return true;

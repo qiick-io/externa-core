@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 use App\Enums\FieldTypeEnum;
 use App\Enums\RoleEnum;
 use App\Models\Collection;
@@ -130,6 +132,58 @@ it('reveals and focuses a required field inside a collapsed group_detail after a
         ->assertAttribute($trigger, 'aria-expanded', 'true')
         ->assertAttribute('#data_note', 'aria-describedby', 'data_note-error')
         ->assertNoJavaScriptErrors();
+})->with(['light', 'dark']);
+
+it('reveals an invalid field in a nested accordion without toggling its open detail group', function (string $mode): void {
+    $collection = Collection::factory()->create([
+        'name' => 'Nested Accordion Validation Reveal',
+        'slug' => 'nested-accordion-validation-reveal',
+        'versioning' => false,
+    ]);
+    CollectionField::factory()->for($collection)->create([
+        'name' => 'details',
+        'type' => FieldTypeEnum::GroupDetail,
+        'settings' => ['start' => 'open'],
+        'sort_order' => 0,
+    ]);
+    CollectionField::factory()->for($collection)->create([
+        'name' => 'accordion',
+        'type' => FieldTypeEnum::GroupAccordion,
+        'settings' => ['group' => 'details', 'start' => 'closed'],
+        'sort_order' => 1,
+    ]);
+    CollectionField::factory()->for($collection)->create([
+        'name' => 'note',
+        'type' => FieldTypeEnum::String,
+        'settings' => ['group' => 'accordion', 'required' => true],
+        'sort_order' => 2,
+    ]);
+
+    $pending = visit(route('collections.items.new', $collection, false));
+    $page = $mode === 'dark' ? $pending->inDarkMode() : $pending->inLightMode();
+    $detail = '[data-group-name="details"] [data-slot="collapsible-trigger"]';
+    $accordion = '[data-group-name="accordion"] [data-accordion-section="note"]';
+
+    $page->assertAttribute($detail, 'aria-expanded', 'true')
+        ->assertAttribute($accordion, 'aria-expanded', 'false');
+
+    $page->script(<<<'JS'
+        () => {
+            const trigger = document.querySelector('[data-group-name="details"] [data-slot="collapsible-trigger"]');
+            window.detailToggles = 0;
+            new MutationObserver((changes) => { window.detailToggles += changes.length; })
+                .observe(trigger, { attributeFilter: ['aria-expanded'] });
+        }
+    JS);
+
+    $page->click('[data-test="item-save-split"] button[type="submit"]')
+        ->assertVisible('#data_note:focus')
+        ->assertAttribute($accordion, 'aria-expanded', 'true')
+        ->assertAttribute($detail, 'aria-expanded', 'true')
+        ->assertAttribute('#data_note', 'aria-describedby', 'data_note-error')
+        ->assertNoJavaScriptErrors();
+
+    expect($page->script('() => window.detailToggles'))->toBe(0);
 })->with(['light', 'dark']);
 
 it('keeps form-layout collapsible sections keyboardable and saveable when collapsed', function (string $mode): void {

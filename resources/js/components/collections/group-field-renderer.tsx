@@ -392,7 +392,10 @@ function DetailGroupCollapsible({
             data-group-empty={empty ? '1' : '0'}
             className="space-y-3 rounded-lg border bg-muted/30 p-4 dark:border-sidebar-border"
         >
-            <div className="flex items-center gap-0.5">
+            <div
+                data-slot="collapsible-header"
+                className="flex items-center gap-0.5"
+            >
                 {/* One trigger (label + chevron): app-ui CollapsibleSection pattern; keep forceMount below. */}
                 <CollapsibleTrigger className="group/collapsible-section flex min-w-0 flex-1 items-center justify-between gap-4 rounded-md text-left text-sm font-medium outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50">
                     <span className="min-w-0">{label}</span>
