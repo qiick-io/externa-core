@@ -576,7 +576,7 @@ function NonTranslatableItemField({
             })}
             {/* Always reserve note line below control so half-width siblings stay aligned */}
             <FieldNoteSlot note={note} />
-            <FieldError id={`data_${field.name}-error`}>
+            <FieldError id={`data_${field.name}-error`} role="none">
                 {errorMessage}
             </FieldError>
         </Field>

@@ -1,3 +1,4 @@
+import { FormValidationFocus } from '@/hooks/use-focus-first-invalid';
 // Adapted from https://github.com/qiick-io/instituta-core/pull/480.
 import { Form, Head, useHttp } from '@inertiajs/react';
 import { useEffect, useState } from 'react';
@@ -15,7 +16,6 @@ import { Input } from '@/components/ui/input';
 import { Spinner } from '@/components/ui/spinner';
 import AuthLayout from '@/layouts/auth-layout';
 import { store, validate } from '@/routes/setup';
-import { useFocusFirstInvalid } from '@/hooks/use-focus-first-invalid';
 
 /** First-run account form using the Excubia auth setup pattern and a fragment-only link. */
 export default function Setup({
@@ -139,7 +139,8 @@ function FirstOwnerForm({
         >
             {({ errors, processing }) => (
                 <>
-                    <FocusValidationErrors
+                    <FormValidationFocus
+                        summary={t('a11y.fixHighlightedFields')}
                         errors={errors}
                         isProcessing={processing}
                     />
@@ -280,20 +281,4 @@ function SetupField({
             <FieldError id={`${name}-error`}>{error}</FieldError>
         </Field>
     );
-}
-
-function FocusValidationErrors({
-    errors,
-    isProcessing = false,
-}: {
-    errors: Record<string, unknown>;
-    isProcessing?: boolean;
-}) {
-    const { t } = useTranslation();
-    useFocusFirstInvalid(errors, {
-        summary: t('a11y.fixHighlightedFields'),
-        isProcessing,
-    });
-
-    return null;
 }

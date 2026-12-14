@@ -9,7 +9,55 @@ import { getNonFieldErrors } from '@/lib/collection-data-errors';
 import { toast } from '@/lib/toast';
 import { wayfinderInertiaFormProps } from '@/lib/wayfinder-form';
 import type { CollectionView } from '@/types/collections';
-import { useFocusFirstInvalid } from '@/hooks/use-focus-first-invalid';
+import { FormValidationFocus } from '@/hooks/use-focus-first-invalid';
+
+/** Reveal one ancestor at a time using the form layout's own disclosure controls. */
+function isFirstItemErrorRevealed(): boolean {
+    const form = document.getElementById(COLLECTION_ITEM_FORM_ID);
+    const firstInvalid = form?.querySelector(
+        '[data-slot="field"][data-invalid="true"]',
+    );
+    const closedPanelSelector =
+        '[id][data-state="closed"], [id][data-state="inactive"]';
+    let panel = firstInvalid?.closest(closedPanelSelector);
+
+    while (panel) {
+        const outer = panel.parentElement?.closest(closedPanelSelector);
+
+        if (!outer || !form?.contains(outer)) {
+            break;
+        }
+
+        panel = outer;
+    }
+
+    const trigger =
+        panel &&
+        (form?.querySelector<HTMLButtonElement>(
+            `button[aria-controls="${CSS.escape(panel.id)}"]`,
+        ) ??
+            // Radix Collapsible omits aria-controls while it is closed.
+            panel
+                .closest('[data-slot="collapsible"]')
+                ?.querySelector<HTMLButtonElement>(
+                    ':scope > button[data-slot="collapsible-trigger"]',
+                ));
+
+    if (!trigger || trigger.disabled) {
+        return true;
+    }
+
+    if (trigger.getAttribute('role') === 'tab') {
+        // Radix tabs activate on primary mouse-down, while disclosures use click.
+        trigger.dispatchEvent(
+            new MouseEvent('mousedown', { bubbles: true, button: 0 }),
+        );
+    } else {
+        trigger.click();
+    }
+
+    return false;
+}
 
 /**
  * The item's field form: an uncontrolled Inertia `<Form>` that creates
@@ -106,83 +154,102 @@ export function ItemFieldsForm({
             onInput={handleEdit}
             onChange={handleEdit}
         >
-            {({ errors }) => (
-                <>
-                    <FocusValidationErrors
-                        errors={errors}
-                        isProcessing={false}
-                    />
-                    <input
-                        type="hidden"
-                        name="save_action"
-                        defaultValue="stay"
-                    />
-                    {!isNew && versioningEnabled ? (
+            {({ errors, processing }) => {
+                const fieldErrors = Object.fromEntries(
+                    Object.entries(errors).filter(([field]) =>
+                        field.startsWith('data.'),
+                    ),
+                );
+
+                return (
+                    <>
+                        <FormValidationFocus
+                            errors={fieldErrors}
+                            isProcessing={processing}
+                            summary={t('a11y.fixHighlightedFields')}
+                            waitUntil={isFirstItemErrorRevealed}
+                            fallbackSelector="#item-validation-summary"
+                        />
+                        {Object.keys(fieldErrors).length > 0 ? (
+                            <div id="item-validation-summary" tabIndex={-1}>
+                                <p>{t('a11y.fixHighlightedFields')}</p>
+                                <ul className="list-disc ps-5">
+                                    {Object.entries(fieldErrors).map(
+                                        ([field, message]) => {
+                                            const fieldName =
+                                                field.split('.')[1];
+
+                                            return (
+                                                <li key={field}>
+                                                    <a
+                                                        className="underline"
+                                                        href={`#data_${fieldName}`}
+                                                    >
+                                                        {message}
+                                                    </a>
+                                                </li>
+                                            );
+                                        },
+                                    )}
+                                </ul>
+                            </div>
+                        ) : null}
                         <input
                             type="hidden"
-                            name="version"
-                            value={contentVersion}
+                            name="save_action"
+                            defaultValue="stay"
                         />
-                    ) : null}
-                    {!isNew ? (
-                        <input
-                            type="hidden"
-                            name="expected_updated_at"
-                            value={expectedUpdatedAt}
+                        {!isNew && versioningEnabled ? (
+                            <input
+                                type="hidden"
+                                name="version"
+                                value={contentVersion}
+                            />
+                        ) : null}
+                        {!isNew ? (
+                            <input
+                                type="hidden"
+                                name="expected_updated_at"
+                                value={expectedUpdatedAt}
+                            />
+                        ) : null}
+                        {!isNew && formReadonly ? (
+                            <p
+                                className="rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-sm text-warning"
+                                data-test={
+                                    lockedByOther
+                                        ? 'item-soft-lock-banner'
+                                        : 'published-readonly-banner'
+                                }
+                            >
+                                {lockedByOther
+                                    ? t('collections.itemPresence.lockedBy', {
+                                          name: lockHolderName ?? '…',
+                                      })
+                                    : t(
+                                          'collections.itemToolbar.publishedReadOnly',
+                                      )}
+                            </p>
+                        ) : null}
+                        <DynamicItemFields
+                            variant="plain"
+                            collectionId={collection.id}
+                            fields={collection.fields}
+                            locales={locales}
+                            defaults={contentDefaults}
+                            relatedCollections={relatedCollections}
+                            formLayout={collection.form_layout}
+                            fieldGrants={fieldGrants}
+                            isNew={isNew}
+                            fieldSearch={fieldSearch}
+                            errors={errors as Record<string, unknown>}
+                            defaultLocale={globalLocale}
+                            forceReadonly={formReadonly}
+                            revisionApply={revisionApply}
                         />
-                    ) : null}
-                    {!isNew && formReadonly ? (
-                        <p
-                            className="rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-sm text-warning"
-                            data-test={
-                                lockedByOther
-                                    ? 'item-soft-lock-banner'
-                                    : 'published-readonly-banner'
-                            }
-                        >
-                            {lockedByOther
-                                ? t('collections.itemPresence.lockedBy', {
-                                      name: lockHolderName ?? '…',
-                                  })
-                                : t(
-                                      'collections.itemToolbar.publishedReadOnly',
-                                  )}
-                        </p>
-                    ) : null}
-                    <DynamicItemFields
-                        variant="plain"
-                        collectionId={collection.id}
-                        fields={collection.fields}
-                        locales={locales}
-                        defaults={contentDefaults}
-                        relatedCollections={relatedCollections}
-                        formLayout={collection.form_layout}
-                        fieldGrants={fieldGrants}
-                        isNew={isNew}
-                        fieldSearch={fieldSearch}
-                        errors={errors as Record<string, unknown>}
-                        defaultLocale={globalLocale}
-                        forceReadonly={formReadonly}
-                        revisionApply={revisionApply}
-                    />
-                </>
-            )}
+                    </>
+                );
+            }}
         </Form>
     );
-}
-
-function FocusValidationErrors({
-    errors,
-    isProcessing = false,
-}: {
-    errors: Record<string, unknown>;
-    isProcessing?: boolean;
-}) {
-    const { t } = useTranslation();
-    useFocusFirstInvalid(errors, {
-        summary: t('a11y.fixHighlightedFields'),
-        isProcessing,
-    });
-
-    return null;
 }

@@ -1,140 +1,94 @@
 import type { RefObject } from 'react';
-import { useEffect, useRef } from 'react';
+import {
+    createElement,
+    useCallback,
+    useEffect,
+    useMemo,
+    useRef,
+    useState,
+} from 'react';
 import { scheduleFocusFirstInvalidField } from '@/lib/focus-first-invalid';
-import type { FocusFirstInvalidOptions } from '@/lib/focus-first-invalid';
 
 type UseFocusFirstInvalidOptions = {
-    /** Limit the search to a form or drawer body (read when focus runs). */
+    /** A form or drawer body, read when the focus attempt runs. */
     rootRef?: RefObject<HTMLElement | null>;
-    /** Translated summary for the assertive announcement. */
+    /** A translated instruction spoken alongside the focused field error. */
     summary?: string;
-    /**
-     * First concrete error message (or a form-level fallback) included in the
-     * announcement so the failure is described in text.
-     */
+    /** A specific description for callers without an associated field error. */
     description?: string;
-    /** Open the tab / section that owns the control before scrolling. */
-    onBeforeFocus?: FocusFirstInvalidOptions['onBeforeFocus'];
-    /** Focus target when no invalid control is mounted (validation summary). */
+    /** The validation summary within the form when its invalid field is unavailable. */
     fallbackSelector?: string;
-    /** Wait until true before the single focus attempt (step-up dialog gone). */
+    /** Wait until the step-up dialog has released focus before moving it. */
     waitUntil?: () => boolean;
-    /**
-     * True while the form request is in flight. Clearing this after a reject
-     * re-arms focus even when the error messages are unchanged.
-     */
+    /** A new request re-arms focus even if the server responds with the same errors. */
     isProcessing?: boolean;
-    /** When false, cancel any pending focus and do nothing. Defaults to true. */
+    /** Disable and cancel pending focus once the form closes. */
     isEnabled?: boolean;
 };
 
-function errorEntries(
-    errors: Record<string, unknown>,
-): Array<[string, string]> {
-    return Object.keys(errors)
-        .filter((key) => {
-            const value = errors[key];
-
-            return value !== undefined && value !== null && value !== '';
-        })
-        .sort()
-        .map((key) => [key, String(errors[key])]);
-}
-
 /**
- * After server (or client) validation errors appear, scrolls to the first
- * invalid field, focuses it and announces a short summary once (WCAG 3.3.1).
- * One attempt per rejected submission; pass `waitUntil` when a step-up dialog
- * must close first. Prefer this over calling focus from Inertia `onError` alone.
+ * Focuses and announces once per failed submit, after the controls have rendered.
+ *
+ * @public For forms that keep their own root ref.
  */
 export function useFocusFirstInvalid(
     errors: Record<string, unknown> | undefined,
-    options: UseFocusFirstInvalidOptions = {},
-): void {
-    const {
+    {
         rootRef,
         summary,
         description,
-        onBeforeFocus,
         fallbackSelector,
         waitUntil,
         isProcessing = false,
         isEnabled = true,
-    } = options;
-    const handledAttemptRef = useRef<string | null>(null);
-    const pendingAttemptRef = useRef<string | null>(null);
-    const wasProcessingRef = useRef(false);
+    }: UseFocusFirstInvalidOptions = {},
+): void {
+    const hasHandledErrors = useRef(false);
 
     useEffect(() => {
         if (isProcessing) {
-            wasProcessingRef.current = true;
-            handledAttemptRef.current = null;
-            pendingAttemptRef.current = null;
+            hasHandledErrors.current = false;
 
             return;
         }
 
-        if (!isEnabled || errors === undefined) {
+        if (!isEnabled) {
             return;
         }
 
-        const entries = errorEntries(errors);
+        const messages = Object.fromEntries(
+            Object.entries(errors ?? {}).filter(
+                (entry): entry is [string, string] =>
+                    typeof entry[1] === 'string' && entry[1].trim() !== '',
+            ),
+        );
+        const descriptions = Object.values(messages);
 
-        if (entries.length === 0) {
-            handledAttemptRef.current = null;
-            pendingAttemptRef.current = null;
+        if (descriptions.length === 0) {
+            hasHandledErrors.current = false;
 
             return;
         }
 
-        const signature = entries
-            .map(([key, value]) => `${key}:${value}`)
-            .join('|');
-        const attemptKey = wasProcessingRef.current
-            ? `after-submit:${signature}`
-            : `mount:${signature}`;
-
-        if (
-            handledAttemptRef.current === attemptKey ||
-            pendingAttemptRef.current === attemptKey
-        ) {
+        if (hasHandledErrors.current) {
             return;
         }
-
-        const controller = new AbortController();
-        const settlement = { isComplete: false };
-        const firstDescription =
-            description?.trim() || entries[0]?.[1] || undefined;
-
-        pendingAttemptRef.current = attemptKey;
 
         const handle = scheduleFocusFirstInvalidField({
-            getRoot: () => rootRef?.current ?? undefined,
+            getRoot: rootRef ? () => rootRef.current : undefined,
+            errors: messages,
             summary,
-            description: firstDescription,
-            onBeforeFocus,
+            description:
+                description ??
+                (descriptions.length === 1 ? descriptions[0] : undefined),
             fallbackSelector,
             waitUntil,
-            signal: controller.signal,
             onComplete: () => {
-                settlement.isComplete = true;
-                pendingAttemptRef.current = null;
-                handledAttemptRef.current = attemptKey;
-                wasProcessingRef.current = false;
+                hasHandledErrors.current = true;
             },
         });
 
-        return () => {
-            controller.abort();
-            handle.cancel();
-
-            if (
-                !settlement.isComplete &&
-                pendingAttemptRef.current === attemptKey
-            ) {
-                pendingAttemptRef.current = null;
-            }
-        };
+        return handle.cancel;
     }, [
         errors,
         isEnabled,
@@ -142,8 +96,32 @@ export function useFocusFirstInvalid(
         rootRef,
         summary,
         description,
-        onBeforeFocus,
         fallbackSelector,
         waitUntil,
     ]);
+}
+
+/**
+ * Scopes validation feedback to the enclosing form in a render-prop form.
+ *
+ * @public For forms that expose validation state through a render callback.
+ */
+export function FormValidationFocus({
+    errors,
+    ...options
+}: Omit<UseFocusFirstInvalidOptions, 'rootRef'> & {
+    errors: Record<string, unknown>;
+}) {
+    const [form, setForm] = useState<HTMLFormElement | null>(null);
+    const rootRef = useMemo(() => ({ current: form }), [form]);
+    const setMarker = useCallback((marker: HTMLSpanElement | null) => {
+        setForm(marker?.closest('form') ?? null);
+    }, []);
+
+    useFocusFirstInvalid(errors, { ...options, rootRef });
+
+    return createElement('span', {
+        hidden: true,
+        ref: setMarker,
+    });
 }

@@ -1,3 +1,4 @@
+import { FormValidationFocus } from '@/hooks/use-focus-first-invalid';
 import { Form, Head } from '@inertiajs/react';
 import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -14,7 +15,6 @@ import AppLayout from '@/layouts/app-layout';
 import SettingsLayout from '@/layouts/settings/layout';
 import { edit as editSecurity } from '@/routes/project/security';
 import type { BreadcrumbItem, ProjectRoleOption } from '@/types';
-import { useFocusFirstInvalid } from '@/hooks/use-focus-first-invalid';
 
 type Props = {
     project: SecurityProjectSettings;
@@ -62,7 +62,8 @@ export default function ProjectSecuritySettingsPage({
                 >
                     {({ processing, recentlySuccessful, errors }) => (
                         <>
-                            <FocusValidationErrors
+                            <FormValidationFocus
+                                summary={t('a11y.fixHighlightedFields')}
                                 errors={errors}
                                 isProcessing={processing}
                             />
@@ -159,20 +160,4 @@ export default function ProjectSecuritySettingsPage({
             </SettingsLayout>
         </AppLayout>
     );
-}
-
-function FocusValidationErrors({
-    errors,
-    isProcessing = false,
-}: {
-    errors: Record<string, unknown>;
-    isProcessing?: boolean;
-}) {
-    const { t } = useTranslation();
-    useFocusFirstInvalid(errors, {
-        summary: t('a11y.fixHighlightedFields'),
-        isProcessing,
-    });
-
-    return null;
 }

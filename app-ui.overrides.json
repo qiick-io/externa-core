@@ -43,5 +43,8 @@
     "resources/js/components/settings-form-actions.tsx": "Accepts optional isDirty so settings Save stays disabled on a clean form; registry SettingsFormActions has not taken that prop yet (app-ui pin 7b8c498).",
     "resources/js/components/api-keys/api-key-scope-picker.tsx": "Externa keeps the scope picker from app-ui 2ef7bc1. The pin moved to 0f39b97 for the KPI tile only; adopting the registry's resource scopes and maximum access selector (app-ui #416, #425, #429) changes the API key form and is a separate change.",
     "resources/js/components/keyboard-shortcuts.tsx": "Uses Array.toReversed() instead of spread-copy + reverse for modern-web-guidance js/copying-array-methods (app-ui pin 7b8c498 registry still spreads).",
-    "resources/js/components/auth/invitation-flow.tsx": "Renders the new password with @qiick/password-input ahead of the registry pin (qiick-io/app-ui#448, item 247); drop this entry when the pin moves past it."
+    "resources/js/hooks/use-drawer-deep-link.ts": "Externa shares history state and query filters with admin-query-params and its existing drawer callers.",
+    "resources/js/lib/password-strength.ts": "Keep the bcrypt byte limit in the strength check until Externa switches its password hashing algorithm.",
+    "resources/js/components/notifications/notification-row.tsx": "Externa renders rows in its existing notification drawer and keeps that centre until the separate adoption in #776.",
+    "resources/js/components/notifications/use-notifications-feed.ts": "Externa keeps its existing notification fetch and refresh flow until the separate adoption in #776."
 }

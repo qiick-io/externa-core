@@ -1,3 +1,4 @@
+import { FormValidationFocus } from '@/hooks/use-focus-first-invalid';
 import { useForm } from '@inertiajs/react';
 import { useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -24,7 +25,6 @@ import { useRegisterUnsavedChanges } from '@/hooks/use-unsaved-changes';
 import { STRING_LIMITS } from '@/lib/string-limits';
 import groups from '@/routes/groups';
 import type { AdminGroupRow } from '@/types/admin';
-import { useFocusFirstInvalid } from '@/hooks/use-focus-first-invalid';
 
 const EMPTY_GROUP_FORM = {
     name: '',
@@ -56,10 +56,6 @@ export function GroupFormDrawer({
 }: GroupFormDrawerProps) {
     const { t } = useTranslation();
     const form = useForm({ ...EMPTY_GROUP_FORM });
-    useFocusFirstInvalid(form.errors, {
-        summary: t('a11y.fixHighlightedFields'),
-        isProcessing: form.processing,
-    });
 
     useRegisterUnsavedChanges({
         scope: 'drawer',
@@ -133,6 +129,11 @@ export function GroupFormDrawer({
                     }
                 }}
             >
+                <FormValidationFocus
+                    errors={form.errors}
+                    isProcessing={form.processing}
+                    summary={t('a11y.fixHighlightedFields')}
+                />
                 <DrawerBody>
                     <FieldGroup className="gap-4">
                         <Field

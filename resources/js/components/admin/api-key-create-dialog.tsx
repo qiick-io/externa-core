@@ -1,3 +1,4 @@
+import { FormValidationFocus } from '@/hooks/use-focus-first-invalid';
 import { useForm } from '@inertiajs/react';
 import { KeyRound } from 'lucide-react';
 import { useRef, useState } from 'react';
@@ -30,7 +31,6 @@ import { Input } from '@/components/ui/input';
 import { useReturnFocus } from '@/hooks/use-return-focus';
 import type { ApiKeyScopeAction } from '@/lib/api-key-scopes';
 import apiKeys from '@/routes/api-keys';
-import { useFocusFirstInvalid } from '@/hooks/use-focus-first-invalid';
 
 const FORM_ID = 'api-key-create-form';
 const SCOPE_RESOURCES = ['collections', 'files'] as const;
@@ -57,10 +57,6 @@ export function ApiKeyCreateDialog({
     onClose,
 }: ApiKeyCreateDialogProps) {
     const { t } = useTranslation();
-    useFocusFirstInvalid(form.errors, {
-        summary: t('a11y.fixHighlightedFields'),
-        isProcessing: form.processing,
-    });
 
     const returnFocus = useReturnFocus();
     const hasIssuedKey = useRef(false);
@@ -268,6 +264,11 @@ export function ApiKeyCreateDialog({
                                     error: form.errors.role_id,
                                 }}
                             >
+                                <FormValidationFocus
+                                    errors={form.errors}
+                                    isProcessing={form.processing}
+                                    summary={t('a11y.fixHighlightedFields')}
+                                />
                                 <Field
                                     data-invalid={
                                         Boolean(ownerError) || undefined

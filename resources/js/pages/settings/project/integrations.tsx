@@ -1,3 +1,4 @@
+import { FormValidationFocus } from '@/hooks/use-focus-first-invalid';
 import { Form, Head } from '@inertiajs/react';
 import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -17,7 +18,6 @@ import { useSettingsFormState } from '@/hooks/use-settings-form-state';
 import AppLayout from '@/layouts/app-layout';
 import SettingsLayout from '@/layouts/settings/layout';
 import { edit as editIntegrations } from '@/routes/project/integrations';
-import { useFocusFirstInvalid } from '@/hooks/use-focus-first-invalid';
 import type {
     BreadcrumbItem,
     DeployLastRun,
@@ -74,7 +74,8 @@ export default function ProjectIntegrationsSettingsPage({
                 >
                     {({ processing, recentlySuccessful, errors }) => (
                         <>
-                            <FocusValidationErrors
+                            <FormValidationFocus
+                                summary={t('a11y.fixHighlightedFields')}
                                 errors={errors}
                                 isProcessing={processing}
                             />
@@ -141,20 +142,4 @@ export default function ProjectIntegrationsSettingsPage({
             </SettingsLayout>
         </AppLayout>
     );
-}
-
-function FocusValidationErrors({
-    errors,
-    isProcessing = false,
-}: {
-    errors: Record<string, unknown>;
-    isProcessing?: boolean;
-}) {
-    const { t } = useTranslation();
-    useFocusFirstInvalid(errors, {
-        summary: t('a11y.fixHighlightedFields'),
-        isProcessing,
-    });
-
-    return null;
 }

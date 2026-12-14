@@ -1,3 +1,4 @@
+import { FormValidationFocus } from '@/hooks/use-focus-first-invalid';
 import { X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -44,7 +45,6 @@ import {
 } from '@/types/collections';
 import type { CollectionRow } from '@/types/collections';
 import { examplePlaceholder } from '@/lib/example-placeholder';
-import { useFocusFirstInvalid } from '@/hooks/use-focus-first-invalid';
 
 export type CollectionFormDrawerProps = {
     editing: CollectionRow | null;
@@ -72,10 +72,6 @@ export function CollectionFormDrawer({
     onCancel,
 }: CollectionFormDrawerProps) {
     const { t } = useTranslation();
-    useFocusFirstInvalid(form.errors, {
-        summary: t('a11y.fixHighlightedFields'),
-        isProcessing: form.processing,
-    });
 
     const [debouncedSlugError, setDebouncedSlugError] = useState<
         string | undefined
@@ -168,6 +164,11 @@ export function CollectionFormDrawer({
                     submit();
                 }}
             >
+                <FormValidationFocus
+                    errors={form.errors}
+                    isProcessing={form.processing}
+                    summary={t('a11y.fixHighlightedFields')}
+                />
                 <DrawerBody>
                     <FieldGroup className="gap-4">
                         <Field

@@ -1,3 +1,4 @@
+import { FormValidationFocus } from '@/hooks/use-focus-first-invalid';
 import { Form, Head } from '@inertiajs/react';
 import { useMemo } from 'react';
 import type {} from 'react';
@@ -19,7 +20,6 @@ import SettingsLayout from '@/layouts/settings/layout';
 import { edit as editContent } from '@/routes/project/content';
 import type { BreadcrumbItem, ProjectSettingsForm } from '@/types';
 import { examplePlaceholder } from '@/lib/example-placeholder';
-import { useFocusFirstInvalid } from '@/hooks/use-focus-first-invalid';
 
 type ContentProjectSettings = Pick<
     ProjectSettingsForm,
@@ -72,7 +72,8 @@ export default function ProjectContentSettingsPage({ project }: Props) {
                 >
                     {({ processing, recentlySuccessful, errors }) => (
                         <>
-                            <FocusValidationErrors
+                            <FormValidationFocus
+                                summary={t('a11y.fixHighlightedFields')}
                                 errors={errors}
                                 isProcessing={processing}
                             />
@@ -271,20 +272,4 @@ export default function ProjectContentSettingsPage({ project }: Props) {
             </SettingsLayout>
         </AppLayout>
     );
-}
-
-function FocusValidationErrors({
-    errors,
-    isProcessing = false,
-}: {
-    errors: Record<string, unknown>;
-    isProcessing?: boolean;
-}) {
-    const { t } = useTranslation();
-    useFocusFirstInvalid(errors, {
-        summary: t('a11y.fixHighlightedFields'),
-        isProcessing,
-    });
-
-    return null;
 }
