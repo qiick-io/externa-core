@@ -386,8 +386,13 @@ function DetailGroupCollapsible({
             className="space-y-3 rounded-lg border bg-muted/30 p-4 dark:border-sidebar-border"
         >
             <div className="flex items-center gap-0.5">
-                <CollapsibleTrigger className="min-w-0 text-left text-sm font-medium">
-                    {label}
+                {/* One trigger (label + chevron): app-ui CollapsibleSection pattern; keep forceMount below. */}
+                <CollapsibleTrigger className="group/collapsible-section flex min-w-0 flex-1 items-center justify-between gap-4 rounded-md text-left text-sm font-medium outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50">
+                    <span className="min-w-0">{label}</span>
+                    <ChevronDown
+                        aria-hidden="true"
+                        className="pointer-events-none size-4 shrink-0 text-muted-foreground transition-transform duration-200 group-data-[state=open]/collapsible-section:rotate-180 motion-reduce:transition-none"
+                    />
                 </CollapsibleTrigger>
                 {headerMenu ? (
                     <div
@@ -397,14 +402,6 @@ function DetailGroupCollapsible({
                         {headerMenu}
                     </div>
                 ) : null}
-                <CollapsibleTrigger className="ml-auto shrink-0 text-muted-foreground">
-                    <ChevronDown
-                        className={cn(
-                            'size-4 shrink-0 transition-transform',
-                            open && 'rotate-180',
-                        )}
-                    />
-                </CollapsibleTrigger>
             </div>
             <ForceMountedCollapsibleBody open={open}>
                 <div className="pt-3">{children}</div>
