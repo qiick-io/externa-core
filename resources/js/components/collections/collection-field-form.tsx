@@ -56,6 +56,7 @@ import { parseFieldConditions } from '@/lib/field-conditions';
 import { wayfinderInertiaFormProps } from '@/lib/wayfinder-form';
 import type { CollectionFieldRow } from '@/types';
 import { scalarToString } from '@/lib/scalar-to-string';
+import { useFocusFirstInvalid } from '@/hooks/use-focus-first-invalid';
 
 // Re-exported so the fields page and fields list keep one entry point for the field drawers.
 export {
@@ -112,6 +113,11 @@ export function CollectionFieldFormDrawer({
     onSuccess,
 }: CollectionFieldFormDrawerProps) {
     const { t } = useTranslation();
+    useFocusFirstInvalid(form.errors, {
+        summary: t('a11y.fixHighlightedFields'),
+        isProcessing: form.processing,
+    });
+
     const [options, setOptions] = useState<FieldOptionRow[]>(() =>
         parseFieldOptions(field?.settings),
     );

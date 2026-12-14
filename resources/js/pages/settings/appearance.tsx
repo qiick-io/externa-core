@@ -43,6 +43,7 @@ import type {
     ThemePresetSlug,
 } from '@/types';
 import type { AdminFileRow } from '@/types/files';
+import { useFocusFirstInvalid } from '@/hooks/use-focus-first-invalid';
 
 type FileFieldKey = 'project_logo' | 'project_logo_dark' | 'public_favicon';
 
@@ -234,6 +235,10 @@ export default function Appearance({
                 >
                     {({ processing, recentlySuccessful, errors }) => (
                         <>
+                            <FocusValidationErrors
+                                errors={errors}
+                                isProcessing={processing}
+                            />
                             <div className="space-y-6">
                                 <Heading
                                     variant="small"
@@ -656,4 +661,20 @@ export default function Appearance({
             </SettingsLayout>
         </AppLayout>
     );
+}
+
+function FocusValidationErrors({
+    errors,
+    isProcessing = false,
+}: {
+    errors: Record<string, unknown>;
+    isProcessing?: boolean;
+}) {
+    const { t } = useTranslation();
+    useFocusFirstInvalid(errors, {
+        summary: t('a11y.fixHighlightedFields'),
+        isProcessing,
+    });
+
+    return null;
 }

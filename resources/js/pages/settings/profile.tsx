@@ -40,6 +40,7 @@ import { wayfinderInertiaFormProps } from '@/lib/wayfinder-form';
 import { edit } from '@/routes/profile';
 import { send } from '@/routes/verification';
 import type { BreadcrumbItem } from '@/types';
+import { useFocusFirstInvalid } from '@/hooks/use-focus-first-invalid';
 
 type NotificationSounds = {
     sound_chat_enabled: boolean;
@@ -180,6 +181,10 @@ export default function Profile({
                         >
                             {({ processing, recentlySuccessful, errors }) => (
                                 <>
+                                    <FocusValidationErrors
+                                        errors={errors}
+                                        isProcessing={processing}
+                                    />
                                     <FieldGroup className="gap-6">
                                         <Field
                                             data-invalid={
@@ -430,6 +435,10 @@ export default function Profile({
                         >
                             {({ processing, recentlySuccessful, errors }) => (
                                 <>
+                                    <FocusValidationErrors
+                                        errors={errors}
+                                        isProcessing={processing}
+                                    />
                                     <input
                                         type="hidden"
                                         name="sound_chat_enabled"
@@ -591,4 +600,20 @@ export default function Profile({
             </SettingsLayout>
         </AppLayout>
     );
+}
+
+function FocusValidationErrors({
+    errors,
+    isProcessing = false,
+}: {
+    errors: Record<string, unknown>;
+    isProcessing?: boolean;
+}) {
+    const { t } = useTranslation();
+    useFocusFirstInvalid(errors, {
+        summary: t('a11y.fixHighlightedFields'),
+        isProcessing,
+    });
+
+    return null;
 }

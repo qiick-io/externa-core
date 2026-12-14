@@ -44,6 +44,7 @@ import {
 } from '@/types/collections';
 import type { CollectionRow } from '@/types/collections';
 import { examplePlaceholder } from '@/lib/example-placeholder';
+import { useFocusFirstInvalid } from '@/hooks/use-focus-first-invalid';
 
 export type CollectionFormDrawerProps = {
     editing: CollectionRow | null;
@@ -71,6 +72,11 @@ export function CollectionFormDrawer({
     onCancel,
 }: CollectionFormDrawerProps) {
     const { t } = useTranslation();
+    useFocusFirstInvalid(form.errors, {
+        summary: t('a11y.fixHighlightedFields'),
+        isProcessing: form.processing,
+    });
+
     const [debouncedSlugError, setDebouncedSlugError] = useState<
         string | undefined
     >();

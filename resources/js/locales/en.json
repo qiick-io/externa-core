@@ -315,7 +315,8 @@
         "movedOutOfGroup": "Moved out of group, position {{position}}",
         "moveToPreviousColumn": "Move to previous column",
         "moveToNextColumn": "Move to next column",
-        "openTableRow": "Press Enter or Space to open this row."
+        "openTableRow": "Press Enter or Space to open this row.",
+        "fixHighlightedFields": "Fix the highlighted fields"
     },
     "auth": {
         "setup": {

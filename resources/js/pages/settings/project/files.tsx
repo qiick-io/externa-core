@@ -26,6 +26,7 @@ import type {
     TransformPreset,
 } from '@/types';
 import { examplePlaceholder } from '@/lib/example-placeholder';
+import { useFocusFirstInvalid } from '@/hooks/use-focus-first-invalid';
 
 type FilesProjectSettings = Pick<
     ProjectSettingsForm,
@@ -122,6 +123,10 @@ export default function ProjectFilesSettingsPage({
                 >
                     {({ processing, recentlySuccessful, errors }) => (
                         <>
+                            <FocusValidationErrors
+                                errors={errors}
+                                isProcessing={processing}
+                            />
                             <input
                                 type="hidden"
                                 name="allowed_transformations"
@@ -582,4 +587,20 @@ export default function ProjectFilesSettingsPage({
             </SettingsLayout>
         </AppLayout>
     );
+}
+
+function FocusValidationErrors({
+    errors,
+    isProcessing = false,
+}: {
+    errors: Record<string, unknown>;
+    isProcessing?: boolean;
+}) {
+    const { t } = useTranslation();
+    useFocusFirstInvalid(errors, {
+        summary: t('a11y.fixHighlightedFields'),
+        isProcessing,
+    });
+
+    return null;
 }

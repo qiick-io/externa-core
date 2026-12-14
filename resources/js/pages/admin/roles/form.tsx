@@ -48,6 +48,7 @@ import collectionRoutes from '@/routes/collections';
 import { edit as editProfile } from '@/routes/profile';
 import rolesRoutes from '@/routes/roles';
 import type { AdminRoleRow, BreadcrumbItem, PermissionGroup } from '@/types';
+import { useFocusFirstInvalid } from '@/hooks/use-focus-first-invalid';
 
 type RoleFormRole = AdminRoleRow & {
     permissions?: { id: number; name: string }[];
@@ -191,6 +192,12 @@ export default function AdminRoleForm({
             update: filePermissions.update ?? false,
             delete: filePermissions.delete ?? false,
         } as FileActions,
+    });
+
+    useFocusFirstInvalid(form.errors, {
+        summary: t('a11y.fixHighlightedFields'),
+
+        isProcessing: form.processing,
     });
 
     useRegisterUnsavedChanges({

@@ -9,6 +9,7 @@ import { getNonFieldErrors } from '@/lib/collection-data-errors';
 import { toast } from '@/lib/toast';
 import { wayfinderInertiaFormProps } from '@/lib/wayfinder-form';
 import type { CollectionView } from '@/types/collections';
+import { useFocusFirstInvalid } from '@/hooks/use-focus-first-invalid';
 
 /**
  * The item's field form: an uncontrolled Inertia `<Form>` that creates
@@ -107,6 +108,10 @@ export function ItemFieldsForm({
         >
             {({ errors }) => (
                 <>
+                    <FocusValidationErrors
+                        errors={errors}
+                        isProcessing={false}
+                    />
                     <input
                         type="hidden"
                         name="save_action"
@@ -164,4 +169,20 @@ export function ItemFieldsForm({
             )}
         </Form>
     );
+}
+
+function FocusValidationErrors({
+    errors,
+    isProcessing = false,
+}: {
+    errors: Record<string, unknown>;
+    isProcessing?: boolean;
+}) {
+    const { t } = useTranslation();
+    useFocusFirstInvalid(errors, {
+        summary: t('a11y.fixHighlightedFields'),
+        isProcessing,
+    });
+
+    return null;
 }

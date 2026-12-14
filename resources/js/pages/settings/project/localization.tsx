@@ -26,6 +26,7 @@ import SettingsLayout from '@/layouts/settings/layout';
 import type { ContentLocaleCatalogEntry } from '@/lib/content-locales-catalog';
 import { edit as editLocalization } from '@/routes/project/localization';
 import type { BreadcrumbItem, ProjectSettingsForm } from '@/types';
+import { useFocusFirstInvalid } from '@/hooks/use-focus-first-invalid';
 
 type LocalizationProjectSettings = Pick<
     ProjectSettingsForm,
@@ -98,6 +99,10 @@ export default function ProjectLocalizationSettingsPage({
 
                         return (
                             <>
+                                <FocusValidationErrors
+                                    errors={errors}
+                                    isProcessing={processing}
+                                />
                                 <input
                                     type="hidden"
                                     name="default_language"
@@ -255,4 +260,20 @@ export default function ProjectLocalizationSettingsPage({
             </SettingsLayout>
         </AppLayout>
     );
+}
+
+function FocusValidationErrors({
+    errors,
+    isProcessing = false,
+}: {
+    errors: Record<string, unknown>;
+    isProcessing?: boolean;
+}) {
+    const { t } = useTranslation();
+    useFocusFirstInvalid(errors, {
+        summary: t('a11y.fixHighlightedFields'),
+        isProcessing,
+    });
+
+    return null;
 }
