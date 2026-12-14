@@ -31,17 +31,18 @@ function isFirstItemErrorRevealed(): boolean {
         panel = outer;
     }
 
+    const collapsibleRoot = panel?.closest('[data-slot="collapsible"]');
     const trigger =
         panel &&
         (form?.querySelector<HTMLButtonElement>(
             `button[aria-controls="${CSS.escape(panel.id)}"]`,
         ) ??
-            // Radix Collapsible omits aria-controls while it is closed.
-            panel
-                .closest('[data-slot="collapsible"]')
-                ?.querySelector<HTMLButtonElement>(
-                    ':scope > button[data-slot="collapsible-trigger"]',
-                ));
+            // Radix Collapsible omits aria-controls while closed. Form-layout
+            // sections put the trigger as a direct child; group_detail wraps
+            // it in a header row beside the group menu.
+            collapsibleRoot?.querySelector<HTMLButtonElement>(
+                'button[data-slot="collapsible-trigger"]',
+            ));
 
     if (!trigger || trigger.disabled) {
         return true;

@@ -94,6 +94,44 @@ it('keeps group_detail disclosure keyboardable, menued and saveable when collaps
         ->toMatchArray(['title' => 'Group title', 'note' => 'Kept from group']);
 })->with(['light', 'dark']);
 
+it('reveals and focuses a required field inside a collapsed group_detail after a failed Save', function (string $mode): void {
+    $collection = Collection::factory()->create([
+        'name' => 'Group Detail Validation Reveal',
+        'slug' => 'group-detail-validation-reveal',
+        'versioning' => false,
+    ]);
+    CollectionField::factory()->for($collection)->create([
+        'name' => 'title',
+        'type' => FieldTypeEnum::String,
+        'sort_order' => 0,
+    ]);
+    CollectionField::factory()->for($collection)->create([
+        'name' => 'details',
+        'type' => FieldTypeEnum::GroupDetail,
+        'settings' => ['display_name' => ['en' => 'Details'], 'start' => 'closed'],
+        'sort_order' => 1,
+    ]);
+    CollectionField::factory()->for($collection)->create([
+        'name' => 'note',
+        'type' => FieldTypeEnum::String,
+        'settings' => ['group' => 'details', 'required' => true],
+        'sort_order' => 2,
+    ]);
+
+    $pending = visit(route('collections.items.new', $collection, false));
+    $page = $mode === 'dark' ? $pending->inDarkMode() : $pending->inLightMode();
+
+    $trigger = '[data-layout-group="group_detail"] [data-slot="collapsible-trigger"]';
+
+    $page->assertAttribute($trigger, 'aria-expanded', 'false')
+        ->fill('#data_title', 'Needs note')
+        ->click('[data-test="item-save-split"] button[type="submit"]')
+        ->assertVisible('#data_note:focus')
+        ->assertAttribute($trigger, 'aria-expanded', 'true')
+        ->assertAttribute('#data_note', 'aria-describedby', 'data_note-error')
+        ->assertNoJavaScriptErrors();
+})->with(['light', 'dark']);
+
 it('keeps form-layout collapsible sections keyboardable and saveable when collapsed', function (string $mode): void {
     $collection = Collection::factory()->create([
         'name' => 'Layout Section Disclosure',
