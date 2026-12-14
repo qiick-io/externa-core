@@ -1,3 +1,4 @@
+import { FormValidationFocus } from '@/hooks/use-focus-first-invalid';
 import { Form, Head } from '@inertiajs/react';
 import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -61,6 +62,11 @@ export default function ProjectSecuritySettingsPage({
                 >
                     {({ processing, recentlySuccessful, errors }) => (
                         <>
+                            <FormValidationFocus
+                                summary={t('a11y.fixHighlightedFields')}
+                                errors={errors}
+                                isProcessing={processing}
+                            />
                             <input
                                 type="hidden"
                                 name="registration_enabled"

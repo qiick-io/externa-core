@@ -1,3 +1,4 @@
+import { FormValidationFocus } from '@/hooks/use-focus-first-invalid';
 import { Form, Head } from '@inertiajs/react';
 import { useMemo } from 'react';
 import type {} from 'react';
@@ -122,6 +123,11 @@ export default function ProjectFilesSettingsPage({
                 >
                     {({ processing, recentlySuccessful, errors }) => (
                         <>
+                            <FormValidationFocus
+                                summary={t('a11y.fixHighlightedFields')}
+                                errors={errors}
+                                isProcessing={processing}
+                            />
                             <input
                                 type="hidden"
                                 name="allowed_transformations"

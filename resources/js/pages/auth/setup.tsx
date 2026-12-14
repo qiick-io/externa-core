@@ -1,3 +1,4 @@
+import { FormValidationFocus } from '@/hooks/use-focus-first-invalid';
 // Adapted from https://github.com/qiick-io/instituta-core/pull/480.
 import { Form, Head, useHttp } from '@inertiajs/react';
 import { useEffect, useState } from 'react';
@@ -137,67 +138,74 @@ function FirstOwnerForm({
             noValidate
         >
             {({ errors, processing }) => (
-                <FieldGroup className="gap-6">
-                    <p className="text-sm text-muted-foreground">
-                        {t('auth.setup.requiredHint')}
-                    </p>
-                    <SetupField
-                        name="organisation_name"
-                        label={t('auth.setup.organisationName')}
-                        autoComplete="organization"
-                        defaultValue={defaultOrganisationName}
-                        description={t('auth.setup.organisationNameHint')}
-                        error={errors.organisation_name}
+                <>
+                    <FormValidationFocus
+                        summary={t('a11y.fixHighlightedFields')}
+                        errors={errors}
+                        isProcessing={processing}
                     />
-                    <SetupField
-                        name="first_name"
-                        label={t('common.firstName')}
-                        autoComplete="given-name"
-                        error={errors.first_name}
-                        isRequired
-                    />
-                    <SetupField
-                        name="last_name"
-                        label={t('common.lastName')}
-                        autoComplete="family-name"
-                        error={errors.last_name}
-                    />
-                    <SetupField
-                        name="email"
-                        label={t('common.emailAddress')}
-                        type="email"
-                        autoComplete="username"
-                        error={errors.email}
-                        isRequired
-                    />
-                    <SetupField
-                        name="password"
-                        label={t('common.password')}
-                        type="password"
-                        autoComplete="new-password"
-                        isNewPassword
-                        passwordRules={passwordRules}
-                        error={errors.password}
-                        isRequired
-                    />
-                    <SetupField
-                        name="password_confirmation"
-                        label={t('common.confirmPassword')}
-                        type="password"
-                        autoComplete="new-password"
-                        error={errors.password_confirmation}
-                        isRequired
-                    />
-                    <Button
-                        type="submit"
-                        className="w-full"
-                        disabled={processing}
-                        data-test="create-first-owner"
-                    >
-                        {processing && <Spinner />}
-                        {t('auth.setup.submit')}
-                    </Button>
-                </FieldGroup>
+                    <FieldGroup className="gap-6">
+                        <p className="text-sm text-muted-foreground">
+                            {t('auth.setup.requiredHint')}
+                        </p>
+                        <SetupField
+                            name="organisation_name"
+                            label={t('auth.setup.organisationName')}
+                            autoComplete="organization"
+                            defaultValue={defaultOrganisationName}
+                            description={t('auth.setup.organisationNameHint')}
+                            error={errors.organisation_name}
+                        />
+                        <SetupField
+                            name="first_name"
+                            label={t('common.firstName')}
+                            autoComplete="given-name"
+                            error={errors.first_name}
+                            isRequired
+                        />
+                        <SetupField
+                            name="last_name"
+                            label={t('common.lastName')}
+                            autoComplete="family-name"
+                            error={errors.last_name}
+                        />
+                        <SetupField
+                            name="email"
+                            label={t('common.emailAddress')}
+                            type="email"
+                            autoComplete="username"
+                            error={errors.email}
+                            isRequired
+                        />
+                        <SetupField
+                            name="password"
+                            label={t('common.password')}
+                            type="password"
+                            autoComplete="new-password"
+                            isNewPassword
+                            passwordRules={passwordRules}
+                            error={errors.password}
+                            isRequired
+                        />
+                        <SetupField
+                            name="password_confirmation"
+                            label={t('common.confirmPassword')}
+                            type="password"
+                            autoComplete="new-password"
+                            error={errors.password_confirmation}
+                            isRequired
+                        />
+                        <Button
+                            type="submit"
+                            className="w-full"
+                            disabled={processing}
+                            data-test="create-first-owner"
+                        >
+                            {processing && <Spinner />}
+                            {t('auth.setup.submit')}
+                        </Button>
+                    </FieldGroup>
+                </>
             )}
         </Form>
     );

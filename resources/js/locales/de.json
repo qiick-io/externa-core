@@ -315,7 +315,8 @@
         "movedOutOfGroup": "Aus der Gruppe verschoben, Position {{position}}",
         "moveToPreviousColumn": "Zur vorherigen Spalte verschieben",
         "moveToNextColumn": "Zur nächsten Spalte verschieben",
-        "openTableRow": "Drücke die Eingabe- oder Leertaste, um diese Zeile zu öffnen."
+        "openTableRow": "Drücke die Eingabe- oder Leertaste, um diese Zeile zu öffnen.",
+        "fixHighlightedFields": "Markierte Felder korrigieren"
     },
     "auth": {
         "setup": {

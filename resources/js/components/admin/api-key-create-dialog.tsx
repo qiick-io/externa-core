@@ -1,3 +1,4 @@
+import { FormValidationFocus } from '@/hooks/use-focus-first-invalid';
 import { useForm } from '@inertiajs/react';
 import { KeyRound } from 'lucide-react';
 import { useRef, useState } from 'react';
@@ -56,6 +57,7 @@ export function ApiKeyCreateDialog({
     onClose,
 }: ApiKeyCreateDialogProps) {
     const { t } = useTranslation();
+
     const returnFocus = useReturnFocus();
     const hasIssuedKey = useRef(false);
     const [expiry] = useState(() =>
@@ -262,6 +264,11 @@ export function ApiKeyCreateDialog({
                                     error: form.errors.role_id,
                                 }}
                             >
+                                <FormValidationFocus
+                                    errors={form.errors}
+                                    isProcessing={form.processing}
+                                    summary={t('a11y.fixHighlightedFields')}
+                                />
                                 <Field
                                     data-invalid={
                                         Boolean(ownerError) || undefined

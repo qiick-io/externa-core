@@ -1,3 +1,4 @@
+import { FormValidationFocus } from '@/hooks/use-focus-first-invalid';
 import { Form } from '@inertiajs/react';
 import { useMemo, useState } from 'react';
 import { flushSync } from 'react-dom';
@@ -112,6 +113,7 @@ export function CollectionFieldFormDrawer({
     onSuccess,
 }: CollectionFieldFormDrawerProps) {
     const { t } = useTranslation();
+
     const [options, setOptions] = useState<FieldOptionRow[]>(() =>
         parseFieldOptions(field?.settings),
     );
@@ -333,6 +335,11 @@ export function CollectionFieldFormDrawer({
             >
                 {({ processing, errors }) => (
                     <>
+                        <FormValidationFocus
+                            errors={errors}
+                            isProcessing={processing}
+                            summary={t('a11y.fixHighlightedFields')}
+                        />
                         <input type="hidden" name="type" value={fieldType} />
                         <SettingsHiddenFields settings={settingsPayload} />
 

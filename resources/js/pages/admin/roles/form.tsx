@@ -1,3 +1,4 @@
+import { FormValidationFocus } from '@/hooks/use-focus-first-invalid';
 import { Head, Link, useForm } from '@inertiajs/react';
 import { Check, FolderOpen, Search, SearchX, X } from 'lucide-react';
 import { Fragment, useEffect, useMemo, useState } from 'react';
@@ -394,6 +395,11 @@ export default function AdminRoleForm({
                             submit();
                         }}
                     >
+                        <FormValidationFocus
+                            errors={form.errors}
+                            isProcessing={form.processing}
+                            summary={t('a11y.fixHighlightedFields')}
+                        />
                         <div className="flex flex-wrap items-center justify-between gap-4">
                             <div>
                                 <h1 className="text-xl font-semibold tracking-tight">

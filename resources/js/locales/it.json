@@ -320,7 +320,8 @@
         "movedOutOfGroup": "Spostato fuori dal gruppo, posizione {{position}}",
         "moveToPreviousColumn": "Sposta alla colonna precedente",
         "moveToNextColumn": "Sposta alla colonna successiva",
-        "openTableRow": "Premi Invio o Spazio per aprire questa riga."
+        "openTableRow": "Premi Invio o Spazio per aprire questa riga.",
+        "fixHighlightedFields": "Correggi i campi evidenziati"
     },
     "auth": {
         "setup": {
