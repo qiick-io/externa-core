@@ -1,13 +1,17 @@
 import { ChevronDown } from 'lucide-react';
 import { Accordion as AccordionPrimitive } from 'radix-ui';
 import { Fragment, useState } from 'react';
-import type { ReactNode } from 'react';
+import type { ComponentPropsWithoutRef, ReactNode } from 'react';
 import {
     Accordion,
     AccordionItem,
     AccordionTrigger,
 } from '@/components/ui/accordion';
-import { Collapsible, CollapsibleTrigger } from '@/components/ui/collapsible';
+import {
+    Collapsible,
+    CollapsibleContent,
+    CollapsibleTrigger,
+} from '@/components/ui/collapsible';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import type { FieldTreeNode } from '@/lib/collection-field-groups';
 import { isLayoutGroupType } from '@/lib/collection-field-groups';
@@ -214,21 +218,24 @@ function GroupTabsRenderer<T extends FieldDef>({
 
 /**
  * Keep children mounted (form submit) and animate open/close without Radix
- * CollapsibleContent — its layout measure sets transitionDuration=0s / reads
- * height while collapsed, so forceMount + animate-collapsible-* skips first open.
+ * CollapsibleContent height measure — forceMount + animate-collapsible-* skips
+ * the first open. Closed panels stay out of the tab order via `inert`.
  */
 function ForceMountedCollapsibleBody({
     open,
     className,
     children,
+    ...props
 }: {
     open: boolean;
     className?: string;
     children: ReactNode;
-}) {
+} & ComponentPropsWithoutRef<'div'>) {
     return (
         <div
+            {...props}
             data-state={open ? 'open' : 'closed'}
+            inert={!open ? true : undefined}
             className={cn(
                 'grid overflow-hidden transition-[grid-template-rows] duration-200 ease-out',
                 open ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]',
@@ -385,9 +392,17 @@ function DetailGroupCollapsible({
             data-group-empty={empty ? '1' : '0'}
             className="space-y-3 rounded-lg border bg-muted/30 p-4 dark:border-sidebar-border"
         >
-            <div className="flex items-center gap-0.5">
-                <CollapsibleTrigger className="min-w-0 text-left text-sm font-medium">
-                    {label}
+            <div
+                data-slot="collapsible-header"
+                className="flex items-center gap-0.5"
+            >
+                {/* One trigger (label + chevron): app-ui CollapsibleSection pattern; keep forceMount below. */}
+                <CollapsibleTrigger className="group/collapsible-section flex min-w-0 flex-1 items-center justify-between gap-4 rounded-md text-left text-sm font-medium outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50">
+                    <span className="min-w-0">{label}</span>
+                    <ChevronDown
+                        aria-hidden="true"
+                        className="pointer-events-none size-4 shrink-0 text-muted-foreground transition-transform duration-200 group-data-[state=open]/collapsible-section:rotate-180 motion-reduce:transition-none"
+                    />
                 </CollapsibleTrigger>
                 {headerMenu ? (
                     <div
@@ -397,18 +412,16 @@ function DetailGroupCollapsible({
                         {headerMenu}
                     </div>
                 ) : null}
-                <CollapsibleTrigger className="ml-auto shrink-0 text-muted-foreground">
-                    <ChevronDown
-                        className={cn(
-                            'size-4 shrink-0 transition-transform',
-                            open && 'rotate-180',
-                        )}
-                    />
-                </CollapsibleTrigger>
             </div>
-            <ForceMountedCollapsibleBody open={open}>
-                <div className="pt-3">{children}</div>
-            </ForceMountedCollapsibleBody>
+            {/* CollapsibleContent registers Radix contentId so aria-controls resolves when open. */}
+            <CollapsibleContent
+                forceMount
+                className="overflow-visible data-[state=closed]:animate-none data-[state=open]:animate-none"
+            >
+                <ForceMountedCollapsibleBody open={open}>
+                    <div className="pt-3">{children}</div>
+                </ForceMountedCollapsibleBody>
+            </CollapsibleContent>
         </Collapsible>
     );
 }

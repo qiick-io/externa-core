@@ -994,9 +994,12 @@ export function DynamicItemFields({
                 defaultOpen={!section.collapsed}
                 className="space-y-3 rounded-lg border bg-muted/30 p-4 dark:border-sidebar-border"
             >
-                <CollapsibleTrigger className="flex w-full items-center justify-between text-left text-sm font-semibold text-muted-foreground">
+                <CollapsibleTrigger className="group/collapsible-section flex w-full items-center justify-between gap-4 rounded-md text-left text-sm font-semibold text-muted-foreground outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50">
                     {title}
-                    <ChevronDown className="size-4" />
+                    <ChevronDown
+                        aria-hidden="true"
+                        className="pointer-events-none size-4 shrink-0 transition-transform duration-200 group-data-[state=open]/collapsible-section:rotate-180 motion-reduce:transition-none"
+                    />
                 </CollapsibleTrigger>
                 {/* forceMount: collapsed fields stay in the form and are saved. */}
                 <CollapsibleContent
