@@ -62,7 +62,7 @@ describe('renderGroupFieldTree group_detail', () => {
                     ),
                     checkHidden: () => false,
                     renderGroupMenu: () => (
-                        <button type="button">Field actions</button>
+                        <button type="button" aria-label="Field actions" />
                     ),
                 })}
             </>,
