@@ -23,7 +23,7 @@ function field(
 }
 
 describe('renderGroupFieldTree group_detail', () => {
-    it('uses one collapsible trigger whose chevron rotates when open', () => {
+    it('uses one trigger, wires aria-controls when open, and marks the panel inert when closed', () => {
         const tree = [
             {
                 field: field(1, 'details', 'group_detail', {
@@ -46,33 +46,59 @@ describe('renderGroupFieldTree group_detail', () => {
                 {renderGroupFieldTree({
                     tree,
                     locales: ['en'],
-                    renderField: (leaf) => <span>{leaf.name}</span>,
+                    renderField: (leaf) => (
+                        <input aria-label={leaf.name} defaultValue="" />
+                    ),
                     renderFields: (fields) => (
                         <>
                             {fields.map((leaf) => (
-                                <span key={leaf.id}>{leaf.name}</span>
+                                <input
+                                    key={leaf.id}
+                                    aria-label={leaf.name}
+                                    defaultValue=""
+                                />
                             ))}
                         </>
                     ),
                     checkHidden: () => false,
+                    renderGroupMenu: () => (
+                        <button type="button">Field actions</button>
+                    ),
                 })}
             </>,
         );
 
-        const triggers = screen.getAllByRole('button');
+        const trigger = screen.getByRole('button', { name: 'details' });
+        const menu = screen.getByRole('button', { name: 'Field actions' });
+        const panel = document.querySelector(
+            '[data-layout-group="group_detail"] [inert]',
+        );
 
-        expect(triggers).toHaveLength(1);
-        expect(triggers[0]).toHaveAttribute('aria-expanded', 'false');
+        expect(screen.getAllByRole('button', { name: 'details' })).toHaveLength(
+            1,
+        );
+        expect(trigger).toHaveAttribute('aria-expanded', 'false');
+        expect(trigger).not.toHaveAttribute('aria-controls');
+        expect(panel).not.toBeNull();
+        expect(menu).toBeEnabled();
 
-        const chevron = triggers[0].querySelector('svg');
+        const chevron = trigger.querySelector('svg');
 
         expect(chevron?.getAttribute('class')).toContain(
             'group-data-[state=open]/collapsible-section:rotate-180',
         );
 
-        fireEvent.click(triggers[0]);
+        fireEvent.click(trigger);
 
-        expect(triggers[0]).toHaveAttribute('aria-expanded', 'true');
-        expect(triggers[0]).toHaveAttribute('data-state', 'open');
+        expect(trigger).toHaveAttribute('aria-expanded', 'true');
+        expect(trigger).toHaveAttribute('data-state', 'open');
+
+        const controlsId = trigger.getAttribute('aria-controls');
+
+        expect(controlsId).toBeTruthy();
+        expect(document.getElementById(controlsId!)).not.toBeNull();
+        expect(document.getElementById(controlsId!)).not.toHaveAttribute(
+            'inert',
+        );
     });
 });

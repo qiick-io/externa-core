@@ -1,13 +1,17 @@
 import { ChevronDown } from 'lucide-react';
 import { Accordion as AccordionPrimitive } from 'radix-ui';
 import { Fragment, useState } from 'react';
-import type { ReactNode } from 'react';
+import type { ComponentPropsWithoutRef, ReactNode } from 'react';
 import {
     Accordion,
     AccordionItem,
     AccordionTrigger,
 } from '@/components/ui/accordion';
-import { Collapsible, CollapsibleTrigger } from '@/components/ui/collapsible';
+import {
+    Collapsible,
+    CollapsibleContent,
+    CollapsibleTrigger,
+} from '@/components/ui/collapsible';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import type { FieldTreeNode } from '@/lib/collection-field-groups';
 import { isLayoutGroupType } from '@/lib/collection-field-groups';
@@ -214,21 +218,24 @@ function GroupTabsRenderer<T extends FieldDef>({
 
 /**
  * Keep children mounted (form submit) and animate open/close without Radix
- * CollapsibleContent — its layout measure sets transitionDuration=0s / reads
- * height while collapsed, so forceMount + animate-collapsible-* skips first open.
+ * CollapsibleContent height measure — forceMount + animate-collapsible-* skips
+ * the first open. Closed panels stay out of the tab order via `inert`.
  */
 function ForceMountedCollapsibleBody({
     open,
     className,
     children,
+    ...props
 }: {
     open: boolean;
     className?: string;
     children: ReactNode;
-}) {
+} & ComponentPropsWithoutRef<'div'>) {
     return (
         <div
+            {...props}
             data-state={open ? 'open' : 'closed'}
+            inert={!open ? true : undefined}
             className={cn(
                 'grid overflow-hidden transition-[grid-template-rows] duration-200 ease-out',
                 open ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]',
@@ -403,9 +410,15 @@ function DetailGroupCollapsible({
                     </div>
                 ) : null}
             </div>
-            <ForceMountedCollapsibleBody open={open}>
-                <div className="pt-3">{children}</div>
-            </ForceMountedCollapsibleBody>
+            {/* CollapsibleContent registers Radix contentId so aria-controls resolves when open. */}
+            <CollapsibleContent
+                forceMount
+                className="overflow-visible data-[state=closed]:animate-none data-[state=open]:animate-none"
+            >
+                <ForceMountedCollapsibleBody open={open}>
+                    <div className="pt-3">{children}</div>
+                </ForceMountedCollapsibleBody>
+            </CollapsibleContent>
         </Collapsible>
     );
 }
