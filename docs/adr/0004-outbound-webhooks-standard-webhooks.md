@@ -14,7 +14,7 @@ Externa delivers outbound event webhooks to integrators. A custom envelope and s
 
 ## Decision
 
-Outbound webhooks follow the Standard Webhooks header and envelope model: `webhook-id`, `webhook-timestamp`, `webhook-signature`, and a body of `{type, timestamp, data}`. Event types are versioned names; consumers are idempotent on `webhook-id`. Delivery uses retries with backoff, auto-disable after repeated failure, and manual redelivery. For Externa's existing clients, dual headers run for six months or two minor releases while the old scheme is retired.
+Confirmed 2026-12-15. Externa 1.6.0 adds `webhook-id`, `webhook-timestamp`, and `webhook-signature` to the current outbound request. Consumers are idempotent on `webhook-id`. The current `{id, type, created_at, data}` payload stays byte-compatible during the transition. Externa 1.7.0 removes `X-Externa-Signature`.
 
 ## Alternatives considered
 
@@ -23,9 +23,11 @@ Outbound webhooks follow the Standard Webhooks header and envelope model: `webho
 
 ## Consequences
 
-Integrators should verify Standard Webhooks signatures and treat `webhook-id` as the idempotency key. Shared delivery behaviour comes from `qiick/laravel-outbound`; Externa owns the dual-header transition window.
+The installed `qiick/laravel-outbound` 0.1 release owns signing, the SSRF guard, pinned transport, and jittered retry intervals. Externa's existing queue and settings store handle delivery state, automatic pause and the previous-key grace period during the dual-header window. The newer package coordinator would require a coordinated OIDC dependency upgrade and a per-attempt legacy header integration.
 
 ## Links
 
 - [Standard Webhooks](https://www.standardwebhooks.com/)
-- Package: [qiick-io/laravel-outbound](https://github.com/qiick-io/laravel-outbound)
+- [Fleet signing decision](https://github.com/qiick-io/laravel-outbound/blob/develop/docs/adr/0002-standard-webhooks-for-fleet-signatures.md)
+- [Externa webhook guide](../webhooks.md)
+- [Externa 1.6.0 implementation](https://github.com/qiick-io/externa-core/compare/develop...feat/1.6.0-standard-webhooks)

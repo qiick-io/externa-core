@@ -9,6 +9,7 @@ use App\Jobs\DeliverTelegramOutboundNotifierJob;
 use App\Services\Notifiers\OutboundNotifierMessageFormatterService;
 use App\Services\Settings\ProjectSettingsService;
 use App\Services\Webhooks\OutboundWebhookDispatcherService;
+use App\Services\Webhooks\OutboundWebhookEndpointService;
 use Illuminate\Http\RedirectResponse;
 use Throwable;
 
@@ -24,7 +25,7 @@ class ProjectIntegrationTestController extends Controller
     /**
      * Queue a signed `ping` webhook event to the configured URL.
      */
-    public function sendTestWebhook(OutboundWebhookDispatcherService $dispatcher): RedirectResponse
+    public function sendTestWebhook(OutboundWebhookDispatcherService $dispatcher, OutboundWebhookEndpointService $endpoints): RedirectResponse
     {
         if ($this->projectSettings->integrations()->webhookUrl() === null) {
             return to_route('project.integrations.edit')
@@ -34,6 +35,11 @@ class ProjectIntegrationTestController extends Controller
         if ($this->projectSettings->integrations()->webhookSecret() === null) {
             return to_route('project.integrations.edit')
                 ->with('error', __('Configure a webhook signing secret before sending a test event.'));
+        }
+
+        if ($endpoints->configured()?->isDisabled) {
+            return to_route('project.integrations.edit')
+                ->with('error', __('Save the integration settings to resume webhook delivery.'));
         }
 
         $dispatcher->dispatchPing();

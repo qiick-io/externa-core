@@ -168,6 +168,7 @@
     "SVG uploads are disabled. Enable SVG in Files project settings to allow them (XSS risk).": "SVG-Uploads sind deaktiviert. Aktivieren Sie SVG in den Files-Projekteinstellungen (XSS-Risiko).",
     "Save a draft before scheduling publish.": "Speichern Sie einen Entwurf, bevor Sie die Veröffentlichung planen.",
     "Save a draft before submitting for review.": "Speichern Sie einen Entwurf, bevor Sie zur Prüfung einreichen.",
+    "Save the integration settings to resume webhook delivery.": "Speichern Sie die Integrationseinstellungen, um die Webhook-Zustellung fortzusetzen.",
     "Schedule cleared.": "Zeitplan gelöscht.",
     "Schedule saved.": "Zeitplan gespeichert.",
     "Scheduled publish failed": "Geplante Veröffentlichung fehlgeschlagen",

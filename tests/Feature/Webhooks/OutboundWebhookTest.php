@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Actions\UpdateProjectIntegrationsAction;
 use App\Enums\FieldTypeEnum;
 use App\Enums\PermissionEnum;
 use App\Jobs\DeliverOutboundWebhookJob;
@@ -17,15 +18,23 @@ use App\Services\Settings\SettingsRepositoryService;
 use App\Services\Webhooks\OutboundWebhookCatalogService;
 use App\Services\Webhooks\OutboundWebhookDeliveryLogService;
 use App\Services\Webhooks\OutboundWebhookDispatcherService;
+use App\Services\Webhooks\OutboundWebhookSigningService;
 use Database\Seeders\PermissionSeeder;
+use Illuminate\Http\Client\Request;
+use Illuminate\Queue\WorkerOptions;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Queue;
 use Inertia\Testing\AssertableInertia;
+use Qiick\Outbound\Webhooks\StandardWebhookVerifier;
+use Qiick\Outbound\Webhooks\WebhookException;
+use Qiick\Outbound\Webhooks\WebhookSecret;
 
 beforeEach(function () {
     $this->seed(PermissionSeeder::class);
     $this->withoutVite();
+    fakeOutboundWebhookTransport();
 });
 
 function configureOutboundWebhook(string $url = 'https://example.com/externa-hooks', string $secret = 'test-secret'): void
@@ -84,23 +93,183 @@ test('deliver job posts signed payload', function () {
         ['collection_id' => 1, 'collection_slug' => 'posts', 'item_id' => 42],
     );
 
-    $job->handle(app(ProjectSettingsService::class));
+    app()->call([$job, 'handle']);
 
     Http::assertSent(function ($request): bool {
         $body = $request->body();
         $timestamp = $request->header('X-Externa-Timestamp')[0] ?? '';
         $legacy = 'sha256='.hash_hmac('sha256', $body, 'test-secret');
         $v2 = 'sha256='.hash_hmac('sha256', $timestamp.'.'.$body, 'test-secret');
+        $standardSecret = 'whsec_'.base64_encode(hash_hkdf('sha256', 'test-secret', 32, 'externa-standard-webhooks-v1'));
+        verifyStandardWebhookRequest($request, $standardSecret);
 
         return $request->url() === 'https://example.com/externa-hooks'
+            && $request->hasHeader('webhook-id', 'evt_01test')
+            && $request->hasHeader('webhook-timestamp', $timestamp)
             && $request->hasHeader('X-Externa-Signature', $legacy)
             && $request->hasHeader('X-Externa-Signature-V2', $v2)
             && $request->hasHeader('X-Externa-Event-Id', 'evt_01test')
             && $timestamp !== ''
             && $request->header('Content-Type')[0] === 'application/json'
-            && str_contains($body, '"type":"item.updated"');
+            && $body === '{"id":"evt_01test","type":"item.updated","created_at":"2026-07-24T12:00:00Z","data":{"collection_id":1,"collection_slug":"posts","item_id":42}}';
     });
 });
+
+test('signing matches the upstream Standard Webhooks PHP test vector', function () {
+    // standard-webhooks/standard-webhooks @ 3d65b1824b6697f05a5a4584e7062bd23512fc8e
+    // libraries/php/tests/WebhookTest.php::testSignFunctionWorks
+    $secret = 'whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw';
+    $body = '{"test": 2432232314}';
+    $timestamp = 1614265330;
+
+    $webhook = app(OutboundWebhookSigningService::class)->sign(
+        'msg_p5jXN8AQM9LWM0D4loKWxJek', $timestamp, $body, $secret, null,
+    );
+
+    expect($webhook->headers)->toBe([
+        'webhook-id' => 'msg_p5jXN8AQM9LWM0D4loKWxJek',
+        'webhook-timestamp' => '1614265330',
+        'webhook-signature' => 'v1,g0hM9SsE+OTPJTGt/tmIKtSyZlE3uFJELVlNIOLJ1OE=',
+    ])->and($webhook->rawBody)->toBe($body);
+});
+
+test('replacing a signing secret overlaps for 24 hours on the same endpoint', function () {
+    $this->freezeTime();
+    $url = 'https://example.com/externa-hooks';
+    $previous = WebhookSecret::generate()->serialized();
+    $active = WebhookSecret::generate()->serialized();
+    configureOutboundWebhook($url, $previous);
+    Http::fake([$url => Http::response()]);
+
+    $user = grantProjectSettingsPermissions(User::factory()->create(), [PermissionEnum::CanManageProjectSettings->value]);
+    $this->actingAs($user)->put(route('project.integrations.update'), baseIntegrationsPayload([
+        'webhook_url' => $url,
+        'webhook_secret' => $active,
+    ]))->assertSessionHasNoErrors();
+
+    $job = new DeliverOutboundWebhookJob('evt_rotation', 'ping', now()->toIso8601String(), []);
+    app()->call([$job, 'handle']);
+    [$overlap] = Http::recorded()[0];
+    verifyStandardWebhookRequest($overlap, $active);
+    verifyStandardWebhookRequest($overlap, $previous);
+
+    $this->travel(24)->hours();
+    app()->call([$job, 'handle']);
+
+    Http::assertSentCount(2);
+    [$expired] = Http::recorded()[1];
+
+    verifyStandardWebhookRequest($expired, $active);
+    expect(fn () => verifyStandardWebhookRequest($expired, $previous))->toThrow(WebhookException::class);
+    expect($overlap->header('webhook-signature')[0])->toContain(' v1,')
+        ->and($expired->header('webhook-signature')[0])->not->toContain(' ');
+});
+
+test('the queue retries a transient response with the same id and a fresh attempt timestamp', function () {
+    $this->freezeTime();
+    $url = 'https://example.com/externa-hooks';
+    $secret = WebhookSecret::generate()->serialized();
+    configureOutboundWebhook($url, $secret);
+    Http::fakeSequence($url)->pushStatus(503)->pushStatus(204);
+
+    $job = new DeliverOutboundWebhookJob('evt_retry', 'ping', now()->toIso8601String(), []);
+    Queue::connection('database')->push($job);
+    $worker = app('queue.worker');
+    $options = new WorkerOptions(sleep: 0, force: true, maxTries: 1);
+    $worker->runNextJob('database', 'default', $options);
+
+    Http::assertSentCount(1);
+    $delay = DB::table('jobs')->value('available_at') - now()->timestamp;
+    expect($delay)->toBeGreaterThanOrEqual(3)->toBeLessThanOrEqual(7);
+
+    $this->travel($delay)->seconds();
+    $worker->runNextJob('database', 'default', $options);
+    Http::assertSentCount(2);
+
+    [$first] = Http::recorded()[0];
+    [$second] = Http::recorded()[1];
+    expect($second->body())->toBe($first->body())
+        ->and($first->header('webhook-id'))->toBe(['evt_retry'])
+        ->and($second->header('webhook-id'))->toBe($first->header('webhook-id'))
+        ->and($second->header('webhook-timestamp'))->toBe([(string) now()->timestamp])
+        ->not->toBe($first->header('webhook-timestamp'));
+    verifyStandardWebhookRequest($second, $secret);
+    expect(app(OutboundWebhookDeliveryLogService::class)->summary()['last_success']['attempts'])->toBe(2);
+});
+
+test('a gone response pauses deliveries until the integration settings are saved', function () {
+    $url = 'https://example.com/externa-hooks';
+    configureOutboundWebhook($url);
+    Http::fakeSequence($url)->pushStatus(410)->pushStatus(204);
+    Queue::fake([DeliverOutboundWebhookJob::class]);
+
+    $job = new DeliverOutboundWebhookJob('evt_gone', 'ping', now()->toIso8601String(), []);
+    app()->call([$job, 'handle']);
+    app()->call([$job, 'handle']);
+    app(OutboundWebhookDispatcherService::class)->dispatchPing();
+
+    Http::assertSentCount(1);
+    Queue::assertNothingPushed();
+    expect(app(OutboundWebhookDeliveryLogService::class)->summary()['last_error']['message'])->toContain('Webhook paused.');
+
+    $user = grantProjectSettingsPermissions(User::factory()->create(), [PermissionEnum::CanManageProjectSettings->value]);
+    $this->actingAs($user)->put(route('project.integrations.update'), baseIntegrationsPayload([
+        'webhook_url' => $url,
+    ]))->assertSessionHasNoErrors();
+
+    app()->call([new DeliverOutboundWebhookJob('evt_resumed', 'ping', now()->toIso8601String(), []), 'handle']);
+    Http::assertSentCount(2);
+});
+
+test('a late gone response cannot pause a freshly saved endpoint', function () {
+    $url = 'https://example.com/externa-hooks';
+    configureOutboundWebhook($url);
+    Http::fake([
+        $url => function () use ($url) {
+            app(UpdateProjectIntegrationsAction::class)->execute(['webhook_url' => $url]);
+
+            return Http::response('', 410);
+        },
+    ]);
+
+    app()->call([new DeliverOutboundWebhookJob('evt_old_settings', 'ping', now()->toIso8601String(), []), 'handle']);
+
+    Queue::fake([DeliverOutboundWebhookJob::class]);
+    app(OutboundWebhookDispatcherService::class)->dispatchPing();
+
+    Queue::assertPushed(DeliverOutboundWebhookJob::class);
+});
+
+test('auto-disable requires both a sustained streak and ten failed receiver responses', function () {
+    $this->freezeTime();
+    $url = 'https://example.com/externa-hooks';
+    configureOutboundWebhook($url);
+    Http::fake([$url => Http::response('', 503)]);
+
+    $job = new DeliverOutboundWebhookJob('evt_repeated_failure', 'ping', now()->toIso8601String(), []);
+    for ($attempt = 0; $attempt < 10; $attempt++) {
+        expect(fn () => app()->call([$job, 'handle']))->toThrow(RuntimeException::class, 'HTTP 503');
+    }
+
+    $this->travel(5)->days();
+    app()->call([$job, 'handle']);
+    app()->call([$job, 'handle']);
+
+    Http::assertSentCount(11);
+    expect(app(OutboundWebhookDeliveryLogService::class)->summary()['last_error']['message'])->toContain('Webhook paused.');
+});
+
+function verifyStandardWebhookRequest(Request $request, string $secret): void
+{
+    (new StandardWebhookVerifier)->verify(
+        $request->body(),
+        $request->header('webhook-id')[0],
+        $request->header('webhook-timestamp')[0],
+        $request->header('webhook-signature')[0],
+        [WebhookSecret::parse($secret)],
+        now()->toDateTimeImmutable(),
+    );
+}
 
 test('deliver job records last success and recent entry', function () {
     configureOutboundWebhook();
@@ -109,7 +278,7 @@ test('deliver job records last success and recent entry', function () {
     ]);
 
     $job = new DeliverOutboundWebhookJob('evt_01ok', 'item.created', '2026-07-24T12:00:00Z', ['item_id' => 1]);
-    $job->handle(app(ProjectSettingsService::class));
+    app()->call([$job, 'handle']);
 
     $summary = app(OutboundWebhookDeliveryLogService::class)->summary();
 
@@ -134,7 +303,7 @@ test('deliver job does not record success on non-2xx response', function () {
 
     $job = new DeliverOutboundWebhookJob('evt_01bad', 'ping', '2026-07-24T12:00:00Z', []);
 
-    expect(fn () => $job->handle(app(ProjectSettingsService::class)))
+    expect(fn () => app()->call([$job, 'handle']))
         ->toThrow(RuntimeException::class, 'HTTP 500');
 
     expect(app(OutboundWebhookDeliveryLogService::class)->summary()['last_success'])->toBeNull();
@@ -260,7 +429,7 @@ test('deliver job refuses when signing secret is empty', function () {
         [],
     );
 
-    $job->handle(app(ProjectSettingsService::class));
+    app()->call([$job, 'handle']);
 
     Http::assertNothingSent();
 });

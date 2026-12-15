@@ -16,6 +16,7 @@ beforeEach(function (): void {
     $this->seed(PermissionSeeder::class);
     $this->seed(RoleSeeder::class);
     config()->set('webhooks.allow_private_hosts', false);
+    fakeOutboundWebhookTransport();
 });
 
 dataset('ssrf private webhook urls', [
@@ -70,13 +71,12 @@ it('refuses delivery when stored webhook url is private', function (): void {
 
     $repository = app(SettingsRepositoryService::class);
     $repository->set(SettingsRepositoryService::SCOPE_PROJECT, 'project', 'webhook_url', 'http://127.0.0.1/hook');
-    $repository->set(SettingsRepositoryService::SCOPE_PROJECT, 'project', 'webhook_secret', 'secret');
+    $repository->set(SettingsRepositoryService::SCOPE_PROJECT, 'project', 'webhook_secret', ProjectSettingsService::encryptWebhookSecret('secret'));
 
-    (new DeliverOutboundWebhookJob('evt_ssrf', 'ping', now()->toIso8601String(), []))->handle(
-        app(ProjectSettingsService::class),
-    );
+    app()->call([new DeliverOutboundWebhookJob('evt_ssrf', 'ping', now()->toIso8601String(), []), 'handle']);
 
     Http::assertNothingSent();
+    Log::shouldHaveReceived('warning')->with('Outbound webhook delivery refused: SSRF guard', Mockery::any())->once();
 });
 
 it('refuses slack delivery when url is private', function (): void {
@@ -94,11 +94,22 @@ it('opt-in WEBHOOKS_ALLOW_PRIVATE_HOSTS permits private targets', function (): v
     config()->set('webhooks.allow_private_hosts', true);
 
     expect(SafeRemoteUrlValidator::validateOutboundWebhook('http://10.0.0.8/hook'))->toBeNull();
+
+    $url = 'http://10.0.0.8/hook';
+    Http::fake([$url => Http::response('', 204)]);
+    app(SettingsRepositoryService::class)->setMany(SettingsRepositoryService::SCOPE_PROJECT, 'project', [
+        'webhook_url' => $url,
+        'webhook_secret' => ProjectSettingsService::encryptWebhookSecret('secret'),
+    ]);
+
+    app()->call([new DeliverOutboundWebhookJob('evt_lan', 'ping', now()->toIso8601String(), []), 'handle']);
+
+    Http::assertSent(fn ($request) => $request->url() === $url);
 });
 
 it('posts without following redirects on delivery', function (): void {
     Http::fake([
-        'https://example.com/*' => Http::response('ok', 200),
+        'https://example.com/externa-hooks' => Http::response('', 302, ['Location' => 'https://example.com/other']),
     ]);
 
     $repository = app(SettingsRepositoryService::class);
@@ -110,11 +121,8 @@ it('posts without following redirects on delivery', function (): void {
         ProjectSettingsService::encryptWebhookSecret('secret'),
     );
 
-    (new DeliverOutboundWebhookJob('evt_ok', 'ping', now()->toIso8601String(), []))->handle(
-        app(ProjectSettingsService::class),
-    );
+    $job = new DeliverOutboundWebhookJob('evt_redirect', 'ping', now()->toIso8601String(), []);
 
-    Http::assertSent(function ($request): bool {
-        return $request->url() === 'https://example.com/externa-hooks';
-    });
+    expect(fn () => app()->call([$job, 'handle']))->toThrow(RuntimeException::class, 'HTTP 302');
+    Http::assertSentCount(1);
 });

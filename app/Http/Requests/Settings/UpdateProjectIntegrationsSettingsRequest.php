@@ -8,6 +8,7 @@ use App\Ai\Support\SafeRemoteUrlValidator;
 use App\Http\Requests\Settings\Concerns\AuthorizesProjectSettingsTrait;
 use App\Services\Settings\ProjectSettingsService;
 use App\Services\Webhooks\OutboundWebhookCatalogService;
+use App\Services\Webhooks\OutboundWebhookTransportService;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Str;
@@ -50,13 +51,16 @@ class UpdateProjectIntegrationsSettingsRequest extends FormRequest
     public function withValidator(Validator $validator): void
     {
         $validator->after(function ($validator): void {
+            $webhookTransport = app(OutboundWebhookTransportService::class);
             foreach (['webhook_url', 'notifier_slack_webhook_url'] as $urlField) {
                 $url = $this->input($urlField);
                 if (! is_string($url) || trim($url) === '') {
                     continue;
                 }
 
-                $ssrf = SafeRemoteUrlValidator::validateOutboundWebhook($url);
+                $ssrf = $urlField === 'webhook_url'
+                    ? $webhookTransport->validationError($url)
+                    : SafeRemoteUrlValidator::validateOutboundWebhook($url);
                 if ($ssrf !== null) {
                     $message = str_starts_with($ssrf, 'Error: ')
                         ? substr($ssrf, strlen('Error: '))

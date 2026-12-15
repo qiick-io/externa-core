@@ -25,6 +25,7 @@ class OutboundWebhookDispatcherService
     public function __construct(
         private readonly ProjectSettingsService $projectSettings,
         private readonly OutboundNotifierFanoutService $notifierFanout,
+        private readonly OutboundWebhookEndpointService $endpoints,
     ) {}
 
     /**
@@ -71,6 +72,10 @@ class OutboundWebhookDispatcherService
     {
         $url = $this->projectSettings->integrations()->webhookUrl();
         if ($url === null) {
+            return;
+        }
+
+        if ($this->endpoints->configured()?->isDisabled) {
             return;
         }
 
