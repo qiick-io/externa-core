@@ -33,4 +33,5 @@ Externa 1.6.0 adds RFC 9207 to the native authorization flow. Success and error 
 
 - [laravel/mcp](https://github.com/laravel/mcp)
 - [RFC 9207](https://www.rfc-editor.org/rfc/rfc9207.html)
+- [Externa's RFC 9207 implementation](https://github.com/qiick-io/externa-core/pull/975)
 - Related fleet notes: [qiick-io/app-ui `docs/adr/`](https://github.com/qiick-io/app-ui/tree/develop/docs/adr)
