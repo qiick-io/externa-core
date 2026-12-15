@@ -1,14 +1,17 @@
 <?php
 
+declare(strict_types=1);
+
 /**
  * Browser defense headers for the admin (Inertia/web) stack.
  *
- * HSTS belongs on the reverse proxy. CSP is pragmatic for Vite + Echo/Reverb;
- * override the full policy with SECURITY_CSP when needed.
+ * CSP is pragmatic for Vite + Echo/Reverb. Override the full policy with SECURITY_CSP when needed.
  */
 return [
 
     'enabled' => (bool) env('SECURITY_HEADERS_ENABLED', true),
+
+    'hsts_enabled' => (bool) env('SECURITY_HSTS_ENABLED', true),
 
     'x_frame_options' => env('SECURITY_X_FRAME_OPTIONS', 'DENY'),
 

@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 use App\Http\Middleware\SetSecurityHeadersMiddleware;
 use App\Http\Responses\UserContentResponse;
 use Illuminate\Support\Facades\Vite;
@@ -46,6 +48,32 @@ it('sets defense headers on web HTML responses', function (): void {
     expect($response->headers->get('Permissions-Policy'))->toContain('camera=()')
         ->and($response->headers->get('Content-Security-Policy'))->toContain("default-src 'self'")
         ->and($response->headers->get('Content-Security-Policy'))->toContain("frame-ancestors 'none'");
+});
+
+it('sends one-year HSTS only on production HTTPS when enabled', function (): void {
+    $this->withoutVite();
+    app()->instance('env', 'production');
+
+    $this->get('https://externa.test/login')
+        ->assertOk()
+        ->assertHeader('Strict-Transport-Security', 'max-age=31536000');
+
+    $this->get('http://externa.test/login')
+        ->assertOk()
+        ->assertHeaderMissing('Strict-Transport-Security');
+
+    app()->instance('env', 'local');
+
+    $this->get('https://externa.test/login')
+        ->assertOk()
+        ->assertHeaderMissing('Strict-Transport-Security');
+
+    app()->instance('env', 'production');
+    config(['security.hsts_enabled' => false]);
+
+    $this->get('https://externa.test/login')
+        ->assertOk()
+        ->assertHeaderMissing('Strict-Transport-Security');
 });
 
 it('does not apply admin CSP to public API JSON', function (): void {

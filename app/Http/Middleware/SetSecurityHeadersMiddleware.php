@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Http\Middleware;
 
 use App\Http\Responses\UserContentResponse;
@@ -9,11 +11,13 @@ use Illuminate\Support\Facades\Vite;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
- * Defense headers for admin HTML (Inertia/web). Skips API and responses that
- * already set Content-Security-Policy (e.g. {@see UserContentResponse}).
+ * Defense headers for admin HTML (Inertia/web), including HSTS on production HTTPS.
+ * Preserves an existing Content-Security-Policy (e.g. {@see UserContentResponse}).
  */
 class SetSecurityHeadersMiddleware
 {
+    private const string HSTS_POLICY = 'max-age=31536000';
+
     /**
      * @param  Closure(Request): Response  $next
      */
@@ -28,6 +32,10 @@ class SetSecurityHeadersMiddleware
         // Public API / GraphQL clients must not inherit admin CSP.
         if ($request->is('api/*') || $request->is('graphql') || $request->is('api/graphql')) {
             return $response;
+        }
+
+        if (app()->isProduction() && $request->isSecure() && (bool) config('security.hsts_enabled', true)) {
+            $response->headers->set('Strict-Transport-Security', self::HSTS_POLICY);
         }
 
         $response->headers->set('X-Content-Type-Options', 'nosniff');
