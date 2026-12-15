@@ -6,6 +6,7 @@ Every secret this product uses: where it lives, what it protects, how to rotate 
 | ------------- | ---------------------------- | --------------------------------------------------------- | -------------------------------------------------------------- | ----------------------------------- | ------- |
 | `APP_KEY`     | the server's `.env` (sealed) | sessions, signed URLs, encrypted casts and stored secrets | new key in `APP_KEY`, the old one first in `APP_PREVIOUS_KEYS` | nothing while the old key is listed | on leak |
 | `DB_PASSWORD` | the server's `.env`          | the database                                              | change the database user's password, then `.env`, then restart | connections until the restart       | yearly  |
+| Outbound webhook signing secret | encrypted project settings and the receiver's secret store | authenticity of outbound events | [update the receiver and save a new signing secret](../webhooks.md#secrets-and-rotation) | the previous Standard Webhooks key expires after 24 hours | on leak |
 
 ## After a leak
 

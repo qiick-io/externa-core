@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Settings;
 
 use App\Actions\Deploy\TriggerDeployHooksAction;
+use App\Actions\UpdateProjectIntegrationsAction;
 use App\Http\Controllers\Controller;
 use App\Http\Controllers\Settings\Concerns\LogsProjectSettingsUpdateTrait;
 use App\Http\Requests\Settings\TriggerDeployHooksRequest;
@@ -14,7 +15,6 @@ use App\Services\Deploy\DeployHookStatusService;
 use App\Services\Mcp\McpOAuthServerService;
 use App\Services\Mcp\McpOAuthSettingsService;
 use App\Services\Settings\ProjectSettingsService;
-use App\Services\Settings\SettingsRepositoryService;
 use App\Services\Webhooks\OutboundWebhookCatalogService;
 use App\Services\Webhooks\OutboundWebhookDeliveryLogService;
 use Illuminate\Http\RedirectResponse;
@@ -32,7 +32,6 @@ class ProjectIntegrationsSettingsController extends Controller
 
     public function __construct(
         private readonly ProjectSettingsService $projectSettings,
-        private readonly SettingsRepositoryService $settings,
     ) {}
 
     /**
@@ -69,15 +68,11 @@ class ProjectIntegrationsSettingsController extends Controller
     /**
      * Persist integrations settings.
      */
-    public function update(UpdateProjectIntegrationsSettingsRequest $request): RedirectResponse
+    public function update(UpdateProjectIntegrationsSettingsRequest $request, UpdateProjectIntegrationsAction $action): RedirectResponse
     {
         $values = $request->projectValues();
 
-        $this->settings->setMany(
-            SettingsRepositoryService::SCOPE_PROJECT,
-            'project',
-            $values,
-        );
+        $action->execute($values);
 
         $this->logProjectSettingsUpdate(
             $request,

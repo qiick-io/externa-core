@@ -44,6 +44,7 @@ use App\Services\Http\CurlSseStreamerService;
 use App\Services\Settings\Project\ProjectSecuritySettingsService;
 use App\Services\Settings\ProjectSettingsService;
 use App\Services\Settings\SettingsScopeRefService;
+use App\Services\Webhooks\OutboundWebhookTransportService;
 use Carbon\CarbonImmutable;
 use Illuminate\Auth\Events\Failed;
 use Illuminate\Auth\Events\Login;
@@ -53,6 +54,7 @@ use Illuminate\Contracts\Events\Dispatcher;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Events\MigrationsStarted;
+use Illuminate\Http\Client\Factory as HttpFactory;
 use Illuminate\Http\Request;
 use Illuminate\Queue\Events\JobExceptionOccurred;
 use Illuminate\Queue\Events\JobFailed;
@@ -94,6 +96,9 @@ use Qiick\Oidc\Contracts\UserProvisioningContract;
 use Qiick\Oidc\Services\IdentitySessionService;
 use Qiick\Oidc\Services\SsoOnlyModeService;
 use Qiick\Oidc\Services\UserLinkingService;
+use Qiick\Outbound\Contracts\HostResolver;
+use Qiick\Outbound\Http\PinnedHttpClient;
+use Qiick\Outbound\Ssrf\RemoteUrlGuard;
 use Spatie\Activitylog\Facades\Activity;
 use Spatie\Permission\PermissionRegistrar;
 use Throwable;
@@ -123,6 +128,15 @@ class AppServiceProvider extends ServiceProvider
         // Request / job scoped: Octane and the queue worker flush scoped instances between units of work.
         $this->app->scoped(UserRelationColumnService::class);
         $this->app->scoped(SettingsScopeRefService::class);
+        $this->app->singleton(OutboundWebhookTransportService::class, function (Application $app): OutboundWebhookTransportService {
+            // The webhook's LAN opt-in is independent of every other outbound client.
+            $guard = new RemoteUrlGuard(
+                $app->make(HostResolver::class),
+                httpsOnly: (bool) config('webhooks.https_only', false),
+            );
+
+            return new OutboundWebhookTransportService($guard, new PinnedHttpClient(new HttpFactory, $guard));
+        });
         $this->app->scoped(ActorResolverContract::class, RequestActorResolverService::class);
         $this->app->bind(ActiveUsersContract::class, AccessActiveUsersService::class);
         $this->app->bind(RoleCatalogContract::class, AccessRoleCatalogService::class);

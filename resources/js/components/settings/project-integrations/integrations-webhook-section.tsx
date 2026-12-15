@@ -43,9 +43,7 @@ export function IntegrationsWebhookSection({
     const generateWebhookSecret = (): void => {
         const bytes = new Uint8Array(32);
         crypto.getRandomValues(bytes);
-        const secret = Array.from(bytes, (byte) =>
-            byte.toString(16).padStart(2, '0'),
-        ).join('');
+        const secret = `whsec_${btoa(String.fromCharCode(...bytes))}`;
         setForm((current) => ({ ...current, webhook_secret: secret }));
     };
 
