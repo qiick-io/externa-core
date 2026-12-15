@@ -81,6 +81,25 @@ describe('the connector flow', function (): void {
             ->assertRedirect('/login');
     });
 
+    it('sends the discovery issuer with a non-interactive authorization error', function (bool $isSignedIn, string $error): void {
+        $clientId = OAuth::registerClient($this);
+        $issuer = $this->getJson('/.well-known/oauth-authorization-server')->assertOk()->json('issuer');
+
+        if ($isSignedIn) {
+            $this->actingAs($this->user);
+        }
+
+        $response = $this->get(OAuth::authorizationUrl($clientId, OAuth::pkcePair()['challenge'], overrides: ['prompt' => 'none']));
+        $location = (string) $response->assertRedirect()->headers->get('Location');
+        parse_str((string) parse_url($location, PHP_URL_QUERY), $query);
+
+        expect($location)->toStartWith(OAuth::REDIRECT_URI.'?')
+            ->and($query)->toMatchArray(['error' => $error, 'state' => 'state-value', 'iss' => $issuer]);
+    })->with([
+        'login required' => [false, 'login_required'],
+        'consent required' => [true, 'consent_required'],
+    ]);
+
     it('refreshes an access token, rotating the refresh token, and binds the new token to the grant', function (): void {
         $issued = OAuth::issueAccessToken($this, $this->user, ['scopes' => ['collections:read'], 'role_id' => $this->role->id]);
         $refresh = fn (): TestResponse => $this->post('/oauth/token', [
@@ -249,22 +268,27 @@ describe('the consent screen', function (): void {
 
     it('sends access_denied back to the client when the user denies, and records nothing', function (): void {
         $clientId = OAuth::registerClient($this);
+        $issuer = $this->getJson('/.well-known/oauth-authorization-server')->assertOk()->json('issuer');
         $consentPage = OAuth::openConsent($this, $this->user, $clientId, OAuth::pkcePair()['challenge'], 'mcp:read');
         $authToken = (string) $consentPage->inertiaProps('authToken');
 
         $response = $this->delete('/oauth/authorize', ['auth_token' => $authToken]);
 
         $location = (string) $response->assertRedirect()->headers->get('Location');
+        parse_str((string) parse_url($location, PHP_URL_QUERY), $query);
         expect($location)->toStartWith(OAuth::REDIRECT_URI.'?')
-            ->and($location)->toContain('error=access_denied')
-            ->and($location)->toContain('state=state-value')
+            ->and($query)->toMatchArray(['error' => 'access_denied', 'state' => 'state-value', 'iss' => $issuer])
             ->and(ApiKey::query()->whereNotNull('oauth_client_id')->count())->toBe(0);
         expect(Cache::store('database')->lock('mcp:consent:'.hash('sha256', $authToken), 60)->get())->toBeFalse();
     });
 
     it('leaves the Inertia visit with a full-page redirect to the client', function (): void {
-        $clientId = OAuth::registerClient($this);
-        $consentPage = OAuth::openConsent($this, $this->user, $clientId, OAuth::pkcePair()['challenge'], 'mcp:read');
+        config(['mcp.authorization_server' => 'https://issuer.example/externa']);
+        $issuer = $this->getJson('/.well-known/oauth-authorization-server')->assertOk()->json('issuer');
+        $callback = OAuth::REDIRECT_URI.'?client=value%2f+value';
+        $redirectUri = $callback.'&%69ss=placeholder';
+        $clientId = OAuth::registerClient($this, $redirectUri);
+        $consentPage = OAuth::openConsent($this, $this->user, $clientId, OAuth::pkcePair()['challenge'], 'mcp:read', ['redirect_uri' => $redirectUri]);
 
         $response = $this->post('/oauth/authorize', [
             'auth_token' => $consentPage->inertiaProps('authToken'),
@@ -273,8 +297,12 @@ describe('the consent screen', function (): void {
             'all_collections' => true,
         ], ['X-Inertia' => 'true']);
 
-        $response->assertStatus(409);
-        expect((string) $response->headers->get('X-Inertia-Location'))->toStartWith(OAuth::REDIRECT_URI.'?code=');
+        $location = (string) $response->assertStatus(409)->headers->get('X-Inertia-Location');
+        parse_str((string) parse_url($location, PHP_URL_QUERY), $query);
+        expect($issuer)->toBe('https://issuer.example/externa')
+            ->and($location)->toStartWith($callback.'&code=')
+            ->and($query['code'])->not->toBeEmpty()
+            ->and($query)->toMatchArray(['state' => 'state-value', 'iss' => $issuer]);
     });
 
     it('refuses another decision once the consent form is claimed', function (string $method): void {

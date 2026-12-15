@@ -25,7 +25,13 @@ Externa is the OAuth authorization server for its own `/mcp` endpoint. It uses L
 
 OAuth grants and API keys share one authorizer. Install and upgrade must provision Passport keys; OAuth cannot be enabled without them. Shared package extraction happens only when a second product needs the same code.
 
+### Authorization response issuer (2026-12-15)
+
+Externa 1.6.0 adds RFC 9207 to the native authorization flow. Success and error callbacks use the issuer from authorization server discovery, which also advertises support. Waiting for shared-package adoption would defer issuer validation for MCP clients that connect to several authorization servers. Clients can validate the callback against the discovery issuer before exchanging the code or handling an OAuth error.
+
 ## Links
 
 - [laravel/mcp](https://github.com/laravel/mcp)
+- [RFC 9207](https://www.rfc-editor.org/rfc/rfc9207.html)
+- [Externa's RFC 9207 implementation](https://github.com/qiick-io/externa-core/pull/975)
 - Related fleet notes: [qiick-io/app-ui `docs/adr/`](https://github.com/qiick-io/app-ui/tree/develop/docs/adr)
