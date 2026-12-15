@@ -54,13 +54,15 @@ trait RedirectsToMcpClientTrait
             return;
         }
 
-        [$uri, $query] = array_pad(explode('?', $location, 2), 2, '');
+        [$target, $fragment] = array_pad(explode('#', $location, 2), 2, null);
+        [$uri, $query] = array_pad(explode('?', $target, 2), 2, '');
         $parameters = array_filter(
             explode('&', $query),
             static fn (string $part): bool => $part !== '' && urldecode(Str::before($part, '=')) !== 'iss',
         );
         $parameters[] = 'iss='.rawurlencode(app(McpOAuthServerService::class)->discoveryIssuer());
 
-        $response->headers->set('Location', $uri.'?'.implode('&', $parameters));
+        $location = $uri.'?'.implode('&', $parameters);
+        $response->headers->set('Location', $fragment === null ? $location : $location.'#'.$fragment);
     }
 }
