@@ -30,4 +30,4 @@ The installed `qiick/laravel-outbound` 0.1 release owns signing, the SSRF guard,
 - [Standard Webhooks](https://www.standardwebhooks.com/)
 - [Fleet signing decision](https://github.com/qiick-io/laravel-outbound/blob/develop/docs/adr/0002-standard-webhooks-for-fleet-signatures.md)
 - [Externa webhook guide](../webhooks.md)
-- [Externa 1.6.0 implementation](https://github.com/qiick-io/externa-core/compare/develop...feat/1.6.0-standard-webhooks)
+- [Externa 1.6.0 implementation](https://github.com/qiick-io/externa-core/pull/976)
