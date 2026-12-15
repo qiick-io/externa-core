@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace App\Traits;
 
+use App\Services\Mcp\McpOAuthServerService;
 use Closure;
 use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\Request;
+use Illuminate\Support\Str;
 use Inertia\Inertia;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -29,6 +31,8 @@ trait RedirectsToMcpClientTrait
             $clientRedirect = $exception->getResponse();
         }
 
+        $this->addIssuerToClientRedirect($clientRedirect);
+
         $location = $clientRedirect->headers->get('Location');
 
         if ($request->header('X-Inertia') === null || ! $clientRedirect->isRedirection() || $location === null) {
@@ -36,5 +40,27 @@ trait RedirectsToMcpClientTrait
         }
 
         return Inertia::location($location);
+    }
+
+    /**
+     * RFC 9207 §2 requires one server-issued iss on success and error callbacks.
+     * Keep the registered URI and its other query values encoded as Passport sent them.
+     */
+    protected function addIssuerToClientRedirect(Response $response): void
+    {
+        $location = $response->headers->get('Location');
+
+        if (! $response->isRedirection() || $location === null) {
+            return;
+        }
+
+        [$uri, $query] = array_pad(explode('?', $location, 2), 2, '');
+        $parameters = array_filter(
+            explode('&', $query),
+            static fn (string $part): bool => $part !== '' && urldecode(Str::before($part, '=')) !== 'iss',
+        );
+        $parameters[] = 'iss='.rawurlencode(app(McpOAuthServerService::class)->discoveryIssuer());
+
+        $response->headers->set('Location', $uri.'?'.implode('&', $parameters));
     }
 }

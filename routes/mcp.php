@@ -70,16 +70,18 @@ Route::middleware([EnsureMcpOAuthEnabledMiddleware::class, FenceResourceRollback
 
         return response()->json([
             'resource' => $issuer.$resourcePath,
-            'authorization_servers' => [config('mcp.authorization_server') ?? $issuer],
+            'authorization_servers' => [$oauthServer->discoveryIssuer()],
             'scopes_supported' => [Registrar::OAUTH_SCOPE],
         ]);
     };
 
     $authorizationServerMetadata = static function (): JsonResponse {
-        $issuer = app(McpOAuthServerService::class)->issuer();
+        $oauthServer = app(McpOAuthServerService::class);
+        $issuer = $oauthServer->issuer();
 
         return response()->json(array_filter([
-            'issuer' => config('mcp.authorization_server') ?? $issuer,
+            'issuer' => $oauthServer->discoveryIssuer(),
+            'authorization_response_iss_parameter_supported' => true,
             'authorization_endpoint' => $issuer.'/oauth/authorize',
             'token_endpoint' => $issuer.'/oauth/token',
             'registration_endpoint' => $issuer.'/oauth/register',

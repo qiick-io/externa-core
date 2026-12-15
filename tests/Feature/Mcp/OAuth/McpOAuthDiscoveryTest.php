@@ -29,10 +29,10 @@ it('publishes the protected resource metadata of /mcp (RFC 9728) via laravel/mcp
     'root' => '/.well-known/oauth-protected-resource',
 ]);
 
-it('publishes the authorization server metadata (RFC 8414) with mcp:use', function (): void {
+it('publishes the authorization server metadata (RFC 8414) with mcp:use', function (string $metadataPath): void {
     $origin = rtrim(url('/'), '/');
 
-    $this->getJson('/.well-known/oauth-authorization-server')->assertOk()->assertJson([
+    $this->getJson($metadataPath)->assertOk()->assertJsonPath('authorization_response_iss_parameter_supported', true)->assertJson([
         'issuer' => $origin,
         'authorization_endpoint' => $origin.'/oauth/authorize',
         'token_endpoint' => $origin.'/oauth/token',
@@ -42,7 +42,10 @@ it('publishes the authorization server metadata (RFC 8414) with mcp:use', functi
         'grant_types_supported' => ['authorization_code', 'refresh_token'],
         'code_challenge_methods_supported' => ['S256'],
     ]);
-});
+})->with([
+    'root' => '/.well-known/oauth-authorization-server',
+    'path-inserted' => '/.well-known/oauth-authorization-server/mcp',
+]);
 
 it('points an unauthenticated MCP request at the metadata it can then fetch', function (): void {
     $challenge = (string) $this->postJson('/mcp', [], ['Accept' => 'application/json, text/event-stream'])
