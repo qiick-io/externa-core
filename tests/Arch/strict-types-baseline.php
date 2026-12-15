@@ -101,7 +101,6 @@ return [
     'App\Http\Middleware\ApiRequestCostMiddleware',
     'App\Http\Middleware\EnsureCanManageFilesMiddleware',
     'App\Http\Middleware\EnsureUserHasPermissionMiddleware',
-    'App\Http\Middleware\SetSecurityHeadersMiddleware',
     'App\Http\Middleware\ThrottleAuthSensitiveMiddleware',
     'App\Http\Requests\Admin\StorePermissionRequest',
     'App\Http\Requests\Admin\UpdateFileMetadataRequest',

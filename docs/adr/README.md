@@ -19,6 +19,10 @@ Format: [MADR-light](https://github.com/adr/madr/blob/main/docs/madr-light/templ
 | 0009 | API and MCP write authorization by resource scope | 2026-12-05 | Accepted |
 | 0010 | Starters maintenance autonomy | 2026-10-20 | Accepted |
 
+## Fleet decisions implemented in Externa
+
+- [F56: HSTS one year without preload](https://github.com/qiick-io/app-ui/blob/5f2322eac79ac0d16422f744b12c27ffc54fa5d1/docs/adr/0001-hsts-one-year-without-preload.md). Externa applies this through its web security headers middleware. Operators can delegate HSTS to their proxy with `SECURITY_HSTS_ENABLED=false`.
+
 ## How to add a new ADR
 
 1. Add `NNNN-kebab-title.md` with the next number.
