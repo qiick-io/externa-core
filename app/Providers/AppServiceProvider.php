@@ -130,7 +130,10 @@ class AppServiceProvider extends ServiceProvider
         $this->app->scoped(SettingsScopeRefService::class);
         $this->app->singleton(OutboundWebhookTransportService::class, function (Application $app): OutboundWebhookTransportService {
             // The webhook's LAN opt-in is independent of every other outbound client.
-            $guard = new RemoteUrlGuard($app->make(HostResolver::class));
+            $guard = new RemoteUrlGuard(
+                $app->make(HostResolver::class),
+                httpsOnly: (bool) config('webhooks.https_only', false),
+            );
 
             return new OutboundWebhookTransportService($guard, new PinnedHttpClient(new HttpFactory, $guard));
         });

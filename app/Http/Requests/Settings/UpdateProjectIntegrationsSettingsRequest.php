@@ -14,6 +14,8 @@ use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
+use Qiick\Outbound\Webhooks\WebhookException;
+use Qiick\Outbound\Webhooks\WebhookSecret;
 
 /**
  * Validate integrations project settings (webhooks + notifiers + deploy hooks).
@@ -21,6 +23,10 @@ use Illuminate\Validation\Validator;
 class UpdateProjectIntegrationsSettingsRequest extends FormRequest
 {
     use AuthorizesProjectSettingsTrait;
+
+    private const int LEGACY_HEX_MIN_LENGTH = 48;
+
+    private const int LEGACY_HEX_MAX_LENGTH = 128;
 
     /**
      * @return array<string, ValidationRule|array<mixed>|string>
@@ -69,8 +75,30 @@ class UpdateProjectIntegrationsSettingsRequest extends FormRequest
                 }
             }
 
+            $this->validateWebhookSecret($validator);
             $this->validateDeployHookUrls($validator);
         });
+    }
+
+    /** A blank value preserves older credentials during upgrades. */
+    private function validateWebhookSecret(Validator $validator): void
+    {
+        $secret = $this->input('webhook_secret');
+        if (! is_string($secret) || $secret === '' || $validator->errors()->has('webhook_secret')) {
+            return;
+        }
+
+        $length = strlen($secret);
+        if ($length >= self::LEGACY_HEX_MIN_LENGTH && $length <= self::LEGACY_HEX_MAX_LENGTH
+            && $length % 2 === 0 && ctype_xdigit($secret)) {
+            return;
+        }
+
+        try {
+            WebhookSecret::parse($secret);
+        } catch (WebhookException) {
+            $validator->errors()->add('webhook_secret', __('Generate a webhook secret or use a whsec_ key encoding 24 to 64 bytes.'));
+        }
     }
 
     /**
@@ -80,20 +108,27 @@ class UpdateProjectIntegrationsSettingsRequest extends FormRequest
     {
         $validated = $this->validated();
 
-        return [
-            'webhook_url' => $validated['webhook_url'] ?? null,
+        $values = [
             'notifier_slack_webhook_url' => $validated['notifier_slack_webhook_url'] ?? null,
             'notifier_telegram_chat_id' => $validated['notifier_telegram_chat_id'] ?? null,
-            // Missing key (legacy payloads) → keep all; explicit [] → notify none.
-            'notifier_event_types' => array_values(
-                $validated['notifier_event_types']
-                    ?? OutboundWebhookCatalogService::notifierSelectableTypes(),
-            ),
             'deploy_hooks' => $this->deployHooksValue($validated),
             'deploy_on_publish' => (bool) ($validated['deploy_on_publish'] ?? false),
             ...$this->webhookSecretValue($validated),
             ...$this->notifierTelegramBotTokenValue($validated),
         ];
+
+        // Partial saves can omit webhook settings. An explicit blank URL removes the endpoint.
+        if (array_key_exists('webhook_url', $validated)) {
+            $values['webhook_url'] = $validated['webhook_url'];
+        }
+
+        if (array_key_exists('notifier_event_types', $validated)) {
+            $values['notifier_event_types'] = array_values(
+                $validated['notifier_event_types'] ?? OutboundWebhookCatalogService::notifierSelectableTypes(),
+            );
+        }
+
+        return $values;
     }
 
     /**

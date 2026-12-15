@@ -39,7 +39,7 @@ class ProjectIntegrationTestController extends Controller
 
         if ($endpoints->configured()?->isDisabled) {
             return to_route('project.integrations.edit')
-                ->with('error', __('Save the integration settings to resume webhook delivery.'));
+                ->with('error', __('Update the webhook URL or signing secret to resume delivery.'));
         }
 
         $dispatcher->dispatchPing();

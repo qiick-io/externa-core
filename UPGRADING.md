@@ -11,7 +11,11 @@ Externa adds the Standard Webhooks headers `webhook-id`, `webhook-timestamp` and
 
 `X-Externa-Signature` is deprecated in 1.6.0 and will be removed in 1.7.0. Move receivers to Standard Webhooks verification during the 1.6 series. The [webhook guide](docs/webhooks.md) covers verification, deriving a Standard Webhooks key from an existing secret, and rotating to a random `whsec_` secret with a 24-hour overlap.
 
-Retry intervals now extend over about 76 hours for new deliveries. Externa pauses the webhook on HTTP 410 or after a sustained run of failed responses. Check the webhook status in **Settings → Integrations** and save the settings to resume.
+Retry intervals now extend over about 76 hours for new deliveries. Externa pauses the webhook on HTTP 410 or after a sustained run of failed responses. Check the delivery log in **Settings → Integrations**. Update the webhook URL or signing secret to resume.
+
+Existing HTTP receiver URLs still work in 1.6.x and produce a deprecation warning in the application log. Move receivers to HTTPS before a later major release makes it mandatory. Set `WEBHOOKS_HTTPS_ONLY=true` to enforce HTTPS when you are ready.
+
+Externa 1.6.0 uses the locked `qiick/laravel-outbound` 0.1.x release. A future upgrade to outbound 1.0 requires PHP 8.4 or newer for web, CLI, and queue workers, accepts visible ASCII webhook IDs without spaces or dots, and uses the receiver's `Retry-After` when scheduling eligible retries. Externa's existing event IDs satisfy the ASCII requirement. Externa explicitly controls HTTPS policy and retains its own HKDF conversion for legacy text and hex secrets. See the [outbound 1.0 upgrade notes](https://github.com/qiick-io/laravel-outbound/blob/v1.0.0-rc.1/UPGRADING.md#to-100-rc1).
 
 ### Primary keys for managed MySQL
 

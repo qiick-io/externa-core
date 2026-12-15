@@ -24,14 +24,16 @@ class UpdateProjectIntegrationsAction
     {
         DB::transaction(function () use ($values): void {
             $stored = $this->settings->project('project', shouldLock: true);
-            $url = $values['webhook_url'] ?? null;
             $storedUrl = $stored['webhook_url'] ?? null;
-            $sameEndpoint = is_string($storedUrl) && $url === trim($storedUrl);
-            $previous = $sameEndpoint ? ($stored['webhook_previous_secret'] ?? null) : null;
+            $storedUrl = is_string($storedUrl) && trim($storedUrl) !== '' ? trim($storedUrl) : null;
+            $url = array_key_exists('webhook_url', $values) ? $values['webhook_url'] : $storedUrl;
+            $hasUrlChanged = $url !== $storedUrl;
+            $previous = $hasUrlChanged ? null : ($stored['webhook_previous_secret'] ?? null);
             $currentCiphertext = $stored['webhook_secret'] ?? null;
             $newCiphertext = $values['webhook_secret'] ?? null;
             $newSecret = $this->projectSettings->decryptSecret($newCiphertext);
             $currentSecret = $this->projectSettings->decryptSecret($currentCiphertext);
+            $hasSecretChanged = $newSecret !== null && $newSecret !== $currentSecret;
 
             if (! is_array($previous) || ! is_int($previous['expires_at'] ?? null) || $previous['expires_at'] <= now()->getTimestamp()) {
                 $previous = null;
@@ -39,7 +41,7 @@ class UpdateProjectIntegrationsAction
 
             if ($newSecret !== null && $newSecret === $currentSecret) {
                 unset($values['webhook_secret']);
-            } elseif ($sameEndpoint && is_string($currentCiphertext) && $currentSecret !== null && is_string($newCiphertext) && $newSecret !== null) {
+            } elseif (! $hasUrlChanged && $url !== null && is_string($currentCiphertext) && $currentSecret !== null && is_string($newCiphertext) && $hasSecretChanged) {
                 $previous = [
                     'ciphertext' => $currentCiphertext,
                     'active_digest' => hash('sha256', $newCiphertext),
@@ -48,13 +50,36 @@ class UpdateProjectIntegrationsAction
                 ];
             }
 
-            $this->settings->setMany(SettingsRepositoryService::SCOPE_PROJECT, 'project', [
-                ...$values,
-                'webhook_previous_secret' => $previous,
-                'webhook_generation' => (string) Str::uuid(),
-                'webhook_disabled_revision' => null,
-                'webhook_failure_streak' => null,
-            ]);
+            if ($previous !== ($stored['webhook_previous_secret'] ?? null)) {
+                $values['webhook_previous_secret'] = $previous;
+            }
+
+            if ($hasUrlChanged || $hasSecretChanged || $this->haveEventsChanged($stored, $values)) {
+                $values['webhook_generation'] = (string) Str::uuid();
+                $values['webhook_disabled_revision'] = null;
+                $values['webhook_failure_streak'] = null;
+            }
+
+            $this->settings->setMany(SettingsRepositoryService::SCOPE_PROJECT, 'project', $values);
         }, attempts: 3);
+    }
+
+    /**
+     * @param  array<string, mixed>  $stored
+     * @param  array<string, mixed>  $values
+     */
+    private function haveEventsChanged(array $stored, array $values): bool
+    {
+        if (! array_key_exists('notifier_event_types', $values)) {
+            return false;
+        }
+
+        $integrations = $this->projectSettings->integrations();
+        $previous = $integrations->normalize($stored)['notifier_event_types'];
+        $selected = $integrations->normalize($values)['notifier_event_types'];
+        sort($previous);
+        sort($selected);
+
+        return $previous !== $selected;
     }
 }

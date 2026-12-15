@@ -38,13 +38,13 @@ Return `400` for invalid signatures or timestamps. The library accepts a five-mi
 
 ## Secrets and rotation
 
-For a new receiver, generate a random secret and store the same value in Externa and in your receiver's secret store.
+For a new receiver, click **Generate** to create a `whsec_` key containing 32 random bytes. Store the displayed value in both Externa and your receiver's secret store. A pasted `whsec_` key must be Base64 for 24 to 64 bytes. You can also generate a key from the command line.
 
 ```sh
 php -r 'echo "whsec_", base64_encode(random_bytes(32)), PHP_EOL;'
 ```
 
-Existing configured secrets keep their legacy HMAC behaviour. If an existing value is already a valid `whsec_` secret encoding 24–64 bytes, use it directly in the Standard Webhooks verifier. For any other saved value, derive its Standard Webhooks equivalent on the receiver with HKDF-SHA256, a 32-byte output, an empty salt, and the UTF-8 info string `externa-standard-webhooks-v1`. In PHP use `'whsec_'.base64_encode(hash_hkdf('sha256', $savedSecret, 32, 'externa-standard-webhooks-v1'))`. Keep that value in the receiver's secret store. The saved secret in Externa stays as it is.
+Existing configured secrets keep their legacy HMAC behaviour. If an existing value is already a valid `whsec_` secret encoding 24–64 bytes, use it directly in the Standard Webhooks verifier. For any other saved value, including the 64-character hexadecimal keys produced by the old Generate button, derive its Standard Webhooks equivalent on the receiver with HKDF-SHA256, a 32-byte output, an empty salt, and the UTF-8 info string `externa-standard-webhooks-v1`. Use the saved hex text as the input. In PHP use `'whsec_'.base64_encode(hash_hkdf('sha256', $savedSecret, 32, 'externa-standard-webhooks-v1'))`. Keep that value in the receiver's secret store. Existing hex keys for 24 to 64 bytes can also be pasted back into the settings form.
 
 To rotate, let the receiver verify using either the new key or the current key. Then save the new `whsec_` secret for the same URL in Externa. For 24 hours Externa signs with both the current and immediately previous keys. After the overlap, remove the previous key from your receiver. If a key has leaked and must stop signing immediately, clear and save the URL first, then save the URL with a new secret and remove the leaked key from your receiver.
 
@@ -54,4 +54,4 @@ The legacy headers `X-Externa-Signature` and `X-Externa-Signature-V2` use the cu
 
 Newly queued events receive up to ten attempts. The delay grows from about five seconds to 24 hours between attempts, with jitter. The full retry window is about 76 hours. Redirects count as failed attempts.
 
-A `410 Gone` pauses the endpoint immediately. Ten consecutive failed HTTP responses over at least five days without a successful response also pause it. Review **Settings → Integrations** for the failure and save the webhook settings to resume future deliveries. During the pause, Externa skips delivery.
+A `410 Gone` pauses the endpoint immediately. Ten consecutive failed HTTP responses over at least five days without a successful response also pause it. Review **Settings → Integrations** for the failure. Update the webhook URL or signing secret to resume future deliveries. Recent deliveries records skipped events and retries that were dropped after the configuration changed in flight.

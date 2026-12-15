@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services\Webhooks;
 
 use Illuminate\Http\Client\Response;
+use Illuminate\Support\Facades\Log;
 use Qiick\Outbound\Http\HttpRequestOptions;
 use Qiick\Outbound\Http\OutboundRequest;
 use Qiick\Outbound\Http\PinnedHttpClient;
@@ -30,6 +31,13 @@ class OutboundWebhookTransportService
     /** @param array<string, string> $legacyHeaders */
     public function send(string $url, SignedWebhook $webhook, array $legacyHeaders): Response
     {
+        $options = $this->urlOptions();
+        if (! $options->httpsOnly && strtolower((string) parse_url($url, PHP_URL_SCHEME)) === 'http') {
+            Log::warning('HTTP outbound webhook endpoints are deprecated; configure an HTTPS URL', [
+                'event_id' => $webhook->headers['webhook-id'],
+            ]);
+        }
+
         return $this->http->send(
             'POST',
             $url,
@@ -37,12 +45,15 @@ class OutboundWebhookTransportService
                 $request->withHeaders([...$legacyHeaders, ...$webhook->headers, 'User-Agent' => 'Externa-Webhooks/1.0'])
                     ->withBody($webhook->rawBody, 'application/json');
             },
-            new HttpRequestOptions(urlOptions: $this->urlOptions()),
+            new HttpRequestOptions(urlOptions: $options),
         );
     }
 
     private function urlOptions(): UrlGuardOptions
     {
-        return new UrlGuardOptions(allowPrivateHosts: (bool) config('webhooks.allow_private_hosts', false));
+        return new UrlGuardOptions(
+            httpsOnly: (bool) config('webhooks.https_only', false),
+            allowPrivateHosts: (bool) config('webhooks.allow_private_hosts', false),
+        );
     }
 }

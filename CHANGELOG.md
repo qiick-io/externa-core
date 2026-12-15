@@ -20,7 +20,7 @@ Version source of truth: `composer.json` `version` (mirrored in `package.json`).
 
 ### Added
 
-- **Standard Webhooks signatures for outbound events.** Externa 1.6.0 sends `webhook-id`, `webhook-timestamp` and `webhook-signature` alongside the existing headers. `qiick/laravel-outbound` signs the original JSON bytes, validates and pins the destination, and supplies retry backoff. Replacing the signing secret for the same URL gives Standard Webhooks receivers a 24-hour overlap. HTTP 410 or a sustained failure streak pauses the endpoint. See the [webhook guide](docs/webhooks.md).
+- **Standard Webhooks signatures for outbound events.** Externa 1.6.0 sends `webhook-id`, `webhook-timestamp` and `webhook-signature` alongside the existing headers. `qiick/laravel-outbound` signs the original JSON bytes, validates and pins the destination, and supplies retry backoff. **Generate** creates a 32-byte `whsec_` key. Replacing the signing secret for the same URL gives Standard Webhooks receivers a 24-hour overlap. HTTP 410 or a sustained failure streak pauses the endpoint. See the [webhook guide](docs/webhooks.md).
 - **Product blueprint adoption** (#922): registry items for shell (`NavUser` version line `vX.Y.Z · sha`, Report a Bug in the user menu), setup-closed, invitation-flow, command palette (Cmd/Ctrl+K), keyboard shortcuts (`?`), route progress, shared theme (`qiick-theme.css` / Ottanio), and the remaining blueprint required items. Light, dark and 390px screenshots live under `docs/screenshots/blueprint-922/`. The shared Roles page stays a documented divergence.
 
 ### Behaviour changes

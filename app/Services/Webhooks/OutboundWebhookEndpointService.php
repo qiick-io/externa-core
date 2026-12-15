@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services\Webhooks;
 
 use App\Data\OutboundWebhookEndpointData;
+use App\Enums\OutboundWebhookReceiverOutcomeEnum;
 use App\Services\Settings\SettingsRepositoryService;
 use Illuminate\Support\Facades\DB;
 use Symfony\Component\HttpFoundation\Response;
@@ -20,7 +21,40 @@ class OutboundWebhookEndpointService
 
     public function configured(): ?OutboundWebhookEndpointData
     {
-        return $this->fromSettings($this->settings->project('project'));
+        $stored = $this->settings->project('project');
+        if ($this->hasExpiredPreviousSecret($stored)) {
+            $stored = $this->clearExpiredPreviousSecret();
+        }
+
+        return $this->fromSettings($stored);
+    }
+
+    /**
+     * Re-read under the same lock as rotation so a stale read cannot clear a fresh previous key.
+     *
+     * @return array<string, mixed>
+     */
+    private function clearExpiredPreviousSecret(): array
+    {
+        return DB::transaction(function (): array {
+            $stored = $this->settings->project('project', shouldLock: true);
+            if ($this->hasExpiredPreviousSecret($stored)) {
+                $this->settings->set(SettingsRepositoryService::SCOPE_PROJECT, 'project', 'webhook_previous_secret', null);
+                $stored['webhook_previous_secret'] = null;
+            }
+
+            return $stored;
+        }, attempts: 3);
+    }
+
+    /** @param array<string, mixed> $stored */
+    private function hasExpiredPreviousSecret(array $stored): bool
+    {
+        $previous = $stored['webhook_previous_secret'] ?? null;
+
+        return is_array($previous)
+            && is_int($previous['expires_at'] ?? null)
+            && $previous['expires_at'] <= now()->getTimestamp();
     }
 
     /** @param array<string, mixed> $stored */
@@ -57,14 +91,14 @@ class OutboundWebhookEndpointService
     }
 
     /** An in-flight response cannot change the delivery state of a newly saved configuration. */
-    public function recordReceiverOutcome(OutboundWebhookEndpointData $endpoint, int $status): bool
+    public function recordReceiverOutcome(OutboundWebhookEndpointData $endpoint, int $status): OutboundWebhookReceiverOutcomeEnum
     {
-        return DB::transaction(function () use ($endpoint, $status): bool {
+        return DB::transaction(function () use ($endpoint, $status): OutboundWebhookReceiverOutcomeEnum {
             $stored = $this->settings->project('project', shouldLock: true);
             $current = $this->fromSettings($stored);
 
             if ($current === null || $current->revision !== $endpoint->revision || $current->isDisabled) {
-                return false;
+                return OutboundWebhookReceiverOutcomeEnum::Discarded;
             }
 
             $streak = $stored['webhook_failure_streak'] ?? null;
@@ -73,7 +107,7 @@ class OutboundWebhookEndpointService
                     $this->settings->set(SettingsRepositoryService::SCOPE_PROJECT, 'project', 'webhook_failure_streak', null);
                 }
 
-                return false;
+                return OutboundWebhookReceiverOutcomeEnum::Recorded;
             }
 
             $now = now();
@@ -85,7 +119,7 @@ class OutboundWebhookEndpointService
                 || ($count >= self::CONSECUTIVE_FAILURE_LIMIT && $since <= $now->subDays(self::DAYS_WITHOUT_SUCCESS)->getTimestamp())) {
                 $this->settings->set(SettingsRepositoryService::SCOPE_PROJECT, 'project', 'webhook_disabled_revision', $endpoint->revision);
 
-                return true;
+                return OutboundWebhookReceiverOutcomeEnum::Paused;
             }
 
             $this->settings->set(SettingsRepositoryService::SCOPE_PROJECT, 'project', 'webhook_failure_streak', [
@@ -94,7 +128,7 @@ class OutboundWebhookEndpointService
                 'since' => $since,
             ]);
 
-            return false;
+            return OutboundWebhookReceiverOutcomeEnum::Recorded;
         }, attempts: 3);
     }
 }

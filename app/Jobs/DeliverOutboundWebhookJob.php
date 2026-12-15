@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Jobs;
 
+use App\Enums\OutboundWebhookReceiverOutcomeEnum;
 use App\Services\Settings\ProjectSettingsService;
 use App\Services\Webhooks\OutboundWebhookDeliveryLogService;
 use App\Services\Webhooks\OutboundWebhookEndpointService;
@@ -16,7 +17,6 @@ use Qiick\Outbound\Retry\RetrySchedule;
 use Qiick\Outbound\Retry\SystemRandomizer;
 use Qiick\Outbound\Ssrf\UnsafeUrl;
 use RuntimeException;
-use Symfony\Component\HttpFoundation\Response;
 use Throwable;
 
 /**
@@ -65,7 +65,18 @@ class DeliverOutboundWebhookJob implements ShouldQueue
         OutboundWebhookTransportService $transport,
     ): void {
         $endpoint = $endpoints->configured();
-        if ($endpoint === null || $endpoint->isDisabled) {
+        if ($endpoint === null) {
+            return;
+        }
+
+        if ($endpoint->isDisabled) {
+            app(OutboundWebhookDeliveryLogService::class)->recordSkipped(
+                $this->eventId,
+                $this->type,
+                OutboundWebhookDeliveryLogService::PAUSED_MESSAGE,
+                $this->attempts() - 1,
+            );
+
             return;
         }
 
@@ -124,12 +135,23 @@ class DeliverOutboundWebhookJob implements ShouldQueue
             return;
         }
 
-        $isDisabled = $endpoints->recordReceiverOutcome($endpoint, $status);
-        if ($isDisabled || $status === Response::HTTP_GONE) {
+        $outcome = $endpoints->recordReceiverOutcome($endpoint, $status);
+        if ($outcome === OutboundWebhookReceiverOutcomeEnum::Discarded) {
+            app(OutboundWebhookDeliveryLogService::class)->recordSkipped(
+                $this->eventId,
+                $this->type,
+                "HTTP {$status}. Retry discarded because the webhook was paused or its configuration changed in flight.",
+                $this->attempts(),
+            );
+
+            return;
+        }
+
+        if ($outcome === OutboundWebhookReceiverOutcomeEnum::Paused) {
             $this->recordOutcome(fn (OutboundWebhookDeliveryLogService $log) => $log->recordFailure(
                 $this->eventId,
                 $this->type,
-                $isDisabled ? "HTTP {$status}. Webhook paused. Save the integration settings to resume." : "HTTP {$status}.",
+                "HTTP {$status}. ".OutboundWebhookDeliveryLogService::PAUSED_MESSAGE,
                 $this->attempts(),
             ));
 

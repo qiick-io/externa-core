@@ -13,6 +13,7 @@ use GuzzleHttp\Promise\PromiseInterface;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
 use Qiick\Outbound\Contracts\HostResolver;
+use Qiick\Outbound\Webhooks\WebhookSecret;
 
 beforeEach(function (): void {
     $this->seed(PermissionSeeder::class);
@@ -110,7 +111,7 @@ it('refuses the decimal metadata address at the settings form and saves nothing'
     $this->actingAs($user)
         ->put(route('project.integrations.update'), baseIntegrationsPayload([
             'webhook_url' => 'http://2852039166/latest/meta-data/',
-            'webhook_secret' => 'test-secret',
+            'webhook_secret' => WebhookSecret::generate()->serialized(),
         ]))
         ->assertSessionHasErrors('webhook_url');
 });

@@ -16,4 +16,7 @@ return [
 
     'allow_private_hosts' => (bool) env('WEBHOOKS_ALLOW_PRIVATE_HOSTS', false),
 
+    // Existing HTTP receivers keep working during the HTTPS migration.
+    'https_only' => (bool) env('WEBHOOKS_HTTPS_ONLY', false),
+
 ];

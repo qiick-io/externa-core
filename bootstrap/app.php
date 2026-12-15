@@ -91,7 +91,7 @@ $application = Application::configure(basePath: dirname(__DIR__))
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
-        $exceptions->dontFlash(['setup_token']);
+        $exceptions->dontFlash(['setup_token', 'webhook_secret']);
 
         $exceptions->renderable(
             fn (NotFoundHttpException $exception, Request $request) => RenderNotFoundResponse::render(

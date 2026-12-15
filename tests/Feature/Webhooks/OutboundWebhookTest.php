@@ -133,6 +133,53 @@ test('signing matches the upstream Standard Webhooks PHP test vector', function 
     ])->and($webhook->rawBody)->toBe($body);
 });
 
+test('a saved webhook secret signs with its compatible Standard Webhooks key', function (bool $hasValidPrefix) {
+    $secret = $hasValidPrefix ? WebhookSecret::generate()->serialized() : 'whsec_not-a-valid-old-key';
+    $verificationSecret = $hasValidPrefix
+        ? $secret
+        : 'whsec_'.base64_encode(hash_hkdf('sha256', $secret, 32, 'externa-standard-webhooks-v1'));
+    $url = 'https://example.com/externa-hooks';
+    configureOutboundWebhook($url, $secret);
+    Http::fake([$url => Http::response()]);
+
+    app()->call([new DeliverOutboundWebhookJob('evt_saved_key', 'ping', now()->toIso8601String(), []), 'handle']);
+
+    Http::assertSent(function (Request $request) use ($secret, $verificationSecret): bool {
+        verifyStandardWebhookRequest($request, $verificationSecret);
+
+        return $request->hasHeader('X-Externa-Signature', 'sha256='.hash_hmac('sha256', $request->body(), $secret));
+    });
+})->with([
+    'valid whsec key' => true,
+    'malformed whsec legacy text' => false,
+]);
+
+test('only strong webhook keys can replace a saved legacy secret', function () {
+    $url = 'https://example.com/externa-hooks';
+    configureOutboundWebhook($url, 'old');
+    $user = grantProjectSettingsPermissions(User::factory()->create(), [PermissionEnum::CanManageProjectSettings->value]);
+    $this->actingAs($user)->put(route('project.integrations.update'), baseIntegrationsPayload([
+        'webhook_url' => $url,
+    ]))->assertSessionHasNoErrors();
+    expect(app(ProjectSettingsService::class)->integrations()->webhookSecret())->toBe('old');
+
+    foreach (['short', 'whsec_'.base64_encode(random_bytes(23))] as $weak) {
+        $this->put(route('project.integrations.update'), baseIntegrationsPayload([
+            'webhook_url' => $url,
+            'webhook_secret' => $weak,
+        ]))->assertSessionHasErrors('webhook_secret')
+            ->assertSessionMissing('_old_input.webhook_secret');
+        expect(app(ProjectSettingsService::class)->integrations()->webhookSecret())->toBe('old');
+    }
+
+    $hexSecret = bin2hex(random_bytes(32));
+    $this->put(route('project.integrations.update'), baseIntegrationsPayload([
+        'webhook_url' => $url,
+        'webhook_secret' => $hexSecret,
+    ]))->assertSessionHasNoErrors();
+    expect(app(ProjectSettingsService::class)->integrations()->webhookSecret())->toBe($hexSecret);
+});
+
 test('replacing a signing secret overlaps for 24 hours on the same endpoint', function () {
     $this->freezeTime();
     $url = 'https://example.com/externa-hooks';
@@ -156,6 +203,7 @@ test('replacing a signing secret overlaps for 24 hours on the same endpoint', fu
     $this->travel(24)->hours();
     app()->call([$job, 'handle']);
 
+    expect(app(SettingsRepositoryService::class)->project('project')['webhook_previous_secret'])->toBeNull();
     Http::assertSentCount(2);
     [$expired] = Http::recorded()[1];
 
@@ -197,7 +245,7 @@ test('the queue retries a transient response with the same id and a fresh attemp
     expect(app(OutboundWebhookDeliveryLogService::class)->summary()['last_success']['attempts'])->toBe(2);
 });
 
-test('a gone response pauses deliveries until the integration settings are saved', function () {
+test('a gone response pauses deliveries until the webhook configuration changes', function (string $change) {
     $url = 'https://example.com/externa-hooks';
     configureOutboundWebhook($url);
     Http::fakeSequence($url)->pushStatus(410)->pushStatus(204);
@@ -210,23 +258,37 @@ test('a gone response pauses deliveries until the integration settings are saved
 
     Http::assertSentCount(1);
     Queue::assertNothingPushed();
-    expect(app(OutboundWebhookDeliveryLogService::class)->summary()['last_error']['message'])->toContain('Webhook paused.');
+    $summary = app(OutboundWebhookDeliveryLogService::class)->summary();
+    expect($summary['last_error']['message'])->toContain('Webhook paused.')
+        ->and($summary['recent'][0]['attempts'])->toBe(0)
+        ->and($summary['recent'][1]['event_id'])->toBe('evt_gone')
+        ->and($summary['recent'][1]['attempts'])->toBe(0);
 
     $user = grantProjectSettingsPermissions(User::factory()->create(), [PermissionEnum::CanManageProjectSettings->value]);
-    $this->actingAs($user)->put(route('project.integrations.update'), baseIntegrationsPayload([
+    $this->actingAs($user)->put(route('project.integrations.update'), [
+        'notifier_telegram_chat_id' => '123456789',
+    ])->assertSessionHasNoErrors();
+
+    app()->call([$job, 'handle']);
+    Http::assertSentCount(1);
+
+    $this->put(route('project.integrations.update'), baseIntegrationsPayload([
         'webhook_url' => $url,
+        ...($change === 'secret'
+            ? ['webhook_secret' => WebhookSecret::generate()->serialized()]
+            : ['notifier_event_types' => ['item.updated']]),
     ]))->assertSessionHasNoErrors();
 
     app()->call([new DeliverOutboundWebhookJob('evt_resumed', 'ping', now()->toIso8601String(), []), 'handle']);
     Http::assertSentCount(2);
-});
+})->with(['secret', 'events']);
 
 test('a late gone response cannot pause a freshly saved endpoint', function () {
     $url = 'https://example.com/externa-hooks';
     configureOutboundWebhook($url);
     Http::fake([
         $url => function () use ($url) {
-            app(UpdateProjectIntegrationsAction::class)->execute(['webhook_url' => $url]);
+            app(UpdateProjectIntegrationsAction::class)->execute(['webhook_url' => $url.'/new']);
 
             return Http::response('', 410);
         },
@@ -238,6 +300,30 @@ test('a late gone response cannot pause a freshly saved endpoint', function () {
     app(OutboundWebhookDispatcherService::class)->dispatchPing();
 
     Queue::assertPushed(DeliverOutboundWebhookJob::class);
+    expect(app(OutboundWebhookDeliveryLogService::class)->summary()['recent'][0]['message'])->toContain('Retry discarded');
+});
+
+test('an unrelated settings save preserves the endpoint generation for an in-flight gone response', function () {
+    $url = 'https://example.com/externa-hooks';
+    configureOutboundWebhook($url);
+    Http::fake([
+        $url => function () use ($url) {
+            app(UpdateProjectIntegrationsAction::class)->execute([
+                'webhook_url' => $url,
+                'notifier_telegram_chat_id' => '123456789',
+            ]);
+
+            return Http::response('', 410);
+        },
+    ]);
+
+    app()->call([new DeliverOutboundWebhookJob('evt_same_settings', 'ping', now()->toIso8601String(), []), 'handle']);
+
+    Queue::fake([DeliverOutboundWebhookJob::class]);
+    app(OutboundWebhookDispatcherService::class)->dispatchPing();
+
+    Queue::assertNothingPushed();
+    expect(app(OutboundWebhookDeliveryLogService::class)->summary()['last_error']['message'])->toContain('Webhook paused.');
 });
 
 test('auto-disable requires both a sustained streak and ten failed receiver responses', function () {
@@ -524,6 +610,7 @@ test('withoutWebhooks suppresses emission during bulk import style sync', functi
 });
 
 test('clearing webhook url disables outbound webhooks', function () {
+    $secret = WebhookSecret::generate()->serialized();
     $user = grantProjectSettingsPermissions(User::factory()->create(), [
         PermissionEnum::CanManageProjectSettings->value,
     ]);
@@ -531,7 +618,7 @@ test('clearing webhook url disables outbound webhooks', function () {
     $this->actingAs($user)
         ->put(route('project.integrations.update'), baseIntegrationsPayload([
             'webhook_url' => 'https://example.com/externa-hooks',
-            'webhook_secret' => 'keep-me',
+            'webhook_secret' => $secret,
         ]))
         ->assertSessionHasNoErrors()
         ->assertRedirect(route('project.integrations.edit'));
@@ -546,7 +633,7 @@ test('clearing webhook url disables outbound webhooks', function () {
         ->assertRedirect(route('project.integrations.edit'));
 
     expect(app(ProjectSettingsService::class)->integrations()->webhookUrl())->toBeNull()
-        ->and(app(ProjectSettingsService::class)->integrations()->webhookSecret())->toBe('keep-me');
+        ->and(app(ProjectSettingsService::class)->integrations()->webhookSecret())->toBe($secret);
 
     $this->actingAs($user)
         ->get(route('project.integrations.edit'))
@@ -558,6 +645,7 @@ test('clearing webhook url disables outbound webhooks', function () {
 });
 
 test('project settings stores encrypted webhook secret and never shares it', function () {
+    $secret = WebhookSecret::generate()->serialized();
     $user = grantProjectSettingsPermissions(User::factory()->create(), [
         PermissionEnum::CanManageProjectSettings->value,
     ]);
@@ -565,7 +653,7 @@ test('project settings stores encrypted webhook secret and never shares it', fun
     $this->actingAs($user)
         ->put(route('project.integrations.update'), baseIntegrationsPayload([
             'webhook_url' => 'https://example.com/externa-hooks',
-            'webhook_secret' => 'super-secret-value',
+            'webhook_secret' => $secret,
         ]))
         ->assertSessionHasNoErrors()
         ->assertRedirect(route('project.integrations.edit'));
@@ -577,8 +665,8 @@ test('project settings stores encrypted webhook secret and never shares it', fun
     );
 
     expect($stored)->toBeString()
-        ->and($stored)->not->toBe('super-secret-value')
-        ->and(app(ProjectSettingsService::class)->integrations()->webhookSecret())->toBe('super-secret-value')
+        ->and($stored)->not->toBe($secret)
+        ->and(app(ProjectSettingsService::class)->integrations()->webhookSecret())->toBe($secret)
         ->and(app(ProjectSettingsService::class)->shared())->not->toHaveKey('webhook_secret')
         ->and(app(ProjectSettingsService::class)->shared())->not->toHaveKey('webhookSecret');
 

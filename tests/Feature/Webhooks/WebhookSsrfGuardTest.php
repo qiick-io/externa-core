@@ -11,6 +11,7 @@ use Database\Seeders\PermissionSeeder;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
+use Qiick\Outbound\Webhooks\WebhookSecret;
 
 beforeEach(function (): void {
     $this->seed(PermissionSeeder::class);
@@ -34,7 +35,7 @@ it('rejects private webhook urls on project settings save', function (string $ur
     $this->actingAs($user)
         ->put(route('project.integrations.update'), baseIntegrationsPayload([
             'webhook_url' => $url,
-            'webhook_secret' => 'test-secret',
+            'webhook_secret' => WebhookSecret::generate()->serialized(),
         ]))
         ->assertSessionHasErrors('webhook_url');
 })->with('ssrf private webhook urls');
@@ -59,7 +60,7 @@ it('allows public https webhook url on save', function (): void {
     $this->actingAs($user)
         ->put(route('project.integrations.update'), baseIntegrationsPayload([
             'webhook_url' => 'https://example.com/externa-hooks',
-            'webhook_secret' => 'test-secret',
+            'webhook_secret' => WebhookSecret::generate()->serialized(),
         ]))
         ->assertSessionHasNoErrors()
         ->assertRedirect(route('project.integrations.edit'));
@@ -92,6 +93,7 @@ it('refuses slack delivery when url is private', function (): void {
 
 it('opt-in WEBHOOKS_ALLOW_PRIVATE_HOSTS permits private targets', function (): void {
     config()->set('webhooks.allow_private_hosts', true);
+    Log::spy();
 
     expect(SafeRemoteUrlValidator::validateOutboundWebhook('http://10.0.0.8/hook'))->toBeNull();
 
@@ -105,6 +107,29 @@ it('opt-in WEBHOOKS_ALLOW_PRIVATE_HOSTS permits private targets', function (): v
     app()->call([new DeliverOutboundWebhookJob('evt_lan', 'ping', now()->toIso8601String(), []), 'handle']);
 
     Http::assertSent(fn ($request) => $request->url() === $url);
+    Log::shouldHaveReceived('warning')->with(
+        'HTTP outbound webhook endpoints are deprecated; configure an HTTPS URL',
+        ['event_id' => 'evt_lan'],
+    )->once();
+});
+
+it('can require HTTPS for webhook saves and previously stored HTTP endpoints', function (): void {
+    config()->set('webhooks.https_only', true);
+    $url = 'http://example.com/externa-hooks';
+    Http::fake([$url => Http::response('', 204)]);
+    app(SettingsRepositoryService::class)->setMany(SettingsRepositoryService::SCOPE_PROJECT, 'project', [
+        'webhook_url' => $url,
+        'webhook_secret' => ProjectSettingsService::encryptWebhookSecret('secret'),
+    ]);
+
+    $user = grantProjectSettingsPermissions(User::factory()->create(), [PermissionEnum::CanManageProjectSettings->value]);
+    $this->actingAs($user)->put(route('project.integrations.update'), baseIntegrationsPayload([
+        'webhook_url' => $url,
+    ]))->assertSessionHasErrors('webhook_url');
+
+    app()->call([new DeliverOutboundWebhookJob('evt_http_opt_out', 'ping', now()->toIso8601String(), []), 'handle']);
+
+    Http::assertNothingSent();
 });
 
 it('posts without following redirects on delivery', function (): void {

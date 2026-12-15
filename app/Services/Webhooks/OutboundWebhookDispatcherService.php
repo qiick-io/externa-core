@@ -26,6 +26,7 @@ class OutboundWebhookDispatcherService
         private readonly ProjectSettingsService $projectSettings,
         private readonly OutboundNotifierFanoutService $notifierFanout,
         private readonly OutboundWebhookEndpointService $endpoints,
+        private readonly OutboundWebhookDeliveryLogService $deliveryLog,
     ) {}
 
     /**
@@ -76,6 +77,8 @@ class OutboundWebhookDispatcherService
         }
 
         if ($this->endpoints->configured()?->isDisabled) {
+            $this->deliveryLog->recordSkipped('evt_'.Str::lower((string) Str::ulid()), $type, OutboundWebhookDeliveryLogService::PAUSED_MESSAGE, 0);
+
             return;
         }
 

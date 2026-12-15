@@ -226,7 +226,6 @@ return [
     'App\Services\Settings\ThemePresetService',
     'App\Services\Settings\UserNotificationPreferencesService',
     'App\Services\Webhooks\OutboundWebhookCatalogService',
-    'App\Services\Webhooks\OutboundWebhookDeliveryLogService',
     'App\Traits\HasFilesTrait',
     'App\Traits\LogsApplicationActivityTrait',
 ];
