@@ -21,9 +21,7 @@ describe('parseError', () => {
     it('falls back to the first validation error', async () => {
         const response = new Response(
             JSON.stringify({ errors: { name: ['Required'] } }),
-            {
-                status: 422,
-            },
+            { status: 422 },
         );
 
         await expect(parseError(response, 'fallback')).resolves.toBe(
@@ -74,9 +72,7 @@ describe('requestJson', () => {
 
         await expect(
             requestJson<{ id: number }>('/x', undefined, 'fallback'),
-        ).resolves.toEqual({
-            id: 1,
-        });
+        ).resolves.toEqual({ id: 1 });
     });
 
     it('throws when the response is not OK', async () => {
