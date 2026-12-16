@@ -6,7 +6,7 @@ import { ManagePasskeys as ManagePasskeysSection } from '@/components/auth/manag
 import { formatDateTime } from '@/lib/format';
 import { destroy as destroyPasskey } from '@/routes/passkey';
 
-export type PasskeyItem = {
+type PasskeyItem = {
     id: number;
     name: string;
     created_at: string | null;

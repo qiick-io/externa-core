@@ -11,7 +11,7 @@ import {
     TooltipTrigger,
 } from '@/components/ui/tooltip';
 
-export type ManagePasskeysItem = {
+type ManagePasskeysItem = {
     id: number;
     name: string;
     /** Relative created label already prepared by the product (e.g. "2 days ago"). */
