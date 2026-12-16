@@ -1,6 +1,7 @@
 /.git
 /.github
 /boost.json
+/docs/agents/laravel-boost.md
 /.cursor
 /.idea
 /.vscode
