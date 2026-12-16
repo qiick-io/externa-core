@@ -24,6 +24,7 @@ pre-commit:
 commit-msg:
   commands:
     commitlint:
+      # Quote the path: worktrees under directories with spaces break unquoted {1}.
       run: npx commitlint --edit "{1}"
 
 pre-push:

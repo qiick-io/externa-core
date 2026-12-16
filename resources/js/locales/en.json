@@ -3491,5 +3491,17 @@
     "dataTable": {
         "selectedRows_one": "{{count}} selected",
         "selectedRows_other": "{{count}} selected"
+    },
+    "managePasskeys": {
+        "title": "Passkeys",
+        "description": "Manage your passkeys for passwordless sign-in.",
+        "empty": "No passkeys yet",
+        "name": "Passkey name",
+        "namePlaceholder": "e.g. MacBook Pro",
+        "created": "Added {{date}}",
+        "add": "Add passkey",
+        "delete": "Delete",
+        "unsupported": "Passkeys are not supported in this browser.",
+        "needHttps": "Passkeys need HTTPS."
     }
 }

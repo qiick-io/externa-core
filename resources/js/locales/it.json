@@ -3547,5 +3547,17 @@
         "selectedRows_one": "{{count}} selezionato",
         "selectedRows_many": "{{count}} selezionati",
         "selectedRows_other": "{{count}} selezionati"
+    },
+    "managePasskeys": {
+        "title": "Passkey",
+        "description": "Gestisci le passkey per l'accesso senza password.",
+        "empty": "Nessuna passkey",
+        "name": "Nome passkey",
+        "namePlaceholder": "es. MacBook Pro",
+        "created": "Aggiunta {{date}}",
+        "add": "Aggiungi passkey",
+        "delete": "Elimina",
+        "unsupported": "Le passkey non sono supportate in questo browser.",
+        "needHttps": "Le passkey richiedono HTTPS."
     }
 }
