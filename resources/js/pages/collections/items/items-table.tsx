@@ -3,7 +3,10 @@ import { GripVertical, MoreHorizontal, Pencil, RotateCcw } from 'lucide-react';
 import type { RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
 import ItemTrashController from '@/actions/App/Http/Controllers/Collections/ItemTrashController';
-import { checkboxTargetClassName } from '@/components/admin/data-table';
+import {
+    checkboxTargetClassName,
+    handleRowPrimaryAction,
+} from '@/components/admin/data-table';
 import { HeaderIconButton } from '@/components/admin/header-icon-button';
 import { AskAiButton } from '@/components/ai/ask-ai-button';
 import { TablePanel } from '@/components/layout/page-layout';
@@ -237,26 +240,11 @@ export function ItemsTable({
                                 className={
                                     isTrashed ? undefined : 'cursor-pointer'
                                 }
-                                tabIndex={isTrashed ? undefined : 0}
-                                role={isTrashed ? undefined : 'link'}
-                                onClick={() => {
-                                    if (!isTrashed) {
-                                        router.visit(editUrl);
-                                    }
-                                }}
-                                onKeyDown={(event) => {
-                                    if (isTrashed) {
-                                        return;
-                                    }
-
-                                    if (
-                                        event.key === 'Enter' ||
-                                        event.key === ' '
-                                    ) {
-                                        event.preventDefault();
-                                        router.visit(editUrl);
-                                    }
-                                }}
+                                onClick={
+                                    isTrashed
+                                        ? undefined
+                                        : handleRowPrimaryAction
+                                }
                             >
                                 <TableCell
                                     onClick={(event) => event.stopPropagation()}
@@ -431,9 +419,7 @@ export function ItemsTable({
                                                 >
                                                     <Link
                                                         href={editUrl}
-                                                        onClick={(event) =>
-                                                            event.stopPropagation()
-                                                        }
+                                                        data-row-primary-action
                                                     >
                                                         <Pencil className="size-3.5" />
                                                     </Link>

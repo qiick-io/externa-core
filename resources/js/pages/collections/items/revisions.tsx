@@ -1,4 +1,4 @@
-import { Head, Link, router } from '@inertiajs/react';
+import { Head, router } from '@inertiajs/react';
 import { Fragment, useCallback, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ConfirmDestructiveDialog } from '@/components/confirm-destructive-dialog';
@@ -278,16 +278,6 @@ export default function ItemRevisions({
                         applyFilter();
                     }}
                 >
-                    <Button variant="outline" asChild>
-                        <Link
-                            href={collections.items.show.url({
-                                collection: collection.id,
-                                item: item.id,
-                            })}
-                        >
-                            {t('revisions.backToItem')}
-                        </Link>
-                    </Button>
                     <DatePicker
                         label={t('a11y.fromDate')}
                         value={dateFrom || null}

@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 use App\Enums\RoleEnum;
 use App\Models\Collection;
 use App\Models\User;
@@ -10,6 +12,25 @@ beforeEach(function (): void {
     $this->seed(PermissionSeeder::class);
     $this->seed(RoleSeeder::class);
 });
+
+it('opens collection items through the row link and keeps Edit in the menu', function (string $mode): void {
+    $user = User::factory()->create(['locale' => 'en']);
+    $user->assignRole(RoleEnum::SuperAdmin->value);
+    $this->actingAs($user);
+    $collection = Collection::factory()->create(['name' => 'Collection navigation']);
+    $items = route('collections.items.index', $collection, false);
+
+    $pending = visit('/collections');
+    $page = $mode === 'dark' ? $pending->inDarkMode() : $pending->inLightMode();
+    $page->keys('tbody a[href="'.$items.'"]', 'Enter')
+        ->assertPathIs($items)
+        ->click('nav[aria-label="Breadcrumb"] a[href="/collections"]')
+        ->keys('[data-test="collection-row-menu-'.$collection->id.'"]', 'Enter')
+        ->keys('[data-test="collection-row-edit-'.$collection->id.'"]', 'Enter')
+        ->assertPresent('[role="dialog"]')
+        ->assertPathIs('/collections')
+        ->assertNoJavaScriptErrors();
+})->with(['light', 'dark']);
 
 it('deletes a collection through the row menu and confirm dialog', function (): void {
     $user = User::factory()->create();
