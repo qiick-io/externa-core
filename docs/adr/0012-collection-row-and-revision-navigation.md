@@ -27,4 +27,4 @@ Singleton collections still open their single content item. Selection and trash 
 ## Links
 
 - [Fleet decision and implementation](https://github.com/qiick-io/app-ui/pull/473)
-- [Product implementation](https://github.com/qiick-io/externa-core/pulls?q=is%3Apr+head%3Afix%2Flist-page-row-navigation)
+- [Product implementation](https://github.com/qiick-io/externa-core/pull/986)
