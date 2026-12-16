@@ -90,15 +90,12 @@ export function slugifyInput(value: string): string {
 }
 
 /**
- * Field-key while typing: same transliteration as {@link slugify}, but keeps `_`
- * so a pasted legacy key like `hero_title` is not rewritten to hyphens. Keeps a
- * trailing `-` or `_` while typing so sequential entry works; blur/submit should
- * call {@link slugify} (or leave a complete {@link FIELD_KEY_PATTERN} value).
+ * Normalise a field-key draft: same transliteration as {@link slugify}, but keeps
+ * `_` so a legacy key like `hero_title` is not rewritten to hyphens. Strips
+ * leading/trailing separators (no draft keep).
  */
-export function fieldKeyInput(value: string): string {
+function fieldKeyCore(value: string): string {
     const separator = '-';
-    const shouldKeepTrailing = value.length > 0 && /[-_\s]$/.test(value);
-    const trailingSeparator = value.endsWith('_') ? '_' : separator;
     let title = asciiEnglish(value);
 
     title = title.replaceAll('@', `${separator}at${separator}`);
@@ -107,13 +104,32 @@ export function fieldKeyInput(value: string): string {
     title = title.replace(/[\s-]+/g, separator);
     title = title.replace(/_+/g, '_');
 
-    const key = title.replace(/^[-_]+|[-_]+$/g, '');
+    return title.replace(/^[-_]+|[-_]+$/g, '');
+}
+
+/**
+ * Field-key while typing: {@link fieldKeyCore} plus a trailing `-` or `_` when
+ * the raw input still ends in a separator so sequential entry works.
+ */
+export function fieldKeyInput(value: string): string {
+    const shouldKeepTrailing = value.length > 0 && /[-_\s]$/.test(value);
+    const trailingSeparator = value.endsWith('_') ? '_' : '-';
+    const key = fieldKeyCore(value);
 
     if (shouldKeepTrailing && key !== '') {
         return `${key}${trailingSeparator}`;
     }
 
     return key;
+}
+
+/**
+ * Finalise a field key on blur/submit: drop a pending trailing separator and keep
+ * internal underscores. Prefer this over {@link slugify}, which would rewrite `_`
+ * to `-`.
+ */
+export function fieldKeyFinalize(value: string): string {
+    return fieldKeyCore(value);
 }
 
 /** Field key shape after slugify (hyphens) or legacy underscore keys. */
