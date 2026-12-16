@@ -39,8 +39,7 @@ export type ConfirmDestructiveDialogProps = {
 /**
  * Shared Cancel / Delete confirmation for destructive admin actions.
  * Esc dismiss maps to Cancel (not confirm). Overlay click does not dismiss
- * (AlertDialog default). Failures stay announced in the dialog while open;
- * dismissal is ignored while `confirming` (M1).
+ * (AlertDialog default). Failures stay announced in the dialog while open.
  */
 export function ConfirmDestructiveDialog({
     open,
@@ -74,16 +73,7 @@ export function ConfirmDestructiveDialog({
     const hasError = typeof error === 'string' && error.length > 0;
 
     return (
-        <AlertDialog
-            open={open}
-            onOpenChange={(nextOpen) => {
-                if (!nextOpen && confirming) {
-                    return;
-                }
-
-                onOpenChange(nextOpen);
-            }}
-        >
+        <AlertDialog open={open} onOpenChange={onOpenChange}>
             <AlertDialogContent
                 onOpenAutoFocus={returnFocus.onOpenAutoFocus}
                 onCloseAutoFocus={returnFocus.onCloseAutoFocus}

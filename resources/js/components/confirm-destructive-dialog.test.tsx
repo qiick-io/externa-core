@@ -157,31 +157,13 @@ describe('ConfirmDestructiveDialog', () => {
         expect(onConfirm).not.toHaveBeenCalled();
     });
 
-    it('keeps the dialog open on Escape while confirming and shows errors (M1)', async () => {
-        const user = userEvent.setup();
-        const onOpenChange = vi.fn();
-
-        const { rerender } = render(
+    it('keeps an accessible error inside the open dialog for retry or cancel (M1)', () => {
+        render(
             <ConfirmDestructiveDialog
                 open
-                onOpenChange={onOpenChange}
+                onOpenChange={() => undefined}
                 title="Delete selected users?"
                 description="Selected users will be soft-deleted."
-                confirming
-                onConfirm={() => undefined}
-            />,
-        );
-
-        await user.keyboard('{Escape}');
-        expect(onOpenChange).not.toHaveBeenCalled();
-
-        rerender(
-            <ConfirmDestructiveDialog
-                open
-                onOpenChange={onOpenChange}
-                title="Delete selected users?"
-                description="Selected users will be soft-deleted."
-                confirming={false}
                 error="You cannot delete yourself."
                 onConfirm={() => undefined}
             />,
