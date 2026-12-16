@@ -169,16 +169,3 @@ export function isDatePickerPopoverSide(
  */
 export const DATE_PICKER_POPOVER_CONTENT_CLASS =
     'w-auto max-h-(--radix-popover-content-available-height) max-w-(--radix-popover-content-available-width) overflow-auto overscroll-contain p-0';
-
-const TIME_WITH_SECONDS_PATTERN = /^(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d$/;
-
-/** Normalize the clock portion shared by date-time and time-only controls. */
-export function parsePickerTime(
-    text: string,
-    hasSeconds = false,
-): string | null {
-    const time = text.trim().padStart(hasSeconds ? 8 : 5, '0');
-    const pattern = hasSeconds ? TIME_WITH_SECONDS_PATTERN : TIME_PATTERN;
-
-    return pattern.test(time) ? time : null;
-}

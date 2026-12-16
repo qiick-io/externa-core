@@ -13,6 +13,7 @@ import type {
 } from './catalog';
 import { parseTranslatedText, serializeTranslatedText } from './display';
 import type { TranslatedText } from './display';
+import { isTimePickerValue } from '@/lib/date-picker';
 import { scalarToString } from '@/lib/scalar-to-string';
 
 function settingsFlag(value: unknown): boolean {
@@ -886,4 +887,19 @@ function parseStringArraySetting(value: unknown): string[] {
     }
 
     return value.map((entry) => String(entry)).filter(Boolean);
+}
+
+const TIME_WITH_SECONDS_PATTERN = /^(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d$/;
+
+/** Normalize the clock portion shared by date-time and time-only controls. */
+export function parsePickerTime(
+    text: string,
+    hasSeconds = false,
+): string | null {
+    const time = text.trim().padStart(hasSeconds ? 8 : 5, '0');
+    const isValidTime = hasSeconds
+        ? TIME_WITH_SECONDS_PATTERN.test(time)
+        : isTimePickerValue(time);
+
+    return isValidTime ? time : null;
 }

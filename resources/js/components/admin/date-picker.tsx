@@ -30,7 +30,6 @@ import {
 import type { DatePickerPopoverSide } from '../../lib/date-picker';
 
 type DatePickerProps = {
-    'data-test'?: string;
     label: string;
     value: string | null;
     onChange: (value: string | null) => void;
@@ -75,7 +74,6 @@ function getCalendarLocale(language: string | undefined) {
 
 /** Edit one date or wall-clock date-time while keeping the form value locale-independent. */
 export function DatePicker({
-    'data-test': dataTest,
     label,
     value,
     onChange,
@@ -253,7 +251,6 @@ export function DatePicker({
                 <div className="flex min-w-0 items-center gap-2">
                     <Input
                         id={inputId}
-                        data-test={dataTest}
                         type="text"
                         autoComplete="off"
                         disabled={disabled}

@@ -44,7 +44,5 @@
     "resources/js/lib/password-strength.ts": "Keep the bcrypt byte limit in the strength check until Externa switches its password hashing algorithm.",
     "resources/js/components/notifications/notification-row.tsx": "Externa renders rows in its existing notification drawer and keeps that centre until the separate adoption in #776.",
     "resources/js/components/notifications/use-notifications-feed.ts": "Externa keeps its existing notification fetch and refresh flow until the separate adoption in #776.",
-    "resources/js/components/admin/date-picker.tsx": "Carry existing browser test hooks through the shared DatePicker when it replaces native Externa date fields.",
-    "resources/js/lib/date-picker.ts": "Keep the shared date and clock helpers plus a parser for Externa collection fields that accept seconds.",
     "resources/js/components/admin/data-table-content.tsx": "The product data table renders its rows inline and does not use this registry module. Remove this override when adopting the shared DataTable content split."
 }

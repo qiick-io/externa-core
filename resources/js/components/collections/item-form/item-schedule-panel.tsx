@@ -99,11 +99,6 @@ export function ItemSchedulePanel({
                                 ? toDatetimeLocalValue(item.published_at)
                                 : schedule.publishAtLocal) || null
                         }
-                        data-test={
-                            viewingPublished
-                                ? 'schedule-published-at'
-                                : 'schedule-publish-at'
-                        }
                         disabled={viewingPublished}
                         hasTime
                         onChange={(value) =>
@@ -116,7 +111,6 @@ export function ItemSchedulePanel({
                 <DatePicker
                     label={t('collections.itemSchedule.unpublishAt')}
                     value={schedule.unpublishAtLocal || null}
-                    data-test="schedule-unpublish-at"
                     hasTime
                     onChange={(value) =>
                         schedule.setUnpublishAtLocal(value ?? '')
