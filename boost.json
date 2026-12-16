@@ -4,17 +4,14 @@
     "guidelines": false,
     "mcp": true,
     "skills": [
-        "infer-conventions",
-        "deploying-to-cloud",
-        "ai-sdk-development",
-        "fortify-development",
-        "laravel-best-practices",
-        "testing-best-practices",
         "configuring-horizon",
-        "mcp-development",
-        "passport-development",
-        "wayfinder-development",
+        "deploying-to-cloud",
+        "fortify-development",
         "inertia-react-development",
-        "tailwindcss-development"
+        "infer-conventions",
+        "laravel-best-practices",
+        "tailwindcss-development",
+        "testing-best-practices",
+        "wayfinder-development"
     ]
 }
