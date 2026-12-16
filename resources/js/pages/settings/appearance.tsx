@@ -1,3 +1,4 @@
+import { ImageUp } from 'lucide-react';
 import { FormValidationFocus } from '@/hooks/use-focus-first-invalid';
 import { Form, Head, usePage } from '@inertiajs/react';
 import { useEffect, useMemo, useState } from 'react';
@@ -485,7 +486,7 @@ export default function Appearance({
                                                 <div className="flex gap-2">
                                                     <Button
                                                         type="button"
-                                                        variant="outline"
+                                                        variant="primary-outline"
                                                         onClick={() =>
                                                             setPickerField(
                                                                 field.key,
@@ -506,6 +507,7 @@ export default function Appearance({
                                                                 : undefined
                                                         }
                                                     >
+                                                        <ImageUp aria-hidden="true" />
                                                         {selected
                                                             ? t(
                                                                   'settings.appearance.changeFile',

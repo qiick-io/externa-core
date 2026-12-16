@@ -158,8 +158,12 @@ export function TransformPresetsField({
                         {t('settings.project.presetTransformationsHint')}
                     </p>
                 </div>
-                <Button type="button" variant="outline" onClick={openCreate}>
-                    <Plus className="size-4" />
+                <Button
+                    type="button"
+                    variant="primary-outline"
+                    onClick={openCreate}
+                >
+                    <Plus className="size-4" aria-hidden="true" />
                     {t('settings.project.presetAdd')}
                 </Button>
             </div>

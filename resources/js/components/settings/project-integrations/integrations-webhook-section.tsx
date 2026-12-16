@@ -1,3 +1,4 @@
+import { KeyRound } from 'lucide-react';
 import type { Dispatch, SetStateAction } from 'react';
 import { useTranslation } from 'react-i18next';
 import Heading from '@/components/heading';
@@ -126,9 +127,10 @@ export function IntegrationsWebhookSection({
                         />
                         <Button
                             type="button"
-                            variant="outline"
+                            variant="primary-outline"
                             onClick={generateWebhookSecret}
                         >
+                            <KeyRound aria-hidden="true" />
                             {t('settings.project.webhookSecretGenerate')}
                         </Button>
                     </div>
