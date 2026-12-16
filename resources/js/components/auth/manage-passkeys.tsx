@@ -64,6 +64,14 @@ export function ManagePasskeys({
     const [passkeyPendingDeleteId, setPasskeyPendingDeleteId] = useState<
         number | null
     >(null);
+    /**
+     * Keep the return-focus selector for the row that opened the dialog until the
+     * next open. Clearing the pending id on Cancel must not change the selector
+     * while Radix runs onCloseAutoFocus (preferred target beats the opener).
+     */
+    const [passkeyReturnFocusId, setPasskeyReturnFocusId] = useState<
+        number | null
+    >(null);
     const previousPasskeyCountRef = useRef(passkeys.length);
     const passkeyPendingDelete =
         passkeys.find((passkey) => passkey.id === passkeyPendingDeleteId) ??
@@ -154,8 +162,10 @@ export function ManagePasskeys({
                                     variant="destructive"
                                     disabled={deletingPasskeyId === passkey.id}
                                     data-test="delete-passkey-button"
+                                    data-passkey-id={String(passkey.id)}
                                     onClick={() => {
                                         setPasskeyPendingDeleteId(passkey.id);
+                                        setPasskeyReturnFocusId(passkey.id);
                                     }}
                                 >
                                     {deletingPasskeyId === passkey.id && (
@@ -243,7 +253,11 @@ export function ManagePasskeys({
                     passkeyPendingDelete !== null &&
                     deletingPasskeyId === passkeyPendingDelete.id
                 }
-                returnFocusTargetSelector='[data-test="delete-passkey-button"]'
+                returnFocusTargetSelector={
+                    passkeyReturnFocusId === null
+                        ? undefined
+                        : `[data-test="delete-passkey-button"][data-passkey-id="${passkeyReturnFocusId}"]`
+                }
                 onConfirm={() => {
                     if (passkeyPendingDelete === null) {
                         return;

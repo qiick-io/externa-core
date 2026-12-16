@@ -77,6 +77,13 @@ it('shows the empty passkeys section in light and dark', function (string $schem
         ->assertPresent('[data-test="passkeys-section"]')
         ->assertPresent('[data-test="passkey-name-input"]')
         ->assertPresent('[data-test="add-passkey-button"]')
+        ->assertDisabled('[data-test="add-passkey-button"]')
+        ->fill('[data-test="passkey-name-input"]', '   ')
+        ->assertDisabled('[data-test="add-passkey-button"]')
+        ->fill('[data-test="passkey-name-input"]', 'Laptop')
+        ->assertEnabled('[data-test="add-passkey-button"]')
+        ->fill('[data-test="passkey-name-input"]', '')
+        ->assertDisabled('[data-test="add-passkey-button"]')
         ->assertNoJavaScriptErrors();
 
     $isDarkClass = $page->script(
