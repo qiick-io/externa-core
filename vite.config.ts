@@ -679,6 +679,7 @@ export default defineConfig({
             },
         ],
         ignorePatterns: [
+            'boost.json', // Boost writer format; oxfmt collapses short arrays
             'resources/js/components/ui/*',
             'resources/views/mail/*',
             'resources/css/shadcn-tailwind.css',

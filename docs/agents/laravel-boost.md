@@ -15,7 +15,7 @@ Every product commits the same root `boost.json` (from app-ui `standards/templat
 
 The shared skill tree is the fleet contract. Package-specific skills (MCP, Passport, Pulse, Echo, and so on) belong in agent-local directories such as `.agents/skills` when a product wants them; they are not part of the identical fleet set.
 
-Keep `boost.json` in Boost's writer format (pretty-printed, unescaped slashes, trailing newline, keys sorted). After `php artisan boost:install --mcp --no-interaction`, `git status` must show no change to `boost.json`.
+Keep `boost.json` in Boost's writer format (pretty-printed, unescaped slashes, trailing newline, keys sorted, including multi-line short arrays). After `php artisan boost:install --mcp --no-interaction`, `git status` must show no change to `boost.json`. Ignore `boost.json` in Vite+ `fmt.ignorePatterns` (same reason as `composer.json`): Oxfmt collapses short arrays and would fight the Boost writer.
 
 ## Production installs
 
