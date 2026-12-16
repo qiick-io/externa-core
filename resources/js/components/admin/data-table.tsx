@@ -19,6 +19,7 @@ import type {
     FocusEvent,
     HTMLAttributes,
     KeyboardEvent,
+    MouseEvent,
     ReactNode,
 } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -49,7 +50,7 @@ declare module '@tanstack/react-table' {
         headerClassName?: string;
         /** Classes for each of the column's `<td>`. */
         cellClassName?: string;
-        /** Clicks inside the cell do not reach `onRowClick` (checkboxes, row actions). */
+        /** Clicks inside the cell do not activate the row (checkboxes, row actions). */
         isRowClickIgnored?: boolean;
     }
 }
@@ -75,7 +76,7 @@ export type DataTableProps<TData> = {
     onRowSelectionChange?: OnChangeFn<RowSelectionState>;
     /** Server paginator; renders the shared pagination footer when it is needed. */
     pagination?: TablePaginationState;
-    /** Opens a row by click or by pressing Enter or Space on the focused row. */
+    /** Opens a row by click or by pressing Enter or Space on the focused row. For navigation, use a link marked `data-row-primary-action` instead. */
     onRowClick?: (row: TData) => void;
     /** Extra props per `<tr>` (`data-test`, classes). */
     getRowProps?: (row: TData) => HTMLAttributes<HTMLTableRowElement> & {
@@ -95,6 +96,38 @@ export type DataTableProps<TData> = {
     columnPinning?: ColumnPinningState;
     className?: string;
 };
+
+/** Forward pointer clicks on a row's background to the native control in its name cell. */
+export function handleRowPrimaryAction(
+    event: MouseEvent<HTMLTableRowElement>,
+): void {
+    const { currentTarget, target } = event;
+
+    if (
+        event.defaultPrevented ||
+        event.metaKey ||
+        event.ctrlKey ||
+        event.altKey ||
+        event.shiftKey ||
+        !(target instanceof Element) ||
+        !currentTarget.contains(target)
+    ) {
+        return;
+    }
+
+    const control = target.closest(
+        'a, button, input, select, textarea, label, summary, [contenteditable], [tabindex], [role="button"], [role="checkbox"], [role="link"], [role="menuitem"]',
+    );
+
+    if (currentTarget.contains(control)) {
+        return;
+    }
+
+    currentTarget
+        .querySelector<HTMLElement>('[data-row-primary-action]')
+        ?.click();
+}
+
 
 const DEFAULT_COLUMN_PINNING = { left: ['name'], right: ['actions'] };
 
@@ -395,11 +428,12 @@ export function DataTable<TData>({
                                                 : rowProps?.['aria-describedby']
                                         }
                                         className={cn(
+                                            'has-[[data-row-primary-action]]:cursor-pointer',
                                             openRow &&
                                                 'cursor-pointer focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring',
                                             rowProps?.className,
                                         )}
-                                        onClick={openRow}
+                                        onClick={openRow ?? handleRowPrimaryAction}
                                         onKeyDown={
                                             openRow
                                                 ? handleRowKey
