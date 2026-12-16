@@ -21,6 +21,7 @@ import { useFileDetails } from '@/components/admin/files/use-file-details';
 import { useFileTagCatalog } from '@/components/admin/files/use-file-tag-catalog';
 import { useFilesActionRunner } from '@/components/admin/files/use-files-action-runner';
 import { useFilesBackgroundJobs } from '@/components/admin/files/use-files-background-jobs';
+import { useEmptyTrashConfirmation } from '@/components/admin/files/use-empty-trash-confirmation';
 import { useFilesDestructiveAction } from '@/components/admin/files/use-files-destructive-action';
 import { useFilesDragMove } from '@/components/admin/files/use-files-drag-move';
 import { useFilesFilters } from '@/components/admin/files/use-files-filters';
@@ -142,9 +143,7 @@ export default function AdminFilesIndex({
     const [tagDialogOpen, setTagDialogOpen] = useState(false);
     const [moveDialogOpen, setMoveDialogOpen] = useState(false);
     const [moveTargetFiles, setMoveTargetFiles] = useState<AdminFileRow[]>([]);
-    const [emptyTrashDialogOpen, setEmptyTrashDialogOpen] = useState(false);
-    const [queueingEmptyTrash, setQueueingEmptyTrash] = useState(false);
-    const [emptyTrashError, setEmptyTrashError] = useState<string | null>(null);
+    const emptyTrashConfirmation = useEmptyTrashConfirmation();
     const { tagCatalog, refreshTagCatalog } = useFileTagCatalog();
     const refreshPageAndTrashTotal = useCallback((): void => {
         refreshPage();
@@ -314,7 +313,8 @@ export default function AdminFilesIndex({
         clearSelection: selection.clearSelection,
         parentId,
         isAiAvailable,
-        refreshPage,
+        // Restore (and other list mutations) must refresh trashTotal too (M3).
+        refreshPage: refreshPageAndTrashTotal,
         trackPendingDuplication,
         trackPendingZip,
         openFileDetails,
@@ -328,24 +328,30 @@ export default function AdminFilesIndex({
     });
 
     const emptyTrash = async (): Promise<void> => {
-        setEmptyTrashError(null);
-        setQueueingEmptyTrash(true);
+        if (
+            !emptyTrashConfirmation.isCountReady ||
+            emptyTrashConfirmation.confirmedTrashTotal === null
+        ) {
+            return;
+        }
+
+        emptyTrashConfirmation.setError(null);
+        emptyTrashConfirmation.setIsQueueing(true);
 
         try {
             const jobId = await queueEmptyFilesTrash();
 
             trackPendingTrash(jobId);
-            setEmptyTrashDialogOpen(false);
-            setEmptyTrashError(null);
+            emptyTrashConfirmation.closeDialog();
             toast.info(t('files.toasts.trashEmptying'));
         } catch (error) {
-            setEmptyTrashError(
+            emptyTrashConfirmation.setError(
                 error instanceof Error
                     ? error.message
                     : t('files.toasts.trashEmptyFailed'),
             );
         } finally {
-            setQueueingEmptyTrash(false);
+            emptyTrashConfirmation.setIsQueueing(false);
         }
     };
 
@@ -388,7 +394,7 @@ export default function AdminFilesIndex({
                     }
                     fileInputRef={fileInputRef}
                     folderInputRef={folderInputRef}
-                    onEmptyTrash={() => setEmptyTrashDialogOpen(true)}
+                    onEmptyTrash={() => emptyTrashConfirmation.setOpen(true)}
                     onNewFolder={() => setFolderDialogOpen(true)}
                     onUploadInputChange={handleUploadInputChange}
                 />
@@ -629,30 +635,37 @@ export default function AdminFilesIndex({
             />
 
             <ConfirmDestructiveDialog
-                open={emptyTrashDialogOpen}
-                onOpenChange={(open) => {
-                    if (!open && queueingEmptyTrash) {
-                        return;
-                    }
-
-                    setEmptyTrashDialogOpen(open);
-
-                    if (!open) {
-                        setEmptyTrashError(null);
-                    }
-                }}
-                title={t('files.toolbar.emptyTrashTitle', {
-                    count: trashTotal,
-                })}
-                description={t('files.toolbar.emptyTrashDescription', {
-                    count: trashTotal,
-                })}
+                open={emptyTrashConfirmation.isOpen}
+                onOpenChange={emptyTrashConfirmation.setOpen}
+                title={
+                    emptyTrashConfirmation.confirmedTrashTotal !== null
+                        ? t('files.toolbar.emptyTrashTitle', {
+                              count: emptyTrashConfirmation.confirmedTrashTotal,
+                          })
+                        : t('files.toolbar.emptyTrash')
+                }
+                description={
+                    emptyTrashConfirmation.confirmedTrashTotal !== null
+                        ? t('files.toolbar.emptyTrashDescription', {
+                              count: emptyTrashConfirmation.confirmedTrashTotal,
+                          })
+                        : t('files.toolbar.emptyTrashDescription', {
+                              count: trashTotal,
+                          })
+                }
                 confirmLabel={t('files.toolbar.emptyTrash')}
-                typedConfirmation={t('files.toolbar.emptyTrashPhrase', {
-                    count: trashTotal,
-                })}
-                confirming={queueingEmptyTrash}
-                error={emptyTrashError}
+                typedConfirmation={
+                    emptyTrashConfirmation.confirmedTrashTotal !== null
+                        ? t('files.toolbar.emptyTrashPhrase', {
+                              count: emptyTrashConfirmation.confirmedTrashTotal,
+                          })
+                        : undefined
+                }
+                confirming={
+                    emptyTrashConfirmation.isQueueing ||
+                    !emptyTrashConfirmation.isCountReady
+                }
+                error={emptyTrashConfirmation.error}
                 onConfirm={() => {
                     void emptyTrash();
                 }}
