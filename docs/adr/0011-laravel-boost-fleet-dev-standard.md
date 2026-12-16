@@ -1,0 +1,21 @@
+# Laravel Boost is the fleet agent tooling standard
+
+Status Accepted
+
+Date 2026-12-16
+
+## Context
+
+Agents need Laravel-aware MCP tools and skills. Hand-curated `AGENTS.md` and `CLAUDE.md` must stay slim: the qiick standards sync owns those files, and Boost must not rewrite them on install or update.
+
+## Decision
+
+Every qiick product keeps `laravel/boost` `^2.10` in `require-dev` only, with a committed `boost.json` that sets `"guidelines": false` and `"mcp": true`, plus the shared skills list. Boost guidelines worth keeping live in `docs/agents/laravel-boost.md`, linked from `AGENTS.md` in one line. Production Composer installs and Docker image builds keep `--no-dev`, so Boost never ships to production.
+
+## Alternatives considered
+
+Enabling Boost guidelines inline would append or replace blocks in `AGENTS.md` / `CLAUDE.md` and fight the standards sync. Skipping Boost entirely leaves agents without the MCP tools. Putting Boost in `require` would bloat production installs and images.
+
+## Consequences
+
+Developers and agents get identical Boost config across products. Refresh skills with `php artisan boost:install --skills --mcp --no-interaction` after confirming `"guidelines": false` remains in `boost.json`. The fleet write-up lives in app-ui `standards/rules/stack.md`.
