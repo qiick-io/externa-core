@@ -1,5 +1,5 @@
 import { CalendarIcon } from 'lucide-react';
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { TZDate } from 'react-day-picker';
 import { de, enGB, enUS, it } from 'react-day-picker/locale';
 import { useTranslation } from 'react-i18next';
@@ -23,21 +23,11 @@ import {
     datePickerDayValue,
     datePickerFormat,
     isDatePickerTimeZone,
+    clampDatePickerPopoverHorizontally,
+    DATE_PICKER_POPOVER_CONTENT_CLASS,
+    type DatePickerPopoverSide,
+    isDatePickerPopoverSide,
 } from '../../lib/date-picker';
-
-/** Placement sides Radix may choose for the calendar popover. */
-type DatePickerPopoverSide = 'top' | 'bottom' | 'left' | 'right';
-
-function isDatePickerPopoverSide(
-    side: string | null,
-): side is DatePickerPopoverSide {
-    return (
-        side === 'top' ||
-        side === 'bottom' ||
-        side === 'left' ||
-        side === 'right'
-    );
-}
 
 type DatePickerProps = {
     label: string;
@@ -105,9 +95,8 @@ export function DatePicker({
     const [edit, setEdit] = useState<DatePickerEdit | null>(null);
     const [isValidationVisible, setIsValidationVisible] = useState(false);
     const [today, setToday] = useState<Date>();
-    // Lock the first collision-chosen side so month navigation never flips the popover away from the pointer.
-    // Collision shifting stays on so a locked side never clips the panel off-screen.
-    const [lockedPopoverSide, setLockedPopoverSide] = useState<
+    // Lock the first collision-chosen side, then turn collisions off so flip cannot change it mid-session.
+        const [lockedPopoverSide, setLockedPopoverSide] = useState<
         DatePickerPopoverSide | undefined
     >();
     const contentNodeRef = useRef<HTMLDivElement | null>(null);
@@ -200,6 +189,16 @@ export function DatePicker({
             isSideCaptureActiveRef.current = false;
         };
     }, [isOpen]);
+
+    useLayoutEffect(() => {
+        const node = contentNodeRef.current;
+
+        if (!isOpen || lockedPopoverSide === undefined || node === null) {
+            return;
+        }
+
+        return clampDatePickerPopoverHorizontally(node);
+    }, [isOpen, lockedPopoverSide]);
 
     const closePopover = (): void => {
         setToday(undefined);
@@ -331,10 +330,9 @@ export function DatePicker({
                     aria-label={pickerLabel}
                     align="end"
                     side={lockedPopoverSide}
-                    avoidCollisions
-                    sticky="always"
+                    avoidCollisions={lockedPopoverSide === undefined}
                     onPlaced={capturePopoverSide}
-                    className="w-auto p-0"
+                    className={DATE_PICKER_POPOVER_CONTENT_CLASS}
                 >
                     <Calendar
                         {...DAY_PICKER_FOCUS}
