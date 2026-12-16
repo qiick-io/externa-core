@@ -80,11 +80,14 @@ export default function AdminFilesIndex({
     parentId = null,
     breadcrumbs: initialBreadcrumbs = [],
     filters = {},
+    trashTotal = 0,
 }: {
     files: FilesPaginator;
     parentId?: number | null;
     breadcrumbs?: FileBreadcrumb[];
     filters?: FileFilters;
+    /** Unfiltered onlyTrashed count for empty-trash typed confirmation (M3). */
+    trashTotal?: number;
 }) {
     const { t } = useTranslation();
     useRegisterActiveUploads();
@@ -140,6 +143,7 @@ export default function AdminFilesIndex({
     const [moveTargetFiles, setMoveTargetFiles] = useState<AdminFileRow[]>([]);
     const [emptyTrashDialogOpen, setEmptyTrashDialogOpen] = useState(false);
     const [queueingEmptyTrash, setQueueingEmptyTrash] = useState(false);
+    const [emptyTrashError, setEmptyTrashError] = useState<string | null>(null);
     const { tagCatalog, refreshTagCatalog } = useFileTagCatalog();
     const {
         pendingTrashJobCount,
@@ -319,6 +323,7 @@ export default function AdminFilesIndex({
     });
 
     const emptyTrash = async (): Promise<void> => {
+        setEmptyTrashError(null);
         setQueueingEmptyTrash(true);
 
         try {
@@ -326,9 +331,10 @@ export default function AdminFilesIndex({
 
             trackPendingTrash(jobId);
             setEmptyTrashDialogOpen(false);
+            setEmptyTrashError(null);
             toast.info(t('files.toasts.trashEmptying'));
         } catch (error) {
-            toast.error(
+            setEmptyTrashError(
                 error instanceof Error
                     ? error.message
                     : t('files.toasts.trashEmptyFailed'),
@@ -619,11 +625,29 @@ export default function AdminFilesIndex({
 
             <ConfirmDestructiveDialog
                 open={emptyTrashDialogOpen}
-                onOpenChange={setEmptyTrashDialogOpen}
-                title={t('files.toolbar.emptyTrashTitle')}
-                description={t('files.toolbar.emptyTrashDescription')}
+                onOpenChange={(open) => {
+                    if (!open && queueingEmptyTrash) {
+                        return;
+                    }
+
+                    setEmptyTrashDialogOpen(open);
+
+                    if (!open) {
+                        setEmptyTrashError(null);
+                    }
+                }}
+                title={t('files.toolbar.emptyTrashTitle', {
+                    count: trashTotal,
+                })}
+                description={t('files.toolbar.emptyTrashDescription', {
+                    count: trashTotal,
+                })}
                 confirmLabel={t('files.toolbar.emptyTrash')}
+                typedConfirmation={t('files.toolbar.emptyTrashPhrase', {
+                    count: trashTotal,
+                })}
                 confirming={queueingEmptyTrash}
+                error={emptyTrashError}
                 onConfirm={() => {
                     void emptyTrash();
                 }}

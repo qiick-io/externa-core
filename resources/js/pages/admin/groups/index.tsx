@@ -38,6 +38,7 @@ import { avatarToneClass } from '@/lib/avatar-tone';
 import { filterValuesToParams, parseFilterValues } from '@/lib/filter-bar';
 import { resetFilterParams } from '@/lib/filter-bar-reset';
 import type { FilterDefinition, FilterValues } from '@/lib/filter-bar';
+import { firstInertiaError } from '@/lib/first-inertia-error';
 import { listPerPageQuery, normalizePaginated } from '@/lib/pagination';
 import type { LaravelPaginated } from '@/lib/pagination';
 import { cn } from '@/lib/utils';
@@ -121,6 +122,7 @@ export default function AdminGroupsIndex({
         number | null
     >(null);
     const [confirmingDestructive, setConfirmingDestructive] = useState(false);
+    const [confirmError, setConfirmError] = useState<string | null>(null);
 
     const deepLink = useDrawerDeepLink({
         onEdit: (id) => {
@@ -587,8 +589,13 @@ export default function AdminGroupsIndex({
             <ConfirmDestructiveDialog
                 open={pendingBulkAction !== null}
                 onOpenChange={(open) => {
+                    if (!open && confirmingDestructive) {
+                        return;
+                    }
+
                     if (!open) {
                         setPendingBulkAction(null);
+                        setConfirmError(null);
                     }
                 }}
                 title={
@@ -610,12 +617,21 @@ export default function AdminGroupsIndex({
                         ? t('confirmDestructive.deletePermanently')
                         : t('common.delete')
                 }
+                typedConfirmation={
+                    pendingBulkAction === 'force_delete'
+                        ? t('confirmDestructive.bulkForcePhrase', {
+                              count: selected.length,
+                          })
+                        : undefined
+                }
                 confirming={confirmingDestructive}
+                error={confirmError}
                 onConfirm={() => {
                     if (pendingBulkAction === null) {
                         return;
                     }
 
+                    setConfirmError(null);
                     setConfirmingDestructive(true);
                     router.post(
                         groupsRoutes.bulkActions.url(),
@@ -626,8 +642,16 @@ export default function AdminGroupsIndex({
                             onSuccess: () => {
                                 setRowSelection({});
                                 setPendingBulkAction(null);
+                                setConfirmError(null);
                             },
-                            onError: () => setPendingBulkAction(null),
+                            onError: (errors) => {
+                                setConfirmError(
+                                    firstInertiaError(
+                                        errors,
+                                        t('groups.confirm.actionFailed'),
+                                    ),
+                                );
+                            },
                         },
                     );
                 }}
@@ -636,8 +660,13 @@ export default function AdminGroupsIndex({
             <ConfirmDestructiveDialog
                 open={pendingForceDeleteGroupId !== null}
                 onOpenChange={(open) => {
+                    if (!open && confirmingDestructive) {
+                        return;
+                    }
+
                     if (!open) {
                         setPendingForceDeleteGroupId(null);
+                        setConfirmError(null);
                     }
                 }}
                 title={
@@ -651,19 +680,31 @@ export default function AdminGroupsIndex({
                 confirmLabel={t('confirmDestructive.deletePermanently')}
                 typedConfirmation={pendingForceDeleteGroup?.name}
                 confirming={confirmingDestructive}
+                error={confirmError}
                 onConfirm={() => {
                     if (pendingForceDeleteGroupId === null) {
                         return;
                     }
 
+                    setConfirmError(null);
                     setConfirmingDestructive(true);
                     router.delete(
                         groupsRoutes.forceDelete.url(pendingForceDeleteGroupId),
                         {
                             preserveScroll: true,
                             onFinish: () => setConfirmingDestructive(false),
-                            onSuccess: () => setPendingForceDeleteGroupId(null),
-                            onError: () => setPendingForceDeleteGroupId(null),
+                            onSuccess: () => {
+                                setPendingForceDeleteGroupId(null);
+                                setConfirmError(null);
+                            },
+                            onError: (errors) => {
+                                setConfirmError(
+                                    firstInertiaError(
+                                        errors,
+                                        t('groups.confirm.actionFailed'),
+                                    ),
+                                );
+                            },
                         },
                     );
                 }}

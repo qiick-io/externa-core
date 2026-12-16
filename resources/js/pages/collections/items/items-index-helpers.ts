@@ -78,6 +78,32 @@ export function itemLabel(row: ItemRow): string | null {
 }
 
 /**
+ * Typed confirmation target for permanent item delete. Multiline titles cannot
+ * be entered in the single-line confirm input, so fall back to `#id` (M2).
+ */
+export function itemForceDeleteConfirmationTarget(
+    row: ItemRow | undefined,
+    itemId: number | null,
+): string | undefined {
+    if (itemId === null) {
+        return undefined;
+    }
+
+    const label = row ? itemLabel(row) : null;
+
+    if (
+        typeof label === 'string' &&
+        label.length > 0 &&
+        !label.includes('\n') &&
+        !label.includes('\r')
+    ) {
+        return label;
+    }
+
+    return `#${itemId}`;
+}
+
+/**
  * Hydrate advanced filter builder from URL/Inertia filters.
  * Title quick-search is mirrored into a title/_contains rule so the builder
  * can edit/clear the same filter the search box shows.

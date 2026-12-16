@@ -4,6 +4,7 @@ import { useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { RoleMultiSelect } from '@/components/admin/role-multi-select';
 import { UserGroupMultiSelect } from '@/components/admin/user-group-multi-select';
+import { FormFooterActions } from '@/components/form-footer-actions';
 import { PasswordInput } from '@/components/password-input';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -368,6 +369,7 @@ export function UserFormDrawer({
                                 initialRoles={editing?.roles}
                                 disabled={readOnly}
                                 aria-label={t('users.columns.roles')}
+                                aria-required={roleIsRequired || undefined}
                                 placeholder={
                                     roleIsRequired
                                         ? t('users.form.selectAtLeastOneRole')
@@ -404,20 +406,27 @@ export function UserFormDrawer({
                     </FieldGroup>
                 </DrawerBody>
 
-                <DrawerFooter className="flex flex-row justify-end gap-2">
-                    <Button
-                        type="button"
-                        variant="outline"
-                        onClick={() => onCancel?.()}
-                    >
-                        {t('common.cancel')}
-                    </Button>
-                    {!readOnly && (
-                        <Button type="submit" disabled={form.processing}>
-                            {editing
-                                ? t('common.save')
-                                : t('users.form.create')}
+                <DrawerFooter>
+                    {readOnly ? (
+                        <Button
+                            type="button"
+                            variant="outline"
+                            onClick={() => onCancel?.()}
+                        >
+                            {t('common.cancel')}
                         </Button>
+                    ) : (
+                        <FormFooterActions
+                            primaryLabel={
+                                editing
+                                    ? t('users.form.save')
+                                    : t('users.form.create')
+                            }
+                            primaryType="submit"
+                            onCancel={() => onCancel?.()}
+                            isProcessing={form.processing}
+                            data-test="user-form"
+                        />
                     )}
                 </DrawerFooter>
             </form>

@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import CollectionSlugController from '@/actions/App/Http/Controllers/Collections/CollectionSlugController';
 import { LucideIconPicker } from '@/components/collections/field-settings/lucide-icon-picker';
-import { Button } from '@/components/ui/button';
+import { FormFooterActions } from '@/components/form-footer-actions';
 import { Checkbox } from '@/components/ui/checkbox';
 import {
     DrawerBody,
@@ -170,13 +170,16 @@ export function CollectionFormDrawer({
                     summary={t('a11y.fixHighlightedFields')}
                 />
                 <DrawerBody>
+                    <p className="mb-4 text-sm text-muted-foreground">
+                        {t('collections.meta.requiredHint')}
+                    </p>
                     <FieldGroup className="gap-4">
                         <Field
                             data-invalid={form.errors.name ? true : undefined}
                         >
                             <FieldLabel htmlFor="collection_drawer_name">
-                                {t('collections.meta.name')}{' '}
-                                <span className="text-destructive">*</span>
+                                {t('collections.meta.name')}
+                                {' *'}
                             </FieldLabel>
                             <Input
                                 id="collection_drawer_name"
@@ -208,8 +211,8 @@ export function CollectionFormDrawer({
                         </Field>
                         <Field data-invalid={slugError ? true : undefined}>
                             <FieldLabel htmlFor="collection_drawer_slug">
-                                {t('collections.meta.slug')}{' '}
-                                <span className="text-destructive">*</span>
+                                {t('collections.meta.slug')}
+                                {' *'}
                             </FieldLabel>
                             <Input
                                 id="collection_drawer_slug"
@@ -684,15 +687,19 @@ export function CollectionFormDrawer({
                     </FieldGroup>
                 </DrawerBody>
 
-                <DrawerFooter className="flex flex-row justify-end gap-2">
-                    <Button type="button" variant="outline" onClick={onCancel}>
-                        {t('collections.meta.cancel')}
-                    </Button>
-                    <Button type="submit" disabled={form.processing}>
-                        {editing
-                            ? t('collections.meta.save')
-                            : t('collections.meta.create')}
-                    </Button>
+                <DrawerFooter>
+                    <FormFooterActions
+                        primaryLabel={
+                            editing
+                                ? t('collections.meta.save')
+                                : t('collections.meta.create')
+                        }
+                        primaryType="submit"
+                        cancelLabel={t('collections.meta.cancel')}
+                        onCancel={onCancel}
+                        isProcessing={form.processing}
+                        data-test="collection-form"
+                    />
                 </DrawerFooter>
             </form>
         </DrawerContent>

@@ -1026,8 +1026,9 @@
             "createDescription": "Collection erstellen. Der Slug wird aus dem Namen erzeugt, sofern du ihn nicht änderst.",
             "editDescription": "Name, Beschreibung, Status, Symbol und Farbe aktualisieren. Die Singleton-Einstellung kann nach der Erstellung nicht geändert werden.",
             "cancel": "Abbrechen",
-            "save": "Speichern",
-            "create": "Erstellen"
+            "save": "Collection speichern",
+            "create": "Collection erstellen",
+            "requiredHint": "Mit * markierte Felder sind erforderlich."
         },
         "list": {
             "name": "Name",
@@ -1567,7 +1568,8 @@
             "bulkForceDeleteTitle_one": "{{count}} ausgewählte Collection endgültig löschen?",
             "bulkForceDeleteTitle_other": "{{count}} ausgewählte Collections endgültig löschen?",
             "bulkForceDeleteDescription": "Ausgewählte Collections werden dauerhaft entfernt. Das kann nicht rückgängig gemacht werden.",
-            "bulkForceDeleteTitleNamed": "Collection „{{name}}“ endgültig löschen?"
+            "bulkForceDeleteTitleNamed": "Collection „{{name}}“ endgültig löschen?",
+            "actionFailed": "Aktion fehlgeschlagen"
         },
         "translatableLockedHintConvert": "Hier gesperrt, weil das Feld bereits Inhalte hat. Nutzen Sie Typ ändern / konvertieren, um Werte sicher zu migrieren (oder legen Sie ein neues Feld an).",
         "convert": {
@@ -2797,9 +2799,13 @@
             "selectedCount_other": "{{count}} ausgewählt",
             "clearSelection": "Auswahl aufheben",
             "emptyTrash": "Papierkorb leeren",
-            "emptyTrashTitle": "Papierkorb leeren?",
-            "emptyTrashDescription": "Alle Elemente im Papierkorb werden samt gespeicherter Dateien endgültig gelöscht. Das lässt sich nicht rückgängig machen. Der Vorgang läuft im Hintergrund, du erhältst eine Benachrichtigung, sobald er abgeschlossen ist.",
-            "uploadOptions": "Weitere Upload-Optionen"
+            "emptyTrashTitle_one": "Papierkorb leeren ({{count}} Element)?",
+            "emptyTrashTitle_other": "Papierkorb leeren ({{count}} Elemente)?",
+            "emptyTrashDescription_one": "{{count}} Element im Papierkorb wird samt gespeicherter Dateien endgültig gelöscht. Das lässt sich nicht rückgängig machen. Der Vorgang läuft im Hintergrund, du erhältst eine Benachrichtigung, sobald er abgeschlossen ist.",
+            "emptyTrashDescription_other": "{{count}} Elemente im Papierkorb werden samt gespeicherter Dateien endgültig gelöscht. Das lässt sich nicht rückgängig machen. Der Vorgang läuft im Hintergrund, du erhältst eine Benachrichtigung, sobald er abgeschlossen ist.",
+            "uploadOptions": "Weitere Upload-Optionen",
+            "emptyTrashPhrase_one": "{{count}} aus Papierkorb leeren",
+            "emptyTrashPhrase_other": "{{count}} aus Papierkorb leeren"
         },
         "sort": {
             "name": "Name",
@@ -2978,9 +2984,13 @@
         "deleteMessageTitle": "Diese Nachricht löschen?",
         "deleteMessageDescription": "Die Nachricht wird für alle aus dem Chat entfernt.",
         "deleteDirectChatTitle": "Diesen Chat löschen?",
-        "deleteDirectChatDescription": "Der Chat wird aus deinen Chats entfernt."
+        "deleteDirectChatDescription": "Der Chat wird aus deinen Chats entfernt.",
+        "bulkForcePhrase_one": "{{count}} endgültig löschen",
+        "bulkForcePhrase_other": "{{count}} endgültig löschen",
+        "actionFailed": "Aktion fehlgeschlagen"
     },
     "itemConfirm": {
+        "actionFailed": "Aktion fehlgeschlagen",
         "deleteTitle": "Item „{{name}}“ löschen?",
         "deleteDescription": "Dieses Item wird soft-gelöscht und aus der aktiven Liste entfernt.",
         "forceDeleteTitle": "Item „{{name}}“ endgültig löschen?",
@@ -3012,7 +3022,8 @@
             "bulkDeleteDescription": "Ausgewählte Benutzer werden soft-gelöscht.",
             "bulkForceDeleteTitle_one": "{{count}} ausgewählten Benutzer endgültig löschen?",
             "bulkForceDeleteTitle_other": "{{count}} ausgewählte Benutzer endgültig löschen?",
-            "bulkForceDeleteDescription": "Ausgewählte Benutzer werden dauerhaft entfernt. Das kann nicht rückgängig gemacht werden."
+            "bulkForceDeleteDescription": "Ausgewählte Benutzer werden dauerhaft entfernt. Das kann nicht rückgängig gemacht werden.",
+            "actionFailed": "Aktion fehlgeschlagen"
         },
         "title": "Benutzer",
         "newUser": "Neuer Benutzer",
@@ -3048,7 +3059,8 @@
             "selectAtLeastOneRole": "Mindestens eine Rolle auswählen",
             "selectRoles": "Rollen auswählen…",
             "groupsHint": "Gruppenrollen werden für Admin-Berechtigungen und Sammlungs-/Dateizugriff mit den direkten Rollen vereint.",
-            "create": "Erstellen"
+            "create": "Benutzer erstellen",
+            "save": "Benutzer speichern"
         }
     },
     "groups": {
@@ -3060,7 +3072,8 @@
             "bulkForceDeleteTitle_other": "{{count}} ausgewählte Gruppen endgültig löschen?",
             "bulkForceDeleteDescription": "Ausgewählte Gruppen werden dauerhaft entfernt. Das kann nicht rückgängig gemacht werden.",
             "forceDeleteTitle": "Gruppe „{{name}}“ endgültig löschen?",
-            "forceDeleteDescription": "Diese Gruppe wird dauerhaft entfernt. Das kann nicht rückgängig gemacht werden."
+            "forceDeleteDescription": "Diese Gruppe wird dauerhaft entfernt. Das kann nicht rückgängig gemacht werden.",
+            "actionFailed": "Aktion fehlgeschlagen"
         },
         "title": "Gruppen",
         "newGroup": "Neue Gruppe",
@@ -3084,7 +3097,9 @@
             "descriptionLabel": "Beschreibung",
             "rolesHint": "Mitglieder erben die Spatie-Berechtigungen und Sammlungs-/Dateizugriffsmatrizen dieser Rollen.",
             "users": "Benutzer",
-            "create": "Erstellen"
+            "create": "Gruppe erstellen",
+            "save": "Gruppe speichern",
+            "requiredHint": "Mit * markierte Felder sind erforderlich."
         }
     },
     "pendingToolCalls": {
@@ -3287,7 +3302,8 @@
             "confirm": "Zugriff widerrufen"
         },
         "tabApps": "Apps",
-        "tabClients": "Clients"
+        "tabClients": "Clients",
+        "tabsLabel": "Ansichten vernetzter Apps"
     },
     "apiKeys": {
         "form": {

@@ -48,6 +48,8 @@ export type PaginatedMultiSelectProps = {
      * back to the placeholder; pass the field label when the picker has no visible label.
      */
     'aria-label'?: string;
+    /** Semantic required state for create forms (F3); mirrors a native control. */
+    'aria-required'?: boolean | 'true' | 'false';
 };
 
 function mapResponse(data: unknown): Paginated<AdminSelectOption> {
@@ -123,6 +125,7 @@ export function PaginatedMultiSelect({
     className,
     showUserDetails = false,
     'aria-label': ariaLabel,
+    'aria-required': ariaRequired,
 }: PaginatedMultiSelectProps) {
     const { t } = useTranslation();
     const [open, setOpen] = useState(false);
@@ -278,6 +281,7 @@ export function PaginatedMultiSelect({
                     role="combobox"
                     aria-expanded={open}
                     aria-label={ariaLabel ?? placeholder}
+                    aria-required={ariaRequired}
                     disabled={disabled}
                     className={cn(
                         'w-full justify-between font-normal focus-visible:ring-offset-0',

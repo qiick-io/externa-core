@@ -126,6 +126,8 @@ class FileController extends Controller
                 'per_page' => $paginator->perPage(),
                 'total' => $paginator->total(),
             ],
+            // Full trash scope for empty-trash confirmation (not the filtered page total).
+            'trashTotal' => File::query()->onlyTrashed()->count(),
             'parentId' => $parentId,
             'breadcrumbs' => $breadcrumbs,
             'filters' => [

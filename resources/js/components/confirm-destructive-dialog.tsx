@@ -11,6 +11,7 @@ import {
     AlertDialogHeader,
     AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
+import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useReturnFocus } from '@/hooks/use-return-focus';
@@ -23,6 +24,8 @@ export type ConfirmDestructiveDialogProps = {
     confirmLabel?: string;
     cancelLabel?: string;
     confirming?: boolean;
+    /** Server or client failure kept inside the open dialog for retry or cancel. */
+    error?: string | null;
     /** Selector for an invoking control that may be replaced while the dialog is open. */
     returnFocusTargetSelector?: string;
     onConfirm: () => void;
@@ -36,7 +39,8 @@ export type ConfirmDestructiveDialogProps = {
 /**
  * Shared Cancel / Delete confirmation for destructive admin actions.
  * Esc dismiss maps to Cancel (not confirm). Overlay click does not dismiss
- * (AlertDialog default).
+ * (AlertDialog default). Failures stay announced in the dialog while open;
+ * dismissal is ignored while `confirming` (M1).
  */
 export function ConfirmDestructiveDialog({
     open,
@@ -46,6 +50,7 @@ export function ConfirmDestructiveDialog({
     confirmLabel,
     cancelLabel,
     confirming = false,
+    error = null,
     returnFocusTargetSelector,
     onConfirm,
     typedConfirmation,
@@ -66,9 +71,19 @@ export function ConfirmDestructiveDialog({
     const typedMatches =
         !requiresTypedConfirmation || typedValue === typedConfirmation;
     const confirmDisabled = confirming || !typedMatches;
+    const hasError = typeof error === 'string' && error.length > 0;
 
     return (
-        <AlertDialog open={open} onOpenChange={onOpenChange}>
+        <AlertDialog
+            open={open}
+            onOpenChange={(nextOpen) => {
+                if (!nextOpen && confirming) {
+                    return;
+                }
+
+                onOpenChange(nextOpen);
+            }}
+        >
             <AlertDialogContent
                 onOpenAutoFocus={returnFocus.onOpenAutoFocus}
                 onCloseAutoFocus={returnFocus.onCloseAutoFocus}
@@ -113,6 +128,14 @@ export function ConfirmDestructiveDialog({
                             }}
                         />
                     </div>
+                ) : null}
+                {hasError ? (
+                    <Alert
+                        variant="destructive"
+                        data-test="confirm-destructive-error"
+                    >
+                        <AlertDescription>{error}</AlertDescription>
+                    </Alert>
                 ) : null}
                 <AlertDialogFooter className="gap-2 sm:justify-end">
                     <AlertDialogCancel disabled={confirming}>

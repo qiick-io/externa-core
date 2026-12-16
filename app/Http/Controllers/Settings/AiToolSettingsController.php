@@ -109,9 +109,9 @@ class AiToolSettingsController extends Controller
             'write_tools' => $requested,
         ]);
 
-        $redirect = redirect()
-            ->route('ai-settings.tools.edit')
-            ->with('success', __('AI write tool settings saved.'));
+        // Routine save uses the page's inline Saved status only (FB2); keep the
+        // independent deprecated-model warning as a flash notification.
+        $redirect = redirect()->route('ai-settings.tools.edit');
         $deprecatedModelNames = array_map(
             static fn (AiConfiguredModelData $configuredModel): string => (string) $configuredModel->model,
             $this->modelCatalog->deprecatedConfiguredModels(),

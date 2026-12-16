@@ -1,20 +1,23 @@
 import { router } from '@inertiajs/react';
 import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import ItemController from '@/actions/App/Http/Controllers/Collections/ItemController';
 import ItemTrashController from '@/actions/App/Http/Controllers/Collections/ItemTrashController';
+import { firstInertiaError } from '@/lib/first-inertia-error';
 import type { ItemRow } from '@/types';
 
 /**
  * Row selection and the destructive actions of a collection's items page:
  * bulk restore / delete / force delete, single delete and single force delete,
  * each behind its confirm dialog. The selection clears when the collection or
- * the trash view changes.
+ * the trash view changes. Failures stay in the open dialog for retry (M1).
  */
 export function useItemsListSelection(
     collectionId: number,
     rows: ItemRow[],
     isTrashed: boolean,
 ) {
+    const { t } = useTranslation();
     const [deleteItemId, setDeleteItemId] = useState<number | null>(null);
     const [pendingBulkAction, setPendingBulkAction] = useState<
         'delete' | 'force_delete' | null
@@ -23,6 +26,7 @@ export function useItemsListSelection(
         number | null
     >(null);
     const [confirmingDestructive, setConfirmingDestructive] = useState(false);
+    const [confirmError, setConfirmError] = useState<string | null>(null);
     const [selected, setSelected] = useState<number[]>([]);
 
     const [previousSelectionScope, setPreviousSelectionScope] = useState({
@@ -67,6 +71,7 @@ export function useItemsListSelection(
             return;
         }
 
+        setConfirmError(null);
         setConfirmingDestructive(true);
         router.delete(
             ItemController.destroy.url({
@@ -76,8 +81,18 @@ export function useItemsListSelection(
             {
                 preserveScroll: true,
                 onFinish: () => setConfirmingDestructive(false),
-                onSuccess: () => setDeleteItemId(null),
-                onError: () => setDeleteItemId(null),
+                onSuccess: () => {
+                    setDeleteItemId(null);
+                    setConfirmError(null);
+                },
+                onError: (errors) => {
+                    setConfirmError(
+                        firstInertiaError(
+                            errors,
+                            t('itemConfirm.actionFailed'),
+                        ),
+                    );
+                },
             },
         );
     };
@@ -87,6 +102,7 @@ export function useItemsListSelection(
             return;
         }
 
+        setConfirmError(null);
         setConfirmingDestructive(true);
         router.post(
             ItemTrashController.bulk.url(collectionId),
@@ -97,8 +113,16 @@ export function useItemsListSelection(
                 onSuccess: () => {
                     setSelected([]);
                     setPendingBulkAction(null);
+                    setConfirmError(null);
                 },
-                onError: () => setPendingBulkAction(null),
+                onError: (errors) => {
+                    setConfirmError(
+                        firstInertiaError(
+                            errors,
+                            t('itemConfirm.actionFailed'),
+                        ),
+                    );
+                },
             },
         );
     };
@@ -108,6 +132,7 @@ export function useItemsListSelection(
             return;
         }
 
+        setConfirmError(null);
         setConfirmingDestructive(true);
         router.delete(
             ItemTrashController.forceDelete.url({
@@ -117,8 +142,18 @@ export function useItemsListSelection(
             {
                 preserveScroll: true,
                 onFinish: () => setConfirmingDestructive(false),
-                onSuccess: () => setPendingForceDeleteItemId(null),
-                onError: () => setPendingForceDeleteItemId(null),
+                onSuccess: () => {
+                    setPendingForceDeleteItemId(null);
+                    setConfirmError(null);
+                },
+                onError: (errors) => {
+                    setConfirmError(
+                        firstInertiaError(
+                            errors,
+                            t('itemConfirm.actionFailed'),
+                        ),
+                    );
+                },
             },
         );
     };
@@ -136,6 +171,8 @@ export function useItemsListSelection(
         pendingForceDeleteItemId,
         setPendingForceDeleteItemId,
         confirmingDestructive,
+        confirmError,
+        setConfirmError,
         confirmDelete,
         confirmBulkAction,
         confirmForceDelete,

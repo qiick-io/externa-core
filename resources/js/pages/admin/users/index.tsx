@@ -32,6 +32,7 @@ import { seedUserPrompt, seedUsersBulkPrompt } from '@/lib/ai-open';
 import { filterValuesToParams, parseFilterValues } from '@/lib/filter-bar';
 import { resetFilterParams } from '@/lib/filter-bar-reset';
 import type { FilterDefinition, FilterValues } from '@/lib/filter-bar';
+import { firstInertiaError } from '@/lib/first-inertia-error';
 import { listPerPageQuery, normalizePaginated } from '@/lib/pagination';
 import type { LaravelPaginated } from '@/lib/pagination';
 import usersRoutes from '@/routes/users';
@@ -123,6 +124,7 @@ export default function AdminUsersIndex({
         'delete' | 'force_delete' | null
     >(null);
     const [confirmingBulk, setConfirmingBulk] = useState(false);
+    const [confirmError, setConfirmError] = useState<string | null>(null);
 
     const deepLink = useDrawerDeepLink({
         onEdit: (id) => {
@@ -582,8 +584,13 @@ export default function AdminUsersIndex({
             <ConfirmDestructiveDialog
                 open={pendingBulkAction !== null}
                 onOpenChange={(open) => {
+                    if (!open && confirmingBulk) {
+                        return;
+                    }
+
                     if (!open) {
                         setPendingBulkAction(null);
+                        setConfirmError(null);
                     }
                 }}
                 title={
@@ -605,12 +612,21 @@ export default function AdminUsersIndex({
                         ? t('confirmDestructive.deletePermanently')
                         : t('common.delete')
                 }
+                typedConfirmation={
+                    pendingBulkAction === 'force_delete'
+                        ? t('confirmDestructive.bulkForcePhrase', {
+                              count: selected.length,
+                          })
+                        : undefined
+                }
                 confirming={confirmingBulk}
+                error={confirmError}
                 onConfirm={() => {
                     if (pendingBulkAction === null) {
                         return;
                     }
 
+                    setConfirmError(null);
                     setConfirmingBulk(true);
                     router.post(
                         usersRoutes.bulkActions.url(),
@@ -621,8 +637,16 @@ export default function AdminUsersIndex({
                             onSuccess: () => {
                                 setRowSelection({});
                                 setPendingBulkAction(null);
+                                setConfirmError(null);
                             },
-                            onError: () => setPendingBulkAction(null),
+                            onError: (errors) => {
+                                setConfirmError(
+                                    firstInertiaError(
+                                        errors,
+                                        t('users.confirm.actionFailed'),
+                                    ),
+                                );
+                            },
                         },
                     );
                 }}
