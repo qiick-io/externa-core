@@ -231,7 +231,7 @@ export function M2aFieldInput({
                                         <ButtonGroup>
                                             <Button
                                                 type="button"
-                                                variant="primary-outline"
+                                                variant="outline"
                                                 size="icon"
                                                 disabled={blockIndex === 0}
                                                 aria-label={t(
@@ -245,7 +245,7 @@ export function M2aFieldInput({
                                             </Button>
                                             <Button
                                                 type="button"
-                                                variant="primary-outline"
+                                                variant="outline"
                                                 size="icon"
                                                 disabled={
                                                     blockIndex ===

@@ -163,7 +163,7 @@ export function TransformPresetsField({
                     variant="primary-outline"
                     onClick={openCreate}
                 >
-                    <Plus className="size-4" />
+                    <Plus className="size-4" aria-hidden="true" />
                     {t('settings.project.presetAdd')}
                 </Button>
             </div>

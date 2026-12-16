@@ -450,7 +450,7 @@ export function BlocksFieldInput({
                                         <ButtonGroup>
                                             <Button
                                                 type="button"
-                                                variant="primary-outline"
+                                                variant="outline"
                                                 size="icon"
                                                 disabled={index === 0}
                                                 aria-label={t(
@@ -464,7 +464,7 @@ export function BlocksFieldInput({
                                             </Button>
                                             <Button
                                                 type="button"
-                                                variant="primary-outline"
+                                                variant="outline"
                                                 size="icon"
                                                 disabled={
                                                     index === blocks.length - 1
