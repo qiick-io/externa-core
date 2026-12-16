@@ -44,5 +44,6 @@
     "resources/js/lib/password-strength.ts": "Keep the bcrypt byte limit in the strength check until Externa switches its password hashing algorithm.",
     "resources/js/components/notifications/notification-row.tsx": "Externa renders rows in its existing notification drawer and keeps that centre until the separate adoption in #776.",
     "resources/js/components/notifications/use-notifications-feed.ts": "Externa keeps its existing notification fetch and refresh flow until the separate adoption in #776.",
-    "resources/js/components/admin/data-table-content.tsx": "The product data table renders its rows inline and does not use this registry module. Remove this override when adopting the shared DataTable content split."
+    "resources/js/components/admin/data-table-content.tsx": "The product data table renders its rows inline and does not use this registry module. Remove this override when adopting the shared DataTable content split.",
+    "resources/js/components/ui/button.tsx": "Adopts the shared primary-outline form action variant ahead of this product\u2019s registry pin. Remove this override when the pin contains the variant."
 }

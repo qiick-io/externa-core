@@ -112,6 +112,3 @@ export const FIELD_KEY_PATTERN = /^[a-z0-9]+(?:[-_][a-z0-9]+)*$/;
 
 /** Entity slug shape after slugify (hyphens only, matches Laravel `Str::slug`). */
 export const SLUG_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
-
-/** Collection slug shape (alias kept for existing imports). */
-export const COLLECTION_SLUG_PATTERN = SLUG_PATTERN;
