@@ -1,6 +1,6 @@
 import { FormValidationFocus } from '@/hooks/use-focus-first-invalid';
 import { Form, Head, Link, usePage } from '@inertiajs/react';
-import { CircleCheck } from 'lucide-react';
+import { Volume2, CircleCheck } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import NotificationPreferencesController from '@/actions/App/Http/Controllers/Settings/NotificationPreferencesController';
@@ -573,12 +573,13 @@ export default function Profile({
                                     <div>
                                         <Button
                                             type="button"
-                                            variant="outline"
+                                            variant="primary-outline"
                                             data-test="notification-sounds-test"
                                             onClick={() => {
                                                 playTestSound();
                                             }}
                                         >
+                                            <Volume2 aria-hidden="true" />
                                             {t(
                                                 'settings.notificationSounds.test',
                                             )}
