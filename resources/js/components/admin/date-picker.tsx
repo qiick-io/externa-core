@@ -25,6 +25,20 @@ import {
     isDatePickerTimeZone,
 } from '@/lib/date-picker';
 
+/** Placement sides Radix may choose for the calendar popover. */
+type DatePickerPopoverSide = 'top' | 'bottom' | 'left' | 'right';
+
+function isDatePickerPopoverSide(
+    side: string | null,
+): side is DatePickerPopoverSide {
+    return (
+        side === 'top' ||
+        side === 'bottom' ||
+        side === 'left' ||
+        side === 'right'
+    );
+}
+
 type DatePickerProps = {
     'data-test'?: string;
     label: string;
@@ -90,6 +104,10 @@ export function DatePicker({
     const [edit, setEdit] = useState<DatePickerEdit | null>(null);
     const [isValidationVisible, setIsValidationVisible] = useState(false);
     const [today, setToday] = useState<Date>();
+    // Lock the first collision-chosen side so month navigation never flips the popover away from the pointer.
+    const [lockedPopoverSide, setLockedPopoverSide] = useState<
+        DatePickerPopoverSide | undefined
+    >();
     // The regional locale orders the typed date; the calendar uses its closest translation.
     const language = appLocale(i18n.language);
     const locale = getCalendarLocale(language);
@@ -167,6 +185,7 @@ export function DatePicker({
     const handleOpenChange = (isOpen: boolean): void => {
         if (!isOpen) {
             setToday(undefined);
+            setLockedPopoverSide(undefined);
 
             return;
         }
@@ -184,6 +203,22 @@ export function DatePicker({
                 ),
             ),
         );
+    };
+
+
+    const lockPopoverSideFromNode = (node: HTMLDivElement | null): void => {
+        if (node === null || lockedPopoverSide !== undefined) {
+            return;
+        }
+
+        // Radix writes data-side after the first place; read it on the next frame.
+        requestAnimationFrame(() => {
+            const placedSide = node.getAttribute('data-side');
+
+            if (isDatePickerPopoverSide(placedSide)) {
+                setLockedPopoverSide(placedSide);
+            }
+        });
     };
 
     const commit = (next: string | null): void => {
@@ -267,8 +302,11 @@ export function DatePicker({
                     </PopoverTrigger>
                 </div>
                 <PopoverContent
+                    ref={lockPopoverSideFromNode}
                     aria-label={pickerLabel}
                     align="end"
+                    side={lockedPopoverSide}
+                    avoidCollisions={lockedPopoverSide === undefined}
                     className="w-auto p-0"
                 >
                     <Calendar
@@ -309,6 +347,7 @@ export function DatePicker({
                                 ),
                             );
                             setToday(undefined);
+                            setLockedPopoverSide(undefined);
                         }}
                     />
                     <div className="flex justify-end gap-2 border-t p-2">
@@ -319,6 +358,7 @@ export function DatePicker({
                                 onClick={() => {
                                     commit(null);
                                     setToday(undefined);
+                                    setLockedPopoverSide(undefined);
                                 }}
                             >
                                 {t('datePicker.clear')}
@@ -327,7 +367,10 @@ export function DatePicker({
                         <Button
                             type="button"
                             variant="outline"
-                            onClick={() => setToday(undefined)}
+                            onClick={() => {
+                                setToday(undefined);
+                                setLockedPopoverSide(undefined);
+                            }}
                         >
                             {t('datePicker.close')}
                         </Button>

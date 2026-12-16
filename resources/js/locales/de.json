@@ -483,6 +483,10 @@
                 "files": "Dateien",
                 "mcp": "MCP"
             },
+            "resourceDescriptions": {
+                "collections": "Kein Zugriff blendet Sammlungen aus. Lesen listet und liest Einträge. Schreiben erstellt, aktualisiert und löscht Einträge innerhalb der Berechtigungen des Eigentümers und der gewählten Sammlungen.",
+                "files": "Kein Zugriff blendet Dateien aus. Lesen listet und lädt Dateien herunter. Schreiben lädt Dateien hoch und ändert sie innerhalb der Berechtigungen des Eigentümers."
+            },
             "legacyMcp": {
                 "badge": "Nur MCP (migriert)",
                 "help": "Aus 1.5 übernommen: Dieser Schlüssel erreicht MCP, hat aber keinen Scope für Collections oder Dateien. Für Zugriff einen neuen Schlüssel mit den nötigen Scopes ausstellen und diesen widerrufen."
@@ -3318,7 +3322,7 @@
         },
         "scopes": {
             "legend": "Berechtigungen",
-            "description": "Was der Schlüssel mit jeder Ressource tun darf. Schreiben schließt Lesen ein.",
+            "description": "Jede Zeile benennt eine Ressource. Kein Zugriff verweigert sie. Lesen erlaubt Anzeigen. Schreiben schließt Lesen ein und erlaubt Änderungen. Die Zeile unter jeder Bezeichnung sagt, was das für die Ressource bedeutet, genau wie der Server es erlaubt.",
             "none": "Kein Zugriff",
             "unavailable": "Mit Ihrem Konto können Sie keinen Zugriff auf diese Ressource gewähren.",
             "unavailableLevel": "Die gewählte Zugriffsstufe ist nicht verfügbar. Wählen Sie eine andere Stufe.",

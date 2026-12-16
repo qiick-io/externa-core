@@ -106,6 +106,7 @@ export function ApiKeyCreateDialog({
     const resources = SCOPE_RESOURCES.map((resource) => ({
         resource,
         label: t(`settings.apiKeys.resources.${resource}`),
+        description: t(`settings.apiKeys.resourceDescriptions.${resource}`),
         availableActions: SCOPE_ACTIONS.filter((action) =>
             grantableScopes.includes(`${resource}:${action}`),
         ),

@@ -488,6 +488,10 @@
                 "files": "File",
                 "mcp": "MCP"
             },
+            "resourceDescriptions": {
+                "collections": "Nessun accesso nasconde le collezioni. Lettura elenca e legge gli elementi. Scrittura crea, aggiorna ed elimina elementi entro i permessi del proprietario e le collezioni selezionate.",
+                "files": "Nessun accesso nasconde i file. Lettura elenca e scarica i file. Scrittura carica e modifica i file entro i permessi del proprietario."
+            },
             "legacyMcp": {
                 "badge": "Solo MCP (migrata)",
                 "help": "Mantenuta dalla 1.5: questa chiave raggiunge MCP ma non ha scope per collezioni o file. Per dare accesso, emetti una nuova chiave con gli scope necessari e revoca questa."
@@ -3372,7 +3376,7 @@
         },
         "scopes": {
             "legend": "Permessi",
-            "description": "Cosa può fare la chiave con ogni risorsa. La scrittura include la lettura.",
+            "description": "Ogni riga nomina una risorsa. Nessun accesso la nega. Lettura consente di visualizzare. Scrittura include Lettura e consente modifiche. La riga sotto ogni etichetta spiega cosa significa per quella risorsa, in linea con ciò che il server consente.",
             "none": "Nessun accesso",
             "unavailable": "Il tuo account non può concedere l’accesso a questa risorsa.",
             "unavailableLevel": "Il livello di accesso selezionato non è disponibile. Scegli un altro livello.",
