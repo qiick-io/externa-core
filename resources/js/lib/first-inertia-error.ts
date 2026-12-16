@@ -2,7 +2,7 @@
  * Picks the first string validation message from an Inertia onError bag.
  */
 export function firstInertiaError(
-    errors: Record<string, string | undefined>,
+    errors: Record<string, unknown>,
     fallback: string,
 ): string {
     for (const message of Object.values(errors)) {

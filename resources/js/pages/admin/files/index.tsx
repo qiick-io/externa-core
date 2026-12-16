@@ -58,6 +58,7 @@ import {
     queueEmptyFilesTrash,
     renameFile,
 } from '@/lib/files-api';
+import { reloadFilesTrashTotal } from '@/lib/reload-files-trash-total';
 import { toast } from '@/lib/toast';
 import type {
     AdminFileRow,
@@ -145,12 +146,16 @@ export default function AdminFilesIndex({
     const [queueingEmptyTrash, setQueueingEmptyTrash] = useState(false);
     const [emptyTrashError, setEmptyTrashError] = useState<string | null>(null);
     const { tagCatalog, refreshTagCatalog } = useFileTagCatalog();
+    const refreshPageAndTrashTotal = useCallback((): void => {
+        refreshPage();
+        reloadFilesTrashTotal();
+    }, [refreshPage]);
     const {
         pendingTrashJobCount,
         trackPendingDuplication,
         trackPendingZip,
         trackPendingTrash,
-    } = useFilesBackgroundJobs(refreshPage);
+    } = useFilesBackgroundJobs(refreshPageAndTrashTotal);
     const uploadsEnabled = canCreate && !isTrashed;
     const {
         uploads,
@@ -173,7 +178,7 @@ export default function AdminFilesIndex({
     const destructive = useFilesDestructiveAction(() => {
         selection.clearSelection();
         setDetailFile(null);
-        refreshPage();
+        refreshPageAndTrashTotal();
     });
 
     const clearSelectionAndDetail = useCallback((): void => {

@@ -75,7 +75,7 @@ import { seedCollectionPrompt, seedCollectionsBulkPrompt } from '@/lib/ai-open';
 import { filterValuesToParams, parseFilterValues } from '@/lib/filter-bar';
 import { resetFilterParams } from '@/lib/filter-bar-reset';
 import type { FilterDefinition, FilterValues } from '@/lib/filter-bar';
-import { firstInertiaError } from '@/lib/first-inertia-error';
+import { destructiveConfirmVisitOptions } from '@/lib/destructive-confirm-visit-options';
 import { listPerPageQuery } from '@/lib/pagination';
 import { cn } from '@/lib/utils';
 import collectionRoutes from '@/routes/collections';
@@ -985,23 +985,18 @@ export default function CollectionsIndex({
                     router.post(
                         collectionRoutes.bulk.url(),
                         { ids: selected, action: pendingBulkAction },
-                        {
-                            preserveScroll: true,
-                            onFinish: () => setConfirmingDestructive(false),
-                            onSuccess: () => {
+                        destructiveConfirmVisitOptions({
+                            setConfirmError,
+                            fallbackMessage: t(
+                                'collections.confirm.actionFailed',
+                            ),
+                            onFinishConfirming: () =>
+                                setConfirmingDestructive(false),
+                            onCleared: () => {
                                 setSelected([]);
                                 setPendingBulkAction(null);
-                                setConfirmError(null);
                             },
-                            onError: (errors) => {
-                                setConfirmError(
-                                    firstInertiaError(
-                                        errors,
-                                        t('collections.confirm.actionFailed'),
-                                    ),
-                                );
-                            },
-                        },
+                        }),
                     );
                 }}
             />
@@ -1058,22 +1053,20 @@ export default function CollectionsIndex({
                         ? collectionRoutes.forceDelete.url(id)
                         : collectionRoutes.destroy.url(id);
 
-                    router.delete(url, {
-                        preserveScroll: true,
-                        onFinish: () => setConfirmingDestructive(false),
-                        onSuccess: () => {
-                            setPendingRowDelete(null);
-                            setConfirmError(null);
-                        },
-                        onError: (errors) => {
-                            setConfirmError(
-                                firstInertiaError(
-                                    errors,
-                                    t('collections.confirm.actionFailed'),
-                                ),
-                            );
-                        },
-                    });
+                    router.delete(
+                        url,
+                        destructiveConfirmVisitOptions({
+                            setConfirmError,
+                            fallbackMessage: t(
+                                'collections.confirm.actionFailed',
+                            ),
+                            onFinishConfirming: () =>
+                                setConfirmingDestructive(false),
+                            onCleared: () => {
+                                setPendingRowDelete(null);
+                            },
+                        }),
+                    );
                 }}
             />
         </AppLayout>

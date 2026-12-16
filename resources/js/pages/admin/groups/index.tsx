@@ -38,7 +38,7 @@ import { avatarToneClass } from '@/lib/avatar-tone';
 import { filterValuesToParams, parseFilterValues } from '@/lib/filter-bar';
 import { resetFilterParams } from '@/lib/filter-bar-reset';
 import type { FilterDefinition, FilterValues } from '@/lib/filter-bar';
-import { firstInertiaError } from '@/lib/first-inertia-error';
+import { destructiveConfirmVisitOptions } from '@/lib/destructive-confirm-visit-options';
 import { listPerPageQuery, normalizePaginated } from '@/lib/pagination';
 import type { LaravelPaginated } from '@/lib/pagination';
 import { cn } from '@/lib/utils';
@@ -636,23 +636,16 @@ export default function AdminGroupsIndex({
                     router.post(
                         groupsRoutes.bulkActions.url(),
                         { ids: selected, action: pendingBulkAction },
-                        {
-                            preserveScroll: true,
-                            onFinish: () => setConfirmingDestructive(false),
-                            onSuccess: () => {
+                        destructiveConfirmVisitOptions({
+                            setConfirmError,
+                            fallbackMessage: t('groups.confirm.actionFailed'),
+                            onFinishConfirming: () =>
+                                setConfirmingDestructive(false),
+                            onCleared: () => {
                                 setRowSelection({});
                                 setPendingBulkAction(null);
-                                setConfirmError(null);
                             },
-                            onError: (errors) => {
-                                setConfirmError(
-                                    firstInertiaError(
-                                        errors,
-                                        t('groups.confirm.actionFailed'),
-                                    ),
-                                );
-                            },
-                        },
+                        }),
                     );
                 }}
             />
@@ -690,22 +683,15 @@ export default function AdminGroupsIndex({
                     setConfirmingDestructive(true);
                     router.delete(
                         groupsRoutes.forceDelete.url(pendingForceDeleteGroupId),
-                        {
-                            preserveScroll: true,
-                            onFinish: () => setConfirmingDestructive(false),
-                            onSuccess: () => {
+                        destructiveConfirmVisitOptions({
+                            setConfirmError,
+                            fallbackMessage: t('groups.confirm.actionFailed'),
+                            onFinishConfirming: () =>
+                                setConfirmingDestructive(false),
+                            onCleared: () => {
                                 setPendingForceDeleteGroupId(null);
-                                setConfirmError(null);
                             },
-                            onError: (errors) => {
-                                setConfirmError(
-                                    firstInertiaError(
-                                        errors,
-                                        t('groups.confirm.actionFailed'),
-                                    ),
-                                );
-                            },
-                        },
+                        }),
                     );
                 }}
             />

@@ -362,9 +362,16 @@ export default function ApiKeysSettings({
                         : undefined
                 }
                 onAcknowledge={() => {
+                    // Null toast channels too: router.flash merges into the
+                    // current bag and would otherwise re-emit success (FB1).
                     router.flash({
                         plain_text_api_key: null,
                         api_key_issuance: null,
+                        success: null,
+                        error: null,
+                        warning: null,
+                        info: null,
+                        toast: null,
                     });
 
                     const opener = secretReturnFocusRef.current;

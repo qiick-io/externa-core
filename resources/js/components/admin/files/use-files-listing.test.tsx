@@ -168,7 +168,11 @@ describe('useFilesListing', () => {
         await waitFor(() => {
             expect(mocks.routerVisit).toHaveBeenCalledWith(
                 window.location.href,
-                { only: ['files'], preserveScroll: true, preserveState: true },
+                {
+                    only: ['files', 'trashTotal'],
+                    preserveScroll: true,
+                    preserveState: true,
+                },
             );
         });
     });

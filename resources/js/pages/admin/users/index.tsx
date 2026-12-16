@@ -32,7 +32,7 @@ import { seedUserPrompt, seedUsersBulkPrompt } from '@/lib/ai-open';
 import { filterValuesToParams, parseFilterValues } from '@/lib/filter-bar';
 import { resetFilterParams } from '@/lib/filter-bar-reset';
 import type { FilterDefinition, FilterValues } from '@/lib/filter-bar';
-import { firstInertiaError } from '@/lib/first-inertia-error';
+import { destructiveConfirmVisitOptions } from '@/lib/destructive-confirm-visit-options';
 import { listPerPageQuery, normalizePaginated } from '@/lib/pagination';
 import type { LaravelPaginated } from '@/lib/pagination';
 import usersRoutes from '@/routes/users';
@@ -631,23 +631,15 @@ export default function AdminUsersIndex({
                     router.post(
                         usersRoutes.bulkActions.url(),
                         { ids: selected, action: pendingBulkAction },
-                        {
-                            preserveScroll: true,
-                            onFinish: () => setConfirmingBulk(false),
-                            onSuccess: () => {
+                        destructiveConfirmVisitOptions({
+                            setConfirmError,
+                            fallbackMessage: t('users.confirm.actionFailed'),
+                            onFinishConfirming: () => setConfirmingBulk(false),
+                            onCleared: () => {
                                 setRowSelection({});
                                 setPendingBulkAction(null);
-                                setConfirmError(null);
                             },
-                            onError: (errors) => {
-                                setConfirmError(
-                                    firstInertiaError(
-                                        errors,
-                                        t('users.confirm.actionFailed'),
-                                    ),
-                                );
-                            },
-                        },
+                        }),
                     );
                 }}
             />
