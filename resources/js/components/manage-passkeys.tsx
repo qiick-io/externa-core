@@ -3,6 +3,7 @@ import { UserCancelledError } from '@laravel/passkeys';
 import { usePasskeyRegister } from '@laravel/passkeys/react';
 import { useState } from 'react';
 import { ManagePasskeys as ManagePasskeysSection } from '@/components/auth/manage-passkeys';
+import type { ManagePasskeysItem } from '@/components/auth/manage-passkeys';
 import { formatDateTime } from '@/lib/format';
 import { destroy as destroyPasskey } from '@/routes/passkey';
 
@@ -60,7 +61,7 @@ export default function ManagePasskeys({
 
     return (
         <ManagePasskeysSection
-            passkeys={passkeys.map((passkey) => ({
+            passkeys={passkeys.map((passkey): ManagePasskeysItem => ({
                 id: passkey.id,
                 name: passkey.name,
                 createdAtDiff: passkey.created_at
