@@ -24,7 +24,7 @@ Externa is a **Laravel-native headless CMS**: operators manage structured conten
 | | |
 | --- | --- |
 | **Docs** | [docs.qiick.io/externa](https://docs.qiick.io/externa) |
-| **Install** | `composer create-project qiick/externa-core` · [Installation](https://docs.qiick.io/externa/installation) · [Upgrade](https://docs.qiick.io/externa/upgrade) · [Minimal vs full stack](https://docs.qiick.io/externa/minimal-vs-full-stack) |
+| **Install** | `composer create-project --no-dev qiick/externa-core` · [Installation](https://docs.qiick.io/externa/installation) · [Upgrade](https://docs.qiick.io/externa/upgrade) · [Minimal vs full stack](https://docs.qiick.io/externa/minimal-vs-full-stack) |
 | **API** | [Public CMS API](https://docs.qiick.io/externa/public-cms-api) · [GraphQL](https://docs.qiick.io/externa/graphql) · [Headless starter (Next.js + Nuxt)](https://docs.qiick.io/externa/headless-starter) · [Starter conventions](./docs/starters.md) · [1.x compatibility](https://docs.qiick.io/externa/api-compatibility) |
 | **Security** | [SECURITY.md](./SECURITY.md) · [Threat model](https://docs.qiick.io/externa/threat-model) |
 | **Issues** | [GitHub Issues](https://github.com/qiick-io/externa-core/issues) |
@@ -61,14 +61,14 @@ Optional: a local PHP environment that serves `<app>.test` hosts and runs Postgr
 **Operators (recommended):** create a new site from Packagist (no git clone):
 
 ```bash
-composer create-project qiick/externa-core my-externa
+composer create-project --no-dev qiick/externa-core my-externa
 cd my-externa
 nvm use   # Node 24
 php artisan externa:install
 php artisan externa:setup-link
 ```
 
-Pin a release if needed: `qiick/externa-core:1.5.0`. Pre-tag smoke from git: `composer create-project qiick/externa-core:dev-develop my-externa`.
+Pin a release if needed: `qiick/externa-core:1.5.0`. Pre-tag smoke from git: `composer create-project --no-dev qiick/externa-core:dev-develop my-externa`.
 
 `create-project` copies `.env` if missing and runs `key:generate`. The installer configures the app, migrates the database and can seed the roles and build the frontend. Open the link printed by `externa:setup-link` to name the organisation and create its first owner in the browser. See [First-run setup](docs/installation.md).
 

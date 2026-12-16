@@ -1,32 +1,23 @@
 {
     "agents": [
-        "cursor",
         "claude_code",
-        "gemini",
         "codex",
-        "amp",
-        "junie",
         "copilot"
     ],
-    "cloud": false,
+    "cloud": true,
     "guidelines": false,
-    "herd_mcp": false,
     "mcp": true,
-    "nightwatch_mcp": false,
+    "nightwatch": false,
     "sail": false,
     "skills": [
-        "infer-conventions",
-        "ai-sdk-development",
-        "fortify-development",
-        "laravel-best-practices",
-        "testing-best-practices",
         "configuring-horizon",
-        "mcp-development",
-        "passport-development",
-        "pulse-development",
-        "wayfinder-development",
+        "deploying-to-cloud",
+        "fortify-development",
         "inertia-react-development",
-        "echo-development",
-        "tailwindcss-development"
+        "infer-conventions",
+        "laravel-best-practices",
+        "tailwindcss-development",
+        "testing-best-practices",
+        "wayfinder-development"
     ]
 }

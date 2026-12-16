@@ -83,8 +83,6 @@ This app ships a frontend stack, so the items below apply.
     - Hint: `composer.json` + `package.json`. `ls resources/js/pages`, `resources/views`.
 29. Blade composition: class `<x-*>` components vs anonymous components (`@props`) vs `@include` partials.
     - Hint: `ls app/View/Components`. Grep `<x-`, `@include` in `resources/views`.
-30. Livewire component format: Volt functional/class components, native Livewire 4 single-file (SFC), multi-file (MFC), view-based, or class-based components. Evaluate full-page vs nested separately because it is an independent usage choice.
-    - Hint: check the installed Livewire major and `livewire/volt`. Inspect `app/Livewire`, `resources/views/livewire`, and Livewire 4 component/page directories for `@volt`, SFC, MFC, view-based, and class-based formats.
 32. Localization: short keys (`lang/*/*.php` + `__('messages.welcome')`) vs JSON string keys (`lang/*.json` + `__('Full sentence')`).
     - Hint: `ls lang`. Grep dotted `__('` vs sentence keys.
 
