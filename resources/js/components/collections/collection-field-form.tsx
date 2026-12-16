@@ -54,6 +54,7 @@ import type {
 } from '@/lib/collection-field-types';
 import type { FieldConditions } from '@/lib/field-conditions';
 import { parseFieldConditions } from '@/lib/field-conditions';
+import { fieldKeyFinalize } from '@/lib/slugify';
 import { wayfinderInertiaFormProps } from '@/lib/wayfinder-form';
 import type { CollectionFieldRow } from '@/types';
 import { scalarToString } from '@/lib/scalar-to-string';
@@ -319,6 +320,12 @@ export function CollectionFieldFormDrawer({
                 key={field?.id ?? `new-${fieldType}`}
                 className="flex min-h-0 flex-1 flex-col overflow-hidden"
                 options={{ preserveScroll: true }}
+                transform={(data) => ({
+                    ...data,
+                    // Enter/submit can fire while focus is still on the key
+                    // input, so blur never runs; drop a pending separator here.
+                    name: fieldKeyFinalize(String(data.name ?? '')),
+                })}
                 onSuccess={() => {
                     // flushSync: parent onSuccess closes drawer + deepLink GET before
                     // the next paint; without it the leave guard still sees dirty.
