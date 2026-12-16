@@ -483,6 +483,10 @@
                 "files": "Files",
                 "mcp": "MCP"
             },
+            "resourceDescriptions": {
+                "collections": "No access withholds the Collections scope. Read lists collections, opens their metadata and schema, and lists or reads items. Write includes create, update and delete for items (including batch operations). With MCP write enabled and the relevant permissions, it can also create collections for a key without a collection allowlist, configure fields and publish eligible items, with human approval where configured. Access follows the chosen key role, the owner’s live permissions, collection ACLs and credential restrictions.",
+                "files": "No access withholds Files operations that need this scope. Read includes listing, metadata, downloading and reading variants, with a separate private-file ACL. Write adds upload, editing and deletion. It can also move or tag allowed files via MCP when enabled, with human approval where configured. The selected key role, the owner’s live permissions and file ACLs still apply."
+            },
             "legacyMcp": {
                 "badge": "MCP only (migrated)",
                 "help": "Kept from 1.5: this key reaches MCP but holds no collection or file scope. To give a client access, issue a new key with the scopes it needs and revoke this one."
@@ -3318,7 +3322,7 @@
         },
         "scopes": {
             "legend": "Permissions",
-            "description": "What the key can do with each resource. Write includes read.",
+            "description": "Each row names one resource. No access withholds that row’s permission. Read allows the resource’s view operations where they exist. Write includes those Read operations where they exist, and allows the resource’s change operations. The line under each label matches what the server allows for that resource; some rows are write-only.",
             "none": "No access",
             "unavailable": "Your account cannot grant access to this resource.",
             "unavailableLevel": "The selected access level is unavailable. Choose another level.",
@@ -3328,7 +3332,8 @@
             "setAll": "Set all to",
             "setAllPlaceholder": "Choose a level",
             "maximum": "Maximum available",
-            "maximumAvailable": "Highest you can grant: {{level}}."
+            "maximumAvailable": "Highest you can grant: {{level}}.",
+            "missingDescription": "No product description was provided for this permission. Confirm what the server allows before granting it."
         },
         "secret": {
             "createdTitle": "Copy the key for “{{name}}”",

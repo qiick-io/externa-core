@@ -148,15 +148,24 @@ export function datePickerDayValue(
     return next;
 }
 
-const TIME_WITH_SECONDS_PATTERN = /^(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d$/;
+/** Placement sides Radix may choose for the calendar popover. */
+export type DatePickerPopoverSide = 'top' | 'bottom' | 'left' | 'right';
 
-/** Normalize the clock portion shared by date-time and time-only controls. */
-export function parsePickerTime(
-    text: string,
-    hasSeconds = false,
-): string | null {
-    const time = text.trim().padStart(hasSeconds ? 8 : 5, '0');
-    const pattern = hasSeconds ? TIME_WITH_SECONDS_PATTERN : TIME_PATTERN;
+export const DATE_PICKER_VIEWPORT_PADDING_PX = 16;
 
-    return pattern.test(time) ? time : null;
+export function isDatePickerPopoverSide(
+    side: string | undefined,
+): side is DatePickerPopoverSide {
+    return (
+        side === 'top' ||
+        side === 'bottom' ||
+        side === 'left' ||
+        side === 'right'
+    );
 }
+
+/**
+ * Use Radix's available space so all six week rows stay reachable on short viewports.
+ */
+export const DATE_PICKER_POPOVER_CONTENT_CLASS =
+    'w-auto max-h-(--radix-popover-content-available-height) max-w-(--radix-popover-content-available-width) overflow-auto overscroll-contain p-0';

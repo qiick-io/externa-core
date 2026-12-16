@@ -16,7 +16,7 @@ import {
     PopoverTrigger,
 } from '@/components/ui/popover';
 import { fieldControlHeight } from '@/lib/field-control-chrome';
-import { parsePickerTime } from '@/lib/date-picker';
+import { parsePickerTime } from '@/lib/collection-field-types/parsers';
 import { cn } from '@/lib/utils';
 
 type DateMode = 'date' | 'time' | 'datetime';
