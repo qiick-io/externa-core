@@ -3491,5 +3491,21 @@
     "dataTable": {
         "selectedRows_one": "{{count}} selected",
         "selectedRows_other": "{{count}} selected"
+    },
+    "managePasskeys": {
+        "title": "Passkeys",
+        "description": "Manage your passkeys for passwordless sign-in.",
+        "empty": "No passkeys yet",
+        "name": "Passkey name",
+        "namePlaceholder": "e.g. MacBook Pro",
+        "created": "Added {{date}}",
+        "lastUsed": "Last used {{date}}",
+        "add": "Add passkey",
+        "delete": "Delete",
+        "deleteConfirmTitle": "Remove passkey",
+        "deleteConfirmDescription": "Remove the \"{{name}}\" passkey? You will no longer be able to use it to sign in.",
+        "deleteConfirm": "Remove passkey",
+        "unsupported": "Passkeys are not supported in this browser.",
+        "needHttps": "Passkeys need HTTPS."
     }
 }

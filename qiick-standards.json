@@ -128,7 +128,9 @@
         "api-key-list-row",
         "api-key-scopes",
         "select",
-        "combobox"
+        "combobox",
+        "manage-passkeys",
+        "confirm-destructive-dialog"
     ],
     "settingsUi": {
         "apiKeys": [

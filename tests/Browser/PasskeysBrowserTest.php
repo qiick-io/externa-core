@@ -56,13 +56,49 @@ it('shows the passkey confirm CTA on the confirm-password page', function () {
         ->assertNoJavaScriptErrors();
 });
 
-it('shows the passkeys section on security settings', function () {
+it('shows the empty passkeys section in light and dark', function (string $scheme) {
     $this->skipUnlessFortifyFeature(Features::passkeys());
 
     Features::passkeys(['confirmPassword' => true]);
 
     $user = User::factory()->create([
-        'email' => 'passkey-security@example.com',
+        'email' => 'passkey-empty-'.$scheme.'@example.com',
+        'password' => 'password',
+    ]);
+
+    $this->actingAs($user)
+        ->withSession(['auth.password_confirmed_at' => time()]);
+
+    $pending = visit('/settings/security');
+    $page = $scheme === 'dark' ? $pending->inDarkMode() : $pending->inLightMode();
+
+    $page->assertSee('Passkeys')
+        ->assertSee('No passkeys yet')
+        ->assertPresent('[data-test="passkeys-section"]')
+        ->assertPresent('[data-test="passkey-name-input"]')
+        ->assertPresent('[data-test="add-passkey-button"]')
+        ->assertDisabled('[data-test="add-passkey-button"]')
+        ->fill('[data-test="passkey-name-input"]', '   ')
+        ->assertDisabled('[data-test="add-passkey-button"]')
+        ->fill('[data-test="passkey-name-input"]', 'Laptop')
+        ->assertEnabled('[data-test="add-passkey-button"]')
+        ->fill('[data-test="passkey-name-input"]', '')
+        ->assertDisabled('[data-test="add-passkey-button"]')
+        ->assertNoJavaScriptErrors();
+
+    $isDarkClass = $page->script(
+        "() => document.documentElement.classList.contains('dark')",
+    );
+    expect($isDarkClass)->toBe($scheme === 'dark');
+})->with(['light', 'dark']);
+
+it('shows the populated passkeys section and cancels deletion in light and dark', function (string $scheme) {
+    $this->skipUnlessFortifyFeature(Features::passkeys());
+
+    Features::passkeys(['confirmPassword' => true]);
+
+    $user = User::factory()->create([
+        'email' => 'passkey-security-'.$scheme.'@example.com',
         'password' => 'password',
     ]);
 
@@ -78,15 +114,24 @@ it('shows the passkeys section on security settings', function () {
     $this->actingAs($user)
         ->withSession(['auth.password_confirmed_at' => time()]);
 
-    $page = visit('/settings/security');
+    $pending = visit('/settings/security');
+    $page = $scheme === 'dark' ? $pending->inDarkMode() : $pending->inLightMode();
 
     $page->assertSee('Passkeys')
         ->assertSee('Browser Test Key')
         ->assertPresent('[data-test="passkeys-section"]')
         ->assertPresent('[data-test="add-passkey-button"]')
         ->assertPresent('[data-test="delete-passkey-button"]')
+        ->click('[data-test="delete-passkey-button"]')
+        ->assertPresent('[role="alertdialog"]')
+        ->assertSee('Remove the "Browser Test Key" passkey?')
+        ->click('[role="alertdialog"] button:has-text("Cancel")')
+        ->assertMissing('[role="alertdialog"]')
+        ->assertSee('Browser Test Key')
         ->assertNoJavaScriptErrors();
-});
+
+    expect($user->fresh()->passkeys()->count())->toBe(1);
+})->with(['light', 'dark']);
 
 it('shows the two factor required banner mentioning passkeys', function () {
     $this->skipUnlessFortifyFeature(Features::twoFactorAuthentication());
