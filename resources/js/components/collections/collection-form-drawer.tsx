@@ -38,7 +38,7 @@ import {
 import { Textarea } from '@/components/ui/textarea';
 import type { UseCollectionsReturn } from '@/hooks/use-collections';
 import { jsonRequestHeaders } from '@/lib/csrf';
-import { COLLECTION_SLUG_PATTERN, slugify, slugifyInput } from '@/lib/slugify';
+import { SLUG_PATTERN, slugify, slugifyInput } from '@/lib/slugify';
 import {
     COLLECTION_COLOR_PICKER_FALLBACK,
     resolveCollectionColor,
@@ -48,8 +48,8 @@ import { examplePlaceholder } from '@/lib/example-placeholder';
 
 export type CollectionFormDrawerProps = {
     editing: CollectionRow | null;
-    slugManual: boolean;
-    setSlugManual: (manual: boolean) => void;
+    suggestSlug: UseCollectionsReturn['suggestSlug'];
+    setHasEditedSlug: UseCollectionsReturn['setHasEditedSlug'];
     form: UseCollectionsReturn['form'];
     title: string;
     submit: () => void;
@@ -64,8 +64,8 @@ export type CollectionFormDrawerProps = {
  */
 export function CollectionFormDrawer({
     editing,
-    slugManual,
-    setSlugManual,
+    suggestSlug,
+    setHasEditedSlug,
     form,
     title,
     submit,
@@ -82,7 +82,7 @@ export function CollectionFormDrawer({
 
         const handle = window.setTimeout(() => {
             // Trailing `-` while typing → compare the finalized slug.
-            const key = COLLECTION_SLUG_PATTERN.test(form.data.slug)
+            const key = SLUG_PATTERN.test(form.data.slug)
                 ? form.data.slug
                 : slugify(form.data.slug);
 
@@ -92,7 +92,7 @@ export function CollectionFormDrawer({
                 return;
             }
 
-            if (!COLLECTION_SLUG_PATTERN.test(key)) {
+            if (!SLUG_PATTERN.test(key)) {
                 setDebouncedSlugError(t('collections.meta.slugInvalid'));
 
                 return;
@@ -182,12 +182,13 @@ export function CollectionFormDrawer({
                                 id="collection_drawer_name"
                                 value={form.data.name}
                                 onChange={(e) => {
-                                    const v = e.target.value;
-                                    form.setData('name', v);
-
-                                    if (!slugManual) {
-                                        form.setData('slug', slugify(v));
-                                    }
+                                    const name = e.target.value;
+                                    const suggestion = suggestSlug(name);
+                                    form.setData((current) => ({
+                                        ...current,
+                                        name,
+                                        slug: suggestion ?? current.slug,
+                                    }));
                                 }}
                                 required
                                 // oxlint-disable-next-line jsx-a11y/no-autofocus -- focus primary field when surface opens
@@ -214,7 +215,7 @@ export function CollectionFormDrawer({
                                 id="collection_drawer_slug"
                                 value={form.data.slug}
                                 onChange={(e) => {
-                                    setSlugManual(true);
+                                    setHasEditedSlug(true);
                                     form.setData(
                                         'slug',
                                         slugifyInput(e.target.value),

@@ -2,10 +2,12 @@ import { useForm } from '@inertiajs/react';
 import { useEffect, useState } from 'react';
 import { flushSync } from 'react-dom';
 import ContentCollectionController from '@/actions/App/Http/Controllers/Collections/ContentCollectionController';
+import { useSlugAutofill } from '@/hooks/use-slug-autofill';
 import {
     useRegisterUnsavedChanges,
     useRequestLeave,
 } from '@/hooks/use-unsaved-changes';
+import { slugify } from '@/lib/slugify';
 import type { CollectionRow } from '@/types/collections';
 
 const EMPTY_COLLECTION_FORM = {
@@ -35,12 +37,14 @@ function retentionOrNull(value: number | null | undefined): number | null {
 /**
  * Manages the create/edit collection drawer form state and Inertia submit handlers.
  *
- * @returns Drawer open state, form instance, slug manual override flag, and submit helpers
+ * @returns Drawer open state, form instance, slug autofill helpers, and submit helpers
  */
 export function useCollections(options?: { onClosed?: () => void }) {
     const [open, setOpen] = useState(false);
     const [editing, setEditing] = useState<CollectionRow | null>(null);
-    const [slugManual, setSlugManual] = useState(false);
+    const { suggestSlug, setHasEditedSlug } = useSlugAutofill({
+        isCreate: editing === null,
+    });
     const requestLeave = useRequestLeave();
     const onClosed = options?.onClosed;
 
@@ -82,15 +86,15 @@ export function useCollections(options?: { onClosed?: () => void }) {
             };
             form.setData(payload);
             form.setDefaults({ ...payload });
-            setSlugManual(true);
+            setHasEditedSlug(true);
         } else {
             form.setDefaults({ ...EMPTY_COLLECTION_FORM });
             form.reset();
             form.clearErrors();
-            setSlugManual(false);
+            setHasEditedSlug(false);
         }
         // oxlint-disable-next-line react-hooks/exhaustive-deps -- `form` omitted: Inertia useForm identity can change every render
-    }, [open, editing]);
+    }, [open, editing, setHasEditedSlug]);
 
     const title = editing ? 'Edit collection' : 'New collection';
 
@@ -104,7 +108,7 @@ export function useCollections(options?: { onClosed?: () => void }) {
             form.setDefaults({ ...EMPTY_COLLECTION_FORM });
             form.reset();
             form.clearErrors();
-            setSlugManual(false);
+            setHasEditedSlug(false);
         });
         onClosed?.();
     };
@@ -120,7 +124,7 @@ export function useCollections(options?: { onClosed?: () => void }) {
         if (editing) {
             form.transform((data) => ({
                 name: data.name,
-                slug: data.slug,
+                slug: slugify(data.slug),
                 description: data.description || null,
                 status: data.status,
                 icon: data.icon || null,
@@ -149,6 +153,7 @@ export function useCollections(options?: { onClosed?: () => void }) {
         } else {
             form.transform((data) => ({
                 ...data,
+                slug: slugify(data.slug),
                 description: data.description || null,
                 icon: data.icon || null,
                 color: data.color || null,
@@ -196,8 +201,8 @@ export function useCollections(options?: { onClosed?: () => void }) {
         setOpen,
         editing,
         setEditing,
-        slugManual,
-        setSlugManual,
+        suggestSlug,
+        setHasEditedSlug,
         form,
         title,
         submit,

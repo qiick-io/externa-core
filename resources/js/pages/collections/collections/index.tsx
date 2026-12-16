@@ -156,8 +156,8 @@ export default function CollectionsIndex({
         setOpen,
         editing,
         setEditing,
-        slugManual,
-        setSlugManual,
+        suggestSlug,
+        setHasEditedSlug,
         form,
         title,
         submit,
@@ -924,8 +924,8 @@ export default function CollectionsIndex({
 
                 <CollectionFormDrawer
                     editing={editing}
-                    slugManual={slugManual}
-                    setSlugManual={setSlugManual}
+                    suggestSlug={suggestSlug}
+                    setHasEditedSlug={setHasEditedSlug}
                     form={form}
                     title={title}
                     submit={submit}
