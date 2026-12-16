@@ -51,8 +51,8 @@ export function CollectionEditDrawer({
         >
             <CollectionFormDrawer
                 editing={collectionForm.editing}
-                slugManual={collectionForm.slugManual}
-                setSlugManual={collectionForm.setSlugManual}
+                suggestSlug={collectionForm.suggestSlug}
+                setHasEditedSlug={collectionForm.setHasEditedSlug}
                 form={collectionForm.form}
                 title={collectionForm.title}
                 submit={collectionForm.submit}

@@ -32,7 +32,6 @@
     "resources/js/components/api-keys/api-key-form.tsx": "Backports the shared role Combobox, the timezone-aware issue form and the shared section titles (Key details, Permissions, Expiry, Restrictions, separated by dividers, no extra expiry description) from the registry form. Keeps Externa's scope picker and inline field hints until Externa adopts the registry scope picker and field-help.",
     "resources/js/lib/format.ts": "Externa keeps product-specific format helpers beyond the shared registry format module (#917 pin bump).",
     "resources/js/components/admin/filter-bar.tsx": "Externa filter-bar keeps product filter wiring; registry parity deferred while settings map pin lands (#917).",
-    "resources/js/components/admin/data-table.tsx": "Externa data-table keeps loading and empty-state behaviour used by admin tables; registry empty-row extraction deferred (#917).",
     "resources/js/components/ui/progress.tsx": "Externa progress keeps the value prop wiring required by existing meters (#917).",
     "resources/js/components/command-palette.tsx": "Externa CommandDialog has no inputLabel prop yet; drop the registry prop until the shared command primitive catches up (#917). Also guard Enter with isComposing / keyCode 229 for IME-safe submit (legacy ratchet).",
     "resources/js/components/realtime/connection-dot.tsx": "Oxfmt expands the ConnectionState union onto one line per member; the registry keeps it on one line. Behaviour and exports match (#922).",
@@ -43,6 +42,5 @@
     "resources/js/hooks/use-drawer-deep-link.ts": "Externa shares history state and query filters with admin-query-params and its existing drawer callers.",
     "resources/js/lib/password-strength.ts": "Keep the bcrypt byte limit in the strength check until Externa switches its password hashing algorithm.",
     "resources/js/components/notifications/notification-row.tsx": "Externa renders rows in its existing notification drawer and keeps that centre until the separate adoption in #776.",
-    "resources/js/components/notifications/use-notifications-feed.ts": "Externa keeps its existing notification fetch and refresh flow until the separate adoption in #776.",
-    "resources/js/components/admin/data-table-content.tsx": "The product data table renders its rows inline and does not use this registry module. Remove this override when adopting the shared DataTable content split."
+    "resources/js/components/notifications/use-notifications-feed.ts": "Externa keeps its existing notification fetch and refresh flow until the separate adoption in #776."
 }

@@ -46,6 +46,9 @@
         "resources/js/components/charts/kpi-tile.tsx": [
             "exports",
             "types"
+        ],
+        "resources/js/components/admin/data-table-content.tsx": [
+            "exports"
         ]
     }
 }

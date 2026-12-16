@@ -361,12 +361,6 @@ parameters:
 			path: app/Http/Requests/Collections/UpdateCollectionItemRequest.php
 
 		-
-			message: '#^Negated boolean expression is always true\.$#'
-			identifier: booleanNot.alwaysTrue
-			count: 1
-			path: app/Http/Requests/Collections/UpdateContentCollectionRequest.php
-
-		-
 			message: '#^Access to an undefined property App\\Models\\File\|Illuminate\\Database\\Eloquent\\Collection\<int, App\\Models\\File\>\:\:\$type\.$#'
 			identifier: property.notFound
 			count: 1

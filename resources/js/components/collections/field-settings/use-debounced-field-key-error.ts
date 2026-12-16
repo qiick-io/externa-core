@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { FIELD_KEY_PATTERN, slugify } from '@/lib/slugify';
+import { FIELD_KEY_PATTERN, fieldKeyFinalize } from '@/lib/slugify';
 
 /**
  * Client-side check of the field key while the user types, 350 ms after the
@@ -9,8 +9,8 @@ import { FIELD_KEY_PATTERN, slugify } from '@/lib/slugify';
  *
  * Only the key is debounced: the sibling check runs on render, so a parent
  * that passes a new `siblingFieldNames` array on every render does not
- * restart the timer. No format error is needed: the key is compared as its
- * slug, and `slugify` always returns an empty string or a valid field key.
+ * restart the timer. Draft trailing separators are finalised without rewriting
+ * internal underscores.
  *
  * @returns The error message, or undefined while the key is empty or unique
  */
@@ -30,10 +30,10 @@ export function useDebouncedFieldKeyError(
         return () => window.clearTimeout(handle);
     }, [fieldKey]);
 
-    // Trailing `-` while typing → compare the finalized slug; leave legacy `_` keys alone.
+    // Trailing sep while typing → compare the finalised key; leave legacy `_` keys alone.
     const key = FIELD_KEY_PATTERN.test(debouncedFieldKey)
         ? debouncedFieldKey
-        : slugify(debouncedFieldKey);
+        : fieldKeyFinalize(debouncedFieldKey);
 
     if (key !== '' && siblingFieldNames.includes(key)) {
         return t('collections.fieldSettings.form.keyDuplicate');

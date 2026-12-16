@@ -1,4 +1,5 @@
 import { FormValidationFocus } from '@/hooks/use-focus-first-invalid';
+import type { FormDataConvertible } from '@inertiajs/core';
 import { Form } from '@inertiajs/react';
 import { useMemo, useState } from 'react';
 import { flushSync } from 'react-dom';
@@ -54,6 +55,7 @@ import type {
 } from '@/lib/collection-field-types';
 import type { FieldConditions } from '@/lib/field-conditions';
 import { parseFieldConditions } from '@/lib/field-conditions';
+import { fieldKeyFinalize } from '@/lib/slugify';
 import { wayfinderInertiaFormProps } from '@/lib/wayfinder-form';
 import type { CollectionFieldRow } from '@/types';
 import { scalarToString } from '@/lib/scalar-to-string';
@@ -83,6 +85,146 @@ function SettingsHiddenFields({
             ))}
         </>
     );
+}
+
+/**
+ * Enter/submit can fire while focus is still on the key input, so blur never
+ * runs; drop a pending separator before the request leaves the browser.
+ */
+function finalizeFieldFormSubmitData(
+    data: Record<string, FormDataConvertible>,
+): Record<string, FormDataConvertible> {
+    return {
+        ...data,
+        name: fieldKeyFinalize(scalarToString(data.name, '')),
+    };
+}
+
+type CollectionFieldSettingsDraft = {
+    fieldType: string;
+    stringSettings: StringFieldSettings;
+    apiAutocompleteSettings: ApiAutocompleteFieldSettings;
+    booleanLabels: ReturnType<typeof parseBooleanFieldSettings>;
+    relatedCollectionId: string;
+    displayField: string;
+    allowMultipleImages: boolean;
+    allowMultipleFiles: boolean;
+    allowedCollectionIds: number[];
+    blockTypes: BlocksTypeDefinition[];
+    maxBlocksDepth: number;
+    sliderSettings: SliderFieldSettings;
+    sliderShowValue: boolean;
+    accordionSettings: AccordionGroupSettings;
+    detailSettings: DetailGroupSettings;
+    tabsSettings: TabsGroupSettings;
+    commonSettings: CommonFieldSettings;
+    options: FieldOptionRow[];
+    treeOptions: FieldTreeOptionRow[];
+    fieldConditions: FieldConditions | null;
+};
+
+/**
+ * Serialise the drawer draft into the hidden settings payload the Form posts.
+ */
+function buildCollectionFieldSettingsPayload(
+    draft: CollectionFieldSettingsDraft,
+): Record<string, unknown> {
+    const {
+        fieldType,
+        stringSettings,
+        apiAutocompleteSettings,
+        booleanLabels,
+        relatedCollectionId,
+        displayField,
+        allowMultipleImages,
+        allowMultipleFiles,
+        allowedCollectionIds,
+        blockTypes,
+        maxBlocksDepth,
+        sliderSettings,
+        sliderShowValue,
+        accordionSettings,
+        detailSettings,
+        tabsSettings,
+        commonSettings,
+        options,
+        treeOptions,
+        fieldConditions,
+    } = draft;
+
+    const typeSettings: Record<string, unknown> = {
+        ...serializeTextNumbersTypeSettings(
+            fieldType,
+            stringSettings,
+            apiAutocompleteSettings,
+        ),
+        ...serializeBooleanFieldSettings(booleanLabels),
+    };
+
+    if (fieldTypeGroupForType(fieldType) === 'relational') {
+        if (relatedCollectionId) {
+            typeSettings.related_collection_id = relatedCollectionId;
+        }
+
+        if (displayField) {
+            typeSettings.display_field = displayField;
+        }
+
+        if (fieldType === 'image') {
+            typeSettings.allow_multiple = allowMultipleImages ? '1' : '0';
+        }
+
+        if (fieldType === 'files') {
+            typeSettings.allow_multiple = allowMultipleFiles ? '1' : '0';
+        }
+
+        if (fieldType === 'm2a') {
+            typeSettings.allowed_collection_ids = allowedCollectionIds;
+        }
+    }
+
+    if (fieldType === 'blocks') {
+        typeSettings.max_blocks_depth = maxBlocksDepth;
+        typeSettings.block_types = serializeBlocksFieldSettings(
+            blockTypes,
+            1,
+            maxBlocksDepth,
+        );
+    }
+
+    if (fieldType === 'slider') {
+        Object.assign(typeSettings, {
+            min: sliderSettings.min,
+            max: sliderSettings.max,
+            step: sliderSettings.step,
+            default_value: sliderSettings.defaultValue,
+            show_value: sliderShowValue ? '1' : '0',
+        });
+    }
+
+    Object.assign(
+        typeSettings,
+        serializeGroupsTypeSettings(
+            fieldType,
+            accordionSettings,
+            detailSettings,
+            tabsSettings,
+        ),
+    );
+
+    const payload = buildFieldSettingsPayload(
+        fieldType,
+        commonSettings,
+        typeSettings,
+        options,
+        treeOptions,
+    );
+
+    if (fieldConditions) {
+        payload.conditions = fieldConditions;
+    }
+
+    return payload;
 }
 
 export type CollectionFieldFormDrawerProps = {
@@ -175,102 +317,53 @@ export function CollectionFieldFormDrawer({
             parseFieldConditions(field?.settings),
         );
 
-    const settingsPayload = useMemo(() => {
-        const typeSettings: Record<string, unknown> = {
-            ...serializeTextNumbersTypeSettings(
+    const settingsPayload = useMemo(
+        () =>
+            buildCollectionFieldSettingsPayload({
                 fieldType,
                 stringSettings,
                 apiAutocompleteSettings,
-            ),
-            ...serializeBooleanFieldSettings(booleanLabels),
-        };
-
-        if (fieldTypeGroupForType(fieldType) === 'relational') {
-            if (relatedCollectionId) {
-                typeSettings.related_collection_id = relatedCollectionId;
-            }
-
-            if (displayField) {
-                typeSettings.display_field = displayField;
-            }
-
-            if (fieldType === 'image') {
-                typeSettings.allow_multiple = allowMultipleImages ? '1' : '0';
-            }
-
-            if (fieldType === 'files') {
-                typeSettings.allow_multiple = allowMultipleFiles ? '1' : '0';
-            }
-
-            if (fieldType === 'm2a') {
-                typeSettings.allowed_collection_ids = allowedCollectionIds;
-            }
-        }
-
-        if (fieldType === 'blocks') {
-            typeSettings.max_blocks_depth = maxBlocksDepth;
-            typeSettings.block_types = serializeBlocksFieldSettings(
+                booleanLabels,
+                relatedCollectionId,
+                displayField,
+                allowMultipleImages,
+                allowMultipleFiles,
+                allowedCollectionIds,
                 blockTypes,
-                1,
                 maxBlocksDepth,
-            );
-        }
-
-        if (fieldType === 'slider') {
-            Object.assign(typeSettings, {
-                min: sliderSettings.min,
-                max: sliderSettings.max,
-                step: sliderSettings.step,
-                default_value: sliderSettings.defaultValue,
-                show_value: sliderShowValue ? '1' : '0',
-            });
-        }
-
-        Object.assign(
-            typeSettings,
-            serializeGroupsTypeSettings(
-                fieldType,
+                sliderSettings,
+                sliderShowValue,
                 accordionSettings,
                 detailSettings,
                 tabsSettings,
-            ),
-        );
-
-        const payload = buildFieldSettingsPayload(
-            fieldType,
+                commonSettings,
+                options,
+                treeOptions,
+                fieldConditions,
+            }),
+        [
+            allowMultipleImages,
+            allowMultipleFiles,
+            allowedCollectionIds,
+            apiAutocompleteSettings,
+            accordionSettings,
+            blockTypes,
+            maxBlocksDepth,
+            booleanLabels,
             commonSettings,
-            typeSettings,
+            detailSettings,
+            tabsSettings,
+            displayField,
+            fieldConditions,
+            fieldType,
             options,
+            relatedCollectionId,
+            sliderSettings,
+            sliderShowValue,
+            stringSettings,
             treeOptions,
-        );
-
-        if (fieldConditions) {
-            payload.conditions = fieldConditions;
-        }
-
-        return payload;
-    }, [
-        allowMultipleImages,
-        allowMultipleFiles,
-        allowedCollectionIds,
-        apiAutocompleteSettings,
-        accordionSettings,
-        blockTypes,
-        maxBlocksDepth,
-        booleanLabels,
-        commonSettings,
-        detailSettings,
-        tabsSettings,
-        displayField,
-        fieldConditions,
-        fieldType,
-        options,
-        relatedCollectionId,
-        sliderSettings,
-        sliderShowValue,
-        stringSettings,
-        treeOptions,
-    ]);
+        ],
+    );
 
     // ponytail: snapshot compare for settings; Form onInput catches field key / native inputs
     const [initialSettingsSnapshot, setInitialSettingsSnapshot] = useState(() =>
@@ -319,6 +412,7 @@ export function CollectionFieldFormDrawer({
                 key={field?.id ?? `new-${fieldType}`}
                 className="flex min-h-0 flex-1 flex-col overflow-hidden"
                 options={{ preserveScroll: true }}
+                transform={finalizeFieldFormSubmitData}
                 onSuccess={() => {
                     // flushSync: parent onSuccess closes drawer + deepLink GET before
                     // the next paint; without it the leave guard still sees dirty.
