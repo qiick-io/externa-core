@@ -1,10 +1,5 @@
-import {
-    flexRender,
-    getCoreRowModel,
-    useReactTable,
-} from '@tanstack/react-table';
+import { getCoreRowModel, useReactTable } from '@tanstack/react-table';
 import type {
-    Column,
     ColumnDef,
     ColumnPinningState,
     OnChangeFn,
@@ -13,16 +8,9 @@ import type {
     SortingState,
 } from '@tanstack/react-table';
 import { ChevronDown, ChevronRight } from 'lucide-react';
-import { Fragment, useId, useRef } from 'react';
-import type {
-    CSSProperties,
-    FocusEvent,
-    HTMLAttributes,
-    KeyboardEvent,
-    MouseEvent,
-    ReactNode,
-} from 'react';
-import { useTranslation } from 'react-i18next';
+import { useId } from 'react';
+import type { HTMLAttributes, ReactNode } from 'react';
+import { DataTableContent } from '@/components/admin/data-table-content';
 import {
     TablePaginationFooter,
     TablePanel,
@@ -31,16 +19,9 @@ import {
 import type { TablePaginationState } from '@/components/layout/page-layout';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
-import { Empty, EmptyHeader, EmptyTitle } from '@/components/ui/empty';
-import {
-    Table,
-    TableBody,
-    TableCell,
-    TableHead,
-    TableHeader,
-    TableRow,
-} from '@/components/ui/table';
 import { cn } from '@/lib/utils';
+
+export { handleRowPrimaryAction } from '@/components/admin/data-table-content';
 
 declare module '@tanstack/react-table' {
     // Type parameters are required by the declaration merge.
@@ -86,6 +67,8 @@ export type DataTableProps<TData> = {
     renderExpandedRow?: (row: TData) => ReactNode;
     /** Shown in the table body when `data` is empty. */
     emptyState?: ReactNode;
+    /** Show skeletons while rows are unavailable. Keep existing rows on a refresh. */
+    isLoading?: boolean;
     /**
      * Columns that stay in view while a wide table scrolls sideways, by column id.
      * Defaults to `name` on the left and `actions` on the right when present.
@@ -94,108 +77,25 @@ export type DataTableProps<TData> = {
      * fixed width equal to its `size` (the select and expand columns set both).
      */
     columnPinning?: ColumnPinningState;
+    /**
+     * When true, skip `TablePanel` and render the table for a parent scroll box
+     * (`CardTableScroll`). Nested `TablePanel` overflow breaks sticky headers
+     * (docs/dashboard.md, internally scrolling tables).
+     */
+    isEmbedded?: boolean;
     className?: string;
 };
 
-/** Forward pointer clicks on a row's background to the native control in its name cell. */
-export function handleRowPrimaryAction(
-    event: MouseEvent<HTMLTableRowElement>,
-): void {
-    const { currentTarget, target } = event;
-
-    if (
-        event.defaultPrevented ||
-        event.metaKey ||
-        event.ctrlKey ||
-        event.altKey ||
-        event.shiftKey ||
-        !(target instanceof Element) ||
-        !currentTarget.contains(target)
-    ) {
-        return;
-    }
-
-    const control = target.closest(
-        'a, button, input, select, textarea, label, summary, [contenteditable], [tabindex], [role="button"], [role="checkbox"], [role="link"], [role="menuitem"]',
-    );
-
-    if (currentTarget.contains(control)) {
-        return;
-    }
-
-    currentTarget
-        .querySelector<HTMLElement>('[data-row-primary-action]')
-        ?.click();
-}
-
-
 const DEFAULT_COLUMN_PINNING = { left: ['name'], right: ['actions'] };
-
-/**
- * Sticky-cell props of a pinned column (docs/list-page.md, "Pinned columns"): native
- * `position: sticky` with the offset TanStack computes, plus the `data-pinned` attributes
- * the theme styles (opaque background, row tints, edge shadow while scrolled). Cells keep
- * their place in the DOM, so reading and tab order are unchanged.
- *
- * Every left-pinned column but the last renders at exactly its `size` (so the next column's
- * `left` offset matches the painted width). The last left-pinned column (the primary) is
- * capped by half the panel width minus `rightPinnedWidth`, so it leaves room for the right-pinned
- * actions on a phone; `rightPinnedWidth` is the sum of the right-pinned columns' `size`.
- */
-function pinnedCellProps<TData>(
-    column: Column<TData, unknown>,
-    rightPinnedWidth: number,
-): {
-    style?: CSSProperties;
-    'data-pinned'?: 'left' | 'right';
-    'data-pinned-edge'?: '';
-} {
-    const side = column.getIsPinned();
-
-    if (side === false) {
-        return {};
-    }
-
-    const isEdge =
-        side === 'left'
-            ? column.getIsLastColumn('left')
-            : column.getIsFirstColumn('right');
-    const size = column.getSize();
-    const style: CSSProperties =
-        side === 'left'
-            ? { left: column.getStart('left') }
-            : { right: column.getAfter('right') };
-
-    if (side === 'left' && !isEdge) {
-        style.width = size;
-        style.minWidth = size;
-        style.maxWidth = size;
-    }
-
-    if (side === 'left' && isEdge) {
-        // The panel may be a narrow settings column even on a wide viewport.
-        style.maxWidth = `min(32rem, max(0px, calc(50cqw - ${rightPinnedWidth}px)))`;
-    }
-
-    if (side === 'right' && !isEdge) {
-        style.width = size;
-        style.minWidth = size;
-        style.maxWidth = size;
-    }
-
-    return {
-        style,
-        'data-pinned': side,
-        'data-pinned-edge': isEdge ? '' : undefined,
-    };
-}
 
 /**
  * Server-driven data table: the shadcn data-table pattern on TanStack Table,
  * with sorting, pagination and filtering done by the server (`manual*`). The
  * page owns the query (Inertia visits, URL params, `per_page`); the table
  * renders the rows, reports header sort and selection changes, and puts the
- * shared pagination footer under the rows inside a `TablePanel`.
+ * shared pagination footer under the rows inside a `TablePanel`. Pass
+ * `isEmbedded` inside `CardTableScroll` so the card owns scroll and sticky
+ * headers (docs/dashboard.md).
  *
  * Generic on purpose: no app types here, so it can become a registry item.
  *
@@ -215,12 +115,12 @@ export function DataTable<TData>({
     getRowProps,
     renderExpandedRow,
     emptyState,
+    isLoading = false,
     columnPinning,
+    isEmbedded = false,
     className,
 }: DataTableProps<TData>) {
-    const { t } = useTranslation();
     const rowActionHintId = useId();
-    const spacePressedRow = useRef<HTMLTableRowElement>(null);
     const sorting: SortingState = sort
         ? [{ id: sort.id, desc: sort.direction === 'desc' }]
         : [];
@@ -277,247 +177,45 @@ export function DataTable<TData>({
             0,
         );
 
+    const paginationFooter =
+        pagination && hasTablePaginationFooter(pagination) ? (
+            <TablePaginationFooter pagination={pagination} />
+        ) : undefined;
+
+    const tableMarkup = (
+        <DataTableContent
+            table={table}
+            sorting={sorting}
+            columnCount={columns.length}
+            rightPinnedWidth={rightPinnedWidth}
+            rowActionHintId={rowActionHintId}
+            isLoading={isLoading}
+            emptyState={emptyState}
+            onRowClick={onRowClick}
+            getRowProps={getRowProps}
+            renderExpandedRow={renderExpandedRow}
+        />
+    );
+
+    if (isEmbedded) {
+        return (
+            <div
+                data-slot="data-table-embedded"
+                className={cn('min-h-0', className)}
+            >
+                {tableMarkup}
+                {paginationFooter ? (
+                    <div className="flex shrink-0 justify-center border-t px-2 pt-3">
+                        {paginationFooter}
+                    </div>
+                ) : null}
+            </div>
+        );
+    }
+
     return (
-        <TablePanel
-            className={className}
-            footer={
-                pagination && hasTablePaginationFooter(pagination) ? (
-                    <TablePaginationFooter pagination={pagination} />
-                ) : undefined
-            }
-        >
-            {onRowClick ? (
-                <span id={rowActionHintId} hidden>
-                    {t('a11y.openTableRow', {
-                        defaultValue: 'Press Enter or Space to open this row.',
-                    })}
-                </span>
-            ) : null}
-            {/* Keep the header and borderless last row at the same minimum as other rows. */}
-            <Table className="[&_tr]:h-[41px] in-data-[density=compact]:[&_tr]:h-auto">
-                <TableHeader>
-                    {table.getHeaderGroups().map((headerGroup) => (
-                        <TableRow key={headerGroup.id}>
-                            {headerGroup.headers.map((header) => (
-                                <TableHead
-                                    key={header.id}
-                                    colSpan={header.colSpan}
-                                    // Sorting lives in the headers (docs/list-page.md): a sortable
-                                    // column tells assistive technology its state.
-                                    aria-sort={
-                                        header.column.getCanSort()
-                                            ? header.column.getIsSorted() ===
-                                              'asc'
-                                                ? 'ascending'
-                                                : header.column.getIsSorted() ===
-                                                    'desc'
-                                                  ? 'descending'
-                                                  : 'none'
-                                            : undefined
-                                    }
-                                    className={
-                                        header.column.columnDef.meta
-                                            ?.headerClassName
-                                    }
-                                    {...pinnedCellProps(
-                                        header.column,
-                                        rightPinnedWidth,
-                                    )}
-                                >
-                                    {header.isPlaceholder
-                                        ? null
-                                        : flexRender(
-                                              header.column.columnDef.header,
-                                              header.getContext(),
-                                          )}
-                                </TableHead>
-                            ))}
-                        </TableRow>
-                    ))}
-                </TableHeader>
-                <TableBody>
-                    {table.getRowModel().rows.length > 0 ? (
-                        table.getRowModel().rows.map((row) => {
-                            const rowProps = getRowProps?.(row.original);
-                            const openRow = onRowClick
-                                ? () => onRowClick(row.original)
-                                : undefined;
-
-                            function handleRowKey(
-                                event: KeyboardEvent<HTMLTableRowElement>,
-                            ): void {
-                                const isKeyDown = event.type === 'keydown';
-                                const handleConsumerKey = isKeyDown
-                                    ? rowProps?.onKeyDown
-                                    : rowProps?.onKeyUp;
-                                handleConsumerKey?.(event);
-
-                                const isSpaceRelease =
-                                    !isKeyDown && event.key === ' ';
-                                const hasSpacePress =
-                                    spacePressedRow.current ===
-                                    event.currentTarget;
-
-                                if (isSpaceRelease && hasSpacePress) {
-                                    spacePressedRow.current = null;
-                                }
-
-                                if (
-                                    event.defaultPrevented ||
-                                    event.target !== event.currentTarget
-                                ) {
-                                    return;
-                                }
-
-                                // Stop Space from scrolling on press and activate on release.
-                                if (isKeyDown && event.key === ' ') {
-                                    event.preventDefault();
-
-                                    if (!event.repeat) {
-                                        spacePressedRow.current =
-                                            event.currentTarget;
-                                    }
-                                }
-
-                                if (
-                                    (isKeyDown &&
-                                        event.key === 'Enter' &&
-                                        !event.repeat) ||
-                                    (isSpaceRelease && hasSpacePress)
-                                ) {
-                                    openRow?.();
-                                }
-                            }
-
-                            function handleRowBlur(
-                                event: FocusEvent<HTMLTableRowElement>,
-                            ): void {
-                                if (
-                                    spacePressedRow.current ===
-                                    event.currentTarget
-                                ) {
-                                    spacePressedRow.current = null;
-                                }
-
-                                rowProps?.onBlur?.(event);
-                            }
-
-                            return (
-                                <Fragment key={row.id}>
-                                    <TableRow
-                                        data-state={
-                                            row.getIsSelected()
-                                                ? 'selected'
-                                                : undefined
-                                        }
-                                        tabIndex={openRow ? 0 : undefined}
-                                        aria-keyshortcuts={
-                                            openRow ? 'Enter Space' : undefined
-                                        }
-                                        {...rowProps}
-                                        aria-describedby={
-                                            openRow
-                                                ? [
-                                                      rowProps?.[
-                                                          'aria-describedby'
-                                                      ],
-                                                      rowActionHintId,
-                                                  ]
-                                                      .filter(Boolean)
-                                                      .join(' ')
-                                                : rowProps?.['aria-describedby']
-                                        }
-                                        className={cn(
-                                            'has-[[data-row-primary-action]]:cursor-pointer',
-                                            openRow &&
-                                                'cursor-pointer focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring',
-                                            rowProps?.className,
-                                        )}
-                                        onClick={openRow ?? handleRowPrimaryAction}
-                                        onKeyDown={
-                                            openRow
-                                                ? handleRowKey
-                                                : rowProps?.onKeyDown
-                                        }
-                                        onKeyUp={
-                                            openRow
-                                                ? handleRowKey
-                                                : rowProps?.onKeyUp
-                                        }
-                                        onBlur={
-                                            openRow
-                                                ? handleRowBlur
-                                                : rowProps?.onBlur
-                                        }
-                                    >
-                                        {row.getVisibleCells().map((cell) => {
-                                            const meta =
-                                                cell.column.columnDef.meta;
-
-                                            return (
-                                                <TableCell
-                                                    key={cell.id}
-                                                    // h-10 is a minimum for table cells: text-only rows
-                                                    // reach the shared 41px row (40 + border), like rows
-                                                    // with a 24px avatar or icon-sm control.
-                                                    className={cn(
-                                                        'h-10',
-                                                        meta?.cellClassName,
-                                                    )}
-                                                    onClick={
-                                                        meta?.isRowClickIgnored
-                                                            ? (event) =>
-                                                                  event.stopPropagation()
-                                                            : undefined
-                                                    }
-                                                    {...pinnedCellProps(
-                                                        cell.column,
-                                                        rightPinnedWidth,
-                                                    )}
-                                                >
-                                                    {flexRender(
-                                                        cell.column.columnDef
-                                                            .cell,
-                                                        cell.getContext(),
-                                                    )}
-                                                </TableCell>
-                                            );
-                                        })}
-                                    </TableRow>
-                                    {row.getIsExpanded() &&
-                                    renderExpandedRow ? (
-                                        <TableRow className="hover:bg-transparent">
-                                            <TableCell
-                                                colSpan={
-                                                    row.getVisibleCells().length
-                                                }
-                                            >
-                                                {renderExpandedRow(
-                                                    row.original,
-                                                )}
-                                            </TableCell>
-                                        </TableRow>
-                                    ) : null}
-                                </Fragment>
-                            );
-                        })
-                    ) : (
-                        <TableRow className="hover:bg-transparent">
-                            <TableCell colSpan={columns.length}>
-                                {emptyState ?? (
-                                    <Empty className="p-6 md:p-6">
-                                        <EmptyHeader>
-                                            <EmptyTitle className="text-sm font-normal text-muted-foreground">
-                                                {t('common.noResults')}
-                                            </EmptyTitle>
-                                        </EmptyHeader>
-                                    </Empty>
-                                )}
-                            </TableCell>
-                        </TableRow>
-                    )}
-                </TableBody>
-            </Table>
+        <TablePanel className={className} footer={paginationFooter}>
+            {tableMarkup}
         </TablePanel>
     );
 }
@@ -549,7 +247,7 @@ export function dataTableSelectColumn<TData>({
     return {
         id: 'select',
         // 40px: the 24px hit area plus the cell padding; `size` matches it for column pinning,
-        // and pinned cells render at exactly this width (see {@link pinnedCellProps}).
+        // and pinned cells render at exactly this width (see data-table-content pinnedCellProps).
         size: 40,
         meta: {
             headerClassName: 'w-10',
