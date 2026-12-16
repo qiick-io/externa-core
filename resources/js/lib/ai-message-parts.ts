@@ -8,15 +8,15 @@
  */
 
 export type AiToolState =
-    | 'input-streaming'
-    | 'input-available'
-    | 'approval-requested'
-    | 'output-available'
-    | 'output-error'
-    | 'output-denied';
+    | "input-streaming"
+    | "input-available"
+    | "approval-requested"
+    | "output-available"
+    | "output-error"
+    | "output-denied";
 
 export type AiReasoningPart = {
-    type: 'reasoning';
+    type: "reasoning";
     id: string;
     text: string;
     isStreaming: boolean;
@@ -26,10 +26,10 @@ export type AiReasoningPart = {
     startedAt?: number;
 };
 
-export type AiTextPart = { type: 'text'; text: string };
+export type AiTextPart = { type: "text"; text: string };
 
 export type AiToolPart = {
-    type: 'tool';
+    type: "tool";
     id: string;
     name: string;
     input: unknown;
@@ -39,14 +39,13 @@ export type AiToolPart = {
 };
 
 export type AiProviderToolPart = {
-    type: 'provider-tool';
+    type: "provider-tool";
     id: string;
     kind: string;
     data: Record<string, unknown>;
 };
 
-export type AiMessagePart =
-    AiReasoningPart | AiTextPart | AiToolPart | AiProviderToolPart;
+export type AiMessagePart = AiReasoningPart | AiTextPart | AiToolPart | AiProviderToolPart;
 
 export type AiSource = { url: string; title: string | null };
 
@@ -78,15 +77,13 @@ export type AiStoredStep = {
 };
 
 /** Rebuild the parts of a stored turn, step by step. */
-export function partsFromSteps(
-    steps: AiStoredStep[] | undefined,
-): AiMessagePart[] {
+export function partsFromSteps(steps: AiStoredStep[] | undefined): AiMessagePart[] {
     const parts: AiMessagePart[] = [];
 
     (steps ?? []).forEach((step, stepIndex) => {
-        if (step.reasoning && step.reasoning.trim() !== '') {
+        if (step.reasoning && step.reasoning.trim() !== "") {
             parts.push({
-                type: 'reasoning',
+                type: "reasoning",
                 id: `step-${stepIndex}-reasoning`,
                 text: step.reasoning,
                 isStreaming: false,
@@ -96,7 +93,7 @@ export function partsFromSteps(
 
         for (const providerTool of step.provider_tools ?? []) {
             parts.push({
-                type: 'provider-tool',
+                type: "provider-tool",
                 id: providerTool.id,
                 kind: providerTool.type,
                 data: providerTool.data ?? {},
@@ -105,18 +102,18 @@ export function partsFromSteps(
 
         for (const tool of step.tools ?? []) {
             parts.push({
-                type: 'tool',
+                type: "tool",
                 id: tool.id,
                 name: tool.name,
                 input: tool.arguments ?? {},
-                state: tool.state ?? 'input-available',
+                state: tool.state ?? "input-available",
                 output: tool.result ?? null,
                 errorText: tool.error ?? null,
             });
         }
 
-        if (step.content && step.content.trim() !== '') {
-            parts.push({ type: 'text', text: step.content });
+        if (step.content && step.content.trim() !== "") {
+            parts.push({ type: "text", text: step.content });
         }
     });
 
@@ -124,21 +121,15 @@ export function partsFromSteps(
 }
 
 /** Close every reasoning part still streaming, measuring how long it ran. */
-export function closeReasoning(
-    parts: AiMessagePart[],
-    now: number,
-): AiMessagePart[] {
+export function closeReasoning(parts: AiMessagePart[], now: number): AiMessagePart[] {
     return parts.map((part) =>
-        part.type === 'reasoning' && part.isStreaming
+        part.type === "reasoning" && part.isStreaming
             ? {
                   ...part,
                   isStreaming: false,
                   durationSeconds:
                       part.startedAt !== undefined
-                          ? Math.max(
-                                1,
-                                Math.round((now - part.startedAt) / 1000),
-                            )
+                          ? Math.max(1, Math.round((now - part.startedAt) / 1000))
                           : null,
               }
             : part,
@@ -152,15 +143,13 @@ export function appendReasoning(
     delta: string,
     now: number,
 ): AiMessagePart[] {
-    const index = parts.findIndex(
-        (part) => part.type === 'reasoning' && part.id === reasoningId,
-    );
+    const index = parts.findIndex((part) => part.type === "reasoning" && part.id === reasoningId);
 
     if (index === -1) {
         return [
             ...parts,
             {
-                type: 'reasoning',
+                type: "reasoning",
                 id: reasoningId,
                 text: delta,
                 isStreaming: true,
@@ -171,26 +160,22 @@ export function appendReasoning(
     }
 
     return parts.map((part, partIndex) =>
-        partIndex === index && part.type === 'reasoning'
+        partIndex === index && part.type === "reasoning"
             ? { ...part, text: part.text + delta }
             : part,
     );
 }
 
 /** Append answer text, extending the last text part or opening a new one. */
-export function appendText(
-    parts: AiMessagePart[],
-    token: string,
-    now: number,
-): AiMessagePart[] {
+export function appendText(parts: AiMessagePart[], token: string, now: number): AiMessagePart[] {
     const closed = closeReasoning(parts, now);
     const last = closed.at(-1);
 
-    if (last?.type === 'text') {
+    if (last?.type === "text") {
         return [...closed.slice(0, -1), { ...last, text: last.text + token }];
     }
 
-    return [...closed, { type: 'text', text: token }];
+    return [...closed, { type: "text", text: token }];
 }
 
 /** Record a tool call the model made (state input-available). */
@@ -201,18 +186,18 @@ export function addToolCall(
 ): AiMessagePart[] {
     const closed = closeReasoning(parts, now);
 
-    if (closed.some((part) => part.type === 'tool' && part.id === call.id)) {
+    if (closed.some((part) => part.type === "tool" && part.id === call.id)) {
         return closed;
     }
 
     return [
         ...closed,
         {
-            type: 'tool',
+            type: "tool",
             id: call.id,
             name: call.name,
             input: call.input,
-            state: 'input-available',
+            state: "input-available",
             output: null,
             errorText: null,
         },
@@ -232,24 +217,23 @@ export function applyToolResult(
     },
 ): AiMessagePart[] {
     const state: AiToolState = result.denied
-        ? 'output-denied'
+        ? "output-denied"
         : result.successful
-          ? 'output-available'
-          : 'output-error';
+          ? "output-available"
+          : "output-error";
     const settled = {
         state,
         output: result.successful ? result.output : null,
         errorText: result.successful
             ? null
-            : (result.error ??
-              (typeof result.output === 'string' ? result.output : null)),
+            : (result.error ?? (typeof result.output === "string" ? result.output : null)),
     };
 
-    if (!parts.some((part) => part.type === 'tool' && part.id === result.id)) {
+    if (!parts.some((part) => part.type === "tool" && part.id === result.id)) {
         return [
             ...parts,
             {
-                type: 'tool',
+                type: "tool",
                 id: result.id,
                 name: result.name,
                 input: {},
@@ -259,9 +243,7 @@ export function applyToolResult(
     }
 
     return parts.map((part) =>
-        part.type === 'tool' && part.id === result.id
-            ? { ...part, ...settled }
-            : part,
+        part.type === "tool" && part.id === result.id ? { ...part, ...settled } : part,
     );
 }
 
@@ -273,23 +255,21 @@ export function markApprovalRequested(
     let next = parts;
 
     for (const approval of approvals) {
-        if (
-            next.some((part) => part.type === 'tool' && part.id === approval.id)
-        ) {
+        if (next.some((part) => part.type === "tool" && part.id === approval.id)) {
             next = next.map((part) =>
-                part.type === 'tool' && part.id === approval.id
-                    ? { ...part, state: 'approval-requested' as const }
+                part.type === "tool" && part.id === approval.id
+                    ? { ...part, state: "approval-requested" as const }
                     : part,
             );
         } else {
             next = [
                 ...next,
                 {
-                    type: 'tool',
+                    type: "tool",
                     id: approval.id,
                     name: approval.tool,
                     input: approval.arguments ?? {},
-                    state: 'approval-requested',
+                    state: "approval-requested",
                     output: null,
                     errorText: null,
                 },
@@ -305,22 +285,18 @@ export function addProviderTool(
     parts: AiMessagePart[],
     tool: { id: string; kind: string; data: Record<string, unknown> },
 ): AiMessagePart[] {
-    const index = parts.findIndex(
-        (part) => part.type === 'provider-tool' && part.id === tool.id,
-    );
+    const index = parts.findIndex((part) => part.type === "provider-tool" && part.id === tool.id);
 
     if (index === -1) {
-        return [...parts, { type: 'provider-tool', ...tool }];
+        return [...parts, { type: "provider-tool", ...tool }];
     }
 
     return parts.map((part, partIndex) =>
-        partIndex === index ? { type: 'provider-tool', ...tool } : part,
+        partIndex === index ? { type: "provider-tool", ...tool } : part,
     );
 }
 
 /** Add a cited source once per URL. */
 export function addSource(sources: AiSource[], source: AiSource): AiSource[] {
-    return sources.some((entry) => entry.url === source.url)
-        ? sources
-        : [...sources, source];
+    return sources.some((entry) => entry.url === source.url) ? sources : [...sources, source];
 }

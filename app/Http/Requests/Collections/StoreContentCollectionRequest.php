@@ -58,13 +58,14 @@ class StoreContentCollectionRequest extends FormRequest
     }
 
     /**
-     * Derive a slug from the collection name when one is not provided; normalize when present.
+     * Derive a slug from the collection name only when the slug key is omitted.
+     * An explicitly blank slug fails validation; a filled slug is normalised.
      */
     protected function prepareForValidation(): void
     {
-        if (! $this->filled('slug')) {
+        if (! $this->exists('slug')) {
             $this->merge(['slug' => Str::slug((string) $this->input('name', ''))]);
-        } else {
+        } elseif ($this->filled('slug')) {
             $this->merge(['slug' => Str::slug((string) $this->input('slug'))]);
         }
 

@@ -63,9 +63,8 @@ class UpdateContentCollectionRequest extends FormRequest
     {
         if ($this->filled('slug')) {
             $this->merge(['slug' => Str::slug((string) $this->input('slug'))]);
-        } elseif ($this->exists('slug') && ! $this->filled('slug') && $this->filled('name')) {
-            $this->merge(['slug' => Str::slug((string) $this->input('name'))]);
         }
+        // Explicit blank or omitted slug on update: leave for validation / unchanged.
 
         if ($this->has('icon') && $this->input('icon') === '') {
             $this->merge(['icon' => null]);
