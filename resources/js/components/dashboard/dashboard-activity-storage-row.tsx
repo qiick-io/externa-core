@@ -3,6 +3,13 @@ import { HardDrive, Inbox } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { PageEmptyState } from '@/components/admin/page-empty-state';
 import { TableCellLine } from '@/components/admin/table-cell-line';
+import { DashboardTableSkeleton } from '@/components/dashboard/dashboard-table-skeleton';
+import type {
+    LargestFileItem,
+    LatestActivityItem,
+    StorageTrendItem,
+} from '@/components/dashboard/dashboard-types';
+import { CardTableScroll } from '@/components/layout/card-table-scroll';
 import { Button } from '@/components/ui/button';
 import {
     Card,
@@ -22,12 +29,6 @@ import {
 import { formatBytes } from '@/lib/format';
 import activityLogs from '@/routes/activity-logs';
 import files from '@/routes/files';
-import { DashboardTableSkeleton } from '@/components/dashboard/dashboard-table-skeleton';
-import type {
-    LargestFileItem,
-    LatestActivityItem,
-    StorageTrendItem,
-} from '@/components/dashboard/dashboard-types';
 
 /**
  * Overview row with the latest activity next to the largest files and the storage trend.
@@ -55,12 +56,7 @@ export function DashboardActivityStorageRow({
                     </CardDescription>
                 </CardHeader>
                 <CardContent className="flex min-h-0 flex-1 flex-col gap-3">
-                    <div
-                        role="region"
-                        aria-label={t('dashboard.latestActivity')}
-                        className="max-h-[20rem] min-h-[10rem] overflow-auto xl:max-h-none xl:min-h-0 xl:flex-1 [&_[data-slot=table-container]]:overflow-visible"
-                        tabIndex={0}
-                    >
+                    <CardTableScroll className="max-h-[20rem] min-h-[10rem] xl:max-h-none xl:min-h-0 xl:flex-1">
                         <Table>
                             <TableHeader>
                                 <TableRow>
@@ -139,7 +135,7 @@ export function DashboardActivityStorageRow({
                                 ) : null}
                             </TableBody>
                         </Table>
-                    </div>
+                    </CardTableScroll>
                     <div className="flex justify-end">
                         <Link
                             href={activityLogs.index.url()}
@@ -163,12 +159,7 @@ export function DashboardActivityStorageRow({
                             data="largestFiles"
                             fallback={<DashboardTableSkeleton />}
                         >
-                            <div
-                                role="region"
-                                aria-label={t('dashboard.largestFiles')}
-                                className="max-h-[20rem] min-h-[10rem] overflow-auto xl:max-h-none xl:min-h-0 xl:flex-1"
-                                tabIndex={0}
-                            >
+                            <CardTableScroll className="max-h-[20rem] min-h-[10rem] xl:max-h-none xl:min-h-0 xl:flex-1">
                                 <Table>
                                     <TableHeader>
                                         <TableRow>
@@ -227,7 +218,7 @@ export function DashboardActivityStorageRow({
                                         ) : null}
                                     </TableBody>
                                 </Table>
-                            </div>
+                            </CardTableScroll>
                         </Deferred>
                     </CardContent>
                 </Card>
@@ -243,12 +234,7 @@ export function DashboardActivityStorageRow({
                             data="storageTrend"
                             fallback={<DashboardTableSkeleton />}
                         >
-                            <div
-                                role="region"
-                                aria-label={t('dashboard.storageTrend')}
-                                className="max-h-[20rem] min-h-[10rem] overflow-auto xl:max-h-none xl:min-h-0 xl:flex-1"
-                                tabIndex={0}
-                            >
+                            <CardTableScroll className="max-h-[20rem] min-h-[10rem] xl:max-h-none xl:min-h-0 xl:flex-1">
                                 <Table>
                                     <TableHeader>
                                         <TableRow>
@@ -295,7 +281,7 @@ export function DashboardActivityStorageRow({
                                         ) : null}
                                     </TableBody>
                                 </Table>
-                            </div>
+                            </CardTableScroll>
                         </Deferred>
                     </CardContent>
                 </Card>
