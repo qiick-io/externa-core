@@ -1,4 +1,5 @@
 import {
+    Plus,
     ArrowDown,
     ArrowUp,
     ChevronDown,
@@ -449,7 +450,7 @@ export function BlocksFieldInput({
                                         <ButtonGroup>
                                             <Button
                                                 type="button"
-                                                variant="outline"
+                                                variant="primary-outline"
                                                 size="icon"
                                                 disabled={index === 0}
                                                 aria-label={t(
@@ -463,7 +464,7 @@ export function BlocksFieldInput({
                                             </Button>
                                             <Button
                                                 type="button"
-                                                variant="outline"
+                                                variant="primary-outline"
                                                 size="icon"
                                                 disabled={
                                                     index === blocks.length - 1
@@ -761,9 +762,10 @@ export function BlocksFieldInput({
                         <Button
                             key={blockType.key}
                             type="button"
-                            variant="outline"
+                            variant="primary-outline"
                             onClick={() => addBlock(blockType.key)}
                         >
+                            <Plus aria-hidden="true" />
                             {t('collections.items.blocks.add', {
                                 label: blockType.label,
                             })}

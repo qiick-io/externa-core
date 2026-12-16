@@ -1,4 +1,4 @@
-import { ArrowDown, ArrowUp, GripVertical } from 'lucide-react';
+import { Plus, ArrowDown, ArrowUp, GripVertical } from 'lucide-react';
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Combobox } from '@/components/admin/combobox';
@@ -231,7 +231,7 @@ export function M2aFieldInput({
                                         <ButtonGroup>
                                             <Button
                                                 type="button"
-                                                variant="outline"
+                                                variant="primary-outline"
                                                 size="icon"
                                                 disabled={blockIndex === 0}
                                                 aria-label={t(
@@ -245,7 +245,7 @@ export function M2aFieldInput({
                                             </Button>
                                             <Button
                                                 type="button"
-                                                variant="outline"
+                                                variant="primary-outline"
                                                 size="icon"
                                                 disabled={
                                                     blockIndex ===
@@ -313,10 +313,11 @@ export function M2aFieldInput({
             {!readonly ? (
                 <Button
                     type="button"
-                    variant="outline"
+                    variant="primary-outline"
                     disabled={allowedCollections.length === 0}
                     onClick={addBlock}
                 >
+                    <Plus aria-hidden="true" />
                     {t('collections.items.blocks.addBlock')}
                 </Button>
             ) : null}

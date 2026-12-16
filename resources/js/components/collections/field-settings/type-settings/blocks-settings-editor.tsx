@@ -1,4 +1,10 @@
-import { ChevronDown, ChevronRight } from 'lucide-react';
+import {
+    Plus,
+    ArrowUp,
+    ArrowDown,
+    ChevronDown,
+    ChevronRight,
+} from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { FieldConditionsSettings } from '@/components/collections/field-settings/field-conditions-settings';
@@ -511,7 +517,7 @@ export function BlocksSettingsEditor({
                             <div className="flex flex-wrap gap-2">
                                 <Button
                                     type="button"
-                                    variant="outline"
+                                    variant="primary-outline"
                                     onClick={() =>
                                         updateBlock(blockIndex, {
                                             fields: [
@@ -528,28 +534,31 @@ export function BlocksSettingsEditor({
                                         })
                                     }
                                 >
+                                    <Plus aria-hidden="true" />
                                     {t(
                                         'collections.fieldSettings.blocks.addNestedField',
                                     )}
                                 </Button>
                                 <Button
                                     type="button"
-                                    variant="outline"
+                                    variant="primary-outline"
                                     disabled={blockIndex === 0}
                                     onClick={() => move(blockIndex, -1)}
                                 >
+                                    <ArrowUp aria-hidden="true" />
                                     {t(
                                         'collections.fieldSettings.blocks.moveUp',
                                     )}
                                 </Button>
                                 <Button
                                     type="button"
-                                    variant="outline"
+                                    variant="primary-outline"
                                     disabled={
                                         blockIndex === blockTypes.length - 1
                                     }
                                     onClick={() => move(blockIndex, 1)}
                                 >
+                                    <ArrowDown aria-hidden="true" />
                                     {t(
                                         'collections.fieldSettings.blocks.moveDown',
                                     )}
@@ -578,11 +587,12 @@ export function BlocksSettingsEditor({
 
             <Button
                 type="button"
-                variant="outline"
+                variant="primary-outline"
                 onClick={() =>
                     onChange([...blockTypes, nextBlockTypeDefaults(blockTypes)])
                 }
             >
+                <Plus aria-hidden="true" />
                 {t('collections.fieldSettings.blocks.addBlockType')}
             </Button>
         </div>

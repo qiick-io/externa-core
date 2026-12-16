@@ -103,7 +103,7 @@ export function FieldConditionsSettings({
                 </p>
                 <Button
                     type="button"
-                    variant="outline"
+                    variant="primary-outline"
                     onClick={() =>
                         onChange({
                             logic: 'and',
@@ -308,7 +308,7 @@ export function FieldConditionsSettings({
 
                 <Button
                     type="button"
-                    variant="outline"
+                    variant="primary-outline"
                     onClick={() =>
                         onChange({
                             ...conditions,

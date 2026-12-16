@@ -207,7 +207,7 @@ export function IntegrationsDeploySection({
 
             <Button
                 type="button"
-                variant="outline"
+                variant="primary-outline"
                 disabled={form.deploy_hooks.length >= 10}
                 onClick={addDeployHook}
                 data-test="deploy-hook-add"
