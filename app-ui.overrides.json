@@ -1,5 +1,4 @@
 {
-    "resources/js/lib/slugify.ts": "Matches @qiick/slugify from qiick-io/app-ui#471 (SLUG_PATTERN + COLLECTION_SLUG_PATTERN alias) ahead of the registry pin. Drop when the pin includes slugify.",
     "resources/js/components/admin/actions-overflow.tsx": "externa-core keeps the files-action-* test ids that its browser tests use; the registry renamed them to actions-overflow-*.",
     "resources/js/components/admin/filter-bar-fields.tsx": "externa-core's UserAvatar takes an AdminUserRow-shaped user (numeric id, first_name, last_name, email, avatar); the registry's generic UserAvatar takes userId, name and imageUrl. Only OptionLead adapts those props, and the value editor renders externa's `custom` field (the collection items advanced rule builder). Every other line is the registry copy at app-ui 3bc9510.",
     "resources/js/components/admin/filter-bar-menu.tsx": "externa-core adds chip text for the `custom` filter field used by the collection items advanced rule builder; the registry has no custom field type.",

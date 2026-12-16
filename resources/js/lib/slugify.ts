@@ -2,7 +2,8 @@
  * ASCII slug matching Laravel `Str::slug` defaults (separator `-`, lowercase).
  * Transliterates common accents via NFD, maps `@` → `at`, collapses non-alnum to `-`.
  *
- * Source: externa-core `resources/js/lib/slugify.ts` (fleet create-form convention).
+ * Matches `@qiick/slugify` from qiick-io/app-ui#471. Collection forms keep the
+ * historical `COLLECTION_SLUG_PATTERN` name (same regex as `SLUG_PATTERN`).
  */
 export function slugify(value: string): string {
     return value
@@ -34,8 +35,5 @@ export function slugifyInput(value: string): string {
 /** Field key shape after slugify (hyphens) or legacy underscore keys. */
 export const FIELD_KEY_PATTERN = /^[a-z0-9]+(?:[-_][a-z0-9]+)*$/;
 
-/** Entity slug shape after slugify (hyphens only, matches Laravel `Str::slug`). */
-export const SLUG_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
-
-/** @deprecated Alias of {@link SLUG_PATTERN}; kept for externa collection forms. */
-export const COLLECTION_SLUG_PATTERN = SLUG_PATTERN;
+/** Collection slug shape after slugify (hyphens only, matches Laravel `Str::slug`). */
+export const COLLECTION_SLUG_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
