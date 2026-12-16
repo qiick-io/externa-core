@@ -1,5 +1,5 @@
 import { CalendarIcon } from 'lucide-react';
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import type { DateRange } from 'react-day-picker';
 import { de, enUS, it } from 'react-day-picker/locale';
 import { useTranslation } from 'react-i18next';
@@ -13,12 +13,12 @@ import {
 } from '@/components/ui/popover';
 import { cn } from '@/lib/utils';
 import {
-    isTimePickerValue,
-    clampDatePickerPopoverHorizontally,
     DATE_PICKER_POPOVER_CONTENT_CLASS,
-    type DatePickerPopoverSide,
+    DATE_PICKER_VIEWPORT_PADDING_PX,
     isDatePickerPopoverSide,
+    isTimePickerValue,
 } from '../../lib/date-picker';
+import type { DatePickerPopoverSide } from '../../lib/date-picker';
 
 /**
  * The bounds of the range as wire strings: `YYYY-MM-DD`, or `YYYY-MM-DDTHH:mm` (local time)
@@ -123,12 +123,10 @@ export function DateRangePicker({
     const [draft, setDraft] = useState<DateRange | undefined>();
     const [startTime, setStartTime] = useState(DEFAULT_START_TIME);
     const [endTime, setEndTime] = useState(DEFAULT_END_TIME);
-    // Lock the first collision-chosen side, then turn collisions off so flip cannot change it mid-session.
-        const [lockedPopoverSide, setLockedPopoverSide] = useState<
+    const [preferredPopoverSide, setPreferredPopoverSide] = useState<
         DatePickerPopoverSide | undefined
     >();
-    const contentNodeRef = useRef<HTMLDivElement | null>(null);
-    const isSideCaptureActiveRef = useRef(false);
+    const contentNodeRef = useRef<HTMLDivElement>(null);
 
     const locale = appLocale(i18n.language);
     const from = parseWireDate(value.from);
@@ -167,36 +165,12 @@ export function DateRangePicker({
         setHoveredDay(undefined);
     };
 
-    useEffect(() => {
-        if (!isOpen) {
-            isSideCaptureActiveRef.current = false;
-
-            return;
-        }
-
-        isSideCaptureActiveRef.current = true;
-
-        return () => {
-            isSideCaptureActiveRef.current = false;
-        };
-    }, [isOpen]);
-
-    useLayoutEffect(() => {
-        const node = contentNodeRef.current;
-
-        if (!isOpen || lockedPopoverSide === undefined || node === null) {
-            return;
-        }
-
-        return clampDatePickerPopoverHorizontally(node);
-    }, [isOpen, lockedPopoverSide]);
-
     const openChange = (isNextOpen: boolean): void => {
         setIsOpen(isNextOpen);
         resetPending();
 
         if (!isNextOpen) {
-            setLockedPopoverSide(undefined);
+            setPreferredPopoverSide(undefined);
         }
 
         if (isNextOpen && withTime) {
@@ -206,19 +180,12 @@ export function DateRangePicker({
         }
     };
 
-    const capturePopoverSide = (): void => {
-        if (
-            !isSideCaptureActiveRef.current ||
-            lockedPopoverSide !== undefined ||
-            contentNodeRef.current === null
-        ) {
-            return;
-        }
-
-        const placedSide = contentNodeRef.current.getAttribute('data-side');
+    /** Prefer the displayed side before rendering the new month. */
+    const preservePopoverSide = (): void => {
+        const placedSide = contentNodeRef.current?.dataset.side;
 
         if (isDatePickerPopoverSide(placedSide)) {
-            setLockedPopoverSide(placedSide);
+            setPreferredPopoverSide(placedSide);
         }
     };
 
@@ -285,15 +252,14 @@ export function DateRangePicker({
                 </Button>
             </PopoverTrigger>
             <PopoverContent
-                ref={(node) => {
-                    contentNodeRef.current = node;
-                }}
+                ref={contentNodeRef}
                 aria-label={ariaLabel}
                 className={DATE_PICKER_POPOVER_CONTENT_CLASS}
                 align="end"
-                side={lockedPopoverSide}
-                avoidCollisions={lockedPopoverSide === undefined}
-                onPlaced={capturePopoverSide}
+                side={preferredPopoverSide}
+                collisionPadding={DATE_PICKER_VIEWPORT_PADDING_PX}
+                sticky="always"
+                data-test="date-range-picker-popover"
             >
                 <Calendar
                     mode="range"
@@ -301,6 +267,7 @@ export function DateRangePicker({
                     locale={DAY_PICKER_LOCALES[locale]}
                     selected={selected}
                     defaultMonth={pendingStart ?? from ?? to ?? max}
+                    onMonthChange={preservePopoverSide}
                     // Navigation stops at the bounds, so two months never show an empty one.
                     startMonth={min}
                     endMonth={max}

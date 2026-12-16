@@ -1,4 +1,5 @@
 import {
+    Plus,
     ArrowDown,
     ArrowUp,
     ChevronDown,
@@ -761,9 +762,10 @@ export function BlocksFieldInput({
                         <Button
                             key={blockType.key}
                             type="button"
-                            variant="outline"
+                            variant="primary-outline"
                             onClick={() => addBlock(blockType.key)}
                         >
+                            <Plus aria-hidden="true" />
                             {t('collections.items.blocks.add', {
                                 label: blockType.label,
                             })}

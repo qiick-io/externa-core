@@ -1,3 +1,4 @@
+import { Plus } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { TranslatedInput } from '@/components/collections/field-settings/translated-input';
 import { Button } from '@/components/ui/button';
@@ -145,7 +146,7 @@ export function ValidationRuleBuilder({
 
             <Button
                 type="button"
-                variant="outline"
+                variant="primary-outline"
                 onClick={() =>
                     onRulesChange([
                         ...rules,
@@ -153,6 +154,7 @@ export function ValidationRuleBuilder({
                     ])
                 }
             >
+                <Plus aria-hidden="true" />
                 {t('collections.fieldSettings.rules.addRule')}
             </Button>
 

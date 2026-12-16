@@ -16,7 +16,10 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ReactElement } from 'react';
 import { useTranslation } from 'react-i18next';
 import FieldController from '@/actions/App/Http/Controllers/Collections/FieldController';
-import { checkboxTargetClassName } from '@/components/admin/data-table';
+import {
+    checkboxTargetClassName,
+    handleRowPrimaryAction,
+} from '@/components/admin/data-table';
 import { FilterBar, FilterBarNoResults } from '@/components/admin/filter-bar';
 import { HeaderIconButton } from '@/components/admin/header-icon-button';
 import { PageEmptyState } from '@/components/admin/page-empty-state';
@@ -562,33 +565,16 @@ export default function CollectionsIndex({
                                         return (
                                             <TableRow
                                                 key={c.id}
-                                                className="cursor-pointer"
-                                                tabIndex={
-                                                    isTrashed ? undefined : 0
-                                                }
-                                                role={
+                                                className={
                                                     isTrashed
                                                         ? undefined
-                                                        : 'link'
+                                                        : 'cursor-pointer'
                                                 }
-                                                onClick={() => {
-                                                    if (!isTrashed) {
-                                                        router.visit(openUrl);
-                                                    }
-                                                }}
-                                                onKeyDown={(event) => {
-                                                    if (isTrashed) {
-                                                        return;
-                                                    }
-
-                                                    if (
-                                                        event.key === 'Enter' ||
-                                                        event.key === ' '
-                                                    ) {
-                                                        event.preventDefault();
-                                                        router.visit(openUrl);
-                                                    }
-                                                }}
+                                                onClick={
+                                                    isTrashed
+                                                        ? undefined
+                                                        : handleRowPrimaryAction
+                                                }
                                             >
                                                 <TableCell
                                                     onClick={(event) =>
@@ -645,10 +631,23 @@ export default function CollectionsIndex({
                                                                 }
                                                             />
                                                         </span>
-                                                        <TruncatedText
-                                                            text={c.name}
-                                                            className="font-medium"
-                                                        />
+                                                        {isTrashed ? (
+                                                            <TruncatedText
+                                                                text={c.name}
+                                                            />
+                                                        ) : (
+                                                            <Link
+                                                                href={openUrl}
+                                                                data-row-primary-action
+                                                                className="inline-flex min-h-6 min-w-0 items-center rounded-sm focus-visible:outline-2 focus-visible:outline-ring"
+                                                            >
+                                                                <TruncatedText
+                                                                    text={
+                                                                        c.name
+                                                                    }
+                                                                />
+                                                            </Link>
+                                                        )}
                                                     </div>
                                                 </TableCell>
                                                 <TableCell className="max-w-[14rem]">
@@ -832,23 +831,11 @@ export default function CollectionsIndex({
                                                             </>
                                                         ) : (
                                                             <>
-                                                                <HeaderIconButton
-                                                                    type="button"
-                                                                    variant="outline"
-                                                                    size="icon-sm"
-                                                                    label={t(
-                                                                        'collections.collectionPages.edit',
-                                                                    )}
-                                                                    data-test={`collection-row-edit-${c.id}`}
-                                                                    onClick={() =>
-                                                                        openEdit(
-                                                                            c,
-                                                                        )
+                                                                <DropdownMenu
+                                                                    modal={
+                                                                        false
                                                                     }
                                                                 >
-                                                                    <Pencil className="size-3.5" />
-                                                                </HeaderIconButton>
-                                                                <DropdownMenu>
                                                                     <DropdownMenuTrigger
                                                                         asChild
                                                                     >
@@ -865,6 +852,23 @@ export default function CollectionsIndex({
                                                                         </HeaderIconButton>
                                                                     </DropdownMenuTrigger>
                                                                     <DropdownMenuContent align="end">
+                                                                        {can(
+                                                                            PermissionEnum.CanEditCollections,
+                                                                        ) ? (
+                                                                            <DropdownMenuItem
+                                                                                data-test={`collection-row-edit-${c.id}`}
+                                                                                onSelect={() =>
+                                                                                    openEdit(
+                                                                                        c,
+                                                                                    )
+                                                                                }
+                                                                            >
+                                                                                <Pencil aria-hidden="true" />
+                                                                                {t(
+                                                                                    'collections.collectionPages.edit',
+                                                                                )}
+                                                                            </DropdownMenuItem>
+                                                                        ) : null}
                                                                         <DropdownMenuItem
                                                                             asChild
                                                                         >

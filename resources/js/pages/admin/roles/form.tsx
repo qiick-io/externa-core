@@ -1,6 +1,6 @@
 import { FormValidationFocus } from '@/hooks/use-focus-first-invalid';
 import { Head, Link, useForm } from '@inertiajs/react';
-import { Check, FolderOpen, Search, SearchX, X } from 'lucide-react';
+import { Plus, Check, FolderOpen, Search, SearchX, X } from 'lucide-react';
 import { Fragment, useEffect, useMemo, useState } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import { Combobox } from '@/components/admin/combobox';
@@ -1208,7 +1208,7 @@ export default function AdminRoleForm({
                                                                             )}
                                                                             <Button
                                                                                 type="button"
-                                                                                variant="outline"
+                                                                                variant="primary-outline"
                                                                                 onClick={() =>
                                                                                     setItemFilterRules(
                                                                                         collection.id,
@@ -1227,6 +1227,7 @@ export default function AdminRoleForm({
                                                                                     )
                                                                                 }
                                                                             >
+                                                                                <Plus aria-hidden="true" />
                                                                                 {t(
                                                                                     'roles.form.addFilterRule',
                                                                                 )}

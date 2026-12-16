@@ -19,6 +19,7 @@ Format: [MADR-light](https://github.com/adr/madr/blob/main/docs/madr-light/templ
 | 0009 | API and MCP write authorization by resource scope | 2026-12-05 | Accepted |
 | 0010 | Starters maintenance autonomy | 2026-10-20 | Accepted |
 | 0011 | Laravel Boost fleet agent tooling standard | 2026-12-16 | Accepted |
+| 0012 | Collection row and revision navigation     | 2026-12-16 | Accepted |
 
 ## Fleet decisions implemented in Externa
 
