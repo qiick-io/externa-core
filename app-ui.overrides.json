@@ -43,6 +43,7 @@
     "resources/js/lib/password-strength.ts": "Keep the bcrypt byte limit in the strength check until Externa switches its password hashing algorithm.",
     "resources/js/components/notifications/notification-row.tsx": "Externa renders rows in its existing notification drawer and keeps that centre until the separate adoption in #776.",
     "resources/js/components/notifications/use-notifications-feed.ts": "Externa keeps its existing notification fetch and refresh flow until the separate adoption in #776.",
-    "resources/js/components/ui/button.tsx": "Adopts the shared primary-outline form action variant ahead of this product\u2019s registry pin. Remove this override when the pin contains the variant.",
-    "resources/js/components/confirm-destructive-dialog.tsx": "Backports the optional in-dialog error prop from app-ui #477 (ConfirmDestructiveDialog) before the next @qiick registry pin bump; file matches the registry item on that PR. Remove when the pin includes #477."
+    "resources/js/lib/slugify.ts": "Externa collection and field forms depend on COLLECTION_SLUG_PATTERN, FIELD_KEY_PATTERN and the compact slugify helpers; the registry slugify module on pin aa56c0dd moved ASCII helpers into portable-ascii-en and renamed exports. Keep the product API until a dedicated adoption PR.",
+    "resources/js/lib/portable-ascii-en.ts": "Not installed: Externa keeps ASCII/slug helpers inside its overridden slugify.ts. Adopt with the slugify registry item in a follow-up.",
+    "resources/js/components/admin/data-table-content.tsx": "Not installed: Externa still uses its overridden monolithic data-table; the registry content split on pin aa56c0dd is a follow-up adoption."
 }

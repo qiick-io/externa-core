@@ -11,9 +11,7 @@ export type FlashToast = {
  * Reads toast and legacy success/error/warning payloads from one Inertia flash
  * delivery so each producer can announce without copy-based dedupe.
  */
-export function flashAnnouncementsFromEventDetail(
-    detail: unknown,
-): FlashToast[] {
+function flashAnnouncementsFromEventDetail(detail: unknown): FlashToast[] {
     if (detail === null || typeof detail !== 'object') {
         return [];
     }
