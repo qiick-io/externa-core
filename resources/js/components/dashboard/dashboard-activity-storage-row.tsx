@@ -56,7 +56,10 @@ export function DashboardActivityStorageRow({
                     </CardDescription>
                 </CardHeader>
                 <CardContent className="flex min-h-0 flex-1 flex-col gap-3">
-                    <CardTableScroll className="max-h-[20rem] min-h-[10rem] xl:max-h-none xl:min-h-0 xl:flex-1">
+                    <CardTableScroll
+                        className="max-h-[20rem] min-h-[10rem] xl:max-h-none xl:min-h-0 xl:flex-1"
+                        label={t('dashboard.latestActivity')}
+                    >
                         <Table>
                             <TableHeader>
                                 <TableRow>
@@ -159,7 +162,10 @@ export function DashboardActivityStorageRow({
                             data="largestFiles"
                             fallback={<DashboardTableSkeleton />}
                         >
-                            <CardTableScroll className="max-h-[20rem] min-h-[10rem] xl:max-h-none xl:min-h-0 xl:flex-1">
+                            <CardTableScroll
+                                className="max-h-[20rem] min-h-[10rem] xl:max-h-none xl:min-h-0 xl:flex-1"
+                                label={t('dashboard.largestFiles')}
+                            >
                                 <Table>
                                     <TableHeader>
                                         <TableRow>
@@ -234,7 +240,10 @@ export function DashboardActivityStorageRow({
                             data="storageTrend"
                             fallback={<DashboardTableSkeleton />}
                         >
-                            <CardTableScroll className="max-h-[20rem] min-h-[10rem] xl:max-h-none xl:min-h-0 xl:flex-1">
+                            <CardTableScroll
+                                className="max-h-[20rem] min-h-[10rem] xl:max-h-none xl:min-h-0 xl:flex-1"
+                                label={t('dashboard.storageTrend')}
+                            >
                                 <Table>
                                     <TableHeader>
                                         <TableRow>

@@ -510,8 +510,29 @@ it('names dashboard chart summaries and keeps reorder focus with a live announce
   const unique = new Set(labels);
   const named = labels.every((label) => label.startsWith('Chart data:') && label.length > 'Chart data:'.length);
   const rowsOk = regions.every((region) => region.querySelectorAll('tbody tr').length > 0);
+  const stickyOk = regions.every((region) => {
+    const thead = region.querySelector('thead');
+    const firstBodyCell = region.querySelector('tbody tr td');
 
-  return named && unique.size === labels.length && rowsOk;
+    if (!thead || !firstBodyCell || region.scrollHeight <= region.clientHeight) {
+      return rowsOk;
+    }
+
+    const beforeHeader = thead.getBoundingClientRect().top;
+    const beforeRow = firstBodyCell.getBoundingClientRect().top;
+    region.scrollTop = region.scrollHeight;
+    const afterHeader = thead.getBoundingClientRect().top;
+    const afterRow = firstBodyCell.getBoundingClientRect().top;
+    const boxTop = region.getBoundingClientRect().top;
+    const headerPinned = Math.abs(afterHeader - beforeHeader) < 2
+      && afterHeader >= boxTop - 1
+      && afterHeader <= boxTop + thead.getBoundingClientRect().height + 1;
+    const firstRowMoved = afterRow < beforeRow - 8;
+
+    return region.scrollTop > 0 && headerPinned && firstRowMoved;
+  });
+
+  return named && unique.size === labels.length && rowsOk && stickyOk;
 }
 JS,
             true,

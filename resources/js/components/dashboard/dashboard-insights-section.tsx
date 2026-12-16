@@ -58,7 +58,10 @@ export function DashboardInsightsSection({
                     </CardDescription>
                 </CardHeader>
                 <CardContent>
-                    <CardTableScroll className="max-h-64">
+                    <CardTableScroll
+                        className="max-h-64"
+                        label={t('dashboard.insightsCollections')}
+                    >
                         <Table>
                             <TableHeader>
                                 <TableRow>

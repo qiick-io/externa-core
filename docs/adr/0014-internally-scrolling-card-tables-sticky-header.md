@@ -6,11 +6,11 @@
 
 ## Context
 
-Dashboard cards scrolled tables in bare `overflow-auto` regions without sticky `thead`, so headers left the viewport while rows scrolled. The fleet rule in app-ui requires one scroll owner with a pinned header.
+Dashboard cards scrolled tables in bare `overflow-auto` regions without sticky `thead`, so headers left the viewport while rows scrolled. Chart summary tables under bar charts had the same gap. The fleet rule in app-ui requires one scroll owner with a pinned header.
 
 ## Decision
 
-Adopt `CardTableScroll` for dashboard card tables (insights collections, latest activity, largest files, storage trend). Rows scroll under a sticky header on the card surface.
+Adopt `CardTableScroll` for dashboard card tables (insights collections, latest activity, largest files, storage trend) and for chart summary tables. Pass each region's translated card title as `label` so landmarks stay distinct. Rows scroll under a sticky header on the card surface.
 
 ## Alternatives rejected
 
@@ -19,8 +19,10 @@ Adopt `CardTableScroll` for dashboard card tables (insights collections, latest 
 
 ## Consequences
 
-Dashboard card tables match Excuba/app-ui. Drop the local copy when Externa installs `@qiick/card-table-scroll` from a pin that includes the sticky-header docs.
+Dashboard card and chart-summary tables match Excuba/app-ui. Drop the local `label` override when Externa's registry pin includes the shared prop.
 
 ## Links
 
-- Fleet ADR: [app-ui docs/adr/0001-internally-scrolling-tables-sticky-header.md](https://github.com/qiick-io/app-ui/blob/develop/docs/adr/0001-internally-scrolling-tables-sticky-header.md)
+- PR: https://github.com/qiick-io/externa-core/pull/988
+- Fleet ADR: https://github.com/qiick-io/app-ui/blob/develop/docs/adr/0022-internally-scrolling-tables-sticky-header.md
+- Pattern: app-ui `docs/dashboard.md` — Internally scrolling tables

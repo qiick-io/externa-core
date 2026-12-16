@@ -1,5 +1,6 @@
 import { Bar, BarChart, CartesianGrid, XAxis, YAxis } from 'recharts';
 import { useTranslation } from 'react-i18next';
+import { CardTableScroll } from '@/components/layout/card-table-scroll';
 import {
     ChartContainer,
     ChartTooltip,
@@ -69,14 +70,12 @@ export function DashboardBarChart({
                     <Bar dataKey="count" fill="var(--color-count)" radius={4} />
                 </BarChart>
             </ChartContainer>
-            <div
-                role="region"
-                aria-label={t('dashboard.chartDataSummaryNamed', {
+            <CardTableScroll
+                label={t('dashboard.chartDataSummaryNamed', {
                     label: summaryName,
                 })}
                 data-test="dashboard-chart-summary"
-                tabIndex={0}
-                className="max-h-28 shrink-0 overflow-auto rounded-md border"
+                className="max-h-28 shrink-0 rounded-md border"
             >
                 <Table>
                     <TableHeader>
@@ -121,7 +120,7 @@ export function DashboardBarChart({
                         })}
                     </TableBody>
                 </Table>
-            </div>
+            </CardTableScroll>
         </div>
     );
 }

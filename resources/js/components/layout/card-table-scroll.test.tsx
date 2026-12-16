@@ -18,7 +18,7 @@ afterEach(() => {
 describe('CardTableScroll', () => {
     it('keeps sticky header classes on the card scroll box', () => {
         render(
-            <CardTableScroll className="max-h-80">
+            <CardTableScroll className="max-h-80" label="Collections">
                 <table>
                     <thead>
                         <tr>
