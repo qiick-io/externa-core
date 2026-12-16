@@ -57,6 +57,8 @@ export function ManagePasskeys({
 }: ManagePasskeysProps) {
     const { t } = useTranslation();
     const instanceId = useId();
+    // Strip colons so the value is safe in a CSS attribute selector (querySelector).
+    const instanceScopeId = instanceId.replaceAll(':', '');
     const nameInputId = `${instanceId}-passkey-name`;
     const registerErrorId = `${instanceId}-passkey-register-error`;
     const unsupportedMessageId = `${instanceId}-passkey-unsupported`;
@@ -163,6 +165,9 @@ export function ManagePasskeys({
                                     disabled={deletingPasskeyId === passkey.id}
                                     data-test="delete-passkey-button"
                                     data-passkey-id={String(passkey.id)}
+                                    data-manage-passkeys-instance={
+                                        instanceScopeId
+                                    }
                                     onClick={() => {
                                         setPasskeyPendingDeleteId(passkey.id);
                                         setPasskeyReturnFocusId(passkey.id);
@@ -256,7 +261,7 @@ export function ManagePasskeys({
                 returnFocusTargetSelector={
                     passkeyReturnFocusId === null
                         ? undefined
-                        : `[data-test="delete-passkey-button"][data-passkey-id="${passkeyReturnFocusId}"]`
+                        : `[data-test="delete-passkey-button"][data-manage-passkeys-instance="${instanceScopeId}"][data-passkey-id="${passkeyReturnFocusId}"]`
                 }
                 onConfirm={() => {
                     if (passkeyPendingDelete === null) {
