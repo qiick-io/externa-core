@@ -3555,8 +3555,12 @@
         "name": "Nome passkey",
         "namePlaceholder": "es. MacBook Pro",
         "created": "Aggiunta {{date}}",
+        "lastUsed": "Ultimo uso {{date}}",
         "add": "Aggiungi passkey",
         "delete": "Elimina",
+        "deleteConfirmTitle": "Rimuovi passkey",
+        "deleteConfirmDescription": "Rimuovere la passkey \"{{name}}\"? Non potrai più usarla per accedere.",
+        "deleteConfirm": "Rimuovi passkey",
         "unsupported": "Le passkey non sono supportate in questo browser.",
         "needHttps": "Le passkey richiedono HTTPS."
     }

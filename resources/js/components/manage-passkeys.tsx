@@ -65,7 +65,10 @@ export default function ManagePasskeys({
                 name: passkey.name,
                 createdAtDiff: passkey.created_at
                     ? formatDateTime(passkey.created_at)
-                    : '',
+                    : undefined,
+                lastUsedAtDiff: passkey.last_used_at
+                    ? formatDateTime(passkey.last_used_at)
+                    : undefined,
             }))}
             isSupported={passkeysSupported}
             isRegistering={registeringPasskey}

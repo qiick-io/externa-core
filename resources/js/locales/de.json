@@ -3499,8 +3499,12 @@
         "name": "Passkey-Name",
         "namePlaceholder": "z. B. MacBook Pro",
         "created": "Hinzugefügt {{date}}",
+        "lastUsed": "Zuletzt verwendet {{date}}",
         "add": "Passkey hinzufügen",
         "delete": "Löschen",
+        "deleteConfirmTitle": "Passkey entfernen",
+        "deleteConfirmDescription": "Passkey \"{{name}}\" entfernen? Sie können ihn dann nicht mehr zur Anmeldung verwenden.",
+        "deleteConfirm": "Passkey entfernen",
         "unsupported": "Passkeys werden in diesem Browser nicht unterstützt.",
         "needHttps": "Passkeys benötigen HTTPS."
     }

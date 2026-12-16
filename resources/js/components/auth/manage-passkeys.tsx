@@ -1,21 +1,24 @@
 import { KeyRound } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { ConfirmDestructiveDialog } from '@/components/confirm-destructive-dialog';
 import { Button } from '@/components/ui/button';
 import { Field, FieldError, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Spinner } from '@/components/ui/spinner';
-import {
-    Tooltip,
-    TooltipContent,
-    TooltipTrigger,
-} from '@/components/ui/tooltip';
 
-type ManagePasskeysItem = {
+export type ManagePasskeysItem = {
     id: number;
     name: string;
-    /** Relative created label already prepared by the product (e.g. "2 days ago"). */
-    createdAtDiff: string;
+    /**
+     * Relative created label already prepared by the product (e.g. "2 days ago").
+     * Omit or leave empty when the product has no creation timestamp.
+     */
+    createdAtDiff?: string;
+    /** Optional relative last-used label when the product provides it. */
+    lastUsedAtDiff?: string | null;
+    /** Optional authenticator label when the product provides it. */
+    authenticator?: string | null;
 };
 
 export type ManagePasskeysProps = {
@@ -26,18 +29,20 @@ export type ManagePasskeysProps = {
     deletingPasskeyId: number | null;
     onRegister: (name: string) => void;
     onDelete: (passkeyId: number) => void;
-    /** Shown in the Add tooltip when WebAuthn is unavailable. */
+    /** Shown when WebAuthn is unavailable. */
     unsupportedReason?: 'https' | 'browser';
     /** Optional scroll target id (Signaculum uses `passkeys`). */
     sectionId?: string;
 };
 
 /**
- * Security settings Passkeys section: empty copy, list with delete, and an always-visible
- * name + Add passkey row. Products wire Fortify `@laravel/passkeys` register/delete around it.
+ * Security settings Passkeys section: empty copy, list with confirmed delete, and an
+ * always-visible name + Add passkey row. Products wire Fortify `@laravel/passkeys`
+ * register/delete around it.
  *
  * Empty state is a single muted line (`managePasskeys.empty`), never a second copy of the
- * section description. Do not change WebAuthn options here.
+ * section description. Deletion uses ConfirmDestructiveDialog (docs/destructive-actions.md).
+ * Do not change WebAuthn options here.
  */
 export function ManagePasskeys({
     passkeys,
@@ -51,8 +56,18 @@ export function ManagePasskeys({
     sectionId,
 }: ManagePasskeysProps) {
     const { t } = useTranslation();
+    const instanceId = useId();
+    const nameInputId = `${instanceId}-passkey-name`;
+    const registerErrorId = `${instanceId}-passkey-register-error`;
+    const unsupportedMessageId = `${instanceId}-passkey-unsupported`;
     const [passkeyName, setPasskeyName] = useState('');
+    const [passkeyPendingDeleteId, setPasskeyPendingDeleteId] = useState<
+        number | null
+    >(null);
     const previousPasskeyCountRef = useRef(passkeys.length);
+    const passkeyPendingDelete =
+        passkeys.find((passkey) => passkey.id === passkeyPendingDeleteId) ??
+        null;
 
     // Clear the name only after a successful add (list grew), never on cancel or error.
     useEffect(() => {
@@ -62,6 +77,11 @@ export function ManagePasskeys({
 
         previousPasskeyCountRef.current = passkeys.length;
     }, [passkeys.length]);
+
+    const unsupportedMessage =
+        unsupportedReason === 'https'
+            ? t('managePasskeys.needHttps')
+            : t('managePasskeys.unsupported');
 
     return (
         <div
@@ -82,38 +102,70 @@ export function ManagePasskeys({
 
             {passkeys.length > 0 ? (
                 <ul className="divide-y divide-border rounded-md border">
-                    {passkeys.map((passkey) => (
-                        <li
-                            key={passkey.id}
-                            className="flex items-center justify-between gap-4 px-4 py-3"
-                            data-test="passkey-item"
-                        >
-                            <div className="min-w-0">
-                                <p className="truncate text-sm font-medium">
-                                    {passkey.name}
-                                </p>
-                                <p className="text-xs text-muted-foreground">
-                                    {t('managePasskeys.created', {
-                                        date: passkey.createdAtDiff,
-                                    })}
-                                </p>
-                            </div>
-                            <Button
-                                type="button"
-                                variant="destructive"
-                                disabled={deletingPasskeyId === passkey.id}
-                                data-test="delete-passkey-button"
-                                onClick={() => {
-                                    onDelete(passkey.id);
-                                }}
+                    {passkeys.map((passkey) => {
+                        const createdLabel =
+                            passkey.createdAtDiff?.trim() ?? '';
+                        const lastUsedLabel =
+                            passkey.lastUsedAtDiff?.trim() ?? '';
+                        const authenticatorLabel =
+                            passkey.authenticator?.trim() ?? '';
+
+                        return (
+                            <li
+                                key={passkey.id}
+                                className="flex items-center justify-between gap-4 px-4 py-3"
+                                data-test="passkey-item"
                             >
-                                {deletingPasskeyId === passkey.id && (
-                                    <Spinner />
-                                )}
-                                {t('managePasskeys.delete')}
-                            </Button>
-                        </li>
-                    ))}
+                                <div className="min-w-0">
+                                    <div className="flex min-w-0 items-center gap-2">
+                                        <p className="truncate text-sm font-medium">
+                                            {passkey.name}
+                                        </p>
+                                        {authenticatorLabel !== '' ? (
+                                            <span className="shrink-0 rounded-md bg-muted px-2 py-0.5 text-xs font-medium tracking-wide text-muted-foreground uppercase ring-1 ring-border ring-inset">
+                                                {authenticatorLabel}
+                                            </span>
+                                        ) : null}
+                                    </div>
+                                    {createdLabel !== '' ||
+                                    lastUsedLabel !== '' ? (
+                                        <p className="text-xs text-muted-foreground">
+                                            {createdLabel !== ''
+                                                ? t('managePasskeys.created', {
+                                                      date: createdLabel,
+                                                  })
+                                                : null}
+                                            {createdLabel !== '' &&
+                                            lastUsedLabel !== '' ? (
+                                                <span className="mx-1 text-muted-foreground/50">
+                                                    /
+                                                </span>
+                                            ) : null}
+                                            {lastUsedLabel !== ''
+                                                ? t('managePasskeys.lastUsed', {
+                                                      date: lastUsedLabel,
+                                                  })
+                                                : null}
+                                        </p>
+                                    ) : null}
+                                </div>
+                                <Button
+                                    type="button"
+                                    variant="destructive"
+                                    disabled={deletingPasskeyId === passkey.id}
+                                    data-test="delete-passkey-button"
+                                    onClick={() => {
+                                        setPasskeyPendingDeleteId(passkey.id);
+                                    }}
+                                >
+                                    {deletingPasskeyId === passkey.id && (
+                                        <Spinner />
+                                    )}
+                                    {t('managePasskeys.delete')}
+                                </Button>
+                            </li>
+                        );
+                    })}
                 </ul>
             ) : (
                 <p className="text-sm text-muted-foreground">
@@ -123,11 +175,11 @@ export function ManagePasskeys({
 
             <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
                 <Field className="min-w-0 flex-1">
-                    <FieldLabel htmlFor="passkey_name">
+                    <FieldLabel htmlFor={nameInputId}>
                         {t('managePasskeys.name')}
                     </FieldLabel>
                     <Input
-                        id="passkey_name"
+                        id={nameInputId}
                         value={passkeyName}
                         onChange={(event) => {
                             setPasskeyName(event.target.value);
@@ -136,45 +188,71 @@ export function ManagePasskeys({
                         disabled={!isSupported || isRegistering}
                         data-test="passkey-name-input"
                         aria-describedby={
-                            registerErrorMessage
-                                ? 'passkey-register-error'
-                                : undefined
+                            [
+                                !isSupported ? unsupportedMessageId : null,
+                                registerErrorMessage ? registerErrorId : null,
+                            ]
+                                .filter(Boolean)
+                                .join(' ') || undefined
                         }
                     />
                 </Field>
-                <Tooltip>
-                    <TooltipTrigger asChild>
-                        <span className="inline-flex">
-                            <Button
-                                type="button"
-                                disabled={
-                                    !isSupported ||
-                                    isRegistering ||
-                                    passkeyName.trim() === ''
-                                }
-                                data-test="add-passkey-button"
-                                onClick={() => {
-                                    onRegister(passkeyName.trim());
-                                }}
-                            >
-                                {isRegistering ? <Spinner /> : <KeyRound />}
-                                {t('managePasskeys.add')}
-                            </Button>
-                        </span>
-                    </TooltipTrigger>
-                    {!isSupported && (
-                        <TooltipContent>
-                            {unsupportedReason === 'https'
-                                ? t('managePasskeys.needHttps')
-                                : t('managePasskeys.unsupported')}
-                        </TooltipContent>
-                    )}
-                </Tooltip>
+                <Button
+                    type="button"
+                    disabled={
+                        !isSupported ||
+                        isRegistering ||
+                        passkeyName.trim() === ''
+                    }
+                    data-test="add-passkey-button"
+                    onClick={() => {
+                        onRegister(passkeyName.trim());
+                    }}
+                >
+                    {isRegistering ? <Spinner /> : <KeyRound />}
+                    {t('managePasskeys.add')}
+                </Button>
             </div>
 
-            <FieldError id="passkey-register-error">
-                {registerErrorMessage}
-            </FieldError>
+            {!isSupported ? (
+                <p
+                    id={unsupportedMessageId}
+                    className="text-sm text-muted-foreground"
+                    data-test="passkey-unsupported-message"
+                    role="status"
+                >
+                    {unsupportedMessage}
+                </p>
+            ) : null}
+
+            <FieldError id={registerErrorId}>{registerErrorMessage}</FieldError>
+
+            <ConfirmDestructiveDialog
+                open={passkeyPendingDelete !== null}
+                onOpenChange={(isOpen) => {
+                    if (!isOpen) {
+                        setPasskeyPendingDeleteId(null);
+                    }
+                }}
+                title={t('managePasskeys.deleteConfirmTitle')}
+                description={t('managePasskeys.deleteConfirmDescription', {
+                    name: passkeyPendingDelete?.name ?? '',
+                })}
+                confirmLabel={t('managePasskeys.deleteConfirm')}
+                confirming={
+                    passkeyPendingDelete !== null &&
+                    deletingPasskeyId === passkeyPendingDelete.id
+                }
+                returnFocusTargetSelector='[data-test="delete-passkey-button"]'
+                onConfirm={() => {
+                    if (passkeyPendingDelete === null) {
+                        return;
+                    }
+
+                    onDelete(passkeyPendingDelete.id);
+                    setPasskeyPendingDeleteId(null);
+                }}
+            />
         </div>
     );
 }
