@@ -2,8 +2,7 @@
  * ASCII slug matching Laravel `Str::slug` defaults (separator `-`, lowercase).
  * Transliterates common accents via NFD, maps `@` → `at`, collapses non-alnum to `-`.
  *
- * Matches `@qiick/slugify` from qiick-io/app-ui#471. Collection forms keep the
- * historical `COLLECTION_SLUG_PATTERN` name (same regex as `SLUG_PATTERN`).
+ * Matches `@qiick/slugify` from qiick-io/app-ui#471; collection forms keep COLLECTION_SLUG_PATTERN.
  */
 export function slugify(value: string): string {
     return value
@@ -22,10 +21,10 @@ export function slugify(value: string): string {
  * ponytail: trailing-sep UX ceiling — blur/submit should use {@link slugify} to match Laravel.
  */
 export function slugifyInput(value: string): string {
-    const keepTrailing = value.length > 0 && /[^A-Za-z0-9]$/.test(value);
+    const shouldKeepTrailing = value.length > 0 && /[^A-Za-z0-9]$/.test(value);
     const slug = slugify(value);
 
-    if (keepTrailing && slug !== '') {
+    if (shouldKeepTrailing && slug !== '') {
         return `${slug}-`;
     }
 
