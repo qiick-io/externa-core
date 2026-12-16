@@ -484,8 +484,8 @@
                 "mcp": "MCP"
             },
             "resourceDescriptions": {
-                "collections": "Kein Zugriff blendet Sammlungen aus. Lesen listet und liest Einträge. Schreiben erstellt, aktualisiert und löscht Einträge innerhalb der Berechtigungen des Eigentümers und der gewählten Sammlungen.",
-                "files": "Kein Zugriff blendet Dateien aus. Lesen listet und lädt Dateien herunter. Schreiben lädt Dateien hoch und ändert sie innerhalb der Berechtigungen des Eigentümers."
+                "collections": "Kein Zugriff verweigert den Collections-Bereich. Lesen listet Collections, öffnet ihre Metadaten und ihr Schema und listet oder liest Items. Schreiben umfasst Erstellen, Aktualisieren und Löschen von Items (einschließlich Stapelvorgängen). Mit aktiviertem MCP-Schreiben und den relevanten Berechtigungen kann es auch Collections für einen Schlüssel ohne Collection-Allowlist erstellen, Felder konfigurieren und berechtigte Items veröffentlichen, mit menschlicher Freigabe wo konfiguriert. Der Zugriff folgt der gewählten Schlüsselrolle, den Live-Berechtigungen des Eigentümers, den Collection-ACLs und den Credential-Einschränkungen.",
+                "files": "Kein Zugriff verweigert Dateivorgänge, die diesen Bereich brauchen. Lesen umfasst Auflisten, Metadaten, Herunterladen und Lesen von Varianten, mit einer eigenen ACL für private Dateien. Schreiben fügt Upload, Bearbeiten und Löschen hinzu. Es kann auch erlaubte Dateien per MCP verschieben oder taggen, wenn aktiviert, mit menschlicher Freigabe wo konfiguriert. Die gewählte Schlüsselrolle, die Live-Berechtigungen des Eigentümers und Datei-ACLs gelten weiterhin."
             },
             "legacyMcp": {
                 "badge": "Nur MCP (migriert)",
@@ -3322,7 +3322,7 @@
         },
         "scopes": {
             "legend": "Berechtigungen",
-            "description": "Jede Zeile benennt eine Ressource. Kein Zugriff verweigert sie. Lesen erlaubt Anzeigen. Schreiben schließt Lesen ein und erlaubt Änderungen. Die Zeile unter jeder Bezeichnung sagt, was das für die Ressource bedeutet, genau wie der Server es erlaubt.",
+            "description": "Jede Zeile benennt eine Ressource. Kein Zugriff verweigert die Berechtigung dieser Zeile. Lesen erlaubt die Anzeigevorgänge der Ressource, sofern vorhanden. Schreiben schließt diese Lesevorgänge ein, sofern vorhanden, und erlaubt die Änderungsvorgänge der Ressource. Die Zeile unter jeder Bezeichnung entspricht dem, was der Server für die Ressource erlaubt; manche Zeilen sind nur Schreiben.",
             "none": "Kein Zugriff",
             "unavailable": "Mit Ihrem Konto können Sie keinen Zugriff auf diese Ressource gewähren.",
             "unavailableLevel": "Die gewählte Zugriffsstufe ist nicht verfügbar. Wählen Sie eine andere Stufe.",
@@ -3332,7 +3332,8 @@
             "setAll": "Alle setzen auf",
             "setAllPlaceholder": "Stufe wählen",
             "maximum": "Maximal verfügbar",
-            "maximumAvailable": "Höchste gewährbare Stufe: {{level}}."
+            "maximumAvailable": "Höchste gewährbare Stufe: {{level}}.",
+            "missingDescription": "Für diese Berechtigung liegt keine Produktbeschreibung vor. Prüfen Sie, was der Server erlaubt, bevor Sie sie gewähren."
         },
         "secret": {
             "createdTitle": "Schlüssel für „{{name}}“ kopieren",

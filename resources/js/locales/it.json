@@ -489,8 +489,8 @@
                 "mcp": "MCP"
             },
             "resourceDescriptions": {
-                "collections": "Nessun accesso nasconde le collezioni. Lettura elenca e legge gli elementi. Scrittura crea, aggiorna ed elimina elementi entro i permessi del proprietario e le collezioni selezionate.",
-                "files": "Nessun accesso nasconde i file. Lettura elenca e scarica i file. Scrittura carica e modifica i file entro i permessi del proprietario."
+                "collections": "Nessun accesso nega l’ambito Collections. Lettura elenca le collection, ne apre metadati e schema ed elenca o legge gli item. Scrittura include creazione, aggiornamento ed eliminazione degli item (anche in batch). Con scrittura MCP abilitata e i permessi rilevanti, può anche creare collection per una chiave senza allowlist di collection, configurare i campi e pubblicare item eleggibili, con approvazione umana dove configurata. L’accesso segue il ruolo della chiave, i permessi live del proprietario, le ACL delle collection e le restrizioni della credenziale.",
+                "files": "Nessun accesso nega le operazioni Files che richiedono questo ambito. Lettura include elenco, metadati, download e lettura delle varianti, con una ACL separata per i file privati. Scrittura aggiunge upload, modifica ed eliminazione. Può anche spostare o taggare file consentiti via MCP quando abilitato, con approvazione umana dove configurata. Restano validi il ruolo della chiave, i permessi live del proprietario e le ACL dei file."
             },
             "legacyMcp": {
                 "badge": "Solo MCP (migrata)",
@@ -3376,7 +3376,7 @@
         },
         "scopes": {
             "legend": "Permessi",
-            "description": "Ogni riga nomina una risorsa. Nessun accesso la nega. Lettura consente di visualizzare. Scrittura include Lettura e consente modifiche. La riga sotto ogni etichetta spiega cosa significa per quella risorsa, in linea con ciò che il server consente.",
+            "description": "Ogni riga nomina una risorsa. Nessun accesso nega il permesso di quella riga. Lettura consente le operazioni di visualizzazione della risorsa, se esistono. Scrittura include quelle operazioni di Lettura, se esistono, e consente le operazioni di modifica della risorsa. La riga sotto ogni etichetta corrisponde a ciò che il server consente per quella risorsa; alcune righe sono solo scrittura.",
             "none": "Nessun accesso",
             "unavailable": "Il tuo account non può concedere l’accesso a questa risorsa.",
             "unavailableLevel": "Il livello di accesso selezionato non è disponibile. Scegli un altro livello.",
@@ -3386,7 +3386,8 @@
             "setAll": "Imposta tutti a",
             "setAllPlaceholder": "Scegli un livello",
             "maximum": "Massimo disponibile",
-            "maximumAvailable": "Il massimo che puoi concedere: {{level}}."
+            "maximumAvailable": "Il massimo che puoi concedere: {{level}}.",
+            "missingDescription": "Non è stata fornita una descrizione del prodotto per questo permesso. Verifica cosa consente il server prima di concederlo."
         },
         "secret": {
             "createdTitle": "Copia la chiave per “{{name}}”",

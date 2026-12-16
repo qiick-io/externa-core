@@ -1,5 +1,5 @@
 import { CalendarIcon } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { DateRange } from 'react-day-picker';
 import { de, enUS, it } from 'react-day-picker/locale';
 import { useTranslation } from 'react-i18next';
@@ -11,7 +11,8 @@ import {
     PopoverContent,
     PopoverTrigger,
 } from '@/components/ui/popover';
-import { isTimePickerValue } from '@/lib/date-picker';
+import { cn } from '@/lib/utils';
+import { isTimePickerValue } from '../../lib/date-picker';
 
 /** Placement sides Radix may choose for the range calendar popover. */
 type DateRangePopoverSide = 'top' | 'bottom' | 'left' | 'right';
@@ -26,7 +27,6 @@ function isDateRangePopoverSide(
         side === 'right'
     );
 }
-import { cn } from '@/lib/utils';
 
 /**
  * The bounds of the range as wire strings: `YYYY-MM-DD`, or `YYYY-MM-DDTHH:mm` (local time)
@@ -132,9 +132,12 @@ export function DateRangePicker({
     const [startTime, setStartTime] = useState(DEFAULT_START_TIME);
     const [endTime, setEndTime] = useState(DEFAULT_END_TIME);
     // Lock the first collision-chosen side so month navigation never flips the popover.
+    // Collision shifting stays on so a locked side never clips the panel off-screen.
     const [lockedPopoverSide, setLockedPopoverSide] = useState<
         DateRangePopoverSide | undefined
     >();
+    const contentNodeRef = useRef<HTMLDivElement | null>(null);
+    const isSideCaptureActiveRef = useRef(false);
 
     const locale = appLocale(i18n.language);
     const from = parseWireDate(value.from);
@@ -173,6 +176,20 @@ export function DateRangePicker({
         setHoveredDay(undefined);
     };
 
+    useEffect(() => {
+        if (!isOpen) {
+            isSideCaptureActiveRef.current = false;
+
+            return;
+        }
+
+        isSideCaptureActiveRef.current = true;
+
+        return () => {
+            isSideCaptureActiveRef.current = false;
+        };
+    }, [isOpen]);
+
     const openChange = (isNextOpen: boolean): void => {
         setIsOpen(isNextOpen);
         resetPending();
@@ -188,19 +205,20 @@ export function DateRangePicker({
         }
     };
 
-
-    const lockPopoverSideFromNode = (node: HTMLDivElement | null): void => {
-        if (node === null || lockedPopoverSide !== undefined) {
+    const capturePopoverSide = (): void => {
+        if (
+            !isSideCaptureActiveRef.current ||
+            lockedPopoverSide !== undefined ||
+            contentNodeRef.current === null
+        ) {
             return;
         }
 
-        requestAnimationFrame(() => {
-            const placedSide = node.getAttribute('data-side');
+        const placedSide = contentNodeRef.current.getAttribute('data-side');
 
-            if (isDateRangePopoverSide(placedSide)) {
-                setLockedPopoverSide(placedSide);
-            }
-        });
+        if (isDateRangePopoverSide(placedSide)) {
+            setLockedPopoverSide(placedSide);
+        }
     };
 
     const selectDay = (day: Date): void => {
@@ -222,7 +240,7 @@ export function DateRangePicker({
             return;
         }
 
-        setIsOpen(false);
+        openChange(false);
         onChange({ from: toWireDate(start), to: toWireDate(end) });
     };
 
@@ -231,7 +249,7 @@ export function DateRangePicker({
             return;
         }
 
-        setIsOpen(false);
+        openChange(false);
         onChange({
             from: `${toWireDate(draft.from)}T${startTimeValue}`,
             to: `${toWireDate(draft.to)}T${endTimeValue}`,
@@ -239,8 +257,7 @@ export function DateRangePicker({
     };
 
     const clear = (): void => {
-        setIsOpen(false);
-        resetPending();
+        openChange(false);
         setDraft(undefined);
         onChange({ from: '', to: '' });
     };
@@ -267,11 +284,16 @@ export function DateRangePicker({
                 </Button>
             </PopoverTrigger>
             <PopoverContent
-                ref={lockPopoverSideFromNode}
+                ref={(node) => {
+                    contentNodeRef.current = node;
+                }}
+                aria-label={ariaLabel}
                 className="w-auto overflow-hidden p-0"
                 align="end"
                 side={lockedPopoverSide}
-                avoidCollisions={lockedPopoverSide === undefined}
+                avoidCollisions
+                sticky="always"
+                onPlaced={capturePopoverSide}
             >
                 <Calendar
                     mode="range"
