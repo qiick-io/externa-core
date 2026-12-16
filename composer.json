@@ -134,7 +134,7 @@
         ],
         "post-update-cmd": [
             "@php artisan vendor:publish --tag=laravel-assets --ansi --force",
-            "@php -r \"if (file_exists('vendor/laravel/boost')) { passthru('php artisan boost:update --ignore-skills --ansi'); }\""
+            "@php scripts/composer-boost-update.php"
         ],
         "post-root-package-install": [
             "@php -r \"file_exists('.env') || copy('.env.example', '.env');\""

@@ -21,3 +21,7 @@ Enabling Boost guidelines inline would append or replace blocks in `AGENTS.md` /
 ## Consequences
 
 Developers and agents get identical Boost config across products. Refresh MCP with `php artisan boost:install --mcp --no-interaction`. Do not run an unscoped skills refresh; keep the committed `.github/skills` fleet subset and matching `boost.json` names. The fleet write-up lives in app-ui `standards/rules/stack.md`.
+
+## Codex skill override
+
+Externa also keeps package and agent-local skills under `.agents/skills`. Seven overlapping entry points match `.github/skills`. `testing-best-practices` deliberately diverges for Codex: it requires `tests/Browser` and `assertNoJavaScriptErrors()` for JavaScript-only behaviour. The shared Copilot skill under `.github/skills` remains the fleet source of truth and does not assume a browser plugin.
