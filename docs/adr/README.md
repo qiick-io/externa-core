@@ -21,6 +21,7 @@ Format: [MADR-light](https://github.com/adr/madr/blob/main/docs/madr-light/templ
 | 0011 | Laravel Boost fleet agent tooling standard | 2026-12-16 | Accepted |
 | 0012 | Collection row and revision navigation     | 2026-12-16 | Accepted |
 | 0013 | Adopt admin UI interaction rules           | 2026-12-16 | Accepted |
+| 0014 | Internally scrolling card tables sticky header | 2026-12-16 | Accepted |
 
 ## Fleet decisions implemented in Externa
 
