@@ -1,16 +1,25 @@
 import { useCallback, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { queueEmptyFilesTrash } from '@/lib/files-api';
 import {
     reloadFilesTrashTotal,
     trashTotalFromPage,
 } from '@/lib/reload-files-trash-total';
+import { toast } from '@/lib/toast';
+
+type UseEmptyTrashConfirmationOptions = {
+    /** Called with the queued job id after Empty trash is accepted. */
+    onQueued: (jobId: string) => void;
+};
 
 /**
  * Owns the Empty trash confirmation: revalidates `trashTotal` when the dialog
  * opens and keeps confirm disabled until that fresh count arrives, so Restore
  * or an in-flight post-delete reload cannot leave a stale typed phrase (M3).
  */
-export function useEmptyTrashConfirmation() {
+export function useEmptyTrashConfirmation({
+    onQueued,
+}: UseEmptyTrashConfirmationOptions) {
     const { t } = useTranslation();
     const [isOpen, setIsOpen] = useState(false);
     const [isRefreshingCount, setIsRefreshingCount] = useState(false);
@@ -91,6 +100,31 @@ export function useEmptyTrashConfirmation() {
         confirmedTrashTotal !== null &&
         Number.isFinite(confirmedTrashTotal);
 
+    const queueEmptyTrash = useCallback(async (): Promise<void> => {
+        if (!isCountReady || confirmedTrashTotal === null) {
+            return;
+        }
+
+        setError(null);
+        setIsQueueing(true);
+
+        try {
+            const jobId = await queueEmptyFilesTrash();
+
+            onQueued(jobId);
+            closeDialog();
+            toast.info(t('files.toasts.trashEmptying'));
+        } catch (caughtError) {
+            setError(
+                caughtError instanceof Error
+                    ? caughtError.message
+                    : t('files.toasts.trashEmptyFailed'),
+            );
+        } finally {
+            setIsQueueing(false);
+        }
+    }, [closeDialog, confirmedTrashTotal, isCountReady, onQueued, t]);
+
     return {
         isOpen,
         setOpen,
@@ -98,9 +132,8 @@ export function useEmptyTrashConfirmation() {
         isCountReady,
         isRefreshingCount,
         error,
-        setError,
         isQueueing,
-        setIsQueueing,
         closeDialog,
+        queueEmptyTrash,
     };
 }
