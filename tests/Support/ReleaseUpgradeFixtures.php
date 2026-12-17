@@ -1167,6 +1167,11 @@ final class ReleaseUpgradeFixtures
             return in_array(self::API_KEY_SCOPES_MIGRATION, $seededGroups, true);
         }
 
+        // The scrub migration keeps only declared tool arguments; the fixture's tool is not registered, so it keeps none.
+        if ($table === 'pending_tool_calls' && $column === 'arguments') {
+            return in_array(self::PENDING_TOOL_CALL_API_KEY_MIGRATION, $seededGroups, true);
+        }
+
         // The exact stored form is checked against CANONICAL_EMAIL_BY_LEGACY_EMAIL.
         if ($table === 'users' && $column === 'email') {
             return in_array(self::USERS_EMAIL_CASE_MIGRATION, $seededGroups, true);
