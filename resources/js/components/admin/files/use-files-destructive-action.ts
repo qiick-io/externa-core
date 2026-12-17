@@ -6,7 +6,6 @@ import {
     fetchFileWhereUsed,
     forceDeleteFile,
 } from '@/lib/files-api';
-import { toast } from '@/lib/toast';
 import type { AdminFileRow } from '@/types/files';
 
 type PendingDestructiveAction = {
@@ -21,6 +20,7 @@ type PendingDestructiveAction = {
  * References are only looked up for up to ten plain files (folders are
  * skipped) to keep the dialog fast; a failed lookup counts as zero.
  * `onDeleted` runs after a successful delete, before the dialog closes.
+ * Failures stay announced in the open dialog for retry or cancel (M1).
  */
 export function useFilesDestructiveAction(onDeleted: () => void) {
     const { t } = useTranslation();
@@ -31,6 +31,9 @@ export function useFilesDestructiveAction(onDeleted: () => void) {
         useState(false);
     const [isConfirmingDestructive, setIsConfirmingDestructive] =
         useState(false);
+    const [destructiveError, setDestructiveError] = useState<string | null>(
+        null,
+    );
 
     const requestDestructive = useCallback(
         (
@@ -39,6 +42,7 @@ export function useFilesDestructiveAction(onDeleted: () => void) {
         ): void => {
             setPendingDestructive({ action, targets: selected });
             setDestructiveRefCount(0);
+            setDestructiveError(null);
             const fileTargets = selected.filter((file) => file.type === 'file');
 
             if (fileTargets.length > 0 && fileTargets.length <= 10) {
@@ -65,6 +69,7 @@ export function useFilesDestructiveAction(onDeleted: () => void) {
         setPendingDestructive(null);
         setDestructiveRefCount(0);
         setIsDestructiveRefLoading(false);
+        setDestructiveError(null);
     };
 
     const executePendingDestructive = async (): Promise<void> => {
@@ -75,6 +80,7 @@ export function useFilesDestructiveAction(onDeleted: () => void) {
         const { action, targets } = pendingDestructive;
         const ids = targets.map((file) => file.id);
 
+        setDestructiveError(null);
         setIsConfirmingDestructive(true);
 
         try {
@@ -97,8 +103,9 @@ export function useFilesDestructiveAction(onDeleted: () => void) {
             }
 
             setPendingDestructive(null);
+            setDestructiveError(null);
         } catch (error) {
-            toast.error(
+            setDestructiveError(
                 error instanceof Error
                     ? error.message
                     : t('files.toasts.actionFailed'),
@@ -113,6 +120,7 @@ export function useFilesDestructiveAction(onDeleted: () => void) {
         destructiveRefCount,
         isDestructiveRefLoading,
         isConfirmingDestructive,
+        destructiveError,
         requestDestructive,
         cancelDestructive,
         executePendingDestructive,

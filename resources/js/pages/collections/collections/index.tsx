@@ -75,6 +75,7 @@ import { seedCollectionPrompt, seedCollectionsBulkPrompt } from '@/lib/ai-open';
 import { filterValuesToParams, parseFilterValues } from '@/lib/filter-bar';
 import { resetFilterParams } from '@/lib/filter-bar-reset';
 import type { FilterDefinition, FilterValues } from '@/lib/filter-bar';
+import { destructiveConfirmVisitOptions } from '@/lib/destructive-confirm-visit-options';
 import { listPerPageQuery } from '@/lib/pagination';
 import { cn } from '@/lib/utils';
 import collectionRoutes from '@/routes/collections';
@@ -127,6 +128,7 @@ export default function CollectionsIndex({
         force: boolean;
     } | null>(null);
     const [confirmingDestructive, setConfirmingDestructive] = useState(false);
+    const [confirmError, setConfirmError] = useState<string | null>(null);
     const hasActiveFilters = search.trim() !== '';
     const clearAllFilters = (): void =>
         visitFilters(resetFilterParams(filterDefinitions));
@@ -936,22 +938,20 @@ export default function CollectionsIndex({
             <ConfirmDestructiveDialog
                 open={pendingBulkAction !== null}
                 onOpenChange={(open) => {
+                    if (!open && confirmingDestructive) {
+                        return;
+                    }
+
                     if (!open) {
                         setPendingBulkAction(null);
+                        setConfirmError(null);
                     }
                 }}
                 title={
                     pendingBulkAction === 'force_delete'
-                        ? selectedRows.length === 1
-                            ? t(
-                                  'collections.confirm.bulkForceDeleteTitleNamed',
-                                  {
-                                      name: selectedRows[0]?.name ?? '',
-                                  },
-                              )
-                            : t('collections.confirm.bulkForceDeleteTitle', {
-                                  count: selected.length,
-                              })
+                        ? t('collections.confirm.bulkForceDeleteTitle', {
+                              count: selected.length,
+                          })
                         : t('collections.confirm.bulkDeleteTitle', {
                               count: selected.length,
                           })
@@ -967,33 +967,36 @@ export default function CollectionsIndex({
                         : t('common.delete')
                 }
                 typedConfirmation={
-                    pendingBulkAction === 'force_delete' &&
-                    selectedRows.length === 1
-                        ? selectedRows[0]?.name
-                        : pendingBulkAction === 'force_delete' &&
-                            selectedRows.length > 1
-                          ? selectedRows.map((row) => row.name).join(', ')
-                          : undefined
+                    pendingBulkAction === 'force_delete'
+                        ? t('confirmDestructive.bulkForcePhrase', {
+                              count: selected.length,
+                          })
+                        : undefined
                 }
                 confirming={confirmingDestructive}
+                error={confirmError}
                 onConfirm={() => {
                     if (pendingBulkAction === null) {
                         return;
                     }
 
+                    setConfirmError(null);
                     setConfirmingDestructive(true);
                     router.post(
                         collectionRoutes.bulk.url(),
                         { ids: selected, action: pendingBulkAction },
-                        {
-                            preserveScroll: true,
-                            onFinish: () => setConfirmingDestructive(false),
-                            onSuccess: () => {
+                        destructiveConfirmVisitOptions({
+                            setConfirmError,
+                            fallbackMessage: t(
+                                'collections.confirm.actionFailed',
+                            ),
+                            onFinishConfirming: () =>
+                                setConfirmingDestructive(false),
+                            onCleared: () => {
                                 setSelected([]);
                                 setPendingBulkAction(null);
                             },
-                            onError: () => setPendingBulkAction(null),
-                        },
+                        }),
                     );
                 }}
             />
@@ -1001,8 +1004,13 @@ export default function CollectionsIndex({
             <ConfirmDestructiveDialog
                 open={pendingRowDelete !== null}
                 onOpenChange={(open) => {
+                    if (!open && confirmingDestructive) {
+                        return;
+                    }
+
                     if (!open) {
                         setPendingRowDelete(null);
+                        setConfirmError(null);
                     }
                 }}
                 title={
@@ -1032,23 +1040,33 @@ export default function CollectionsIndex({
                     pendingRowDelete?.force ? pendingRowDelete.name : undefined
                 }
                 confirming={confirmingDestructive}
+                error={confirmError}
                 onConfirm={() => {
                     if (pendingRowDelete === null) {
                         return;
                     }
 
+                    setConfirmError(null);
                     setConfirmingDestructive(true);
                     const { id, force } = pendingRowDelete;
                     const url = force
                         ? collectionRoutes.forceDelete.url(id)
                         : collectionRoutes.destroy.url(id);
 
-                    router.delete(url, {
-                        preserveScroll: true,
-                        onFinish: () => setConfirmingDestructive(false),
-                        onSuccess: () => setPendingRowDelete(null),
-                        onError: () => setPendingRowDelete(null),
-                    });
+                    router.delete(
+                        url,
+                        destructiveConfirmVisitOptions({
+                            setConfirmError,
+                            fallbackMessage: t(
+                                'collections.confirm.actionFailed',
+                            ),
+                            onFinishConfirming: () =>
+                                setConfirmingDestructive(false),
+                            onCleared: () => {
+                                setPendingRowDelete(null);
+                            },
+                        }),
+                    );
                 }}
             />
         </AppLayout>

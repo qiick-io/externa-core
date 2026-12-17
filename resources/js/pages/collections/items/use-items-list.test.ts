@@ -19,6 +19,12 @@ vi.mock('@inertiajs/react', () => ({
     router: mocks,
 }));
 
+vi.mock('react-i18next', () => ({
+    useTranslation: () => ({
+        t: (key: string) => key,
+    }),
+}));
+
 function decodedUrl(call: unknown[] | undefined): string {
     const url = call?.[0];
 

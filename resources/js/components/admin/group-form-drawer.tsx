@@ -4,6 +4,7 @@ import { useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { RoleMultiSelect } from '@/components/admin/role-multi-select';
 import { UserMultiSelect } from '@/components/admin/user-multi-select';
+import { FormFooterActions } from '@/components/form-footer-actions';
 import { Button } from '@/components/ui/button';
 import {
     DrawerBody,
@@ -135,12 +136,16 @@ export function GroupFormDrawer({
                     summary={t('a11y.fixHighlightedFields')}
                 />
                 <DrawerBody>
+                    <p className="mb-4 text-sm text-muted-foreground">
+                        {t('groups.form.requiredHint')}
+                    </p>
                     <FieldGroup className="gap-4">
                         <Field
                             data-invalid={form.errors.name ? true : undefined}
                         >
                             <FieldLabel htmlFor="group_name">
                                 {t('groups.columns.name')}
+                                {' *'}
                             </FieldLabel>
                             <Input
                                 id="group_name"
@@ -240,20 +245,27 @@ export function GroupFormDrawer({
                     </FieldGroup>
                 </DrawerBody>
 
-                <DrawerFooter className="flex flex-row justify-end gap-2">
-                    <Button
-                        type="button"
-                        variant="outline"
-                        onClick={() => onCancel?.()}
-                    >
-                        {t('common.cancel')}
-                    </Button>
-                    {!readOnly && (
-                        <Button type="submit" disabled={form.processing}>
-                            {editing
-                                ? t('common.save')
-                                : t('groups.form.create')}
+                <DrawerFooter>
+                    {readOnly ? (
+                        <Button
+                            type="button"
+                            variant="outline"
+                            onClick={() => onCancel?.()}
+                        >
+                            {t('common.cancel')}
                         </Button>
+                    ) : (
+                        <FormFooterActions
+                            primaryLabel={
+                                editing
+                                    ? t('groups.form.save')
+                                    : t('groups.form.create')
+                            }
+                            primaryType="submit"
+                            onCancel={() => onCancel?.()}
+                            isProcessing={form.processing}
+                            data-test="group-form"
+                        />
                     )}
                 </DrawerFooter>
             </form>

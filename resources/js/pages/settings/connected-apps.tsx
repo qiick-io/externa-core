@@ -1,4 +1,4 @@
-import { Head, router, usePage } from '@inertiajs/react';
+import { Head, Link, router, usePage } from '@inertiajs/react';
 import type { ColumnDef } from '@tanstack/react-table';
 import { Trash2 } from 'lucide-react';
 import { useState } from 'react';
@@ -13,6 +13,10 @@ import { McpOAuthClientsPanel } from '@/components/settings/mcp-oauth-clients-pa
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import AppLayout from '@/layouts/app-layout';
 import SettingsLayout from '@/layouts/settings/layout';
+import {
+    activateLinkedTabOnSpace,
+    connectedAppsTabFromUrl,
+} from '@/lib/connected-apps-tab';
 import connectedAppsRoutes from '@/routes/connected-apps';
 import { edit as editProfile } from '@/routes/profile';
 import type { BreadcrumbItem } from '@/types';
@@ -65,7 +69,9 @@ export default function ConnectedApps({
     const { url } = usePage();
     const [pendingRevokeId, setPendingRevokeId] = useState<number | null>(null);
     const [isRevoking, setIsRevoking] = useState(false);
-    const initialTab = url.includes('tab=clients') ? 'clients' : 'apps';
+    const activeTab = connectedAppsTabFromUrl(url);
+    const appsTabHref = connectedAppsRoutes.index.url();
+    const clientsTabHref = `${connectedAppsRoutes.index.url()}?tab=clients`;
 
     const breadcrumbs: BreadcrumbItem[] = [
         { title: t('settings.layout.title'), href: editProfile() },
@@ -168,13 +174,34 @@ export default function ConnectedApps({
                             description={t('connectedApps.description')}
                         />
                         {canManageClients ? (
-                            <Tabs defaultValue={initialTab}>
-                                <TabsList>
-                                    <TabsTrigger value="apps">
-                                        {t('connectedApps.tabApps')}
+                            <Tabs
+                                value={activeTab}
+                                activationMode="manual"
+                                className="overflow-x-auto"
+                            >
+                                <TabsList
+                                    aria-label={t('connectedApps.tabsLabel')}
+                                    data-test="connected-apps-tabs"
+                                >
+                                    <TabsTrigger value="apps" asChild>
+                                        <Link
+                                            href={appsTabHref}
+                                            preserveScroll
+                                            data-test="connected-apps-tab-apps"
+                                            onKeyDown={activateLinkedTabOnSpace}
+                                        >
+                                            {t('connectedApps.tabApps')}
+                                        </Link>
                                     </TabsTrigger>
-                                    <TabsTrigger value="clients">
-                                        {t('connectedApps.tabClients')}
+                                    <TabsTrigger value="clients" asChild>
+                                        <Link
+                                            href={clientsTabHref}
+                                            preserveScroll
+                                            data-test="connected-apps-tab-clients"
+                                            onKeyDown={activateLinkedTabOnSpace}
+                                        >
+                                            {t('connectedApps.tabClients')}
+                                        </Link>
                                     </TabsTrigger>
                                 </TabsList>
                                 <TabsContent value="apps" className="mt-6">
@@ -199,6 +226,10 @@ export default function ConnectedApps({
             <ConfirmDestructiveDialog
                 open={pendingRevokeId !== null}
                 onOpenChange={(open) => {
+                    if (!open && isRevoking) {
+                        return;
+                    }
+
                     if (!open) {
                         setPendingRevokeId(null);
                     }

@@ -14,9 +14,11 @@ import { FileDetailPanel } from '@/components/admin/files/file-detail-panel';
 import { FileGrid } from '@/components/admin/files/file-grid';
 import { FilesBulkTagDialog } from '@/components/admin/files/files-bulk-tag-dialog';
 import { FilesDestructiveDialog } from '@/components/admin/files/files-destructive-dialog';
+import { FilesEmptyTrashDialog } from '@/components/admin/files/files-empty-trash-dialog';
 import { FilesHeaderActions } from '@/components/admin/files/files-header-actions';
 import { FilesSelectionToolbar } from '@/components/admin/files/files-selection-toolbar';
 import { FolderPickerDialog } from '@/components/admin/files/folder-picker-dialog';
+import { useEmptyTrashConfirmation } from '@/components/admin/files/use-empty-trash-confirmation';
 import { useFileDetails } from '@/components/admin/files/use-file-details';
 import { useFileTagCatalog } from '@/components/admin/files/use-file-tag-catalog';
 import { useFilesActionRunner } from '@/components/admin/files/use-files-action-runner';
@@ -33,7 +35,6 @@ import { useFilesListing } from '@/components/admin/files/use-files-listing';
 import { useFilesPermissions } from '@/components/admin/files/use-files-permissions';
 import { useFilesSelection } from '@/components/admin/files/use-files-selection';
 import { useFilesUpload } from '@/components/admin/files/use-files-upload';
-import { ConfirmDestructiveDialog } from '@/components/confirm-destructive-dialog';
 import { PageLayout } from '@/components/layout/page-layout';
 import { Button } from '@/components/ui/button';
 import {
@@ -52,13 +53,8 @@ import {
 } from '@/lib/file-upload-store';
 import { filterValuesToParams } from '@/lib/filter-bar';
 import type { FilterDefinition, FilterValues } from '@/lib/filter-bar';
-import {
-    bulkFileAction,
-    createFolder,
-    queueEmptyFilesTrash,
-    renameFile,
-} from '@/lib/files-api';
-import { toast } from '@/lib/toast';
+import { bulkFileAction, createFolder, renameFile } from '@/lib/files-api';
+import { reloadFilesTrashTotal } from '@/lib/reload-files-trash-total';
 import type {
     AdminFileRow,
     FileBreadcrumb,
@@ -80,11 +76,14 @@ export default function AdminFilesIndex({
     parentId = null,
     breadcrumbs: initialBreadcrumbs = [],
     filters = {},
+    trashTotal = 0,
 }: {
     files: FilesPaginator;
     parentId?: number | null;
     breadcrumbs?: FileBreadcrumb[];
     filters?: FileFilters;
+    /** Unfiltered onlyTrashed count for empty-trash typed confirmation (M3). */
+    trashTotal?: number;
 }) {
     const { t } = useTranslation();
     useRegisterActiveUploads();
@@ -138,15 +137,20 @@ export default function AdminFilesIndex({
     const [tagDialogOpen, setTagDialogOpen] = useState(false);
     const [moveDialogOpen, setMoveDialogOpen] = useState(false);
     const [moveTargetFiles, setMoveTargetFiles] = useState<AdminFileRow[]>([]);
-    const [emptyTrashDialogOpen, setEmptyTrashDialogOpen] = useState(false);
-    const [queueingEmptyTrash, setQueueingEmptyTrash] = useState(false);
     const { tagCatalog, refreshTagCatalog } = useFileTagCatalog();
+    const refreshPageAndTrashTotal = useCallback((): void => {
+        refreshPage();
+        reloadFilesTrashTotal();
+    }, [refreshPage]);
     const {
         pendingTrashJobCount,
         trackPendingDuplication,
         trackPendingZip,
         trackPendingTrash,
-    } = useFilesBackgroundJobs(refreshPage);
+    } = useFilesBackgroundJobs(refreshPageAndTrashTotal);
+    const emptyTrashConfirmation = useEmptyTrashConfirmation({
+        onQueued: trackPendingTrash,
+    });
     const uploadsEnabled = canCreate && !isTrashed;
     const {
         uploads,
@@ -169,7 +173,7 @@ export default function AdminFilesIndex({
     const destructive = useFilesDestructiveAction(() => {
         selection.clearSelection();
         setDetailFile(null);
-        refreshPage();
+        refreshPageAndTrashTotal();
     });
 
     const clearSelectionAndDetail = useCallback((): void => {
@@ -305,7 +309,8 @@ export default function AdminFilesIndex({
         clearSelection: selection.clearSelection,
         parentId,
         isAiAvailable,
-        refreshPage,
+        // Restore (and other list mutations) must refresh trashTotal too (M3).
+        refreshPage: refreshPageAndTrashTotal,
         trackPendingDuplication,
         trackPendingZip,
         openFileDetails,
@@ -317,26 +322,6 @@ export default function AdminFilesIndex({
         openRenameDialog,
         openTagDialog: () => setTagDialogOpen(true),
     });
-
-    const emptyTrash = async (): Promise<void> => {
-        setQueueingEmptyTrash(true);
-
-        try {
-            const jobId = await queueEmptyFilesTrash();
-
-            trackPendingTrash(jobId);
-            setEmptyTrashDialogOpen(false);
-            toast.info(t('files.toasts.trashEmptying'));
-        } catch (error) {
-            toast.error(
-                error instanceof Error
-                    ? error.message
-                    : t('files.toasts.trashEmptyFailed'),
-            );
-        } finally {
-            setQueueingEmptyTrash(false);
-        }
-    };
 
     const blockedMoveFolders = useMemo(
         () =>
@@ -377,7 +362,7 @@ export default function AdminFilesIndex({
                     }
                     fileInputRef={fileInputRef}
                     folderInputRef={folderInputRef}
-                    onEmptyTrash={() => setEmptyTrashDialogOpen(true)}
+                    onEmptyTrash={() => emptyTrashConfirmation.setOpen(true)}
                     onNewFolder={() => setFolderDialogOpen(true)}
                     onUploadInputChange={handleUploadInputChange}
                 />
@@ -617,16 +602,9 @@ export default function AdminFilesIndex({
                 onConfirm={handleConfirmMove}
             />
 
-            <ConfirmDestructiveDialog
-                open={emptyTrashDialogOpen}
-                onOpenChange={setEmptyTrashDialogOpen}
-                title={t('files.toolbar.emptyTrashTitle')}
-                description={t('files.toolbar.emptyTrashDescription')}
-                confirmLabel={t('files.toolbar.emptyTrash')}
-                confirming={queueingEmptyTrash}
-                onConfirm={() => {
-                    void emptyTrash();
-                }}
+            <FilesEmptyTrashDialog
+                confirmation={emptyTrashConfirmation}
+                fallbackTrashTotal={trashTotal}
             />
 
             <FilesDestructiveDialog destructive={destructive} />

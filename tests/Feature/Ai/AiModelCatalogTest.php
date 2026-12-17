@@ -138,7 +138,7 @@ it('saves AI settings with a non-blocking warning when a configured model is dep
     $this->actingAs($user)
         ->put(route('ai-settings.tools.update'), ['write_tools' => []])
         ->assertRedirect(route('ai-settings.tools.edit'))
-        ->assertSessionHas('success')
+        ->assertSessionMissing('success')
         ->assertSessionHas('warning', fn (string $warning): bool => str_contains($warning, 'claude-retired-1'));
 });
 
@@ -150,6 +150,6 @@ it('saves AI settings without a warning when no configured model is deprecated',
     $this->actingAs($user)
         ->put(route('ai-settings.tools.update'), ['write_tools' => []])
         ->assertRedirect(route('ai-settings.tools.edit'))
-        ->assertSessionHas('success')
+        ->assertSessionMissing('success')
         ->assertSessionMissing('warning');
 });

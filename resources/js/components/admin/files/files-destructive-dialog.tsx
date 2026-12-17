@@ -17,14 +17,26 @@ export function FilesDestructiveDialog({
         destructiveRefCount,
         isDestructiveRefLoading,
         isConfirmingDestructive,
+        destructiveError,
     } = destructive;
     const destructiveCount = pendingDestructive?.targets.length ?? 0;
     const destructiveIsForce = pendingDestructive?.action === 'force_delete';
+    const typedConfirmation = destructiveIsForce
+        ? destructiveCount === 1
+            ? (pendingDestructive?.targets[0]?.name ?? undefined)
+            : t('confirmDestructive.bulkForcePhrase', {
+                  count: destructiveCount,
+              })
+        : undefined;
 
     return (
         <ConfirmDestructiveDialog
             open={pendingDestructive !== null}
             onOpenChange={(open) => {
+                if (!open && isConfirmingDestructive) {
+                    return;
+                }
+
                 if (!open) {
                     destructive.cancelDestructive();
                 }
@@ -65,7 +77,9 @@ export function FilesDestructiveDialog({
                       ? t('files.delete.confirmAnyway')
                       : t('common.delete')
             }
+            typedConfirmation={typedConfirmation}
             confirming={isConfirmingDestructive}
+            error={destructiveError}
             onConfirm={() => {
                 void destructive.executePendingDestructive();
             }}

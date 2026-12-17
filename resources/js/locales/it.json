@@ -1032,8 +1032,9 @@
             "createDescription": "Crea una collection. Lo slug è generato dal nome, a meno che non lo modifichi.",
             "editDescription": "Aggiorna nome, descrizione, stato, icona e colore. L’impostazione singleton non si può cambiare dopo la creazione.",
             "cancel": "Annulla",
-            "save": "Salva",
-            "create": "Crea"
+            "save": "Salva collection",
+            "create": "Crea collection",
+            "requiredHint": "I campi contrassegnati con * sono obbligatori."
         },
         "list": {
             "name": "Nome",
@@ -1584,7 +1585,8 @@
             "bulkForceDeleteTitle_many": "Eliminare definitivamente {{count}} collection selezionate?",
             "bulkForceDeleteTitle_other": "Eliminare definitivamente {{count}} collection selezionate?",
             "bulkForceDeleteDescription": "Le collection selezionate verranno rimosse definitivamente. L’operazione non può essere annullata.",
-            "bulkForceDeleteTitleNamed": "Eliminare definitivamente la collection “{{name}}”?"
+            "bulkForceDeleteTitleNamed": "Eliminare definitivamente la collection “{{name}}”?",
+            "actionFailed": "Azione non riuscita"
         },
         "translatableLockedHintConvert": "Bloccato qui perché il campo ha già contenuti. Usa Cambia tipo / converti per migrare i valori in sicurezza (oppure crea un nuovo campo).",
         "convert": {
@@ -2831,9 +2833,16 @@
             "selectedCount_other": "{{count}} selezionati",
             "clearSelection": "Deseleziona",
             "emptyTrash": "Svuota cestino",
-            "emptyTrashTitle": "Svuotare il cestino?",
-            "emptyTrashDescription": "Tutti gli elementi nel cestino, compresi i file salvati, verranno eliminati definitivamente. L’operazione non si può annullare. Avviene in background e riceverai una notifica al termine.",
-            "uploadOptions": "Altre opzioni di caricamento"
+            "emptyTrashTitle_one": "Svuotare il cestino ({{count}} elemento)?",
+            "emptyTrashTitle_many": "Svuotare il cestino ({{count}} elementi)?",
+            "emptyTrashTitle_other": "Svuotare il cestino ({{count}} elementi)?",
+            "emptyTrashDescription_one": "{{count}} elemento nel cestino, compresi i file salvati, verrà eliminato definitivamente. L’operazione non si può annullare. Avviene in background e riceverai una notifica al termine.",
+            "emptyTrashDescription_many": "{{count}} elementi nel cestino, compresi i file salvati, verranno eliminati definitivamente. L’operazione non si può annullare. Avviene in background e riceverai una notifica al termine.",
+            "emptyTrashDescription_other": "{{count}} elementi nel cestino, compresi i file salvati, verranno eliminati definitivamente. L’operazione non si può annullare. Avviene in background e riceverai una notifica al termine.",
+            "uploadOptions": "Altre opzioni di caricamento",
+            "emptyTrashPhrase_one": "svuota {{count}} dal cestino",
+            "emptyTrashPhrase_many": "svuota {{count}} dal cestino",
+            "emptyTrashPhrase_other": "svuota {{count}} dal cestino"
         },
         "sort": {
             "name": "Nome",
@@ -3024,9 +3033,14 @@
         "deleteMessageTitle": "Eliminare questo messaggio?",
         "deleteMessageDescription": "Il messaggio verrà rimosso dalla chat per tutti.",
         "deleteDirectChatTitle": "Eliminare questa chat?",
-        "deleteDirectChatDescription": "La chat verrà rimossa dalle tue chat."
+        "deleteDirectChatDescription": "La chat verrà rimossa dalle tue chat.",
+        "bulkForcePhrase_one": "elimina definitivamente {{count}}",
+        "bulkForcePhrase_many": "elimina definitivamente {{count}}",
+        "bulkForcePhrase_other": "elimina definitivamente {{count}}",
+        "actionFailed": "Azione non riuscita"
     },
     "itemConfirm": {
+        "actionFailed": "Azione non riuscita",
         "deleteTitle": "Eliminare l’item “{{name}}”?",
         "deleteDescription": "L’item verrà eliminato in modo soft e rimosso dall’elenco attivo.",
         "forceDeleteTitle": "Eliminare definitivamente l’item “{{name}}”?",
@@ -3062,7 +3076,8 @@
             "bulkForceDeleteTitle_one": "Eliminare definitivamente {{count}} utente selezionato?",
             "bulkForceDeleteTitle_many": "Eliminare definitivamente {{count}} utenti selezionati?",
             "bulkForceDeleteTitle_other": "Eliminare definitivamente {{count}} utenti selezionati?",
-            "bulkForceDeleteDescription": "Gli utenti selezionati verranno rimossi definitivamente. L’operazione non può essere annullata."
+            "bulkForceDeleteDescription": "Gli utenti selezionati verranno rimossi definitivamente. L’operazione non può essere annullata.",
+            "actionFailed": "Azione non riuscita"
         },
         "title": "Utenti",
         "newUser": "Nuovo utente",
@@ -3098,7 +3113,8 @@
             "selectAtLeastOneRole": "Seleziona almeno un ruolo",
             "selectRoles": "Seleziona ruoli…",
             "groupsHint": "I ruoli dei gruppi si sommano ai ruoli diretti per i permessi di amministrazione e l’accesso a collezioni/file.",
-            "create": "Crea"
+            "create": "Crea utente",
+            "save": "Salva utente"
         }
     },
     "groups": {
@@ -3112,7 +3128,8 @@
             "bulkForceDeleteTitle_other": "Eliminare definitivamente {{count}} gruppi selezionati?",
             "bulkForceDeleteDescription": "I gruppi selezionati verranno rimossi definitivamente. L’operazione non può essere annullata.",
             "forceDeleteTitle": "Eliminare definitivamente il gruppo “{{name}}”?",
-            "forceDeleteDescription": "Il gruppo verrà rimosso definitivamente. L’operazione non può essere annullata."
+            "forceDeleteDescription": "Il gruppo verrà rimosso definitivamente. L’operazione non può essere annullata.",
+            "actionFailed": "Azione non riuscita"
         },
         "title": "Gruppi",
         "newGroup": "Nuovo gruppo",
@@ -3137,7 +3154,9 @@
             "descriptionLabel": "Descrizione",
             "rolesHint": "I membri ereditano i permessi Spatie e le matrici di accesso a collezioni/file di questi ruoli.",
             "users": "Utenti",
-            "create": "Crea"
+            "create": "Crea gruppo",
+            "save": "Salva gruppo",
+            "requiredHint": "I campi contrassegnati con * sono obbligatori."
         }
     },
     "pendingToolCalls": {
@@ -3341,7 +3360,8 @@
             "confirm": "Revoca accesso"
         },
         "tabApps": "App",
-        "tabClients": "Client"
+        "tabClients": "Client",
+        "tabsLabel": "Viste app connesse"
     },
     "apiKeys": {
         "form": {

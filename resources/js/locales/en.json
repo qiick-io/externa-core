@@ -1026,8 +1026,9 @@
             "createDescription": "Create a collection. Slug is generated from the name unless you edit it.",
             "editDescription": "Update collection name, description, status, icon, and color. The singleton setting cannot be changed after creation.",
             "cancel": "Cancel",
-            "save": "Save",
-            "create": "Create"
+            "save": "Save collection",
+            "create": "Create collection",
+            "requiredHint": "Fields marked with * are required."
         },
         "list": {
             "name": "Name",
@@ -1567,7 +1568,8 @@
             "bulkForceDeleteTitle_one": "Delete {{count}} selected collection permanently?",
             "bulkForceDeleteTitle_other": "Delete {{count}} selected collections permanently?",
             "bulkForceDeleteDescription": "Selected collections will be permanently removed. This cannot be undone.",
-            "bulkForceDeleteTitleNamed": "Delete collection “{{name}}” permanently?"
+            "bulkForceDeleteTitleNamed": "Delete collection “{{name}}” permanently?",
+            "actionFailed": "Action failed"
         },
         "translatableLockedHintConvert": "Locked here because this field already has content. Use Change type / convert to migrate values safely (or create a new field).",
         "convert": {
@@ -2797,9 +2799,13 @@
             "selectedCount_other": "{{count}} selected",
             "clearSelection": "Clear selection",
             "emptyTrash": "Empty trash",
-            "emptyTrashTitle": "Empty the trash?",
-            "emptyTrashDescription": "Every item in the trash, including its stored files, will be permanently deleted. This can’t be undone. It runs in the background and you’ll get a notification when it’s done.",
-            "uploadOptions": "More upload options"
+            "emptyTrashTitle_one": "Empty the trash ({{count}} item)?",
+            "emptyTrashTitle_other": "Empty the trash ({{count}} items)?",
+            "emptyTrashDescription_one": "{{count}} item in the trash, including its stored files, will be permanently deleted. This can’t be undone. It runs in the background and you’ll get a notification when it’s done.",
+            "emptyTrashDescription_other": "{{count}} items in the trash, including their stored files, will be permanently deleted. This can’t be undone. It runs in the background and you’ll get a notification when it’s done.",
+            "uploadOptions": "More upload options",
+            "emptyTrashPhrase_one": "empty {{count}} from trash",
+            "emptyTrashPhrase_other": "empty {{count}} from trash"
         },
         "sort": {
             "name": "Name",
@@ -2978,9 +2984,13 @@
         "deleteMessageTitle": "Delete this message?",
         "deleteMessageDescription": "The message will be removed from the chat for everyone.",
         "deleteDirectChatTitle": "Delete this chat?",
-        "deleteDirectChatDescription": "The chat will be removed from your chats."
+        "deleteDirectChatDescription": "The chat will be removed from your chats.",
+        "bulkForcePhrase_one": "delete {{count}} permanently",
+        "bulkForcePhrase_other": "delete {{count}} permanently",
+        "actionFailed": "Action failed"
     },
     "itemConfirm": {
+        "actionFailed": "Action failed",
         "deleteTitle": "Delete item “{{name}}”?",
         "deleteDescription": "This item will be soft-deleted and removed from the active list.",
         "forceDeleteTitle": "Delete item “{{name}}” permanently?",
@@ -3012,7 +3022,8 @@
             "bulkDeleteDescription": "Selected users will be soft-deleted.",
             "bulkForceDeleteTitle_one": "Delete {{count}} selected user permanently?",
             "bulkForceDeleteTitle_other": "Delete {{count}} selected users permanently?",
-            "bulkForceDeleteDescription": "Selected users will be permanently removed. This cannot be undone."
+            "bulkForceDeleteDescription": "Selected users will be permanently removed. This cannot be undone.",
+            "actionFailed": "Action failed"
         },
         "title": "Users",
         "newUser": "New user",
@@ -3048,7 +3059,8 @@
             "selectAtLeastOneRole": "Select at least one role",
             "selectRoles": "Select roles…",
             "groupsHint": "Group roles are unioned with direct roles for admin permissions and collection/file access.",
-            "create": "Create"
+            "create": "Create user",
+            "save": "Save user"
         }
     },
     "groups": {
@@ -3060,7 +3072,8 @@
             "bulkForceDeleteTitle_other": "Delete {{count}} selected groups permanently?",
             "bulkForceDeleteDescription": "Selected groups will be permanently removed. This cannot be undone.",
             "forceDeleteTitle": "Delete group “{{name}}” permanently?",
-            "forceDeleteDescription": "This group will be permanently removed. This cannot be undone."
+            "forceDeleteDescription": "This group will be permanently removed. This cannot be undone.",
+            "actionFailed": "Action failed"
         },
         "title": "Groups",
         "newGroup": "New group",
@@ -3084,7 +3097,9 @@
             "descriptionLabel": "Description",
             "rolesHint": "Members inherit these roles’ Spatie permissions and collection/file access matrices.",
             "users": "Users",
-            "create": "Create"
+            "create": "Create group",
+            "save": "Save group",
+            "requiredHint": "Fields marked with * are required."
         }
     },
     "pendingToolCalls": {
@@ -3287,7 +3302,8 @@
             "confirm": "Revoke access"
         },
         "tabApps": "Apps",
-        "tabClients": "Clients"
+        "tabClients": "Clients",
+        "tabsLabel": "Connected apps views"
     },
     "apiKeys": {
         "form": {

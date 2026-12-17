@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { useEffect, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Alert, AlertDescription } from '@/components/ui/alert';
 import {
     AlertDialog,
     AlertDialogAction,
@@ -23,6 +24,8 @@ export type ConfirmDestructiveDialogProps = {
     confirmLabel?: string;
     cancelLabel?: string;
     confirming?: boolean;
+    /** Server or client failure kept inside the open dialog for retry or cancel. */
+    error?: string | null;
     /** Selector for an invoking control that may be replaced while the dialog is open. */
     returnFocusTargetSelector?: string;
     onConfirm: () => void;
@@ -36,7 +39,7 @@ export type ConfirmDestructiveDialogProps = {
 /**
  * Shared Cancel / Delete confirmation for destructive admin actions.
  * Esc dismiss maps to Cancel (not confirm). Overlay click does not dismiss
- * (AlertDialog default).
+ * (AlertDialog default). Failures stay announced in the dialog while open.
  */
 export function ConfirmDestructiveDialog({
     open,
@@ -46,6 +49,7 @@ export function ConfirmDestructiveDialog({
     confirmLabel,
     cancelLabel,
     confirming = false,
+    error = null,
     returnFocusTargetSelector,
     onConfirm,
     typedConfirmation,
@@ -66,6 +70,7 @@ export function ConfirmDestructiveDialog({
     const typedMatches =
         !requiresTypedConfirmation || typedValue === typedConfirmation;
     const confirmDisabled = confirming || !typedMatches;
+    const hasError = typeof error === 'string' && error.length > 0;
 
     return (
         <AlertDialog open={open} onOpenChange={onOpenChange}>
@@ -113,6 +118,14 @@ export function ConfirmDestructiveDialog({
                             }}
                         />
                     </div>
+                ) : null}
+                {hasError ? (
+                    <Alert
+                        variant="destructive"
+                        data-test="confirm-destructive-error"
+                    >
+                        <AlertDescription>{error}</AlertDescription>
+                    </Alert>
                 ) : null}
                 <AlertDialogFooter className="gap-2 sm:justify-end">
                     <AlertDialogCancel disabled={confirming}>
