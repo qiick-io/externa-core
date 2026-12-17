@@ -46,6 +46,8 @@ export function trashTotalFromPage(page: Page): number | null {
 /**
  * Fetches only `trashTotal` as a raw Inertia partial response and accepts the
  * count only when that response includes the key (fail closed on omit/merge).
+ * Read-only: never writes into the Inertia page, so a late response after
+ * navigation cannot clear another screen’s flash (EXT990-M3).
  */
 export async function fetchFreshFilesTrashTotal(
     page: PageIdentityForPartial,
@@ -70,14 +72,8 @@ export async function fetchFreshFilesTrashTotal(
     const payload = (await response.json()) as {
         props?: Record<string, unknown>;
     };
-    const props = payload.props ?? {};
-    const trashTotal = trashTotalFromPartialResponseProps(props);
 
-    if (trashTotal !== null) {
-        router.replaceProp('trashTotal', trashTotal);
-    }
-
-    return trashTotal;
+    return trashTotalFromPartialResponseProps(payload.props ?? {});
 }
 
 /**

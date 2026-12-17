@@ -195,7 +195,7 @@ describe('ConfirmDestructiveDialog', () => {
         expect(screen.getByRole('button', { name: 'Delete' })).toBeDisabled();
     });
 
-    it('disables Cancel only while confirming blocks dismiss', () => {
+    it('disables Cancel and Confirm buttons while confirming is set', () => {
         render(
             <ConfirmDestructiveDialog
                 open

@@ -52,8 +52,10 @@ export type ConfirmDestructiveDialogProps = {
  * Shared Cancel / Delete confirmation for destructive admin actions.
  * Esc dismiss maps to Cancel (not confirm). Overlay click does not dismiss
  * (AlertDialog default). Failures stay announced in the dialog while open.
- * `confirming` blocks dismiss during the write; `confirmDisabled` only locks
- * confirm while a prerequisite loads; `onRetry` is a separate outline action.
+ * `confirming` disables Cancel and Confirm during the write; the controlled
+ * caller must still ignore `onOpenChange(false)` while pending. `confirmDisabled`
+ * only locks confirm while a prerequisite loads; `onRetry` is a separate outline
+ * action.
  *
  * Temporary backport of qiick-io/app-ui ConfirmDestructiveDialog until Externa
  * pins the registry revision from that PR; see app-ui.overrides.json.

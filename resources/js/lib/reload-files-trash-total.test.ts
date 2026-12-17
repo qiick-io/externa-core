@@ -79,7 +79,7 @@ describe('fetchFreshFilesTrashTotal', () => {
             }),
         ).resolves.toBe(4);
 
-        expect(mocks.replaceProp).toHaveBeenCalledWith('trashTotal', 4);
+        expect(mocks.replaceProp).not.toHaveBeenCalled();
         expect(mocks.fetch).toHaveBeenCalledWith(
             '/admin/files',
             expect.objectContaining({
