@@ -62,7 +62,7 @@ jobs:
 
           run_mysql() (
             docker run -d --rm --name externa-gate-mysql -p 127.0.0.1:3306:3306 \
-                -e MYSQL_ROOT_PASSWORD="$UPGRADE_GATE_DB_PASSWORD" -e MYSQL_ROOT_HOST=% mysql:8.4 || exit
+                -e MYSQL_ROOT_PASSWORD="$UPGRADE_GATE_DB_PASSWORD" -e MYSQL_ROOT_HOST=% mirror.gcr.io/library/mysql:8.4 || exit
             trap 'docker stop externa-gate-mysql' EXIT
             timeout 90s bash -c 'until docker exec externa-gate-mysql mysqladmin ping --silent -h 127.0.0.1; do sleep 2; done' || exit
             scripts/upgrade-gate/run.sh mysql "$GATE_EVIDENCE" --full
@@ -71,7 +71,7 @@ jobs:
 
           run_postgres() (
             docker run -d --rm --name externa-gate-postgres -p 127.0.0.1:5432:5432 \
-                -e POSTGRES_PASSWORD="$UPGRADE_GATE_DB_PASSWORD" postgres:17 || exit
+                -e POSTGRES_PASSWORD="$UPGRADE_GATE_DB_PASSWORD" mirror.gcr.io/library/postgres:17 || exit
             trap 'docker stop externa-gate-postgres' EXIT
             timeout 90s bash -c 'until docker exec externa-gate-postgres pg_isready -h 127.0.0.1 -U postgres; do sleep 2; done' || exit
             UPGRADE_GATE_DB_USER=postgres scripts/upgrade-gate/run.sh pgsql "$GATE_EVIDENCE" --full
