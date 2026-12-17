@@ -12,7 +12,7 @@ type PageIdentityForPartial = Pick<Page, 'component' | 'url' | 'version'>;
 /**
  * Parses a non-negative integer count. Invalid values return null.
  */
-export function parseTrashTotalCount(value: unknown): number | null {
+function parseTrashTotalCount(value: unknown): number | null {
     return typeof value === 'number' && Number.isInteger(value) && value >= 0
         ? value
         : null;
