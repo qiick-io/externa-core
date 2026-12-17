@@ -6,6 +6,7 @@
         "save": "Salva",
         "saved": "Salvato",
         "cancel": "Annulla",
+        "retry": "Riprova",
         "continue": "Continua",
         "back": "Indietro",
         "close": "Chiudi",
@@ -2842,7 +2843,8 @@
             "uploadOptions": "Altre opzioni di caricamento",
             "emptyTrashPhrase_one": "svuota {{count}} dal cestino",
             "emptyTrashPhrase_many": "svuota {{count}} dal cestino",
-            "emptyTrashPhrase_other": "svuota {{count}} dal cestino"
+            "emptyTrashPhrase_other": "svuota {{count}} dal cestino",
+            "emptyTrashCountUnavailable": "Impossibile aggiornare il conteggio del cestino. Annulla o riprova."
         },
         "sort": {
             "name": "Nome",

@@ -76,13 +76,15 @@ export default function AdminFilesIndex({
     parentId = null,
     breadcrumbs: initialBreadcrumbs = [],
     filters = {},
-    trashTotal = 0,
 }: {
     files: FilesPaginator;
     parentId?: number | null;
     breadcrumbs?: FileBreadcrumb[];
     filters?: FileFilters;
-    /** Unfiltered onlyTrashed count for empty-trash typed confirmation (M3). */
+    /**
+     * Unfiltered onlyTrashed count (M3). Still shared by the controller for
+     * `reloadFilesTrashTotal`; Empty trash reads it from the reload callback.
+     */
     trashTotal?: number;
 }) {
     const { t } = useTranslation();
@@ -602,10 +604,7 @@ export default function AdminFilesIndex({
                 onConfirm={handleConfirmMove}
             />
 
-            <FilesEmptyTrashDialog
-                confirmation={emptyTrashConfirmation}
-                fallbackTrashTotal={trashTotal}
-            />
+            <FilesEmptyTrashDialog confirmation={emptyTrashConfirmation} />
 
             <FilesDestructiveDialog destructive={destructive} />
 

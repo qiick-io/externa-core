@@ -69,7 +69,7 @@ it('hydrates members in the edit drawer and keeps them after a description-only 
         ->assertSee('collection/file ACL')
         ->assertSee('Members inherit these roles')
         ->fill('#group_description', 'After browser save')
-        ->click('Save')
+        ->click('[data-test="group-form-primary"]')
         ->wait(1)
         ->assertDontSee('Edit group')
         ->assertSee('Browser Editors')
@@ -217,7 +217,7 @@ it('adds a member with the keyboard through the server-searched user picker', fu
         ->keys('[cmdk-input]', 'Enter')
         ->keys('[cmdk-input]', 'Escape')
         ->assertSeeIn('[role="combobox"]', 'Picked Person')
-        ->click('Save')
+        ->click('[data-test="group-form-primary"]')
         ->wait(1)
         ->assertNoJavaScriptErrors();
 
