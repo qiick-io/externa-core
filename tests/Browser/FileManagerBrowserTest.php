@@ -528,7 +528,9 @@ it('empties the trash in the background and refreshes when the job reports back'
 
     $page->assertSee('old-a.txt')
         ->click('[data-testid="files-empty-trash"]')
-        ->assertSee('Empty the trash?')
+        ->assertSee('Empty the trash (2 items)?')
+        ->assertVisible('[data-test="confirm-destructive-typed"]')
+        ->fill('[data-test="confirm-destructive-typed"]', 'empty 2 from trash')
         ->click('[data-test="confirm-destructive"]')
         ->assertSee('Trash emptied')
         ->assertDontSee('old-a.txt')
