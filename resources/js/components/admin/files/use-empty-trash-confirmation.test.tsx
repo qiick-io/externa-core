@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 import { useEmptyTrashConfirmation } from './use-empty-trash-confirmation';
 
 const mocks = vi.hoisted(() => ({
-    reload: vi.fn(),
+    fetchFreshFilesTrashTotal: vi.fn(),
     queueEmptyFilesTrash: vi.fn(),
     toastInfo: vi.fn(),
     onQueued: vi.fn(),
@@ -14,37 +14,42 @@ vi.mock('react-i18next', () => ({
 }));
 
 vi.mock('@inertiajs/react', () => ({
-    router: { reload: mocks.reload },
+    usePage: () => ({
+        component: 'admin/files/index',
+        url: '/admin/files',
+        version: 'v1',
+    }),
 }));
 
 vi.mock('@/lib/files-api', () => ({
     queueEmptyFilesTrash: mocks.queueEmptyFilesTrash,
 }));
 
+vi.mock('@/lib/reload-files-trash-total', () => ({
+    fetchFreshFilesTrashTotal: mocks.fetchFreshFilesTrashTotal,
+}));
+
 vi.mock('@/lib/toast', () => ({
     toast: { info: mocks.toastInfo },
 }));
 
-type ReloadOptions = {
-    onSuccess?: (page: { props: Record<string, unknown> }) => void;
-    onFinish?: () => void;
-    onHttpException?: () => boolean;
-    onNetworkError?: () => boolean;
-};
-
-function latestReloadOptions(): ReloadOptions {
-    return mocks.reload.mock.calls.at(-1)?.[0] as ReloadOptions;
-}
-
 describe('useEmptyTrashConfirmation', () => {
     beforeEach(() => {
-        mocks.reload.mockReset();
+        mocks.fetchFreshFilesTrashTotal.mockReset();
         mocks.queueEmptyFilesTrash.mockReset();
         mocks.toastInfo.mockReset();
         mocks.onQueued.mockReset();
     });
 
     it('revalidates trashTotal on open and keeps confirm disabled until the count arrives', async () => {
+        let resolveFetch: (value: number | null) => void = () => undefined;
+        mocks.fetchFreshFilesTrashTotal.mockImplementation(
+            () =>
+                new Promise<number | null>((resolve) => {
+                    resolveFetch = resolve;
+                }),
+        );
+
         const { result } = renderHook(() =>
             useEmptyTrashConfirmation({ onQueued: mocks.onQueued }),
         );
@@ -56,15 +61,14 @@ describe('useEmptyTrashConfirmation', () => {
         expect(result.current.isOpen).toBe(true);
         expect(result.current.isCountReady).toBe(false);
         expect(result.current.confirmedTrashTotal).toBeNull();
-        expect(mocks.reload).toHaveBeenCalledWith(
-            expect.objectContaining({ only: ['trashTotal'] }),
-        );
+        expect(mocks.fetchFreshFilesTrashTotal).toHaveBeenCalledWith({
+            component: 'admin/files/index',
+            url: '/admin/files',
+            version: 'v1',
+        });
 
-        const reloadOptions = latestReloadOptions();
-
-        act(() => {
-            reloadOptions.onSuccess?.({ props: { trashTotal: 1 } });
-            reloadOptions.onFinish?.();
+        await act(async () => {
+            resolveFetch(1);
         });
 
         await waitFor(() => {
@@ -73,20 +77,15 @@ describe('useEmptyTrashConfirmation', () => {
         expect(result.current.confirmedTrashTotal).toBe(1);
     });
 
-    it('fails closed when the refreshed page omits trashTotal', async () => {
+    it('fails closed when the fresh partial response omits trashTotal despite a prior page count', async () => {
+        mocks.fetchFreshFilesTrashTotal.mockResolvedValue(null);
+
         const { result } = renderHook(() =>
             useEmptyTrashConfirmation({ onQueued: mocks.onQueued }),
         );
 
         act(() => {
             result.current.setOpen(true);
-        });
-
-        const reloadOptions = latestReloadOptions();
-
-        act(() => {
-            reloadOptions.onSuccess?.({ props: {} });
-            reloadOptions.onFinish?.();
         });
 
         await waitFor(() => {
@@ -106,19 +105,14 @@ describe('useEmptyTrashConfirmation', () => {
     });
 
     it('treats a refreshed zero count as ready', async () => {
+        mocks.fetchFreshFilesTrashTotal.mockResolvedValue(0);
+
         const { result } = renderHook(() =>
             useEmptyTrashConfirmation({ onQueued: mocks.onQueued }),
         );
 
         act(() => {
             result.current.setOpen(true);
-        });
-
-        const reloadOptions = latestReloadOptions();
-
-        act(() => {
-            reloadOptions.onSuccess?.({ props: { trashTotal: 0 } });
-            reloadOptions.onFinish?.();
         });
 
         await waitFor(() => {
@@ -128,20 +122,17 @@ describe('useEmptyTrashConfirmation', () => {
         expect(result.current.canRetryCountRefresh).toBe(false);
     });
 
-    it('keeps Cancel available after a failed refresh and retries the reload', async () => {
+    it('keeps Cancel available after a failed refresh and retries the fetch', async () => {
+        mocks.fetchFreshFilesTrashTotal
+            .mockRejectedValueOnce(new Error('network'))
+            .mockResolvedValueOnce(4);
+
         const { result } = renderHook(() =>
             useEmptyTrashConfirmation({ onQueued: mocks.onQueued }),
         );
 
         act(() => {
             result.current.setOpen(true);
-        });
-
-        const firstReload = latestReloadOptions();
-
-        act(() => {
-            firstReload.onHttpException?.();
-            firstReload.onFinish?.();
         });
 
         await waitFor(() => {
@@ -155,16 +146,7 @@ describe('useEmptyTrashConfirmation', () => {
             result.current.refreshTrashTotal();
         });
 
-        expect(mocks.reload).toHaveBeenCalledTimes(2);
-        expect(result.current.isRefreshingCount).toBe(true);
-        expect(result.current.canRetryCountRefresh).toBe(false);
-
-        const secondReload = latestReloadOptions();
-
-        act(() => {
-            secondReload.onSuccess?.({ props: { trashTotal: 4 } });
-            secondReload.onFinish?.();
-        });
+        expect(mocks.fetchFreshFilesTrashTotal).toHaveBeenCalledTimes(2);
 
         await waitFor(() => {
             expect(result.current.isCountReady).toBe(true);
@@ -174,6 +156,23 @@ describe('useEmptyTrashConfirmation', () => {
     });
 
     it('ignores a stale refresh after the dialog closes and reopens', async () => {
+        let resolveFirst: (value: number | null) => void = () => undefined;
+        let resolveSecond: (value: number | null) => void = () => undefined;
+        let callCount = 0;
+
+        mocks.fetchFreshFilesTrashTotal.mockImplementation(
+            () =>
+                new Promise<number | null>((resolve) => {
+                    callCount += 1;
+
+                    if (callCount === 1) {
+                        resolveFirst = resolve;
+                    } else {
+                        resolveSecond = resolve;
+                    }
+                }),
+        );
+
         const { result } = renderHook(() =>
             useEmptyTrashConfirmation({ onQueued: mocks.onQueued }),
         );
@@ -182,26 +181,20 @@ describe('useEmptyTrashConfirmation', () => {
             result.current.setOpen(true);
         });
 
-        const firstReload = latestReloadOptions();
-
         act(() => {
             result.current.setOpen(false);
             result.current.setOpen(true);
         });
 
-        const secondReload = latestReloadOptions();
-
-        act(() => {
-            firstReload.onSuccess?.({ props: { trashTotal: 9 } });
-            firstReload.onFinish?.();
+        await act(async () => {
+            resolveFirst(9);
         });
 
         expect(result.current.confirmedTrashTotal).toBeNull();
         expect(result.current.isCountReady).toBe(false);
 
-        act(() => {
-            secondReload.onSuccess?.({ props: { trashTotal: 1 } });
-            secondReload.onFinish?.();
+        await act(async () => {
+            resolveSecond(1);
         });
 
         await waitFor(() => {
@@ -211,20 +204,15 @@ describe('useEmptyTrashConfirmation', () => {
     });
 
     it('queues Empty trash only after the fresh count is ready', async () => {
+        mocks.fetchFreshFilesTrashTotal.mockResolvedValue(2);
         mocks.queueEmptyFilesTrash.mockResolvedValue('job-1');
+
         const { result } = renderHook(() =>
             useEmptyTrashConfirmation({ onQueued: mocks.onQueued }),
         );
 
         act(() => {
             result.current.setOpen(true);
-        });
-
-        const reloadOptions = latestReloadOptions();
-
-        act(() => {
-            reloadOptions.onSuccess?.({ props: { trashTotal: 2 } });
-            reloadOptions.onFinish?.();
         });
 
         await waitFor(() => {

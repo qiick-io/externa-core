@@ -36,31 +36,30 @@ export function FilesEmptyTrashDialog({
                     ? t('files.toolbar.emptyTrashDescription', {
                           count: confirmedCount,
                       })
-                    : t('common.loading')
+                    : isRetryingCount
+                      ? t('files.toolbar.emptyTrashCountUnavailable')
+                      : t('common.loading')
             }
-            confirmLabel={
-                isRetryingCount
-                    ? t('common.retry')
-                    : t('files.toolbar.emptyTrash')
-            }
+            confirmLabel={t('files.toolbar.emptyTrash')}
             typedConfirmation={
-                !isRetryingCount && confirmedCount !== null
+                confirmedCount !== null
                     ? t('files.toolbar.emptyTrashPhrase', {
                           count: confirmedCount,
                       })
                     : undefined
             }
             confirming={confirmation.isQueueing}
-            confirmDisabled={!isRetryingCount && !confirmation.isCountReady}
-            confirmVariant={isRetryingCount ? 'outline' : 'destructive'}
+            confirmDisabled={!confirmation.isCountReady}
             error={confirmation.error}
+            onRetry={
+                isRetryingCount
+                    ? () => {
+                          confirmation.refreshTrashTotal();
+                      }
+                    : undefined
+            }
+            retryLabel={t('common.retry')}
             onConfirm={() => {
-                if (isRetryingCount) {
-                    confirmation.refreshTrashTotal();
-
-                    return;
-                }
-
                 void confirmation.queueEmptyTrash();
             }}
         />

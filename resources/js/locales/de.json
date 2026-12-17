@@ -2806,7 +2806,8 @@
             "emptyTrashDescription_other": "{{count}} Elemente im Papierkorb werden samt gespeicherter Dateien endgültig gelöscht. Das lässt sich nicht rückgängig machen. Der Vorgang läuft im Hintergrund, du erhältst eine Benachrichtigung, sobald er abgeschlossen ist.",
             "uploadOptions": "Weitere Upload-Optionen",
             "emptyTrashPhrase_one": "{{count}} aus Papierkorb leeren",
-            "emptyTrashPhrase_other": "{{count}} aus Papierkorb leeren"
+            "emptyTrashPhrase_other": "{{count}} aus Papierkorb leeren",
+            "emptyTrashCountUnavailable": "Papierkorb-Anzahl konnte nicht aktualisiert werden. Abbrechen oder erneut versuchen."
         },
         "sort": {
             "name": "Name",

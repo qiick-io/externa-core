@@ -12,6 +12,7 @@ import {
     AlertDialogHeader,
     AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
+import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useReturnFocus } from '@/hooks/use-return-focus';
@@ -26,13 +27,17 @@ export type ConfirmDestructiveDialogProps = {
     confirming?: boolean;
     /**
      * Disables only the confirm action (and typed input) while Cancel stays
-     * available — e.g. waiting on a count refresh before Empty trash.
+     * available — e.g. waiting on a prerequisite refresh before confirm.
      */
     confirmDisabled?: boolean;
-    /** Confirm button variant; use outline when the action is Retry, not Delete. */
-    confirmVariant?: 'destructive' | 'outline';
     /** Server or client failure kept inside the open dialog for retry or cancel. */
     error?: string | null;
+    /**
+     * Optional non-destructive Retry control (outline). Shown when set; use for
+     * reloading a prerequisite, not for repeating the destructive confirm.
+     */
+    onRetry?: () => void;
+    retryLabel?: string;
     /** Selector for an invoking control that may be replaced while the dialog is open. */
     returnFocusTargetSelector?: string;
     onConfirm: () => void;
@@ -47,6 +52,11 @@ export type ConfirmDestructiveDialogProps = {
  * Shared Cancel / Delete confirmation for destructive admin actions.
  * Esc dismiss maps to Cancel (not confirm). Overlay click does not dismiss
  * (AlertDialog default). Failures stay announced in the dialog while open.
+ * `confirming` blocks dismiss during the write; `confirmDisabled` only locks
+ * confirm while a prerequisite loads; `onRetry` is a separate outline action.
+ *
+ * Temporary backport of qiick-io/app-ui ConfirmDestructiveDialog until Externa
+ * pins the registry revision from that PR; see app-ui.overrides.json.
  */
 export function ConfirmDestructiveDialog({
     open,
@@ -57,8 +67,9 @@ export function ConfirmDestructiveDialog({
     cancelLabel,
     confirming = false,
     confirmDisabled: isConfirmDisabled = false,
-    confirmVariant = 'destructive',
     error = null,
+    onRetry,
+    retryLabel,
     returnFocusTargetSelector,
     onConfirm,
     typedConfirmation,
@@ -82,6 +93,7 @@ export function ConfirmDestructiveDialog({
         confirming || isConfirmDisabled || !typedMatches;
     const isTypedInputDisabled = confirming || isConfirmDisabled;
     const hasError = typeof error === 'string' && error.length > 0;
+    const hasRetry = typeof onRetry === 'function';
 
     return (
         <AlertDialog open={open} onOpenChange={onOpenChange}>
@@ -142,8 +154,19 @@ export function ConfirmDestructiveDialog({
                     <AlertDialogCancel disabled={confirming}>
                         {cancelLabel ?? t('common.cancel')}
                     </AlertDialogCancel>
+                    {hasRetry ? (
+                        <Button
+                            type="button"
+                            variant="outline"
+                            disabled={confirming}
+                            data-test="confirm-destructive-retry"
+                            onClick={onRetry}
+                        >
+                            {retryLabel ?? t('common.retry')}
+                        </Button>
+                    ) : null}
                     <AlertDialogAction
-                        variant={confirmVariant}
+                        variant="destructive"
                         disabled={isConfirmActionDisabled}
                         data-test="confirm-destructive"
                         onClick={(event) => {

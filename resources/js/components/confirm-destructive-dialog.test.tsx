@@ -18,6 +18,10 @@ vi.mock('react-i18next', () => ({
                 return 'Delete';
             }
 
+            if (key === 'common.retry') {
+                return 'Retry';
+            }
+
             return key;
         },
     }),
@@ -205,5 +209,29 @@ describe('ConfirmDestructiveDialog', () => {
 
         expect(screen.getByRole('button', { name: 'Cancel' })).toBeDisabled();
         expect(screen.getByRole('button', { name: 'Delete' })).toBeDisabled();
+    });
+
+    it('renders an outline Retry slot that does not run onConfirm', async () => {
+        const user = userEvent.setup();
+        const onConfirm = vi.fn();
+        const onRetry = vi.fn();
+
+        render(
+            <ConfirmDestructiveDialog
+                open
+                onOpenChange={() => undefined}
+                title="Empty trash?"
+                description="Could not refresh the count."
+                confirmDisabled
+                error="Request failed."
+                onRetry={onRetry}
+                onConfirm={onConfirm}
+            />,
+        );
+
+        expect(screen.getByRole('button', { name: 'Cancel' })).toBeEnabled();
+        await user.click(screen.getByRole('button', { name: 'Retry' }));
+        expect(onRetry).toHaveBeenCalledTimes(1);
+        expect(onConfirm).not.toHaveBeenCalled();
     });
 });

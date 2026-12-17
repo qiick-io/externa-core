@@ -1,10 +1,8 @@
+import { usePage } from '@inertiajs/react';
 import { useCallback, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { queueEmptyFilesTrash } from '@/lib/files-api';
-import {
-    reloadFilesTrashTotal,
-    trashTotalFromPage,
-} from '@/lib/reload-files-trash-total';
+import { fetchFreshFilesTrashTotal } from '@/lib/reload-files-trash-total';
 import { toast } from '@/lib/toast';
 
 type UseEmptyTrashConfirmationOptions = {
@@ -14,15 +12,15 @@ type UseEmptyTrashConfirmationOptions = {
 
 /**
  * Owns the Empty trash confirmation: revalidates `trashTotal` when the dialog
- * opens and keeps confirm disabled until that fresh count arrives, so Restore
- * or an in-flight post-delete reload cannot leave a stale typed phrase (M3).
- * Missing or invalid counts fail closed; Cancel stays available while the
- * count refresh runs or fails, with Retry to re-run the reload.
+ * opens via a raw Inertia partial fetch so a merged stale page prop cannot
+ * unlock confirmation (M3). Cancel stays available while the count refresh
+ * runs or fails, with Retry to re-run the fetch.
  */
 export function useEmptyTrashConfirmation({
     onQueued,
 }: UseEmptyTrashConfirmationOptions) {
     const { t } = useTranslation();
+    const page = usePage();
     const [isOpen, setIsOpen] = useState(false);
     const [isRefreshingCount, setIsRefreshingCount] = useState(false);
     const [confirmedTrashTotal, setConfirmedTrashTotal] = useState<
@@ -47,13 +45,17 @@ export function useEmptyTrashConfirmation({
         setConfirmedTrashTotal(null);
         setIsRefreshingCount(true);
 
-        reloadFilesTrashTotal({
-            onSuccess: (page) => {
+        void (async (): Promise<void> => {
+            try {
+                const trashTotal = await fetchFreshFilesTrashTotal({
+                    component: page.component,
+                    url: page.url,
+                    version: page.version,
+                });
+
                 if (refreshGeneration !== refreshGenerationRef.current) {
                     return;
                 }
-
-                const trashTotal = trashTotalFromPage(page);
 
                 if (trashTotal === null) {
                     setConfirmedTrashTotal(null);
@@ -63,36 +65,20 @@ export function useEmptyTrashConfirmation({
                 }
 
                 setConfirmedTrashTotal(trashTotal);
-            },
-            onFinish: () => {
+            } catch {
                 if (refreshGeneration !== refreshGenerationRef.current) {
                     return;
                 }
 
-                setIsRefreshingCount(false);
-            },
-            onHttpException: () => {
-                if (refreshGeneration !== refreshGenerationRef.current) {
-                    return false;
-                }
-
                 setConfirmedTrashTotal(null);
                 setError(t('files.toasts.actionFailed'));
-
-                return false;
-            },
-            onNetworkError: () => {
-                if (refreshGeneration !== refreshGenerationRef.current) {
-                    return false;
+            } finally {
+                if (refreshGeneration === refreshGenerationRef.current) {
+                    setIsRefreshingCount(false);
                 }
-
-                setConfirmedTrashTotal(null);
-                setError(t('files.toasts.actionFailed'));
-
-                return false;
-            },
-        });
-    }, [t]);
+            }
+        })();
+    }, [page.component, page.url, page.version, t]);
 
     const setOpen = useCallback(
         (open: boolean): void => {
