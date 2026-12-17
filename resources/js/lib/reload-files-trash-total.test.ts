@@ -13,16 +13,36 @@ vi.mock('@inertiajs/react', () => ({
 }));
 
 describe('trashTotalFromPage', () => {
-    it('reads a finite trashTotal prop', () => {
+    it('reads a non-negative integer trashTotal prop', () => {
         expect(
             trashTotalFromPage({
                 props: { trashTotal: 3 },
             } as never),
         ).toBe(3);
+        expect(
+            trashTotalFromPage({
+                props: { trashTotal: 0 },
+            } as never),
+        ).toBe(0);
     });
 
-    it('falls back to zero when the prop is missing', () => {
-        expect(trashTotalFromPage({ props: {} } as never)).toBe(0);
+    it('returns null when the prop is missing or invalid', () => {
+        expect(trashTotalFromPage({ props: {} } as never)).toBeNull();
+        expect(
+            trashTotalFromPage({
+                props: { trashTotal: 1.5 },
+            } as never),
+        ).toBeNull();
+        expect(
+            trashTotalFromPage({
+                props: { trashTotal: -1 },
+            } as never),
+        ).toBeNull();
+        expect(
+            trashTotalFromPage({
+                props: { trashTotal: '3' },
+            } as never),
+        ).toBeNull();
     });
 });
 

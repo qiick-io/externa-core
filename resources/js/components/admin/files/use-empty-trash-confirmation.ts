@@ -16,6 +16,8 @@ type UseEmptyTrashConfirmationOptions = {
  * Owns the Empty trash confirmation: revalidates `trashTotal` when the dialog
  * opens and keeps confirm disabled until that fresh count arrives, so Restore
  * or an in-flight post-delete reload cannot leave a stale typed phrase (M3).
+ * Missing or invalid counts fail closed; Cancel stays available while the
+ * count refresh runs or fails, with Retry to re-run the reload.
  */
 export function useEmptyTrashConfirmation({
     onQueued,
@@ -38,6 +40,60 @@ export function useEmptyTrashConfirmation({
         setError(null);
     }, []);
 
+    const refreshTrashTotal = useCallback((): void => {
+        const refreshGeneration = refreshGenerationRef.current + 1;
+        refreshGenerationRef.current = refreshGeneration;
+        setError(null);
+        setConfirmedTrashTotal(null);
+        setIsRefreshingCount(true);
+
+        reloadFilesTrashTotal({
+            onSuccess: (page) => {
+                if (refreshGeneration !== refreshGenerationRef.current) {
+                    return;
+                }
+
+                const trashTotal = trashTotalFromPage(page);
+
+                if (trashTotal === null) {
+                    setConfirmedTrashTotal(null);
+                    setError(t('files.toasts.actionFailed'));
+
+                    return;
+                }
+
+                setConfirmedTrashTotal(trashTotal);
+            },
+            onFinish: () => {
+                if (refreshGeneration !== refreshGenerationRef.current) {
+                    return;
+                }
+
+                setIsRefreshingCount(false);
+            },
+            onHttpException: () => {
+                if (refreshGeneration !== refreshGenerationRef.current) {
+                    return false;
+                }
+
+                setConfirmedTrashTotal(null);
+                setError(t('files.toasts.actionFailed'));
+
+                return false;
+            },
+            onNetworkError: () => {
+                if (refreshGeneration !== refreshGenerationRef.current) {
+                    return false;
+                }
+
+                setConfirmedTrashTotal(null);
+                setError(t('files.toasts.actionFailed'));
+
+                return false;
+            },
+        });
+    }, [t]);
+
     const setOpen = useCallback(
         (open: boolean): void => {
             if (!open) {
@@ -50,55 +106,25 @@ export function useEmptyTrashConfirmation({
                 return;
             }
 
-            const refreshGeneration = refreshGenerationRef.current + 1;
-            refreshGenerationRef.current = refreshGeneration;
             setIsOpen(true);
-            setError(null);
-            setConfirmedTrashTotal(null);
-            setIsRefreshingCount(true);
-
-            reloadFilesTrashTotal({
-                onSuccess: (page) => {
-                    if (refreshGeneration !== refreshGenerationRef.current) {
-                        return;
-                    }
-
-                    setConfirmedTrashTotal(trashTotalFromPage(page));
-                },
-                onFinish: () => {
-                    if (refreshGeneration !== refreshGenerationRef.current) {
-                        return;
-                    }
-
-                    setIsRefreshingCount(false);
-                },
-                onHttpException: () => {
-                    if (refreshGeneration !== refreshGenerationRef.current) {
-                        return false;
-                    }
-
-                    setError(t('files.toasts.actionFailed'));
-
-                    return false;
-                },
-                onNetworkError: () => {
-                    if (refreshGeneration !== refreshGenerationRef.current) {
-                        return false;
-                    }
-
-                    setError(t('files.toasts.actionFailed'));
-
-                    return false;
-                },
-            });
+            refreshTrashTotal();
         },
-        [closeDialog, isQueueing, t],
+        [closeDialog, isQueueing, refreshTrashTotal],
     );
 
     const isCountReady =
         !isRefreshingCount &&
         confirmedTrashTotal !== null &&
-        Number.isFinite(confirmedTrashTotal);
+        Number.isInteger(confirmedTrashTotal) &&
+        confirmedTrashTotal >= 0;
+
+    const canRetryCountRefresh =
+        isOpen &&
+        !isQueueing &&
+        !isRefreshingCount &&
+        !isCountReady &&
+        typeof error === 'string' &&
+        error.length > 0;
 
     const queueEmptyTrash = useCallback(async (): Promise<void> => {
         if (!isCountReady || confirmedTrashTotal === null) {
@@ -131,9 +157,11 @@ export function useEmptyTrashConfirmation({
         confirmedTrashTotal,
         isCountReady,
         isRefreshingCount,
+        canRetryCountRefresh,
         error,
         isQueueing,
         closeDialog,
+        refreshTrashTotal,
         queueEmptyTrash,
     };
 }

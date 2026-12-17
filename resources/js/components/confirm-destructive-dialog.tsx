@@ -24,6 +24,13 @@ export type ConfirmDestructiveDialogProps = {
     confirmLabel?: string;
     cancelLabel?: string;
     confirming?: boolean;
+    /**
+     * Disables only the confirm action (and typed input) while Cancel stays
+     * available — e.g. waiting on a count refresh before Empty trash.
+     */
+    confirmDisabled?: boolean;
+    /** Confirm button variant; use outline when the action is Retry, not Delete. */
+    confirmVariant?: 'destructive' | 'outline';
     /** Server or client failure kept inside the open dialog for retry or cancel. */
     error?: string | null;
     /** Selector for an invoking control that may be replaced while the dialog is open. */
@@ -49,6 +56,8 @@ export function ConfirmDestructiveDialog({
     confirmLabel,
     cancelLabel,
     confirming = false,
+    confirmDisabled: isConfirmDisabled = false,
+    confirmVariant = 'destructive',
     error = null,
     returnFocusTargetSelector,
     onConfirm,
@@ -69,7 +78,9 @@ export function ConfirmDestructiveDialog({
         typeof typedConfirmation === 'string' && typedConfirmation.length > 0;
     const typedMatches =
         !requiresTypedConfirmation || typedValue === typedConfirmation;
-    const confirmDisabled = confirming || !typedMatches;
+    const isConfirmActionDisabled =
+        confirming || isConfirmDisabled || !typedMatches;
+    const isTypedInputDisabled = confirming || isConfirmDisabled;
     const hasError = typeof error === 'string' && error.length > 0;
 
     return (
@@ -102,7 +113,7 @@ export function ConfirmDestructiveDialog({
                             value={typedValue}
                             autoComplete="off"
                             data-test="confirm-destructive-typed"
-                            disabled={confirming}
+                            disabled={isTypedInputDisabled}
                             onChange={(event) =>
                                 setTypedValue(event.target.value)
                             }
@@ -110,7 +121,7 @@ export function ConfirmDestructiveDialog({
                                 if (
                                     event.key === 'Enter' &&
                                     typedMatches &&
-                                    !confirming
+                                    !isConfirmActionDisabled
                                 ) {
                                     event.preventDefault();
                                     onConfirm();
@@ -132,13 +143,13 @@ export function ConfirmDestructiveDialog({
                         {cancelLabel ?? t('common.cancel')}
                     </AlertDialogCancel>
                     <AlertDialogAction
-                        variant="destructive"
-                        disabled={confirmDisabled}
+                        variant={confirmVariant}
+                        disabled={isConfirmActionDisabled}
                         data-test="confirm-destructive"
                         onClick={(event) => {
                             event.preventDefault();
 
-                            if (confirmDisabled) {
+                            if (isConfirmActionDisabled) {
                                 return;
                             }
 

@@ -8,11 +8,15 @@ type TrashTotalReloadOptions = Pick<
 
 /**
  * Reads the unfiltered onlyTrashed count from an Inertia page payload.
+ * Returns null when the prop is missing or not a non-negative integer so
+ * Empty trash can fail closed instead of treating absence as zero (EXT989-M3).
  */
-export function trashTotalFromPage(page: Page): number {
+export function trashTotalFromPage(page: Page): number | null {
     const value = (page.props as { trashTotal?: unknown }).trashTotal;
 
-    return typeof value === 'number' && Number.isFinite(value) ? value : 0;
+    return typeof value === 'number' && Number.isInteger(value) && value >= 0
+        ? value
+        : null;
 }
 
 /**

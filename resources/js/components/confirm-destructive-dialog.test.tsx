@@ -174,4 +174,36 @@ describe('ConfirmDestructiveDialog', () => {
         ).toBeInTheDocument();
         expect(screen.getByRole('button', { name: 'Cancel' })).toBeEnabled();
     });
+
+    it('keeps Cancel enabled when only confirmDisabled is set', () => {
+        render(
+            <ConfirmDestructiveDialog
+                open
+                onOpenChange={() => undefined}
+                title="Empty trash?"
+                description="Loading…"
+                confirmDisabled
+                onConfirm={() => undefined}
+            />,
+        );
+
+        expect(screen.getByRole('button', { name: 'Cancel' })).toBeEnabled();
+        expect(screen.getByRole('button', { name: 'Delete' })).toBeDisabled();
+    });
+
+    it('disables Cancel only while confirming blocks dismiss', () => {
+        render(
+            <ConfirmDestructiveDialog
+                open
+                onOpenChange={() => undefined}
+                title="Empty trash?"
+                description="Queueing…"
+                confirming
+                onConfirm={() => undefined}
+            />,
+        );
+
+        expect(screen.getByRole('button', { name: 'Cancel' })).toBeDisabled();
+        expect(screen.getByRole('button', { name: 'Delete' })).toBeDisabled();
+    });
 });

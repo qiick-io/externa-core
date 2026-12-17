@@ -6,20 +6,19 @@ type EmptyTrashConfirmation = ReturnType<typeof useEmptyTrashConfirmation>;
 
 type FilesEmptyTrashDialogProps = {
     confirmation: EmptyTrashConfirmation;
-    /** Inertia prop used only while the open-time reload is still in flight. */
-    fallbackTrashTotal: number;
 };
 
 /**
  * Empty trash typed confirmation. Title and phrase wait for the fresh
- * unfiltered count from {@link useEmptyTrashConfirmation}.
+ * unfiltered count from {@link useEmptyTrashConfirmation}; Cancel stays
+ * available while the count reloads or fails, with Retry after failure.
  */
 export function FilesEmptyTrashDialog({
     confirmation,
-    fallbackTrashTotal,
 }: FilesEmptyTrashDialogProps) {
     const { t } = useTranslation();
     const confirmedCount = confirmation.confirmedTrashTotal;
+    const isRetryingCount = confirmation.canRetryCountRefresh;
 
     return (
         <ConfirmDestructiveDialog
@@ -37,21 +36,31 @@ export function FilesEmptyTrashDialog({
                     ? t('files.toolbar.emptyTrashDescription', {
                           count: confirmedCount,
                       })
-                    : t('files.toolbar.emptyTrashDescription', {
-                          count: fallbackTrashTotal,
-                      })
+                    : t('common.loading')
             }
-            confirmLabel={t('files.toolbar.emptyTrash')}
+            confirmLabel={
+                isRetryingCount
+                    ? t('common.retry')
+                    : t('files.toolbar.emptyTrash')
+            }
             typedConfirmation={
-                confirmedCount !== null
+                !isRetryingCount && confirmedCount !== null
                     ? t('files.toolbar.emptyTrashPhrase', {
                           count: confirmedCount,
                       })
                     : undefined
             }
-            confirming={confirmation.isQueueing || !confirmation.isCountReady}
+            confirming={confirmation.isQueueing}
+            confirmDisabled={!isRetryingCount && !confirmation.isCountReady}
+            confirmVariant={isRetryingCount ? 'outline' : 'destructive'}
             error={confirmation.error}
             onConfirm={() => {
+                if (isRetryingCount) {
+                    confirmation.refreshTrashTotal();
+
+                    return;
+                }
+
                 void confirmation.queueEmptyTrash();
             }}
         />
