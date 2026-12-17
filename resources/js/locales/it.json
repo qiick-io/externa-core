@@ -2834,11 +2834,14 @@
             "clearSelection": "Deseleziona",
             "emptyTrash": "Svuota cestino",
             "emptyTrashTitle_one": "Svuotare il cestino ({{count}} elemento)?",
+            "emptyTrashTitle_many": "Svuotare il cestino ({{count}} elementi)?",
             "emptyTrashTitle_other": "Svuotare il cestino ({{count}} elementi)?",
             "emptyTrashDescription_one": "{{count}} elemento nel cestino, compresi i file salvati, verrà eliminato definitivamente. L’operazione non si può annullare. Avviene in background e riceverai una notifica al termine.",
+            "emptyTrashDescription_many": "{{count}} elementi nel cestino, compresi i file salvati, verranno eliminati definitivamente. L’operazione non si può annullare. Avviene in background e riceverai una notifica al termine.",
             "emptyTrashDescription_other": "{{count}} elementi nel cestino, compresi i file salvati, verranno eliminati definitivamente. L’operazione non si può annullare. Avviene in background e riceverai una notifica al termine.",
             "uploadOptions": "Altre opzioni di caricamento",
             "emptyTrashPhrase_one": "svuota {{count}} dal cestino",
+            "emptyTrashPhrase_many": "svuota {{count}} dal cestino",
             "emptyTrashPhrase_other": "svuota {{count}} dal cestino"
         },
         "sort": {
