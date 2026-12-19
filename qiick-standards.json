@@ -135,7 +135,7 @@
         "absentPages": {},
         "productDivergences": {
             "cms-domain": {
-                "reason": "CMS holds Externa-only Content, Files & Media and API. API keys live under Account; MCP OAuth clients are an admin tab on Account → Connected apps.",
+                "reason": "CMS holds Externa-only Content, Files & Media and API. API keys live under Account; MCP OAuth clients are an admin tab on Account \u2192 Connected apps.",
                 "decision": "https://github.com/qiick-io/externa-core/issues/917",
                 "review_by": "2027-03-01"
             },
