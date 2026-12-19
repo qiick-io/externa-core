@@ -22,16 +22,16 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
-use Qiick\Outbound\Contracts\HostResolver;
+use Qiick\Outbound\Contracts\HostResolverContract;
 use Qiick\Outbound\Http\PinnedHttpClient;
 use Qiick\Outbound\Ssrf\RemoteUrlGuard;
 use Qiick\Outbound\Testing\FakeHostResolver;
 use Tests\TestCase;
 
 /** Route the webhook's private HTTP client through the test's HTTP fake. */
-function fakeOutboundWebhookTransport(?HostResolver $resolver = null): void
+function fakeOutboundWebhookTransport(?HostResolverContract $resolver = null, bool $allowPrivateHosts = false): void
 {
-    $guard = new RemoteUrlGuard($resolver ?? new FakeHostResolver(['example.com' => ['93.184.216.34']]));
+    $guard = new RemoteUrlGuard($resolver ?? new FakeHostResolver(['example.com' => ['93.184.216.34']]), allowPrivateHosts: $allowPrivateHosts);
     $http = Http::preventStrayRequests();
 
     app()->instance(OutboundWebhookTransportService::class, new OutboundWebhookTransportService(

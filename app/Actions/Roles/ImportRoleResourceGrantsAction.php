@@ -15,12 +15,12 @@ use App\Services\Authorization\ExternaResourceRegistryService;
 use App\Services\Authorization\ResourceGrantImportContextService;
 use Database\Migrations\Support\ReleasedAccessDefaults;
 use Illuminate\Support\Facades\DB;
+use Qiick\Access\Contracts\PrincipalDirectoryContract;
 use Qiick\Access\Data\ResourceGrantData;
 use Qiick\Access\Data\ResourceScopeData;
 use Qiick\Access\Enums\GrantEffectEnum;
 use Qiick\Access\Enums\GrantSubjectEnum;
 use Qiick\Access\Principals\Principal;
-use Qiick\Access\Principals\PrincipalDirectory;
 use Qiick\Access\Resources\WriteResourceGrantAction;
 use Qiick\Access\SuperAdminMutex;
 use RuntimeException;
@@ -34,7 +34,7 @@ final readonly class ImportRoleResourceGrantsAction
         private CollectionPermissionSourceService $collectionPermissions,
         private CollectionPermissionRuleNormalizationService $normalization,
         private ResourceGrantImportContextService $context,
-        private PrincipalDirectory $principals,
+        private PrincipalDirectoryContract $principals,
     ) {}
 
     /** The caller fences the released role editor for the duration of the restartable import. */
@@ -53,7 +53,7 @@ final readonly class ImportRoleResourceGrantsAction
             $database->table('collection_permissions')->where('collection_permissions.allowed', true)
                 ->leftJoin('roles', 'roles.id', '=', 'collection_permissions.role_id')
                 ->leftJoin('collections', 'collections.id', '=', 'collection_permissions.collection_id')
-                ->select('collection_permissions.*', 'roles.name as role_name', 'roles.organisation_id as role_organisation_id',
+                ->select('collection_permissions.*', 'roles.name as role_name', 'roles.public_id as role_public_id', 'roles.organisation_id as role_organisation_id',
                     'collections.public_id as collection_public_id', 'collections.organisation_id as collection_organisation_id')
                 ->chunkById(100, function ($permissions) use ($database, &$rulesByRole): void {
                     $database->transaction(function () use ($database, $permissions, &$rulesByRole): void {
@@ -67,7 +67,7 @@ final readonly class ImportRoleResourceGrantsAction
 
             $database->table('file_permissions')->where('file_permissions.allowed', true)
                 ->leftJoin('roles', 'roles.id', '=', 'file_permissions.role_id')
-                ->select('file_permissions.*', 'roles.name as role_name', 'roles.organisation_id as role_organisation_id')
+                ->select('file_permissions.*', 'roles.name as role_name', 'roles.public_id as role_public_id', 'roles.organisation_id as role_organisation_id')
                 ->chunkById(100, function ($permissions) use ($database): void {
                     $database->transaction(function () use ($database, $permissions): void {
                         SuperAdminMutex::acquire($database);
@@ -110,8 +110,8 @@ final readonly class ImportRoleResourceGrantsAction
 
         $scope = new ResourceScopeData('collection', $permission->collection_public_id);
         $source = ExternaResourceRegistryService::COLLECTION_ROLE_SOURCE;
-        $this->writeRole($roleId, $permission->role_name, ExternaResourceRegistryService::COLLECTIONS, $scope, $action->value, [], $source, $permission->public_id, 0);
-        $this->writeRole($roleId, $permission->role_name, ExternaResourceRegistryService::ITEMS, $scope, $action->value, $constraints, $source, $permission->public_id, 2);
+        $this->writeRole((string) $permission->role_public_id, $permission->role_name, ExternaResourceRegistryService::COLLECTIONS, $scope, $action->value, [], $source, $permission->public_id, 0);
+        $this->writeRole((string) $permission->role_public_id, $permission->role_name, ExternaResourceRegistryService::ITEMS, $scope, $action->value, $constraints, $source, $permission->public_id, 2);
 
         if ($action === CollectionPermissionActionEnum::Delete) {
             return;
@@ -141,7 +141,7 @@ final readonly class ImportRoleResourceGrantsAction
         }
 
         foreach ($fieldFilters as $index => $filter) {
-            $this->writeRole($roleId, $permission->role_name, ExternaResourceRegistryService::FIELDS, $scope, $action->value, [...$constraints, ...$filter], $source, $permission->public_id, 4 + 2 * $index);
+            $this->writeRole((string) $permission->role_public_id, $permission->role_name, ExternaResourceRegistryService::FIELDS, $scope, $action->value, [...$constraints, ...$filter], $source, $permission->public_id, 4 + 2 * $index);
         }
     }
 
@@ -167,15 +167,15 @@ final readonly class ImportRoleResourceGrantsAction
         $actions = $action === FilePermissionActionEnum::Read ? ['read', 'content', 'transform'] : [$action->value];
 
         foreach ($actions as $index => $actionKey) {
-            $this->writeRole($roleId, $permission->role_name, ExternaResourceRegistryService::FILES, new ResourceScopeData('boundary'), $actionKey, $constraints,
+            $this->writeRole((string) $permission->role_public_id, $permission->role_name, ExternaResourceRegistryService::FILES, new ResourceScopeData('boundary'), $actionKey, $constraints,
                 ExternaResourceRegistryService::FILE_ROLE_SOURCE, $permission->public_id, 2 * $index);
         }
     }
 
     /** @param array<string, mixed> $constraints */
-    private function writeRole(int $roleId, string $roleName, string $resource, ResourceScopeData $scope, string $action, array $constraints, string $source, string $sourceId, int $slot): void
+    private function writeRole(string $rolePublicId, string $roleName, string $resource, ResourceScopeData $scope, string $action, array $constraints, string $source, string $sourceId, int $slot): void
     {
-        $this->write(GrantSubjectEnum::Role, $roleId, $resource, $scope, $action, $constraints, $source, $sourceId, $slot);
+        $this->write(GrantSubjectEnum::Role, $rolePublicId, $resource, $scope, $action, $constraints, $source, $sourceId, $slot);
 
         if ($roleName === RoleEnum::Public->value) {
             $this->write(GrantSubjectEnum::Audience, ExternaResourceRegistryService::PUBLIC_AUDIENCE, $resource, $scope, $action, $constraints, $source, $sourceId, $slot + 1);
@@ -214,7 +214,7 @@ final readonly class ImportRoleResourceGrantsAction
     }
 
     /** @param array<string, mixed> $constraints */
-    private function write(GrantSubjectEnum $subjectKind, int|string $subject, string $resource, ResourceScopeData $scope, string $action, array $constraints,
+    private function write(GrantSubjectEnum $subjectKind, string $subject, string $resource, ResourceScopeData $scope, string $action, array $constraints,
         string $source, string $sourceId, int $slot): void
     {
         $this->grants->create(new ResourceGrantData(

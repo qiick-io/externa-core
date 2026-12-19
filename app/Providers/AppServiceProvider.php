@@ -96,7 +96,7 @@ use Qiick\Oidc\Contracts\UserProvisioningContract;
 use Qiick\Oidc\Services\IdentitySessionService;
 use Qiick\Oidc\Services\SsoOnlyModeService;
 use Qiick\Oidc\Services\UserLinkingService;
-use Qiick\Outbound\Contracts\HostResolver;
+use Qiick\Outbound\Contracts\HostResolverContract;
 use Qiick\Outbound\Http\PinnedHttpClient;
 use Qiick\Outbound\Ssrf\RemoteUrlGuard;
 use Spatie\Activitylog\Facades\Activity;
@@ -131,7 +131,8 @@ class AppServiceProvider extends ServiceProvider
         $this->app->singleton(OutboundWebhookTransportService::class, function (Application $app): OutboundWebhookTransportService {
             // The webhook's LAN opt-in is independent of every other outbound client.
             $guard = new RemoteUrlGuard(
-                $app->make(HostResolver::class),
+                $app->make(HostResolverContract::class),
+                allowPrivateHosts: (bool) config('webhooks.allow_private_hosts', false),
                 httpsOnly: (bool) config('webhooks.https_only', false),
             );
 

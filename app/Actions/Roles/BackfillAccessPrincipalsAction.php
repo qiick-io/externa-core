@@ -7,12 +7,12 @@ namespace App\Actions\Roles;
 use Database\Migrations\Support\ReleasedAccessDefaults;
 use Database\Migrations\Support\ReleasedMemberSnapshot;
 use Illuminate\Database\Query\Builder;
-use Qiick\Access\Principals\PrincipalDirectory;
+use Qiick\Access\Contracts\PrincipalDirectoryContract;
 
 /** Provisions the released installation's eligible human principals under the upgrade fence. */
 final readonly class BackfillAccessPrincipalsAction
 {
-    public function __construct(private PrincipalDirectory $principals) {}
+    public function __construct(private PrincipalDirectoryContract $principals) {}
 
     /** Existing principals, including disabled ones, survive retries without lifecycle changes. */
     public function execute(): void

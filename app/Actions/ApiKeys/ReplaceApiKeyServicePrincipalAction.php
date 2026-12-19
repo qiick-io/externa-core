@@ -14,10 +14,10 @@ use App\Services\Authorization\EffectivePermissionResolverService;
 use App\Services\Authorization\RequestActorResolverService;
 use App\Services\Authorization\ResourceGrantImportContextService;
 use Illuminate\Support\Facades\DB;
+use Qiick\Access\Contracts\PrincipalDirectoryContract;
 use Qiick\Access\Contracts\TeamContextContract;
 use Qiick\Access\Enums\DeactivationReasonEnum;
 use Qiick\Access\Principals\Principal;
-use Qiick\Access\Principals\PrincipalDirectory;
 use Qiick\Access\SuperAdminMutex;
 
 /** Replaces an immutable service identity and keeps existing key material and ceilings. */
@@ -26,7 +26,7 @@ final readonly class ReplaceApiKeyServicePrincipalAction
     public const string PROVENANCE = 'externa-1.6-ownerless-keys';
 
     public function __construct(
-        private PrincipalDirectory $principals,
+        private PrincipalDirectoryContract $principals,
         private TeamContextContract $teams,
         private EffectivePermissionResolverService $permissions,
         private RequestActorResolverService $actors,

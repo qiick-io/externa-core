@@ -9,13 +9,13 @@ use App\Services\Authorization\ExternaResourceRegistryService;
 use DateTimeImmutable;
 use DateTimeZone;
 use Illuminate\Support\Facades\DB;
+use Qiick\Access\Contracts\PrincipalDirectoryContract;
 use Qiick\Access\Data\ResourceGrantData;
 use Qiick\Access\Data\ResourceScopeData;
 use Qiick\Access\Enums\DeactivationReasonEnum;
 use Qiick\Access\Enums\GrantEffectEnum;
 use Qiick\Access\Enums\GrantSubjectEnum;
 use Qiick\Access\Principals\Principal;
-use Qiick\Access\Principals\PrincipalDirectory;
 use Qiick\Access\Resources\ResourceGrantTermsService;
 use Qiick\Access\Resources\ResourceRegistryService;
 use Qiick\Access\Resources\WriteResourceGrantAction;
@@ -25,7 +25,7 @@ use stdClass;
 final readonly class ReplaceApiKeyCeilingAction
 {
     public function __construct(
-        private PrincipalDirectory $principals,
+        private PrincipalDirectoryContract $principals,
         private WriteResourceGrantAction $grants,
         private ResourceGrantTermsService $terms,
         private ResourceRegistryService $registry,
@@ -79,7 +79,7 @@ final readonly class ReplaceApiKeyCeilingAction
         abort_unless(is_array($constraints), 409, 'The key ceiling has invalid stored constraints.');
         $encoded = $this->terms->encode($this->registry->find((string) $arm->resource_type), $constraints);
         $normalized = array_map(fn (stdClass $term): array => $this->normalizeTerm((array) $term), $storedTerms);
-        abort_unless(hash_equals((string) $arm->predicate_digest, hash('sha256', $encoded['canonical']))
+        abort_unless(hash_equals((string) $arm->predicate_digest, ResourceGrantTermsService::digest($encoded['canonical']))
             && (int) $arm->term_count === count($encoded['terms'])
             && $normalized === array_map($this->normalizeTerm(...), $encoded['terms']), 409,
             'The key ceiling terms no longer match their grant.');

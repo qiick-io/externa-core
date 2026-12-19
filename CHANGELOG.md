@@ -11,6 +11,7 @@ Version source of truth: `composer.json` `version` (mirrored in `package.json`).
 
 ### Changed
 
+- **qiick package release candidates.** `qiick/laravel-access` 1.0.0-rc.4, `qiick/laravel-oidc` 1.0.0-rc.3 and `qiick/laravel-outbound` 1.0.0-rc.2 replace the pinned development build and the betas. Operators set `OIDC_ALLOW_PRIVATE_HOSTS` nowhere: the package refuses to boot while it is set, so remove it from the environment. The webhook `WEBHOOKS_ALLOW_PRIVATE_HOSTS` opt-in is unchanged.
 - **Laravel Boost fleet standard** (Team Leader item, 2026-12-16). `laravel/boost` `^2.10` in `require-dev` with shared `boost.json` (`guidelines: false`, `mcp: true`), skills under `.github/skills`, and `docs/agents/laravel-boost.md` linked from `AGENTS.md`. Production installs stay `--no-dev`.
 
 

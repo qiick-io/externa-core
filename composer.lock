@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "14c05266e7435e82c436b5870307dbfd",
+    "content-hash": "90cbcbbdd9a59380580a4a9acee87424",
     "packages": [
         {
             "name": "aws/aws-crt-php",
@@ -1516,16 +1516,16 @@
         },
         {
             "name": "firebase/php-jwt",
-            "version": "v7.2.2",
+            "version": "v7.3.1",
             "source": {
                 "type": "git",
                 "url": "https://github.com/googleapis/php-jwt.git",
-                "reference": "99efeb17d6def8c0295777f2d45b07ff4fdb4e40"
+                "reference": "3fa0862d301f0a84395ae359332315206ae64bf3"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/googleapis/php-jwt/zipball/99efeb17d6def8c0295777f2d45b07ff4fdb4e40",
-                "reference": "99efeb17d6def8c0295777f2d45b07ff4fdb4e40",
+                "url": "https://api.github.com/repos/googleapis/php-jwt/zipball/3fa0862d301f0a84395ae359332315206ae64bf3",
+                "reference": "3fa0862d301f0a84395ae359332315206ae64bf3",
                 "shasum": ""
             },
             "require": {
@@ -1534,7 +1534,7 @@
             "require-dev": {
                 "guzzlehttp/guzzle": "^7.4||^8.0",
                 "phpfastcache/phpfastcache": "^9.2",
-                "phpseclib/phpseclib": "~3.0",
+                "phpseclib/phpseclib": "^3.0||^4.0.1",
                 "phpspec/prophecy-phpunit": "^2.2",
                 "phpunit/phpunit": "^9.5",
                 "psr/cache": "^2.0||^3.0",
@@ -1584,10 +1584,10 @@
             ],
             "support": {
                 "issues": "https://github.com/googleapis/php-jwt/issues",
-                "source": "https://github.com/googleapis/php-jwt/tree/v7.2.2"
+                "source": "https://github.com/googleapis/php-jwt/tree/v7.3.1"
             },
-            "time": "2026-11-17T00:25:19+00:00",
-            "published-time": "2026-11-17T19:16:00+00:00"
+            "time": "2026-12-16T02:48:32+00:00",
+            "published-time": "2026-12-16T02:57:56+00:00"
         },
         {
             "name": "fruitcake/php-cors",
@@ -7395,24 +7395,26 @@
         },
         {
             "name": "qiick/laravel-access",
-            "version": "dev-develop",
+            "version": "v1.0.0-rc.4",
             "source": {
                 "type": "git",
                 "url": "https://github.com/qiick-io/laravel-access.git",
-                "reference": "5ce3170fa617cc54f2fa299bc0447a9c7f80232b"
+                "reference": "3a4d35c9b2ce14065c24b5b9c473f8bde59f8bcb"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/qiick-io/laravel-access/zipball/5ce3170fa617cc54f2fa299bc0447a9c7f80232b",
-                "reference": "5ce3170fa617cc54f2fa299bc0447a9c7f80232b",
+                "url": "https://api.github.com/repos/qiick-io/laravel-access/zipball/3a4d35c9b2ce14065c24b5b9c473f8bde59f8bcb",
+                "reference": "3a4d35c9b2ce14065c24b5b9c473f8bde59f8bcb",
                 "shasum": ""
             },
             "require": {
                 "illuminate/auth": "^12.0 || ^13.0",
                 "illuminate/contracts": "^12.0 || ^13.0",
                 "illuminate/database": "^12.0 || ^13.0",
+                "illuminate/hashing": "^12.0 || ^13.0",
                 "illuminate/http": "^12.0 || ^13.0",
                 "illuminate/support": "^12.0 || ^13.0",
+                "illuminate/validation": "^12.6 || ^13.0",
                 "php": "^8.4",
                 "spatie/laravel-permission": "^8.0"
             },
@@ -7425,7 +7427,6 @@
                 "pestphp/pest-plugin-mutate": "^4.0",
                 "phpstan/phpstan": "^2.1"
             },
-            "default-branch": true,
             "type": "library",
             "extra": {
                 "laravel": {
@@ -7463,40 +7464,48 @@
                 "issues": "https://github.com/qiick-io/laravel-access/issues",
                 "source": "https://github.com/qiick-io/laravel-access"
             },
-            "time": "2026-12-03T11:28:15+00:00",
-            "published-time": "2026-12-03T11:28:21+00:00"
+            "time": "2026-12-17T12:50:30+00:00",
+            "published-time": "2026-12-17T12:50:38+00:00"
         },
         {
             "name": "qiick/laravel-oidc",
-            "version": "v1.0.0-beta.6",
+            "version": "v1.0.0-rc.3",
             "source": {
                 "type": "git",
                 "url": "https://github.com/qiick-io/laravel-oidc.git",
-                "reference": "619bfa45aa2652cae70b277547f24ce3cb846eb8"
+                "reference": "88fe046aede5d21cb82814616d16622bed070ae9"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/qiick-io/laravel-oidc/zipball/619bfa45aa2652cae70b277547f24ce3cb846eb8",
-                "reference": "619bfa45aa2652cae70b277547f24ce3cb846eb8",
+                "url": "https://api.github.com/repos/qiick-io/laravel-oidc/zipball/88fe046aede5d21cb82814616d16622bed070ae9",
+                "reference": "88fe046aede5d21cb82814616d16622bed070ae9",
                 "shasum": ""
             },
             "require": {
-                "firebase/php-jwt": "^7.0",
-                "guzzlehttp/guzzle": "^7.8 || ^8.0",
+                "firebase/php-jwt": "^7.3.0",
+                "guzzlehttp/guzzle": "^7.19.1 || ^8.8.1",
+                "illuminate/auth": "^12.0 || ^13.0",
                 "illuminate/cache": "^12.0 || ^13.0",
+                "illuminate/config": "^12.0 || ^13.0",
+                "illuminate/console": "^12.0 || ^13.0",
+                "illuminate/contracts": "^12.0 || ^13.0",
+                "illuminate/database": "^12.0 || ^13.0",
                 "illuminate/http": "^12.0 || ^13.0",
                 "illuminate/support": "^12.0 || ^13.0",
-                "php": "^8.3",
-                "qiick/laravel-outbound": "^0.1"
+                "illuminate/validation": "^12.0 || ^13.0",
+                "php": "^8.4",
+                "phpseclib/phpseclib": "^4.0.4",
+                "qiick/laravel-outbound": "^1.0.0-rc.1"
             },
             "require-dev": {
                 "larastan/larastan": "^3.3.1",
-                "laravel/pint": "^1.30.4 <1.31.0",
+                "laravel/pint": "^1.30.4 <1.33.0 || ^1.0.0",
                 "nunomaduro/collision": "^8.5",
                 "orchestra/testbench": "^10.0 || ^11.0",
                 "pestphp/pest": "^4.0",
                 "pestphp/pest-plugin-mutate": "^4.0",
-                "phpstan/phpstan": "^2.1.11"
+                "phpstan/phpstan": "^2.1.11",
+                "qiick/laravel-http-basics": "^1.0.0-beta.2"
             },
             "type": "library",
             "extra": {
@@ -7537,36 +7546,48 @@
                 "issues": "https://github.com/qiick-io/laravel-oidc/issues",
                 "source": "https://github.com/qiick-io/laravel-oidc"
             },
-            "time": "2026-11-22T15:29:46+00:00",
-            "published-time": "2026-11-22T15:29:50+00:00"
+            "time": "2026-12-17T13:59:16+00:00",
+            "published-time": "2026-12-17T13:59:24+00:00"
         },
         {
             "name": "qiick/laravel-outbound",
-            "version": "v0.1.1",
+            "version": "1.0.0-rc.2",
             "source": {
                 "type": "git",
                 "url": "https://github.com/qiick-io/laravel-outbound.git",
-                "reference": "049024bada8d34048b24ee1e7bf53579ca599206"
+                "reference": "8a2ade36ae43044e94799ebe8c1ec02ce6545b23"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/qiick-io/laravel-outbound/zipball/049024bada8d34048b24ee1e7bf53579ca599206",
-                "reference": "049024bada8d34048b24ee1e7bf53579ca599206",
+                "url": "https://api.github.com/repos/qiick-io/laravel-outbound/zipball/8a2ade36ae43044e94799ebe8c1ec02ce6545b23",
+                "reference": "8a2ade36ae43044e94799ebe8c1ec02ce6545b23",
                 "shasum": ""
             },
             "require": {
                 "ext-curl": "*",
                 "ext-intl": "*",
                 "ext-mbstring": "*",
-                "guzzlehttp/guzzle": "^7.8 || ^8.0",
-                "illuminate/contracts": "^12.0 || ^13.0",
-                "illuminate/http": "^12.0 || ^13.0",
-                "illuminate/support": "^12.0 || ^13.0",
-                "php": "^8.3"
+                "guzzlehttp/guzzle": "^7.19.1 || ^8.8.1",
+                "illuminate/contracts": "^12.71.0 || ^13.40.0",
+                "illuminate/database": "^12.71.0 || ^13.40.0",
+                "illuminate/http": "^12.71.0 || ^13.40.0",
+                "illuminate/notifications": "^12.71.0 || ^13.40.0",
+                "illuminate/support": "^12.71.0 || ^13.40.0",
+                "php": "^8.4"
+            },
+            "conflict": {
+                "illuminate/mail": "<12.71.0 || >=13.0.0,<13.40.0",
+                "league/commonmark": "<2.10.2",
+                "paragonie/random_compat": "<2.0",
+                "symfony/http-foundation": "<6.4.50 || >=7.0.0,<7.4.23 || >=8.0.0,<8.1.11",
+                "symfony/http-kernel": "<6.4.51 || >=7.0.0,<7.4.24 || >=8.0.0,<8.1.12",
+                "symfony/mailer": "<6.4.40 || >=7.0.0,<7.4.24 || >=8.0.0,<8.1.12",
+                "symfony/mime": "<6.4.49 || >=7.0.0,<7.4.22 || >=8.0.0,<8.1.10",
+                "symfony/polyfill-intl-idn": "<1.38.1"
             },
             "require-dev": {
                 "larastan/larastan": "^3.3.1",
-                "laravel/pint": "^1.30.4 <1.31.0",
+                "laravel/pint": "^1.30.4 <1.31.0 || ^1.0.0",
                 "nunomaduro/collision": "^8.5",
                 "orchestra/testbench": "^10.0 || ^11.0",
                 "pestphp/pest": "^4.0",
@@ -7610,8 +7631,8 @@
                 "issues": "https://github.com/qiick-io/laravel-outbound/issues",
                 "source": "https://github.com/qiick-io/laravel-outbound"
             },
-            "time": "2026-11-22T10:42:56+00:00",
-            "published-time": "2026-11-22T10:45:30+00:00"
+            "time": "2026-12-17T13:54:22+00:00",
+            "published-time": "2026-12-17T13:54:30+00:00"
         },
         {
             "name": "ralouphie/getallheaders",
@@ -18752,8 +18773,9 @@
     "aliases": [],
     "minimum-stability": "stable",
     "stability-flags": {
-        "qiick/laravel-access": 20,
-        "qiick/laravel-oidc": 10
+        "qiick/laravel-access": 5,
+        "qiick/laravel-oidc": 5,
+        "qiick/laravel-outbound": 5
     },
     "prefer-stable": true,
     "prefer-lowest": false,

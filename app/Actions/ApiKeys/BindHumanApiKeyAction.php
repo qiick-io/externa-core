@@ -7,14 +7,14 @@ namespace App\Actions\ApiKeys;
 use App\Models\ApiKey;
 use App\Models\User;
 use App\Services\Authorization\ResourceGrantImportContextService;
-use Qiick\Access\Principals\PrincipalDirectory;
+use Qiick\Access\Contracts\PrincipalDirectoryContract;
 use RuntimeException;
 
 /** Binds a credential row and its ceiling to a human without rewriting its token or limits. */
 final readonly class BindHumanApiKeyAction
 {
     public function __construct(
-        private PrincipalDirectory $principals,
+        private PrincipalDirectoryContract $principals,
         private WriteApiKeyCeilingAction $ceilings,
         private ResourceGrantImportContextService $context,
     ) {}

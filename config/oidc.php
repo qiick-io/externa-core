@@ -64,17 +64,17 @@ return [
     /*
      * The package defaults, listed so .env.example documents their env vars. `discovery_base` and
      * `server_origin` serve Docker setups where the app reaches the IdP under another host than
-     * the browser; `allow_private_hosts` lets the SSRF guard accept a private-network IdP.
+     * the browser; `allow_private_hosts` stays off here: the package refuses OIDC_ALLOW_PRIVATE_HOSTS, so a lab sets it in local config only.
      */
     'http' => [
 
-        'timeout' => 10,
+        'timeout_seconds' => 10,
 
         'discovery_base' => env('OIDC_DISCOVERY_BASE'),
 
         'server_origin' => env('OIDC_SERVER_ORIGIN'),
 
-        'allow_private_hosts' => (bool) env('OIDC_ALLOW_PRIVATE_HOSTS', false),
+        'allow_private_hosts' => false,
 
     ],
 

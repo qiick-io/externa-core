@@ -15,7 +15,7 @@ use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Support\Facades\Log;
 use Qiick\Outbound\Retry\RetrySchedule;
 use Qiick\Outbound\Retry\SystemRandomizer;
-use Qiick\Outbound\Ssrf\UnsafeUrl;
+use Qiick\Outbound\Ssrf\UnsafeUrlException;
 use RuntimeException;
 use Throwable;
 
@@ -115,7 +115,7 @@ class DeliverOutboundWebhookJob implements ShouldQueue
                 'X-Externa-Event-Id' => $this->eventId,
                 'X-Externa-Timestamp' => (string) $timestamp,
             ]);
-        } catch (UnsafeUrl $exception) {
+        } catch (UnsafeUrlException $exception) {
             Log::warning('Outbound webhook delivery refused: SSRF guard', [
                 'event_id' => $this->eventId,
                 'type' => $this->type,

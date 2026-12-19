@@ -31,9 +31,9 @@ use Database\Seeders\RoleSeeder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\ValidatedInput;
+use Qiick\Access\Contracts\PrincipalDirectoryContract;
 use Qiick\Access\Data\PerimeterRequestData;
 use Qiick\Access\Data\ResourceScopeData;
-use Qiick\Access\Principals\PrincipalDirectory;
 use Qiick\Access\Resources\PerimeterEvaluatorService;
 use Qiick\Access\Testing\PerimeterConformanceService;
 
@@ -41,7 +41,7 @@ it('evaluates typed role conditions consistently across item and field reads', f
     $this->seed([PermissionSeeder::class, RoleSeeder::class]);
     $role = Role::findByName(RoleEnum::Admin->value);
     $reader = User::factory()->create()->assignRole($role);
-    app(PrincipalDirectory::class)->forMember($reader, Organisation::DEFAULT_ID);
+    app(PrincipalDirectoryContract::class)->forMember($reader, Organisation::DEFAULT_ID);
     $this->actingAs($reader->refresh());
     app(SettingsRepositoryService::class)->setMany(SettingsRepositoryService::SCOPE_PROJECT, 'project', [
         'content_locales' => ['en', 'it'],
