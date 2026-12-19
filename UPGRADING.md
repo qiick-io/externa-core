@@ -41,11 +41,7 @@ Access tokens follow RFC 9068 (`typ: at+jwt`, `iss`, `aud` `{APP_URL}/mcp`, `cli
 
 Authorization server discovery advertises `authorization_response_iss_parameter_supported: true`. MCP clients implementing RFC 9207 should keep the expected discovery `issuer` with the authorization request. For every success or error callback, decode the query parameter `iss` and compare it to that issuer with an exact string comparison. Reject a missing or mismatched `iss` before exchanging the code or acting on an error. Clients without RFC 9207 support ignore the extra parameter. See [RFC 9207 §2.4](https://www.rfc-editor.org/rfc/rfc9207.html#section-2.4).
 
-### Password policy and the Argon2id preparation
-
-This release prepares the move to Argon2id password hashes, which the next
-minor makes. Upgrade through this release before that one, and roll that one
-back only to this release, never further.
+### Password policy and Argon2id hashing
 
 - **Policy.** New and changed passwords need 15 to 128 characters, with no
   composition rules (NIST SP 800-63B-4 §3.1.1.2). Externa always uses this
@@ -59,48 +55,34 @@ back only to this release, never further.
   an installation that had saved `strong` keeps it on after the upgrade; every
   other installation must turn it on itself. The activity log records each
   change of this setting with its old and new value.
-- **Hashing.** `config/hashing.php` keeps writing bcrypt, also verifies
-  Argon2id hashes and turns off rehashing at sign-in. Do not set
-  `HASH_DRIVER`; this release ignores it.
-- **72 bytes.** bcrypt reads only the first 72 bytes and cannot hash a null
-  character, so new passwords, including `INITIAL_SUPER_ADMIN_PASSWORD` in
-  `local` and `testing`, must be shorter than 72 bytes and contain no null
-  character until the Argon2id release. Users whose current
-  password is 72 bytes or longer still sign in on this release, but the
-  Argon2id release refuses that password: they reset it through
-  **Forgot password**, which needs no sign-in.
-
-**Cut over every process before the Argon2id release.** The Argon2id release
-is safe only once no process still runs 1.5 code or a 1.5 configuration: such
-a process fails to verify an Argon2id hash, or turns it back into bcrypt at
-the next sign-in.
-
-1. Deploy this release, then rebuild the configuration cache
-   (`php artisan config:cache`, or your pipeline's `optimize` step) and check
-   it with `php artisan config:show hashing`: `driver` is `bcrypt`,
-   `bcrypt.verify` is `false` and `rehash_on_login` is `false`.
-   `externa:upgrade` clears the cache but does not rebuild it.
-2. Restart every web and queue process: PHP-FPM or the web container,
-   `php artisan octane:reload` under Octane, `php artisan horizon:terminate`
-   under Horizon and `php artisan queue:restart` for plain workers.
-   `externa:upgrade` only signals plain queue workers.
-3. Upgrade to the Argon2id release only after every process older than this
-   release has stopped. That release removes `config/hashing.php`; rebuild the
-   configuration cache again and check `php artisan config:show hashing`
-   against that release's values: `driver` is `argon2id` and
-   `rehash_on_login` is `true`, and run `php artisan access:check` on every
-   host. A cache left over from this release still shows `bcrypt`. Then
-   restart every web and queue process as in step 2.
-4. While processes of this release and of the Argon2id release serve
-   traffic side by side (a rolling deploy, or the whole of a rollback to this
-   release), pause every password write: registration, first-run setup,
-   **Forgot password** resets, password changes under **Settings**,
-   administrator user create and edit, the AI assistant's user tool and
-   `db:seed` with `INITIAL_SUPER_ADMIN_PASSWORD`. Alternatively, stop every
-   process of one release before any process of the other serves traffic.
-   This is the laravel-access rollout rule: a password written during the
-   overlap gets bcrypt or Argon2id depending on which process served it. A
-   1.5 process must never run next to the Argon2id release.
+- **Hashing.** New passwords are hashed with Argon2id (`qiick/laravel-access`
+  sets the driver). The app's `config/hashing.php` is gone: do not set
+  `HASH_DRIVER`, and check `php artisan config:show hashing` after
+  rebuilding the configuration cache (`driver` is `argon2id`). A 1.5 bcrypt
+  hash keeps working and is replaced by an Argon2id hash at the user's next
+  successful sign-in. Run `php artisan access:check` on every host.
+- **Passwords of 72 bytes or more.** bcrypt reads only the first 72 bytes of
+  a password, so a 1.5 hash of a longer password proves only that its first 72
+  bytes match. 1.6 therefore does not accept such a hash: those users reset
+  their password through **Forgot password**, which needs no sign-in (keep
+  that route reachable). The 72-byte limit on new passwords is gone.
+- **Do not roll back to 1.5.x after users have signed in.** A 1.5.x server
+  still verifies Argon2id hashes, so most users keep signing in. But 1.5.x
+  rewrites a hash to bcrypt at sign-in, and bcrypt keeps only the first 72
+  bytes of a password. A user whose password is 72 bytes or longer and who
+  signs in on 1.5.x ends up with a stored hash of only the first part of their
+  password; after returning to 1.6 their real password no longer matches and
+  they must reset it. Passwords shorter than 72 bytes are not affected.
+- **Rolling deploys.** While 1.5.x and 1.6 processes serve traffic side by
+  side, pause every password write: registration, first-run setup,
+  **Forgot password** resets, password changes under **Settings**,
+  administrator user create and edit, the AI assistant's user tool and
+  `db:seed` with `INITIAL_SUPER_ADMIN_PASSWORD`. Otherwise a password gets
+  bcrypt or Argon2id depending on which process served the request.
+  Alternatively stop every 1.5.x process before any 1.6 process serves
+  traffic. Restart every web and queue process after the deploy
+  (PHP-FPM or the web container, `php artisan octane:reload`,
+  `php artisan horizon:terminate`, `php artisan queue:restart`).
 
 ### The AI assistant no longer handles credentials
 

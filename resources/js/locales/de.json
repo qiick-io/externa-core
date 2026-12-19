@@ -561,7 +561,7 @@
                 },
                 "strong": {
                     "label": "Stark",
-                    "description": "Mindestens 15 und höchstens 128 Zeichen, kürzer als 72 Bytes. Lange Passphrasen sind willkommen; eine Mischung von Zeichenarten ist nicht nötig."
+                    "description": "Mindestens 15 und höchstens 128 Zeichen. Lange Passphrasen sind willkommen; eine Mischung von Zeichenarten ist nicht nötig."
                 }
             },
             "breachCheck": "Neue Passwörter mit bekannten Datenlecks abgleichen",

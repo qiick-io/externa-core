@@ -41,7 +41,6 @@
     "resources/js/components/api-keys/api-key-scope-picker.tsx": "Externa keeps its product scope picker (older heading/help, no capped Set all to, different unavailable-row handling) until it adopts the registry picker and helpers.",
     "resources/js/components/keyboard-shortcuts.tsx": "Uses Array.toReversed() instead of spread-copy + reverse for modern-web-guidance js/copying-array-methods (app-ui pin 7b8c498 registry still spreads).",
     "resources/js/hooks/use-drawer-deep-link.ts": "Externa shares history state and query filters with admin-query-params and its existing drawer callers.",
-    "resources/js/lib/password-strength.ts": "Keep the bcrypt byte limit in the strength check until Externa switches its password hashing algorithm.",
     "resources/js/components/notifications/notification-row.tsx": "Externa renders rows in its existing notification drawer and keeps that centre until the separate adoption in #776.",
     "resources/js/components/notifications/use-notifications-feed.ts": "Externa keeps its existing notification fetch and refresh flow until the separate adoption in #776.",
     "resources/js/components/layout/card-table-scroll.tsx": "Optional `label` and HTML attributes for distinct scroll landmarks when several tables share a view (matches Excuba #506 / app-ui #476). Drop when the registry pin includes the prop."

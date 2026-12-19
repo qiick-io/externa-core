@@ -90,11 +90,8 @@ class FortifyServiceProvider extends ServiceProvider
                     return null;
                 }
 
-                // The provider rehashes whenever the hash differs from the driver; only
-                // SessionGuard checks the switch, so honour it here too (config/hashing.php).
-                if (config('hashing.rehash_on_login') === true) {
-                    Auth::getProvider()->rehashPasswordIfRequired($user, ['password' => $password]);
-                }
+                // A legacy bcrypt hash that verified moves to Argon2id here, as the session guard does.
+                Auth::getProvider()->rehashPasswordIfRequired($user, ['password' => $password]);
 
                 $timebox->returnEarly();
 

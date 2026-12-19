@@ -561,7 +561,7 @@
                 },
                 "strong": {
                     "label": "Strong",
-                    "description": "At least 15 and at most 128 characters, shorter than 72 bytes. Long passphrases are welcome; no mix of character types is required."
+                    "description": "At least 15 and at most 128 characters. Long passphrases are welcome; no mix of character types is required."
                 }
             },
             "breachCheck": "Check new passwords against known breaches",

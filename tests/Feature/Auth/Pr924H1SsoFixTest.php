@@ -14,6 +14,7 @@ use App\Services\Settings\SettingsRepositoryService;
 use Database\Seeders\PermissionSeeder;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Support\Facades\Crypt;
+use Illuminate\Support\Facades\Hash;
 use Laravel\Fortify\Features;
 use Qiick\Oidc\Models\UserIdentity;
 use Qiick\Oidc\Testing\FakeIdentityProvider;
@@ -141,7 +142,7 @@ test('password login two-factor completion does not stamp the sso recency key', 
     ]);
 
     $passwordUser = User::factory()->create([
-        'password' => bcrypt('password'),
+        'password' => Hash::make('password'),
         'two_factor_secret' => encrypt('test-secret'),
         'two_factor_recovery_codes' => encrypt(json_encode(['recovery-code-2'])),
         'two_factor_confirmed_at' => now(),
