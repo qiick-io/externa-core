@@ -15,7 +15,7 @@ Retry intervals now extend over about 76 hours for new deliveries. Externa pause
 
 Existing HTTP receiver URLs still work in 1.6.x and produce a deprecation warning in the application log. Move receivers to HTTPS before a later major release makes it mandatory. Set `WEBHOOKS_HTTPS_ONLY=true` to enforce HTTPS when you are ready.
 
-Externa 1.6.0 uses the locked `qiick/laravel-outbound` 0.1.x release. A future upgrade to outbound 1.0 requires PHP 8.4 or newer for web, CLI, and queue workers, accepts visible ASCII webhook IDs without spaces or dots, and uses the receiver's `Retry-After` when scheduling eligible retries. Externa's existing event IDs satisfy the ASCII requirement. Externa explicitly controls HTTPS policy and retains its own HKDF conversion for legacy text and hex secrets. See the [outbound 1.0 upgrade notes](https://github.com/qiick-io/laravel-outbound/blob/v1.0.0-rc.1/UPGRADING.md#to-100-rc1).
+Externa 1.6.0 uses `qiick/laravel-outbound` 1.0.0-rc.2. It requires PHP 8.4 or newer for web, CLI and queue workers, accepts visible ASCII webhook IDs without spaces or dots, and uses the receiver's `Retry-After` when scheduling eligible retries. Externa's existing event IDs satisfy the ASCII requirement. Externa explicitly controls HTTPS policy and the private-host opt-in (`WEBHOOKS_HTTPS_ONLY`, `WEBHOOKS_ALLOW_PRIVATE_HOSTS`) and retains its own HKDF conversion for legacy text and hex secrets. See the [outbound 1.0 upgrade notes](https://github.com/qiick-io/laravel-outbound/blob/v1.0.0-rc.2/UPGRADING.md#to-100-rc2).
 
 ### Primary keys for managed MySQL
 
@@ -64,8 +64,11 @@ Authorization server discovery advertises `authorization_response_iss_parameter_
 - **Passwords of 72 bytes or more.** bcrypt reads only the first 72 bytes of
   a password, so a 1.5 hash of a longer password proves only that its first 72
   bytes match. 1.6 therefore does not accept such a hash: those users reset
-  their password through **Forgot password**, which needs no sign-in (keep
-  that route reachable). The 72-byte limit on new passwords is gone.
+  their password through **Forgot password**, which needs no sign-in. **Before
+  you upgrade, check that `/forgot-password` is reachable and that the
+  application can send mail** (send a test mail and request a reset for a
+  test account), because those users have no other way back in. The 72-byte
+  limit on new passwords is gone.
 - **Do not roll back to 1.5.x after users have signed in.** A 1.5.x server
   still verifies Argon2id hashes, so most users keep signing in. But 1.5.x
   rewrites a hash to bcrypt at sign-in, and bcrypt keeps only the first 72
