@@ -11,6 +11,10 @@ Version source of truth: `composer.json` `version` (mirrored in `package.json`).
 
 ## [1.5.11] - Unreleased
 
+### Security
+
+- Update the Composer packages that have security advisories, within the existing version constraints, so `composer audit` reports none: `amphp/http-server` 3.4.10, `guzzlehttp/guzzle` 7.19.1 (with `guzzlehttp/psr7` 2.13.8), `laravel/framework` 13.48.0, `laravel/mcp` 1.4.0, `laravel/pint` 1.33.0, `laravel/pulse` 1.12.0, `livewire/livewire` 4.4.13, `nesbot/carbon` 3.16.0, `nuwave/lighthouse` 6.79.0, `phpseclib/phpseclib` 4.0.4, `smalot/pdfparser` 2.15.0, `webonyx/graphql-php` 15.54.6 and the Symfony components (`html-sanitizer`, `http-foundation`, `http-kernel`, `mailer`, `mime`, `routing`, `serializer`, `error-handler` and the rest of the 8.2 line, 8.2.2). `npm audit` reports no vulnerabilities.
+
 ### Changed
 
 - **Prepares the move to Argon2id password hashes.** Externa 1.6.0 hashes passwords with Argon2id. This patch adds `config/hashing.php` so a 1.5.11 process verifies Argon2id hashes (Laravel's default makes the bcrypt hasher throw on them) and no longer rewrites a hash at sign-in. New passwords stay bcrypt. There is no schema change. Upgrade 1.5.x to 1.5.11 before 1.6.0, and roll 1.6.0 back to 1.5.11 only. See [the upgrade note](UPGRADING.md#1511).
