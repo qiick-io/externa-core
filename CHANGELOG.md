@@ -9,6 +9,12 @@ Version source of truth: `composer.json` `version` (mirrored in `package.json`).
 
 ## [Unreleased]
 
+## [1.5.11] - Unreleased
+
+### Changed
+
+- **Prepares the move to Argon2id password hashes.** Externa 1.6.0 hashes passwords with Argon2id. This patch adds `config/hashing.php` so a 1.5.11 process verifies Argon2id hashes (Laravel's default makes the bcrypt hasher throw on them) and no longer rewrites a hash at sign-in. New passwords stay bcrypt. There is no schema change. Upgrade 1.5.x to 1.5.11 before 1.6.0, and roll 1.6.0 back to 1.5.11 only. See [the upgrade note](UPGRADING.md#1511).
+
 ## [1.5.10] - 2026-12-08
 
 ### Security
