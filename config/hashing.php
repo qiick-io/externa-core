@@ -14,9 +14,12 @@ declare(strict_types=1);
 | - New hashes stay bcrypt. The driver is fixed here, not read from the
 |   environment: an Argon2id write by this release would be rewritten as bcrypt
 |   by any older process.
-| - `bcrypt.verify` is off. Laravel's default is on, and then the bcrypt hasher
-|   throws on an Argon2id hash. Off, it falls back to PHP's password_verify(),
-|   which reads the algorithm from the hash itself.
+| - Laravel's default (`bcrypt.verify` on) makes the bcrypt hasher throw on an
+|   Argon2id hash. Externa registers its own bcrypt-driver hasher instead
+|   (ArgonReadingBcryptHasherService): it reads bcrypt and Argon2id hashes, as
+|   1.6.0 does (NFKC form first, then the raw bytes), and refuses every other
+|   format. `bcrypt.verify` is off only because that hasher does the algorithm
+|   check itself.
 | - `rehash_on_login` is off, so a sign-in never rewrites an Argon2id hash as
 |   bcrypt. bcrypt keeps only the first 72 bytes of a password, so that rewrite
 |   would also break longer passwords.
@@ -31,7 +34,7 @@ return [
     'bcrypt' => [
         'rounds' => env('BCRYPT_ROUNDS', 12),
         'verify' => false,
-        'limit' => null,
+        'limit' => env('BCRYPT_LIMIT'),
     ],
 
     'argon' => [
