@@ -56,7 +56,7 @@ Authorization server discovery advertises `authorization_response_iss_parameter_
   other installation must turn it on itself. The activity log records each
   change of this setting with its old and new value.
 - **Hashing.** New passwords are hashed with Argon2id (`qiick/laravel-access`
-  sets the driver). The app's `config/hashing.php` is gone: do not set
+  sets the driver). The app's `config/hashing.php` from 1.5.11 is gone: do not set
   `HASH_DRIVER`, and check `php artisan config:show hashing` after
   rebuilding the configuration cache (`driver` is `argon2id`). A 1.5 bcrypt
   hash keeps working and is replaced by an Argon2id hash at the user's next
@@ -69,20 +69,28 @@ Authorization server discovery advertises `authorization_response_iss_parameter_
   application can send mail** (send a test mail and request a reset for a
   test account), because those users have no other way back in. The 72-byte
   limit on new passwords is gone.
-- **Do not roll back to 1.5.x after users have signed in.** A 1.5.x server
-  still verifies Argon2id hashes, so most users keep signing in. But 1.5.x
-  rewrites a hash to bcrypt at sign-in, and bcrypt keeps only the first 72
-  bytes of a password. A user whose password is 72 bytes or longer and who
-  signs in on 1.5.x ends up with a stored hash of only the first part of their
-  password; after returning to 1.6 their real password no longer matches and
-  they must reset it. Passwords shorter than 72 bytes are not affected.
-- **Rolling deploys.** While 1.5.x and 1.6 processes serve traffic side by
+- **Required path: 1.5.x, then 1.5.11, then 1.6.0.** 1.5.11 adds
+  `config/hashing.php` so a 1.5.11 process verifies Argon2id hashes and never
+  rewrites a hash at sign-in. A release before 1.5.11 cannot verify them:
+  Laravel's default makes the bcrypt hasher throw on an Argon2id hash, so
+  those users could not sign in. Upgrading from 1.5.10 or older straight to
+  1.6.0 is not supported, and 1.5.10 or older must never run next to 1.6.0.
+  Cut every process over to 1.5.11 first (rebuild the configuration cache,
+  check `php artisan config:show hashing`, restart web and queue processes),
+  and deploy 1.6.0 only after every older process has stopped. See
+  [1.5.11](#1511).
+- **Rolling back.** Roll 1.6.0 back to 1.5.11 only, never to 1.5.10 or older.
+  1.5.11 still signs in users whose hash 1.6.0 wrote as Argon2id and leaves
+  it unchanged. A user with an old bcrypt password of 72 bytes or more who
+  has not reset it cannot sign in on 1.6.0 but still can on 1.5.11, where the
+  stored bcrypt hash is read as before.
+- **Rolling deploys.** While 1.5.11 and 1.6 processes serve traffic side by
   side, pause every password write: registration, first-run setup,
   **Forgot password** resets, password changes under **Settings**,
   administrator user create and edit, the AI assistant's user tool and
   `db:seed` with `INITIAL_SUPER_ADMIN_PASSWORD`. Otherwise a password gets
   bcrypt or Argon2id depending on which process served the request.
-  Alternatively stop every 1.5.x process before any 1.6 process serves
+  Alternatively stop every 1.5.11 process before any 1.6 process serves
   traffic. Restart every web and queue process after the deploy
   (PHP-FPM or the web container, `php artisan octane:reload`,
   `php artisan horizon:terminate`, `php artisan queue:restart`).
