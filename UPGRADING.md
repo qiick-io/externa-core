@@ -69,8 +69,9 @@ Authorization server discovery advertises `authorization_response_iss_parameter_
   application can send mail** (send a test mail and request a reset for a
   test account), because those users have no other way back in. The 72-byte
   limit on new passwords is gone.
-- **Required path: 1.5.x, then 1.5.11, then 1.6.0.** 1.5.11 adds
-  `config/hashing.php` so a 1.5.11 process verifies Argon2id hashes and never
+- **Required path: 1.5.x, then 1.5.11, then 1.6.0.** 1.5.11 registers
+  a hasher that reads bcrypt and Argon2id hashes, and its `config/hashing.php`
+  turns off rehashing, so a 1.5.11 process verifies Argon2id hashes and never
   rewrites a hash at sign-in. A release before 1.5.11 cannot verify them:
   Laravel's own default (`bcrypt.verify` on) makes the bcrypt hasher throw on
   an Argon2id hash, so those users could not sign in; an install that overrides
@@ -577,7 +578,7 @@ on them, so those users could not sign in.
   password first, then the raw bytes, as 1.6.0 does), and refuses every other hash format.
   `config/hashing.php` turns off rehashing at sign-in, so no sign-in rewrites a hash and an
   Argon2id hash written by 1.6.0 stays Argon2id. `BCRYPT_ROUNDS` and `BCRYPT_LIMIT` still apply
-  to new hashes. No schema change. Do not set `HASH_DRIVER`; this release ignores it.
+  to new hashes. A failed sign-in is held for at least `AUTH_TIMEBOX_DURATION` microseconds (default 500000) because a password that NFKC changes can cost two Argon2id checks. This is a floor that depends on the host, not a guarantee: a host where two checks take longer than the floor still answers more slowly, so raise it above twice the time of one check on your hardware. No schema change. Do not set `HASH_DRIVER`; this release ignores it.
   Releases before 1.5.11 reject Argon2id hashes because of Laravel's own default
   (`bcrypt.verify` on, so the bcrypt hasher throws on them); an install that overrides
   `HASH_DRIVER` or `HASH_VERIFY` may behave differently, but must not be relied on.

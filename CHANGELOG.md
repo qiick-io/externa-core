@@ -142,6 +142,17 @@ Version source of truth: `composer.json` `version` (mirrored in `package.json`).
 - Replace the local Socialite OIDC client with `qiick/laravel-oidc` `^1.0@beta` (1.0.0-beta.4): settings-backed provider, JIT, auto-link, SSO-only + break-glass, domain allowlist, button label; identity key is `(issuer, subject)` in `user_identities` (#827).
 - `laravel/mcp` 1.1.2 → 1.2.1, ahead of OAuth for remote MCP clients (#802). Two effects on the `/mcp` endpoint: a request whose `Origin` header is neither `APP_URL` nor `localhost` is refused with `403` before authentication (DNS-rebinding protection; requests without an `Origin` header, which is what server-side clients send, are unaffected), and `ping` is answered only for clients on the legacy `initialize` handshake, so a 2026-07-28 client probes with `server/discover` instead. API keys, scopes and tools are unchanged.
 
+## [1.5.11] - 2026-12-20
+
+### Security
+
+- Update the Composer packages that have security advisories, within the existing version constraints, so `composer audit` reports none: `amphp/http-server` 3.4.10, `guzzlehttp/guzzle` 7.19.1 (with `guzzlehttp/psr7` 2.13.8), `laravel/framework` 13.48.0, `laravel/mcp` 1.4.0, `laravel/pint` 1.33.0, `laravel/pulse` 1.12.0, `livewire/livewire` 4.4.13, `nesbot/carbon` 3.16.0, `nuwave/lighthouse` 6.79.0, `phpseclib/phpseclib` 4.0.4, `smalot/pdfparser` 2.15.0, `webonyx/graphql-php` 15.54.6 and the Symfony components (`html-sanitizer`, `http-foundation`, `http-kernel`, `mailer`, `mime`, `routing`, `serializer`, `error-handler` and the rest of the 8.2 line, 8.2.2). `npm audit` reports no vulnerabilities.
+
+### Changed
+
+- **Prepares the move to Argon2id password hashes.** Externa 1.6.0 hashes passwords with Argon2id. Laravel's default makes the bcrypt hasher throw on such a hash, so 1.5.10 and older cannot sign those users in. This patch registers a bcrypt-driver hasher that reads bcrypt and Argon2id hashes (an Argon2id hash is checked against the NFKC form of the password first and then the raw bytes, as 1.6.0 does) and refuses every other format, and `config/hashing.php` turns off rehashing at sign-in, so a hash is never rewritten. A password that NFKC changes can cost two Argon2id checks, so `auth.timebox_duration` (env `AUTH_TIMEBOX_DURATION`, default 500000 µs, up from Laravel's 200000) now holds every failed sign-in for at least that long, so timing does not show which accounts exist on typical hosts. It is a host-dependent floor, not a guarantee: on a slower host two checks can exceed it, so operators raise `AUTH_TIMEBOX_DURATION`. New passwords stay bcrypt and `BCRYPT_LIMIT` still applies. There is no schema change. Upgrade 1.5.x to 1.5.11 before 1.6.0, and roll 1.6.0 back to 1.5.11 only. See [the upgrade note](UPGRADING.md#1511).
+- **MCP clients on protocol 2026-07-28 can no longer call `ping`.** `laravel/mcp` 1.4 follows the protocol (SEP-2575) and answers `ping` with 404 on that version; clients on earlier protocol versions are unaffected. The MCP endpoint also answers `403` to a request with an `Origin` header that is neither `APP_URL` nor listed in `mcp.allowed_origins`; `localhost`, `127.0.0.1` and `::1` origins are always allowed, whatever `APP_URL` and `mcp.allowed_origins` say, and requests without an `Origin` header (most non-browser clients) are not affected. Guzzle 7.19 and Laravel 13.48 tighten some defaults too (stricter redirect and URL handling); check the integrations that call outside services after upgrading.
+
 ## [1.5.10] - 2026-12-08
 
 ### Security
