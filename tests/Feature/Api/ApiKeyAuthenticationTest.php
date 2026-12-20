@@ -61,7 +61,7 @@ function pingMcpWithToken(string $token): TestResponse
     return test()->withToken($token)->postJson('/mcp', [
         'jsonrpc' => '2.0',
         'id' => 1,
-        'method' => 'ping',
+        'method' => 'server/discover',
         'params' => [
             '_meta' => [
                 'io.modelcontextprotocol/protocolVersion' => '2026-07-28',
@@ -72,7 +72,7 @@ function pingMcpWithToken(string $token): TestResponse
     ], [
         'Accept' => 'application/json, text/event-stream',
         'MCP-Protocol-Version' => '2026-07-28',
-        'Mcp-Method' => 'ping',
+        'Mcp-Method' => 'server/discover',
     ]);
 }
 

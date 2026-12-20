@@ -3,6 +3,38 @@
 Operator notes that do not belong in the Keep a Changelog file. Each release that needs an
 extra warning gets a short section here; the full upgrade steps stay in `CHANGELOG.md`.
 
+## 1.5.11
+
+1.5.11 is the required step before 1.6.0. Externa 1.6.0 hashes passwords with Argon2id, and a
+release before 1.5.11 cannot read those hashes: Laravel's default makes the bcrypt hasher throw
+on them, so those users could not sign in.
+
+- **What changes.** 1.5.11 registers its own bcrypt-driver hasher. It writes bcrypt as before,
+  reads bcrypt and Argon2id hashes (an Argon2id hash is checked against the NFKC form of the
+  password first, then the raw bytes, as 1.6.0 does), and refuses every other hash format.
+  `config/hashing.php` turns off rehashing at sign-in, so no sign-in rewrites a hash and an
+  Argon2id hash written by 1.6.0 stays Argon2id. `BCRYPT_ROUNDS` and `BCRYPT_LIMIT` still apply
+  to new hashes. A failed sign-in is held for at least `AUTH_TIMEBOX_DURATION` microseconds (default 500000) because a password that NFKC changes can cost two Argon2id checks. This is a floor that depends on the host, not a guarantee: a host where two checks take longer than the floor still answers more slowly, so raise it above twice the time of one check on your hardware. No schema change. Do not set `HASH_DRIVER`; this release ignores it.
+  Releases before 1.5.11 reject Argon2id hashes because of Laravel's own default
+  (`bcrypt.verify` on, so the bcrypt hasher throws on them); an install that overrides
+  `HASH_DRIVER` or `HASH_VERIFY` may behave differently, but must not be relied on.
+- **Required path.** 1.5.x, then 1.5.11, then 1.6.0. A release older than 1.5.11 must never run
+  next to 1.6.0, and a rollback from 1.6.0 goes to 1.5.11 and no further.
+- **Cut over every process before 1.6.0.** After deploying 1.5.11, rebuild the configuration
+  cache (`php artisan config:cache`, or your pipeline's `optimize` step) and check it with
+  `php artisan config:show hashing`: `driver` is `bcrypt` and `rehash_on_login` is `false`. Restart every web and queue process: PHP-FPM or the web
+  container, `php artisan octane:reload` under Octane, `php artisan horizon:terminate` under
+  Horizon and `php artisan queue:restart` for plain workers. Then upgrade to 1.6.0 only after
+  every older process has stopped.
+- **Password writes during an overlap.** While 1.5.11 and 1.6.0 serve traffic side by side,
+  pause every password write (registration, first-run setup, Forgot password resets, password
+  changes, administrator user create and edit). A password written then is bcrypt or Argon2id
+  depending on which process served it. Alternatively stop every process of one release before
+  any process of the other serves traffic.
+- **Passwords of 72 bytes or more.** bcrypt keeps only the first 72 bytes. 1.6.0 refuses an old
+  bcrypt hash of such a password, and those users reset it with Forgot password. Check that
+  `/forgot-password` is reachable and that the application can send mail before you upgrade.
+
 ## 1.5.1
 
 Do not run `migrate:rollback` through the `owner_id` API-key migration: it refuses and would

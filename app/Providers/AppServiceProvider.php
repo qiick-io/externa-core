@@ -14,6 +14,7 @@ use App\Services\Ai\AiToolArgumentRedactorService;
 use App\Services\Ai\AiToolExecutorService;
 use App\Services\Ai\AiToolRegistryService;
 use App\Services\Ai\AiToolWriteGateService;
+use App\Services\Auth\ArgonReadingBcryptHasherService;
 use App\Services\Authorization\EffectivePermissionResolverService;
 use App\Services\Authorization\RequestActorResolverService;
 use App\Services\Http\CurlSseStreamerService;
@@ -24,6 +25,7 @@ use Illuminate\Auth\Events\Login;
 use Illuminate\Auth\Events\Logout;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Hashing\HashManager;
 use Illuminate\Http\Request;
 use Illuminate\Queue\Events\JobExceptionOccurred;
 use Illuminate\Queue\Events\JobFailed;
@@ -56,6 +58,11 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
+        // 1.5.11 reads the Argon2id hashes 1.6.0 writes; see config/hashing.php.
+        $this->app->afterResolving('hash', static function (HashManager $hash): void {
+            $hash->extend('bcrypt', fn (): ArgonReadingBcryptHasherService => new ArgonReadingBcryptHasherService(config('hashing.bcrypt') ?? []));
+        });
+
         $this->app->singleton(EffectivePermissionResolverService::class);
         $this->app->singleton(ProjectSettingsService::class);
         $this->app->singleton(AiToolArgumentRedactorService::class);

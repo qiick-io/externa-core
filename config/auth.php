@@ -114,4 +114,21 @@ return [
 
     'password_timeout' => env('AUTH_PASSWORD_TIMEOUT', 10800),
 
+    /*
+    |--------------------------------------------------------------------------
+    | Failed Sign-in Time Budget
+    |--------------------------------------------------------------------------
+    |
+    | Fortify holds a failed sign-in until this many microseconds have passed,
+    | so an unknown account and a wrong password take about the same time.
+    | Laravel's default is 200000. 1.5.11 reads Argon2id hashes, and a password
+    | that NFKC changes costs two Argon2id checks (about 260 ms on a typical
+    | host), above that default. 500000 is a floor, not a guarantee: a host
+    | slower than that still takes longer than the floor, so raise it above
+    | twice the time of one check on your host.
+    |
+    */
+
+    'timebox_duration' => (int) env('AUTH_TIMEBOX_DURATION', 500000),
+
 ];
