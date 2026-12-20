@@ -119,11 +119,13 @@ return [
     | Failed Sign-in Time Budget
     |--------------------------------------------------------------------------
     |
-    | Fortify holds a failed sign-in for this many microseconds, so an unknown
-    | account and a wrong password take the same time. Laravel's default is
-    | 200000. 1.5.11 reads Argon2id hashes, and a password that NFKC changes
-    | costs two Argon2id checks (about 260 ms), above that default, which would
-    | show an existing account. The budget covers that worst case.
+    | Fortify holds a failed sign-in until this many microseconds have passed,
+    | so an unknown account and a wrong password take about the same time.
+    | Laravel's default is 200000. 1.5.11 reads Argon2id hashes, and a password
+    | that NFKC changes costs two Argon2id checks (about 260 ms on a typical
+    | host), above that default. 500000 is a floor, not a guarantee: a host
+    | slower than that still takes longer than the floor, so raise it above
+    | twice the time of one check on your host.
     |
     */
 

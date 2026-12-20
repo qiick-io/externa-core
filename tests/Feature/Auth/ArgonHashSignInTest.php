@@ -112,12 +112,13 @@ it('keeps the BCRYPT_LIMIT setting for new hashes', function () {
 
 it('holds a failed sign-in for the time budget, whichever hash path ran', function (string $password) {
     $user = userWithStoredHash(HASH_WRITTEN_BY_1_6);
-    $budget = (int) config('auth.timebox_duration');
+    // Set here so an AUTH_TIMEBOX_DURATION in the environment cannot change the test.
+    config(['auth.timebox_duration' => 400000]);
+    $budget = 400000;
     $started = hrtime(true);
 
     $this->post(route('login.store'), ['email' => $user->email, 'password' => $password]);
 
     $this->assertGuest();
-    expect((hrtime(true) - $started) / 1000)->toBeGreaterThanOrEqual($budget * 0.95)
-        ->and($budget)->toBeGreaterThanOrEqual(400000);
+    expect((hrtime(true) - $started) / 1000)->toBeGreaterThanOrEqual($budget * 0.95);
 })->with(['one pass (ASCII)' => 'wrong ascii password', 'two passes (NFKC changes it)' => NON_NFKC_PASSWORD]);

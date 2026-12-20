@@ -14,7 +14,7 @@ on them, so those users could not sign in.
   password first, then the raw bytes, as 1.6.0 does), and refuses every other hash format.
   `config/hashing.php` turns off rehashing at sign-in, so no sign-in rewrites a hash and an
   Argon2id hash written by 1.6.0 stays Argon2id. `BCRYPT_ROUNDS` and `BCRYPT_LIMIT` still apply
-  to new hashes. A failed sign-in is held for `AUTH_TIMEBOX_DURATION` microseconds (default 500000), because a password that NFKC changes can cost two Argon2id checks; if your hosts are slow, raise it above twice the time of one check. No schema change. Do not set `HASH_DRIVER`; this release ignores it.
+  to new hashes. A failed sign-in is held for at least `AUTH_TIMEBOX_DURATION` microseconds (default 500000) because a password that NFKC changes can cost two Argon2id checks. This is a floor that depends on the host, not a guarantee: a host where two checks take longer than the floor still answers more slowly, so raise it above twice the time of one check on your hardware. No schema change. Do not set `HASH_DRIVER`; this release ignores it.
   Releases before 1.5.11 reject Argon2id hashes because of Laravel's own default
   (`bcrypt.verify` on, so the bcrypt hasher throws on them); an install that overrides
   `HASH_DRIVER` or `HASH_VERIFY` may behave differently, but must not be relied on.
