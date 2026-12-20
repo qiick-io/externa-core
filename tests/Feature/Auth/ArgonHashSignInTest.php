@@ -109,3 +109,15 @@ it('keeps the BCRYPT_LIMIT setting for new hashes', function () {
 
     expect(fn () => Hash::make(str_repeat('a', 21)))->toThrow(InvalidArgumentException::class);
 });
+
+it('holds a failed sign-in for the time budget, whichever hash path ran', function (string $password) {
+    $user = userWithStoredHash(HASH_WRITTEN_BY_1_6);
+    $budget = (int) config('auth.timebox_duration');
+    $started = hrtime(true);
+
+    $this->post(route('login.store'), ['email' => $user->email, 'password' => $password]);
+
+    $this->assertGuest();
+    expect((hrtime(true) - $started) / 1000)->toBeGreaterThanOrEqual($budget * 0.95)
+        ->and($budget)->toBeGreaterThanOrEqual(400000);
+})->with(['one pass (ASCII)' => 'wrong ascii password', 'two passes (NFKC changes it)' => NON_NFKC_PASSWORD]);
