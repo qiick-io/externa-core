@@ -72,8 +72,9 @@ Authorization server discovery advertises `authorization_response_iss_parameter_
 - **Required path: 1.5.x, then 1.5.11, then 1.6.0.** 1.5.11 adds
   `config/hashing.php` so a 1.5.11 process verifies Argon2id hashes and never
   rewrites a hash at sign-in. A release before 1.5.11 cannot verify them:
-  Laravel's default makes the bcrypt hasher throw on an Argon2id hash, so
-  those users could not sign in. Upgrading from 1.5.10 or older straight to
+  Laravel's own default (`bcrypt.verify` on) makes the bcrypt hasher throw on
+  an Argon2id hash, so those users could not sign in; an install that overrides
+  `HASH_DRIVER` or `HASH_VERIFY` may behave differently, but must not be relied on. Upgrading from 1.5.10 or older straight to
   1.6.0 is not supported, and 1.5.10 or older must never run next to 1.6.0.
   Cut every process over to 1.5.11 first (rebuild the configuration cache,
   check `php artisan config:show hashing`, restart web and queue processes),
@@ -564,6 +565,38 @@ The 2.0 plan: the hub, the direct-chat routes and UI, and `EXTERNA_CHAT_STANDALO
 The direct-chat rows stay in the database through 2.0 (no destructive migration in that
 release), so an export can still be taken after upgrading; a later release drops them only
 after its own notice.
+
+## 1.5.11
+
+1.5.11 is the required step before 1.6.0. Externa 1.6.0 hashes passwords with Argon2id, and a
+release before 1.5.11 cannot read those hashes: Laravel's default makes the bcrypt hasher throw
+on them, so those users could not sign in.
+
+- **What changes.** 1.5.11 registers its own bcrypt-driver hasher. It writes bcrypt as before,
+  reads bcrypt and Argon2id hashes (an Argon2id hash is checked against the NFKC form of the
+  password first, then the raw bytes, as 1.6.0 does), and refuses every other hash format.
+  `config/hashing.php` turns off rehashing at sign-in, so no sign-in rewrites a hash and an
+  Argon2id hash written by 1.6.0 stays Argon2id. `BCRYPT_ROUNDS` and `BCRYPT_LIMIT` still apply
+  to new hashes. No schema change. Do not set `HASH_DRIVER`; this release ignores it.
+  Releases before 1.5.11 reject Argon2id hashes because of Laravel's own default
+  (`bcrypt.verify` on, so the bcrypt hasher throws on them); an install that overrides
+  `HASH_DRIVER` or `HASH_VERIFY` may behave differently, but must not be relied on.
+- **Required path.** 1.5.x, then 1.5.11, then 1.6.0. A release older than 1.5.11 must never run
+  next to 1.6.0, and a rollback from 1.6.0 goes to 1.5.11 and no further.
+- **Cut over every process before 1.6.0.** After deploying 1.5.11, rebuild the configuration
+  cache (`php artisan config:cache`, or your pipeline's `optimize` step) and check it with
+  `php artisan config:show hashing`: `driver` is `bcrypt` and `rehash_on_login` is `false`. Restart every web and queue process: PHP-FPM or the web
+  container, `php artisan octane:reload` under Octane, `php artisan horizon:terminate` under
+  Horizon and `php artisan queue:restart` for plain workers. Then upgrade to 1.6.0 only after
+  every older process has stopped.
+- **Password writes during an overlap.** While 1.5.11 and 1.6.0 serve traffic side by side,
+  pause every password write (registration, first-run setup, Forgot password resets, password
+  changes, administrator user create and edit). A password written then is bcrypt or Argon2id
+  depending on which process served it. Alternatively stop every process of one release before
+  any process of the other serves traffic.
+- **Passwords of 72 bytes or more.** bcrypt keeps only the first 72 bytes. 1.6.0 refuses an old
+  bcrypt hash of such a password, and those users reset it with Forgot password. Check that
+  `/forgot-password` is reachable and that the application can send mail before you upgrade.
 
 ## 1.5.1
 
