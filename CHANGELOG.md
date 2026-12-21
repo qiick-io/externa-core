@@ -11,7 +11,7 @@ Version source of truth: `composer.json` `version` (mirrored in `package.json`).
 
 ### Added
 
-- Dashboard overview: admin-only **instance health** card (#998). Current queue, scheduler, database, cache, disk, version and build, aligned with the shared app-ui card. The Health tab is unchanged. Only an admin or super-admin receives the snapshot, including a grant that comes from a group.
+- Dashboard overview: admin-only **instance health** card (#998). Current queue, scheduler, database, cache, disk, version and build, aligned with the shared app-ui card. The Health tab is unchanged. Only an instance super-admin receives the snapshot, including a grant that comes from an instance group. A failed-jobs count that hits the cap shows as `999+`.
 
 ### Security
 

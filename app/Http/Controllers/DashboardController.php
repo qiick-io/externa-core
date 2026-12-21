@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers;
 
-use App\Enums\RoleEnum;
 use App\Models\User;
 use App\Services\Authorization\EffectivePermissionResolverService;
 use App\Services\Dashboard\DashboardOverviewMetricsService;
@@ -43,11 +42,8 @@ class DashboardController
 
         $now = now();
         $viewer = $request->user();
-        $permissions = app(EffectivePermissionResolverService::class);
-        $instanceHealthProps = $viewer instanceof User && (
-            $permissions->isSuperAdmin($viewer)
-            || in_array(RoleEnum::Admin->value, $permissions->roleNamesFor($viewer), true)
-        )
+        // Instance authority: a direct super-admin, or one granted by an instance group.
+        $instanceHealthProps = $viewer instanceof User && app(EffectivePermissionResolverService::class)->isSuperAdmin($viewer)
             ? ['instanceHealth' => fn (): ?array => app(InstanceHealthService::class)->snapshot()]
             : [];
 

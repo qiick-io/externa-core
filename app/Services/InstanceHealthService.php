@@ -53,7 +53,7 @@ class InstanceHealthService
     /**
      * @return array{
      *     status: 'ok'|'warning'|'failing',
-     *     queue: array{status: 'ok'|'warning'|'failing', pending: int|null, failed: int|null},
+     *     queue: array{status: 'ok'|'warning'|'failing', pending: int|null, failed: int|null, isFailedCapped: bool|null},
      *     scheduler: array{status: 'ok'|'warning'|'failing', lastRunAt: string|null, isLate: bool, isReadable: bool},
      *     database: array{status: 'ok'|'warning'|'failing', isReachable: bool|null},
      *     cache: array{status: 'ok'|'warning'|'failing', isReachable: bool|null},
@@ -79,7 +79,7 @@ class InstanceHealthService
     /**
      * @return array{
      *     status: 'ok'|'warning'|'failing',
-     *     queue: array{status: 'ok'|'warning'|'failing', pending: int|null, failed: int|null},
+     *     queue: array{status: 'ok'|'warning'|'failing', pending: int|null, failed: int|null, isFailedCapped: bool|null},
      *     scheduler: array{status: 'ok'|'warning'|'failing', lastRunAt: string|null, isLate: bool, isReadable: bool},
      *     database: array{status: 'ok'|'warning'|'failing', isReachable: bool|null},
      *     cache: array{status: 'ok'|'warning'|'failing', isReachable: bool|null},
@@ -113,21 +113,22 @@ class InstanceHealthService
     }
 
     /**
-     * @return array{status: 'ok'|'warning'|'failing', pending: int|null, failed: int|null}
+     * @return array{status: 'ok'|'warning'|'failing', pending: int|null, failed: int|null, isFailedCapped: bool|null}
      */
     private function queue(): array
     {
         try {
             $pending = Queue::connection()->pendingSize();
-            $failed = $this->failedJobsCount();
+            $failedJobs = $this->failedJobsCount();
         } catch (Throwable) {
-            return ['status' => 'failing', 'pending' => null, 'failed' => null];
+            return ['status' => 'failing', 'pending' => null, 'failed' => null, 'isFailedCapped' => null];
         }
 
         return [
-            'status' => $failed > 0 ? 'warning' : 'ok',
+            'status' => $failedJobs['failed'] > 0 ? 'warning' : 'ok',
             'pending' => $pending,
-            'failed' => $failed,
+            'failed' => $failedJobs['failed'],
+            'isFailedCapped' => $failedJobs['isFailedCapped'],
         ];
     }
 
@@ -252,12 +253,20 @@ class InstanceHealthService
         return null;
     }
 
-    private function failedJobsCount(): int
+    /**
+     * @return array{failed: int, isFailedCapped: bool}
+     */
+    private function failedJobsCount(): array
     {
         $cappedFailedJobs = DB::table((string) config('queue.failed.table', 'failed_jobs'))
             ->select('id')
-            ->limit(self::FAILED_JOBS_COUNT_CAP);
+            ->limit(self::FAILED_JOBS_COUNT_CAP + 1);
+        $failedJobsRead = DB::query()->fromSub($cappedFailedJobs, 'capped_failed_jobs')->count();
+        $isFailedCapped = $failedJobsRead > self::FAILED_JOBS_COUNT_CAP;
 
-        return DB::query()->fromSub($cappedFailedJobs, 'capped_failed_jobs')->count();
+        return [
+            'failed' => $isFailedCapped ? self::FAILED_JOBS_COUNT_CAP : $failedJobsRead,
+            'isFailedCapped' => $isFailedCapped,
+        ];
     }
 }

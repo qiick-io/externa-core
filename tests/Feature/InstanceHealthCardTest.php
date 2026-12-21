@@ -22,13 +22,13 @@ beforeEach(function (): void {
     $this->withoutVite();
 });
 
-it('sends the instance health snapshot to an admin and withholds it from a reader', function (): void {
+it('sends the instance health snapshot to a super-admin and withholds it from a reader', function (): void {
     InstanceHealthService::recordSchedulerHeartbeat();
 
-    $admin = User::factory()->create();
-    $admin->assignRole(RoleEnum::Admin->value);
+    $superAdmin = User::factory()->create();
+    $superAdmin->assignRole(RoleEnum::SuperAdmin->value);
 
-    $this->actingAs($admin)
+    $this->actingAs($superAdmin)
         ->get(route('dashboard'))
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
@@ -58,15 +58,32 @@ it('marks a missing scheduler heartbeat as never ran, not unreadable', function 
     Cache::forget(InstanceHealthService::SCHEDULER_CACHE_KEY);
     Cache::forget(InstanceHealthService::CACHE_KEY);
 
-    $admin = User::factory()->create();
-    $admin->assignRole(RoleEnum::Admin->value);
+    $superAdmin = User::factory()->create();
+    $superAdmin->assignRole(RoleEnum::SuperAdmin->value);
 
-    $this->actingAs($admin)
+    $this->actingAs($superAdmin)
         ->get(route('dashboard'))
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
             ->where('instanceHealth.scheduler.lastRunAt', null)
             ->where('instanceHealth.scheduler.isReadable', true));
+});
+
+it('withholds the instance health snapshot from an organisation-only Admin group', function (): void {
+    InstanceHealthService::recordSchedulerHeartbeat();
+
+    $group = UserGroup::query()->create(['name' => 'Organisation admins']);
+    $group->roles()->sync([Role::findByName(RoleEnum::Admin->value)->id]);
+    $organisationAdmin = User::factory()->create();
+    $organisationAdmin->groups()->attach($group);
+
+    expect((bool) $group->refresh()->is_instance)->toBeFalse()
+        ->and($group->organisation_id)->not->toBeNull();
+
+    $this->actingAs($organisationAdmin)
+        ->get(route('dashboard'))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page->missing('instanceHealth'));
 });
 
 it('sends the instance health snapshot to a group-derived instance super-admin', function (): void {
@@ -138,7 +155,18 @@ it('caps the failed jobs count', function (): void {
     DB::table('failed_jobs')->insert($failedJobs);
     Cache::forget(InstanceHealthService::CACHE_KEY);
 
-    expect(app(InstanceHealthService::class)->snapshot()['queue']['failed'])->toBe(InstanceHealthService::FAILED_JOBS_COUNT_CAP);
+    $queue = app(InstanceHealthService::class)->snapshot()['queue'];
+
+    expect($queue['failed'])->toBe(InstanceHealthService::FAILED_JOBS_COUNT_CAP)
+        ->and($queue['isFailedCapped'])->toBeTrue();
+});
+
+it('shows a capped failed-jobs count as a lower bound on the card', function (): void {
+    $card = file_get_contents(resource_path('js/components/instance-health-card.tsx'));
+    $english = json_decode((string) file_get_contents(resource_path('js/locales/en.json')), true, flags: JSON_THROW_ON_ERROR);
+
+    expect($card)->toContain("t('instanceHealth.failedCapped'")
+        ->and($english['instanceHealth']['failedCapped'])->toBe('{{count}}+');
 });
 
 it('keeps a heartbeat older than a day as a late last run', function (): void {

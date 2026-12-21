@@ -25,6 +25,8 @@ export type InstanceHealthQueue = {
     status: InstanceHealthStatus;
     pending: number | null;
     failed: number | null;
+    /** True when `failed` is the count cap, so the card shows it as a lower bound. */
+    isFailedCapped?: boolean;
 };
 
 export type InstanceHealthScheduler = {
@@ -192,9 +194,13 @@ function queueDetail(queue: InstanceHealthQueue, t: TFunction): string {
         return t('instanceHealth.unavailable');
     }
 
+    const failedCount = formatNumber(queue.failed);
+
     return t('instanceHealth.queueDetail', {
         pending: formatNumber(queue.pending),
-        failed: formatNumber(queue.failed),
+        failed: queue.isFailedCapped
+            ? t('instanceHealth.failedCapped', { count: failedCount })
+            : failedCount,
     });
 }
 

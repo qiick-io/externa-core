@@ -3545,6 +3545,7 @@
         "disk": "Speicher",
         "version": "Version",
         "queueDetail": "{{pending}} wartend, {{failed}} fehlgeschlagen",
+        "failedCapped": "{{count}}+",
         "schedulerNever": "Nie gelaufen",
         "schedulerLastRun": "Letzter Lauf {{time}}",
         "schedulerLate": "Verspätet, letzter Lauf {{time}}",

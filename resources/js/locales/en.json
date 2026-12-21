@@ -3545,6 +3545,7 @@
         "disk": "Disk",
         "version": "Version",
         "queueDetail": "{{pending}} pending, {{failed}} failed",
+        "failedCapped": "{{count}}+",
         "schedulerNever": "Never ran",
         "schedulerLastRun": "Last run {{time}}",
         "schedulerLate": "Late, last run {{time}}",
