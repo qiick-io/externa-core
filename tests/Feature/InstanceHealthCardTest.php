@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Enums\PermissionEnum;
 use App\Enums\RoleEnum;
+use App\Models\Role;
 use App\Models\User;
 use App\Services\InstanceHealthService;
 use Database\Seeders\PermissionSeeder;
@@ -29,9 +30,14 @@ it('sends the instance health snapshot to an admin and withholds it from a reade
             ->has('instanceHealth.queue.pending')
             ->where('instanceHealth.excubiaUrl', null));
 
-    $reader = grantDashboardPermissions(User::factory()->create(), [
-        PermissionEnum::CanShowDashboard->value,
+    $readerRole = Role::query()->firstOrCreate([
+        'name' => 'test-dashboard-reader',
+        'guard_name' => config('auth.defaults.guard', 'web'),
     ]);
+    $readerRole->syncPermissions([PermissionEnum::CanShowDashboard->value]);
+
+    $reader = User::factory()->create();
+    $reader->syncRoles([$readerRole]);
 
     $this->actingAs($reader)
         ->get(route('dashboard'))

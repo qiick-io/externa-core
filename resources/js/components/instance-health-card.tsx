@@ -167,13 +167,17 @@ function HealthRow({
     detail: string;
     status: InstanceHealthStatus;
 }) {
+    // A grouping div may hold only dt and dd; the badge lives in its own dd so
+    // axe definition-list and dlitem stay clean.
     return (
-        <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1">
-            <div className="min-w-0">
-                <dt className="text-sm font-medium">{label}</dt>
-                <dd className="text-sm text-muted-foreground">{detail}</dd>
-            </div>
-            <StatusBadge status={status} />
+        <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-4 gap-y-1">
+            <dt className="text-sm font-medium">{label}</dt>
+            <dd className="col-start-2 row-start-1">
+                <StatusBadge status={status} />
+            </dd>
+            <dd className="col-start-1 text-sm text-muted-foreground">
+                {detail}
+            </dd>
         </div>
     );
 }
