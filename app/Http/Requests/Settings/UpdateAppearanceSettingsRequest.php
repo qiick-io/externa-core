@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Http\Requests\Settings;
 
 use App\Enums\FileTypeEnum;
@@ -48,10 +50,19 @@ class UpdateAppearanceSettingsRequest extends FormRequest
 
     /**
      * Normalize empty strings to null and ensure file ids point at files (not folders).
+     *
+     * A new branding assignment must be a raster image. An already stored legacy SVG id
+     * may stay selected so an unrelated appearance save does not fail.
      */
     public function withValidator(Validator $validator): void
     {
         $validator->after(function (Validator $validator): void {
+            $storedIds = [
+                'project_logo_id' => $this->storedAppearanceId('project_logo'),
+                'project_logo_dark_id' => $this->storedAppearanceId('project_logo_dark'),
+                'public_favicon_id' => $this->storedAppearanceId('public_favicon'),
+            ];
+
             foreach ([
                 'project_logo_id',
                 'project_logo_dark_id',
@@ -67,6 +78,19 @@ class UpdateAppearanceSettingsRequest extends FormRequest
 
                 if ($file === null || $file->type !== FileTypeEnum::File) {
                     $validator->errors()->add($field, 'The selected file is invalid.');
+
+                    continue;
+                }
+
+                $submittedId = (int) $id;
+                $storedId = $storedIds[$field];
+
+                if ($storedId !== null && $submittedId === $storedId) {
+                    continue;
+                }
+
+                if (! $this->isAllowedBrandingFile($field, $file)) {
+                    $validator->errors()->add($field, 'The selected file must be a supported raster image.');
                 }
             }
         });
@@ -123,6 +147,42 @@ class UpdateAppearanceSettingsRequest extends FormRequest
         if ($merge !== []) {
             $this->merge($merge);
         }
+    }
+
+    /**
+     * Currently stored branding file id, or null when none is assigned.
+     */
+    private function storedAppearanceId(string $key): ?int
+    {
+        $stored = app(SettingsRepositoryService::class)->get(
+            SettingsRepositoryService::SCOPE_PROJECT,
+            'appearance',
+            $key,
+        );
+
+        return is_numeric($stored) ? (int) $stored : null;
+    }
+
+    /**
+     * New logo and favicon assignments follow the fleet raster rule. SVG stays rejected
+     * even when file uploads opted into SVG.
+     */
+    private function isAllowedBrandingFile(string $field, File $file): bool
+    {
+        $mimeType = is_string($file->mime_type) ? strtolower($file->mime_type) : '';
+        $extension = is_string($file->extension) && $file->extension !== ''
+            ? strtolower($file->extension)
+            : strtolower(pathinfo((string) $file->name, PATHINFO_EXTENSION));
+
+        if (in_array($extension, ['svg', 'svgz'], true) || $mimeType === 'image/svg+xml') {
+            return false;
+        }
+
+        $allowedMimeTypes = $field === 'public_favicon_id'
+            ? ['image/png', 'image/jpeg', 'image/webp', 'image/x-icon', 'image/vnd.microsoft.icon']
+            : ['image/png', 'image/jpeg', 'image/webp'];
+
+        return in_array($mimeType, $allowedMimeTypes, true);
     }
 
     /**

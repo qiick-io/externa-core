@@ -228,16 +228,16 @@ class ProjectAppearanceService
         if ($file instanceof File && $file->isFile() && ! $file->isEffectivelyPrivate()) {
             $mimeType = is_string($file->mime_type) ? strtolower($file->mime_type) : '';
             $storagePath = is_string($file->storage_path) ? $file->storage_path : '';
-            $publicUrl = $this->fileTransform->publicUrl($file);
+            $mailPath = $this->mailLogoPath($file);
 
             if (
                 in_array($mimeType, ['image/png', 'image/jpeg'], true)
                 && $storagePath !== ''
                 && Storage::disk($file->disk)->exists($storagePath)
-                && is_string($publicUrl)
-                && $publicUrl !== ''
+                && is_string($mailPath)
+                && $mailPath !== ''
             ) {
-                return $this->publicHttpsUrl($publicUrl);
+                return $this->publicHttpsUrl($mailPath);
             }
         }
 
@@ -245,9 +245,45 @@ class ProjectAppearanceService
     }
 
     /**
-     * Root a URL or path in the configured public origin and force the HTTPS scheme.
+     * App path of a public branding file, or null when mail cannot fetch it from APP_URL.
+     *
+     * Local disks are served by the app, so the path is kept and FILE_PUBLIC_URL_BASE's host
+     * is discarded. A remote disk is used only when its public host is already APP_URL.
      */
-    private function publicHttpsUrl(string $urlOrPath): string
+    private function mailLogoPath(File $file): ?string
+    {
+        $diskConfig = config('filesystems.disks.'.$file->disk);
+
+        if (! is_array($diskConfig)) {
+            return null;
+        }
+
+        $diskUrl = $diskConfig['url'] ?? null;
+        $storagePath = is_string($file->storage_path) ? $file->storage_path : '';
+
+        if (! is_string($diskUrl) || $diskUrl === '' || $storagePath === '') {
+            return null;
+        }
+
+        $driver = $diskConfig['driver'] ?? null;
+        $diskHost = parse_url($diskUrl, PHP_URL_HOST);
+        $appHost = parse_url((string) config('app.url'), PHP_URL_HOST);
+
+        if ($driver !== 'local' && (! is_string($diskHost) || $diskHost !== $appHost)) {
+            return null;
+        }
+
+        $basePath = parse_url($diskUrl, PHP_URL_PATH);
+        $basePath = is_string($basePath) ? $basePath : '';
+
+        return rtrim($basePath, '/').'/'.ltrim($storagePath, '/');
+    }
+
+    /**
+     * Root a path in the configured public HTTPS origin. Mail clients fetch this URL
+     * with no cookies, so the host must be APP_URL, never FILE_PUBLIC_URL_BASE.
+     */
+    private function publicHttpsUrl(string $path): string
     {
         $origin = rtrim((string) config('app.url'), '/');
 
@@ -257,15 +293,7 @@ class ProjectAppearanceService
             $origin = 'https://'.$origin;
         }
 
-        if (str_starts_with($urlOrPath, 'https://')) {
-            return $urlOrPath;
-        }
-
-        if (str_starts_with($urlOrPath, 'http://')) {
-            return 'https://'.substr($urlOrPath, 7);
-        }
-
-        return $origin.'/'.ltrim($urlOrPath, '/');
+        return $origin.'/'.ltrim($path, '/');
     }
 
     /**

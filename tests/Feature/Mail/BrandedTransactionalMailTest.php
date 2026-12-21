@@ -37,8 +37,9 @@ function seedMailBrandingAppearance(string $projectName = 'Externa Brand', strin
         'project_logo' => $logo->id,
     ]);
 
-    $logoUrl = (string) Storage::disk('assets')->url($logo->storage_path);
-    $logoUrl = str_starts_with($logoUrl, 'http://') ? 'https://'.substr($logoUrl, 7) : $logoUrl;
+    $origin = rtrim((string) config('app.url'), '/');
+    $origin = str_starts_with($origin, 'http://') ? 'https://'.substr($origin, 7) : $origin;
+    $logoUrl = $origin.'/storage/assets/'.$logo->storage_path;
 
     return ['logo' => $logo, 'logoUrl' => $logoUrl];
 }
@@ -134,15 +135,30 @@ test('mail uses an uploaded JPEG logo that is still on disk', function () {
         'project_logo' => $logo->id,
     ]);
 
-    $logoUrl = (string) Storage::disk('assets')->url($logo->storage_path);
-    $logoUrl = str_starts_with($logoUrl, 'http://') ? 'https://'.substr($logoUrl, 7) : $logoUrl;
+    $origin = rtrim((string) config('app.url'), '/');
+    $origin = str_starts_with($origin, 'http://') ? 'https://'.substr($origin, 7) : $origin;
 
     $user = User::factory()->create();
     $html = (new ResetPassword('test-token'))->toMail($user)->render()->toHtml();
 
     expect($html)
-        ->toContain($logoUrl)
+        ->toContain($origin.'/storage/assets/'.$logo->storage_path)
         ->not->toContain('/apple-touch-icon.png');
+});
+
+test('mail roots an uploaded logo in the public APP_URL when the file URL base is an internal host', function () {
+    config([
+        'app.url' => 'https://externa.test',
+        'filesystems.disks.assets.url' => 'http://internal.externa/storage/assets',
+    ]);
+    seedMailBrandingAppearance();
+
+    $user = User::factory()->create();
+    $html = (new ResetPassword('test-token'))->toMail($user)->render()->toHtml();
+
+    expect($html)
+        ->toContain('https://externa.test/storage/assets/branding/mail-logo.png')
+        ->not->toContain('internal.externa');
 });
 
 test('mail falls back to the shipped PNG logo when the stored logo is SVG or WebP', function () {
