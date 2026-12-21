@@ -31,6 +31,8 @@ export type InstanceHealthScheduler = {
     status: InstanceHealthStatus;
     lastRunAt: string | null;
     isLate: boolean;
+    /** False when the last-run check itself could not be read. */
+    isReadable: boolean;
 };
 
 export type InstanceHealthReachability = {
@@ -175,7 +177,10 @@ function HealthRow({
             <dd className="col-start-2 row-start-1">
                 <StatusBadge status={status} />
             </dd>
-            <dd className="col-start-1 text-sm text-muted-foreground">
+            <dd
+                className="col-start-1 min-w-0 text-sm wrap-anywhere text-muted-foreground"
+                title={detail}
+            >
                 {detail}
             </dd>
         </div>
@@ -197,6 +202,10 @@ function schedulerDetail(
     scheduler: InstanceHealthScheduler,
     t: TFunction,
 ): string {
+    if (!scheduler.isReadable) {
+        return t('instanceHealth.unavailable');
+    }
+
     if (scheduler.lastRunAt === null) {
         return t('instanceHealth.schedulerNever');
     }
