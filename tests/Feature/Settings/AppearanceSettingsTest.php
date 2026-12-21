@@ -4,10 +4,12 @@ declare(strict_types=1);
 
 use App\Enums\FileTypeEnum;
 use App\Enums\PermissionEnum;
+use App\Enums\ThemePresetEnum;
 use App\Models\File;
 use App\Models\Role;
 use App\Models\Setting;
 use App\Models\User;
+use App\Services\Settings\ProjectAppearanceService;
 use App\Services\Settings\SettingsRepositoryService;
 use Database\Seeders\PermissionSeeder;
 use Inertia\Testing\AssertableInertia;
@@ -266,4 +268,75 @@ test('shell emits light and dark brand vars without lightening primary', functio
         ->assertSee('--brand-primary-dark-foreground:', false)
         ->assertDontSee('--primary: #0f172a', false)
         ->assertDontSee('max(0.85, l)', false);
+});
+
+test('branding settings reject newly selected non-raster or mismatched file records', function (string $extension, string $mime): void {
+    $user = grantAppearancePermissions(User::factory()->create(), [PermissionEnum::CanManageProjectSettings->value]);
+    $file = File::factory()->create([
+        'name' => 'brand.'.$extension,
+        'storage_path' => 'brand.'.$extension,
+        'extension' => $extension,
+        'mime_type' => $mime,
+    ]);
+
+    $this->actingAs($user)->put(route('appearance.update'), [
+        'theme_preset' => ThemePresetEnum::default()->value,
+        'default_appearance' => 'system',
+        'project_logo_id' => $file->id,
+        'project_logo_dark_id' => $file->id,
+        'public_favicon_id' => $file->id,
+    ])->assertSessionHasErrors(['project_logo_id', 'project_logo_dark_id', 'public_favicon_id']);
+})->with([
+    'SVG' => ['svg', 'image/svg+xml'],
+    'SVG with raster suffix' => ['png', 'image/svg+xml'],
+    'compressed SVG' => ['svgz', 'application/gzip'],
+    'raster MIME with SVG suffix' => ['svg', 'image/png'],
+    'GIF' => ['gif', 'image/gif'],
+    'HTML with raster suffix' => ['png', 'text/html'],
+]);
+
+test('legacy branding ids round-trip without exposing SVG URLs and can be replaced', function (): void {
+    $admin = grantAppearancePermissions(User::factory()->create(), [PermissionEnum::CanManageProjectSettings->value]);
+    $legacy = File::factory()->public()->create([
+        'name' => 'legacy.svg',
+        'storage_path' => 'legacy.svg',
+        'extension' => 'svg',
+        'mime_type' => 'image/svg+xml',
+    ]);
+    $icon = File::factory()->public()->create([
+        'name' => 'brand.ico',
+        'storage_path' => 'brand.ico',
+        'extension' => 'ico',
+        'mime_type' => 'image/vnd.microsoft.icon',
+    ]);
+    $settings = app(SettingsRepositoryService::class);
+    $scope = SettingsRepositoryService::SCOPE_PROJECT;
+    $settings->setMany($scope, 'appearance', [
+        'project_logo' => $legacy->id,
+        'project_logo_dark' => $legacy->id,
+        'public_favicon' => $legacy->id,
+    ]);
+
+    $this->get(route('login'))->assertOk()->assertSee('/favicon.ico?v=3', false)->assertDontSee('legacy.svg', false);
+    $this->actingAs($admin)->get(route('appearance.edit'))->assertInertia(fn (AssertableInertia $page) => $page
+        ->where('appearance.project_logo.id', $legacy->id)
+        ->where('appearance.project_logo.url', null)
+        ->where('projectAppearance.logoUrl', null)
+        ->where('projectAppearance.logoDarkUrl', null)
+        ->where('projectAppearance.faviconUrl', null));
+
+    $payload = [
+        'theme_preset' => ThemePresetEnum::default()->value,
+        'default_appearance' => 'dark',
+        'project_logo_id' => $legacy->id,
+        'project_logo_dark_id' => $legacy->id,
+        'public_favicon_id' => $legacy->id,
+    ];
+    $this->put(route('appearance.update'), $payload)->assertSessionHasNoErrors();
+    expect($settings->get($scope, 'appearance', 'project_logo'))->toBe($legacy->id)
+        ->and($settings->get($scope, 'appearance', 'default_appearance'))->toBe('dark')
+        ->and(app(ProjectAppearanceService::class)->forMail()['logoUrl'])->toBeNull();
+
+    $this->put(route('appearance.update'), [...$payload, 'public_favicon_id' => $icon->id])->assertSessionHasNoErrors();
+    expect(app(ProjectAppearanceService::class)->shared()['faviconUrl'])->toEndWith('brand.ico');
 });
