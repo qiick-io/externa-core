@@ -10,6 +10,7 @@ declare(strict_types=1);
  */
 
 use App\Services\Authorization\ResourceGrantRollbackService;
+use App\Services\InstanceHealthService;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Schedule;
@@ -34,3 +35,5 @@ Schedule::when(static fn (): bool => ! app(ResourceGrantRollbackService::class)-
     // Revoked and long-expired OAuth rows; keeps refresh lineage until it expires (PurgeMcpOAuthTokensCommand).
     Schedule::command('passport:purge')->daily()->onOneServer()->withoutOverlapping();
 });
+
+Schedule::call(fn () => InstanceHealthService::recordSchedulerHeartbeat())->everyMinute()->name('instance-health:scheduler-heartbeat');

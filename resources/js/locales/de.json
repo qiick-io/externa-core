@@ -3530,5 +3530,30 @@
         "deleteConfirm": "Passkey entfernen",
         "unsupported": "Passkeys werden in diesem Browser nicht unterstützt.",
         "needHttps": "Passkeys benötigen HTTPS."
+    },
+    "instanceHealth": {
+        "title": "Instanzzustand",
+        "status": {
+            "ok": "OK",
+            "warning": "Warnung",
+            "failing": "Fehler"
+        },
+        "queue": "Warteschlange",
+        "scheduler": "Scheduler",
+        "database": "Datenbank",
+        "cache": "Cache",
+        "disk": "Speicher",
+        "version": "Version",
+        "queueDetail": "{{pending}} wartend, {{failed}} fehlgeschlagen",
+        "schedulerNever": "Nie gelaufen",
+        "schedulerLastRun": "Letzter Lauf {{time}}",
+        "schedulerLate": "Verspätet, letzter Lauf {{time}}",
+        "reachable": "Erreichbar",
+        "unreachable": "Nicht erreichbar",
+        "unavailable": "Nicht verfügbar",
+        "diskDetail": "{{percent}} belegt, {{free}} frei",
+        "versionDetail": "{{version}} · {{build}}",
+        "detailsInExcubia": "Details in Excubia",
+        "readFailed": "Der Zustand konnte nicht gelesen werden. Der Rest des Dashboards bleibt unverändert."
     }
 }

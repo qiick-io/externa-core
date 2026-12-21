@@ -8,6 +8,8 @@ import type {
     DashboardView,
     HealthMetrics,
 } from '@/components/dashboard/dashboard-types';
+import { InstanceHealthCard } from '@/components/instance-health-card';
+import type { InstanceHealthSnapshot } from '@/components/instance-health-card';
 import { PageLayout } from '@/components/layout/page-layout';
 import AppLayout from '@/layouts/app-layout';
 import { dashboard } from '@/routes';
@@ -17,6 +19,7 @@ type DashboardProps = DashboardOverviewMetrics & {
     health?: HealthMetrics;
     /** The tab, from the URL: `/dashboard` or `/dashboard/{view}`. */
     view: DashboardView;
+    instanceHealth?: InstanceHealthSnapshot | null;
 };
 
 /**
@@ -26,6 +29,7 @@ type DashboardProps = DashboardOverviewMetrics & {
 export default function Dashboard({
     health,
     view,
+    instanceHealth,
     ...overviewMetrics
 }: DashboardProps) {
     const { t } = useTranslation();
@@ -44,7 +48,12 @@ export default function Dashboard({
                 {view === 'health' ? (
                     <DashboardHealthPanel health={health} />
                 ) : (
-                    <DashboardOverviewPanel {...overviewMetrics} />
+                    <div className="flex flex-col gap-4">
+                        <DashboardOverviewPanel {...overviewMetrics} />
+                        {instanceHealth !== undefined ? (
+                            <InstanceHealthCard health={instanceHealth} />
+                        ) : null}
+                    </div>
                 )}
             </PageLayout>
         </AppLayout>

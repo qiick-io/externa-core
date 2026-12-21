@@ -50,7 +50,7 @@ Standards drift checks F48, F49 and F50. A product exception needs `reason`, `de
 
 ## Dashboard and long forms
 
-Dashboard widgets follow product needs. Use the shared KPI tile and compact empty panel where applicable. Long forms use the shared unsaved-changes guard.
+Dashboard widgets follow product needs. Use the shared KPI tile and compact empty panel where applicable. Every product also shows the admin-only instance health card last on the overview (app-ui `docs/dashboard.md`). Long forms use the shared unsaved-changes guard.
 
 ## Theme
 

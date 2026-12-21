@@ -1,0 +1,231 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Services;
+
+use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Date;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Queue;
+use Throwable;
+
+/**
+ * Current-state snapshot for the admin instance health card (app-ui docs/dashboard.md).
+ * Counts, times and percents only: never a hostname, connection string, secret or stack trace.
+ * A failed check returns null fields so the dashboard still renders. The Health tab keeps
+ * its own richer metrics; this card does not replace them.
+ */
+class InstanceHealthService
+{
+    public const CACHE_KEY = 'instance-health:snapshot';
+
+    public const SCHEDULER_CACHE_KEY = 'instance-health:scheduler-last-run';
+
+    private const CACHE_SECONDS = 30;
+
+    private const SCHEDULER_LATE_MINUTES = 5;
+
+    private const DISK_WARNING_PERCENT = 90;
+
+    private const DISK_FAILING_PERCENT = 95;
+
+    public function __construct(
+        private AppVersionService $appVersion,
+        private AppBuildService $appBuild,
+    ) {}
+
+    /**
+     * Records that the scheduler ran. Called every minute from the schedule; no table.
+     */
+    public static function recordSchedulerHeartbeat(): void
+    {
+        Cache::put(self::SCHEDULER_CACHE_KEY, Date::now()->getTimestamp(), now()->addDay());
+    }
+
+    /**
+     * @return array{
+     *     status: 'ok'|'warning'|'failing',
+     *     queue: array{status: 'ok'|'warning'|'failing', pending: int|null, failed: int|null},
+     *     scheduler: array{status: 'ok'|'warning'|'failing', lastRunAt: string|null, isLate: bool},
+     *     database: array{status: 'ok'|'warning'|'failing', isReachable: bool|null},
+     *     cache: array{status: 'ok'|'warning'|'failing', isReachable: bool|null},
+     *     disk: array{status: 'ok'|'warning'|'failing', freeBytes: int|null, usedPercent: int|null},
+     *     version: string,
+     *     buildId: string|null,
+     *     excubiaUrl: null
+     * }|null
+     */
+    public function snapshot(): ?array
+    {
+        try {
+            return Cache::remember(self::CACHE_KEY, self::CACHE_SECONDS, fn (): array => $this->compute());
+        } catch (Throwable) {
+            try {
+                return $this->compute();
+            } catch (Throwable) {
+                return null;
+            }
+        }
+    }
+
+    /**
+     * @return array{
+     *     status: 'ok'|'warning'|'failing',
+     *     queue: array{status: 'ok'|'warning'|'failing', pending: int|null, failed: int|null},
+     *     scheduler: array{status: 'ok'|'warning'|'failing', lastRunAt: string|null, isLate: bool},
+     *     database: array{status: 'ok'|'warning'|'failing', isReachable: bool|null},
+     *     cache: array{status: 'ok'|'warning'|'failing', isReachable: bool|null},
+     *     disk: array{status: 'ok'|'warning'|'failing', freeBytes: int|null, usedPercent: int|null},
+     *     version: string,
+     *     buildId: string|null,
+     *     excubiaUrl: null
+     * }
+     */
+    private function compute(): array
+    {
+        $queue = $this->queue();
+        $scheduler = $this->scheduler();
+        $database = $this->database();
+        $cache = $this->cache();
+        $disk = $this->disk();
+        $build = $this->appBuild->current();
+        $buildId = is_string($build) && $build !== ''
+            ? (preg_match('/^[0-9a-f]{7,40}$/', $build) === 1 ? substr($build, 0, 7) : mb_substr($build, 0, 40))
+            : null;
+
+        return [
+            'status' => $this->worst([$queue['status'], $scheduler['status'], $database['status'], $cache['status'], $disk['status']]),
+            'queue' => $queue,
+            'scheduler' => $scheduler,
+            'database' => $database,
+            'cache' => $cache,
+            'disk' => $disk,
+            'version' => $this->appVersion->current(),
+            'buildId' => $buildId,
+            'excubiaUrl' => null,
+        ];
+    }
+
+    /**
+     * @return array{status: 'ok'|'warning'|'failing', pending: int|null, failed: int|null}
+     */
+    private function queue(): array
+    {
+        try {
+            $pending = Queue::connection()->size();
+            $failed = (int) DB::table((string) config('queue.failed.table', 'failed_jobs'))->count();
+        } catch (Throwable) {
+            return ['status' => 'failing', 'pending' => null, 'failed' => null];
+        }
+
+        return [
+            'status' => $failed > 0 ? 'warning' : 'ok',
+            'pending' => $pending,
+            'failed' => $failed,
+        ];
+    }
+
+    /**
+     * @return array{status: 'ok'|'warning'|'failing', lastRunAt: string|null, isLate: bool}
+     */
+    private function scheduler(): array
+    {
+        try {
+            $timestamp = Cache::get(self::SCHEDULER_CACHE_KEY);
+        } catch (Throwable) {
+            return ['status' => 'failing', 'lastRunAt' => null, 'isLate' => true];
+        }
+
+        if (! is_int($timestamp)) {
+            return ['status' => 'failing', 'lastRunAt' => null, 'isLate' => true];
+        }
+
+        $lastRunAt = CarbonImmutable::createFromTimestamp($timestamp);
+        $isLate = $lastRunAt->lt(Date::now()->subMinutes(self::SCHEDULER_LATE_MINUTES));
+
+        return [
+            'status' => $isLate ? 'warning' : 'ok',
+            'lastRunAt' => $lastRunAt->toIso8601String(),
+            'isLate' => $isLate,
+        ];
+    }
+
+    /**
+     * @return array{status: 'ok'|'warning'|'failing', isReachable: bool|null}
+     */
+    private function database(): array
+    {
+        try {
+            DB::connection()->getPdo();
+            // raw-sql: reviewed — fixed readiness probe `select 1`
+            DB::select('select 1');
+
+            return ['status' => 'ok', 'isReachable' => true];
+        } catch (Throwable) {
+            return ['status' => 'failing', 'isReachable' => false];
+        }
+    }
+
+    /**
+     * @return array{status: 'ok'|'warning'|'failing', isReachable: bool|null}
+     */
+    private function cache(): array
+    {
+        try {
+            Cache::put('instance-health:cache-probe', 1, 10);
+            $isReachable = Cache::get('instance-health:cache-probe') === 1;
+
+            return [
+                'status' => $isReachable ? 'ok' : 'failing',
+                'isReachable' => $isReachable,
+            ];
+        } catch (Throwable) {
+            return ['status' => 'failing', 'isReachable' => false];
+        }
+    }
+
+    /**
+     * @return array{status: 'ok'|'warning'|'failing', freeBytes: int|null, usedPercent: int|null}
+     */
+    private function disk(): array
+    {
+        $path = storage_path();
+        $freeBytes = @disk_free_space($path);
+        $totalBytes = @disk_total_space($path);
+
+        if ($freeBytes === false || $totalBytes === false || $totalBytes <= 0) {
+            return ['status' => 'failing', 'freeBytes' => null, 'usedPercent' => null];
+        }
+
+        $usedPercent = (int) round((($totalBytes - $freeBytes) / $totalBytes) * 100);
+
+        return [
+            'status' => match (true) {
+                $usedPercent >= self::DISK_FAILING_PERCENT => 'failing',
+                $usedPercent >= self::DISK_WARNING_PERCENT => 'warning',
+                default => 'ok',
+            },
+            'freeBytes' => (int) $freeBytes,
+            'usedPercent' => $usedPercent,
+        ];
+    }
+
+    /**
+     * @param  list<'ok'|'warning'|'failing'>  $statuses
+     * @return 'ok'|'warning'|'failing'
+     */
+    private function worst(array $statuses): string
+    {
+        if (in_array('failing', $statuses, true)) {
+            return 'failing';
+        }
+
+        if (in_array('warning', $statuses, true)) {
+            return 'warning';
+        }
+
+        return 'ok';
+    }
+}

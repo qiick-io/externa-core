@@ -47,6 +47,9 @@
             "exports",
             "types"
         ],
+        "resources/js/components/instance-health-card.tsx": [
+            "types"
+        ],
         "resources/js/components/admin/data-table-content.tsx": [
             "exports"
         ]

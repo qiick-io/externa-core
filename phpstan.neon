@@ -65,5 +65,7 @@ parameters:
             errorIdentifier: externa.rawSql
             allowIn:
                 - 'app/Services/Health/ReadinessChecksService.php'
+                # Instance health card: the same fixed `select 1` probe as readiness.
+                - 'app/Services/InstanceHealthService.php'
                 # Users standard upgrade: CREATE UNIQUE INDEX on lower(email), a fixed statement.
                 - 'app/Services/Users/UserEmailNormalisationService.php'
