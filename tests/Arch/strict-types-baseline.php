@@ -131,7 +131,6 @@ return [
     'App\Http\Requests\Settings\ProfileDeleteRequest',
     'App\Http\Requests\Settings\TriggerDeployHooksRequest',
     'App\Http\Requests\Settings\TwoFactorAuthenticationRequest',
-    'App\Http\Requests\Settings\UpdateAppearanceSettingsRequest',
     'App\Http\Requests\Settings\UpdateAppearanceSidebarSettingsRequest',
     'App\Http\Requests\Settings\UpdateNotificationPreferencesRequest',
     'App\Http\Requests\Settings\UpdateProjectApiSettingsRequest',

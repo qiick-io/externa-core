@@ -3590,5 +3590,31 @@
         "deleteConfirm": "Rimuovi passkey",
         "unsupported": "Le passkey non sono supportate in questo browser.",
         "needHttps": "Le passkey richiedono HTTPS."
+    },
+    "instanceHealth": {
+        "title": "Salute dell'istanza",
+        "status": {
+            "ok": "OK",
+            "warning": "Avviso",
+            "failing": "In errore"
+        },
+        "queue": "Coda",
+        "scheduler": "Scheduler",
+        "database": "Database",
+        "cache": "Cache",
+        "disk": "Disco",
+        "version": "Versione",
+        "queueDetail": "{{pending}} in attesa, {{failed}} falliti",
+        "failedCapped": "{{failed}}+",
+        "schedulerNever": "Mai eseguito",
+        "schedulerLastRun": "Ultima esecuzione {{time}}",
+        "schedulerLate": "In ritardo, ultima esecuzione {{time}}",
+        "reachable": "Raggiungibile",
+        "unreachable": "Non raggiungibile",
+        "unavailable": "Non disponibile",
+        "diskDetail": "{{percent}} usato, {{free}} liberi",
+        "versionDetail": "{{version}} · {{build}}",
+        "detailsInExcubia": "Dettagli in Excubia",
+        "readFailed": "Impossibile leggere la salute. Il resto della dashboard non cambia."
     }
 }

@@ -9,6 +9,7 @@ use App\Enums\PermissionEnum;
 use App\Enums\ThemePresetEnum;
 use App\Models\File;
 use App\Services\Authorization\EffectivePermissionResolverService;
+use App\Services\Settings\ProjectAppearanceService;
 use App\Services\Settings\SettingsRepositoryService;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
@@ -49,48 +50,35 @@ class UpdateAppearanceSettingsRequest extends FormRequest
     }
 
     /**
-     * Normalize empty strings to null and ensure file ids point at files (not folders).
-     *
-     * A new branding assignment must be a raster image. An already stored legacy SVG id
-     * may stay selected so an unrelated appearance save does not fail.
+     * Validate newly selected branding files and let existing IDs round-trip through the form.
      */
     public function withValidator(Validator $validator): void
     {
         $validator->after(function (Validator $validator): void {
-            $storedIds = [
-                'project_logo_id' => $this->storedAppearanceId('project_logo'),
-                'project_logo_dark_id' => $this->storedAppearanceId('project_logo_dark'),
-                'public_favicon_id' => $this->storedAppearanceId('public_favicon'),
-            ];
+            $current = app(ProjectAppearanceService::class)->raw();
 
             foreach ([
-                'project_logo_id',
-                'project_logo_dark_id',
-                'public_favicon_id',
-            ] as $field) {
+                'project_logo_id' => 'project_logo',
+                'project_logo_dark_id' => 'project_logo_dark',
+                'public_favicon_id' => 'public_favicon',
+            ] as $field => $setting) {
                 $id = $this->input($field);
 
-                if ($id === null || $id === '') {
+                if ($id === null || $id === '' || $validator->errors()->has($field)) {
                     continue;
                 }
 
-                $file = File::query()->find($id);
+                $file = File::query()->find($this->integer($field));
 
                 if ($file === null || $file->type !== FileTypeEnum::File) {
-                    $validator->errors()->add($field, 'The selected file is invalid.');
+                    $validator->errors()->add($field, __('The selected file is invalid.'));
 
                     continue;
                 }
 
-                $submittedId = (int) $id;
-                $storedId = $storedIds[$field];
-
-                if ($storedId !== null && $submittedId === $storedId) {
-                    continue;
-                }
-
-                if (! $this->isAllowedBrandingFile($field, $file)) {
-                    $validator->errors()->add($field, 'The selected file must be a supported raster image.');
+                // Preserve unchanged legacy settings while their URLs fall back to built-in branding.
+                if ((int) ($current[$setting] ?? 0) !== $file->id && ! ProjectAppearanceService::isBrandingImage($file)) {
+                    $validator->errors()->add($field, __('Select a PNG, JPEG, WebP or ICO image.'));
                 }
             }
         });
@@ -147,42 +135,6 @@ class UpdateAppearanceSettingsRequest extends FormRequest
         if ($merge !== []) {
             $this->merge($merge);
         }
-    }
-
-    /**
-     * Currently stored branding file id, or null when none is assigned.
-     */
-    private function storedAppearanceId(string $key): ?int
-    {
-        $stored = app(SettingsRepositoryService::class)->get(
-            SettingsRepositoryService::SCOPE_PROJECT,
-            'appearance',
-            $key,
-        );
-
-        return is_numeric($stored) ? (int) $stored : null;
-    }
-
-    /**
-     * New logo and favicon assignments follow the fleet raster rule. SVG stays rejected
-     * even when file uploads opted into SVG.
-     */
-    private function isAllowedBrandingFile(string $field, File $file): bool
-    {
-        $mimeType = is_string($file->mime_type) ? strtolower($file->mime_type) : '';
-        $extension = is_string($file->extension) && $file->extension !== ''
-            ? strtolower($file->extension)
-            : strtolower(pathinfo((string) $file->name, PATHINFO_EXTENSION));
-
-        if (in_array($extension, ['svg', 'svgz'], true) || $mimeType === 'image/svg+xml') {
-            return false;
-        }
-
-        $allowedMimeTypes = $field === 'public_favicon_id'
-            ? ['image/png', 'image/jpeg', 'image/webp', 'image/x-icon', 'image/vnd.microsoft.icon']
-            : ['image/png', 'image/jpeg', 'image/webp'];
-
-        return in_array($mimeType, $allowedMimeTypes, true);
     }
 
     /**

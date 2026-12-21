@@ -9,6 +9,14 @@ Version source of truth: `composer.json` `version` (mirrored in `package.json`).
 
 ## [Unreleased]
 
+### Added
+
+- Dashboard overview: admin-only **instance health** card (#998). Current queue, scheduler, database, cache, disk, version and build, aligned with the shared app-ui card. The Health tab is unchanged. Only an instance super-admin receives the snapshot, including a grant that comes from an instance group. A failed-jobs count that hits the cap shows as `999+`.
+
+### Security
+
+- Composer lock: `phpseclib/phpseclib` 4.0.5 and `mtdowling/jmespath.php` 2.11.0 so `composer audit` stays green on the high advisories published for those packages.
+
 ### Changed
 
 - **Laravel Boost fleet standard** (Team Leader item, 2026-12-16). `laravel/boost` `^2.10` in `require-dev` with shared `boost.json` (`guidelines: false`, `mcp: true`), skills under `.github/skills`, and `docs/agents/laravel-boost.md` linked from `AGENTS.md`. Production installs stay `--no-dev`.
@@ -51,7 +59,6 @@ Version source of truth: `composer.json` `version` (mirrored in `package.json`).
 
 ### Security
 
-- **Composer lock updates for same-day high advisories.** `phpseclib/phpseclib` 4.0.4 → 4.0.5 and `mtdowling/jmespath.php` 2.9.2 → 2.9.4, so `composer audit` reports no high findings.
 - **MCP OAuth authorization callbacks identify their issuer** ([RFC 9207](https://www.rfc-editor.org/rfc/rfc9207.html)). Success and error redirects include `iss`, and authorization server discovery advertises support. See [the upgrade note](UPGRADING.md#mcp-oauth-callback-issuer) for client validation.
 - **Production HTTPS web responses now send `Strict-Transport-Security: max-age=31536000` by default** ([fleet rule F56](https://github.com/qiick-io/app-ui/pull/462)). If your reverse proxy terminates TLS, configure `TRUSTED_PROXIES` so Laravel recognises HTTPS. If the proxy already sets HSTS, use the same value and configure it to replace the upstream header, or set `SECURITY_HSTS_ENABLED=false` and let the proxy supply the fleet value.
 
