@@ -48,12 +48,26 @@ import {
 import { STRING_LIMITS } from '@/lib/string-limits';
 import type { AdminFileRow, FileBreadcrumb } from '@/types/files';
 
+const BRANDING_IMAGE_TYPES = new Map([
+    ['png', ['image/png']],
+    ['jpg', ['image/jpeg']],
+    ['jpeg', ['image/jpeg']],
+    ['webp', ['image/webp']],
+    ['ico', ['image/x-icon', 'image/vnd.microsoft.icon']],
+]);
+
+const brandingImageAccept = Array.from(
+    BRANDING_IMAGE_TYPES.keys(),
+    (extension) => '.' + extension,
+).join(',');
+
 type FilePickerDrawerProps = {
     open: boolean;
     onOpenChange: (open: boolean) => void;
     /** Always receives an array; single-pick mode passes one file then closes. */
     onSelect: (files: AdminFileRow[]) => void;
     acceptImagesOnly?: boolean;
+    isRasterBrandingOnly?: boolean;
     /** Toggle multi-select; confirm via footer instead of closing on first click. */
     multiple?: boolean;
     /** Drawer title; defaults to the translated "Choose file". */
@@ -68,6 +82,7 @@ export function FilePickerDrawer({
     onOpenChange,
     onSelect,
     acceptImagesOnly = false,
+    isRasterBrandingOnly = false,
     multiple = false,
     title,
 }: FilePickerDrawerProps) {
@@ -244,7 +259,20 @@ export function FilePickerDrawer({
 
         try {
             for (const file of fileList) {
-                if (acceptImagesOnly && !file.type.startsWith('image/')) {
+                if (isRasterBrandingOnly) {
+                    const extension = file.name.split('.').pop()?.toLowerCase();
+
+                    if (
+                        !file.name.includes('.') ||
+                        !extension ||
+                        !BRANDING_IMAGE_TYPES.has(extension)
+                    ) {
+                        continue;
+                    }
+                } else if (
+                    acceptImagesOnly &&
+                    !file.type.startsWith('image/')
+                ) {
                     continue;
                 }
 
@@ -266,9 +294,26 @@ export function FilePickerDrawer({
         }
     };
 
-    const visibleFiles = acceptImagesOnly
-        ? files.filter((file) => file.type === 'folder' || isImageFile(file))
-        : files;
+    const visibleFiles = files.filter((file) => {
+        if (file.type === 'folder') {
+            return true;
+        }
+
+        if (isRasterBrandingOnly) {
+            const extension = file.storage_path
+                ?.split('.')
+                .pop()
+                ?.toLowerCase();
+
+            return Boolean(
+                extension &&
+                file.mime_type &&
+                BRANDING_IMAGE_TYPES.get(extension)?.includes(file.mime_type),
+            );
+        }
+
+        return !acceptImagesOnly || isImageFile(file);
+    });
 
     const hasMore = page < lastPage;
 
@@ -339,6 +384,11 @@ export function FilePickerDrawer({
                     </Breadcrumb>
 
                     <FileDropzone
+                        accept={
+                            isRasterBrandingOnly
+                                ? brandingImageAccept
+                                : undefined
+                        }
                         compact
                         showInlineEmptyState
                         disabled={uploading}

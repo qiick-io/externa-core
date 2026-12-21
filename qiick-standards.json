@@ -132,6 +132,9 @@
         "manage-passkeys",
         "confirm-destructive-dialog"
     ],
+    "conformance": {
+        "hasBrandingUploads": true
+    },
     "settingsUi": {
         "apiKeys": [
             "resources/js/pages/settings/api-keys.tsx",
