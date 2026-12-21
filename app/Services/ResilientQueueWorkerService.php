@@ -127,7 +127,17 @@ final class ResilientQueueWorkerService extends Worker
         // SIGTERM or queue:restart can arrive during backoff; exit before reserving another job.
         [$status, $reason] = parent::stopIfNecessary($options, $lastRestart, $startTime, $job) ?? [null, null];
 
+        // The restart-key lookup can fail or receive SIGTERM after the first stop check.
+        $this->disconnect = null;
+
         // A failed reservation cannot prove that the queue is empty.
+        if ($status !== null && ! in_array($reason, [WorkerStopReason::QueueEmpty, WorkerStopReason::QueueEmptyFor], true)) {
+            return [$status, $reason];
+        }
+
+        [$status, $reason] = parent::stopIfNecessary($options, $lastRestart, $startTime, $job) ?? [null, null];
+        $this->disconnect = null;
+
         if ($status !== null && ! in_array($reason, [WorkerStopReason::QueueEmpty, WorkerStopReason::QueueEmptyFor], true)) {
             return [$status, $reason];
         }

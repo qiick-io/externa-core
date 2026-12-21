@@ -215,6 +215,103 @@ it('honors queue:restart during backoff without reserving another job', function
     expect($stop?->reason)->toBe(WorkerStopReason::ReceivedRestartSignal)->and($jobPolls)->toBe(1);
 });
 
+it('does not exit as a lost connection when a post-backoff restart lookup fails and the next poll succeeds', function (): void {
+    Sleep::fake();
+    $failedBackoffs = 0;
+    $shouldFailNextRestartRead = false;
+    $jobPolls = 0;
+    $store = Mockery::mock(DatabaseStore::class);
+    $store->shouldReceive('getConnection')->andReturn(DB::connection('mysql'));
+    $store->shouldReceive('get')->with('illuminate:queue:restart')->andReturnUsing(function () use (&$shouldFailNextRestartRead): ?int {
+        if ($shouldFailNextRestartRead) {
+            $shouldFailNextRestartRead = false;
+            throw queueRecoveryDatabaseError(2006);
+        }
+
+        return null;
+    });
+    $this->app->instance('cache.store', new Repository($store));
+
+    Queue::connection('database')->push(CallQueuedClosure::create(static function (): void {
+        $jobRuns = (int) Cache::store('array')->get('worker-test-ran', 0);
+        Cache::store('array')->put('worker-test-ran', $jobRuns + 1);
+    }));
+    Queue::connection('database')->push(CallQueuedClosure::create(static function (): void {
+        $jobRuns = (int) Cache::store('array')->get('worker-test-ran', 0);
+        Cache::store('array')->put('worker-test-ran', $jobRuns + 1);
+    }));
+    $stop = null;
+    Event::listen(WorkerStopping::class, function (WorkerStopping $event) use (&$stop): void {
+        $stop = $event;
+    });
+    Worker::popUsing('recovery-test', function (callable $pop, string $queue) use (&$jobPolls): ?Job {
+        if (++$jobPolls <= 7) {
+            throw queueRecoveryDatabaseError(2006);
+        }
+
+        return $pop($queue);
+    });
+    Sleep::whenFakingSleep(function () use (&$failedBackoffs, &$shouldFailNextRestartRead): void {
+        if (++$failedBackoffs === 7) {
+            $shouldFailNextRestartRead = true;
+        }
+    });
+
+    try {
+        $this->artisan('queue:work', ['connection' => 'database', '--name' => 'recovery-test', '--sleep' => 0, '--max-jobs' => 2, '--memory' => 0])
+            ->assertSuccessful();
+    } finally {
+        Worker::popUsing('recovery-test', null);
+    }
+
+    expect($stop?->reason)->toBe(WorkerStopReason::MaxJobsExceeded)
+        ->and($stop?->jobsProcessed)->toBe(2)
+        ->and($jobPolls)->toBe(9)
+        ->and(Cache::store('array')->get('worker-test-ran'))->toBe(2);
+});
+
+it('exits on SIGTERM during the post-backoff restart lookup without reserving another job', function (): void {
+    if (! function_exists('pcntl_async_signals') || ! function_exists('posix_kill')) {
+        $this->markTestSkipped('pcntl and posix are required to deliver SIGTERM.');
+    }
+
+    Sleep::fake();
+    $hasEnteredBackoff = false;
+    $hasSentStopSignal = false;
+    $jobPolls = 0;
+    $store = Mockery::mock(DatabaseStore::class);
+    $store->shouldReceive('getConnection')->andReturn(DB::connection('mysql'));
+    $store->shouldReceive('get')->with('illuminate:queue:restart')->andReturnUsing(function () use (&$hasEnteredBackoff, &$hasSentStopSignal): ?int {
+        if ($hasEnteredBackoff && ! $hasSentStopSignal) {
+            $hasSentStopSignal = true;
+            posix_kill(posix_getpid(), SIGTERM);
+        }
+
+        return null;
+    });
+    $this->app->instance('cache.store', new Repository($store));
+    $stop = null;
+    Event::listen(WorkerStopping::class, function (WorkerStopping $event) use (&$stop): void {
+        $stop = $event;
+    });
+    Worker::popUsing('recovery-test', function () use (&$jobPolls): never {
+        $jobPolls++;
+        throw queueRecoveryDatabaseError(2006);
+    });
+    Sleep::whenFakingSleep(function () use (&$hasEnteredBackoff): void {
+        $hasEnteredBackoff = true;
+    });
+
+    try {
+        $this->artisan('queue:work', ['connection' => 'database', '--name' => 'recovery-test', '--sleep' => 0, '--stop-when-empty' => true, '--memory' => 0])
+            ->assertSuccessful();
+    } finally {
+        Worker::popUsing('recovery-test', null);
+    }
+
+    expect($stop?->reason)->toBe(WorkerStopReason::Interrupted)->and($jobPolls)->toBe(1);
+});
+
 it('reconnects the database driver after disconnect and then acknowledges a reserved job', function (): void {
     if (! DB::connection() instanceof MySqlConnection) {
         $this->markTestSkipped('Disconnecting SQLite in-memory drops the migrated schema.');
@@ -233,7 +330,7 @@ it('reconnects the database driver after disconnect and then acknowledges a rese
         Cache::store('array')->put('worker-reconnect-ran', true);
     }));
 
-    $this->artisan('queue:work', ['connection' => 'database', '--once' => true, '--memory' => 0])
+    $this->artisan('queue:work', ['connection' => 'database', '--sleep' => 0, '--max-jobs' => 1, '--memory' => 0])
         ->assertSuccessful();
 
     expect($connection->getPdo())->not->toBeNull()
@@ -251,13 +348,13 @@ it('leaves a reserved database job unacknowledged when processing fails after th
         }
     }));
 
-    $this->artisan('queue:work', ['connection' => 'database', '--once' => true, '--tries' => 3, '--memory' => 0])
+    $this->artisan('queue:work', ['connection' => 'database', '--sleep' => 0, '--max-jobs' => 1, '--tries' => 3, '--memory' => 0])
         ->assertSuccessful();
 
     expect(Cache::store('array')->get('worker-ack-runs'))->toBe(1)
         ->and(DB::table('jobs')->count())->toBe(1);
 
-    $this->artisan('queue:work', ['connection' => 'database', '--once' => true, '--tries' => 3, '--memory' => 0])
+    $this->artisan('queue:work', ['connection' => 'database', '--sleep' => 0, '--max-jobs' => 1, '--tries' => 3, '--memory' => 0])
         ->assertSuccessful();
 
     expect(Cache::store('array')->get('worker-ack-runs'))->toBe(2)
@@ -288,7 +385,7 @@ it('reconnects MySQL after the driver drops the cache connection used for the re
     $connection->disconnect();
     expect($connection->getRawPdo())->toBeNull();
 
-    $this->artisan('queue:work', ['connection' => 'database', '--once' => true, '--memory' => 0])
+    $this->artisan('queue:work', ['connection' => 'database', '--sleep' => 0, '--max-jobs' => 1, '--memory' => 0])
         ->assertSuccessful();
 
     expect($connection->getPdo())->not->toBeNull()
