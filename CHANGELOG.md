@@ -64,7 +64,7 @@ Version source of truth: `composer.json` `version` (mirrored in `package.json`).
 
 ### Fixed
 
-- **Transactional mail falls back to a public PNG logo** (#999). When no usable logo is stored, including after a settings reset or when the media record outlives the file, the header now shows the shipped `apple-touch-icon.png` instead of a broken image. An uploaded PNG, JPEG or WebP is delivered as a public HTTPS PNG, and the image keeps its aspect ratio. An uploaded SVG stays in the UI. New branding assignments accept raster files only.
+- **Transactional mail falls back to a public PNG logo** (#999). When no usable logo is stored, including after a settings reset or when the media record outlives the file, the header now shows the shipped `apple-touch-icon.png` instead of a broken image. An uploaded PNG or JPEG is served as a public HTTPS URL, and the image keeps its aspect ratio. WebP and SVG stay in the UI.
 
 - **Collapsible group and form sections use one trigger with a rotating chevron** (app-ui #430 pattern). `group_detail` no longer exposes two tab stops (label and chevron), and form-layout collapsible sections rotate the chevron when open. Collapsed fields stay force-mounted so Save still posts their values, stay out of the tab order via `inert`, and the existing item-form focus-first-invalid reveal path opens a closed `group_detail` before focusing a required field after a failed Save. Full `CollapsibleSection` adoption waits on optional `forceMount` and `headerAction` in app-ui.
 - Forms: adopt `@qiick/use-focus-first-invalid` on long drawers and settings forms so server validation errors scroll into view and receive focus (WCAG 3.3.1; app-ui #459).

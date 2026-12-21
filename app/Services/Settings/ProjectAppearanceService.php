@@ -8,8 +8,8 @@ use App\Enums\ThemePresetEnum;
 use App\Models\File;
 use App\Services\Css\ContrastingForegroundService;
 use App\Services\FileTransformService;
-use App\Services\MailLogoService;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Storage;
 
 /**
  * Resolves project appearance settings into public Inertia / Blade payloads.
@@ -188,10 +188,10 @@ class ProjectAppearanceService
     /**
      * Light-theme branding for transactional mail (reset / verify / MailMessage).
      *
-     * The logo URL is always a public absolute HTTPS PNG that mail clients can fetch.
-     * JPEG and WebP uploads are delivered as a PNG rendition. An uploaded SVG stays in
-     * the UI. When no usable logo is stored, including after a settings reset or when
-     * the media record outlives the file, the shipped `apple-touch-icon.png` is used.
+     * The logo URL is a public absolute HTTPS PNG or JPEG that mail clients can fetch.
+     * WebP and SVG stay in the UI. When no usable logo is stored, including after a
+     * settings reset or when the media record outlives the file, the shipped
+     * `apple-touch-icon.png` is used.
      *
      * @return array{
      *     name: string,
@@ -211,10 +211,61 @@ class ProjectAppearanceService
 
         return [
             'name' => app(ProjectSettingsService::class)->general()->displayName(),
-            'logoUrl' => app(MailLogoService::class)->url(),
+            'logoUrl' => $this->mailLogoUrl(),
             'primaryColor' => $primary,
             'primaryForeground' => $foreground,
         ];
+    }
+
+    /**
+     * Public HTTPS URL of the stored PNG or JPEG logo, or the shipped default PNG.
+     */
+    private function mailLogoUrl(): string
+    {
+        $fileId = $this->intOrNull($this->raw()['project_logo'] ?? null);
+        $file = $fileId === null ? null : File::query()->find($fileId);
+
+        if ($file instanceof File && $file->isFile() && ! $file->isEffectivelyPrivate()) {
+            $mimeType = is_string($file->mime_type) ? strtolower($file->mime_type) : '';
+            $storagePath = is_string($file->storage_path) ? $file->storage_path : '';
+            $publicUrl = $this->fileTransform->publicUrl($file);
+
+            if (
+                in_array($mimeType, ['image/png', 'image/jpeg'], true)
+                && $storagePath !== ''
+                && Storage::disk($file->disk)->exists($storagePath)
+                && is_string($publicUrl)
+                && $publicUrl !== ''
+            ) {
+                return $this->publicHttpsUrl($publicUrl);
+            }
+        }
+
+        return $this->publicHttpsUrl('/apple-touch-icon.png');
+    }
+
+    /**
+     * Root a URL or path in the configured public origin and force the HTTPS scheme.
+     */
+    private function publicHttpsUrl(string $urlOrPath): string
+    {
+        $origin = rtrim((string) config('app.url'), '/');
+
+        if (str_starts_with($origin, 'http://')) {
+            $origin = 'https://'.substr($origin, 7);
+        } elseif (! str_starts_with($origin, 'https://')) {
+            $origin = 'https://'.$origin;
+        }
+
+        if (str_starts_with($urlOrPath, 'https://')) {
+            return $urlOrPath;
+        }
+
+        if (str_starts_with($urlOrPath, 'http://')) {
+            return 'https://'.substr($urlOrPath, 7);
+        }
+
+        return $origin.'/'.ltrim($urlOrPath, '/');
     }
 
     /**

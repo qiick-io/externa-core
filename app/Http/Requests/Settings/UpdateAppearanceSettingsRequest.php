@@ -67,18 +67,6 @@ class UpdateAppearanceSettingsRequest extends FormRequest
 
                 if ($file === null || $file->type !== FileTypeEnum::File) {
                     $validator->errors()->add($field, 'The selected file is invalid.');
-
-                    continue;
-                }
-
-                $mimeType = is_string($file->mime_type) ? strtolower($file->mime_type) : '';
-                $allowedMimeTypes = $field === 'public_favicon_id'
-                    ? ['image/png', 'image/jpeg', 'image/webp', 'image/x-icon', 'image/vnd.microsoft.icon']
-                    : ['image/png', 'image/jpeg', 'image/webp'];
-
-                // Raster only: SVG uploads are rejected because regex SVG filters are bypassable.
-                if (! in_array($mimeType, $allowedMimeTypes, true)) {
-                    $validator->errors()->add($field, 'The selected file must be a supported raster image.');
                 }
             }
         });

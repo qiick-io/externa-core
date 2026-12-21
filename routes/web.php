@@ -15,7 +15,6 @@ use App\Http\Controllers\Auth\OidcStepUpController;
 use App\Http\Controllers\Auth\SetupController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\GlobalSearchController;
-use App\Http\Controllers\MailLogoController;
 use App\Http\Controllers\NotificationController;
 use App\Services\Auth\HomePathService;
 use Illuminate\Http\Request;
@@ -30,9 +29,6 @@ Route::get('/', function () {
 })->name('home');
 
 Route::get('setup', [SetupController::class, 'show'])->name('setup.show');
-
-// Public PNG for transactional mail clients, which fetch the header logo with no cookies.
-Route::get('mail/logo.png', MailLogoController::class)->name('mail.logo');
 
 Route::middleware('throttle:setup')->prefix('setup')->name('setup.')->group(function (): void {
     Route::post('validate', [SetupController::class, 'validateLink'])->name('validate');
