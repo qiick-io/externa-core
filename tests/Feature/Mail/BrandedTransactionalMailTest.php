@@ -161,6 +161,22 @@ test('mail roots an uploaded logo in the public APP_URL when the file URL base i
         ->not->toContain('internal.externa');
 });
 
+test('mail logo URL keeps an APP_URL path prefix once', function () {
+    config([
+        'app.url' => 'https://externa.test/externa',
+        'filesystems.disks.assets.url' => 'http://internal.externa/externa/storage/assets',
+    ]);
+    seedMailBrandingAppearance();
+
+    $user = User::factory()->create();
+    $html = (new ResetPassword('test-token'))->toMail($user)->render()->toHtml();
+
+    expect($html)
+        ->toContain('https://externa.test/externa/storage/assets/branding/mail-logo.png')
+        ->not->toContain('/externa/externa/')
+        ->not->toContain('internal.externa');
+});
+
 test('mail falls back to the shipped PNG logo when the stored logo is SVG or WebP', function () {
     $repository = app(SettingsRepositoryService::class);
     $repository->setMany(SettingsRepositoryService::SCOPE_PROJECT, 'project', [

@@ -10,6 +10,7 @@ use App\Models\File;
 use App\Models\FileVersion;
 use App\Services\FileTransformService;
 use App\Services\Security\PlainTextSanitizerService;
+use App\Services\Settings\ProjectAppearanceService;
 use App\Services\Uploads\MimeTypeValidatorService;
 use App\Services\Uploads\SafeUploadMimeService;
 use App\Services\Webhooks\OutboundWebhookDispatcherService;
@@ -28,6 +29,7 @@ class FileUploadService
     public function __construct(
         private readonly FileStorageService $storage,
         private readonly FileTreeService $tree,
+        private readonly ProjectAppearanceService $appearance,
     ) {}
 
     /**
@@ -127,6 +129,7 @@ class FileUploadService
         $originalName = $uploadedFile->getClientOriginalName();
         $sniffed = MimeTypeValidatorService::assertAllowedPath($originalName, $absolutePath, 'file');
         $mimeType = SafeUploadMimeService::assertFilePoolAllowed($originalName, $sniffed, 'file');
+        $this->assertBrandingReplacementIsNotSvg($file, $originalName, $mimeType);
         $fileHash = $this->hashPathSha256($absolutePath);
 
         app(FileTransformService::class)->clearTransforms($file);
@@ -362,5 +365,26 @@ class FileUploadService
     private function isLocalDisk(string $disk): bool
     {
         return Config::get("filesystems.disks.{$disk}.driver", '') === 'local';
+    }
+
+    /**
+     * Assigned branding keeps a stored legacy SVG until it is replaced. A replacement
+     * must be raster even when the media pool allows SVG.
+     *
+     * @throws ValidationException
+     */
+    private function assertBrandingReplacementIsNotSvg(File $file, string $fileName, string $mimeType): void
+    {
+        if (! $this->appearance->isAssignedBrandingFile($file)) {
+            return;
+        }
+
+        $extension = strtolower(pathinfo($fileName, PATHINFO_EXTENSION));
+
+        if (in_array($extension, ['svg', 'svgz'], true) || strtolower($mimeType) === 'image/svg+xml') {
+            throw ValidationException::withMessages([
+                'file' => [__('Branding files cannot be replaced with an SVG.')],
+            ]);
+        }
     }
 }

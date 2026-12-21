@@ -276,12 +276,17 @@ class ProjectAppearanceService
         $basePath = parse_url($diskUrl, PHP_URL_PATH);
         $basePath = is_string($basePath) ? $basePath : '';
 
-        return rtrim($basePath, '/').'/'.ltrim($storagePath, '/');
+        return $this->pathWithoutAppUrlPrefix(
+            rtrim($basePath, '/').'/'.ltrim($storagePath, '/'),
+        );
     }
 
     /**
      * Root a path in the configured public HTTPS origin. Mail clients fetch this URL
      * with no cookies, so the host must be APP_URL, never FILE_PUBLIC_URL_BASE.
+     *
+     * The APP_URL path is applied here once. Disk URLs inherit that path from
+     * FILE_PUBLIC_URL_BASE, so mailLogoPath strips it before this join.
      */
     private function publicHttpsUrl(string $path): string
     {
@@ -294,6 +299,43 @@ class ProjectAppearanceService
         }
 
         return $origin.'/'.ltrim($path, '/');
+    }
+
+    /**
+     * Whether this file is currently assigned as a project logo, dark logo or favicon.
+     */
+    public function isAssignedBrandingFile(File $file): bool
+    {
+        $raw = $this->raw();
+
+        foreach (['project_logo', 'project_logo_dark', 'public_favicon'] as $appearanceKey) {
+            if ($this->intOrNull($raw[$appearanceKey] ?? null) === $file->id) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Disk URLs copy the APP_URL path. Strip it so publicHttpsUrl can add APP_URL once.
+     */
+    private function pathWithoutAppUrlPrefix(string $diskPath): string
+    {
+        $appPath = parse_url((string) config('app.url'), PHP_URL_PATH);
+        $prefix = is_string($appPath) ? rtrim($appPath, '/') : '';
+
+        if ($prefix === '' || $prefix === '/') {
+            return $diskPath;
+        }
+
+        if ($diskPath === $prefix || str_starts_with($diskPath, $prefix.'/')) {
+            $relativePath = substr($diskPath, strlen($prefix));
+
+            return $relativePath === '' ? '/' : $relativePath;
+        }
+
+        return $diskPath;
     }
 
     /**
