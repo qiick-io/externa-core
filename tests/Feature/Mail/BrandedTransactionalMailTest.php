@@ -82,7 +82,7 @@ test('mail falls back to mark v3 teal when project color unset', function () {
         ->toContain('#0E7C86');
 });
 
-test('mail falls back to project name text when logo unset', function () {
+test('mail falls back to the shipped PNG logo when no logo is stored', function () {
     app(SettingsRepositoryService::class)->setMany(SettingsRepositoryService::SCOPE_PROJECT, 'project', [
         'name' => 'Text Only Project',
     ]);
@@ -97,8 +97,37 @@ test('mail falls back to project name text when logo unset', function () {
     expect($html)
         ->toContain('Text Only Project')
         ->toContain('#00aa55')
-        ->not->toContain('laravel.com/img/notification-logo')
-        ->not->toContain('class="logo"');
+        ->toContain('class="logo"')
+        ->toContain('/apple-touch-icon.png')
+        ->not->toContain('laravel.com/img/notification-logo');
+});
+
+test('mail falls back to the shipped PNG logo when the stored logo is SVG', function () {
+    $repository = app(SettingsRepositoryService::class);
+    $repository->setMany(SettingsRepositoryService::SCOPE_PROJECT, 'project', [
+        'name' => 'Svg Logo Project',
+    ]);
+
+    $logo = File::query()->create([
+        'type' => FileTypeEnum::File,
+        'name' => 'mail-logo.svg',
+        'path' => '/mail-logo.svg',
+        'disk' => 'assets',
+        'storage_path' => 'branding/mail-logo.svg',
+        'mime_type' => 'image/svg+xml',
+    ]);
+
+    $repository->setMany(SettingsRepositoryService::SCOPE_PROJECT, 'appearance', [
+        'project_color' => '#00aa55',
+        'project_logo' => $logo->id,
+    ]);
+
+    $user = User::factory()->create();
+    $html = (new ResetPassword('test-token'))->toMail($user)->render()->toHtml();
+
+    expect($html)
+        ->toContain('/apple-touch-icon.png')
+        ->not->toContain('mail-logo.svg');
 });
 
 test('database notifications stay unaffected by mail branding', function () {

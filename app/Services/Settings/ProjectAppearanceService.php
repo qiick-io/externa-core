@@ -187,12 +187,13 @@ class ProjectAppearanceService
     /**
      * Light-theme branding for transactional mail (reset / verify / MailMessage).
      *
-     * Logo URL is whatever the assets (or FILE_PUBLIC_URL_BASE) disk exposes — must be
-     * an absolute URL reachable by email clients (public disk / CDN / S3), not localhost in prod.
+     * The logo URL is always a public absolute PNG or JPEG that mail clients can fetch.
+     * An uploaded SVG or WebP stays in the UI. When no usable logo is stored, including
+     * after a settings reset, the shipped `apple-touch-icon.png` is used.
      *
      * @return array{
      *     name: string,
-     *     logoUrl: string|null,
+     *     logoUrl: string,
      *     primaryColor: string,
      *     primaryForeground: string
      * }
@@ -208,10 +209,24 @@ class ProjectAppearanceService
 
         return [
             'name' => app(ProjectSettingsService::class)->general()->displayName(),
-            'logoUrl' => $this->absolutePublicUrl($shared['logoUrl'] ?? null),
+            'logoUrl' => $this->mailLogoUrl($shared['logoUrl'] ?? null),
             'primaryColor' => $primary,
             'primaryForeground' => $foreground,
         ];
+    }
+
+    private function mailLogoUrl(mixed $logoUrl): string
+    {
+        $absoluteUrl = $this->absolutePublicUrl(is_string($logoUrl) ? $logoUrl : null);
+        $fileId = $this->intOrNull($this->raw()['project_logo'] ?? null);
+        $file = $fileId === null ? null : File::query()->find($fileId);
+        $mimeType = is_string($file?->mime_type) ? strtolower($file->mime_type) : '';
+
+        if ($absoluteUrl !== null && in_array($mimeType, ['image/png', 'image/jpeg'], true)) {
+            return $absoluteUrl;
+        }
+
+        return url('/apple-touch-icon.png');
     }
 
     /**
