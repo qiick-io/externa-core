@@ -235,6 +235,69 @@ test('dark project logo is optional when updating appearance', function () {
         );
 });
 
+test('appearance save keeps an unchanged legacy SVG logo assignment', function () {
+    $user = grantAppearancePermissions(User::factory()->create(), [
+        PermissionEnum::CanManageProjectSettings->value,
+    ]);
+
+    $logo = File::query()->create([
+        'type' => FileTypeEnum::File,
+        'name' => 'legacy-logo.svg',
+        'path' => '/legacy-logo.svg',
+        'disk' => 'assets',
+        'storage_path' => 'legacy-logo.svg',
+        'mime_type' => 'image/svg+xml',
+    ]);
+
+    $repository = app(SettingsRepositoryService::class);
+    $repository->set(SettingsRepositoryService::SCOPE_PROJECT, 'appearance', 'project_logo', $logo->id);
+
+    $this->actingAs($user)
+        ->put(route('appearance.update'), [
+            'project_color' => '#112233',
+            'project_logo_id' => $logo->id,
+            'project_logo_dark_id' => null,
+            'public_favicon_id' => null,
+            'default_appearance' => 'dark',
+        ])
+        ->assertSessionHasNoErrors()
+        ->assertRedirect(route('appearance.edit'));
+
+    expect($repository->get(SettingsRepositoryService::SCOPE_PROJECT, 'appearance', 'project_logo'))
+        ->toBe($logo->id)
+        ->and($repository->get(SettingsRepositoryService::SCOPE_PROJECT, 'appearance', 'default_appearance'))
+        ->toBe('dark');
+});
+
+test('appearance save rejects a new SVG logo assignment', function () {
+    $user = grantAppearancePermissions(User::factory()->create(), [
+        PermissionEnum::CanManageProjectSettings->value,
+    ]);
+
+    $logo = File::query()->create([
+        'type' => FileTypeEnum::File,
+        'name' => 'new-logo.svg',
+        'path' => '/new-logo.svg',
+        'disk' => 'assets',
+        'storage_path' => 'new-logo.svg',
+        'mime_type' => 'image/svg+xml',
+        'extension' => 'svg',
+    ]);
+
+    $this->actingAs($user)
+        ->put(route('appearance.update'), [
+            'project_color' => '#112233',
+            'project_logo_id' => $logo->id,
+            'project_logo_dark_id' => null,
+            'public_favicon_id' => null,
+            'default_appearance' => 'dark',
+        ])
+        ->assertSessionHasErrors('project_logo_id');
+
+    expect(app(SettingsRepositoryService::class)->get(SettingsRepositoryService::SCOPE_PROJECT, 'appearance', 'project_logo'))
+        ->toBeNull();
+});
+
 test('settings repository isolates project and user scopes', function () {
     $user = User::factory()->create();
     $repository = app(SettingsRepositoryService::class);
@@ -335,7 +398,7 @@ test('legacy branding ids round-trip without exposing SVG URLs and can be replac
     $this->put(route('appearance.update'), $payload)->assertSessionHasNoErrors();
     expect($settings->get($scope, 'appearance', 'project_logo'))->toBe($legacy->id)
         ->and($settings->get($scope, 'appearance', 'default_appearance'))->toBe('dark')
-        ->and(app(ProjectAppearanceService::class)->forMail()['logoUrl'])->toBeNull();
+        ->and(app(ProjectAppearanceService::class)->forMail()['logoUrl'])->toContain('/apple-touch-icon.png');
 
     $this->put(route('appearance.update'), [...$payload, 'public_favicon_id' => $icon->id])->assertSessionHasNoErrors();
     expect(app(ProjectAppearanceService::class)->shared()['faviconUrl'])->toEndWith('brand.ico');
