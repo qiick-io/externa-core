@@ -20,8 +20,8 @@ use Throwable;
  */
 final class ResilientQueueWorkerService extends Worker
 {
-    /** MySQL client connection loss and the proxy's upstream connect timeout. */
-    private const array LOST_CONNECTION_ERRORS = [2002, 2003, 2006, 2013, 2055, 9001];
+    /** MySQL client connection loss, server shutdown, and the proxy's upstream connect timeout. */
+    private const array LOST_CONNECTION_ERRORS = [1053, 2002, 2003, 2006, 2013, 2055, 9001];
 
     private const int MAX_FAILED_POLLS = 8;
 
@@ -123,6 +123,14 @@ final class ResilientQueueWorkerService extends Worker
         }
 
         Sleep::for(min(2 ** ($this->failedPolls - 1), self::MAX_BACKOFF_SECONDS))->seconds();
+
+        // SIGTERM or queue:restart can arrive during backoff; exit before reserving another job.
+        [$status, $reason] = parent::stopIfNecessary($options, $lastRestart, $startTime, $job) ?? [null, null];
+
+        // A failed reservation cannot prove that the queue is empty.
+        if ($status !== null && ! in_array($reason, [WorkerStopReason::QueueEmpty, WorkerStopReason::QueueEmptyFor], true)) {
+            return [$status, $reason];
+        }
 
         return [null, null];
     }

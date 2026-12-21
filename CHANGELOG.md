@@ -11,7 +11,7 @@ Version source of truth: `composer.json` `version` (mirrored in `package.json`).
 
 ### Fixed
 
-- **`queue:work` stays up through a MySQL restart** (#1005). When the database queue or cache option is in use, the daemon no longer exits when MySQL drops while it reads the restart key or maintenance state. It keeps the last readable restart signal, waits while maintenance status is unreadable, backs off, and exits after eight failed iterations so the supervisor can replace the process. Schema errors still surface. Horizon on Redis is unchanged. No migration or configuration change.
+- **`queue:work` stays up through a MySQL restart** (#1005). When the database queue or cache option is in use, the daemon no longer exits when MySQL drops while it reads the restart key or maintenance state, including server shutdown (1053). It keeps the last readable restart signal, waits while maintenance status is unreadable, backs off, checks SIGTERM and `queue:restart` after the backoff, and exits after eight failed iterations so the supervisor can replace the process. Schema errors still surface. Horizon on Redis is unchanged. Delivery stays at-least-once.
 
 ### Added
 
@@ -22,6 +22,8 @@ Version source of truth: `composer.json` `version` (mirrored in `package.json`).
 - Composer lock: `phpseclib/phpseclib` 4.0.5 and `mtdowling/jmespath.php` 2.11.0 so `composer audit` stays green on the high advisories published for those packages.
 
 ### Changed
+
+- **Queue `retry_after` defaults sit above the Docker worker timeout.** `DB_QUEUE_RETRY_AFTER` and `REDIS_QUEUE_RETRY_AFTER` now default to 120 seconds so the Docker `queue` role (`--timeout=90`) cannot outlive a reservation. Installs that already set those variables keep their values. Keep the worker timeout below `retry_after`.
 
 - **Laravel Boost fleet standard** (Team Leader item, 2026-12-16). `laravel/boost` `^2.10` in `require-dev` with shared `boost.json` (`guidelines: false`, `mcp: true`), skills under `.github/skills`, and `docs/agents/laravel-boost.md` linked from `AGENTS.md`. Production installs stay `--no-dev`.
 
