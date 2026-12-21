@@ -15,6 +15,8 @@ Commands in order, and what success looks like after each one (fleet convention 
       Laravel Cloud does not persist deploy-time cache writes into the running app, so the build must still produce the cache that will ship when you do cache. If Artisan fails to boot on a stale cache before upgrade runs, **prefer deleting** `bootstrap/cache/config.php` (or `clear-config-cache.php`) and retry. `APP_CONFIG_CACHE` pointing at a non-existent path is only a temporary bypass: clear or rebuild the real cache path before normal service.
 5. Check `GET /health/ready` (`200`), then sign in and open one collection.
 
+When `QUEUE_CONNECTION=database` or `CACHE_STORE=database` on MySQL, a `queue:work` daemon keeps polling through a short disconnect. If maintenance status is unreadable it waits before reserving work, keeps the last readable restart signal, and backs off. After eight failed iterations it exits with an error so the supervisor can replace the process. Schema errors still surface. Horizon on Redis is unchanged. For a disposable beta database reset, stop the queue workers and the scheduler first, then start them again after upgrade and `/health/ready`.
+
 For a self-hosted production deployment behind a reverse proxy, keep the app
 port private and set `TRUSTED_PROXIES` to the proxy addresses or dedicated
 proxy CIDRs. Run `php artisan externa:check-trusted-proxies` to check for

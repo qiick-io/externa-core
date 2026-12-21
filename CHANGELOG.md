@@ -9,6 +9,10 @@ Version source of truth: `composer.json` `version` (mirrored in `package.json`).
 
 ## [Unreleased]
 
+### Fixed
+
+- **`queue:work` stays up through a MySQL restart** (#1005). When the database queue or cache option is in use, the daemon no longer exits when MySQL drops while it reads the restart key or maintenance state. It keeps the last readable restart signal, waits while maintenance status is unreadable, backs off, and exits after eight failed iterations so the supervisor can replace the process. Schema errors still surface. Horizon on Redis is unchanged. No migration or configuration change.
+
 ### Added
 
 - Dashboard overview: admin-only **instance health** card (#998). Current queue, scheduler, database, cache, disk, version and build, aligned with the shared app-ui card. The Health tab is unchanged. Only an instance super-admin receives the snapshot, including a grant that comes from an instance group. A failed-jobs count that hits the cap shows as `999+`.
