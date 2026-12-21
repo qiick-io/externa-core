@@ -2,6 +2,9 @@
 
 declare(strict_types=1);
 
+use App\Models\User;
+use Illuminate\Auth\Notifications\ResetPassword;
+
 /**
  * Product-owned behaviour hooks for the fleet conformance suite.
  *
@@ -20,6 +23,13 @@ declare(strict_types=1);
  * @return array<string, callable>
  */
 return [
+    // C86: rendered HTML of Laravel ResetPassword, the transactional mail this product already sends.
+    'transactionalMailHtml' => static function (): string {
+        $recipient = User::factory()->create();
+
+        return (new ResetPassword('conformance-token'))->toMail($recipient)->render()->toHtml();
+    },
+
     'brandingImageValidators' => static function (): array {
         $validators = [];
 
