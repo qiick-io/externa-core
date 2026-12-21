@@ -309,5 +309,7 @@
     "upload files": "caricare file",
     "edit files": "modificare file",
     "delete files": "eliminare file",
-    "Use at least :min characters, up to :max. A few unrelated words make a strong password; you do not need symbols or numbers.": "Usa almeno :min caratteri, fino a :max. Qualche parola senza legame tra loro forma una password forte; non servono simboli o numeri."
+    "Use at least :min characters, up to :max. A few unrelated words make a strong password; you do not need symbols or numbers.": "Usa almeno :min caratteri, fino a :max. Qualche parola senza legame tra loro forma una password forte; non servono simboli o numeri.",
+    "The selected file is invalid.": "Il file selezionato non è valido.",
+    "Select a PNG, JPEG, WebP or ICO image.": "Seleziona un’immagine PNG, JPEG, WebP o ICO."
 }

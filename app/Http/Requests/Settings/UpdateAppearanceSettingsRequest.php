@@ -71,14 +71,14 @@ class UpdateAppearanceSettingsRequest extends FormRequest
                 $file = File::query()->find($this->integer($field));
 
                 if ($file === null || $file->type !== FileTypeEnum::File) {
-                    $validator->errors()->add($field, __('validation.exists', ['attribute' => $field]));
+                    $validator->errors()->add($field, __('The selected file is invalid.'));
 
                     continue;
                 }
 
                 // Preserve unchanged legacy settings while their URLs fall back to built-in branding.
                 if ((int) ($current[$setting] ?? 0) !== $file->id && ! ProjectAppearanceService::isBrandingImage($file)) {
-                    $validator->errors()->add($field, __('validation.mimes', ['attribute' => $field, 'values' => 'PNG, JPEG, WebP, ICO']));
+                    $validator->errors()->add($field, __('Select a PNG, JPEG, WebP or ICO image.'));
                 }
             }
         });
