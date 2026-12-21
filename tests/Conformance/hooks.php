@@ -20,6 +20,32 @@ declare(strict_types=1);
  * @return array<string, callable>
  */
 return [
+    'brandingImageValidators' => static function (): array {
+        $validators = [];
+
+        foreach (['project_logo_id', 'project_logo_dark_id', 'public_favicon_id'] as $field) {
+            $validators[$field] = static function (\Illuminate\Http\UploadedFile $upload) use ($field): bool {
+                $filename = $upload->getClientOriginalName();
+                $file = \App\Models\File::factory()->create([
+                    'name' => $filename,
+                    'storage_path' => $filename,
+                    'extension' => $upload->getClientOriginalExtension(),
+                    'mime_type' => $upload->getMimeType(),
+                ]);
+                $request = \App\Http\Requests\Settings\UpdateAppearanceSettingsRequest::create('/', 'PUT', [
+                    'theme_preset' => \App\Enums\ThemePresetEnum::default()->value,
+                    'default_appearance' => 'system',
+                    $field => $file->id,
+                ]);
+                $validator = \Illuminate\Support\Facades\Validator::make($request->all(), $request->rules());
+                $request->withValidator($validator);
+
+                return $validator->passes();
+            };
+        }
+
+        return $validators;
+    },
     // C3 needs one users row. It uses the factory of conformance.userModel; without
     // one, return a created user (or its key) here:
     // 'fixtureUser' => fn () => \App\Models\User::query()->create([...]),

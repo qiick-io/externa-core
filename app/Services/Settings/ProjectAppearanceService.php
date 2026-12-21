@@ -15,6 +15,22 @@ use Illuminate\Support\Collection;
  */
 class ProjectAppearanceService
 {
+    /** File-pool MIME types come from the upload pipeline. Match them to the stored URL's suffix. */
+    private const array BRANDING_MIME_TYPES = [
+        'png' => ['image/png'],
+        'jpg' => ['image/jpeg'],
+        'jpeg' => ['image/jpeg'],
+        'webp' => ['image/webp'],
+        'ico' => ['image/x-icon', 'image/vnd.microsoft.icon'],
+    ];
+
+    public static function isBrandingImage(File $file): bool
+    {
+        $extension = strtolower(pathinfo($file->storage_path ?? '', PATHINFO_EXTENSION));
+
+        return $file->isFile() && in_array($file->mime_type, self::BRANDING_MIME_TYPES[$extension] ?? [], true);
+    }
+
     public function __construct(
         private readonly SettingsRepositoryService $settings,
         private readonly FileTransformService $fileTransform,
@@ -225,7 +241,7 @@ class ProjectAppearanceService
 
         foreach ($idsByKey as $key => $id) {
             $file = $files->get($this->intOrNull($id));
-            $urls[$key] = $file ? $this->fileTransform->publicUrl($file) : null;
+            $urls[$key] = $file instanceof File && self::isBrandingImage($file) ? $this->fileTransform->publicUrl($file) : null;
         }
 
         return $urls;
@@ -276,7 +292,7 @@ class ProjectAppearanceService
         return [
             'id' => $file->id,
             'name' => $file->name,
-            'url' => $this->fileTransform->publicUrl($file),
+            'url' => self::isBrandingImage($file) ? $this->fileTransform->publicUrl($file) : null,
         ];
     }
 

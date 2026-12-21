@@ -648,10 +648,7 @@ export default function Appearance({
                             setPickerField(null);
                         }
                     }}
-                    acceptImagesOnly={
-                        pickerField === 'project_logo' ||
-                        pickerField === 'project_logo_dark'
-                    }
+                    isRasterBrandingOnly
                     title={t('settings.appearance.chooseFile')}
                     onSelect={(files) => {
                         const first = files[0];

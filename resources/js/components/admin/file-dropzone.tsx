@@ -24,6 +24,7 @@ function isExternalFileDrag(event: DragEvent): boolean {
 
 type FileDropzoneProps = {
     onFilesSelected: (files: FileList | File[]) => void;
+    accept?: string;
     onItemsDropped?: (items: DataTransferItemList) => void;
     disabled?: boolean;
     className?: string;
@@ -40,6 +41,7 @@ type FileDropzoneProps = {
 export function FileDropzone({
     onFilesSelected,
     onItemsDropped,
+    accept,
     disabled = false,
     className,
     compact = false,
@@ -152,6 +154,7 @@ export function FileDropzone({
         <input
             ref={inputRef}
             type="file"
+            accept={accept}
             multiple
             className="hidden"
             disabled={disabled}
