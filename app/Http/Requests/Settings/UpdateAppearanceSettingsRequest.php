@@ -68,7 +68,7 @@ class UpdateAppearanceSettingsRequest extends FormRequest
                     continue;
                 }
 
-                $file = File::query()->find($id);
+                $file = File::query()->find($this->integer($field));
 
                 if ($file === null || $file->type !== FileTypeEnum::File) {
                     $validator->errors()->add($field, __('validation.exists', ['attribute' => $field]));

@@ -361,12 +361,6 @@ parameters:
 			path: app/Http/Requests/Collections/UpdateCollectionItemRequest.php
 
 		-
-			message: '#^Access to an undefined property App\\Models\\File\|Illuminate\\Database\\Eloquent\\Collection\<int, App\\Models\\File\>\:\:\$type\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Http/Requests/Settings/UpdateAppearanceSettingsRequest.php
-
-		-
 			message: '#^Parameter \#1 \$modules of method App\\Http\\Requests\\Settings\\UpdateAppearanceSidebarSettingsRequest\:\:pinSidebarModules\(\) expects list\<array\{id\: string, enabled\: bool, locked\: bool\}\>, array\<int, array\{id\: mixed, enabled\: bool, locked\: bool\}\> given\.$#'
 			identifier: argument.type
 			count: 1
