@@ -3605,7 +3605,7 @@
         "disk": "Disco",
         "version": "Versione",
         "queueDetail": "{{pending}} in attesa, {{failed}} falliti",
-        "failedCapped": "{{count}}+",
+        "failedCapped": "{{failed}}+",
         "schedulerNever": "Mai eseguito",
         "schedulerLastRun": "Ultima esecuzione {{time}}",
         "schedulerLate": "In ritardo, ultima esecuzione {{time}}",

@@ -199,7 +199,7 @@ function queueDetail(queue: InstanceHealthQueue, t: TFunction): string {
     return t('instanceHealth.queueDetail', {
         pending: formatNumber(queue.pending),
         failed: queue.isFailedCapped
-            ? t('instanceHealth.failedCapped', { count: failedCount })
+            ? t('instanceHealth.failedCapped', { failed: failedCount })
             : failedCount,
     });
 }

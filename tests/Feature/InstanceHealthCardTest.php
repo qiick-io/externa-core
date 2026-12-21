@@ -166,7 +166,7 @@ it('shows a capped failed-jobs count as a lower bound on the card', function ():
     $english = json_decode((string) file_get_contents(resource_path('js/locales/en.json')), true, flags: JSON_THROW_ON_ERROR);
 
     expect($card)->toContain("t('instanceHealth.failedCapped'")
-        ->and($english['instanceHealth']['failedCapped'])->toBe('{{count}}+');
+        ->and($english['instanceHealth']['failedCapped'])->toBe('{{failed}}+');
 });
 
 it('keeps a heartbeat older than a day as a late last run', function (): void {
