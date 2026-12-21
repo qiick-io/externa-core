@@ -8,6 +8,7 @@ use App\Enums\ThemePresetEnum;
 use App\Models\File;
 use App\Services\Css\ContrastingForegroundService;
 use App\Services\FileTransformService;
+use App\Services\MailLogoService;
 use Illuminate\Support\Collection;
 
 /**
@@ -187,9 +188,10 @@ class ProjectAppearanceService
     /**
      * Light-theme branding for transactional mail (reset / verify / MailMessage).
      *
-     * The logo URL is always a public absolute PNG or JPEG that mail clients can fetch.
-     * An uploaded SVG or WebP stays in the UI. When no usable logo is stored, including
-     * after a settings reset, the shipped `apple-touch-icon.png` is used.
+     * The logo URL is always a public absolute HTTPS PNG that mail clients can fetch.
+     * JPEG and WebP uploads are delivered as a PNG rendition. An uploaded SVG stays in
+     * the UI. When no usable logo is stored, including after a settings reset or when
+     * the media record outlives the file, the shipped `apple-touch-icon.png` is used.
      *
      * @return array{
      *     name: string,
@@ -209,24 +211,10 @@ class ProjectAppearanceService
 
         return [
             'name' => app(ProjectSettingsService::class)->general()->displayName(),
-            'logoUrl' => $this->mailLogoUrl($shared['logoUrl'] ?? null),
+            'logoUrl' => app(MailLogoService::class)->url(),
             'primaryColor' => $primary,
             'primaryForeground' => $foreground,
         ];
-    }
-
-    private function mailLogoUrl(mixed $logoUrl): string
-    {
-        $absoluteUrl = $this->absolutePublicUrl(is_string($logoUrl) ? $logoUrl : null);
-        $fileId = $this->intOrNull($this->raw()['project_logo'] ?? null);
-        $file = $fileId === null ? null : File::query()->find($fileId);
-        $mimeType = is_string($file?->mime_type) ? strtolower($file->mime_type) : '';
-
-        if ($absoluteUrl !== null && in_array($mimeType, ['image/png', 'image/jpeg'], true)) {
-            return $absoluteUrl;
-        }
-
-        return url('/apple-touch-icon.png');
     }
 
     /**
@@ -244,19 +232,6 @@ class ProjectAppearanceService
         }
 
         return $urls;
-    }
-
-    private function absolutePublicUrl(?string $url): ?string
-    {
-        if ($url === null || $url === '') {
-            return null;
-        }
-
-        if (str_starts_with($url, 'http://') || str_starts_with($url, 'https://')) {
-            return $url;
-        }
-
-        return url($url);
     }
 
     /**

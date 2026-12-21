@@ -10,6 +10,25 @@ use Illuminate\Auth\Notifications\VerifyEmail;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Storage;
 
+function rasterBytes(string $format, int $width = 30, int $height = 10): string
+{
+    $image = imagecreatetruecolor($width, $height);
+    imagealphablending($image, false);
+    imagesavealpha($image, true);
+    ob_start();
+
+    match ($format) {
+        'png' => imagepng($image),
+        'jpeg' => imagejpeg($image),
+        'webp' => imagewebp($image),
+    };
+
+    $bytes = (string) ob_get_clean();
+    imagedestroy($image);
+
+    return $bytes;
+}
+
 /**
  * @return array{logo: File, logoUrl: string}
  */
@@ -19,6 +38,9 @@ function seedMailBrandingAppearance(string $projectName = 'Externa Brand', strin
     $repository->setMany(SettingsRepositoryService::SCOPE_PROJECT, 'project', [
         'name' => $projectName,
     ]);
+
+    Storage::fake('assets');
+    Storage::disk('assets')->put('branding/mail-logo.png', rasterBytes('png'));
 
     $logo = File::query()->create([
         'type' => FileTypeEnum::File,
@@ -34,9 +56,7 @@ function seedMailBrandingAppearance(string $projectName = 'Externa Brand', strin
         'project_logo' => $logo->id,
     ]);
 
-    $logoUrl = (string) Storage::disk('assets')->url($logo->storage_path);
-
-    return ['logo' => $logo, 'logoUrl' => $logoUrl];
+    return ['logo' => $logo, 'logoUrl' => '/mail/logo.png'];
 }
 
 test('password reset mail HTML uses project logo color and name', function () {
@@ -49,6 +69,8 @@ test('password reset mail HTML uses project logo color and name', function () {
         ->toContain($brand['logoUrl'])
         ->toContain('#c45c26')
         ->toContain('Externa Brand')
+        ->toContain('width: auto; height: 75px; max-height: 75px;')
+        ->not->toContain('width="75"')
         ->not->toContain('laravel.com/img/notification-logo');
 });
 
@@ -83,6 +105,7 @@ test('mail falls back to mark v3 teal when project color unset', function () {
 });
 
 test('mail falls back to the shipped PNG logo when no logo is stored', function () {
+    config(['app.url' => 'http://externa.test']);
     app(SettingsRepositoryService::class)->setMany(SettingsRepositoryService::SCOPE_PROJECT, 'project', [
         'name' => 'Text Only Project',
     ]);
@@ -98,7 +121,7 @@ test('mail falls back to the shipped PNG logo when no logo is stored', function 
         ->toContain('Text Only Project')
         ->toContain('#00aa55')
         ->toContain('class="logo"')
-        ->toContain('/apple-touch-icon.png')
+        ->toContain('https://externa.test/apple-touch-icon.png')
         ->not->toContain('laravel.com/img/notification-logo');
 });
 
@@ -128,6 +151,55 @@ test('mail falls back to the shipped PNG logo when the stored logo is SVG', func
     expect($html)
         ->toContain('/apple-touch-icon.png')
         ->not->toContain('mail-logo.svg');
+});
+
+test('mail falls back to the shipped PNG logo when the media record outlives the file', function () {
+    Storage::fake('assets');
+    $logo = File::query()->create([
+        'type' => FileTypeEnum::File,
+        'name' => 'missing.png',
+        'path' => '/missing.png',
+        'disk' => 'assets',
+        'storage_path' => 'branding/missing.png',
+        'mime_type' => 'image/png',
+    ]);
+    app(SettingsRepositoryService::class)->setMany(SettingsRepositoryService::SCOPE_PROJECT, 'appearance', [
+        'project_logo' => $logo->id,
+    ]);
+
+    $user = User::factory()->create();
+    $html = (new ResetPassword('test-token'))->toMail($user)->render()->toHtml();
+
+    expect($html)
+        ->toContain('/apple-touch-icon.png')
+        ->not->toContain('/mail/logo.png')
+        ->not->toContain('branding/missing.png');
+});
+
+test('mail serves an uploaded WebP logo as a public PNG', function () {
+    Storage::fake('assets');
+    Storage::disk('assets')->put('branding/mail-logo.webp', rasterBytes('webp'));
+    $logo = File::query()->create([
+        'type' => FileTypeEnum::File,
+        'name' => 'mail-logo.webp',
+        'path' => '/mail-logo.webp',
+        'disk' => 'assets',
+        'storage_path' => 'branding/mail-logo.webp',
+        'mime_type' => 'image/webp',
+    ]);
+    app(SettingsRepositoryService::class)->setMany(SettingsRepositoryService::SCOPE_PROJECT, 'appearance', [
+        'project_logo' => $logo->id,
+    ]);
+
+    $user = User::factory()->create();
+    $html = (new ResetPassword('test-token'))->toMail($user)->render()->toHtml();
+
+    expect($html)->toContain('/mail/logo.png');
+
+    $response = $this->get('/mail/logo.png');
+
+    $response->assertOk()->assertHeader('Content-Type', 'image/png');
+    expect(substr($response->getContent(), 0, 8))->toBe("\x89PNG\r\n\x1a\n");
 });
 
 test('database notifications stay unaffected by mail branding', function () {

@@ -5,7 +5,7 @@
 {{-- Header --}}
 <x-slot:header>
 <x-mail::header :url="config('app.url')">
-<img src="{{ $mailBranding['logoUrl'] }}" class="logo" alt="{{ $mailBranding['name'] }}" width="75" height="75">
+<img src="{{ $mailBranding['logoUrl'] }}" class="logo" alt="{{ $mailBranding['name'] }}" style="width:auto;height:75px;max-height:75px;">
 </x-mail::header>
 </x-slot:header>
 
