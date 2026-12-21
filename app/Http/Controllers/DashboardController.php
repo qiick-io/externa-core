@@ -6,6 +6,7 @@ namespace App\Http\Controllers;
 
 use App\Enums\RoleEnum;
 use App\Models\User;
+use App\Services\Authorization\EffectivePermissionResolverService;
 use App\Services\Dashboard\DashboardOverviewMetricsService;
 use App\Services\InstanceHealthService;
 use Illuminate\Http\RedirectResponse;
@@ -42,7 +43,11 @@ class DashboardController
 
         $now = now();
         $viewer = $request->user();
-        $instanceHealthProps = $viewer instanceof User && $viewer->hasAnyRole([RoleEnum::Admin->value, RoleEnum::SuperAdmin->value])
+        $permissions = app(EffectivePermissionResolverService::class);
+        $instanceHealthProps = $viewer instanceof User && (
+            $permissions->isSuperAdmin($viewer)
+            || in_array(RoleEnum::Admin->value, $permissions->roleNamesFor($viewer), true)
+        )
             ? ['instanceHealth' => fn (): ?array => app(InstanceHealthService::class)->snapshot()]
             : [];
 
