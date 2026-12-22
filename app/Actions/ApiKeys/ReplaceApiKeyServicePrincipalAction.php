@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Actions\ApiKeys;
 
 use App\Data\Api\ApiKeyServicePrincipalReplacementData;
-use App\Enums\PermissionEnum;
 use App\Enums\RoleEnum;
 use App\Models\ApiKey;
 use App\Models\User;
@@ -14,10 +13,10 @@ use App\Services\Authorization\EffectivePermissionResolverService;
 use App\Services\Authorization\RequestActorResolverService;
 use App\Services\Authorization\ResourceGrantImportContextService;
 use Illuminate\Support\Facades\DB;
+use Qiick\Access\Contracts\PrincipalDirectoryContract;
 use Qiick\Access\Contracts\TeamContextContract;
 use Qiick\Access\Enums\DeactivationReasonEnum;
 use Qiick\Access\Principals\Principal;
-use Qiick\Access\Principals\PrincipalDirectory;
 use Qiick\Access\SuperAdminMutex;
 
 /** Replaces an immutable service identity and keeps existing key material and ceilings. */
@@ -26,7 +25,7 @@ final readonly class ReplaceApiKeyServicePrincipalAction
     public const string PROVENANCE = 'externa-1.6-ownerless-keys';
 
     public function __construct(
-        private PrincipalDirectory $principals,
+        private PrincipalDirectoryContract $principals,
         private TeamContextContract $teams,
         private EffectivePermissionResolverService $permissions,
         private RequestActorResolverService $actors,
@@ -52,8 +51,7 @@ final readonly class ReplaceApiKeyServicePrincipalAction
 
             abort_unless(is_string($organisation) && ($service->metadata['provenance'] ?? null) === self::PROVENANCE, 404);
             $actorIsInstanceAdmin = ! $this->actors->current()->isApiActor() && $this->permissions->isSuperAdmin($manager);
-            abort_unless($manager->is_active && ! $this->actors->current()->isApiActor() && ($actorIsInstanceAdmin
-                || ($organisation === $this->teams->currentId() && $this->permissions->hasPermission($manager, PermissionEnum::CanManageApiKeys->value))), 403);
+            abort_unless($manager->is_active && $actorIsInstanceAdmin, 403);
             abort_if($service->deactivated_at !== null, 409, 'This service principal was already replaced or deactivated.');
 
             $priorTeam = $this->teams->currentId();

@@ -7,6 +7,7 @@ namespace App\Services\Authorization;
 use App\Enums\ApiKeyScopeEnum;
 use App\Enums\PermissionEnum;
 use App\Enums\RoleEnum;
+use App\Models\Role;
 use App\Models\User;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\Date;
@@ -77,6 +78,60 @@ class EffectivePermissionResolverService
         }
 
         return $this->resolve($user)['role_ids'];
+    }
+
+    /** @param array<int> $roleIds */
+    public function canGrantRoles(?User $actor, array $roleIds): bool
+    {
+        if ($actor === null) {
+            return false;
+        }
+
+        $credential = app(RequestActorResolverService::class)->apiAccess();
+        if ($credential !== null && array_diff($roleIds, [$credential->roleId()]) !== []) {
+            return false;
+        }
+
+        if ($roleIds === [] || ($credential === null && $this->isSuperAdmin($actor))) {
+            return true;
+        }
+
+        $roles = Role::query()->whereKey($roleIds)->with('permissions')->get();
+        if ($roles->count() !== count(array_unique($roleIds)) || $roles->contains('name', RoleEnum::SuperAdmin->value)) {
+            return false;
+        }
+
+        $resources = app(DelegatedResourceAccessService::class);
+
+        return $roles->every(function (Role $role) use ($actor, $resources): bool {
+            $permissionNames = array_values($role->permissions->pluck('name')->map(strval(...))->all());
+
+            return $this->canGrantPermissions($actor, $permissionNames)
+                && $resources->canGrant($actor, [(int) $role->id], rolePermissions: $permissionNames);
+        });
+    }
+
+    /** A credential reset must stay within the caller's full effective authority. */
+    public function canGrantAccountAccess(?User $actor, User $target): bool
+    {
+        if ($actor === null || ! $this->canGrantPermissions($actor, $this->permissionsFor($target))) {
+            return false;
+        }
+
+        return (app(RequestActorResolverService::class)->apiAccess() === null && $this->isSuperAdmin($actor))
+            || app(DelegatedResourceAccessService::class)->canGrant($actor, $this->effectiveRoleIds($target), $target);
+    }
+
+    /** @param array<string> $permissionNames */
+    public function canGrantPermissions(?User $actor, array $permissionNames): bool
+    {
+        $credential = app(RequestActorResolverService::class)->apiAccess();
+        if ($credential !== null && array_diff($permissionNames, $credential->role->permissions()->pluck('name')->all()) !== []) {
+            return false;
+        }
+
+        return $actor !== null && ($this->isSuperAdmin($actor)
+            || array_diff($permissionNames, $this->permissionsFor($actor)) === []);
     }
 
     /**

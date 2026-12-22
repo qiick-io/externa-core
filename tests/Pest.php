@@ -19,9 +19,11 @@ use App\Services\Api\FilePermissionGuardService;
 use App\Services\Settings\ProjectSettingsService;
 use App\Services\Webhooks\OutboundWebhookTransportService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
+use Pest\Browser\Playwright\Page;
 use Qiick\Outbound\Contracts\HostResolver;
 use Qiick\Outbound\Http\PinnedHttpClient;
 use Qiick\Outbound\Ssrf\RemoteUrlGuard;
@@ -78,6 +80,37 @@ pest()->extend(TestCase::class)
 // The release upgrade rehearsal rebuilds its own database (#792): no RefreshDatabase.
 pest()->extend(TestCase::class)
     ->in('Upgrade');
+
+// These suites assert the outcome of an operation after a browser has confirmed it.
+uses()->beforeEach(function (): void {
+    $this->confirmSensitiveRequests();
+})->in(
+    'Feature/Admin/AccountMaintenanceTest.php',
+    'Feature/Admin/ActivityLogExportTest.php',
+    'Feature/Admin/ActivityLogTest.php',
+    'Feature/Admin/OrganisationAdministrationTest.php',
+    'Feature/Admin/RoleDeleteWithApiKeysTest.php',
+    'Feature/Admin/RoleDuplicateTest.php',
+    'Feature/Admin/RolePermissionManagementTest.php',
+    'Feature/Admin/SearchInputLimitsTest.php',
+    'Feature/Admin/SuperAdminEscalationGuardTest.php',
+    'Feature/Admin/UserGroupManagementTest.php',
+    'Feature/Admin/UserManagementTest.php',
+    'Feature/Api/ApiKeyOwnerBindingTest.php',
+    'Feature/Api/PublicCollectionApiTest.php',
+    'Feature/Auth/OidcAuthenticationTest.php',
+    'Feature/Auth/RequireTwoFactorTest.php',
+    'Feature/Deploy/DeployHookTest.php',
+    'Feature/Security/PasswordPolicyTest.php',
+    'Feature/Settings/LocaleTest.php',
+    'Feature/Settings/Pr924DeltaFixTest.php',
+    'Feature/Settings/Pr924ReviewFixTest.php',
+    'Feature/Settings/ProfileUpdateTest.php',
+    'Feature/Users/UserPublicIdTest.php',
+    'Feature/Webhooks/OutboundWebhookPinTest.php',
+    'Feature/Webhooks/OutboundWebhookTest.php',
+    'Feature/Webhooks/WebhookSsrfGuardTest.php',
+);
 
 /*
 |--------------------------------------------------------------------------
@@ -487,4 +520,21 @@ function dropUsersEmailLowerIndexBeforeSqliteRebuild(): void
     if (DB::getDriverName() === 'sqlite') {
         DB::statement('DROP INDEX IF EXISTS users_email_lower_unique');
     }
+}
+
+/** Give Pest's acting user the browser session that a normal sign-in creates. */
+function actAsBrowserUserForConfirmation(TestCase $test, User $user): void
+{
+    $test->actingAs($user);
+    $guard = Auth::guard('web');
+    $test->withSession([$guard->getName() => $user->getAuthIdentifier()]);
+}
+
+/** Complete the real identity confirmation dialog for a browser fixture. */
+function confirmBrowserIdentity(Page $page): void
+{
+    $credentials = 'form:has(input[autocomplete="current-password"])';
+    $page->locator($credentials.' input[autocomplete="current-password"]')->fill('password');
+    $page->locator($credentials.' button[type="submit"]')->click();
+    $page->locator($credentials)->waitFor(['state' => 'hidden']);
 }

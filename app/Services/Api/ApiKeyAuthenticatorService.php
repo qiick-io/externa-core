@@ -19,7 +19,7 @@ use App\Services\Authorization\OrganisationScopeService;
 use App\Services\Authorization\ResourceGrantRollbackService;
 use App\Services\Mcp\McpAccessTokenAuthenticatorService;
 use Illuminate\Http\Request;
-use Qiick\Access\Principals\PrincipalDirectory;
+use Qiick\Access\Contracts\PrincipalDirectoryContract;
 
 /**
  * The one place a presented API key is checked, shared by the public API
@@ -41,7 +41,7 @@ final class ApiKeyAuthenticatorService
     public function __construct(
         private readonly RecordApiKeyUsageAction $recordApiKeyUsageAction,
         private readonly EffectivePermissionResolverService $permissionResolver,
-        private readonly PrincipalDirectory $principals,
+        private readonly PrincipalDirectoryContract $principals,
         private readonly OrganisationScopeService $organisations,
     ) {}
 

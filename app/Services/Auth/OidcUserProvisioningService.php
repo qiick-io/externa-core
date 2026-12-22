@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Auth;
 
+use App\Enums\RoleEnum;
 use App\Models\Role;
 use App\Models\User;
 use App\Services\Settings\Project\ProjectSecuritySettingsService;
@@ -56,6 +57,7 @@ final readonly class OidcUserProvisioningService implements UserProvisioningCont
 
         $role = Role::query()
             ->where('name', $roleName)
+            ->where('name', '!=', RoleEnum::SuperAdmin->value)
             ->where('guard_name', config('auth.defaults.guard', 'web'))
             ->where('is_assignable', true)
             ->first();

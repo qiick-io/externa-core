@@ -12,6 +12,7 @@ use App\Models\Role;
 use App\Models\User;
 use App\Models\UserGroup;
 use Database\Seeders\PermissionSeeder;
+use Database\Seeders\RoleSeeder;
 use Spatie\Permission\Models\Permission;
 
 function grantDuplicateActor(array $permissions): User
@@ -36,11 +37,8 @@ beforeEach(function () {
 });
 
 test('authorized user can duplicate a role with permissions and matrices', function () {
-    $actor = grantDuplicateActor([
-        PermissionEnum::CanShowRoles->value,
-        PermissionEnum::CanCreateRoles->value,
-        PermissionEnum::CanEditRoles->value,
-    ]);
+    $this->seed(RoleSeeder::class);
+    $actor = User::factory()->create()->assignRole(RoleEnum::SuperAdmin->value);
     $this->actingAs($actor);
 
     $source = Role::query()->create([

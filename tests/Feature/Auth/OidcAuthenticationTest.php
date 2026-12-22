@@ -3,7 +3,6 @@
 declare(strict_types=1);
 
 use App\Ai\Tools\ManageUsers;
-use App\Enums\PermissionEnum;
 use App\Enums\RoleEnum;
 use App\Http\Middleware\ThrottleAuthSensitiveMiddleware;
 use App\Models\Role;
@@ -332,13 +331,11 @@ it('keeps a break-glass local admin while SSO-only hides the password form', fun
     enableOidc(['oidc_only' => true]);
     $breakGlass = User::factory()->withTwoFactor()->create([
         'email' => 'breakglass@example.com',
-        'password' => bcrypt('password'),
     ]);
     $breakGlass->assignRole(RoleEnum::SuperAdmin->value);
 
     $regular = User::factory()->create([
         'email' => 'regular@example.com',
-        'password' => bcrypt('password'),
     ]);
 
     $this->get(route('login'))->assertInertia(fn (AssertableInertia $page) => $page
@@ -364,9 +361,7 @@ it('keeps a break-glass local admin while SSO-only hides the password form', fun
 });
 
 it('project settings encrypt oidc secret and never return plaintext', function () {
-    $user = grantProjectSettingsPermissions(User::factory()->create(), [
-        PermissionEnum::CanManageProjectSettings->value,
-    ]);
+    $user = User::factory()->create()->assignRole(RoleEnum::SuperAdmin->value);
 
     $this->actingAs($user)
         ->put(route('project.security.update'), baseSecurityPayload([
@@ -530,7 +525,6 @@ it('refuses password break-glass for a passkey-only super-admin under SSO-only',
     enableOidc(['oidc_only' => true]);
     $passkeyOnly = User::factory()->create([
         'email' => 'passkey-admin@example.com',
-        'password' => bcrypt('password'),
         'two_factor_secret' => null,
         'two_factor_confirmed_at' => null,
     ]);
@@ -553,9 +547,7 @@ it('refuses password break-glass for a passkey-only super-admin under SSO-only',
 });
 
 it('refuses to enable SSO-only without an active break-glass super-admin', function () {
-    $user = grantProjectSettingsPermissions(User::factory()->create(), [
-        PermissionEnum::CanManageProjectSettings->value,
-    ]);
+    $user = User::factory()->create()->assignRole(RoleEnum::SuperAdmin->value);
 
     $this->actingAs($user)
         ->put(route('project.security.update'), baseSecurityPayload([
@@ -593,7 +585,6 @@ it('keeps password login when SSO-only is saved but SSO is disabled', function (
 
     $regular = User::factory()->create([
         'email' => 'password-user@example.com',
-        'password' => bcrypt('password'),
     ]);
 
     $this->get(route('login'))->assertInertia(fn (AssertableInertia $page) => $page
@@ -685,7 +676,6 @@ it('refuses to disable the last break-glass admin 2FA while SSO-only is active',
     enableOidc(['oidc_only' => true]);
     $breakGlass = User::factory()->withTwoFactor()->create([
         'email' => 'last-breakglass@example.com',
-        'password' => bcrypt('password'),
     ]);
     $breakGlass->assignRole(RoleEnum::SuperAdmin->value);
 

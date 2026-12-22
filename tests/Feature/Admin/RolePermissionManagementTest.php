@@ -34,6 +34,7 @@ test('authorized users can manage roles on dedicated inertia pages', function ()
         PermissionEnum::CanCreateRoles->value,
         PermissionEnum::CanEditRoles->value,
         PermissionEnum::CanDeleteRoles->value,
+        PermissionEnum::CanShowUsers->value,
     ]);
     $this->actingAs($actor);
 

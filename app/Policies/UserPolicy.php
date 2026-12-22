@@ -43,6 +43,13 @@ final class UserPolicy
             && $this->canTouch($user, $targetUser);
     }
 
+    /** Management of credentials is limited by the target's current effective access. */
+    public function updateCredentials(?User $user, User $targetUser): bool
+    {
+        return $this->update($user, $targetUser)
+            && $this->permissionResolver->canGrantAccountAccess($user, $targetUser);
+    }
+
     public function delete(?User $user, User $targetUser): bool
     {
         return $this->hasPermission($user, PermissionEnum::CanDeleteUsers)

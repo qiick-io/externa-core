@@ -7,12 +7,15 @@ namespace Tests;
 use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
 use Illuminate\Support\Facades\Http;
 use Laravel\Fortify\Features;
+use Tests\Support\ConfirmsSensitiveRequestsTrait;
 
 /**
  * Base test case with application-wide testing helpers.
  */
 abstract class TestCase extends BaseTestCase
 {
+    use ConfirmsSensitiveRequestsTrait;
+
     /**
      * Every outgoing HTTP call in a test must be faked: an unfaked request throws instead of
      * reaching the network, so no test depends on (or calls) a live service (#288).

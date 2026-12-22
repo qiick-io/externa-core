@@ -8,6 +8,7 @@ use App\Enums\PermissionEnum;
 use App\Enums\RoleEnum;
 use App\Models\Role;
 use App\Models\User;
+use App\Services\Authorization\DelegatedResourceAccessService;
 use App\Services\Authorization\EffectivePermissionResolverService;
 use App\Services\Authorization\OrganisationScopeService;
 use Illuminate\Auth\Access\Response;
@@ -54,6 +55,16 @@ final class RolePolicy
             return Response::deny(__('This role cannot be duplicated.'));
         }
 
+        $permissionNames = array_values($role->permissions()->pluck('name')->map(strval(...))->all());
+        if (! $this->permissionResolver->canGrantPermissions($user, $permissionNames)) {
+            return Response::deny(__('You can only grant permissions you hold.'));
+        }
+
+        if ($user !== null && (! $this->canManageResourceGrants($user, $role)
+            || ! app(DelegatedResourceAccessService::class)->canAddPermissionsToRole($user, $role, $permissionNames))) {
+            return Response::deny(__('You can only grant resource access you hold.'));
+        }
+
         return Response::allow();
     }
 
@@ -95,6 +106,10 @@ final class RolePolicy
             return Response::deny(__('This role cannot be deleted.'));
         }
 
+        if ($user !== null && ! $this->canManageResourceGrants($user, $role)) {
+            return Response::deny(__('You can only grant resource access you hold.'));
+        }
+
         $apiKeyCount = $role->apiKeys()->count();
 
         if ($apiKeyCount > 0) {
@@ -114,5 +129,11 @@ final class RolePolicy
     private function isProtected(Role $role): bool
     {
         return $role->name === RoleEnum::SuperAdmin->value || $role->isLockedSystemRole();
+    }
+
+    private function canManageResourceGrants(User $user, Role $role): bool
+    {
+        return $this->permissionResolver->isSuperAdmin($user)
+            || app(DelegatedResourceAccessService::class)->canGrant($user, [(int) $role->id]);
     }
 }

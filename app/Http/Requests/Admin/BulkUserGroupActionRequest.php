@@ -7,6 +7,7 @@ namespace App\Http\Requests\Admin;
 use App\Enums\PermissionEnum;
 use App\Http\Requests\Concerns\AuthorizesWithPermissionTrait;
 use App\Models\User;
+use App\Models\UserGroup;
 use App\Services\Authorization\EffectivePermissionResolverService;
 use App\Services\Authorization\OrganisationScopeService;
 use App\Services\Authorization\SuperAdminGuardService;
@@ -74,6 +75,18 @@ class BulkUserGroupActionRequest extends FormRequest
                 && $superAdminGuard->hasSuperAdminGroup((array) $this->input('ids', []))
             ) {
                 $validator->errors()->add('ids', __('Only a super-admin can change groups that grant super-admin.'));
+
+                return;
+            }
+            if ($this->input('action') === 'restore') {
+                $groups = UserGroup::onlyTrashed()->whereKey((array) $this->input('ids'))->with('roles')->get();
+                $permissions = app(EffectivePermissionResolverService::class);
+                foreach ($groups as $group) {
+                    if (! $permissions->canGrantRoles($this->user(), $group->roles->pluck('id')->map(intval(...))->all())) {
+                        $validator->errors()->add('ids', __('You can only grant groups within your own access.'));
+                        break;
+                    }
+                }
             }
         }];
     }

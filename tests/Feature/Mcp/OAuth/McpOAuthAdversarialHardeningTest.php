@@ -246,6 +246,8 @@ it('blocks existing clients when their redirect host is blocked', function (): v
     $admin = User::factory()->create(['is_active' => true, 'email_verified_at' => now()]);
     $admin->syncRoles([$adminRole]);
 
+    $this->flushSession();
+
     $this->actingAs($admin)
         ->post('/settings/mcp-oauth-clients/blocked-hosts', ['host' => 'claude.ai.'])
         ->assertRedirect();

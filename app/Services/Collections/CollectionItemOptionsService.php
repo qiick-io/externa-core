@@ -4,10 +4,13 @@ declare(strict_types=1);
 
 namespace App\Services\Collections;
 
+use App\Enums\FieldTypeEnum;
 use App\Models\Collection;
 use App\Models\CollectionField;
 use App\Models\CollectionItem;
+use App\Models\User;
 use App\Services\Api\CollectionPermissionEnforcerService;
+use App\Services\Authorization\OrganisationScopeService;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
@@ -20,33 +23,49 @@ class CollectionItemOptionsService
 {
     public function __construct(
         private CollectionItemDataAccessorService $itemDataAccessor,
+        private CollectionPermissionEnforcerService $permissions,
+        private BlocksFieldSchemaService $blocks,
     ) {}
 
     /**
      * @return LengthAwarePaginator<int, array{id: int, label: string}>
      */
     public function paginateForField(
+        Request $readableBy,
         CollectionField $field,
         ?string $search = null,
         int $perPage = 20,
         ?int $relatedCollectionIdOverride = null,
         ?string $displayFieldOverride = null,
     ): LengthAwarePaginator {
-        $relatedCollectionId = $relatedCollectionIdOverride
-            ?? (int) data_get($field->settings, 'related_collection_id');
+        $source = $field->collection;
+        abort_unless($source instanceof Collection && $this->isPickerCollectionReadable($readableBy, $source), 403);
+        abort_unless($this->permissions->stripData($readableBy, $source, [$field->name => true]) !== [], 403);
+
+        $relation = $this->relationDefinition($field, $relatedCollectionIdOverride);
+        abort_if($relation === null, 404);
+
+        $relatedCollectionId = $relatedCollectionIdOverride ?? (int) data_get($relation->settings, 'related_collection_id');
 
         $relatedCollection = Collection::query()->find($relatedCollectionId);
         if ($relatedCollection === null) {
             return $this->emptyPaginator($perPage);
         }
 
+        abort_unless($this->isPickerCollectionReadable($readableBy, $relatedCollection), 403);
+        abort_if(
+            $displayFieldOverride !== null && $displayFieldOverride !== 'id'
+            && $this->permissions->stripData($readableBy, $relatedCollection, [$displayFieldOverride => true]) === [],
+            403,
+        );
+
         $displayField = $displayFieldOverride
-            ?? (string) (data_get($field->settings, 'display_field') ?: 'id');
+            ?? (string) (data_get($relation->settings, 'display_field') ?: 'id');
         if ($displayField === '') {
             $displayField = 'id';
         }
-        $displayTemplate = data_get($field->settings, 'display_template');
-        $filter = $this->normalizeRelationFilter(data_get($field->settings, 'filter'));
+        $displayTemplate = data_get($relation->settings, 'display_template');
+        $filter = $this->normalizeRelationFilter(data_get($relation->settings, 'filter'));
 
         return $this->paginateForCollection(
             $relatedCollection,
@@ -55,7 +74,48 @@ class CollectionItemOptionsService
             $filter,
             $search,
             $perPage,
+            $readableBy,
         );
+    }
+
+    private function isPickerCollectionReadable(Request $request, Collection $collection): bool
+    {
+        $user = $request->user();
+
+        return $user instanceof User
+            && app(OrganisationScopeService::class)->canAccess($user, $collection->organisation_id)
+            && $this->permissions->isCollectionReadable($request, $collection);
+    }
+
+    /**
+     * Nested block editors share the parent field ID. Match their saved schema before using
+     * an override so the editor can select only targets it actually defines.
+     */
+    private function relationDefinition(CollectionField $field, ?int $target): ?CollectionField
+    {
+        if ($field->type->isRelationType()) {
+            return $target === null || (int) data_get($field->settings, 'related_collection_id') === $target ? $field : null;
+        }
+
+        if ($field->type === FieldTypeEnum::M2a) {
+            $allowed = data_get($field->settings, 'allowed_collection_ids', []);
+
+            return $target !== null && is_array($allowed) && in_array($target, array_map(intval(...), $allowed), true) ? $field : null;
+        }
+
+        if ($field->type === FieldTypeEnum::Blocks && $target !== null) {
+            foreach ($this->blocks->blockTypeMap($field) as $block) {
+                foreach ($block['fields'] as $definition) {
+                    $relation = $this->relationDefinition($this->blocks->toFieldDefinition($definition), $target);
+
+                    if ($relation !== null) {
+                        return $relation;
+                    }
+                }
+            }
+        }
+
+        return null;
     }
 
     /**
@@ -75,15 +135,26 @@ class CollectionItemOptionsService
             ->where('collection_id', $relatedCollection->id)
             ->latest('id');
 
-        $this->applyRelationFilter($query, $relatedCollection, $filter);
-
         if ($readableBy !== null) {
-            app(CollectionPermissionEnforcerService::class)->constrainReadableItems($readableBy, $relatedCollection, $query);
+            $this->permissions->constrainReadableItems($readableBy, $relatedCollection, $query);
+            abort_if(count($this->permissions->stripData($readableBy, $relatedCollection, $filter)) !== count($filter), 403);
         }
+
+        $this->applyRelationFilter($query, $relatedCollection, $filter);
 
         if ($search !== null && $search !== '') {
             $pattern = '%'.mb_strtolower($search).'%';
-            $query->whereHas('fieldValues', function ($sub) use ($pattern): void {
+            $readableFieldIds = null;
+            if ($readableBy !== null) {
+                $fieldsByName = $relatedCollection->fields()->pluck('id', 'name')->all();
+                $readableFieldIds = array_values($this->permissions->stripData($readableBy, $relatedCollection, $fieldsByName));
+            }
+
+            $query->whereHas('fieldValues', function ($sub) use ($pattern, $readableFieldIds): void {
+                if ($readableFieldIds !== null) {
+                    $sub->whereIn('field_id', $readableFieldIds);
+                }
+
                 // raw-sql: reviewed — filter/search; values bound; SQL fragments from driver helpers only
                 $sub->whereRaw($this->valueLikeSql().' LIKE ?', [$pattern]);
             });
@@ -92,10 +163,10 @@ class CollectionItemOptionsService
         /** @var \Illuminate\Pagination\LengthAwarePaginator<int, CollectionItem> $paginator */
         $paginator = $query->paginate($perPage);
 
-        return $paginator->through(function (CollectionItem $item) use ($displayField, $displayTemplate): array {
+        return $paginator->through(function (CollectionItem $item) use ($displayField, $displayTemplate, $readableBy, $relatedCollection): array {
             return [
                 'id' => $item->id,
-                'label' => $this->resolveLabel($item, $displayField, $displayTemplate),
+                'label' => $this->resolveLabel($item, $displayField, $displayTemplate, $readableBy, $relatedCollection),
             ];
         });
     }
@@ -136,13 +207,17 @@ class CollectionItemOptionsService
     /**
      * Resolve a human-readable label for a related collection item.
      */
-    public function resolveLabel(CollectionItem $item, string $displayField, ?string $displayTemplate): string
+    public function resolveLabel(CollectionItem $item, string $displayField, ?string $displayTemplate, ?Request $readableBy = null, ?Collection $collection = null): string
     {
         $data = $this->itemDataAccessor->flattenForLocale(
             $item,
             app(CollectionLocaleResolverService::class)->resolve(),
             false,
         );
+
+        if ($readableBy !== null && $collection !== null) {
+            $data = $this->permissions->stripData($readableBy, $collection, $data);
+        }
 
         if (is_string($displayTemplate) && trim($displayTemplate) !== '') {
             $label = preg_replace_callback(

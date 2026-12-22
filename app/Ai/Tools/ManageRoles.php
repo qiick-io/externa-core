@@ -16,6 +16,9 @@ use App\Http\Controllers\Admin\RoleController;
 use App\Models\Role;
 use App\Services\Api\CollectionPermissionSyncService;
 use App\Services\Api\FilePermissionSyncService;
+use App\Services\Authorization\AffectedAccessAccountsService;
+use App\Services\Authorization\DelegatedAccessMutationService;
+use App\Services\Authorization\DelegatedResourceAccessService;
 use App\Services\Authorization\EffectivePermissionResolverService;
 use App\Services\Authorization\OrganisationScopeService;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
@@ -82,14 +85,32 @@ class ManageRoles implements Approvable, ClassifiesToolActionsContract, Tool
             return match ($action) {
                 'list' => $this->listRoles($request),
                 'get' => $this->getRole($request),
-                'create' => $this->createRole($request),
-                'update' => $this->updateRole($request),
-                'delete' => $this->deleteRole($request->integer('role_id')),
-                'duplicate' => $this->duplicateRole($request),
+                'create' => $this->guardRoleChange($request, $action, fn () => $this->createRole($request)),
+                'update' => $this->guardRoleChange($request, $action, fn () => $this->updateRole($request)),
+                'delete' => $this->guardRoleChange($request, $action, fn () => $this->deleteRole($request->integer('role_id'))),
+                'duplicate' => $this->guardRoleChange($request, $action, fn () => $this->duplicateRole($request)),
                 'list_permissions' => $this->listPermissions($request),
                 default => 'Error: Unknown action. Use list, get, create, update, delete, duplicate, or list_permissions.',
             };
         });
+    }
+
+    /** @param \Closure(): string $write */
+    private function guardRoleChange(Request $request, string $action, \Closure $write): string
+    {
+        $affected = function () use ($request, $action): array {
+            $roleIds = match ($action) {
+                'create' => Role::query()->where('organisation_id', app(TeamContextContract::class)->currentId())
+                    ->where('name', trim($request->string('name')->toString()))
+                    ->where('guard_name', config('auth.defaults.guard', 'web'))->pluck('id')->map(intval(...))->all(),
+                'duplicate' => [],
+                default => [$request->integer('role_id')],
+            };
+
+            return app(AffectedAccessAccountsService::class)->forRoles(array_values($roleIds));
+        };
+
+        return app(DelegatedAccessMutationService::class)->execute($this->authenticatedUser(), $affected, $write);
     }
 
     /**
@@ -255,6 +276,10 @@ class ManageRoles implements Approvable, ClassifiesToolActionsContract, Tool
 
         $existing = Role::query()->where('organisation_id', app(TeamContextContract::class)->currentId())->where('name', $name)->where('guard_name', $guard)->first();
 
+        if ($existing !== null && ($error = $this->policyDenialError('update', [$existing, $name]))) {
+            return $error;
+        }
+
         // ponytail: upsert when the model retries create after a partial success
         $role = $existing ?? Role::query()->create([
             'name' => $name,
@@ -319,7 +344,6 @@ class ManageRoles implements Approvable, ClassifiesToolActionsContract, Tool
                 return 'Error: A role with this name already exists.';
             }
 
-            $role->update(['name' => $name]);
             $renamed = true;
         }
 
@@ -328,6 +352,10 @@ class ManageRoles implements Approvable, ClassifiesToolActionsContract, Tool
 
         if ($syncError !== null) {
             return $syncError;
+        }
+
+        if ($requestedName !== null) {
+            $role->update(['name' => $requestedName]);
         }
 
         if (! $renamed && ! $synced) {
@@ -491,6 +519,16 @@ class ManageRoles implements Approvable, ClassifiesToolActionsContract, Tool
             $missing = $names->diff($found)->values()->all();
 
             return 'Error: One or more permission names are invalid: '.implode(', ', $missing);
+        }
+
+        $addedNames = $permissions->pluck('name')->diff($role->permissions()->pluck('name'))->map(strval(...))->all();
+        $actor = $this->authenticatedUser();
+        if (! app(EffectivePermissionResolverService::class)->canGrantPermissions($actor, $addedNames)) {
+            return 'Error: You can only grant permissions you hold.';
+        }
+
+        if ($actor === null || ! app(DelegatedResourceAccessService::class)->canAddPermissionsToRole($actor, $role, array_values($addedNames))) {
+            return 'Error: '.__('You can only grant resource access you hold.');
         }
 
         $role->syncPermissions($permissions);

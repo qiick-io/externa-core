@@ -125,6 +125,7 @@ test('authorized users can create update and sync roles and groups', function ()
         'guard_name' => config('auth.defaults.guard', 'web'),
     ]);
     $group = UserGroup::query()->create(['name' => 'Editors']);
+    $actor->assignRole($role);
 
     $this->post(route('users.store'), [
         'first_name' => 'New',
@@ -261,6 +262,7 @@ test('the admin form stores the email lower-cased and reports a case variant as 
         'name' => 'editor',
         'guard_name' => config('auth.defaults.guard', 'web'),
     ]);
+    $actor->assignRole($role);
 
     $this->post(route('users.store'), [
         'first_name' => 'Mixed',

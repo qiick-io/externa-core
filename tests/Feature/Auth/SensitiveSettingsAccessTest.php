@@ -1,0 +1,111 @@
+<?php
+
+declare(strict_types=1);
+
+use App\Enums\PermissionEnum;
+use App\Enums\RoleEnum;
+use App\Models\User;
+use App\Services\Auth\IdentityConfirmationService;
+use Database\Seeders\PermissionSeeder;
+use Database\Seeders\RoleSeeder;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
+use Qiick\Access\Data\StepUpActionData;
+use Qiick\Access\Data\StepUpIdentityData;
+use Qiick\Access\Enums\StepUpRequirementEnum;
+
+beforeEach(function (): void {
+    $this->withoutVite();
+});
+
+it('reserves authentication configuration for instance administrators', function (): void {
+    $this->seed(PermissionSeeder::class);
+    $manager = User::factory()->create();
+    $manager->givePermissionTo(PermissionEnum::CanManageProjectSettings->value);
+
+    $this->actingAs($manager)
+        ->withSession(['auth.password_confirmed_at' => now()->unix()])
+        ->putJson(route('project.security.update'))
+        ->assertForbidden();
+});
+
+it('ends an authenticated browser session for an inactive account', function (): void {
+    $user = User::factory()->create(['is_active' => false]);
+
+    $this->actingAs($user)->get(route('profile.edit'))->assertRedirect(route('login'));
+    $this->assertGuest();
+});
+
+it('revokes the other database sessions and remember token after a password change', function (): void {
+    config(['session.driver' => 'database']);
+    $user = User::factory()->create(['remember_token' => 'previous-token']);
+    DB::table('sessions')->insert([
+        'id' => 'another-browser',
+        'user_id' => $user->id,
+        'payload' => '',
+        'last_activity' => now()->unix(),
+    ]);
+
+    $this->actingAs($user)->putJson(route('user-password.update'), [
+        'current_password' => 'password',
+        'password' => 'harbour clouds over the bay',
+        'password_confirmation' => 'harbour clouds over the bay',
+    ])->assertRedirect();
+
+    $this->assertDatabaseMissing('sessions', ['id' => 'another-browser']);
+    expect($user->refresh()->remember_token)->not->toBe('previous-token');
+    $this->assertAuthenticatedAs($user);
+});
+
+it('asks for confirmation before processing a sensitive configuration change', function (): void {
+    $this->seed([PermissionSeeder::class, RoleSeeder::class]);
+    $owner = User::factory()->create();
+    $owner->assignRole(RoleEnum::SuperAdmin->value);
+
+    $this->actingAs($owner)->putJson(route('project.security.update'))
+        ->assertStatus(423)
+        ->assertJsonPath('code', 'identity_confirmation_required');
+});
+
+it('accepts a browser confirmation for its original request only once', function (): void {
+    $this->seed([PermissionSeeder::class, RoleSeeder::class]);
+    $owner = User::factory()->create();
+    $owner->assignRole(RoleEnum::SuperAdmin->value);
+    $this->actingAs($owner)->withSession([Auth::guard('web')->getName() => $owner->id]);
+    $destination = route('permissions.store');
+    $payload = ['name' => 'can-review-content'];
+    $challenge = $this->postJson($destination, $payload)->assertStatus(423);
+    $cookie = $challenge->getCookie(config()->string('session.cookie'), false);
+    $this->withCredentials()->withUnencryptedCookie($cookie->getName(), $cookie->getValue());
+    $attempt = $this->postJson(route('access.step-up.begin'), [
+        'context' => $challenge->json('context'),
+        'method' => 'password',
+    ])->assertOk()->json('attempt');
+    $proof = $this->postJson(route('access.step-up.verify'), [
+        'attempt' => $attempt,
+        'password' => 'password',
+    ])->assertOk()->json('proof');
+    $headers = ['X-Identity-Confirmation' => $proof];
+
+    $this->postJson($destination, ['name' => 'can-review-drafts'], $headers)->assertStatus(423);
+    $this->postJson($destination, $payload, $headers)->assertRedirect(route('permissions.index'));
+    $this->postJson($destination, $payload, $headers)->assertStatus(423);
+
+    $this->assertDatabaseHas('permissions', $payload);
+    $this->assertDatabaseMissing('permissions', ['name' => 'can-review-drafts']);
+});
+
+it('requires strong provider evidence even for a recent confirmation', function (array $methods, ?string $level, bool $isAllowed): void {
+    $issuer = 'https://identity.example.test';
+    config(['access.step_up.oidc_mfa_acr' => [$issuer => ['configured-mfa']]]);
+    $action = new StepUpActionData('permissions.update', 'fingerprint', StepUpRequirementEnum::Recent);
+    $identity = new StepUpIdentityData($issuer, 'member', 'nonce', now()->unix(), $level, $methods);
+
+    expect(app(IdentityConfirmationService::class)->acceptsIdentityAssurance($action, $identity))->toBe($isAllowed);
+})->with([
+    'password' => [['pwd'], null, false],
+    'software key or OTP' => [['swk', 'otp'], null, false],
+    'multifactor' => [['mfa'], null, true],
+    'hardware key' => [['hwk'], null, true],
+    'configured level' => [['pwd'], 'configured-mfa', true],
+]);

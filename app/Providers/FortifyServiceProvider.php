@@ -91,7 +91,7 @@ class FortifyServiceProvider extends ServiceProvider
                 }
 
                 // The provider rehashes whenever the hash differs from the driver; only
-                // SessionGuard checks the switch, so honour it here too (config/hashing.php).
+                // SessionGuard checks the switch, so honour it in the Fortify callback as well.
                 if (config('hashing.rehash_on_login') === true) {
                     Auth::getProvider()->rehashPasswordIfRequired($user, ['password' => $password]);
                 }
@@ -99,7 +99,7 @@ class FortifyServiceProvider extends ServiceProvider
                 $timebox->returnEarly();
 
                 return $user;
-            }, 200000);
+            }, config()->integer('auth.timebox_duration'));
         });
 
         Passkeys::authorizeLoginUsing(

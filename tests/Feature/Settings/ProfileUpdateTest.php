@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Models\User;
+use Illuminate\Support\Facades\Auth;
 
 beforeEach(function (): void {
     $this->withoutVite();
@@ -122,6 +123,7 @@ test('email verification status is unchanged when the email address is unchanged
 });
 
 test('user can delete their account', function () {
+    $this->confirmSensitiveRequests();
     $user = User::factory()->create();
 
     $response = $this
@@ -138,19 +140,23 @@ test('user can delete their account', function () {
     $this->assertModelMissing($user);
 });
 
-test('correct password must be provided to delete account', function () {
+test('a fresh identity confirmation is required to delete the account', function () {
+    $this->confirmSensitiveRequests(false);
     $user = User::factory()->create();
 
-    $response = $this
-        ->actingAs($user)
-        ->from(route('profile.edit'))
-        ->delete(route('profile.destroy'), [
-            'password' => 'wrong-password',
-        ]);
+    $this->actingAs($user)->withSession([Auth::guard('web')->getName() => $user->id]);
+    $challenge = $this->deleteJson(route('profile.destroy'))
+        ->assertStatus(423)->assertJsonPath('code', 'identity_confirmation_required');
+    $cookie = $challenge->getCookie(config()->string('session.cookie'), false);
+    $this->withCredentials()->withUnencryptedCookie($cookie->getName(), $cookie->getValue());
+    $attempt = $this->postJson(route('access.step-up.begin'), [
+        'context' => $challenge->json('context'),
+        'method' => 'password',
+    ])->assertOk()->json('attempt');
+    $this->postJson(route('access.step-up.verify'), [
+        'attempt' => $attempt,
+        'password' => 'wrong-password',
+    ])->assertUnprocessable()->assertJsonPath('code', 'step_up_verification_failed');
 
-    $response
-        ->assertSessionHasErrors('password')
-        ->assertRedirect(route('profile.edit'));
-
-    expect($user->fresh())->not->toBeNull();
+    expect($user->refresh()->trashed())->toBeFalse();
 });

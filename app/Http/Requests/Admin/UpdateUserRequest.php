@@ -38,6 +38,12 @@ class UpdateUserRequest extends FormRequest
 
         abort_unless(Gate::allows('update', $targetUser), 403);
 
+        if ($this->filled('password')
+            || ($this->has('email') && $this->input('email') !== $targetUser->email)
+            || ($this->has('is_active') && $this->boolean('is_active') !== $targetUser->is_active)) {
+            Gate::authorize('updateCredentials', $targetUser);
+        }
+
         return true;
     }
 

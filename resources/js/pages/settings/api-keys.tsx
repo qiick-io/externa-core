@@ -207,6 +207,8 @@ export default function ApiKeysSettings({
     };
 
     const baselineColumns = useApiKeyColumns<ApiKeyRow>({
+        canRotate: (key) =>
+            auth.isSuperAdmin || key.owner?.id === currentUserId,
         onRotate: rotateKey,
         onRevoke: setKeyToRevoke,
         now: new Date(statusCheckedAt),
@@ -227,7 +229,10 @@ export default function ApiKeysSettings({
                   {
                       ...actionsColumn,
                       size: apiKeys.data.some(
-                          (key) => key.legacy_service && !key.revoked_at,
+                          (key) =>
+                              auth.isSuperAdmin &&
+                              key.legacy_service &&
+                              !key.revoked_at,
                       )
                           ? 96
                           : actionsColumn.size,
@@ -237,21 +242,23 @@ export default function ApiKeysSettings({
 
                           return (
                               <div className="flex items-center justify-end gap-1">
-                                  {service && !key.revoked_at && (
-                                      <HeaderIconButton
-                                          type="button"
-                                          size="icon-sm"
-                                          label={t(
-                                              'settings.apiKeys.service.replaceKey',
-                                              { name: key.name },
-                                          )}
-                                          onClick={() =>
-                                              setServiceToReplace(service)
-                                          }
-                                      >
-                                          <UserRoundCog className="size-3.5" />
-                                      </HeaderIconButton>
-                                  )}
+                                  {auth.isSuperAdmin &&
+                                      service &&
+                                      !key.revoked_at && (
+                                          <HeaderIconButton
+                                              type="button"
+                                              size="icon-sm"
+                                              label={t(
+                                                  'settings.apiKeys.service.replaceKey',
+                                                  { name: key.name },
+                                              )}
+                                              onClick={() =>
+                                                  setServiceToReplace(service)
+                                              }
+                                          >
+                                              <UserRoundCog className="size-3.5" />
+                                          </HeaderIconButton>
+                                      )}
                                   {renderActions(context)}
                               </div>
                           );

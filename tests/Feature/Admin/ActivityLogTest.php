@@ -314,6 +314,7 @@ test('role permission sync writes permissions_synced activity', function () {
         PermissionEnum::CanShowActivityLogs->value,
         PermissionEnum::CanCreateRoles->value,
         PermissionEnum::CanEditRoles->value,
+        PermissionEnum::CanShowUsers->value,
     ]);
     $this->actingAs($actor);
 
@@ -416,7 +417,7 @@ test('activity log export pages by id so a row logged between chunks is neither 
         ]);
     });
 
-    $body = $this->get(route('activity-logs.export', ['format' => $format]))->assertOk()->streamedContent();
+    $body = $this->get(route('activity-logs.export', ['format' => $format, 'log_name' => 'default']))->assertOk()->streamedContent();
 
     $exportedIds = $format === 'json'
         ? array_column(json_decode($body, true), 'id')

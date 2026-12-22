@@ -23,13 +23,13 @@ use Database\Seeders\PermissionSeeder;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Support\Facades\DB;
+use Qiick\Access\Contracts\PrincipalDirectoryContract;
 use Qiick\Access\Data\PerimeterRequestData;
 use Qiick\Access\Data\ResourceGrantData;
 use Qiick\Access\Data\ResourceScopeData;
 use Qiick\Access\Enums\GrantEffectEnum;
 use Qiick\Access\Enums\GrantSubjectEnum;
 use Qiick\Access\Principals\Principal;
-use Qiick\Access\Principals\PrincipalDirectory;
 use Qiick\Access\Resources\PerimeterEvaluatorService;
 use Qiick\Access\Resources\WriteResourceGrantAction;
 use Symfony\Component\HttpKernel\Exception\HttpException;
@@ -41,7 +41,7 @@ beforeEach(function (): void {
 it('confirms the row-loss report and replaces an immutable service principal without changing its credential', function (): void {
     $previousRoot = User::factory()->create()->assignRole(RoleEnum::SuperAdmin->value);
     $newRoot = User::factory()->create()->assignRole(RoleEnum::Admin->value);
-    $directory = app(PrincipalDirectory::class);
+    $directory = app(PrincipalDirectoryContract::class);
     $newRootPrincipal = $directory->forMember($newRoot, Organisation::DEFAULT_ID);
     $secret = ApiKey::generateSecret();
     $collection = Collection::factory()->create();
@@ -82,11 +82,11 @@ it('confirms the row-loss report and replaces an immutable service principal wit
         }
 
         $writeGrants->create(new ResourceGrantData(
-            GrantSubjectEnum::Role, $key->role_id, Organisation::DEFAULT_ID, ExternaResourceRegistryService::ITEMS,
+            GrantSubjectEnum::Role, $key->role->public_id, Organisation::DEFAULT_ID, ExternaResourceRegistryService::ITEMS,
             new ResourceScopeData('boundary'), 'read', GrantEffectEnum::Allow,
         ), isProvisioning: true);
         $writeGrants->create(new ResourceGrantData(
-            GrantSubjectEnum::Role, $adminRole->id, Organisation::DEFAULT_ID, ExternaResourceRegistryService::ITEMS,
+            GrantSubjectEnum::Role, $adminRole->public_id, Organisation::DEFAULT_ID, ExternaResourceRegistryService::ITEMS,
             new ResourceScopeData('collection', $retainedCollection->public_id), 'read', GrantEffectEnum::Allow,
         ), isProvisioning: true);
     });
@@ -167,7 +167,8 @@ it('confirms the row-loss report and replaces an immutable service principal wit
 it('refuses a root with wider authority and retains the live principal and key ceiling', function (): void {
     $previousRoot = User::factory()->create()->assignRole(RoleEnum::Admin->value);
     $newRoot = User::factory()->create()->assignRole(RoleEnum::SuperAdmin->value);
-    $directory = app(PrincipalDirectory::class);
+    $administrator = User::factory()->create()->assignRole(RoleEnum::SuperAdmin->value);
+    $directory = app(PrincipalDirectoryContract::class);
     $rootPrincipal = $directory->forMember($previousRoot, Organisation::DEFAULT_ID);
     $directory->forMember($newRoot, Organisation::DEFAULT_ID);
     $original = $directory->createService('service', Organisation::DEFAULT_ID, 'Imported credentials', $rootPrincipal, metadata: [
@@ -180,7 +181,7 @@ it('refuses a root with wider authority and retains the live principal and key c
         'ceiling_principal_id' => $ceiling->id,
     ]);
 
-    expect(fn () => app(ReplaceApiKeyServicePrincipalAction::class)->execute($previousRoot, $original->id, $newRoot->id))
+    expect(fn () => app(ReplaceApiKeyServicePrincipalAction::class)->execute($administrator, $original->id, $newRoot->id))
         ->toThrow(HttpException::class, 'could widen a key’s access');
 
     expect($key->fresh()->owner_principal_id)->toBe($original->id)

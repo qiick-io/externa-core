@@ -1,9 +1,10 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Http\Requests\Settings;
 
 use App\Enums\RoleEnum;
-use App\Http\Requests\Settings\Concerns\AuthorizesProjectSettingsTrait;
 use App\Models\User;
 use App\Services\Auth\OidcBreakGlassPolicyService;
 use App\Services\Settings\ProjectSettingsService;
@@ -17,7 +18,10 @@ use Illuminate\Validation\Validator;
  */
 class UpdateProjectSecuritySettingsRequest extends FormRequest
 {
-    use AuthorizesProjectSettingsTrait;
+    public function authorize(): bool
+    {
+        return $this->user()?->can('configureAuthentication') ?? false;
+    }
 
     /**
      * @return array<string, ValidationRule|array<mixed>|string>
@@ -35,7 +39,10 @@ class UpdateProjectSecuritySettingsRequest extends FormRequest
             'default_user_role' => [
                 'nullable',
                 'string',
-                Rule::exists('roles', 'name')->where(fn ($query) => $query->where('guard_name', $guard)),
+                Rule::exists('roles', 'name')->where(fn ($query) => $query
+                    ->where('guard_name', $guard)
+                    ->where('is_assignable', true)
+                    ->where('name', '!=', RoleEnum::SuperAdmin->value)),
             ],
             'email_verification_required' => ['required', 'boolean'],
             'two_factor_required' => ['required', 'boolean'],

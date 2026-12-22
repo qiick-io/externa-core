@@ -165,6 +165,7 @@ function ApiKeyRowActions({
 
 export type UseApiKeyColumnsOptions<Row extends ApiKeyListRow> = {
     onRotate?: (row: Row) => void;
+    canRotate?: (row: Row) => boolean;
     onRevoke: (row: Row) => void;
     /** The moment the status is judged against; defaults to when the list opens. */
     now?: Date;
@@ -183,6 +184,7 @@ export type UseApiKeyColumnsOptions<Row extends ApiKeyListRow> = {
  * @returns `ColumnDef`s for any row type that carries the baseline columns
  */
 export function useApiKeyColumns<Row extends ApiKeyListRow>({
+    canRotate,
     onRotate,
     onRevoke,
     now,
@@ -266,14 +268,25 @@ export function useApiKeyColumns<Row extends ApiKeyListRow>({
                         keyName={row.original.name}
                         status={apiKeyStatus(row.original, judgedAt)}
                         onRotate={
-                            onRotate ? () => onRotate(row.original) : undefined
+                            onRotate && (canRotate?.(row.original) ?? true)
+                                ? () => onRotate(row.original)
+                                : undefined
                         }
                         onRevoke={() => onRevoke(row.original)}
                     />
                 ),
             },
         ];
-    }, [t, i18n.language, now, openedAt, onRotate, onRevoke, timeZone]);
+    }, [
+        t,
+        i18n.language,
+        now,
+        openedAt,
+        canRotate,
+        onRotate,
+        onRevoke,
+        timeZone,
+    ]);
 }
 
 export type ApiKeyRevokeDialogProps = {

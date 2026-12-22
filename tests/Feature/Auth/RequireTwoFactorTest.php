@@ -1,10 +1,11 @@
 <?php
 
-use App\Enums\PermissionEnum;
+use App\Enums\RoleEnum;
 use App\Models\User;
 use App\Services\Settings\ProjectSettingsService;
 use App\Services\Settings\SettingsRepositoryService;
 use Database\Seeders\PermissionSeeder;
+use Database\Seeders\RoleSeeder;
 use Inertia\Testing\AssertableInertia;
 use Laravel\Fortify\Features;
 
@@ -14,9 +15,8 @@ beforeEach(function () {
 });
 
 test('project settings persist two factor required', function () {
-    $user = grantProjectSettingsPermissions(User::factory()->withTwoFactor()->create(), [
-        PermissionEnum::CanManageProjectSettings->value,
-    ]);
+    $this->seed(RoleSeeder::class);
+    $user = User::factory()->withTwoFactor()->create()->assignRole(RoleEnum::SuperAdmin->value);
 
     $this->actingAs($user)
         ->put(route('project.security.update'), baseSecurityPayload([

@@ -55,6 +55,7 @@ test('manage roles tool is registered when user can show roles', function () {
 test('manage roles duplicates role with permissions', function () {
     $user = grantAiPermissions(User::factory()->create(), [
         PermissionEnum::CanUseAi->value,
+        PermissionEnum::CanShowCollections->value,
         PermissionEnum::CanCreateRoles->value,
         PermissionEnum::CanShowRoles->value,
     ]);
@@ -101,6 +102,9 @@ test('manage roles cannot duplicate super-admin', function () {
 test('manage roles creates role with synced permissions', function () {
     $user = grantAiPermissions(User::factory()->create(), [
         PermissionEnum::CanUseAi->value,
+        PermissionEnum::CanShowCollections->value,
+        PermissionEnum::CanCreateCollections->value,
+        PermissionEnum::CanEditCollections->value,
         PermissionEnum::CanCreateRoles->value,
         PermissionEnum::CanShowPermissions->value,
     ]);
@@ -224,6 +228,7 @@ test('manage roles refuses to delete locked system roles, even for a super-admin
 test('manage roles refuses to rename locked system roles but still updates their permissions', function () {
     $user = grantAiPermissions(User::factory()->create(), [
         PermissionEnum::CanUseAi->value,
+        PermissionEnum::CanShowCollections->value,
         PermissionEnum::CanEditRoles->value,
     ]);
     $this->actingAs($user);
@@ -267,6 +272,8 @@ test('manage roles updates the super-admin role permissions without renaming it'
 test('manage roles updates permissions and deletes custom role', function () {
     $user = grantAiPermissions(User::factory()->create(), [
         PermissionEnum::CanUseAi->value,
+        PermissionEnum::CanShowCollections->value,
+        PermissionEnum::CanEditCollections->value,
         PermissionEnum::CanCreateRoles->value,
         PermissionEnum::CanEditRoles->value,
         PermissionEnum::CanDeleteRoles->value,
@@ -308,6 +315,7 @@ test('manage groups creates group with roles and members', function () {
         PermissionEnum::CanCreateGroups->value,
         PermissionEnum::CanShowGroups->value,
     ]);
+    $actor->givePermissionTo(Role::findByName(RoleEnum::Reader->value)->permissions()->get());
     $member = User::factory()->create();
     $this->actingAs($actor);
 

@@ -9,12 +9,12 @@ use App\Enums\FilePermissionActionEnum;
 use App\Models\ApiKey;
 use App\Models\User;
 use Qiick\Access\Contracts\PerimeterActorResolverContract;
+use Qiick\Access\Contracts\PrincipalDirectoryContract;
 use Qiick\Access\Contracts\TeamContextContract;
 use Qiick\Access\Data\PerimeterActorData;
 use Qiick\Access\Data\PerimeterRequestData;
 use Qiick\Access\Data\ResourceCredentialWitnessData;
 use Qiick\Access\Principals\Principal;
-use Qiick\Access\Principals\PrincipalDirectory;
 
 /** Resolves resource actors from verified server context and their durable owner chain. */
 final readonly class ExternaPerimeterActorResolverService implements PerimeterActorResolverContract
@@ -24,7 +24,7 @@ final readonly class ExternaPerimeterActorResolverService implements PerimeterAc
     public function __construct(
         private RequestActorResolverService $actors,
         private TeamContextContract $teams,
-        private PrincipalDirectory $principals,
+        private PrincipalDirectoryContract $principals,
         private EffectivePermissionResolverService $permissions,
     ) {}
 

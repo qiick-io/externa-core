@@ -43,8 +43,11 @@ class PendingToolCallController extends Controller
             ->where('status', PendingToolCallStatusEnum::Pending)
             ->where('expires_at', '>', now())
             ->orderBy('expires_at')
-            ->limit(100)
-            ->get()
+            ->orderBy('id')
+            ->lazy()
+            ->filter(fn (PendingToolCall $row): bool => Gate::allows('view', $row))
+            ->take(100)
+            ->values()
             ->map(fn (PendingToolCall $row): array => [
                 'id' => $row->id,
                 'uuid' => $row->uuid,
@@ -58,7 +61,7 @@ class PendingToolCallController extends Controller
                     'name' => trim($row->requester->first_name.' '.$row->requester->last_name),
                     'email' => $row->requester->email,
                 ],
-            ]);
+            ])->all();
 
         return Inertia::render('admin/pending-tool-calls/index', [
             'pending' => $pending,

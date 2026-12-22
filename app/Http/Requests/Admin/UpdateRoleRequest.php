@@ -8,6 +8,7 @@ use App\Enums\CollectionPermissionActionEnum;
 use App\Enums\FilePermissionActionEnum;
 use App\Enums\RoleEnum;
 use App\Models\Role;
+use App\Traits\GuardsRolePermissionsTrait;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Facades\Gate;
@@ -18,6 +19,8 @@ use Illuminate\Validation\Rule;
  */
 class UpdateRoleRequest extends FormRequest
 {
+    use GuardsRolePermissionsTrait;
+
     /**
      * Require permission to edit roles.
      */

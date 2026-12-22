@@ -2,14 +2,16 @@
 
 declare(strict_types=1);
 
-use App\Enums\PermissionEnum;
+use App\Enums\RoleEnum;
 use App\Models\User;
 use App\Services\Settings\SettingsRepositoryService;
 use Database\Seeders\PermissionSeeder;
+use Database\Seeders\RoleSeeder;
 use Inertia\Testing\AssertableInertia;
 
 beforeEach(function (): void {
-    $this->seed(PermissionSeeder::class);
+    $this->seed([PermissionSeeder::class, RoleSeeder::class]);
+    $this->confirmSensitiveRequests();
     $this->withoutVite();
 });
 
@@ -18,9 +20,7 @@ beforeEach(function (): void {
  * with Excubia; Externa registration/domain fields remain product exceptions.
  */
 test('authentication security form exposes shared password policy and oidc fields', function (): void {
-    $user = grantProjectSettingsPermissions(User::factory()->create(), [
-        PermissionEnum::CanManageProjectSettings->value,
-    ]);
+    $user = User::factory()->create()->assignRole(RoleEnum::SuperAdmin->value);
 
     $this->actingAs($user)
         ->get(route('project.security.edit'))
@@ -45,9 +45,7 @@ test('authentication security form exposes shared password policy and oidc field
 });
 
 test('authentication security saves shared password policy and oidc toggle fields', function (): void {
-    $user = grantProjectSettingsPermissions(User::factory()->create(), [
-        PermissionEnum::CanManageProjectSettings->value,
-    ]);
+    $user = User::factory()->create()->assignRole(RoleEnum::SuperAdmin->value);
 
     $this->actingAs($user)
         ->put(route('project.security.update'), baseSecurityPayload([

@@ -198,12 +198,12 @@ final readonly class ReleasedOwnerlessKeyImportAction
             ...$source, 'source_revision' => 1, 'public_id' => $publicId, 'organisation_id' => $organisation,
             'subject_kind' => 'principal', 'principal_id' => $ceiling, 'resource_type' => $resource, 'scope_kind' => 'boundary',
             'action_kind' => 'single', 'action_key' => $action, 'action_version' => 1, 'effect' => 'allow',
-            'schema_version' => 1, 'constraints' => $canonical, 'term_count' => count($terms), 'predicate_digest' => hash('sha256', $canonical),
+            'schema_version' => 1, 'constraints' => $canonical, 'term_count' => count($terms), 'predicate_digest' => 'sha256:v1:'.hash('sha256', $canonical),
             'created_at' => $instant, 'updated_at' => $instant,
         ]);
         $database->table('resource_grant_terms')->insert(array_map(fn (array $term): array => ['grant_id' => $grantId, ...$term], $terms));
         $sourceSlot->update(['highest_applied_revision' => 1]);
-        $epoch = ['boundary_key' => $organisation, 'subject_key' => hash('sha256', "principal:{$ceiling}")];
+        $epoch = ['boundary_key' => $organisation, 'subject_key' => 'sha256:v1:'.hash('sha256', "principal:{$ceiling}")];
         $database->table('resource_grant_epochs')->insertOrIgnore($epoch);
         $database->table('resource_grant_epochs')->where($epoch)->increment('version');
         $this->audit($database, $organisation, 'resource_grant_imported', 'Resource grant imported', [

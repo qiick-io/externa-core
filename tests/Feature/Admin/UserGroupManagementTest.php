@@ -137,6 +137,7 @@ test('authorized users can create update and delete groups with pivots', functio
         PermissionEnum::CanEditGroups,
         PermissionEnum::CanDeleteGroups,
     ]);
+    $user->assignRole($role);
     $this->actingAs($user);
 
     $this->post(route('groups.store'), [

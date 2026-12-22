@@ -1,4 +1,8 @@
 {
+    "resources/js/components/password-input.tsx": "Read Inertia password guidance only for new passwords so the same current-password control works in the global identity dialog.",
+    "resources/js/components/step-up-dialog.tsx": "Use the shared method-choice dialog from app-ui 20b3214 while the repository-wide registry stays at aa56c0d. Externa uses the newer provider confirmation and focus restoration.",
+    "resources/js/components/step-up-dialog-parts.tsx": "Use the shared dialog fields and method-choice footer from app-ui 20b3214 with the matching dialog revision.",
+    "resources/js/components/step-up-dialog-support.ts": "Use the shared method and transport types from app-ui 20b3214 with the matching dialog revision.",
     "resources/js/components/confirm-destructive-dialog.tsx": "Temporary backport of confirmDisabled + outline Retry (onRetry) from qiick-io/app-ui#478 until Externa pins that registry revision; remove this override when adopting it. Empty trash uses the Retry slot after a failed count refresh (EXT989-M3 / EXT990-M3).",
     "resources/js/components/admin/actions-overflow.tsx": "externa-core keeps the files-action-* test ids that its browser tests use; the registry renamed them to actions-overflow-*.",
     "resources/js/components/admin/filter-bar-fields.tsx": "externa-core's UserAvatar takes an AdminUserRow-shaped user (numeric id, first_name, last_name, email, avatar); the registry's generic UserAvatar takes userId, name and imageUrl. Only OptionLead adapts those props, and the value editor renders externa's `custom` field (the collection items advanced rule builder). Every other line is the registry copy at app-ui 3bc9510.",
@@ -41,7 +45,6 @@
     "resources/js/components/api-keys/api-key-scope-picker.tsx": "Externa keeps its product scope picker (older heading/help, no capped Set all to, different unavailable-row handling) until it adopts the registry picker and helpers.",
     "resources/js/components/keyboard-shortcuts.tsx": "Uses Array.toReversed() instead of spread-copy + reverse for modern-web-guidance js/copying-array-methods (app-ui pin 7b8c498 registry still spreads).",
     "resources/js/hooks/use-drawer-deep-link.ts": "Externa shares history state and query filters with admin-query-params and its existing drawer callers.",
-    "resources/js/lib/password-strength.ts": "Keep the bcrypt byte limit in the strength check until Externa switches its password hashing algorithm.",
     "resources/js/components/notifications/notification-row.tsx": "Externa renders rows in its existing notification drawer and keeps that centre until the separate adoption in #776.",
     "resources/js/components/notifications/use-notifications-feed.ts": "Externa keeps its existing notification fetch and refresh flow until the separate adoption in #776.",
     "resources/js/components/layout/card-table-scroll.tsx": "Optional `label` and HTML attributes for distinct scroll landmarks when several tables share a view (matches Excuba #506 / app-ui #476). Drop when the registry pin includes the prop."

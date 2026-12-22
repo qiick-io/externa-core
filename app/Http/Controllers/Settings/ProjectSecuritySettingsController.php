@@ -1,7 +1,10 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Http\Controllers\Settings;
 
+use App\Enums\RoleEnum;
 use App\Http\Controllers\Controller;
 use App\Http\Controllers\Settings\Concerns\LogsProjectSettingsUpdateTrait;
 use App\Http\Requests\Settings\UpdateProjectSecuritySettingsRequest;
@@ -53,6 +56,7 @@ class ProjectSecuritySettingsController extends Controller
             'roles' => Role::query()
                 ->where('guard_name', $guard)
                 ->where('is_assignable', true)
+                ->where('name', '!=', RoleEnum::SuperAdmin->value)
                 ->orderBy('name')
                 ->get(['id', 'name'])
                 ->map(fn (Role $role): array => [

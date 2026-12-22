@@ -341,6 +341,8 @@ class AppServiceProvider extends ServiceProvider
         // laravel/ai's model is outside App\Models, so policy auto-discovery cannot find it.
         Gate::policy(Conversation::class, AiConversationPolicy::class);
 
+        Gate::define('configureAuthentication', fn (User $user): bool => app(EffectivePermissionResolverService::class)->isSuperAdmin($user));
+
         Gate::define('viewPulse', function (?User $user = null): bool {
             if ($user === null) {
                 return false;

@@ -29,13 +29,6 @@ class ProjectSecuritySettingsService
     /** Well above the 64 characters NIST asks verifiers to accept. */
     public const PASSWORD_MAX_LENGTH = 128;
 
-    /**
-     * bcrypt reads only the first 72 bytes. Hashes are bcrypt until the Argon2id
-     * release, which accepts a bcrypt match only below this length, so a longer
-     * password written now could not sign in after the upgrade.
-     */
-    public const BCRYPT_MAX_BYTES = 72;
-
     public function __construct(
         private readonly ProjectSettingsService $projectSettings,
     ) {}
@@ -99,29 +92,12 @@ class ProjectSecuritySettingsService
         $rule = Password::min(self::PASSWORD_MIN_LENGTH)
             ->max(self::PASSWORD_MAX_LENGTH)
             ->rules([function (string $attribute, mixed $value, Closure $fail): void {
-                $error = is_string($value) ? self::bcryptInputError($value) : null;
-
-                if ($error !== null) {
-                    $fail($error)->translate(['max' => self::BCRYPT_MAX_BYTES - 1]);
+                if (is_string($value) && str_contains($value, "\0")) {
+                    $fail('validation.password.null_byte')->translate();
                 }
             }]);
 
         return $this->isBreachCheckEnabled() ? $rule->uncompromised() : $rule;
-    }
-
-    /**
-     * The translation key for a password bcrypt cannot hash faithfully, or null. bcrypt
-     * reads 72 bytes at most and PHP refuses a NUL byte; the Argon2id release accepts a
-     * bcrypt match only for input it could have hashed whole. Every writer checks this,
-     * including the local seed password that skips the policy.
-     */
-    public static function bcryptInputError(string $password): ?string
-    {
-        return match (true) {
-            str_contains($password, "\0") => 'validation.password.null_byte',
-            strlen($password) >= self::BCRYPT_MAX_BYTES => 'validation.password.bytes',
-            default => null,
-        };
     }
 
     public function isOidcEnabled(): bool

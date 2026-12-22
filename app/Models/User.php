@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use App\Actions\DeleteBrowserSessionsAction;
 use App\Services\Api\ApiKeyOwnerLifecycleService;
 use App\Services\Api\UserRelationColumnService;
 use App\Traits\LogsApplicationActivityTrait;
@@ -144,7 +145,23 @@ class User extends Authenticatable implements PasskeyUser
 
     protected static function booted(): void
     {
+        static::updating(function (User $user): void {
+            if ($user->isDirty('password') || ($user->isDirty('is_active') && ! $user->is_active)) {
+                $user->setRememberToken(Str::random(60));
+            }
+        });
+
         static::updated(function (User $user): void {
+            $wasDeactivated = $user->wasChanged('is_active') && ! $user->is_active;
+            if (config('session.driver') === 'database' && ($wasDeactivated || $user->wasChanged('password'))) {
+                $request = request();
+                $currentSessionId = ! $wasDeactivated && $request->hasSession() && $request->routeIs('user-password.update')
+                    ? $request->session()->getId()
+                    : null;
+
+                app(DeleteBrowserSessionsAction::class)->execute($user, $currentSessionId);
+            }
+
             if ($user->wasChanged('is_active') && $user->is_active === false) {
                 app(ApiKeyOwnerLifecycleService::class)->revokeForOwner($user, 'deactivated');
             }

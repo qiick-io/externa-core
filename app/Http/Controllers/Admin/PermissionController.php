@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Http\Controllers\Admin;
 
 use App\Enums\PermissionEnum;
@@ -82,6 +84,7 @@ class PermissionController extends Controller
     {
         $this->authorizePermission(PermissionEnum::CanDeletePermissions->value);
 
+        abort_if(in_array($permission->name, PermissionEnum::values(), true), 403);
         $permission->delete();
 
         app(PermissionRegistrar::class)->forgetCachedPermissions();

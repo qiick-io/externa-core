@@ -7,12 +7,14 @@ namespace App\Http\Controllers\Auth;
 use App\Http\Controllers\Controller;
 use App\Http\Middleware\RequireRecentAuthenticationMiddleware;
 use App\Models\User;
+use App\Services\Auth\IdentityConfirmationOidcService;
 use App\Services\Auth\LegacyOidcSubjectBridgeService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\Date;
 use Laravel\Fortify\Contracts\LoginResponse as LoginResponseContract;
+use Qiick\Access\StepUp\StepUpService;
 use Qiick\Oidc\Contracts\ProviderConfigurationRepositoryContract;
 use Qiick\Oidc\Data\AuthenticatedIdentityData;
 use Qiick\Oidc\Exceptions\InvalidCallbackException;
@@ -45,6 +47,10 @@ final class OidcCallbackController extends Controller
         LoginResponseContract $loginResponse,
     ): Response {
         abort_unless($configurationRepository->isEnabled(), 404);
+
+        if (app(IdentityConfirmationOidcService::class)->hasPendingAttempt($request)) {
+            return app(IdentityConfirmationCallbackController::class)->complete($request, app(StepUpService::class));
+        }
 
         $stepUp = $request->session()->pull(OidcStepUpController::SESSION_KEY);
 

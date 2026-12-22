@@ -90,6 +90,8 @@ $application = Application::configure(basePath: dirname(__DIR__))
 
         $middleware->api(prepend: [FenceResourceRollbackMiddleware::class]);
         $middleware->web(prepend: [FenceResourceRollbackMiddleware::class], append: [
+            'active-browser-user',
+            'auth.session',
             HandleAppearance::class,
             SetLocaleMiddleware::class,
             SelectMemberOrganisationMiddleware::class,
