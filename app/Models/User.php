@@ -13,6 +13,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Laravel\Ai\Concerns\HasConversations;
 use Laravel\Fortify\Contracts\PasskeyUser;
 use Laravel\Fortify\PasskeyAuthenticatable;
@@ -93,7 +95,17 @@ class User extends Authenticatable implements PasskeyUser
 
     protected static function booted(): void
     {
+        static::updating(function (User $user): void {
+            if ($user->isDirty('password') || ($user->isDirty('is_active') && ! $user->is_active)) {
+                $user->setRememberToken(Str::random(60));
+            }
+        });
+
         static::updated(function (User $user): void {
+            if ($user->wasChanged('password') || ($user->wasChanged('is_active') && ! $user->is_active)) {
+                $user->deleteOtherDatabaseSessions();
+            }
+
             if ($user->wasChanged('is_active') && $user->is_active === false) {
                 app(ApiKeyOwnerService::class)->revokeForOwner($user, 'deactivated');
             }
@@ -107,6 +119,22 @@ class User extends Authenticatable implements PasskeyUser
         static::forceDeleting(function (User $user): void {
             app(ApiKeyOwnerService::class)->revokeForOwner($user, 'deleted');
         });
+    }
+
+    private function deleteOtherDatabaseSessions(): void
+    {
+        if (config('session.driver') !== 'database') {
+            return;
+        }
+
+        $connection = config('session.connection');
+        $sessions = DB::connection(is_string($connection) ? $connection : null)
+            ->table(config()->string('session.table'))->where('user_id', $this->id);
+        if ($this->is_active && request()->hasSession() && request()->user()?->getAuthIdentifier() === $this->id) {
+            $sessions->where('id', '!=', request()->session()->getId());
+        }
+
+        $sessions->delete();
     }
 
     /**

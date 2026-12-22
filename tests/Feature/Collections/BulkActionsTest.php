@@ -1,10 +1,12 @@
 <?php
 
 use App\Enums\PermissionEnum;
+use App\Enums\RoleEnum;
 use App\Models\Collection;
 use App\Models\CollectionItem;
 use App\Models\User;
 use Database\Seeders\PermissionSeeder;
+use Database\Seeders\RoleSeeder;
 
 beforeEach(function () {
     $this->seed(PermissionSeeder::class);
@@ -32,7 +34,9 @@ test('authorized users can bulk soft-delete collections', function () {
 });
 
 test('authorized users can bulk restore and force-delete collections', function () {
+    $this->seed(RoleSeeder::class);
     $user = grantCollectionPermissions(User::factory()->create());
+    $user->assignRole(RoleEnum::SuperAdmin->value);
     $this->actingAs($user);
 
     $a = Collection::factory()->create(['name' => 'Trash A']);

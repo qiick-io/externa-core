@@ -254,5 +254,10 @@
     "API key expires soon": "La chiave API scade a breve",
     "Create a new key and switch the integration to it before then.": "Crea una nuova chiave e passa l'integrazione a quella prima di allora.",
     "Open API keys": "Apri chiavi API",
-    "The API key \":name\" (:prefix) expires on :date.": "La chiave API \":name\" (:prefix) scade il :date."
+    "The API key \":name\" (:prefix) expires on :date.": "La chiave API \":name\" (:prefix) scade il :date.",
+    "Password confirmation required.": "È richiesta la conferma della password.",
+    "Select a role within your own access.": "Seleziona un ruolo entro i tuoi diritti di accesso.",
+    "Select your own account as the key owner.": "Seleziona il tuo account come proprietario della chiave.",
+    "Unauthenticated.": "Autenticazione richiesta.",
+    "You can only grant access within your own permissions.": "Puoi concedere accessi solo entro le tue autorizzazioni."
 }

@@ -13,6 +13,10 @@ use Inertia\Testing\AssertableInertia;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
 
+beforeEach(function (): void {
+    $this->withSession(['auth.password_confirmed_at' => now()->unix()]);
+});
+
 uses(RefreshDatabase::class);
 
 /**
@@ -135,6 +139,7 @@ test('authorized users can create update and delete groups with pivots', functio
         PermissionEnum::CanEditGroups,
         PermissionEnum::CanDeleteGroups,
     ]);
+    $user->assignRole(Role::query()->firstOrCreate(['name' => 'super-admin', 'guard_name' => 'web']));
     $this->actingAs($user);
 
     $this->post(route('groups.store'), [
@@ -176,6 +181,7 @@ test('updating a group without user_ids does not wipe members', function () {
         PermissionEnum::CanShowGroups,
         PermissionEnum::CanEditGroups,
     ]);
+    $actor->assignRole(Role::query()->firstOrCreate(['name' => 'super-admin', 'guard_name' => 'web']));
     $this->actingAs($actor);
 
     $group = UserGroup::factory()->create([
@@ -204,6 +210,7 @@ test('authorized users can soft delete restore force delete and bulk manage grou
         PermissionEnum::CanRestoreGroups,
         PermissionEnum::CanForceDeleteGroups,
     ]);
+    $actor->assignRole(Role::query()->firstOrCreate(['name' => 'super-admin', 'guard_name' => 'web']));
     $this->actingAs($actor);
 
     $victim = UserGroup::factory()->create(['name' => 'Victim']);

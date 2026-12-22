@@ -418,6 +418,7 @@ class ManageCollectionItems implements Approvable, ClassifiesToolActionsContract
         $limit = min(max($request->integer('limit', 20), 1), 100);
         $paginator = app(CollectionItemOptionsService::class)->paginateForField(
             $field,
+            $this->aiPermissionRequest(),
             trim((string) $request->string('search')) ?: null,
             $limit,
         );

@@ -30,6 +30,8 @@ use App\Http\Controllers\Admin\UserController;
 use App\Http\Controllers\Admin\UserGroupController;
 use App\Http\Controllers\Admin\UserGroupTrashController;
 use App\Http\Controllers\Admin\UserTrashController;
+use App\Http\Middleware\GuardAccessMutationMiddleware;
+use App\Http\Middleware\RequireSensitiveConfirmationMiddleware;
 use Illuminate\Support\Facades\Route;
 
 Route::middleware(['auth', 'verified'])->group(function () {
@@ -39,25 +41,31 @@ Route::middleware(['auth', 'verified'])->group(function () {
 
     Route::post('users', [UserController::class, 'store'])
         ->middleware('permission:'.PermissionEnum::CanCreateUsers->value)
+        ->middleware([RequireSensitiveConfirmationMiddleware::class, GuardAccessMutationMiddleware::class])
         ->name('users.store');
 
     Route::put('users/{user}', [UserController::class, 'update'])
         ->middleware('permission:'.PermissionEnum::CanEditUsers->value)
+        ->middleware([RequireSensitiveConfirmationMiddleware::class, GuardAccessMutationMiddleware::class])
         ->name('users.update');
 
     Route::delete('users/{user}', [UserController::class, 'destroy'])
         ->middleware('permission:'.PermissionEnum::CanDeleteUsers->value)
+        ->middleware(RequireSensitiveConfirmationMiddleware::class)
         ->name('users.destroy');
 
     Route::post('users/{user}/restore', [UserTrashController::class, 'restore'])
         ->middleware('permission:'.PermissionEnum::CanRestoreUsers->value)
+        ->middleware(RequireSensitiveConfirmationMiddleware::class)
         ->name('users.restore');
 
     Route::delete('users/{user}/force', [UserTrashController::class, 'forceDelete'])
         ->middleware('permission:'.PermissionEnum::CanForceDeleteUsers->value)
+        ->middleware(RequireSensitiveConfirmationMiddleware::class)
         ->name('users.force-delete');
 
     Route::post('users/bulk-actions', [UserTrashController::class, 'bulkActions'])
+        ->middleware(RequireSensitiveConfirmationMiddleware::class)
         ->name('users.bulk-actions');
 
     Route::get('groups', [UserGroupController::class, 'index'])
@@ -66,25 +74,31 @@ Route::middleware(['auth', 'verified'])->group(function () {
 
     Route::post('groups', [UserGroupController::class, 'store'])
         ->middleware('permission:'.PermissionEnum::CanCreateGroups->value)
+        ->middleware([RequireSensitiveConfirmationMiddleware::class, GuardAccessMutationMiddleware::class.':instance-admin'])
         ->name('groups.store');
 
     Route::put('groups/{group}', [UserGroupController::class, 'update'])
         ->middleware('permission:'.PermissionEnum::CanEditGroups->value)
+        ->middleware([RequireSensitiveConfirmationMiddleware::class, GuardAccessMutationMiddleware::class.':instance-admin'])
         ->name('groups.update');
 
     Route::delete('groups/{group}', [UserGroupController::class, 'destroy'])
         ->middleware('permission:'.PermissionEnum::CanDeleteGroups->value)
+        ->middleware([RequireSensitiveConfirmationMiddleware::class, GuardAccessMutationMiddleware::class.':instance-admin'])
         ->name('groups.destroy');
 
     Route::post('groups/{group}/restore', [UserGroupTrashController::class, 'restore'])
         ->middleware('permission:'.PermissionEnum::CanRestoreGroups->value)
+        ->middleware([RequireSensitiveConfirmationMiddleware::class, GuardAccessMutationMiddleware::class.':instance-admin'])
         ->name('groups.restore');
 
     Route::delete('groups/{group}/force', [UserGroupTrashController::class, 'forceDelete'])
         ->middleware('permission:'.PermissionEnum::CanForceDeleteGroups->value)
+        ->middleware([RequireSensitiveConfirmationMiddleware::class, GuardAccessMutationMiddleware::class.':instance-admin'])
         ->name('groups.force-delete');
 
     Route::post('groups/bulk-actions', [UserGroupTrashController::class, 'bulkActions'])
+        ->middleware([RequireSensitiveConfirmationMiddleware::class, GuardAccessMutationMiddleware::class.':instance-admin'])
         ->name('groups.bulk-actions');
 
     /*
@@ -102,10 +116,12 @@ Route::middleware(['auth', 'verified'])->group(function () {
 
         Route::post('roles', [RoleController::class, 'store'])
             ->middleware('permission:'.PermissionEnum::CanCreateRoles->value)
+            ->middleware([RequireSensitiveConfirmationMiddleware::class, GuardAccessMutationMiddleware::class.':instance-admin'])
             ->name('roles.store');
 
         Route::post('roles/{role}/duplicate', [RoleDuplicateController::class, 'duplicate'])
             ->middleware('permission:'.PermissionEnum::CanCreateRoles->value)
+            ->middleware([RequireSensitiveConfirmationMiddleware::class, GuardAccessMutationMiddleware::class.':instance-admin'])
             ->name('roles.duplicate');
 
         Route::get('roles/{role}/edit', [RoleController::class, 'edit'])
@@ -114,13 +130,16 @@ Route::middleware(['auth', 'verified'])->group(function () {
 
         Route::put('roles/{role}', [RoleController::class, 'update'])
             ->middleware('permission:'.PermissionEnum::CanEditRoles->value)
+            ->middleware([RequireSensitiveConfirmationMiddleware::class, GuardAccessMutationMiddleware::class.':instance-admin'])
             ->name('roles.update');
 
         Route::delete('roles/{role}', [RoleDeletionController::class, 'destroy'])
             ->middleware('permission:'.PermissionEnum::CanDeleteRoles->value)
+            ->middleware([RequireSensitiveConfirmationMiddleware::class, GuardAccessMutationMiddleware::class.':instance-admin'])
             ->name('roles.destroy');
 
         Route::post('roles/bulk-actions', [RoleDeletionController::class, 'bulkActions'])
+            ->middleware([RequireSensitiveConfirmationMiddleware::class, GuardAccessMutationMiddleware::class.':instance-admin'])
             ->name('roles.bulk-actions');
 
         Route::get('api-keys', [ApiKeyController::class, 'index'])
@@ -129,14 +148,17 @@ Route::middleware(['auth', 'verified'])->group(function () {
 
         Route::post('api-keys', [ApiKeyController::class, 'store'])
             ->middleware('permission:'.PermissionEnum::CanManageApiKeys->value)
+            ->middleware([RequireSensitiveConfirmationMiddleware::class, GuardAccessMutationMiddleware::class])
             ->name('api-keys.store');
 
         Route::post('api-keys/{apiKey}/rotate', ApiKeyRotationController::class)
             ->middleware('permission:'.PermissionEnum::CanManageApiKeys->value)
+            ->middleware([RequireSensitiveConfirmationMiddleware::class, GuardAccessMutationMiddleware::class])
             ->name('api-keys.rotate');
 
         Route::delete('api-keys/{apiKey}', [ApiKeyController::class, 'destroy'])
             ->middleware('permission:'.PermissionEnum::CanManageApiKeys->value)
+            ->middleware(RequireSensitiveConfirmationMiddleware::class)
             ->name('api-keys.destroy');
 
         Route::get('permissions', [PermissionController::class, 'index'])
@@ -145,18 +167,22 @@ Route::middleware(['auth', 'verified'])->group(function () {
 
         Route::post('permissions', [PermissionController::class, 'store'])
             ->middleware('permission:'.PermissionEnum::CanCreatePermissions->value)
+            ->middleware([RequireSensitiveConfirmationMiddleware::class, GuardAccessMutationMiddleware::class.':instance-admin'])
             ->name('permissions.store');
 
         Route::put('permissions/{permission}', [PermissionController::class, 'update'])
             ->middleware('permission:'.PermissionEnum::CanEditPermissions->value)
+            ->middleware([RequireSensitiveConfirmationMiddleware::class, GuardAccessMutationMiddleware::class.':instance-admin'])
             ->name('permissions.update');
 
         Route::delete('permissions/{permission}', [PermissionController::class, 'destroy'])
             ->middleware('permission:'.PermissionEnum::CanDeletePermissions->value)
+            ->middleware([RequireSensitiveConfirmationMiddleware::class, GuardAccessMutationMiddleware::class.':instance-admin'])
             ->name('permissions.destroy');
 
         Route::post('permissions/sync', [PermissionController::class, 'sync'])
             ->middleware('permission:'.PermissionEnum::CanEditPermissions->value)
+            ->middleware([RequireSensitiveConfirmationMiddleware::class, GuardAccessMutationMiddleware::class.':instance-admin'])
             ->name('permissions.sync');
     });
 
@@ -171,6 +197,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
         ->name('activity-logs.index');
     Route::get('activity-logs/export', [ActivityLogController::class, 'export'])
         ->middleware('permission:'.PermissionEnum::CanShowActivityLogs->value)
+        ->middleware(RequireSensitiveConfirmationMiddleware::class)
         ->name('activity-logs.export');
 
     Route::prefix('settings')->group(function () {

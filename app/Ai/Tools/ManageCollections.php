@@ -110,7 +110,6 @@ class ManageCollections implements Approvable, ClassifiesToolActionsContract, To
             }
 
             $action = (string) $request->string('action');
-
             if ($this->apiAccess() !== null
                 && $this->kindOfAction($action)->isMutating()
                 && ! in_array($action, self::API_KEY_SCHEMA_ACTIONS, true)) {
@@ -353,7 +352,7 @@ class ManageCollections implements Approvable, ClassifiesToolActionsContract, To
 
     private function forceDeleteCollection(int $collectionId): string
     {
-        if ($error = $this->requirePermission(PermissionEnum::CanForceDeleteCollections)) {
+        if ($error = $this->requirePermission(PermissionEnum::CanForceDeleteCollections) ?? $this->requireInstanceAdmin()) {
             return $error;
         }
 

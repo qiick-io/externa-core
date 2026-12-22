@@ -1,29 +1,20 @@
 <?php
 
-use App\Enums\PermissionEnum;
+declare(strict_types=1);
+
+use App\Enums\RoleEnum;
 use App\Models\User;
 use Database\Seeders\PermissionSeeder;
-use Spatie\Permission\Models\Role;
+use Database\Seeders\RoleSeeder;
 
 beforeEach(function () {
-    $this->seed(PermissionSeeder::class);
+    $this->seed([PermissionSeeder::class, RoleSeeder::class]);
 });
 
 it('links role name field errors through aria-describedby', function () {
-    $role = Role::query()->firstOrCreate([
-        'name' => 'browser-roles-'.uniqid(),
-        'guard_name' => config('auth.defaults.guard', 'web'),
-        'is_assignable' => true,
-    ]);
-    $role->syncPermissions([
-        PermissionEnum::CanShowRoles->value,
-        PermissionEnum::CanCreateRoles->value,
-        PermissionEnum::CanEditRoles->value,
-    ]);
-
     $actor = User::factory()->create();
-    $actor->syncRoles([$role]);
-    $this->actingAs($actor);
+    $actor->assignRole(RoleEnum::SuperAdmin->value);
+    $this->actingAs($actor)->withSession(['auth.password_confirmed_at' => now()->unix()]);
 
     $page = visit('/roles/create');
 

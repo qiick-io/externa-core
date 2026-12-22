@@ -24,13 +24,15 @@ use App\Http\Controllers\Settings\ProjectLocalizationSettingsController;
 use App\Http\Controllers\Settings\ProjectSecuritySettingsController;
 use App\Http\Controllers\Settings\ProjectSettingsController;
 use App\Http\Controllers\Settings\SecurityController;
+use App\Http\Middleware\GuardAccessMutationMiddleware;
+use App\Http\Middleware\RequireSensitiveConfirmationMiddleware;
 use Illuminate\Support\Facades\Route;
 
 Route::middleware(['auth'])->group(function () {
     Route::redirect('settings', '/settings/profile');
 
     Route::get('settings/profile', [ProfileController::class, 'edit'])->name('profile.edit');
-    Route::patch('settings/profile', [ProfileController::class, 'update'])->name('profile.update');
+    Route::patch('settings/profile', [ProfileController::class, 'update'])->middleware(RequireSensitiveConfirmationMiddleware::class)->name('profile.update');
     Route::patch('settings/notification-preferences', [NotificationPreferencesController::class, 'update'])
         ->name('notification-preferences.update');
     Route::patch('settings/locale', [LocaleController::class, 'update'])->name('locale.update');
@@ -43,6 +45,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
 
     Route::put('settings/password', [SecurityController::class, 'update'])
         ->middleware('throttle:6,1')
+        ->middleware(RequireSensitiveConfirmationMiddleware::class)
         ->name('user-password.update');
 
     $canManageProject = 'permission:'.PermissionEnum::CanManageProjectSettings->value;
@@ -69,6 +72,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
 
     Route::put('settings/project/security', [ProjectSecuritySettingsController::class, 'update'])
         ->middleware($canManageProject)
+        ->middleware([RequireSensitiveConfirmationMiddleware::class, GuardAccessMutationMiddleware::class.':instance-admin'])
         ->name('project.security.update');
 
     Route::get('settings/project/content', [ProjectContentSettingsController::class, 'edit'])
@@ -101,6 +105,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
 
     Route::put('settings/project/integrations', [ProjectIntegrationsSettingsController::class, 'update'])
         ->middleware($canManageProject)
+        ->middleware(RequireSensitiveConfirmationMiddleware::class)
         ->name('project.integrations.update');
 
     Route::post('settings/project/integrations/webhook-test', [ProjectIntegrationTestController::class, 'sendTestWebhook'])
@@ -117,6 +122,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
 
     Route::post('settings/project/integrations/deploy', [ProjectIntegrationsSettingsController::class, 'triggerDeploy'])
         ->middleware('permission:'.PermissionEnum::DeployTrigger->value)
+        ->middleware(RequireSensitiveConfirmationMiddleware::class)
         ->name('project.integrations.deploy');
 
     // Deprecated aliases (one minor): keep old test URLs working.

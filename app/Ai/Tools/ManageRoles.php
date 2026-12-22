@@ -111,7 +111,7 @@ class ManageRoles implements Approvable, ClassifiesToolActionsContract, Tool
 
     private function duplicateRole(Request $request): string
     {
-        if ($error = $this->requirePermission(PermissionEnum::CanCreateRoles)) {
+        if ($error = $this->requirePermission(PermissionEnum::CanCreateRoles) ?? $this->requireInstanceAdmin()) {
             return $error;
         }
 
@@ -234,7 +234,7 @@ class ManageRoles implements Approvable, ClassifiesToolActionsContract, Tool
 
     private function createRole(Request $request): string
     {
-        if ($error = $this->requirePermission(PermissionEnum::CanCreateRoles)) {
+        if ($error = $this->requirePermission(PermissionEnum::CanCreateRoles) ?? $this->requireInstanceAdmin()) {
             return $error;
         }
 
@@ -281,7 +281,7 @@ class ManageRoles implements Approvable, ClassifiesToolActionsContract, Tool
 
     private function updateRole(Request $request): string
     {
-        if ($error = $this->requirePermission(PermissionEnum::CanEditRoles)) {
+        if ($error = $this->requirePermission(PermissionEnum::CanEditRoles) ?? $this->requireInstanceAdmin()) {
             return $error;
         }
 
@@ -344,7 +344,7 @@ class ManageRoles implements Approvable, ClassifiesToolActionsContract, Tool
 
     private function deleteRole(int $roleId): string
     {
-        if ($error = $this->requirePermission(PermissionEnum::CanDeleteRoles)) {
+        if ($error = $this->requirePermission(PermissionEnum::CanDeleteRoles) ?? $this->requireInstanceAdmin()) {
             return $error;
         }
 

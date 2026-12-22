@@ -7,6 +7,7 @@ use Database\Seeders\PermissionSeeder;
 use Spatie\Permission\Models\Role;
 
 beforeEach(function () {
+    $this->withSession(['auth.password_confirmed_at' => now()->unix()]);
     $this->seed(PermissionSeeder::class);
     $this->withoutVite();
 });

@@ -225,6 +225,10 @@ class AppServiceProvider extends ServiceProvider
                 return;
             }
 
+            if (request()->hasSession()) {
+                request()->session()->forget('auth.password_confirmed_at');
+            }
+
             activity()
                 ->causedBy($event->user)
                 ->useLog('auth')

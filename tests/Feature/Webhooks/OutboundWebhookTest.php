@@ -24,6 +24,7 @@ use Illuminate\Support\Facades\Queue;
 use Inertia\Testing\AssertableInertia;
 
 beforeEach(function () {
+    $this->withSession(['auth.password_confirmed_at' => now()->unix()]);
     $this->seed(PermissionSeeder::class);
     $this->withoutVite();
 });

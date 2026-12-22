@@ -262,7 +262,7 @@ class CollectionItemListService
             return $row;
         }, $items);
 
-        return $this->listDisplayEnricher->enrich($collection, $rows, $listColumns);
+        return $this->listDisplayEnricher->enrich($request, $collection, $rows, $listColumns);
     }
 
     /**

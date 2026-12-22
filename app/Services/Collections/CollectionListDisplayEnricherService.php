@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Services\Collections;
 
 use App\Enums\FieldTypeEnum;
@@ -7,6 +9,8 @@ use App\Models\Collection;
 use App\Models\CollectionField;
 use App\Models\CollectionItem;
 use App\Models\File;
+use App\Services\Api\CollectionPermissionEnforcerService;
+use Illuminate\Http\Request;
 
 /**
  * Batch-resolve relation/file labels (and nested 1-level values) for item list rows.
@@ -19,6 +23,7 @@ class CollectionListDisplayEnricherService
         private CollectionItemOptionsService $optionsService,
         private CollectionItemDataAccessorService $itemDataAccessor,
         private CollectionLocaleResolverService $localeResolver,
+        private CollectionPermissionEnforcerService $permissions,
     ) {}
 
     /**
@@ -26,7 +31,7 @@ class CollectionListDisplayEnricherService
      * @param  list<string>  $listColumns
      * @return list<array<string, mixed>>
      */
-    public function enrich(Collection $collection, array $rows, array $listColumns): array
+    public function enrich(Request $request, Collection $collection, array $rows, array $listColumns): array
     {
         if ($rows === [] || $listColumns === []) {
             return $rows;
@@ -80,21 +85,23 @@ class CollectionListDisplayEnricherService
             ? collect()
             : File::query()->whereIn('id', array_keys($fileIds))->get()->keyBy('id');
 
+        $locale = $this->localeResolver->resolve();
         $itemsById = collect();
+        $relatedCollections = Collection::query()->whereKey(array_keys($itemIdsByCollection))->get()->keyBy('id');
         foreach ($itemIdsByCollection as $relatedCollectionId => $idMap) {
-            $loaded = CollectionItem::query()
-                ->where('collection_id', $relatedCollectionId)
-                ->whereIn('id', array_keys($idMap))
-                ->with(['collection.fields'])
-                ->get();
-            foreach ($loaded as $item) {
+            $relatedCollection = $relatedCollections->get($relatedCollectionId);
+            if (! $relatedCollection instanceof Collection) {
+                continue;
+            }
+
+            $query = CollectionItem::query()->whereKey(array_keys($idMap))->with(['collection.fields', 'fieldValues']);
+            $this->permissions->constrainReadableItems($request, $relatedCollection, $query, $locale);
+            foreach ($query->get() as $item) {
                 $itemsById[$item->id] = $item;
             }
         }
 
-        $locale = $this->localeResolver->resolve();
-
-        return array_map(function (array $row) use ($needed, $filesById, $itemsById, $locale): array {
+        return array_map(function (array $row) use ($request, $needed, $filesById, $itemsById, $locale): array {
             $data = is_array($row['data'] ?? null) ? $row['data'] : [];
             $displays = [];
             $thumbs = [];
@@ -119,7 +126,7 @@ class CollectionListDisplayEnricherService
                     continue;
                 }
 
-                $displays[$path] = $this->formatRelationDisplay($ids, $itemsById, $field, $child, $locale);
+                $displays[$path] = $this->formatRelationDisplay($request, $ids, $itemsById, $field, $child, $locale);
             }
 
             $row['displays'] = $displays;
@@ -240,6 +247,7 @@ class CollectionListDisplayEnricherService
      * @param  \Illuminate\Support\Collection<int, CollectionItem>  $itemsById
      */
     private function formatRelationDisplay(
+        Request $request,
         array $ids,
         $itemsById,
         CollectionField $field,
@@ -264,7 +272,9 @@ class CollectionListDisplayEnricherService
             }
 
             if ($child === null) {
-                $labels[] = $this->optionsService->resolveLabel($item, $displayField, $template);
+                $grants = $this->permissions->fieldGrantsForForm($request, $item->collection);
+                $visible = $grants === null ? null : array_filter($grants, static fn (array $flags): bool => $flags['read']);
+                $labels[] = $this->optionsService->resolveLabel($item, $displayField, $template, $visible);
 
                 continue;
             }
@@ -275,7 +285,9 @@ class CollectionListDisplayEnricherService
                 continue;
             }
 
-            $data = $this->itemDataAccessor->flattenForLocale($item, $locale, false);
+            $data = $this->permissions->stripData(
+                $request, $item->collection, $this->itemDataAccessor->flattenForLocale($item, $locale, false),
+            );
             $value = $data[$child] ?? null;
             if (is_scalar($value) && $value !== '') {
                 $labels[] = (string) $value;

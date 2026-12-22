@@ -6,6 +6,7 @@ namespace App\Policies;
 
 use App\Enums\PermissionEnum;
 use App\Models\User;
+use App\Services\Authorization\DelegatedAccessCeilingService;
 use App\Services\Authorization\EffectivePermissionResolverService;
 use App\Services\Authorization\SuperAdminGuardService;
 
@@ -38,7 +39,8 @@ final class UserPolicy
     public function update(?User $user, User $targetUser): bool
     {
         return $this->hasPermission($user, PermissionEnum::CanEditUsers)
-            && $this->canTouch($user, $targetUser);
+            && $user instanceof User
+            && app(DelegatedAccessCeilingService::class)->allowsUser($user, $targetUser);
     }
 
     public function delete(?User $user, User $targetUser): bool

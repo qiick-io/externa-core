@@ -47,7 +47,7 @@ class StoreUserRequest extends FormRequest
             'role_ids' => ['required', 'array', 'min:1'],
             'role_ids.*' => ['integer', Rule::exists('roles', 'id')->where('is_assignable', true)],
             'group_ids' => ['sometimes', 'array'],
-            'group_ids.*' => ['integer', Rule::exists('user_groups', 'id')],
+            'group_ids.*' => ['integer', Rule::exists('user_groups', 'id')->withoutTrashed()],
         ];
     }
 

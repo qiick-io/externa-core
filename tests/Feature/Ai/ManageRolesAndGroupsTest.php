@@ -57,6 +57,7 @@ test('manage roles duplicates role with permissions', function () {
         PermissionEnum::CanCreateRoles->value,
         PermissionEnum::CanShowRoles->value,
     ]);
+    $user->assignRole(RoleEnum::SuperAdmin->value);
     $this->actingAs($user);
 
     $source = Role::query()->create([
@@ -85,6 +86,7 @@ test('manage roles cannot duplicate super-admin', function () {
         PermissionEnum::CanCreateRoles->value,
         PermissionEnum::CanShowRoles->value,
     ]);
+    $user->assignRole(RoleEnum::SuperAdmin->value);
     $this->actingAs($user);
 
     $superAdmin = Role::query()->where('name', RoleEnum::SuperAdmin->value)->firstOrFail();
@@ -103,6 +105,7 @@ test('manage roles creates role with synced permissions', function () {
         PermissionEnum::CanCreateRoles->value,
         PermissionEnum::CanShowPermissions->value,
     ]);
+    $user->assignRole(RoleEnum::SuperAdmin->value);
     $this->actingAs($user);
 
     $list = (string) (new ManageRoles)->handle(new Request([
@@ -155,6 +158,7 @@ test('manage roles cannot delete or rename super-admin', function () {
         PermissionEnum::CanEditRoles->value,
         PermissionEnum::CanDeleteRoles->value,
     ]);
+    $user->assignRole(RoleEnum::SuperAdmin->value);
     $this->actingAs($user);
 
     $superAdmin = Role::query()->where('name', RoleEnum::SuperAdmin->value)->firstOrFail();
@@ -180,6 +184,7 @@ test('manage roles refuses to delete a role that API keys still use', function (
         PermissionEnum::CanUseAi->value,
         PermissionEnum::CanDeleteRoles->value,
     ]);
+    $user->assignRole(RoleEnum::SuperAdmin->value);
     $this->actingAs($user);
 
     $role = AppRole::factory()->create(['name' => 'ai-api-bound']);
@@ -213,7 +218,9 @@ test('manage roles refuses to delete locked system roles, even for a super-admin
                 'role_id' => $lockedRole->id,
             ]));
 
-            expect($result)->toBe('Error: This role cannot be deleted.');
+            expect($result)->toBe($actor->is($superAdmin)
+                ? 'Error: This role cannot be deleted.'
+                : 'Error: This action requires an instance administrator.');
         }
     }
 
@@ -225,6 +232,7 @@ test('manage roles refuses to rename locked system roles but still updates their
         PermissionEnum::CanUseAi->value,
         PermissionEnum::CanEditRoles->value,
     ]);
+    $user->assignRole(RoleEnum::SuperAdmin->value);
     $this->actingAs($user);
     $systemRole = AppRole::factory()->system()->create(['name' => 'system-role']);
 
@@ -250,6 +258,7 @@ test('manage roles updates the super-admin role permissions without renaming it'
         PermissionEnum::CanUseAi->value,
         PermissionEnum::CanEditRoles->value,
     ]);
+    $user->assignRole(RoleEnum::SuperAdmin->value);
     $this->actingAs($user);
     $superAdminRole = AppRole::findByName(RoleEnum::SuperAdmin->value);
 
@@ -270,6 +279,7 @@ test('manage roles updates permissions and deletes custom role', function () {
         PermissionEnum::CanEditRoles->value,
         PermissionEnum::CanDeleteRoles->value,
     ]);
+    $user->assignRole(RoleEnum::SuperAdmin->value);
     $this->actingAs($user);
 
     $create = json_decode((string) (new ManageRoles)->handle(new Request([
@@ -308,6 +318,7 @@ test('manage groups creates group with roles and members', function () {
         PermissionEnum::CanShowGroups->value,
     ]);
     $member = User::factory()->create();
+    $actor->assignRole(RoleEnum::SuperAdmin->value);
     $this->actingAs($actor);
 
     $result = (string) (new ManageGroups)->handle(new Request([
@@ -347,6 +358,7 @@ test('manage groups denies create without permission and supports soft delete re
         PermissionEnum::CanDeleteGroups->value,
         PermissionEnum::CanRestoreGroups->value,
     ]);
+    $actor->assignRole(RoleEnum::SuperAdmin->value);
     $this->actingAs($actor);
 
     $created = json_decode((string) (new ManageGroups)->handle(new Request([

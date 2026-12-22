@@ -17,6 +17,7 @@ use Spatie\Activitylog\Models\Activity;
  * server once, a key never holds more than its creator, and only a session user manages keys.
  */
 beforeEach(function (): void {
+    $this->withSession(['auth.password_confirmed_at' => now()->unix()]);
     $this->seed([PermissionSeeder::class, RoleSeeder::class]);
 
     $this->manager = grantAiPermissions(User::factory()->create(['is_active' => true]), [
@@ -137,6 +138,7 @@ describe('create', function (): void {
 describe('rotate and revoke', function (): void {
     it('rotates a key, shows the new token once and logs it', function (): void {
         $apiKey = makeApiKeyForRole($this->keyRole)['key'];
+        $apiKey->update(['owner_id' => $this->manager->id]);
         $hashBefore = $apiKey->key_hash;
 
         $this->actingAs($this->manager)
@@ -156,6 +158,7 @@ describe('rotate and revoke', function (): void {
 
     it('refuses to rotate a revoked key', function (): void {
         $apiKey = makeApiKeyForRole($this->keyRole)['key'];
+        $apiKey->update(['owner_id' => $this->manager->id]);
         $apiKey->forceFill(['revoked_at' => now()])->save();
         $hashBefore = $apiKey->key_hash;
 
@@ -180,11 +183,20 @@ describe('rotate and revoke', function (): void {
 
         $this->actingAs($this->manager)->delete(route('api-keys.destroy', $apiKey))->assertRedirect(route('api-keys.index'));
         $revokedAt = $apiKey->fresh()->revoked_at;
-        $this->travel(5)->minutes();
+        $this->travel(4)->minutes();
         $this->actingAs($this->manager)->delete(route('api-keys.destroy', $apiKey))->assertRedirect(route('api-keys.index'));
 
         expect($apiKey->fresh()->revoked_at->equalTo($revokedAt))->toBeTrue()
             ->and(Activity::query()->where('log_name', 'api-keys')->where('event', 'revoked')->count())->toBe(1);
+    });
+
+    it('requires a new confirmation after the confirmation window expires', function (): void {
+        $apiKey = makeApiKeyForRole($this->keyRole)['key'];
+
+        $this->travel(6)->minutes();
+        $this->actingAs($this->manager)->deleteJson(route('api-keys.destroy', $apiKey))->assertStatus(423);
+
+        expect($apiKey->fresh()->revoked_at)->toBeNull();
     });
 });
 

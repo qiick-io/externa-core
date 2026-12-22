@@ -1,9 +1,13 @@
 <?php
 
+declare(strict_types=1);
+
 use App\Enums\PermissionEnum;
+use App\Enums\RoleEnum;
 use App\Models\User;
 use App\Models\UserGroup;
 use Database\Seeders\PermissionSeeder;
+use Database\Seeders\RoleSeeder;
 use Spatie\Permission\Models\Role;
 
 function grantBrowserGroupPermissions(User $user, array $permissions): User
@@ -24,14 +28,9 @@ beforeEach(function () {
 });
 
 it('hydrates members in the edit drawer and keeps them after a description-only save', function () {
-    $actor = grantBrowserGroupPermissions(User::factory()->create(), [
-        PermissionEnum::CanShowGroups->value,
-        PermissionEnum::CanEditGroups->value,
-        PermissionEnum::CanCreateGroups->value,
-        PermissionEnum::CanDeleteGroups->value,
-        PermissionEnum::CanRestoreGroups->value,
-        PermissionEnum::CanForceDeleteGroups->value,
-    ]);
+    $this->seed(RoleSeeder::class);
+    $actor = User::factory()->create();
+    $actor->assignRole(RoleEnum::SuperAdmin->value);
 
     $member = User::factory()->create([
         'first_name' => 'Hydrated',
@@ -52,7 +51,7 @@ it('hydrates members in the edit drawer and keeps them after a description-only 
     $group->users()->sync([$member->id]);
     $group->roles()->sync([$groupRole->id]);
 
-    $this->actingAs($actor);
+    $this->actingAs($actor)->withSession(['auth.password_confirmed_at' => now()->unix()]);
 
     $page = visit('/groups');
 
@@ -80,17 +79,14 @@ it('hydrates members in the edit drawer and keeps them after a description-only 
 });
 
 it('supports trash restore and force delete actions', function () {
-    $actor = grantBrowserGroupPermissions(User::factory()->create(), [
-        PermissionEnum::CanShowGroups->value,
-        PermissionEnum::CanDeleteGroups->value,
-        PermissionEnum::CanRestoreGroups->value,
-        PermissionEnum::CanForceDeleteGroups->value,
-    ]);
+    $this->seed(RoleSeeder::class);
+    $actor = User::factory()->create();
+    $actor->assignRole(RoleEnum::SuperAdmin->value);
 
     $group = UserGroup::factory()->create(['name' => 'Trash Me Please']);
     $group->delete();
 
-    $this->actingAs($actor);
+    $this->actingAs($actor)->withSession(['auth.password_confirmed_at' => now()->unix()]);
 
     $page = visit('/groups');
 
@@ -185,11 +181,9 @@ it('shows member avatars with initials and the hidden members as +N', function (
 });
 
 it('adds a member with the keyboard through the server-searched user picker', function () {
-    $actor = grantBrowserGroupPermissions(User::factory()->create(), [
-        PermissionEnum::CanShowGroups->value,
-        PermissionEnum::CanEditGroups->value,
-        PermissionEnum::CanShowUsers->value,
-    ]);
+    $this->seed(RoleSeeder::class);
+    $actor = User::factory()->create();
+    $actor->assignRole(RoleEnum::SuperAdmin->value);
 
     User::factory()->count(3)->create();
     $member = User::factory()->create([
@@ -200,7 +194,7 @@ it('adds a member with the keyboard through the server-searched user picker', fu
 
     $group = UserGroup::factory()->create(['name' => 'Picker Group']);
 
-    $this->actingAs($actor);
+    $this->actingAs($actor)->withSession(['auth.password_confirmed_at' => now()->unix()]);
 
     visit('/groups')
         ->click('Picker Group')

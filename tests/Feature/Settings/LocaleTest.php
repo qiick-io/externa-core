@@ -3,6 +3,10 @@
 use App\Models\User;
 use Illuminate\Support\Facades\App;
 
+beforeEach(function (): void {
+    $this->withSession(['auth.password_confirmed_at' => now()->unix()]);
+});
+
 test('middleware sets locale from authenticated user', function () {
     $user = User::factory()->create(['locale' => 'it']);
 

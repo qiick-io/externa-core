@@ -9,6 +9,7 @@ use Database\Seeders\PermissionSeeder;
 use Database\Seeders\RoleSeeder;
 
 beforeEach(function (): void {
+    $this->withSession(['auth.password_confirmed_at' => now()->unix()]);
     $this->seed(PermissionSeeder::class);
     $this->seed(RoleSeeder::class);
 });

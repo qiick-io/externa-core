@@ -145,6 +145,7 @@ test('security page renders without two factor when feature is disabled', functi
 });
 
 test('password can be updated', function () {
+    $this->withSession(['auth.password_confirmed_at' => now()->unix()]);
     $user = User::factory()->create();
 
     $response = $this
@@ -164,6 +165,7 @@ test('password can be updated', function () {
 });
 
 test('correct password must be provided to update password', function () {
+    $this->withSession(['auth.password_confirmed_at' => now()->unix()]);
     $user = User::factory()->create();
 
     $response = $this

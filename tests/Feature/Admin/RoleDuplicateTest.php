@@ -31,6 +31,7 @@ function grantDuplicateActor(array $permissions): User
 }
 
 beforeEach(function () {
+    $this->withSession(['auth.password_confirmed_at' => now()->unix()]);
     $this->seed(PermissionSeeder::class);
     $this->withoutVite();
 });
@@ -41,6 +42,7 @@ test('authorized user can duplicate a role with permissions and matrices', funct
         PermissionEnum::CanCreateRoles->value,
         PermissionEnum::CanEditRoles->value,
     ]);
+    $actor->assignRole(Spatie\Permission\Models\Role::query()->firstOrCreate(['name' => 'super-admin', 'guard_name' => 'web']));
     $this->actingAs($actor);
 
     $source = Role::query()->create([
@@ -113,6 +115,7 @@ test('authorized user can duplicate a role with permissions and matrices', funct
 
 test('duplicate role name must be unique', function () {
     $actor = grantDuplicateActor([PermissionEnum::CanCreateRoles->value]);
+    $actor->assignRole(Spatie\Permission\Models\Role::query()->firstOrCreate(['name' => 'super-admin', 'guard_name' => 'web']));
     $this->actingAs($actor);
 
     $source = Role::query()->create([
@@ -148,6 +151,7 @@ test('unique duplicate role name helper increments suffixes', function () {
 
 test('system roles cannot be duplicated', function () {
     $actor = grantDuplicateActor([PermissionEnum::CanCreateRoles->value]);
+    $actor->assignRole(Spatie\Permission\Models\Role::query()->firstOrCreate(['name' => 'super-admin', 'guard_name' => 'web']));
     $this->actingAs($actor);
 
     $superAdmin = Role::query()->firstOrCreate(

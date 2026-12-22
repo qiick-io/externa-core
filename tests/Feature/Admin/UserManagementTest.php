@@ -22,6 +22,7 @@ function grantUserPermissions(User $user, array $permissions): User
 }
 
 beforeEach(function () {
+    $this->withSession(['auth.password_confirmed_at' => now()->unix()]);
     $this->seed(PermissionSeeder::class);
     $this->withoutVite();
 });

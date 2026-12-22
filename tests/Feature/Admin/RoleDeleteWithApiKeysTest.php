@@ -13,11 +13,12 @@ use Illuminate\Support\Facades\Gate;
  * Deleting a role must not cascade away the API keys that still hold it (#833).
  */
 beforeEach(function (): void {
+    $this->withSession(['auth.password_confirmed_at' => now()->unix()]);
     $this->seed(PermissionSeeder::class);
     $this->withoutVite();
 
     $this->actor = User::factory()->create();
-    $managerRole = Role::factory()->create(['name' => 'role-delete-manager-'.uniqid()]);
+    $managerRole = Role::factory()->create(['name' => 'super-admin']);
     $managerRole->syncPermissions([PermissionEnum::CanDeleteRoles->value]);
     $this->actor->syncRoles([$managerRole]);
     $this->actingAs($this->actor);

@@ -41,8 +41,9 @@ test('create and delete need can-manage-api-keys', function () {
 });
 
 test('rotate needs can-manage-api-keys and an active key', function () {
+    $this->apiKey->forceFill(['owner_id' => $this->keyManager->id])->save();
     $revokedKey = makeApiKeyForRole()['key'];
-    $revokedKey->forceFill(['revoked_at' => now()])->save();
+    $revokedKey->forceFill(['owner_id' => $this->keyManager->id, 'revoked_at' => now()])->save();
     $expiredKey = makeApiKeyForRole()['key'];
     $expiredKey->forceFill(['expires_at' => now()->subMinute()])->save();
 

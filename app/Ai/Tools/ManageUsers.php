@@ -145,7 +145,7 @@ class ManageUsers implements Approvable, ClassifiesToolActionsContract, Tool
 
     private function createUser(Request $request): string
     {
-        if ($error = $this->requirePermission(PermissionEnum::CanCreateUsers)) {
+        if ($error = $this->requirePermission(PermissionEnum::CanCreateUsers) ?? $this->requireInstanceAdmin()) {
             return $error;
         }
 
@@ -206,7 +206,7 @@ class ManageUsers implements Approvable, ClassifiesToolActionsContract, Tool
 
     private function updateUser(Request $request): string
     {
-        if ($error = $this->requirePermission(PermissionEnum::CanEditUsers)) {
+        if ($error = $this->requirePermission(PermissionEnum::CanEditUsers) ?? $this->requireInstanceAdmin()) {
             return $error;
         }
 

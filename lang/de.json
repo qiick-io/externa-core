@@ -254,5 +254,10 @@
     "API key expires soon": "API-Schlüssel läuft bald ab",
     "Create a new key and switch the integration to it before then.": "Erstellen Sie einen neuen Schlüssel und stellen Sie die Integration vorher darauf um.",
     "Open API keys": "API-Schlüssel öffnen",
-    "The API key \":name\" (:prefix) expires on :date.": "Der API-Schlüssel „:name“ (:prefix) läuft am :date ab."
+    "The API key \":name\" (:prefix) expires on :date.": "Der API-Schlüssel „:name“ (:prefix) läuft am :date ab.",
+    "Password confirmation required.": "Passwortbestätigung erforderlich.",
+    "Select a role within your own access.": "Wählen Sie eine Rolle innerhalb Ihrer eigenen Zugriffsrechte.",
+    "Select your own account as the key owner.": "Wählen Sie Ihr eigenes Konto als Schlüsselinhaber aus.",
+    "Unauthenticated.": "Nicht angemeldet.",
+    "You can only grant access within your own permissions.": "Sie können nur Zugriffsrechte innerhalb Ihrer eigenen Berechtigungen gewähren."
 }

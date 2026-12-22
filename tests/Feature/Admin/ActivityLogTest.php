@@ -26,6 +26,7 @@ function grantActivityLogPermissions(User $user, array $permissions): User
 }
 
 beforeEach(function () {
+    $this->withSession(['auth.password_confirmed_at' => now()->unix()]);
     $this->seed(PermissionSeeder::class);
     $this->withoutVite();
 });
@@ -313,6 +314,8 @@ test('role permission sync writes permissions_synced activity', function () {
         PermissionEnum::CanCreateRoles->value,
         PermissionEnum::CanEditRoles->value,
     ]);
+    $actor->assignRole(Role::query()->firstOrCreate(['name' => 'super-admin', 'guard_name' => 'web']));
+    $this->withSession(['auth.password_confirmed_at' => now()->unix()]);
     $this->actingAs($actor);
 
     $permission = Permission::query()
