@@ -183,11 +183,20 @@ describe('rotate and revoke', function (): void {
 
         $this->actingAs($this->manager)->delete(route('api-keys.destroy', $apiKey))->assertRedirect(route('api-keys.index'));
         $revokedAt = $apiKey->fresh()->revoked_at;
-        $this->travel(5)->minutes();
+        $this->travel(4)->minutes();
         $this->actingAs($this->manager)->delete(route('api-keys.destroy', $apiKey))->assertRedirect(route('api-keys.index'));
 
         expect($apiKey->fresh()->revoked_at->equalTo($revokedAt))->toBeTrue()
             ->and(Activity::query()->where('log_name', 'api-keys')->where('event', 'revoked')->count())->toBe(1);
+    });
+
+    it('requires a new confirmation after the confirmation window expires', function (): void {
+        $apiKey = makeApiKeyForRole($this->keyRole)['key'];
+
+        $this->travel(6)->minutes();
+        $this->actingAs($this->manager)->deleteJson(route('api-keys.destroy', $apiKey))->assertStatus(423);
+
+        expect($apiKey->fresh()->revoked_at)->toBeNull();
     });
 });
 
