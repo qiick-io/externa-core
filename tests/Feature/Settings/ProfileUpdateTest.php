@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Models\User;
+use Illuminate\Support\Facades\Auth;
 
 beforeEach(function (): void {
     $this->withoutVite();
@@ -143,8 +144,19 @@ test('a fresh identity confirmation is required to delete the account', function
     $this->confirmSensitiveRequests(false);
     $user = User::factory()->create();
 
-    $this->actingAs($user)->deleteJson(route('profile.destroy'))
+    $this->actingAs($user)->withSession([Auth::guard('web')->getName() => $user->id]);
+    $challenge = $this->deleteJson(route('profile.destroy'))
         ->assertStatus(423)->assertJsonPath('code', 'identity_confirmation_required');
+    $cookie = $challenge->getCookie(config()->string('session.cookie'), false);
+    $this->withCredentials()->withUnencryptedCookie($cookie->getName(), $cookie->getValue());
+    $attempt = $this->postJson(route('access.step-up.begin'), [
+        'context' => $challenge->json('context'),
+        'method' => 'password',
+    ])->assertOk()->json('attempt');
+    $this->postJson(route('access.step-up.verify'), [
+        'attempt' => $attempt,
+        'password' => 'wrong-password',
+    ])->assertUnprocessable()->assertJsonPath('code', 'step_up_verification_failed');
 
     expect($user->refresh()->trashed())->toBeFalse();
 });
