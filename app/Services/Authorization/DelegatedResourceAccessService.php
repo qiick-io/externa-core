@@ -23,15 +23,18 @@ final readonly class DelegatedResourceAccessService
         private OrganisationScopeService $organisations,
     ) {}
 
-    /** @param list<int> $roleIds */
-    public function canGrant(User $actor, array $roleIds, ?User $target = null): bool
+    /**
+     * @param  list<int>  $roleIds
+     * @param  list<string>  $rolePermissions  Used when comparing a role without a specific assignee.
+     */
+    public function canGrant(User $actor, array $roleIds, ?User $target = null, array $rolePermissions = []): bool
     {
         $actorRoleIds = $this->permissions->effectiveRoleIds($actor);
         $actorMatrix = $this->collectionMatrix($actorRoleIds);
         $targetMatrix = $this->collectionMatrix($roleIds);
 
-        if ($target !== null && $targetMatrix === [] && $actorMatrix !== []
-            && $this->hasCoarseCollectionAccess($this->permissions->permissionsFor($target))) {
+        $targetPermissions = $target === null ? $rolePermissions : $this->permissions->permissionsFor($target);
+        if ($targetMatrix === [] && $actorMatrix !== [] && $this->hasCoarseCollectionAccess($targetPermissions)) {
             // A Spatie-only account can use its collection abilities across the organisation.
             return false;
         }

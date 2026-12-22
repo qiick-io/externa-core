@@ -101,8 +101,14 @@ class EffectivePermissionResolverService
             return false;
         }
 
-        return $this->canGrantPermissions($actor, $roles->flatMap(fn (Role $role) => $role->permissions->pluck('name'))->unique()->values()->all())
-            && app(DelegatedResourceAccessService::class)->canGrant($actor, array_values($roleIds));
+        $resources = app(DelegatedResourceAccessService::class);
+
+        return $roles->every(function (Role $role) use ($actor, $resources): bool {
+            $permissionNames = array_values($role->permissions->pluck('name')->map(strval(...))->all());
+
+            return $this->canGrantPermissions($actor, $permissionNames)
+                && $resources->canGrant($actor, [(int) $role->id], rolePermissions: $permissionNames);
+        });
     }
 
     /** A credential reset must stay within the caller's full effective authority. */

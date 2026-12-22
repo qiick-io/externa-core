@@ -1,4 +1,13 @@
 {
+    "Identity confirmation finished. Return to your original tab.": "Die Identitätsbestätigung ist abgeschlossen. Kehren Sie zum ursprünglichen Tab zurück.",
+    "Select a role you can grant.": "Wählen Sie eine Rolle, die Sie zuweisen dürfen.",
+    "Select scopes you can grant.": "Wählen Sie Berechtigungsbereiche, die Sie vergeben dürfen.",
+    "Select your own account as the key owner.": "Wählen Sie Ihr eigenes Konto als Inhaber des Schlüssels.",
+    "You can only grant groups whose roles you hold.": "Sie können nur Gruppen innerhalb Ihrer eigenen Zugriffsrechte zuweisen.",
+    "You can only grant groups within your own access.": "Sie können nur Gruppen innerhalb Ihrer eigenen Zugriffsrechte zuweisen.",
+    "You can only grant permissions you hold.": "Sie können nur Berechtigungen vergeben, die Sie selbst haben.",
+    "You can only grant roles you hold.": "Sie können nur Rollen innerhalb Ihrer eigenen Zugriffsrechte zuweisen.",
+    "You can only grant resource access you hold.": "Sie können nur Ressourcenzugriff vergeben, den Sie selbst haben.",
     ":actor approved your item in :collection.": ":actor hat Ihr Element in :collection genehmigt.",
     ":actor rejected your item in :collection.": ":actor hat Ihr Element in :collection abgelehnt.",
     ":actor rejected your item in :collection: :note": ":actor hat Ihr Element in :collection abgelehnt: :note",
@@ -317,14 +326,5 @@
     "Account erasure is incomplete. Resume case :case.": "Die Kontolöschung ist unvollständig. Setzen Sie den Fall :case fort.",
     "The uploaded data does not match the declared size.": "Die hochgeladenen Daten entsprechen nicht der angegebenen Größe.",
     "Too many failed API authentication attempts.": "Zu viele fehlgeschlagene API-Anmeldeversuche.",
-    "Keep at least one active super-admin.": "Mindestens ein aktiver Super-Admin muss erhalten bleiben.",
-    "Identity confirmation finished. Return to your original tab.": "Die Identitätsbestätigung ist abgeschlossen. Kehren Sie zum ursprünglichen Tab zurück.",
-    "Select a role you can grant.": "Wählen Sie eine Rolle, die Sie zuweisen dürfen.",
-    "Select scopes you can grant.": "Wählen Sie Berechtigungsbereiche, die Sie vergeben dürfen.",
-    "Select your own account as the key owner.": "Wählen Sie Ihr eigenes Konto als Inhaber des Schlüssels.",
-    "You can only grant groups whose roles you hold.": "Sie können nur Gruppen innerhalb Ihrer eigenen Zugriffsrechte zuweisen.",
-    "You can only grant groups within your own access.": "Sie können nur Gruppen innerhalb Ihrer eigenen Zugriffsrechte zuweisen.",
-    "You can only grant permissions you hold.": "Sie können nur Berechtigungen vergeben, die Sie selbst haben.",
-    "You can only grant roles you hold.": "Sie können nur Rollen innerhalb Ihrer eigenen Zugriffsrechte zuweisen.",
-    "You can only grant resource access you hold.": "Sie können nur Ressourcenzugriff vergeben, den Sie selbst haben."
+    "Keep at least one active super-admin.": "Mindestens ein aktiver Super-Admin muss erhalten bleiben."
 }

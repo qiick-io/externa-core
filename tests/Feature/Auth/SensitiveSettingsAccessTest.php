@@ -5,10 +5,14 @@ declare(strict_types=1);
 use App\Enums\PermissionEnum;
 use App\Enums\RoleEnum;
 use App\Models\User;
+use App\Services\Auth\IdentityConfirmationService;
 use Database\Seeders\PermissionSeeder;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Qiick\Access\Data\StepUpActionData;
+use Qiick\Access\Data\StepUpIdentityData;
+use Qiick\Access\Enums\StepUpRequirementEnum;
 
 beforeEach(function (): void {
     $this->withoutVite();
@@ -90,3 +94,18 @@ it('accepts a browser confirmation for its original request only once', function
     $this->assertDatabaseHas('permissions', $payload);
     $this->assertDatabaseMissing('permissions', ['name' => 'can-review-drafts']);
 });
+
+it('requires strong provider evidence even for a recent confirmation', function (array $methods, ?string $level, bool $isAllowed): void {
+    $issuer = 'https://identity.example.test';
+    config(['access.step_up.oidc_mfa_acr' => [$issuer => ['configured-mfa']]]);
+    $action = new StepUpActionData('permissions.update', 'fingerprint', StepUpRequirementEnum::Recent);
+    $identity = new StepUpIdentityData($issuer, 'member', 'nonce', now()->unix(), $level, $methods);
+
+    expect(app(IdentityConfirmationService::class)->acceptsIdentityAssurance($action, $identity))->toBe($isAllowed);
+})->with([
+    'password' => [['pwd'], null, false],
+    'software key or OTP' => [['swk', 'otp'], null, false],
+    'multifactor' => [['mfa'], null, true],
+    'hardware key' => [['hwk'], null, true],
+    'configured level' => [['pwd'], 'configured-mfa', true],
+]);
