@@ -71,11 +71,6 @@ class ManageGroups implements Approvable, ClassifiesToolActionsContract, Tool
 
             $action = (string) $request->string('action');
 
-            if (in_array($action, $this->destructiveActions(), true)
-                && ! app(SuperAdminGuardService::class)->canManageSuperAdmins($this->authenticatedUser())) {
-                return 'Error: This action requires an instance administrator.';
-            }
-
             return match ($action) {
                 'list' => $this->listGroups($request),
                 'get' => $this->getGroup($request->integer('group_id')),
@@ -152,7 +147,7 @@ class ManageGroups implements Approvable, ClassifiesToolActionsContract, Tool
 
     private function createGroup(Request $request): string
     {
-        if ($error = $this->requirePermission(PermissionEnum::CanCreateGroups)) {
+        if ($error = $this->requirePermission(PermissionEnum::CanCreateGroups) ?? $this->requireInstanceAdmin()) {
             return $error;
         }
 
@@ -199,7 +194,7 @@ class ManageGroups implements Approvable, ClassifiesToolActionsContract, Tool
 
     private function updateGroup(Request $request): string
     {
-        if ($error = $this->requirePermission(PermissionEnum::CanEditGroups)) {
+        if ($error = $this->requirePermission(PermissionEnum::CanEditGroups) ?? $this->requireInstanceAdmin()) {
             return $error;
         }
 
@@ -258,7 +253,7 @@ class ManageGroups implements Approvable, ClassifiesToolActionsContract, Tool
 
     private function deleteGroup(int $groupId): string
     {
-        if ($error = $this->requirePermission(PermissionEnum::CanDeleteGroups)) {
+        if ($error = $this->requirePermission(PermissionEnum::CanDeleteGroups) ?? $this->requireInstanceAdmin()) {
             return $error;
         }
 
@@ -281,7 +276,7 @@ class ManageGroups implements Approvable, ClassifiesToolActionsContract, Tool
 
     private function restoreGroup(int $groupId): string
     {
-        if ($error = $this->requirePermission(PermissionEnum::CanRestoreGroups)) {
+        if ($error = $this->requirePermission(PermissionEnum::CanRestoreGroups) ?? $this->requireInstanceAdmin()) {
             return $error;
         }
 
@@ -304,7 +299,7 @@ class ManageGroups implements Approvable, ClassifiesToolActionsContract, Tool
 
     private function forceDeleteGroup(int $groupId): string
     {
-        if ($error = $this->requirePermission(PermissionEnum::CanForceDeleteGroups)) {
+        if ($error = $this->requirePermission(PermissionEnum::CanForceDeleteGroups) ?? $this->requireInstanceAdmin()) {
             return $error;
         }
 

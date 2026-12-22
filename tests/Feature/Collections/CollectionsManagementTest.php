@@ -4,6 +4,7 @@ use App\Enums\CollectionPermissionActionEnum;
 use App\Enums\FieldTypeEnum;
 use App\Enums\FileTypeEnum;
 use App\Enums\PermissionEnum;
+use App\Enums\RoleEnum;
 use App\Http\Resources\CollectionItemResource;
 use App\Models\Collection;
 use App\Models\CollectionField;
@@ -17,6 +18,7 @@ use App\Services\Collections\CollectionItemDataNormalizerService;
 use App\Services\Collections\CollectionItemValuesAssemblerService;
 use App\Services\Collections\CollectionItemValuesWriterService;
 use Database\Seeders\PermissionSeeder;
+use Database\Seeders\RoleSeeder;
 use Illuminate\Http\Request;
 use Inertia\Testing\AssertableInertia;
 
@@ -2793,7 +2795,9 @@ test('restoring a collection restores its soft deleted items', function () {
 });
 
 test('force deleting a collection permanently removes it and its items', function () {
+    $this->seed(RoleSeeder::class);
     $user = grantCollectionPermissions(User::factory()->create());
+    $user->assignRole(RoleEnum::SuperAdmin->value);
     $this->actingAs($user);
 
     $collection = Collection::factory()->create();

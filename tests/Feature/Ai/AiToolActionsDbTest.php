@@ -18,6 +18,7 @@ use App\Ai\Tools\RollbackLastAiTurn;
 use App\Ai\Tools\SearchSimilarCollectionItems;
 use App\Enums\FieldTypeEnum;
 use App\Enums\PermissionEnum;
+use App\Enums\RoleEnum;
 use App\Jobs\ImportCollectionJob;
 use App\Models\AiChatAttachment;
 use App\Models\AiSyncSource;
@@ -55,6 +56,7 @@ beforeEach(function () {
             PermissionEnum::cases(),
         ),
     );
+    $this->aiToolActor->assignRole(RoleEnum::SuperAdmin->value);
     $this->actingAs($this->aiToolActor);
 });
 

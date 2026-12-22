@@ -17,7 +17,6 @@ use App\Models\Role;
 use App\Services\Api\CollectionPermissionSyncService;
 use App\Services\Api\FilePermissionSyncService;
 use App\Services\Authorization\EffectivePermissionResolverService;
-use App\Services\Authorization\SuperAdminGuardService;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Illuminate\Support\Facades\Gate;
 use Laravel\Ai\Contracts\Approvable;
@@ -77,11 +76,6 @@ class ManageRoles implements Approvable, ClassifiesToolActionsContract, Tool
 
             $action = (string) $request->string('action');
 
-            if (in_array($action, $this->destructiveActions(), true)
-                && ! app(SuperAdminGuardService::class)->canManageSuperAdmins($this->authenticatedUser())) {
-                return 'Error: This action requires an instance administrator.';
-            }
-
             return match ($action) {
                 'list' => $this->listRoles($request),
                 'get' => $this->getRole($request),
@@ -117,7 +111,7 @@ class ManageRoles implements Approvable, ClassifiesToolActionsContract, Tool
 
     private function duplicateRole(Request $request): string
     {
-        if ($error = $this->requirePermission(PermissionEnum::CanCreateRoles)) {
+        if ($error = $this->requirePermission(PermissionEnum::CanCreateRoles) ?? $this->requireInstanceAdmin()) {
             return $error;
         }
 
@@ -240,7 +234,7 @@ class ManageRoles implements Approvable, ClassifiesToolActionsContract, Tool
 
     private function createRole(Request $request): string
     {
-        if ($error = $this->requirePermission(PermissionEnum::CanCreateRoles)) {
+        if ($error = $this->requirePermission(PermissionEnum::CanCreateRoles) ?? $this->requireInstanceAdmin()) {
             return $error;
         }
 
@@ -287,7 +281,7 @@ class ManageRoles implements Approvable, ClassifiesToolActionsContract, Tool
 
     private function updateRole(Request $request): string
     {
-        if ($error = $this->requirePermission(PermissionEnum::CanEditRoles)) {
+        if ($error = $this->requirePermission(PermissionEnum::CanEditRoles) ?? $this->requireInstanceAdmin()) {
             return $error;
         }
 
@@ -350,7 +344,7 @@ class ManageRoles implements Approvable, ClassifiesToolActionsContract, Tool
 
     private function deleteRole(int $roleId): string
     {
-        if ($error = $this->requirePermission(PermissionEnum::CanDeleteRoles)) {
+        if ($error = $this->requirePermission(PermissionEnum::CanDeleteRoles) ?? $this->requireInstanceAdmin()) {
             return $error;
         }
 

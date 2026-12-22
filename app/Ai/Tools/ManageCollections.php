@@ -25,7 +25,6 @@ use App\Http\Requests\Collections\UpdateFieldRequest;
 use App\Models\Collection;
 use App\Models\CollectionField;
 use App\Models\CollectionItem;
-use App\Services\Authorization\SuperAdminGuardService;
 use App\Services\Collections\ApplyCollectionPackService;
 use App\Services\Collections\ApplyFieldPackService;
 use App\Services\Collections\CollectionFieldConvertService;
@@ -111,11 +110,6 @@ class ManageCollections implements Approvable, ClassifiesToolActionsContract, To
             }
 
             $action = (string) $request->string('action');
-            if ($action === 'force_delete'
-                && ! app(SuperAdminGuardService::class)->canManageSuperAdmins($this->authenticatedUser())) {
-                return 'Error: This action requires an instance administrator.';
-            }
-
             if ($this->apiAccess() !== null
                 && $this->kindOfAction($action)->isMutating()
                 && ! in_array($action, self::API_KEY_SCHEMA_ACTIONS, true)) {
@@ -358,7 +352,7 @@ class ManageCollections implements Approvable, ClassifiesToolActionsContract, To
 
     private function forceDeleteCollection(int $collectionId): string
     {
-        if ($error = $this->requirePermission(PermissionEnum::CanForceDeleteCollections)) {
+        if ($error = $this->requirePermission(PermissionEnum::CanForceDeleteCollections) ?? $this->requireInstanceAdmin()) {
             return $error;
         }
 

@@ -52,7 +52,7 @@ final readonly class DelegatedAccessCeilingService
             return true;
         }
 
-        $groups = UserGroup::withTrashed()->whereIntegerInRaw('id', $groupIds)->with('roles')->get();
+        $groups = UserGroup::query()->whereIntegerInRaw('id', $groupIds)->with('roles')->get();
         $roles = Role::query()->whereIntegerInRaw('id', $roleIds)
             ->orWhereIntegerInRaw('id', $groups->flatMap(fn (UserGroup $group) => $group->roles->modelKeys())->all())
             ->with('permissions')->get();
@@ -65,10 +65,9 @@ final readonly class DelegatedAccessCeilingService
             return false;
         }
 
-        // Trashed group roles can supply permission names in 1.5 but cannot narrow collection access.
-        $activeRoleIds = [...$roleIds, ...$groups->reject->trashed()->flatMap(fn (UserGroup $group) => $group->roles->modelKeys())->all()];
+        $projectedRoleIds = array_values(array_map('intval', $roles->modelKeys()));
 
-        return $this->allows($actor, array_values($permissionNames), $activeRoleIds);
+        return $this->allows($actor, array_values($permissionNames), $projectedRoleIds);
     }
 
     /**

@@ -3,6 +3,7 @@
 use App\Ai\Support\AiToolJsonDecoder;
 use App\Ai\Tools\ManageRoles;
 use App\Enums\PermissionEnum;
+use App\Enums\RoleEnum;
 use App\Models\User;
 use Database\Seeders\PermissionSeeder;
 use Database\Seeders\RoleSeeder;
@@ -36,6 +37,7 @@ test('manage roles create accepts array permission_names_json and upserts existi
         PermissionEnum::CanCreateRoles->value,
         PermissionEnum::CanEditRoles->value,
     ]);
+    $user->assignRole(RoleEnum::SuperAdmin->value);
     $this->actingAs($user);
 
     $name = 'array-role-'.uniqid();

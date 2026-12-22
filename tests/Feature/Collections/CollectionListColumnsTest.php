@@ -5,9 +5,13 @@ use App\Enums\FileTypeEnum;
 use App\Models\Collection;
 use App\Models\CollectionField;
 use App\Models\CollectionItem;
+use App\Models\CollectionPermission;
 use App\Models\File;
+use App\Models\Role;
 use App\Models\Setting;
 use App\Models\User;
+use App\Services\Api\CollectionPermissionGuardService;
+use App\Services\Authorization\EffectivePermissionResolverService;
 use App\Services\Collections\CollectionItemDataNormalizerService;
 use App\Services\Collections\CollectionItemValuesWriterService;
 use App\Services\Collections\CollectionListColumnsNormalizerService;
@@ -309,4 +313,34 @@ test('items index includes list_columns and resolved relation displays', functio
 
                 return true;
             }));
+
+    $restrictedRole = Role::factory()->create();
+    CollectionPermission::factory()->create([
+        'role_id' => $restrictedRole->id,
+        'collection_id' => $posts->id,
+    ]);
+    $user->assignRole($restrictedRole);
+    app(EffectivePermissionResolverService::class)->forget($user);
+
+    $assertRelatedDisplay = function (?string $value) use ($posts): void {
+        $this->get(route('collections.items.index', $posts))
+            ->assertOk()
+            ->assertInertia(fn (AssertableInertia $page) => $page
+                ->where('items.data.0.data.title', 'Notes')
+                ->where('items.data.0.displays', function ($displays) use ($value): bool {
+                    expect(collect($displays)->get('author'))->toBe($value)
+                        ->and(collect($displays)->get('author.title'))->toBe($value);
+
+                    return true;
+                }));
+    };
+
+    $assertRelatedDisplay('#'.$author->id);
+
+    CollectionPermission::factory()->create([
+        'role_id' => $restrictedRole->id,
+        'collection_id' => $authors->id,
+    ]);
+    app(CollectionPermissionGuardService::class)->forget($restrictedRole->id);
+    $assertRelatedDisplay('Ada Lovelace');
 });

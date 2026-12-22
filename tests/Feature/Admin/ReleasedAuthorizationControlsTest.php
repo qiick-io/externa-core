@@ -8,7 +8,10 @@ use App\Http\Middleware\RequireSensitiveConfirmationMiddleware;
 use App\Http\Requests\Settings\UpdateProjectSecuritySettingsRequest;
 use App\Models\ApiKey;
 use App\Models\PendingToolCall;
+use App\Models\Role;
 use App\Models\User;
+use App\Models\UserGroup;
+use App\Services\Authorization\EffectivePermissionResolverService;
 use App\Services\Collections\CollectionItemOptionsService;
 use Database\Seeders\PermissionSeeder;
 use Database\Seeders\RoleSeeder;
@@ -80,4 +83,22 @@ it('authorizes inbox visibility for the requester only when neither viewer can a
 
     expect(Gate::forUser($requester)->allows('view', $call))->toBeTrue()
         ->and(Gate::forUser($other)->allows('view', $call))->toBeFalse();
+});
+
+it('excludes deleted group grants from effective permissions and restores membership access on restore', function (): void {
+    $member = User::factory()->create();
+    $role = Role::factory()->create();
+    $role->givePermissionTo(PermissionEnum::CanShowUsers->value);
+    $group = UserGroup::factory()->create();
+    $group->roles()->attach($role);
+    $group->users()->attach($member);
+    $resolver = app(EffectivePermissionResolverService::class);
+
+    $group->delete();
+    expect($resolver->permissionsFor($member))->not->toContain(PermissionEnum::CanShowUsers->value)
+        ->and($resolver->effectiveRoleIds($member))->not->toContain($role->id);
+
+    $group->restore();
+    $resolver->forget($member);
+    expect($resolver->permissionsFor($member))->toContain(PermissionEnum::CanShowUsers->value);
 });

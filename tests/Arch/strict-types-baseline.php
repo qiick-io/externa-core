@@ -243,7 +243,6 @@ return [
     'App\Services\Collections\CollectionItemValuesAssemblerService',
     'App\Services\Collections\CollectionItemValuesWriterService',
     'App\Services\Collections\CollectionListColumnsNormalizerService',
-    'App\Services\Collections\CollectionListDisplayEnricherService',
     'App\Services\Collections\FieldConditionEvaluatorService',
     'App\Services\Collections\FieldValidationRuleEvaluatorService',
     'App\Services\Collections\ItemRolePreviewService',

@@ -11,12 +11,14 @@ use App\Ai\Tools\ManageUsers;
 use App\Enums\FieldTypeEnum;
 use App\Enums\FileTypeEnum;
 use App\Enums\PermissionEnum;
+use App\Enums\RoleEnum;
 use App\Models\Collection;
 use App\Models\CollectionField;
 use App\Models\CollectionItem;
 use App\Models\File;
 use App\Models\User;
 use Database\Seeders\PermissionSeeder;
+use Database\Seeders\RoleSeeder;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 use Laravel\Ai\Enums\MessageStatus;
@@ -292,12 +294,14 @@ test('manage collections tool creates updates and deletes a collection', functio
 });
 
 test('collection ai tools restore and force delete with permission', function () {
+    $this->seed(RoleSeeder::class);
     $user = grantAiPermissions(User::factory()->create(), [
         PermissionEnum::CanUseAi->value,
         PermissionEnum::CanDeleteCollections->value,
         PermissionEnum::CanRestoreCollections->value,
         PermissionEnum::CanForceDeleteCollections->value,
     ]);
+    $user->assignRole(RoleEnum::SuperAdmin->value);
     $this->actingAs($user);
 
     $collection = Collection::factory()->create();
@@ -1167,10 +1171,12 @@ test('manage users tool denies create without CanCreateUsers', function () {
 });
 
 test('manage users tool creates user with CanCreateUsers', function () {
+    $this->seed(RoleSeeder::class);
     $actor = grantAiPermissions(User::factory()->create(), [
         PermissionEnum::CanUseAi->value,
         PermissionEnum::CanCreateUsers->value,
     ]);
+    $actor->assignRole(RoleEnum::SuperAdmin->value);
     $this->actingAs($actor);
 
     $result = (string) (new ManageUsers)->handle(new Request([
