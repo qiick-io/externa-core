@@ -454,12 +454,18 @@ class ManageUsers implements Approvable, ClassifiesToolActionsContract, Tool
     /**
      * Only super-admins may modify, delete, or restore a super-admin account (UserPolicy).
      *
-     * Runs after requirePermission() has checked the ability's permission, so a denial
-     * here is the super-admin protection.
+     * Runs after requirePermission() has checked the ability's permission, so a denial here is
+     * the super-admin protection or, for a restore, access the caller does not hold.
      */
     private function superAdminTargetError(string $ability, User $user): ?string
     {
-        if (Gate::forUser($this->authenticatedUser())->inspect($ability, $user)->denied()) {
+        $actor = $this->authenticatedUser();
+
+        if (Gate::forUser($actor)->inspect($ability, $user)->denied()) {
+            if ($ability === 'restore' && ! app(SuperAdminGuardService::class)->isProtectedFrom($actor, $user)) {
+                return 'Error: You can only restore an account whose access you hold.';
+            }
+
             return 'Error: Only a super-admin can modify a super-admin account.';
         }
 

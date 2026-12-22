@@ -282,3 +282,31 @@ it('compares the assigned access of a deactivated account across a delegated cha
         ->toThrow(ValidationException::class)
         ->and(app(EffectivePermissionResolverService::class)->permissionsFor($member->refresh()))->toBe([]);
 });
+
+it('restores a deleted account only within the access its administrator holds', function (string $surface, bool $isWithinCeiling): void {
+    config(['ai.tools.write_enabled' => true, 'ai.tools.destructive_enabled' => true, 'ai.tools.write_allow' => ['ManageUsers']]);
+    $administrator = User::factory()->create();
+    $administrator->givePermissionTo([
+        PermissionEnum::CanUseAi->value,
+        PermissionEnum::CanRestoreUsers->value,
+        PermissionEnum::CanShowUsers->value,
+    ]);
+    $role = Role::factory()->create();
+    $role->givePermissionTo($isWithinCeiling ? PermissionEnum::CanShowUsers->value : PermissionEnum::CanManageProjectSettings->value);
+    $member = User::factory()->create();
+    $member->assignRole($role);
+    $member->delete();
+    $this->actingAs($administrator);
+
+    if ($surface === 'ai') {
+        $result = (string) (new ManageUsers)->handle(new ToolRequest(['action' => 'restore', 'user_id' => $member->id]));
+        expect($result)->toContain($isWithinCeiling ? '"ok": true' : 'You can only restore an account whose access you hold.');
+    } else {
+        $response = $surface === 'single'
+            ? $this->postJson(route('users.restore', $member))
+            : $this->postJson(route('users.bulk-actions'), ['action' => 'restore', 'ids' => [$member->id]]);
+        $isWithinCeiling ? $response->assertRedirect() : $response->assertForbidden();
+    }
+
+    expect($member->refresh()->trashed())->toBe(! $isWithinCeiling);
+})->with(['single', 'bulk', 'ai'])->with(['above the ceiling' => false, 'within the ceiling' => true]);
