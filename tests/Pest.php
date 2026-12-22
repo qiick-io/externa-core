@@ -83,6 +83,7 @@ pest()->extend(TestCase::class)
 uses()->beforeEach(function (): void {
     $this->confirmSensitiveRequests();
 })->in(
+    'Feature/Admin/AccountMaintenanceTest.php',
     'Feature/Admin/ActivityLogExportTest.php',
     'Feature/Admin/ActivityLogTest.php',
     'Feature/Admin/OrganisationAdministrationTest.php',
