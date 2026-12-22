@@ -13,6 +13,7 @@ use App\Models\UserGroup;
 use App\Services\Api\CollectionPermissionGuardService;
 use App\Services\Api\CollectionPermissionRulesService;
 use App\Services\Api\FilePermissionGuardService;
+use Illuminate\Database\Eloquent\Collection;
 
 /** Compare proposed 1.5 role assignments against the administrator's current authority. */
 final readonly class DelegatedAccessCeilingService
@@ -52,22 +53,40 @@ final readonly class DelegatedAccessCeilingService
             return true;
         }
 
-        $groups = UserGroup::query()->whereIntegerInRaw('id', $groupIds)->with('roles')->get();
+        $groups = UserGroup::withTrashed()->whereIntegerInRaw('id', $groupIds)->with('roles')->get();
         $roles = Role::query()->whereIntegerInRaw('id', $roleIds)
             ->orWhereIntegerInRaw('id', $groups->flatMap(fn (UserGroup $group) => $group->roles->modelKeys())->all())
             ->with('permissions')->get();
-        $permissionNames = $roles->flatMap(fn (Role $role) => $role->permissions->pluck('name'))->all();
-        if ($target !== null) {
-            $permissionNames = [...$permissionNames, ...$target->permissions()->pluck('name')->all()];
+        $directPermissions = array_values(array_map(strval(...), $target?->permissions()->pluck('name')->all() ?? []));
+
+        // An existing group membership can grant access again if the group is restored.
+        if (! $this->allowsAssignedRoles($actor, $roles, $directPermissions)) {
+            return false;
         }
 
+        $activeRoleIds = [...$roleIds, ...$groups->reject->trashed()->flatMap(fn (UserGroup $group) => $group->roles->modelKeys())->all()];
+
+        // Only active roles can constrain the account's current collection access.
+        $activeRoles = $roles->whereIn('id', $activeRoleIds);
+
+        return $activeRoles->count() === $roles->count()
+            || $this->allowsAssignedRoles($actor, $activeRoles, $directPermissions);
+    }
+
+    /**
+     * @param  Collection<int, Role>  $roles
+     * @param  list<string>  $directPermissions
+     */
+    private function allowsAssignedRoles(User $actor, Collection $roles, array $directPermissions): bool
+    {
         if ($roles->contains('name', RoleEnum::SuperAdmin->value)) {
             return false;
         }
 
+        $permissionNames = $roles->flatMap(fn (Role $role) => $role->permissions->pluck('name'))->all();
         $projectedRoleIds = array_values(array_map('intval', $roles->modelKeys()));
 
-        return $this->allows($actor, array_values($permissionNames), $projectedRoleIds);
+        return $this->allows($actor, [...array_values($permissionNames), ...$directPermissions], $projectedRoleIds);
     }
 
     /**

@@ -7,10 +7,12 @@ use App\Enums\RoleEnum;
 use App\Http\Middleware\RequireSensitiveConfirmationMiddleware;
 use App\Http\Requests\Settings\UpdateProjectSecuritySettingsRequest;
 use App\Models\ApiKey;
+use App\Models\CollectionPermission;
 use App\Models\PendingToolCall;
 use App\Models\Role;
 use App\Models\User;
 use App\Models\UserGroup;
+use App\Services\Authorization\DelegatedAccessCeilingService;
 use App\Services\Authorization\EffectivePermissionResolverService;
 use App\Services\Collections\CollectionItemOptionsService;
 use Database\Seeders\PermissionSeeder;
@@ -101,4 +103,69 @@ it('excludes deleted group grants from effective permissions and restores member
     $group->restore();
     $resolver->forget($member);
     expect($resolver->permissionsFor($member))->toContain(PermissionEnum::CanShowUsers->value);
+});
+
+it('rejects archived group references on both user forms and leaves membership unchanged on restore', function (): void {
+    $administrator = User::factory()->create();
+    $administrator->assignRole(RoleEnum::SuperAdmin->value);
+    $member = User::factory()->create();
+    $role = Role::factory()->create();
+    $role->givePermissionTo(PermissionEnum::CanShowUsers->value);
+    $group = UserGroup::factory()->create();
+    $group->roles()->attach($role);
+    $group->delete();
+
+    $this->actingAs($administrator)->withSession(['auth.password_confirmed_at' => now()->unix()]);
+
+    $this->postJson(route('users.store'), [
+        'first_name' => 'Example',
+        'email' => 'example.member@example.test',
+        'password' => 'test-password-with-sufficient-length',
+        'role_ids' => [$role->id],
+        'group_ids' => [$group->id],
+    ])->assertUnprocessable()->assertJsonValidationErrors('group_ids.0');
+
+    $this->putJson(route('users.update', $member), ['group_ids' => [$group->id]])
+        ->assertUnprocessable()->assertJsonValidationErrors('group_ids.0');
+
+    $group->restore();
+
+    expect($group->users()->exists())->toBeFalse()
+        ->and(app(EffectivePermissionResolverService::class)->permissionsFor($member))
+        ->not->toContain(PermissionEnum::CanShowUsers->value);
+    $this->assertDatabaseMissing('users', ['email' => 'example.member@example.test']);
+});
+
+it('includes archived grants when comparing proposed group access with delegated authority', function (): void {
+    $editor = User::factory()->create();
+    $editor->givePermissionTo(PermissionEnum::CanEditUsers->value);
+    $role = Role::factory()->create();
+    $role->givePermissionTo(PermissionEnum::CanShowUsers->value);
+    $group = UserGroup::factory()->create();
+    $group->roles()->attach($role);
+    $group->delete();
+
+    $ceiling = app(DelegatedAccessCeilingService::class);
+
+    expect($ceiling->allowsAssignments($editor, null, [], []))->toBeTrue()
+        ->and($ceiling->allowsAssignments($editor, null, [], [$group->id]))->toBeFalse();
+});
+
+it('evaluates collection access with archived role restrictions absent', function (): void {
+    $editor = User::factory()->create();
+    $scopedRole = Role::factory()->create();
+    $scopedRole->givePermissionTo(PermissionEnum::CanShowCollections->value);
+    $editor->assignRole($scopedRole);
+    CollectionPermission::factory()->create(['role_id' => $scopedRole->id]);
+
+    $readRole = Role::factory()->create();
+    $readRole->givePermissionTo(PermissionEnum::CanShowCollections->value);
+    $group = UserGroup::factory()->create();
+    $group->roles()->attach($scopedRole);
+    $group->delete();
+
+    $ceiling = app(DelegatedAccessCeilingService::class);
+
+    expect($ceiling->allowsAssignments($editor, null, [], [$group->id]))->toBeTrue()
+        ->and($ceiling->allowsAssignments($editor, null, [$readRole->id], [$group->id]))->toBeFalse();
 });
