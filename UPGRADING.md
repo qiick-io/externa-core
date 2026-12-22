@@ -13,6 +13,10 @@ Send at most five GraphQL mutations per request, including requests that use ali
 
 Production application pages use a per-request nonce for inline scripts. If you supply a custom `SECURITY_CSP`, review the policy against the scripts your deployment loads.
 
+### Delegated administration
+
+Delegated administrators can assign a role when its effective permissions and resource grants fit within their own access. This includes roles they do not hold directly. A credential reset or email change also requires authority over the target account's current access. An instance super-admin can manage assignments across those limits.
+
 ### Outbound webhook signatures
 
 Externa adds the Standard Webhooks headers `webhook-id`, `webhook-timestamp` and `webhook-signature` to outbound events. Existing URLs, stored secrets, JSON bodies and legacy headers work through the 1.6 series. Restart the queue workers with the upgrade so they all send the new headers.

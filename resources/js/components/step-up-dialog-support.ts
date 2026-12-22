@@ -37,7 +37,7 @@ export type StepUpProblem =
     | 'session-ended'
     | 'throttled';
 
-export type StepUpAttempt = {
+type StepUpAttempt = {
     attempt: string;
     public_key?: PublicKeyCredentialRequestOptionsJSON;
     redirect?: string;

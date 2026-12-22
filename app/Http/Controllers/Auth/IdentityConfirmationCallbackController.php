@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Auth\IdentityConfirmationResultRequest;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -29,9 +30,9 @@ final class IdentityConfirmationCallbackController extends Controller
         ]);
     }
 
-    public function result(Request $request): JsonResponse
+    public function result(IdentityConfirmationResultRequest $request): JsonResponse
     {
-        $attempt = $request->validate(['attempt' => ['required', 'string', 'regex:/\A[a-f0-9]{64}\z/D']])['attempt'];
+        $attempt = $request->string('attempt')->toString();
         $pending = Cache::pull($this->cacheKey($request, $attempt));
         [$status, $body] = is_string($pending) ? Crypt::decrypt($pending) : [202, []];
 

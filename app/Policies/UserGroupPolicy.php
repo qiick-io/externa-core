@@ -53,7 +53,8 @@ final class UserGroupPolicy
     public function restore(?User $user, UserGroup $group): bool
     {
         return $this->hasPermission($user, PermissionEnum::CanRestoreGroups)
-            && $this->canTouch($user, $group);
+            && $this->canTouch($user, $group)
+            && $this->permissionResolver->canGrantRoles($user, $group->roles()->pluck('roles.id')->map(intval(...))->all());
     }
 
     public function forceDelete(?User $user, UserGroup $group): bool

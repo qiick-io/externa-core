@@ -8,6 +8,7 @@ use App\Enums\PermissionEnum;
 use App\Enums\RoleEnum;
 use App\Models\Role;
 use App\Models\User;
+use App\Services\Authorization\DelegatedResourceAccessService;
 use App\Services\Authorization\EffectivePermissionResolverService;
 use App\Services\Authorization\OrganisationScopeService;
 use Illuminate\Auth\Access\Response;
@@ -59,7 +60,7 @@ final class RolePolicy
         }
 
         if ($user !== null && ! $this->canManageResourceGrants($user, $role)) {
-            return Response::deny(__('Only a super-admin can copy resource access rules.'));
+            return Response::deny(__('You can only grant resource access you hold.'));
         }
 
         return Response::allow();
@@ -104,7 +105,7 @@ final class RolePolicy
         }
 
         if ($user !== null && ! $this->canManageResourceGrants($user, $role)) {
-            return Response::deny(__('Only a super-admin can remove resource access rules.'));
+            return Response::deny(__('You can only grant resource access you hold.'));
         }
 
         $apiKeyCount = $role->apiKeys()->count();
@@ -131,6 +132,6 @@ final class RolePolicy
     private function canManageResourceGrants(User $user, Role $role): bool
     {
         return $this->permissionResolver->isSuperAdmin($user)
-            || (! $role->collectionPermissions()->exists() && ! $role->filePermissions()->exists());
+            || app(DelegatedResourceAccessService::class)->canGrant($user, [(int) $role->id]);
     }
 }

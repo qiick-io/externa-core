@@ -27,13 +27,24 @@ final class PendingToolCallPolicy
 
     public function approve(?User $user, PendingToolCall $pendingToolCall): bool
     {
-        return $this->passesToolAbilities($user, $pendingToolCall);
+        return $this->canSeeArguments($user, $pendingToolCall) && $this->passesToolAbilities($user, $pendingToolCall);
     }
 
     public function reject(?User $user, PendingToolCall $pendingToolCall): bool
     {
         return $this->isRequester($user, $pendingToolCall)
-            || $this->passesToolAbilities($user, $pendingToolCall);
+            || $this->approve($user, $pendingToolCall);
+    }
+
+    /** A requester can withdraw their own call, including after losing its resource access. */
+    public function view(?User $user, PendingToolCall $pendingToolCall): bool
+    {
+        return $this->canSeeArguments($user, $pendingToolCall) && $this->reject($user, $pendingToolCall);
+    }
+
+    private function canSeeArguments(?User $user, PendingToolCall $pendingToolCall): bool
+    {
+        return $user !== null && $this->registry->canInspectArguments($pendingToolCall->tool, $user, $pendingToolCall->arguments);
     }
 
     private function isRequester(?User $user, PendingToolCall $pendingToolCall): bool

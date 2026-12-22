@@ -47,7 +47,7 @@ final class UserPolicy
     public function updateCredentials(?User $user, User $targetUser): bool
     {
         return $this->update($user, $targetUser)
-            && $this->permissionResolver->canGrantPermissions($user, $this->permissionResolver->permissionsFor($targetUser));
+            && $this->permissionResolver->canGrantAccountAccess($user, $targetUser);
     }
 
     public function delete(?User $user, User $targetUser): bool

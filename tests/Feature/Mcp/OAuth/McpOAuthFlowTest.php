@@ -25,6 +25,7 @@ beforeEach(function (): void {
     $this->seed(PermissionSeeder::class);
     $this->seed(RoleSeeder::class);
     $this->withoutVite();
+    $this->confirmSensitiveRequests();
     OAuth::enableOAuth();
 
     $this->role = Role::query()->create([

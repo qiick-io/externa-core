@@ -3,10 +3,12 @@
 declare(strict_types=1);
 
 use App\Data\Ai\AiToolExecutionResultData;
+use App\Enums\CollectionPermissionActionEnum;
 use App\Enums\PendingToolCallStatusEnum;
 use App\Enums\PermissionEnum;
 use App\Models\Collection;
 use App\Models\PendingToolCall;
+use App\Models\Role;
 use App\Models\User;
 use App\Services\Ai\AiToolApprovalService;
 use App\Services\Ai\AiToolExecutorService;
@@ -19,6 +21,7 @@ use Spatie\Activitylog\Models\Activity;
 uses(RefreshDatabase::class);
 
 beforeEach(function (): void {
+    $this->confirmSensitiveRequests();
     $this->seed(PermissionSeeder::class);
     $this->withoutVite();
     config([
@@ -349,3 +352,28 @@ it('records no arguments when it refuses an unknown tool', function (bool $isEna
     // The disabled branch passes the arguments on unfiltered; the logger drops them centrally.
     'tools disabled' => [false, 'disabled'],
 ]);
+
+it('only lists approvals for readable collections and fills the page after filtering', function (): void {
+    $viewer = grantAiPermissions(User::factory()->create(), [
+        PermissionEnum::CanUseAi->value, PermissionEnum::CanShowCollections->value,
+    ]);
+    $role = Role::factory()->create();
+    $viewer->assignRole($role);
+    $visible = Collection::factory()->create();
+    $hidden = Collection::factory()->create();
+    grantRoleActions($role, $visible, [CollectionPermissionActionEnum::Read]);
+
+    PendingToolCall::factory()->count(100)->create([
+        'tool' => 'ManageCollections',
+        'arguments' => ['action' => 'update', 'collection_id' => $hidden->id],
+        'expires_at' => now()->addMinutes(2),
+    ]);
+    $allowed = PendingToolCall::factory()->create([
+        'tool' => 'ManageCollections',
+        'arguments' => ['action' => 'update', 'collection_id' => $visible->id],
+        'expires_at' => now()->addMinutes(3),
+    ]);
+
+    $this->actingAs($viewer)->get(route('pending-tool-calls.index'))->assertOk()
+        ->assertInertia(fn ($page) => $page->has('pending', 1)->where('pending.0.id', $allowed->id));
+});

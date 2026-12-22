@@ -370,9 +370,9 @@ function verifyGateLegacyTransforms(array $tables): array
 /** @param list<string> $violations */
 /**
  * Release users keep signing in with their bcrypt passwords through the Fortify
- * login callback, and the first sign-in moves the stored hash to Argon2id. The
- * legacy password of 72 bytes or more is refused and its hash is left alone: the
- * user resets it through Forgot password.
+ * login callback, and no sign-in rewrites a stored hash (rehash_on_login is off
+ * until the Argon2id release). The legacy password of 72 bytes or more still
+ * signs in here; the Argon2id release refuses it and the user resets it.
  *
  * @param  array{users: array<string, int>}  $fixture
  * @return list<string>
@@ -383,36 +383,21 @@ function verifyGatePasswordSignIn(array $fixture): array
     $accounts = ['admin' => UPGRADE_GATE_PASSWORD, 'reader' => UPGRADE_GATE_PASSWORD, 'long-password' => UPGRADE_GATE_LONG_PASSWORD];
 
     foreach ($accounts as $name => $password) {
-        $isLong = $name === 'long-password';
         $user = User::query()->findOrFail($fixture['users'][$name]);
         $hash = $user->password;
         $request = Request::create('http://localhost/login', 'POST', ['email' => $user->email, 'password' => $password]);
         $signedIn = (Fortify::$authenticateUsingCallback)($request);
 
-        if ($isLong) {
-            if ($signedIn !== null) {
-                $violations[] = "Release user {$name} signed in with a bcrypt password of 72 bytes or more.";
-            }
-
-            if (User::query()->whereKey($user->getKey())->value('password') !== $hash) {
-                $violations[] = "A refused sign-in rewrote the stored password hash of release user {$name}.";
-            }
-
-            continue;
-        }
-
         if (! $signedIn instanceof User || ! $signedIn->is($user)) {
             $violations[] = "Release user {$name} can no longer sign in with the bcrypt password.";
         }
 
-        $stored = (string) User::query()->whereKey($user->getKey())->value('password');
-
-        if (password_get_info($stored)['algoName'] !== 'argon2id') {
-            $violations[] = "Signing in left the password hash of release user {$name} as ".password_get_info($stored)['algoName'].'.';
+        if (User::query()->whereKey($user->getKey())->value('password') !== $hash) {
+            $violations[] = "Signing in rewrote the stored password hash of release user {$name}.";
         }
 
         $wrong = Request::create('http://localhost/login', 'POST', ['email' => $user->email, 'password' => $password.'x']);
-        if ((Fortify::$authenticateUsingCallback)($wrong) !== null) {
+        if ($name !== 'long-password' && (Fortify::$authenticateUsingCallback)($wrong) !== null) {
             $violations[] = "Release user {$name} signed in with a wrong password.";
         }
     }

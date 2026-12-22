@@ -126,6 +126,8 @@ final class McpOAuthTestHelpers
             $payload['all_collections'] = ! array_key_exists('collection_slugs', $payload);
         }
 
+        $test->confirmSensitiveRequests();
+
         return $test->post('/oauth/authorize', $payload);
     }
 

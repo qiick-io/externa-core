@@ -13,9 +13,9 @@ trait ConfirmsSensitiveRequestsTrait
 {
     private bool $confirmsSensitiveRequests = false;
 
-    public function confirmSensitiveRequests(): void
+    public function confirmSensitiveRequests(bool $shouldConfirm = true): void
     {
-        $this->confirmsSensitiveRequests = true;
+        $this->confirmsSensitiveRequests = $shouldConfirm;
     }
 
     public function call($method, $uri, $parameters = [], $cookies = [], $files = [], $server = [], $content = null)

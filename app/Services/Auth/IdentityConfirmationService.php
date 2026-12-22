@@ -144,8 +144,15 @@ final readonly class IdentityConfirmationService implements StepUpProductContrac
 
     public function acceptsIdentityAssurance(StepUpActionData $action, StepUpIdentityData $identity): bool
     {
-        // The shared policy checks the linked subject, configured assurance level and verified methods.
-        return true;
+        if (array_intersect(['mfa', 'hwk'], $identity->amr) !== []) {
+            return true;
+        }
+
+        $issuerLevels = config('access.step_up.oidc_mfa_acr', []);
+        $levels = is_array($issuerLevels) ? ($issuerLevels[$identity->issuer] ?? []) : [];
+
+        return is_array($levels) && $identity->acr !== null && $identity->acr !== ''
+            && in_array($identity->acr, $levels, true);
     }
 
     public function audit(Request $request, string $event, ?StepUpMethodEnum $method, ?bool $isBackupEligible = null, ?bool $isBackedUp = null): void

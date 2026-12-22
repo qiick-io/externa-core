@@ -23,7 +23,7 @@ export {
     StepUpSoleMethod,
 } from '@/components/step-up-method-choice';
 
-export function StepUpTypedNameField({
+function StepUpTypedNameField({
     id,
     typedName,
     name,

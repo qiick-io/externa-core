@@ -54,7 +54,7 @@ type StepUpDialogProps = StepUpFormProps & {
 };
 
 /** Render inside the existing surface when a drawer or dialog owns the draft. */
-export function StepUpForm({
+function StepUpForm({
     transport,
     typedName,
     expired = false,

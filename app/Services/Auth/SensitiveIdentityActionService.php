@@ -19,12 +19,13 @@ final class SensitiveIdentityActionService
     /** @var list<string> */
     public const array PROTECTED = [
         'activity-logs.export',
-        'api-keys.store', 'api-keys.rotate', 'api-keys.service-principal.replace',
-        'groups.store', 'groups.update',
+        'api-keys.store', 'api-keys.rotate', 'api-keys.service-principal.replace', 'api-keys.destroy',
+        'groups.store', 'groups.update', 'groups.destroy', 'groups.restore', 'groups.bulk-actions',
+        'passport.authorizations.approve', 'pending-tool-calls.approve',
         'permissions.store', 'permissions.update', 'permissions.destroy', 'permissions.sync',
-        'profile.update', 'project.security.update', 'project.integrations.update', 'project.integrations.mcp-oauth.update',
+        'profile.update', 'profile.destroy', 'project.security.update', 'project.integrations.update', 'project.integrations.mcp-oauth.update',
         'roles.store', 'roles.update', 'roles.duplicate', 'roles.destroy', 'roles.bulk-actions',
-        'users.store', 'users.update', 'users.destroy', 'users.force-delete', 'users.bulk-actions',
+        'users.store', 'users.update', 'users.destroy', 'users.restore', 'users.force-delete', 'users.bulk-actions',
     ];
 
     private const string SESSION_KEY = 'identity_confirmation.actions';
@@ -60,7 +61,7 @@ final class SensitiveIdentityActionService
         }
 
         $target = $route->parameter('user');
-        $isCredentialChange = $name === 'profile.update'
+        $isCredentialChange = in_array($name, ['profile.update', 'profile.destroy', 'passport.authorizations.approve'], true)
             || ($name === 'users.update' && ($request->filled('password')
                 || ($target instanceof User && $request->has('email') && $request->input('email') !== $target->email)));
         $parameters = array_map(fn (mixed $value): mixed => $value instanceof Model ? $value->getKey() : $value, $route->parameters());

@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Http\Requests\Admin;
 
 use App\Enums\PermissionEnum;
@@ -23,7 +25,19 @@ class UpdatePermissionRequest extends FormRequest
     {
         $this->authorizePermission(PermissionEnum::CanEditPermissions->value);
 
-        return true;
+        $permission = $this->route('permission');
+        if (! $permission instanceof Permission) {
+            return false;
+        }
+
+        $name = $this->input('name', $permission->name);
+        $guard = $this->input('guard_name', $permission->guard_name);
+        if ($name === $permission->name && $guard === $permission->guard_name) {
+            return true;
+        }
+
+        return ! in_array($permission->name, PermissionEnum::values(), true)
+            && ! in_array($name, PermissionEnum::values(), true);
     }
 
     /**

@@ -5,10 +5,10 @@ declare(strict_types=1);
 namespace App\Http\Requests\Admin;
 
 use App\Enums\RoleEnum;
-use App\Http\Requests\Concerns\GuardsRolePermissionsTrait;
 use App\Models\Role;
 use App\Models\User;
 use App\Services\Authorization\OrganisationScopeService;
+use App\Traits\GuardsRolePermissionsTrait;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Facades\Gate;

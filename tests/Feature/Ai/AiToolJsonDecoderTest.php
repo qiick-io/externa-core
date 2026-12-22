@@ -37,6 +37,8 @@ test('manage roles create accepts array permission_names_json and upserts existi
         PermissionEnum::CanUseAi->value,
         PermissionEnum::CanCreateRoles->value,
         PermissionEnum::CanEditRoles->value,
+        PermissionEnum::CanShowCollections->value,
+        PermissionEnum::CanCreateCollections->value,
     ]);
     $this->actingAs($user);
 

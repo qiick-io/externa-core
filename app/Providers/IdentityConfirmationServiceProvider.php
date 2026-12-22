@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Providers;
 
+use App\Http\Middleware\EnsureActiveBrowserUserMiddleware;
 use App\Http\Middleware\RequireSensitiveIdentityMiddleware;
 use App\Services\Auth\IdentityConfirmationService;
 use App\Services\Auth\SensitiveIdentityActionService;
@@ -23,6 +24,8 @@ final class IdentityConfirmationServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
+        Route::aliasMiddleware('active-browser-user', EnsureActiveBrowserUserMiddleware::class);
+
         $this->app->booted(function (): void {
             $routes = Route::getRoutes();
             $routes->refreshNameLookups();

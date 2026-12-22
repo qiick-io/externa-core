@@ -307,7 +307,7 @@ export function identityHttpClient(): ReturnType<typeof http.getClient> {
 }
 
 /** Uses the same confirmation flow for JSON consumers outside Inertia. */
-export async function identityFetch(
+async function identityFetch(
     url: string,
     options: RequestInit = {},
 ): Promise<Response> {

@@ -10,6 +10,7 @@ use Closure;
 use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Qiick\Access\Data\StepUpActionData;
 use Qiick\Access\StepUp\StepUpProtectionService;
 use Qiick\Access\SuperAdminMutex;
 use Symfony\Component\HttpFoundation\Response;
@@ -37,29 +38,49 @@ final readonly class RequireSensitiveIdentityMiddleware
         $proof = $request->header('X-Identity-Confirmation');
         if ($action->needsProof() && is_string($proof) && preg_match('/\A[a-f0-9]{64}\z/D', $proof) === 1) {
             try {
-                return DB::transaction(function () use ($request, $next, $proof): Response {
-                    // Access writers take the instance mutex before rows used by confirmation.
-                    SuperAdminMutex::acquire(DB::connection(), shouldAdvance: false);
-
-                    return $this->protection->consume($request, $proof, function () use ($request, $next): Response {
-                        $response = $next($request);
-
-                        if ($response->isClientError() || $response->isServerError() || ($response->exception ?? null) !== null) {
-                            throw new HttpResponseException($response);
-                        }
-
-                        return $response;
-                    });
-                });
+                if (in_array($action->purpose, ['users.force-delete', 'users.bulk-actions', 'profile.destroy', 'pending-tool-calls.approve'], true)) {
+                    // Erasure commits resumable steps independently and can remove files in those steps.
+                    $this->protection->consume($request, $proof, static fn (): null => null);
+                } else {
+                    return $this->runWithConfirmation($request, $proof, $next);
+                }
             } catch (HttpResponseException $exception) {
                 return $exception->getResponse();
             } catch (HttpException $exception) {
                 if ($exception->getStatusCode() !== 423) {
                     throw $exception;
                 }
+
+                return $this->challenge($request, $user, $action);
             }
+
+            return $next($request);
         }
 
+        return $this->challenge($request, $user, $action);
+    }
+
+    /** @param Closure(Request): Response $next */
+    private function runWithConfirmation(Request $request, string $proof, Closure $next): Response
+    {
+        return DB::transaction(function () use ($request, $next, $proof): Response {
+            // Access writers take the instance mutex before rows used by confirmation.
+            SuperAdminMutex::acquire(DB::connection(), shouldAdvance: false);
+
+            return $this->protection->consume($request, $proof, function () use ($request, $next): Response {
+                $response = $next($request);
+
+                if ($response->isClientError() || $response->isServerError() || ($response->exception ?? null) !== null) {
+                    throw new HttpResponseException($response);
+                }
+
+                return $response;
+            });
+        });
+    }
+
+    private function challenge(Request $request, User $user, StepUpActionData $action): Response
+    {
         return response()->json([
             'code' => 'identity_confirmation_required',
             'purpose' => $action->purpose,
