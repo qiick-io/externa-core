@@ -229,6 +229,7 @@ it('explains why OAuth is unavailable on a public HTTP instance', function (): v
 
 it('uses the audited admin switch to block existing OAuth tokens without discarding legacy grants', function (): void {
     $issued = OAuth::issueAccessToken($this, $this->user, ['scopes' => ['collections:read'], 'role_id' => $this->role->id]);
+    $this->confirmSensitiveRequests(false);
     $url = route('project.integrations.mcp-oauth.update');
     $this->actingAs($this->user)->put($url, ['isEnabled' => false])->assertForbidden();
 

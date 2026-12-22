@@ -66,7 +66,7 @@ test('control step-up with own subject stamps, keeps the same user and returns i
     $this->get(route('sessions.index'))->assertOk();
 });
 
-test('shared confirmation continues a passwordless administrators browser session', function (): void {
+test('shared confirmation continues a passwordless administrators browser session', function (array $methods, bool $isAllowed): void {
     $this->a->assignRole(RoleEnum::SuperAdmin->value);
     $this->actingAs($this->a)->withSession([Auth::guard('web')->getName() => $this->a->id]);
     $challenge = $this->getJson(route('activity-logs.export'))->assertStatus(423);
@@ -77,11 +77,16 @@ test('shared confirmation continues a passwordless administrators browser sessio
         'context' => $challenge->json('context'),
         'method' => 'identity_provider',
     ])->assertOk()->assertJsonPath('methods', ['identity_provider']);
-    $this->get($this->idp->authorize($attempt->json('redirect'), ['sub' => 'sub-a']))->assertOk();
-    $this->postJson(route('identity-confirmation.result'), ['attempt' => $attempt->json('attempt')])
-        ->assertOk()->assertJsonPath('method', 'identity_provider');
-    $this->getJson(route('activity-logs.export'))->assertOk();
-});
+    $this->get($this->idp->authorize($attempt->json('redirect'), ['sub' => 'sub-a', 'amr' => $methods]))->assertOk();
+    $result = $this->postJson(route('identity-confirmation.result'), ['attempt' => $attempt->json('attempt')]);
+    if ($isAllowed) {
+        $result->assertOk()->assertJsonPath('method', 'identity_provider');
+    } else {
+        $result->assertUnprocessable()->assertJsonPath('code', 'step_up_verification_failed');
+    }
+
+    $this->getJson(route('activity-logs.export'))->assertStatus($isAllowed ? 200 : 423);
+})->with([[['mfa'], true], [['pwd'], false]]);
 
 test('control step-up with another linked subject is refused, no switch, no stamp', function (): void {
     $this->actingAs($this->a);
