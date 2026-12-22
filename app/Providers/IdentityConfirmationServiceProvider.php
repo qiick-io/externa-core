@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Providers;
 
 use App\Http\Middleware\EnsureActiveBrowserUserMiddleware;
+use App\Http\Middleware\GuardDelegatedAccessMiddleware;
 use App\Http\Middleware\RequireSensitiveIdentityMiddleware;
 use App\Services\Auth\IdentityConfirmationService;
 use App\Services\Auth\SensitiveIdentityActionService;
@@ -32,6 +33,9 @@ final class IdentityConfirmationServiceProvider extends ServiceProvider
 
             foreach (SensitiveIdentityActionService::PROTECTED as $name) {
                 $routes->getByName($name)?->middleware(RequireSensitiveIdentityMiddleware::class);
+            }
+            foreach (GuardDelegatedAccessMiddleware::ROUTES as $name) {
+                $routes->getByName($name)?->middleware(GuardDelegatedAccessMiddleware::class);
             }
         });
 

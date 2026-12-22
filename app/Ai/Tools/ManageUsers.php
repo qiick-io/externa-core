@@ -13,6 +13,7 @@ use App\Enums\PermissionEnum;
 use App\Models\Role;
 use App\Models\User;
 use App\Services\Auth\OidcBreakGlassContinuityService;
+use App\Services\Authorization\DelegatedAccessMutationService;
 use App\Services\Authorization\EffectivePermissionResolverService;
 use App\Services\Authorization\OrganisationScopeService;
 use App\Services\Authorization\SuperAdminGuardService;
@@ -82,14 +83,30 @@ class ManageUsers implements Approvable, ClassifiesToolActionsContract, Tool
             return match ($action) {
                 'list' => $this->listUsers($request),
                 'get' => $this->getUser($request->integer('user_id')),
-                'create' => $this->createUser($request),
-                'update' => $this->updateUser($request),
+                'create' => $this->guardAccountChange($request, true, fn () => $this->createUser($request)),
+                'update' => $this->guardAccountChange($request, false, fn () => $this->updateUser($request)),
                 'delete' => $this->deleteUser($request->integer('user_id')),
                 'restore' => $this->restoreUser($request->integer('user_id')),
                 'force_delete' => $this->forceDeleteUser($request->integer('user_id')),
                 default => 'Error: Unknown action. Use list, get, create, update, delete, restore, or force_delete.',
             };
         });
+    }
+
+    /** @param \Closure(): string $write */
+    private function guardAccountChange(Request $request, bool $isCreating, \Closure $write): string
+    {
+        $affected = function () use ($request, $isCreating): array {
+            if (! $isCreating) {
+                return [$request->integer('user_id')];
+            }
+
+            $email = User::normaliseEmail($request->string('email')->toString());
+
+            return array_values($this->visibleUsers()->where('email', $email)->pluck('id')->all());
+        };
+
+        return app(DelegatedAccessMutationService::class)->execute($this->authenticatedUser(), $affected, $write);
     }
 
     /**

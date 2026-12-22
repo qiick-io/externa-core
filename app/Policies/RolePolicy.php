@@ -55,11 +55,13 @@ final class RolePolicy
             return Response::deny(__('This role cannot be duplicated.'));
         }
 
-        if (! $this->permissionResolver->canGrantPermissions($user, $role->permissions()->pluck('name')->map(strval(...))->all())) {
+        $permissionNames = array_values($role->permissions()->pluck('name')->map(strval(...))->all());
+        if (! $this->permissionResolver->canGrantPermissions($user, $permissionNames)) {
             return Response::deny(__('You can only grant permissions you hold.'));
         }
 
-        if ($user !== null && ! $this->canManageResourceGrants($user, $role)) {
+        if ($user !== null && (! $this->canManageResourceGrants($user, $role)
+            || ! app(DelegatedResourceAccessService::class)->canAddPermissionsToRole($user, $role, $permissionNames))) {
             return Response::deny(__('You can only grant resource access you hold.'));
         }
 

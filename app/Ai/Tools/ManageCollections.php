@@ -25,6 +25,8 @@ use App\Http\Requests\Collections\UpdateFieldRequest;
 use App\Models\Collection;
 use App\Models\CollectionField;
 use App\Models\CollectionItem;
+use App\Services\Authorization\AffectedAccessAccountsService;
+use App\Services\Authorization\DelegatedAccessMutationService;
 use App\Services\Collections\ApplyCollectionPackService;
 use App\Services\Collections\ApplyFieldPackService;
 use App\Services\Collections\CollectionFieldConvertService;
@@ -124,7 +126,11 @@ class ManageCollections implements Approvable, ClassifiesToolActionsContract, To
                 'update' => $this->updateCollection($request),
                 'delete' => $this->deleteCollection($request->integer('collection_id')),
                 'restore' => $this->restoreCollection($request->integer('collection_id')),
-                'force_delete' => $this->forceDeleteCollection($request->integer('collection_id')),
+                'force_delete' => app(DelegatedAccessMutationService::class)->execute(
+                    $this->authenticatedUser(),
+                    fn () => app(AffectedAccessAccountsService::class)->forCollections([$request->integer('collection_id')]),
+                    fn () => $this->forceDeleteCollection($request->integer('collection_id')),
+                ),
                 'create_field' => $this->createField($request),
                 'update_field' => $this->updateField($request),
                 'reorder_fields' => $this->reorderFields($request),

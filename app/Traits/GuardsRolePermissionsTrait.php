@@ -47,6 +47,12 @@ trait GuardsRolePermissionsTrait
                 array_values(Permission::query()->whereKey($permissionIds)->pluck('name')->map(strval(...))->all()),
             )) {
                 $validator->errors()->add('collection_permissions', __('You can only grant resource access you hold.'));
+            } elseif (! $this->has('collection_permissions') && ! $delegation->canAddPermissionsToRole(
+                $actor,
+                $role instanceof Role ? $role : null,
+                array_values($addedNames),
+            )) {
+                $validator->errors()->add('permission_ids', __('You can only grant resource access you hold.'));
             }
 
             if ($this->has('file_permissions') && ! $delegation->canSetFileGrants($actor, $this->array('file_permissions'))) {

@@ -4,22 +4,30 @@ declare(strict_types=1);
 
 namespace App\Services\Authorization;
 
+use App\Data\EffectiveDelegatedAccessData;
 use App\Enums\CollectionPermissionActionEnum;
 use App\Enums\FilePermissionActionEnum;
 use App\Enums\PermissionEnum;
 use App\Models\Collection;
 use App\Models\FilePermission;
+use App\Models\Role;
 use App\Models\User;
 use App\Services\Api\CollectionPermissionGuardService;
 use App\Services\Api\CollectionPermissionRulesService;
+use App\Services\Api\CollectionPermissionSourceService;
 
-/** Compare the browser ACLs and credential role grants against a delegating user's ceiling. */
+/**
+ * Compare the browser ACLs and credential role grants against a delegating user's ceiling.
+ *
+ * @phpstan-import-type CollectionRules from EffectiveDelegatedAccessData
+ */
 final readonly class DelegatedResourceAccessService
 {
     public function __construct(
         private EffectivePermissionResolverService $permissions,
         private CollectionPermissionGuardService $collections,
         private CollectionPermissionRulesService $rules,
+        private CollectionPermissionSourceService $source,
         private OrganisationScopeService $organisations,
     ) {}
 
@@ -65,6 +73,134 @@ final readonly class DelegatedResourceAccessService
         }
 
         return array_diff($this->fileActions($roleIds), $this->fileActions($actorRoleIds)) === [];
+    }
+
+    /**
+     * A role with no explicit ACL can enable the legacy organisation-wide collection fallback.
+     *
+     * @param  list<string>  $newPermissions
+     */
+    public function canAddPermissionsToRole(User $actor, ?Role $role, array $newPermissions): bool
+    {
+        return $this->permissions->isSuperAdmin($actor)
+            || ! $this->hasCoarseCollectionAccess($newPermissions)
+            || ($role !== null && $this->source->bundleForRole((int) $role->id)['matrix'] !== [])
+            || $this->collectionMatrix($this->permissions->effectiveRoleIds($actor)) === [];
+    }
+
+    /** Read uncommitted grant changes directly without publishing them to the shared ACL cache. */
+    public function snapshot(User $user): EffectiveDelegatedAccessData
+    {
+        $organisation = $this->organisations->organisation($user);
+
+        return $this->organisations->runInOrganisation($organisation, function () use ($user, $organisation): EffectiveDelegatedAccessData {
+            $permissions = $this->permissions->permissionsFor($user);
+            $roleIds = $this->permissions->effectiveRoleIds($user);
+            $actions = [];
+            $rules = [];
+            foreach ($roleIds as $roleId) {
+                $bundle = $this->source->bundleForRole($roleId);
+                foreach ($bundle['matrix'] as $collectionId => $roleActions) {
+                    $actions[$collectionId] = ($actions[$collectionId] ?? []) + $roleActions;
+                    $rules[$collectionId][] = $this->rules->normalize($bundle['rules'][$collectionId] ?? null);
+                }
+            }
+
+            $mergedRules = [];
+            foreach ($rules as $collectionId => $sets) {
+                $mergedRules[$collectionId] = $this->rules->merge($sets) ?? $this->rules->normalize(null);
+            }
+
+            return new EffectiveDelegatedAccessData(
+                $organisation,
+                $this->permissions->isSuperAdmin($user),
+                $permissions,
+                $actions === [] ? $this->unscopedActions($permissions) : [],
+                $actions,
+                $mergedRules,
+                $this->fileActions($roleIds),
+            );
+        });
+    }
+
+    /**
+     * Existing access can be retained. Any gain needs a witness in the actor's original authority.
+     * Each collection action uses one witness for both its field and item rules.
+     */
+    public function canChangeAccess(
+        ?EffectiveDelegatedAccessData $before,
+        EffectiveDelegatedAccessData $after,
+        EffectiveDelegatedAccessData $actor,
+    ): bool {
+        if ($actor->isSuperAdmin || $before?->isSuperAdmin === true) {
+            return true;
+        }
+
+        $authority = $after->organisation === $actor->organisation ? $actor : null;
+        if ($after->isSuperAdmin
+            || array_diff($after->permissions, $before->permissions ?? [], $authority->permissions ?? []) !== []
+            || array_diff($after->fileActions, $before->fileActions ?? [], $authority->fileActions ?? []) !== []) {
+            return false;
+        }
+
+        foreach ($after->unscopedActions as $action) {
+            if (! $this->coversCollection($before, $after, null, $action)
+                && ! $this->coversCollection($authority, $after, null, $action)) {
+                return false;
+            }
+        }
+
+        foreach ($after->collectionActions as $collectionId => $actions) {
+            foreach (array_keys($actions) as $action) {
+                if (! $this->coversCollection($before, $after, $collectionId, $action)
+                    && ! $this->coversCollection($authority, $after, $collectionId, $action)) {
+                    return false;
+                }
+            }
+        }
+
+        return true;
+    }
+
+    private function coversCollection(
+        ?EffectiveDelegatedAccessData $access,
+        EffectiveDelegatedAccessData $after,
+        ?int $collectionId,
+        string $action,
+    ): bool {
+        if ($access === null) {
+            return false;
+        }
+
+        $browserPermission = match (CollectionPermissionActionEnum::tryFrom($action)) {
+            CollectionPermissionActionEnum::Read => PermissionEnum::CanShowCollections,
+            CollectionPermissionActionEnum::Create => PermissionEnum::CanCreateCollections,
+            CollectionPermissionActionEnum::Update => PermissionEnum::CanEditCollections,
+            CollectionPermissionActionEnum::Delete => PermissionEnum::CanDeleteCollections,
+            null => null,
+        };
+        // An existing grant is not a witness for browser access it did not previously enable.
+        if ($browserPermission !== null && in_array($browserPermission->value, $after->permissions, true)
+            && ! in_array($browserPermission->value, $access->permissions, true)) {
+            return false;
+        }
+
+        return in_array($action, $access->unscopedActions, true)
+            || ($collectionId !== null && ($access->collectionActions[$collectionId][$action] ?? false)
+                && $this->coversRules($access->collectionRules[$collectionId], $after->collectionRules[$collectionId]));
+    }
+
+    /**
+     * @param  list<string>  $permissions
+     * @return list<string>
+     */
+    private function unscopedActions(array $permissions): array
+    {
+        return array_values(array_filter(CollectionPermissionActionEnum::values(), fn (string $action): bool => in_array(
+            $action === CollectionPermissionActionEnum::Read->value ? PermissionEnum::CanShowCollections->value : PermissionEnum::CanEditCollections->value,
+            $permissions,
+            true,
+        )));
     }
 
     /**

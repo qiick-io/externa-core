@@ -27,7 +27,7 @@ Externa 1.6.0 uses the locked `qiick/laravel-outbound` 0.1.x release. A future u
 
 ### Delegated administration
 
-Delegated administrators can assign a role when its effective permissions and resource grants fit within their own access. This includes roles they do not hold directly. A credential reset or email change also requires authority over the target account's current access. An instance super-admin can manage assignments across those limits.
+Delegated administrators can assign a role when its effective permissions and resource grants fit within their own access. This includes roles they do not hold directly. A credential reset or email change also requires authority over the target account's current access. An instance super-admin can manage assignments across those limits. Role, permission and group changes check each affected account’s resulting access, including when removing a role would restore organisation-wide collection access.
 
 ### Primary keys for managed MySQL
 

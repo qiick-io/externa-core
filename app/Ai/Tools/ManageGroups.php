@@ -9,10 +9,13 @@ use App\Ai\Concerns\LogsAiToolUseTrait;
 use App\Ai\Concerns\RequiresDestructiveApprovalTrait;
 use App\Ai\Support\AiToolJsonDecoder;
 use App\Contracts\Ai\ClassifiesToolActionsContract;
+use App\Enums\AiToolKindEnum;
 use App\Enums\PermissionEnum;
 use App\Models\Role;
 use App\Models\User;
 use App\Models\UserGroup;
+use App\Services\Authorization\AffectedAccessAccountsService;
+use App\Services\Authorization\DelegatedAccessMutationService;
 use App\Services\Authorization\EffectivePermissionResolverService;
 use App\Services\Authorization\OrganisationScopeService;
 use App\Services\Authorization\SuperAdminGuardService;
@@ -74,7 +77,7 @@ class ManageGroups implements Approvable, ClassifiesToolActionsContract, Tool
 
             $action = (string) $request->string('action');
 
-            return match ($action) {
+            $execute = fn (): string => match ($action) {
                 'list' => $this->listGroups($request),
                 'get' => $this->getGroup($request->integer('group_id')),
                 'create' => $this->createGroup($request),
@@ -84,7 +87,24 @@ class ManageGroups implements Approvable, ClassifiesToolActionsContract, Tool
                 'force_delete' => $this->forceDeleteGroup($request->integer('group_id')),
                 default => 'Error: Unknown action. Use list, get, create, update, delete, restore, or force_delete.',
             };
+
+            return $this->kindOfAction($action) === AiToolKindEnum::Read
+                ? $execute()
+                : $this->guardGroupChange($request, $execute);
         });
+    }
+
+    /** @param \Closure(): string $write */
+    private function guardGroupChange(Request $request, \Closure $write): string
+    {
+        $affected = function () use ($request): array {
+            $members = AiToolJsonDecoder::optionalArrayFrom($request, 'user_ids_json');
+            $memberIds = is_array($members) ? array_map(intval(...), array_filter($members, 'is_numeric')) : [];
+
+            return [...app(AffectedAccessAccountsService::class)->forGroups([$request->integer('group_id')]), ...array_values($memberIds)];
+        };
+
+        return app(DelegatedAccessMutationService::class)->execute($this->authenticatedUser(), $affected, $write);
     }
 
     /**
