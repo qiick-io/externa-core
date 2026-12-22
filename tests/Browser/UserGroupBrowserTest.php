@@ -54,7 +54,7 @@ it('hydrates members in the edit drawer and keeps them after a description-only 
     $group->users()->sync([$member->id]);
     $group->roles()->sync([$groupRole->id]);
 
-    $this->actingAs($actor);
+    actAsBrowserUserForConfirmation($this, $actor);
 
     $page = visit('/groups');
 
@@ -69,9 +69,10 @@ it('hydrates members in the edit drawer and keeps them after a description-only 
         ->assertSee('collection/file ACL')
         ->assertSee('Members inherit these roles')
         ->fill('#group_description', 'After browser save')
-        ->click('[data-test="group-form-primary"]')
-        ->wait(1)
-        ->assertDontSee('Edit group')
+        ->click('[data-test="group-form-primary"]');
+    confirmBrowserIdentity($page->page());
+
+    $page->assertDontSee('Edit group')
         ->assertSee('Browser Editors')
         ->assertNoJavaScriptErrors();
 
@@ -92,7 +93,7 @@ it('supports trash restore and force delete actions', function () {
     $group = UserGroup::factory()->create(['name' => 'Trash Me Please']);
     $group->delete();
 
-    $this->actingAs($actor);
+    actAsBrowserUserForConfirmation($this, $actor);
 
     $page = visit('/groups');
 
@@ -109,8 +110,9 @@ it('supports trash restore and force delete actions', function () {
         ->assertVisible('[data-test="group-row-force-delete-'.$group->id.'"]')
         ->assertSeeIn('[data-test="group-row-force-delete-'.$group->id.'"]', 'Delete permanently')
         ->assertNoJavaScriptErrors()
-        ->click('[data-test="group-row-restore-'.$group->id.'"]')
-        ->wait(1);
+        ->click('[data-test="group-row-restore-'.$group->id.'"]');
+    confirmBrowserIdentity($page->page());
+    $page->assertDontSee('Trash Me Please');
 
     expect($group->fresh()->trashed())->toBeFalse();
 
@@ -144,7 +146,7 @@ it('shows the group name and slug in separate columns', function () {
         'name' => 'Column Group',
     ]);
 
-    $this->actingAs($actor);
+    actAsBrowserUserForConfirmation($this, $actor);
 
     $page = visit('/groups');
 
@@ -171,7 +173,7 @@ it('shows member avatars with initials and the hidden members as +N', function (
     $group = UserGroup::factory()->create(['name' => 'Avatar Group']);
     $group->users()->sync($members->pluck('id'));
 
-    $this->actingAs($actor);
+    actAsBrowserUserForConfirmation($this, $actor);
 
     $page = visit('/groups');
 
@@ -203,10 +205,10 @@ it('adds a member with the keyboard through the server-searched user picker', fu
 
     $group = UserGroup::factory()->create(['name' => 'Picker Group']);
 
-    $this->actingAs($actor);
+    actAsBrowserUserForConfirmation($this, $actor);
 
-    visit('/groups')
-        ->click('Picker Group')
+    $page = visit('/groups');
+    $page->click('Picker Group')
         ->wait(0.5)
         ->assertScript("['Roles', 'Users'].every((name) => document.querySelector(`[data-vaul-drawer] [role=\"combobox\"][aria-label=\"\${name}\"]`) !== null)")
         ->click('Select users…')
@@ -217,9 +219,9 @@ it('adds a member with the keyboard through the server-searched user picker', fu
         ->keys('[cmdk-input]', 'Enter')
         ->keys('[cmdk-input]', 'Escape')
         ->assertSeeIn('[role="combobox"]', 'Picked Person')
-        ->click('[data-test="group-form-primary"]')
-        ->wait(1)
-        ->assertNoJavaScriptErrors();
+        ->click('[data-test="group-form-primary"]');
+    confirmBrowserIdentity($page->page());
+    $page->assertDontSee('Edit group')->assertNoJavaScriptErrors();
 
     expect($group->users()->pluck('users.id')->all())->toBe([$member->id]);
 });

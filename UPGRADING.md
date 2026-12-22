@@ -53,66 +53,15 @@ Access tokens follow RFC 9068 (`typ: at+jwt`, `iss`, `aud` `{APP_URL}/mcp`, `cli
 
 Authorization server discovery advertises `authorization_response_iss_parameter_supported: true`. MCP clients implementing RFC 9207 should keep the expected discovery `issuer` with the authorization request. For every success or error callback, decode the query parameter `iss` and compare it to that issuer with an exact string comparison. Reject a missing or mismatched `iss` before exchanging the code or acting on an error. Clients without RFC 9207 support ignore the extra parameter. See [RFC 9207 §2.4](https://www.rfc-editor.org/rfc/rfc9207.html#section-2.4).
 
-### Password policy and the Argon2id preparation
+### Password policy and Argon2id
 
-This release prepares the move to Argon2id password hashes, which the next
-minor makes. Upgrade through this release before that one, and roll that one
-back only to this release, never further.
+Externa 1.6.0 uses the Argon2id hasher from `qiick/laravel-access`. New passwords need 15 to 128 characters with no composition rules, and a stored `weak` or `medium` setting reads as `strong`. The optional **Check new passwords against known breaches** setting stays on for installations that had saved the 1.5 `strong` policy. Other installations can opt in if they allow calls to `api.pwnedpasswords.com`.
 
-- **Policy.** New and changed passwords need 15 to 128 characters, with no
-  composition rules (NIST SP 800-63B-4 §3.1.1.2). Externa always uses this
-  policy, because a user with a passkey and no TOTP signs in with the
-  password alone. A stored `weak` or `medium` setting reads as `strong`;
-  existing passwords keep working until they are changed.
-- **Breach check.** **Check new passwords against known breaches** sends the
-  first five characters of the password's SHA-1 hash to Have I Been Pwned. It
-  is off by default; turn it on only if the server may call
-  `api.pwnedpasswords.com`. In 1.5 the `strong` policy included this check, so
-  an installation that had saved `strong` keeps it on after the upgrade; every
-  other installation must turn it on itself. The activity log records each
-  change of this setting with its old and new value.
-- **Hashing.** `config/hashing.php` keeps writing bcrypt, also verifies
-  Argon2id hashes and turns off rehashing at sign-in. Do not set
-  `HASH_DRIVER`; this release ignores it.
-- **72 bytes.** bcrypt reads only the first 72 bytes and cannot hash a null
-  character, so new passwords, including `INITIAL_SUPER_ADMIN_PASSWORD` in
-  `local` and `testing`, must be shorter than 72 bytes and contain no null
-  character until the Argon2id release. Users whose current
-  password is 72 bytes or longer still sign in on this release, but the
-  Argon2id release refuses that password: they reset it through
-  **Forgot password**, which needs no sign-in.
+A successful sign-in upgrades a supported bcrypt hash to Argon2id. A user with a legacy bcrypt password of 72 bytes or more must reset it through **Forgot password**. Verify that password-reset mail works before upgrading. No migration rewrites password hashes.
 
-**Cut over every process before the Argon2id release.** The Argon2id release
-is safe only once no process still runs 1.5 code or a 1.5 configuration: such
-a process fails to verify an Argon2id hash, or turns it back into bcrypt at
-the next sign-in.
-
-1. Deploy this release, then rebuild the configuration cache
-   (`php artisan config:cache`, or your pipeline's `optimize` step) and check
-   it with `php artisan config:show hashing`: `driver` is `bcrypt`,
-   `bcrypt.verify` is `false` and `rehash_on_login` is `false`.
-   `externa:upgrade` clears the cache but does not rebuild it.
-2. Restart every web and queue process: PHP-FPM or the web container,
-   `php artisan octane:reload` under Octane, `php artisan horizon:terminate`
-   under Horizon and `php artisan queue:restart` for plain workers.
-   `externa:upgrade` only signals plain queue workers.
-3. Upgrade to the Argon2id release only after every process older than this
-   release has stopped. That release removes `config/hashing.php`; rebuild the
-   configuration cache again and check `php artisan config:show hashing`
-   against that release's values: `driver` is `argon2id` and
-   `rehash_on_login` is `true`, and run `php artisan access:check` on every
-   host. A cache left over from this release still shows `bcrypt`. Then
-   restart every web and queue process as in step 2.
-4. While processes of this release and of the Argon2id release serve
-   traffic side by side (a rolling deploy, or the whole of a rollback to this
-   release), pause every password write: registration, first-run setup,
-   **Forgot password** resets, password changes under **Settings**,
-   administrator user create and edit, the AI assistant's user tool and
-   `db:seed` with `INITIAL_SUPER_ADMIN_PASSWORD`. Alternatively, stop every
-   process of one release before any process of the other serves traffic.
-   This is the laravel-access rollout rule: a password written during the
-   overlap gets bcrypt or Argon2id depending on which process served it. A
-   1.5 process must never run next to the Argon2id release.
+1. Upgrade through [1.5.11](#1511) or a later 1.5 patch before deploying 1.6.0. Stop older processes before any 1.6.0 process serves traffic.
+2. Rebuild the configuration cache and restart every web and queue process. Run `php artisan access:check` and check `php artisan config:show hashing` for `driver=argon2id` and `rehash_on_login=true`. Externa no longer ships a product hashing override.
+3. For a rolling deployment or rollback with both versions serving, pause password writes until the cutover completes. The 1.5.11 compatibility hasher can read Argon2id while the 1.5 release continues to write bcrypt.
 
 ### The AI assistant no longer handles credentials
 

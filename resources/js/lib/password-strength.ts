@@ -2,13 +2,6 @@
 const STRONG_PASSWORD_LENGTH = 15;
 const MEDIUM_PASSWORD_LENGTH = 12;
 
-/**
- * Externa only: hashes stay bcrypt until the Argon2id release, and bcrypt reads at most 72
- * bytes, so a longer password never meets the policy (ProjectSecuritySettingsService).
- * Recorded in app-ui.overrides.json when the registry pin moves; drop it with bcrypt.
- */
-const BCRYPT_MAX_BYTES = 72;
-
 type PasswordStrengthLevel = 'weak' | 'medium' | 'strong';
 
 export type PasswordStrength = {
@@ -45,8 +38,6 @@ export function evaluatePasswordStrength(
                 STRONG_PASSWORD_LENGTH) *
                 100,
         ),
-        meetsPolicy:
-            length >= policyMinimumLength &&
-            new TextEncoder().encode(value).length < BCRYPT_MAX_BYTES,
+        meetsPolicy: length >= policyMinimumLength,
     };
 }

@@ -25,15 +25,16 @@ it('links role name field errors through aria-describedby', function () {
 
     $actor = User::factory()->create();
     $actor->syncRoles([$role]);
-    $this->actingAs($actor);
+    actAsBrowserUserForConfirmation($this, $actor);
 
     $page = visit('/roles/create');
 
     $page->assertSee('New role')
         ->fill('#role_name', '')
-        ->click('Create')
-        ->wait(1.5)
-        ->assertPresent('#role-name-error')
+        ->click('Create');
+    confirmBrowserIdentity($page->page());
+
+    $page->assertPresent('#role-name-error')
         ->assertScript(
             <<<'JS'
 () => {

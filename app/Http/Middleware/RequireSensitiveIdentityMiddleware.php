@@ -70,7 +70,10 @@ final readonly class RequireSensitiveIdentityMiddleware
             return $this->protection->consume($request, $proof, function () use ($request, $next): Response {
                 $response = $next($request);
 
-                if ($response->isClientError() || $response->isServerError() || ($response->exception ?? null) !== null) {
+                // Inertia uses 409 to deliver a successful full-page redirect, including OAuth consent.
+                $isInertiaRedirect = $response->getStatusCode() === 409
+                    && $request->headers->has('X-Inertia') && $response->headers->has('X-Inertia-Location');
+                if (($response->isClientError() && ! $isInertiaRedirect) || $response->isServerError() || ($response->exception ?? null) !== null) {
                     throw new HttpResponseException($response);
                 }
 

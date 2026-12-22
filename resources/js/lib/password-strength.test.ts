@@ -17,9 +17,7 @@ test('a 15-character lower-case passphrase meets the policy and fills the bar', 
     expect(strength.progress).toBe(100);
 });
 
-test('a password of 72 bytes or more does not meet the policy', () => {
-    expect(evaluatePasswordStrength('é'.repeat(36), 15).meetsPolicy).toBe(
-        false,
-    );
+test('long multibyte passwords meet the length policy', () => {
+    expect(evaluatePasswordStrength('é'.repeat(36), 15).meetsPolicy).toBe(true);
     expect(evaluatePasswordStrength('a'.repeat(71), 15).meetsPolicy).toBe(true);
 });

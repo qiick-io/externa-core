@@ -19,21 +19,25 @@ it('requires a separate review before replacing the service account', function (
     app(BackfillAccessPrincipalsAction::class)->execute();
     app(ImportOwnerlessApiKeysAction::class)->execute();
     $originalPrincipalId = $key->refresh()->owner_principal_id;
-    $this->actingAs($currentRoot);
+    actAsBrowserUserForConfirmation($this, $currentRoot);
 
     $page = $mode === 'dark' ? visit('/settings/api-keys')->inDarkMode() : visit('/settings/api-keys')->inLightMode();
     $page->click('[aria-label="Change responsible administrator for Warehouse integration"]')
         ->assertPresent('[role="dialog"][aria-labelledby]')
         ->click('[role="dialog"] [role="combobox"]')
         ->click('[role="option"]:has-text("Morgan Admin")')
-        ->click('Review changes')
-        ->assertSee('No access changes were found.')
+        ->click('Review changes');
+    confirmBrowserIdentity($page->page());
+
+    $page->assertSee('No access changes were found.')
         ->assertSee('Confirm replacement');
 
     expect($key->refresh()->owner_principal_id)->toBe($originalPrincipalId);
 
-    $page->click('Confirm replacement')
-        ->assertMissing('[role="dialog"]')
+    $page->click('Confirm replacement');
+    confirmBrowserIdentity($page->page());
+
+    $page->assertMissing('[role="dialog"]')
         ->assertSee('Morgan Admin')
         ->assertNoJavaScriptErrors();
 
@@ -46,7 +50,7 @@ it('shows an unverified owner warning on the API key row', function (string $mod
     $owner = User::factory()->unverified()->create();
     ApiKey::factory()->create(['name' => 'Warehouse integration', 'owner_id' => $owner->id]);
     app(ImportOwnedApiKeysAction::class)->execute();
-    $this->actingAs($administrator);
+    actAsBrowserUserForConfirmation($this, $administrator);
 
     $page = $mode === 'dark' ? visit('/settings/api-keys')->inDarkMode() : visit('/settings/api-keys')->inLightMode();
     $page->assertPresent('tr:has-text("Warehouse integration") [data-slot="badge"]:has-text("Owner email unverified")')

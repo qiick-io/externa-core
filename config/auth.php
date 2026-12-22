@@ -112,6 +112,8 @@ return [
     |
     */
 
+    'timebox_duration' => (int) env('AUTH_TIMEBOX_DURATION', 500000),
+
     'password_timeout' => min(300, max(1, (int) env('AUTH_PASSWORD_TIMEOUT', 300))),
 
 ];

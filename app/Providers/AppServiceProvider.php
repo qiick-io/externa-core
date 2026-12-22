@@ -116,9 +116,6 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        // Keep the release's password write format when loading the access package.
-        config(['hashing.driver' => 'bcrypt']);
-
         $this->app->extend(WorkCommand::class, fn (): WorkCommand => new ResilientQueueWorkCommand(
             $this->app->make('queue.worker'), $this->app->make('cache.store'),
         ));

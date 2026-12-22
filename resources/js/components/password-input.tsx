@@ -69,17 +69,35 @@ const STRENGTH_LABEL_COLORS = {
  * the server's policy decides. Products keep it identical through registry
  * drift, and F52 flags a new-password field that does not use it.
  */
-export function PasswordInput({
+export function PasswordInput({ isNewPassword, ...props }: PasswordInputProps) {
+    return isNewPassword ? (
+        <NewPasswordInput {...props} />
+    ) : (
+        <PasswordInputField {...props} />
+    );
+}
+
+/** Current-password fields also render in the global confirmation dialog. */
+function NewPasswordInput(props: Omit<PasswordInputProps, 'isNewPassword'>) {
+    return (
+        <PasswordInputField
+            {...props}
+            passwordPolicy={usePage<PasswordPolicyPageProps>().props}
+        />
+    );
+}
+
+function PasswordInputField({
     className,
     ref,
-    isNewPassword = false,
+    passwordPolicy,
     hasGenerateButton = false,
     onGenerated,
     ...inputProps
-}: PasswordInputProps) {
+}: Omit<PasswordInputProps, 'isNewPassword'> & {
+    passwordPolicy?: PasswordPolicyPageProps;
+}) {
     const { t } = useTranslation();
-    const { passwordGuidance, passwordMinLength } =
-        usePage<PasswordPolicyPageProps>().props;
     const guidanceId = useId();
     const policyStatusId = useId();
     const [isPasswordVisible, setIsPasswordVisible] = useState(false);
@@ -91,8 +109,8 @@ export function PasswordInput({
     );
     const value =
         typeof inputProps.value === 'string' ? inputProps.value : typedValue;
-    const strength = isNewPassword
-        ? evaluatePasswordStrength(value, passwordMinLength)
+    const strength = passwordPolicy
+        ? evaluatePasswordStrength(value, passwordPolicy.passwordMinLength)
         : null;
     // The stable guidance and, once something is typed, the policy line; the meter itself is visual.
     const describedBy =
@@ -108,7 +126,7 @@ export function PasswordInput({
         <div className="space-y-2">
             <div className="relative">
                 <Input
-                    autoComplete={isNewPassword ? 'new-password' : undefined}
+                    autoComplete={passwordPolicy ? 'new-password' : undefined}
                     {...inputProps}
                     ref={ref}
                     type={isPasswordVisible ? 'text' : 'password'}
@@ -181,7 +199,7 @@ export function PasswordInput({
                         id={guidanceId}
                         className="text-xs text-muted-foreground"
                     >
-                        {passwordGuidance}
+                        {passwordPolicy?.passwordGuidance}
                     </p>
                     <p
                         id={policyStatusId}

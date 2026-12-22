@@ -331,13 +331,11 @@ it('keeps a break-glass local admin while SSO-only hides the password form', fun
     enableOidc(['oidc_only' => true]);
     $breakGlass = User::factory()->withTwoFactor()->create([
         'email' => 'breakglass@example.com',
-        'password' => bcrypt('password'),
     ]);
     $breakGlass->assignRole(RoleEnum::SuperAdmin->value);
 
     $regular = User::factory()->create([
         'email' => 'regular@example.com',
-        'password' => bcrypt('password'),
     ]);
 
     $this->get(route('login'))->assertInertia(fn (AssertableInertia $page) => $page
@@ -527,7 +525,6 @@ it('refuses password break-glass for a passkey-only super-admin under SSO-only',
     enableOidc(['oidc_only' => true]);
     $passkeyOnly = User::factory()->create([
         'email' => 'passkey-admin@example.com',
-        'password' => bcrypt('password'),
         'two_factor_secret' => null,
         'two_factor_confirmed_at' => null,
     ]);
@@ -588,7 +585,6 @@ it('keeps password login when SSO-only is saved but SSO is disabled', function (
 
     $regular = User::factory()->create([
         'email' => 'password-user@example.com',
-        'password' => bcrypt('password'),
     ]);
 
     $this->get(route('login'))->assertInertia(fn (AssertableInertia $page) => $page
@@ -680,7 +676,6 @@ it('refuses to disable the last break-glass admin 2FA while SSO-only is active',
     enableOidc(['oidc_only' => true]);
     $breakGlass = User::factory()->withTwoFactor()->create([
         'email' => 'last-breakglass@example.com',
-        'password' => bcrypt('password'),
     ]);
     $breakGlass->assignRole(RoleEnum::SuperAdmin->value);
 

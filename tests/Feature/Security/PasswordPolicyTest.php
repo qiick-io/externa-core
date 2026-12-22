@@ -18,8 +18,7 @@ use Illuminate\Validation\Rules\Password;
 use Spatie\Activitylog\Models\Activity;
 
 /*
- * NIST SP 800-63B-4 password policy and the preparation release for Argon2id:
- * bcrypt writes, Argon2id reads, no rehash at sign-in.
+ * NIST SP 800-63B-4 password policy and the Argon2id rollout.
  */
 
 function passwordPasses(string $password): bool
@@ -29,7 +28,7 @@ function passwordPasses(string $password): bool
 
 function storeRawPasswordHash(User $user, string $hash): void
 {
-    // The hashed cast refuses a hash of another algorithm, so write the column directly, as 1.6 would.
+    // Write the fixture as it was stored by the earlier release.
     DB::table('users')->where('id', $user->getKey())->update(['password' => $hash]);
 }
 
@@ -39,10 +38,11 @@ it('accepts 15 characters with no composition and refuses 14', function () {
         ->and(passwordPasses(str_repeat('é', 15)))->toBeTrue();
 });
 
-it('refuses a password of 72 bytes or more while hashes are bcrypt', function () {
+it('accepts long and multibyte passwords within the character limit', function () {
     expect(passwordPasses(str_repeat('a', 71)))->toBeTrue()
-        ->and(passwordPasses(str_repeat('a', 72)))->toBeFalse()
-        ->and(passwordPasses(str_repeat('é', 36)))->toBeFalse();
+        ->and(passwordPasses(str_repeat('a', 72)))->toBeTrue()
+        ->and(passwordPasses(str_repeat('é', 36)))->toBeTrue()
+        ->and(passwordPasses(str_repeat('é', 129)))->toBeFalse();
 });
 
 it('reads a stored weak or medium policy as strong without rewriting the row', function (string $stored) {
@@ -69,12 +69,12 @@ it('makes no breach lookup unless the operator turns breach_check on', function 
     Http::assertSent(fn ($request): bool => str_starts_with($request->url(), 'https://api.pwnedpasswords.com/range/'.strtoupper(substr(sha1('harbour lantern copper'), 0, 5))));
 });
 
-it('writes bcrypt and verifies an Argon2id hash written by the next release', function () {
-    expect(password_get_info(Hash::make('harbour lantern copper'))['algoName'])->toBe('bcrypt')
-        ->and(Hash::check('harbour lantern copper', password_hash('harbour lantern copper', PASSWORD_ARGON2ID)))->toBeTrue();
+it('writes Argon2id and verifies bcrypt hashes from the previous release', function () {
+    expect(password_get_info(Hash::make('harbour lantern copper'))['algoName'])->toBe('argon2id')
+        ->and(Hash::check('harbour lantern copper', password_hash('harbour lantern copper', PASSWORD_BCRYPT, ['cost' => 5])))->toBeTrue();
 });
 
-it('signs in with an Argon2id or old-cost bcrypt hash and never rewrites it', function (string $algorithm, array $options) {
+it('signs in with Argon2id and upgrades a legacy bcrypt hash', function (string $algorithm, array $options) {
     $this->seed(PermissionSeeder::class);
     $user = User::factory()->create();
     $user->givePermissionTo(PermissionEnum::CanShowDashboard->value);
@@ -84,11 +84,28 @@ it('signs in with an Argon2id or old-cost bcrypt hash and never rewrites it', fu
     $this->post(route('login.store'), ['email' => $user->email, 'password' => 'harbour lantern copper']);
 
     $this->assertAuthenticatedAs($user);
-    expect(DB::table('users')->where('id', $user->getKey())->value('password'))->toBe($stored);
+    $hash = (string) DB::table('users')->where('id', $user->getKey())->value('password');
+    expect(password_get_info($hash)['algoName'])->toBe('argon2id')
+        ->and(Hash::check('harbour lantern copper', $hash))->toBeTrue();
+    if ($algorithm === PASSWORD_BCRYPT) {
+        expect($hash)->not->toBe($stored);
+    }
 })->with([
     'argon2id' => [PASSWORD_ARGON2ID, []],
     'bcrypt at another cost' => [PASSWORD_BCRYPT, ['cost' => 5]],
 ]);
+
+it('preserves a legacy hash if the long password requires a reset', function () {
+    $user = User::factory()->create();
+    $password = str_repeat('a', 73);
+    $stored = password_hash(substr($password, 0, 72), PASSWORD_BCRYPT, ['cost' => 5]);
+    storeRawPasswordHash($user, $stored);
+
+    $this->post(route('login.store'), ['email' => $user->email, 'password' => $password]);
+
+    $this->assertGuest();
+    expect($user->refresh()->password)->toBe($stored);
+});
 
 it('refuses a wrong password against an Argon2id hash', function () {
     $user = User::factory()->create();

@@ -19,9 +19,11 @@ use App\Services\Api\FilePermissionGuardService;
 use App\Services\Settings\ProjectSettingsService;
 use App\Services\Webhooks\OutboundWebhookTransportService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
+use Pest\Browser\Playwright\Page;
 use Qiick\Outbound\Contracts\HostResolver;
 use Qiick\Outbound\Http\PinnedHttpClient;
 use Qiick\Outbound\Ssrf\RemoteUrlGuard;
@@ -518,4 +520,21 @@ function dropUsersEmailLowerIndexBeforeSqliteRebuild(): void
     if (DB::getDriverName() === 'sqlite') {
         DB::statement('DROP INDEX IF EXISTS users_email_lower_unique');
     }
+}
+
+/** Give Pest's acting user the browser session that a normal sign-in creates. */
+function actAsBrowserUserForConfirmation(TestCase $test, User $user): void
+{
+    $test->actingAs($user);
+    $guard = Auth::guard('web');
+    $test->withSession([$guard->getName() => $user->getAuthIdentifier()]);
+}
+
+/** Complete the real identity confirmation dialog for a browser fixture. */
+function confirmBrowserIdentity(Page $page): void
+{
+    $credentials = 'form:has(input[autocomplete="current-password"])';
+    $page->locator($credentials.' input[autocomplete="current-password"]')->fill('password');
+    $page->locator($credentials.' button[type="submit"]')->click();
+    $page->locator($credentials)->waitFor(['state' => 'hidden']);
 }
