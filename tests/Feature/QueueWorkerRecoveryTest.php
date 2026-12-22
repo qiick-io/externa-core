@@ -7,6 +7,7 @@ use Illuminate\Cache\Repository;
 use Illuminate\Contracts\Queue\Job;
 use Illuminate\Database\MySqlConnection;
 use Illuminate\Queue\CallQueuedClosure;
+use Illuminate\Queue\Events\JobProcessed;
 use Illuminate\Queue\Events\WorkerStopping;
 use Illuminate\Queue\Worker;
 use Illuminate\Queue\WorkerStopReason;
@@ -466,23 +467,24 @@ it('reconnects MySQL after the running daemon drops the cache connection used fo
     $connection->select('select 1 as connection_probe');
     $connectionId = (int) $connection->selectOne('select connection_id() as connection_id')->connection_id;
     $hasDroppedCacheConnection = false;
-    Worker::popUsing('recovery-test', function (callable $pop, string $queue) use ($connection, &$hasDroppedCacheConnection): ?Job {
+    $hasLivePdoWhenStopped = false;
+    // Drop the shared PDO after the job is acknowledged so the next restart-key read
+    // is the first query on the disconnected connection. A pop would reconnect first.
+    Event::listen(JobProcessed::class, function () use ($connection, &$hasDroppedCacheConnection): void {
         if (! $hasDroppedCacheConnection) {
             $hasDroppedCacheConnection = true;
             $connection->disconnect();
         }
-
-        return $pop($queue);
+    });
+    Event::listen(WorkerStopping::class, function () use ($connection, &$hasLivePdoWhenStopped): void {
+        $hasLivePdoWhenStopped = $connection->getRawPdo() !== null;
     });
 
-    try {
-        $this->artisan('queue:work', ['connection' => 'database', '--name' => 'recovery-test', '--sleep' => 0, '--max-jobs' => 1, '--memory' => 0])
-            ->assertSuccessful();
-    } finally {
-        Worker::popUsing('recovery-test', null);
-    }
+    $this->artisan('queue:work', ['connection' => 'database', '--sleep' => 0, '--max-jobs' => 1, '--memory' => 0])
+        ->assertSuccessful();
 
     expect($hasDroppedCacheConnection)->toBeTrue()
+        ->and($hasLivePdoWhenStopped)->toBeTrue()
         ->and($connection->getPdo())->not->toBeNull()
         ->and((int) $connection->selectOne('select connection_id() as connection_id')->connection_id)->not->toBe($connectionId)
         ->and(Cache::store('array')->get('worker-mysql-reconnect-ran'))->toBeTrue()
