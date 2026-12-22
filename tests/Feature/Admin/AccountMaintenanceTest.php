@@ -50,6 +50,24 @@ it('erases identifying attributes from the activity history of a deleted account
     $this->assertDatabaseHas('erasure_requests', ['status' => 'completed', 'subject' => null]);
 });
 
+it('clears only the erased account identifier from failed sign-ins', function (): void {
+    $member = User::factory()->create(['email' => 'member@example.test']);
+    $other = User::factory()->create(['email' => 'other@example.test']);
+
+    foreach ([$member, $other] as $account) {
+        $this->postJson(route('login.store'), ['email' => $account->email, 'password' => 'incorrect']);
+    }
+
+    $failedSignIns = Activity::query()->inLog('auth')->forEvent('failed');
+    expect((clone $failedSignIns)->count())->toBe(2);
+
+    $member->delete();
+    $this->actingAs($this->administrator)->delete(route('users.force-delete', $member))->assertRedirect();
+
+    $identifiers = $failedSignIns->orderBy('id')->get()->map(fn (Activity $entry) => $entry->properties?->get('identifier'));
+    expect($identifiers->all())->toBe([null, $other->email]);
+});
+
 it('keeps at least one active instance administrator', function (): void {
     $this->actingAs($this->administrator)
         ->putJson(route('users.update', $this->administrator), ['is_active' => false])
