@@ -66,7 +66,8 @@ test('control step-up with own subject stamps, keeps the same user and returns i
     $this->get(route('sessions.index'))->assertOk();
 });
 
-test('shared confirmation continues a passwordless administrators browser session', function (array $methods, bool $isAllowed): void {
+test('shared confirmation continues a passwordless administrators browser session', function (array $methods, string $tokenType, bool $isAllowed): void {
+    $this->idp->modifyTokenResponseUsing(fn (array $response): array => [...$response, 'token_type' => $tokenType]);
     $this->a->assignRole(RoleEnum::SuperAdmin->value);
     $this->actingAs($this->a)->withSession([Auth::guard('web')->getName() => $this->a->id]);
     $challenge = $this->getJson(route('activity-logs.export'))->assertStatus(423);
@@ -86,7 +87,7 @@ test('shared confirmation continues a passwordless administrators browser sessio
     }
 
     $this->getJson(route('activity-logs.export'))->assertStatus($isAllowed ? 200 : 423);
-})->with([[['mfa'], true], [['pwd'], false]]);
+})->with([[['mfa'], 'bearer', true], [['pwd'], 'Bearer', false], [['mfa'], 'DPoP', false]]);
 
 test('control step-up with another linked subject is refused, no switch, no stamp', function (): void {
     $this->actingAs($this->a);

@@ -94,6 +94,7 @@ it('refuses slack delivery when url is private', function (): void {
 it('opt-in WEBHOOKS_ALLOW_PRIVATE_HOSTS permits private targets', function (): void {
     config()->set('webhooks.allow_private_hosts', true);
     Log::spy();
+    fakeOutboundWebhookTransport(allowPrivateHosts: true);
 
     expect(SafeRemoteUrlValidator::validateOutboundWebhook('http://10.0.0.8/hook'))->toBeNull();
 

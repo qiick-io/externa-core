@@ -88,12 +88,16 @@ final readonly class DelegatedResourceAccessService
             || $this->collectionMatrix($this->permissions->effectiveRoleIds($actor)) === [];
     }
 
-    /** Read uncommitted grant changes directly without publishing them to the shared ACL cache. */
-    public function snapshot(User $user): EffectiveDelegatedAccessData
+    /**
+     * Read uncommitted grant changes directly without publishing them to the shared ACL cache.
+     * A deactivated account is read by its assignments, so grants to it stay within the ceiling
+     * and reactivating it is not a gain.
+     */
+    public function snapshot(User $account): EffectiveDelegatedAccessData
     {
-        $organisation = $this->organisations->organisation($user);
+        $organisation = $this->organisations->organisation($account);
 
-        return $this->organisations->runInOrganisation($organisation, function () use ($user, $organisation): EffectiveDelegatedAccessData {
+        return $this->organisations->runInOrganisation($organisation, fn (): EffectiveDelegatedAccessData => $this->permissions->withAssignedAccess($account, function (User $user) use ($organisation): EffectiveDelegatedAccessData {
             $permissions = $this->permissions->permissionsFor($user);
             $roleIds = $this->permissions->effectiveRoleIds($user);
             $actions = [];
@@ -120,7 +124,7 @@ final readonly class DelegatedResourceAccessService
                 $mergedRules,
                 $this->fileActions($roleIds),
             );
-        });
+        }));
     }
 
     /**

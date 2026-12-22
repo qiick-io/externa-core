@@ -90,7 +90,7 @@ final readonly class LegacyOidcSubjectBridgeService
             return;
         }
 
-        event(new OidcIdentityLinkedEvent($user, $identity));
+        event(new OidcIdentityLinkedEvent((string) $linkedIdentity->public_id));
 
         $linkedIdentity->setRelation('user', $user);
     }

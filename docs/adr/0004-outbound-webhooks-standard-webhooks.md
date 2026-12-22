@@ -23,7 +23,7 @@ Confirmed 2026-12-15. Externa 1.6.0 adds `webhook-id`, `webhook-timestamp`, and 
 
 ## Consequences
 
-The installed `qiick/laravel-outbound` 0.1 release owns signing, the SSRF guard, pinned transport, and jittered retry intervals. Externa's existing queue and settings store handle delivery state, automatic pause and the previous-key grace period during the dual-header window. The newer package coordinator would require a coordinated OIDC dependency upgrade and a per-attempt legacy header integration.
+The installed `qiick/laravel-outbound` 1.0 release candidate owns signing, the SSRF guard, pinned transport, and jittered retry intervals. Externa's existing queue and settings store handle delivery state, automatic pause and the previous-key grace period during the dual-header window. The package's delivery coordinator would require a per-attempt legacy header integration.
 
 ## Links
 

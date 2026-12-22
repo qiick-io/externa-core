@@ -6,7 +6,7 @@ namespace App\Console\Commands;
 
 use App\Services\Auth\OidcLegacyImportIssuerService;
 use Illuminate\Console\Command;
-use Qiick\Oidc\Console\ImportLegacySubjectsCommand;
+use Qiick\Oidc\Console\Commands\ImportLegacySubjectsCommand;
 use Symfony\Component\Console\Input\ArrayInput;
 
 /**

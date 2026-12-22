@@ -21,7 +21,6 @@ use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Support\Str;
-use Illuminate\Support\Timebox;
 use Inertia\Inertia;
 use Laravel\Fortify\Contracts\LoginResponse as LoginResponseContract;
 use Laravel\Fortify\Contracts\LogoutResponse as LogoutResponseContract;
@@ -29,6 +28,7 @@ use Laravel\Fortify\Features;
 use Laravel\Fortify\Fortify;
 use Laravel\Passkeys\Contracts\PasskeyLoginResponse as PasskeyLoginResponseContract;
 use Laravel\Passkeys\Passkeys;
+use Qiick\Access\Passwords\PasswordSignInTimeboxService;
 use Qiick\Oidc\Services\RpInitiatedLogoutService;
 use Qiick\Oidc\Services\SsoOnlyModeService;
 
@@ -67,9 +67,9 @@ class FortifyServiceProvider extends ServiceProvider
 
         // Fortify and passkeys bypass Auth::attempt(), so the package's EnforceSsoOnlyListener
         // never sees them: refuse local login here when SSO-only mode is on (except break-glass).
-        // Timebox + rehash mirror SessionGuard::attempt so timing and password upgrades stay equal.
+        // The package's timebox pads every refusal; the rehash mirrors SessionGuard::attempt.
         Fortify::authenticateUsing(function (Request $request): ?User {
-            return (new Timebox)->call(function (Timebox $timebox) use ($request): ?User {
+            return app(PasswordSignInTimeboxService::class)->authenticate(function () use ($request): ?User {
                 $user = User::query()->where(Fortify::username(), $request->input(Fortify::username()))->first();
                 $password = (string) $request->input('password');
 
@@ -96,10 +96,8 @@ class FortifyServiceProvider extends ServiceProvider
                     Auth::getProvider()->rehashPasswordIfRequired($user, ['password' => $password]);
                 }
 
-                $timebox->returnEarly();
-
                 return $user;
-            }, config()->integer('auth.timebox_duration'));
+            });
         });
 
         Passkeys::authorizeLoginUsing(

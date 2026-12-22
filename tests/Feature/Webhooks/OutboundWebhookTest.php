@@ -27,6 +27,7 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Queue;
 use Inertia\Testing\AssertableInertia;
+use Qiick\Outbound\Testing\FakeSeenWebhookIdStore;
 use Qiick\Outbound\Webhooks\StandardWebhookVerifier;
 use Qiick\Outbound\Webhooks\WebhookException;
 use Qiick\Outbound\Webhooks\WebhookSecret;
@@ -347,13 +348,14 @@ test('auto-disable requires both a sustained streak and ten failed receiver resp
 
 function verifyStandardWebhookRequest(Request $request, string $secret): void
 {
-    (new StandardWebhookVerifier)->verify(
+    (new StandardWebhookVerifier(new FakeSeenWebhookIdStore))->verify(
         $request->body(),
         $request->header('webhook-id')[0],
         $request->header('webhook-timestamp')[0],
         $request->header('webhook-signature')[0],
         [WebhookSecret::parse($secret)],
         now()->toDateTimeImmutable(),
+        'externa-test',
     );
 }
 

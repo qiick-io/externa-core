@@ -12,6 +12,9 @@ Version source of truth: `composer.json` `version` (mirrored in `package.json`).
 ### Fixed
 
 - Sidebar unread badges sit on the same centre line as the nav label, and in the icon-only sidebar they sit on the icon corner (#1016).
+
+- Expired SSO logout revocations are pruned hourly while SSO is on. The schedule ignored the setting in **Settings → Authentication & security** and never ran.
+
 - Account erasure is resumable and keeps shared chat threads and other participants’ messages. API request limits also account for GraphQL operations and failed token authentication.
 
 - **`queue:work` stays up through a MySQL restart** (#1005). When the database queue or cache option is in use, the daemon no longer exits when MySQL drops while it reads the restart key or maintenance state, including server shutdown (1053). It keeps the last readable restart signal, waits while maintenance status is unreadable, backs off, checks SIGTERM and `queue:restart` immediately before every reservation and after every restart-key lookup, resets the failure count after a healthy poll, and exits after eight failed iterations so the supervisor can replace the process. Schema errors still surface. Horizon on Redis is unchanged. Delivery stays at-least-once.
@@ -24,7 +27,15 @@ Version source of truth: `composer.json` `version` (mirrored in `package.json`).
 
 - User creation and editing reject deleted group assignments.
 
+- Updated qiick packages include the fixes for GHSA-8x9w-22g5-6xwx (`laravel-access`) and GHSA-72jm-hh6w-4m54 (`laravel-oidc`). Laravel, Lighthouse, graphql-php, Livewire, Pulse, CommonMark, Symfony Mailer and Symfony Routing move past their December advisories.
+
+- A deactivated or deleted account has no effective permissions. Managing one is still limited by the access it regains: delegated administrators cannot change the credentials of, restore or grant roles to an inactive account beyond their own access, and an inactive super-admin stays reserved to super-admins.
+
+- Confirming identity through SSO requires the provider to return a Bearer token, as SSO sign-in does.
+
 ### Changed
+
+- **qiick package release candidates.** `qiick/laravel-access` 1.0.0-rc.7, `qiick/laravel-oidc` 1.0.0-rc.5 and `qiick/laravel-outbound` 1.0.0-rc.4. Remove `OIDC_ALLOW_PRIVATE_HOSTS` from the environment before upgrading: Externa does not start while it is set. See [the upgrade note](UPGRADING.md#sso-and-outbound-hosts).
 
 - **Queue `retry_after` defaults sit above the Docker worker timeout.** `DB_QUEUE_RETRY_AFTER` and `REDIS_QUEUE_RETRY_AFTER` now default to 120 seconds, above the Docker `queue` role `--timeout=90`. Installs that already set those variables keep their values. A job class `$timeout` overrides the worker `--timeout`: `ImportCollectionJob` and `ConvertCollectionFieldJob` allow 600 seconds, and `EmptyFilesTrashJob` allows 3600. Keep `retry_after` above both the worker timeout and the longest job timeout that worker will run.
 

@@ -12,7 +12,7 @@ use Database\Seeders\RoleSeeder;
 use GuzzleHttp\Promise\PromiseInterface;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
-use Qiick\Outbound\Contracts\HostResolver;
+use Qiick\Outbound\Contracts\HostResolverContract;
 use Qiick\Outbound\Webhooks\WebhookSecret;
 
 beforeEach(function (): void {
@@ -24,7 +24,7 @@ beforeEach(function (): void {
 it('resolves once per delivery and sends the request to the address it checked', function (): void {
     // DNS rebinding: the name answers publicly for the check and privately for anything after
     // it. The guard looks the name up once; curl is handed that answer and never asks again.
-    $resolver = Mockery::mock(HostResolver::class);
+    $resolver = Mockery::mock(HostResolverContract::class);
     $resolver->shouldReceive('resolve')->with('rebind.example.com')->twice()
         ->andReturn(['93.184.216.34'], ['169.254.169.254']);
     fakeOutboundWebhookTransport($resolver);
@@ -77,7 +77,7 @@ it('pins a literal address in the url too, since curl reads more spellings than 
         return Http::response(['ok' => true], 200);
     });
 
-    $resolver = Mockery::mock(HostResolver::class);
+    $resolver = Mockery::mock(HostResolverContract::class);
     $resolver->shouldReceive('resolve')->never();
     fakeOutboundWebhookTransport($resolver);
 
