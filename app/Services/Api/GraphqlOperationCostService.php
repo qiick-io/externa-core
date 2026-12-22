@@ -64,7 +64,7 @@ final readonly class GraphqlOperationCostService
             while (($selectionSet = array_pop($selectionSets)) !== null) {
                 foreach ($selectionSet->selections as $selection) {
                     if ($selection instanceof FieldNode) {
-                        $rootNames[$selection->alias?->value ?? $selection->name->value] = true;
+                        $rootNames[$selection->alias->value ?? $selection->name->value] = true;
                     } elseif ($selection instanceof InlineFragmentNode) {
                         $selectionSets[] = $selection->selectionSet;
                     } elseif ($selection instanceof FragmentSpreadNode && isset($fragments[$selection->name->value])) {

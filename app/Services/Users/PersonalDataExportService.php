@@ -7,6 +7,7 @@ namespace App\Services\Users;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use stdClass;
 
 /** Streams first-party data for the signed-in member, omitting credentials and other authors' content. */
 final class PersonalDataExportService
@@ -80,7 +81,7 @@ final class PersonalDataExportService
     }
 
     /** Encode owned attachment bytes incrementally so the export does not buffer the file. */
-    private function writeAttachment(object $row): void
+    private function writeAttachment(stdClass $row): void
     {
         $disk = Storage::disk($row->disk);
         $source = $disk->exists($row->path) ? $disk->readStream($row->path) : null;

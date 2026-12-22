@@ -148,7 +148,13 @@ final readonly class UserErasureService
                 return;
             }
 
-            $steps[$step] = ['status' => 'done', 'changed' => $run($case->subject)];
+            /** @var array{userId: int, userPublicId: string, morphClass: string, publicIds: list<string>, identifiers: list<string>}|null $subject */
+            $subject = $case->subject;
+            if ($subject === null) {
+                throw new DecryptException('The erasure snapshot is missing.');
+            }
+
+            $steps[$step] = ['status' => 'done', 'changed' => $run($subject)];
             $case->forceFill(['steps' => $steps])->save();
         });
     }
