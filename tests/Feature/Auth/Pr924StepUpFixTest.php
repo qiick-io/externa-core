@@ -6,12 +6,14 @@ declare(strict_types=1);
  * Fourth #924 review regressions: step-up `auth_time` (S1) and no account switch (S2).
  */
 
+use App\Enums\RoleEnum;
 use App\Http\Middleware\RequireRecentAuthenticationMiddleware as M;
 use App\Http\Middleware\ThrottleAuthSensitiveMiddleware;
 use App\Models\User;
 use App\Services\Settings\SettingsRepositoryService;
 use Database\Seeders\PermissionSeeder;
 use Database\Seeders\RoleSeeder;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Crypt;
 use Qiick\Oidc\Models\UserIdentity;
 use Qiick\Oidc\Testing\FakeIdentityProvider;
@@ -62,6 +64,23 @@ test('control step-up with own subject stamps, keeps the same user and returns i
     expect(session(M::SSO_AUTHENTICATED_AT_SESSION_KEY))->toBeInt()
         ->and(session('auth.password_confirmed_at'))->toBeNull();
     $this->get(route('sessions.index'))->assertOk();
+});
+
+test('shared confirmation continues a passwordless administrators browser session', function (): void {
+    $this->a->assignRole(RoleEnum::SuperAdmin->value);
+    $this->actingAs($this->a)->withSession([Auth::guard('web')->getName() => $this->a->id]);
+    $challenge = $this->getJson(route('activity-logs.export'))->assertStatus(423);
+    $cookie = $challenge->getCookie(config()->string('session.cookie'), false);
+    $this->withCredentials()->withUnencryptedCookie($cookie->getName(), $cookie->getValue());
+
+    $attempt = $this->postJson(route('access.step-up.begin'), [
+        'context' => $challenge->json('context'),
+        'method' => 'identity_provider',
+    ])->assertOk()->assertJsonPath('methods', ['identity_provider']);
+    $this->get($this->idp->authorize($attempt->json('redirect'), ['sub' => 'sub-a']))->assertOk();
+    $this->postJson(route('identity-confirmation.result'), ['attempt' => $attempt->json('attempt')])
+        ->assertOk()->assertJsonPath('method', 'identity_provider');
+    $this->getJson(route('activity-logs.export'))->assertOk();
 });
 
 test('control step-up with another linked subject is refused, no switch, no stamp', function (): void {

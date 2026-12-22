@@ -21,6 +21,7 @@ Version source of truth: `composer.json` `version` (mirrored in `package.json`).
 
 ### Security
 
+- Security: fixes GHSA-7r2f-jxr6-q53x
 - Composer lock: `phpseclib/phpseclib` 4.0.5 and `mtdowling/jmespath.php` 2.11.0 so `composer audit` stays green on the high advisories published for those packages.
 - npm lock: `parse5` 7.3.0 → 8.1.1 ([GHSA-wp8c-jm64-5g84](https://github.com/advisories/GHSA-wp8c-jm64-5g84)) by updating the parent packages that pull it: `hast-util-raw` 9.1.0 → 9.2.2 and `hast-util-from-html` 2.0.3 → 2.1.0. No `overrides` entry.
 

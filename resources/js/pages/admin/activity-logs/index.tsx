@@ -32,8 +32,10 @@ import type {
     FilterRangeValue,
     FilterValues,
 } from '@/lib/filter-bar';
+import { downloadWithIdentity } from '@/lib/identity-confirmation';
 import { listPerPageQuery, normalizePaginated } from '@/lib/pagination';
 import type { LaravelPaginated } from '@/lib/pagination';
+import { toast } from '@/lib/toast';
 import activityLogsRoutes from '@/routes/activity-logs';
 import type {
     AdminActivityLogRow,
@@ -372,17 +374,31 @@ export default function AdminActivityLogsIndex({
                             })}
                         </DropdownMenuLabel>
                         <DropdownMenuSeparator />
-                        <DropdownMenuItem asChild>
-                            <a href={exportHref('json')}>
-                                <FileJson aria-hidden="true" />
-                                {t('activityLog.exportJson')}
-                            </a>
+                        <DropdownMenuItem
+                            onSelect={() => {
+                                void downloadWithIdentity(
+                                    exportHref('json'),
+                                    'activity-log.json',
+                                ).catch(() =>
+                                    toast.error(t('activityLog.exportFailed')),
+                                );
+                            }}
+                        >
+                            <FileJson aria-hidden="true" />
+                            {t('activityLog.exportJson')}
                         </DropdownMenuItem>
-                        <DropdownMenuItem asChild>
-                            <a href={exportHref('csv')}>
-                                <FileSpreadsheet aria-hidden="true" />
-                                {t('activityLog.exportCsv')}
-                            </a>
+                        <DropdownMenuItem
+                            onSelect={() => {
+                                void downloadWithIdentity(
+                                    exportHref('csv'),
+                                    'activity-log.csv',
+                                ).catch(() =>
+                                    toast.error(t('activityLog.exportFailed')),
+                                );
+                            }}
+                        >
+                            <FileSpreadsheet aria-hidden="true" />
+                            {t('activityLog.exportCsv')}
                         </DropdownMenuItem>
                     </DropdownMenuContent>
                 </DropdownMenu>

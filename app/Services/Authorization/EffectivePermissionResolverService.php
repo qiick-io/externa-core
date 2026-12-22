@@ -79,6 +79,30 @@ class EffectivePermissionResolverService
         return $this->resolve($user)['role_ids'];
     }
 
+    /** @param array<int> $roleIds */
+    public function canGrantRoles(?User $actor, array $roleIds): bool
+    {
+        $credential = app(RequestActorResolverService::class)->apiAccess();
+        if ($credential !== null && array_diff($roleIds, [$credential->roleId()]) !== []) {
+            return false;
+        }
+
+        return $actor !== null && ($this->isSuperAdmin($actor)
+            || array_diff($roleIds, $this->effectiveRoleIds($actor)) === []);
+    }
+
+    /** @param array<string> $permissionNames */
+    public function canGrantPermissions(?User $actor, array $permissionNames): bool
+    {
+        $credential = app(RequestActorResolverService::class)->apiAccess();
+        if ($credential !== null && array_diff($permissionNames, $credential->role->permissions()->pluck('name')->all()) !== []) {
+            return false;
+        }
+
+        return $actor !== null && ($this->isSuperAdmin($actor)
+            || array_diff($permissionNames, $this->permissionsFor($actor)) === []);
+    }
+
     /**
      * Whether the user may give a credential this scope: an API key they issue or an OAuth grant
      * they approve never holds more than they do ({@see ApiKeyScopeEnum::requiredCreatorPermissions()}).

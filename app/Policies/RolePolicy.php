@@ -54,6 +54,14 @@ final class RolePolicy
             return Response::deny(__('This role cannot be duplicated.'));
         }
 
+        if (! $this->permissionResolver->canGrantPermissions($user, $role->permissions()->pluck('name')->map(strval(...))->all())) {
+            return Response::deny(__('You can only grant permissions you hold.'));
+        }
+
+        if ($user !== null && ! $this->canManageResourceGrants($user, $role)) {
+            return Response::deny(__('Only a super-admin can copy resource access rules.'));
+        }
+
         return Response::allow();
     }
 
@@ -95,6 +103,10 @@ final class RolePolicy
             return Response::deny(__('This role cannot be deleted.'));
         }
 
+        if ($user !== null && ! $this->canManageResourceGrants($user, $role)) {
+            return Response::deny(__('Only a super-admin can remove resource access rules.'));
+        }
+
         $apiKeyCount = $role->apiKeys()->count();
 
         if ($apiKeyCount > 0) {
@@ -114,5 +126,11 @@ final class RolePolicy
     private function isProtected(Role $role): bool
     {
         return $role->name === RoleEnum::SuperAdmin->value || $role->isLockedSystemRole();
+    }
+
+    private function canManageResourceGrants(User $user, Role $role): bool
+    {
+        return $this->permissionResolver->isSuperAdmin($user)
+            || (! $role->collectionPermissions()->exists() && ! $role->filePermissions()->exists());
     }
 }

@@ -20,6 +20,8 @@ use Spatie\Activitylog\Models\Activity;
  * server once, a key never holds more than its creator, and only a session user manages keys.
  */
 beforeEach(function (): void {
+    $this->confirmSensitiveRequests();
+    $this->withoutVite();
     $this->seed([PermissionSeeder::class, RoleSeeder::class]);
 
     $this->manager = grantAiPermissions(User::factory()->create(['is_active' => true]), [
@@ -30,6 +32,7 @@ beforeEach(function (): void {
         PermissionEnum::CanShowFiles->value,
     ]);
     $this->keyRole = Role::factory()->create(['name' => 'website-build']);
+    $this->manager->assignRole($this->keyRole);
 });
 
 /**
@@ -48,18 +51,30 @@ function apiKeyCreationPayload(Role $role, array $overrides = []): array
 }
 
 describe('create', function (): void {
+    it('limits a delegated issuer to their own roles and ownership', function (): void {
+        $role = Role::factory()->create();
+        $owner = User::factory()->create();
+
+        $this->actingAs($this->manager)
+            ->postJson(route('api-keys.store'), apiKeyCreationPayload($role, ['owner_id' => $owner->id]))
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['role_id', 'owner_id']);
+    });
+
     it('previews access using the selected role and current owner without creating a key', function (): void {
         $action = FilePermissionActionEnum::Read;
         $owner = User::factory()->create(['is_active' => true]);
+        $administrator = User::factory()->create();
+        $administrator->assignRole(RoleEnum::SuperAdmin->value);
         $ownerRole = Role::factory()->create();
-        $owner->syncRoles([$ownerRole]);
+        $owner->assignRole($ownerRole);
         grantFileActions($this->keyRole, [$action]);
         $query = [
             'role_id' => $this->keyRole->id,
             'owner_id' => $owner->id,
             'scopes' => ['files:read'],
         ];
-        $this->actingAs($this->manager)->getJson(route('api-keys.effective-access', $query))->assertOk()
+        $this->actingAs($administrator)->getJson(route('api-keys.effective-access', $query))->assertOk()
             ->assertHeaderContains('Cache-Control', 'no-store')
             ->assertJsonPath('can', 'This key has no effective access.')
             ->assertJsonPath('cannot', fn (string $summary): bool => str_contains($summary, 'read files'));
@@ -226,6 +241,7 @@ describe('create', function (): void {
 describe('rotate and revoke', function (): void {
     it('rotates a key, shows the new token once and logs it', function (): void {
         $apiKey = makeApiKeyForRole($this->keyRole)['key'];
+        $apiKey->forceFill(['owner_id' => $this->manager->id])->save();
         $hashBefore = $apiKey->key_hash;
 
         $this->actingAs($this->manager)

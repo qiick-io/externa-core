@@ -34,7 +34,7 @@ class ListCollectionFieldOptionsRequest extends FormRequest
     {
         return [
             'field_id' => ['required', 'integer'],
-            'related_collection_id' => ['nullable', 'integer', 'exists:collections,id'],
+            'related_collection_id' => ['nullable', 'integer', 'min:1'],
             'display_field' => ['nullable', 'string', 'max:64'],
             'search' => SearchQueryRulesService::search(),
             'page' => ['nullable', 'integer', 'min:1'],

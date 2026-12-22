@@ -12,8 +12,8 @@ use App\Services\Authorization\OrganisationScopeService;
 use App\Services\Authorization\ResourceGrantImportContextService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
+use Qiick\Access\Contracts\PrincipalDirectoryContract;
 use Qiick\Access\Principals\Principal;
-use Qiick\Access\Principals\PrincipalDirectory;
 use Qiick\Access\SuperAdminMutex;
 use RuntimeException;
 
@@ -24,7 +24,7 @@ final readonly class ImportOwnerlessApiKeysAction
         private ApiKeyUpgradeReportService $report,
         private EffectivePermissionResolverService $permissions,
         private OrganisationScopeService $organisations,
-        private PrincipalDirectory $principals,
+        private PrincipalDirectoryContract $principals,
         private ResourceGrantImportContextService $context,
         private WriteApiKeyCeilingAction $writeCeiling,
     ) {}

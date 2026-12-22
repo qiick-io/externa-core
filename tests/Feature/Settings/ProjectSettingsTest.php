@@ -3,18 +3,21 @@
 declare(strict_types=1);
 
 use App\Enums\PermissionEnum;
+use App\Enums\RoleEnum;
 use App\Models\Organisation;
 use App\Models\Role;
 use App\Models\User;
 use App\Services\Settings\ProjectSettingsService;
 use App\Services\Settings\SettingsRepositoryService;
 use Database\Seeders\PermissionSeeder;
+use Database\Seeders\RoleSeeder;
 use Illuminate\Support\Facades\Http;
 use Inertia\Testing\AssertableInertia;
 use Laravel\Fortify\Features;
 
 beforeEach(function () {
-    $this->seed(PermissionSeeder::class);
+    $this->seed([PermissionSeeder::class, RoleSeeder::class]);
+    $this->confirmSensitiveRequests();
     $this->withoutVite();
 });
 
@@ -47,9 +50,7 @@ test('renames the installation organisation without replacing it', function (): 
 });
 
 test('authorized users can view and update project settings', function () {
-    $user = grantProjectSettingsPermissions(User::factory()->create(), [
-        PermissionEnum::CanManageProjectSettings->value,
-    ]);
+    $user = User::factory()->create()->assignRole(RoleEnum::SuperAdmin->value);
 
     $role = Role::query()->firstOrCreate([
         'name' => 'member',
@@ -413,9 +414,7 @@ test('deprecated telegram notifier test alias still works', function () {
 test('registration is blocked when disabled in project settings', function () {
     $this->skipUnlessFortifyFeature(Features::registration());
 
-    $admin = grantProjectSettingsPermissions(User::factory()->create(), [
-        PermissionEnum::CanManageProjectSettings->value,
-    ]);
+    $admin = User::factory()->create()->assignRole(RoleEnum::SuperAdmin->value);
 
     $this->actingAs($admin)
         ->put(route('project.security.update'), baseSecurityPayload([

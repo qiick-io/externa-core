@@ -1,5 +1,5 @@
 import { FormValidationFocus } from '@/hooks/use-focus-first-invalid';
-import { Head, Link, useForm } from '@inertiajs/react';
+import { Head, Link, useForm, usePage } from '@inertiajs/react';
 import { Plus, Check, FolderOpen, Search, SearchX, X } from 'lucide-react';
 import { Fragment, useEffect, useMemo, useState } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
@@ -160,6 +160,7 @@ export default function AdminRoleForm({
             : (roleProp as RoleFormRole | null | undefined);
 
     const { t } = useTranslation();
+    const { auth } = usePage().props;
     const isEdit = Boolean(role?.id);
     const isSystem = Boolean(role?.is_system);
     const isPublic = role?.name === 'public';
@@ -367,6 +368,21 @@ export default function AdminRoleForm({
 
     const submit = (): void => {
         const opts = { preserveScroll: true };
+        form.transform(
+            ({
+                name,
+                permission_ids,
+                collection_permissions,
+                file_permissions,
+            }) => ({
+                name,
+                permission_ids,
+                ...(auth.isSuperAdmin && {
+                    collection_permissions,
+                    file_permissions,
+                }),
+            }),
+        );
 
         if (isEdit) {
             form.put(rolesRoutes.update.url(role!.id), opts);
@@ -602,7 +618,10 @@ export default function AdminRoleForm({
                             </div>
                         )}
 
-                        <section className="space-y-3">
+                        <section
+                            hidden={!auth.isSuperAdmin}
+                            className="space-y-3"
+                        >
                             <div>
                                 <h2 className="text-lg font-medium">
                                     {t('roles.form.filesAccess')}
@@ -721,7 +740,10 @@ export default function AdminRoleForm({
                             </FieldError>
                         </section>
 
-                        <section className="space-y-3">
+                        <section
+                            hidden={!auth.isSuperAdmin}
+                            className="space-y-3"
+                        >
                             <div className="flex flex-wrap items-end justify-between gap-4">
                                 <div>
                                     <h2 className="text-lg font-medium">

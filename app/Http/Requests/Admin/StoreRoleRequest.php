@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Requests\Admin;
 
 use App\Enums\RoleEnum;
+use App\Http\Requests\Concerns\GuardsRolePermissionsTrait;
 use App\Models\Role;
 use App\Models\User;
 use App\Services\Authorization\OrganisationScopeService;
@@ -18,6 +19,8 @@ use Illuminate\Validation\Rule;
  */
 class StoreRoleRequest extends FormRequest
 {
+    use GuardsRolePermissionsTrait;
+
     /**
      * Require permission to create roles.
      */

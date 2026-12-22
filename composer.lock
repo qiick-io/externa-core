@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "14c05266e7435e82c436b5870307dbfd",
+    "content-hash": "7cceab24ca30680ff60b8a9f78e64164",
     "packages": [
         {
             "name": "aws/aws-crt-php",
@@ -7392,24 +7392,26 @@
         },
         {
             "name": "qiick/laravel-access",
-            "version": "dev-develop",
+            "version": "v1.0.0-rc.5",
             "source": {
                 "type": "git",
                 "url": "https://github.com/qiick-io/laravel-access.git",
-                "reference": "5ce3170fa617cc54f2fa299bc0447a9c7f80232b"
+                "reference": "3204849279718c3890f9fcb5b56cb5e706400c76"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/qiick-io/laravel-access/zipball/5ce3170fa617cc54f2fa299bc0447a9c7f80232b",
-                "reference": "5ce3170fa617cc54f2fa299bc0447a9c7f80232b",
+                "url": "https://api.github.com/repos/qiick-io/laravel-access/zipball/3204849279718c3890f9fcb5b56cb5e706400c76",
+                "reference": "3204849279718c3890f9fcb5b56cb5e706400c76",
                 "shasum": ""
             },
             "require": {
                 "illuminate/auth": "^12.0 || ^13.0",
                 "illuminate/contracts": "^12.0 || ^13.0",
                 "illuminate/database": "^12.0 || ^13.0",
+                "illuminate/hashing": "^12.0 || ^13.0",
                 "illuminate/http": "^12.0 || ^13.0",
                 "illuminate/support": "^12.0 || ^13.0",
+                "illuminate/validation": "^12.6 || ^13.0",
                 "php": "^8.4",
                 "spatie/laravel-permission": "^8.0"
             },
@@ -7422,7 +7424,6 @@
                 "pestphp/pest-plugin-mutate": "^4.0",
                 "phpstan/phpstan": "^2.1"
             },
-            "default-branch": true,
             "type": "library",
             "extra": {
                 "laravel": {
@@ -7460,8 +7461,8 @@
                 "issues": "https://github.com/qiick-io/laravel-access/issues",
                 "source": "https://github.com/qiick-io/laravel-access"
             },
-            "time": "2026-12-03T11:28:15+00:00",
-            "published-time": "2026-12-03T11:28:21+00:00"
+            "time": "2026-12-21T10:51:37+00:00",
+            "published-time": "2026-12-21T10:52:00+00:00"
         },
         {
             "name": "qiick/laravel-oidc",
@@ -18749,7 +18750,7 @@
     "aliases": [],
     "minimum-stability": "stable",
     "stability-flags": {
-        "qiick/laravel-access": 20,
+        "qiick/laravel-access": 5,
         "qiick/laravel-oidc": 10
     },
     "prefer-stable": true,

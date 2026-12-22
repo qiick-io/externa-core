@@ -8,6 +8,7 @@ use App\Enums\ApiKeyScopeEnum;
 use App\Enums\CollectionPermissionActionEnum;
 use App\Enums\FilePermissionActionEnum;
 use App\Enums\PermissionEnum;
+use App\Enums\RoleEnum;
 use App\Models\ApiKey;
 use App\Models\CollectionItem;
 use App\Models\Role;
@@ -241,6 +242,10 @@ describe('insufficient_scope', function (): void {
 });
 
 describe('rotation', function (): void {
+    beforeEach(function (): void {
+        $this->keyAdministrator = User::factory()->create()->assignRole(RoleEnum::SuperAdmin->value);
+    });
+
     it('answers a disallowed address like an unknown key before and after the previous secret is retired', function (bool $hasOriginGate): void {
         if ($hasOriginGate) {
             app(SettingsRepositoryService::class)->set(
@@ -251,7 +256,7 @@ describe('rotation', function (): void {
 
         $key = $this->auth['key'];
         $key->forceFill(['ip_allowlist' => ['203.0.113.10']])->save();
-        $actor = User::factory()->create();
+        $actor = $this->keyAdministrator;
         $initialToken = $this->auth['plain'];
         $rotatedToken = app(RotateApiKeyAction::class)->execute($key, $actor)->plainTextKey;
 
@@ -284,7 +289,7 @@ describe('rotation', function (): void {
 
     it('keeps the previous secret working inside the grace window only', function (): void {
         $originalToken = $this->auth['plain'];
-        $issuedApiKey = app(RotateApiKeyAction::class)->execute($this->auth['key'], User::factory()->create());
+        $issuedApiKey = app(RotateApiKeyAction::class)->execute($this->auth['key'], $this->keyAdministrator);
 
         $this->withToken($issuedApiKey->plainTextKey)->getJson('/api/v1/collections')->assertOk();
         $this->withToken($originalToken)->getJson('/api/v1/collections')->assertOk();
@@ -300,7 +305,7 @@ describe('rotation', function (): void {
 
     it('keeps the key id, prefix and scopes, and never stores the new secret', function (): void {
         $keyBefore = $this->auth['key']->fresh();
-        $issuedApiKey = app(RotateApiKeyAction::class)->execute($keyBefore, User::factory()->create());
+        $issuedApiKey = app(RotateApiKeyAction::class)->execute($keyBefore, $this->keyAdministrator);
         $keyAfter = $keyBefore->fresh();
 
         expect($keyAfter->id)->toBe($keyBefore->id)
@@ -320,7 +325,7 @@ describe('rotation', function (): void {
             'key_hash' => hash('sha256', $legacyToken),
         ]);
 
-        $issuedApiKey = app(RotateApiKeyAction::class)->execute($legacyKey, User::factory()->create());
+        $issuedApiKey = app(RotateApiKeyAction::class)->execute($legacyKey, $this->keyAdministrator);
 
         expect($issuedApiKey->plainTextKey)->toMatch(ApiKey::LEGACY_TOKEN_PATTERN)
             ->and($issuedApiKey->plainTextKey)->not->toBe($legacyToken);
@@ -330,7 +335,7 @@ describe('rotation', function (): void {
 
     it('ends the grace window when the key is revoked', function (): void {
         $originalToken = $this->auth['plain'];
-        $actor = User::factory()->create();
+        $actor = $this->keyAdministrator;
         $issuedApiKey = app(RotateApiKeyAction::class)->execute($this->auth['key'], $actor);
 
         app(RevokeApiKeyAction::class)->execute($this->auth['key']->fresh(), $actor);

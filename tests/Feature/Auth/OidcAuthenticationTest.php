@@ -3,7 +3,6 @@
 declare(strict_types=1);
 
 use App\Ai\Tools\ManageUsers;
-use App\Enums\PermissionEnum;
 use App\Enums\RoleEnum;
 use App\Http\Middleware\ThrottleAuthSensitiveMiddleware;
 use App\Models\Role;
@@ -364,9 +363,7 @@ it('keeps a break-glass local admin while SSO-only hides the password form', fun
 });
 
 it('project settings encrypt oidc secret and never return plaintext', function () {
-    $user = grantProjectSettingsPermissions(User::factory()->create(), [
-        PermissionEnum::CanManageProjectSettings->value,
-    ]);
+    $user = User::factory()->create()->assignRole(RoleEnum::SuperAdmin->value);
 
     $this->actingAs($user)
         ->put(route('project.security.update'), baseSecurityPayload([
@@ -553,9 +550,7 @@ it('refuses password break-glass for a passkey-only super-admin under SSO-only',
 });
 
 it('refuses to enable SSO-only without an active break-glass super-admin', function () {
-    $user = grantProjectSettingsPermissions(User::factory()->create(), [
-        PermissionEnum::CanManageProjectSettings->value,
-    ]);
+    $user = User::factory()->create()->assignRole(RoleEnum::SuperAdmin->value);
 
     $this->actingAs($user)
         ->put(route('project.security.update'), baseSecurityPayload([

@@ -9,7 +9,7 @@ use Database\Migrations\Support\ReleasedCredentialSnapshot;
 use Database\Migrations\Support\ReleasedMemberSnapshot;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
-use Qiick\Access\Principals\PrincipalDirectory;
+use Qiick\Access\Contracts\PrincipalDirectoryContract;
 use Qiick\Access\SuperAdminMutex;
 use RuntimeException;
 
@@ -17,7 +17,7 @@ use RuntimeException;
 final readonly class ImportOwnedApiKeysAction
 {
     public function __construct(
-        private PrincipalDirectory $principals,
+        private PrincipalDirectoryContract $principals,
         private WriteCredentialCeilingAction $ceilings,
         private ResourceGrantImportContextService $context,
     ) {}

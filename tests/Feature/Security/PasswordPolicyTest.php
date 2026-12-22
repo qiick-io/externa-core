@@ -3,10 +3,12 @@
 declare(strict_types=1);
 
 use App\Enums\PermissionEnum;
+use App\Enums\RoleEnum;
 use App\Models\User;
 use App\Services\Settings\ProjectSettingsService;
 use App\Services\Settings\SettingsRepositoryService;
 use Database\Seeders\PermissionSeeder;
+use Database\Seeders\RoleSeeder;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -132,9 +134,8 @@ it('keeps the breach check of a 1.5 install that had saved strong, and only that
 })->with([['strong', true], ['medium', false], ['weak', false]]);
 
 it('logs each breach check change with its old and new value', function () {
-    $this->seed(PermissionSeeder::class);
-    $admin = User::factory()->create();
-    $admin->givePermissionTo(PermissionEnum::CanManageProjectSettings->value);
+    $this->seed([PermissionSeeder::class, RoleSeeder::class]);
+    $admin = User::factory()->create()->assignRole(RoleEnum::SuperAdmin->value);
     // MySQL's JSON column reorders object keys: sort them so the strict comparison is engine-independent.
     $latestChanges = fn (): mixed => collect(Activity::query()->where('event', 'settings_updated')->latest('id')->first()?->properties['changes'] ?? null)
         ->map(fn (array $change): array => Arr::sortRecursive($change))->sortKeys()->all() ?: null;

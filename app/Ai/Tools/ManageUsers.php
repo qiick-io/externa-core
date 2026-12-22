@@ -13,6 +13,7 @@ use App\Enums\PermissionEnum;
 use App\Models\Role;
 use App\Models\User;
 use App\Services\Auth\OidcBreakGlassContinuityService;
+use App\Services\Authorization\EffectivePermissionResolverService;
 use App\Services\Authorization\OrganisationScopeService;
 use App\Services\Authorization\SuperAdminGuardService;
 use App\Services\Users\UserErasureService;
@@ -298,6 +299,12 @@ class ManageUsers implements Approvable, ClassifiesToolActionsContract, Tool
             $attributes['is_active'] = $request->boolean('is_active');
         }
 
+        if ((($attributes['email'] ?? $user->email) !== $user->email
+                || ($attributes['is_active'] ?? $user->is_active) !== $user->is_active)
+            && Gate::forUser($this->authenticatedUser())->denies('updateCredentials', $user)) {
+            return 'Error: You cannot change credentials for this account.';
+        }
+
         if (array_key_exists('is_active', $attributes) && $attributes['is_active'] === false) {
             $continuityError = $this->breakGlassContinuityError(
                 fn (OidcBreakGlassContinuityService $continuity) => $continuity->assertCanDeactivateOrDelete($user),
@@ -537,6 +544,11 @@ class ManageUsers implements Approvable, ClassifiesToolActionsContract, Tool
             static fn (mixed $roleId): int => (int) $roleId,
             $roles->pluck('id')->all(),
         ));
+
+        $addedRoleIds = array_values(array_diff($roleIds, $user->roles()->pluck('roles.id')->all()));
+        if (! app(EffectivePermissionResolverService::class)->canGrantRoles($this->authenticatedUser(), $addedRoleIds)) {
+            return 'Error: You can only grant roles you hold.';
+        }
 
         $continuityError = $this->breakGlassContinuityError(
             fn (OidcBreakGlassContinuityService $continuity) => $continuity->assertCanSyncRoles($user, $roleIds),

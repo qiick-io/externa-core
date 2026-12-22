@@ -255,6 +255,10 @@ class ManageRoles implements Approvable, ClassifiesToolActionsContract, Tool
 
         $existing = Role::query()->where('organisation_id', app(TeamContextContract::class)->currentId())->where('name', $name)->where('guard_name', $guard)->first();
 
+        if ($existing !== null && ($error = $this->policyDenialError('update', [$existing, $name]))) {
+            return $error;
+        }
+
         // ponytail: upsert when the model retries create after a partial success
         $role = $existing ?? Role::query()->create([
             'name' => $name,
@@ -491,6 +495,11 @@ class ManageRoles implements Approvable, ClassifiesToolActionsContract, Tool
             $missing = $names->diff($found)->values()->all();
 
             return 'Error: One or more permission names are invalid: '.implode(', ', $missing);
+        }
+
+        $addedNames = $permissions->pluck('name')->diff($role->permissions()->pluck('name'))->map(strval(...))->all();
+        if (! app(EffectivePermissionResolverService::class)->canGrantPermissions($this->authenticatedUser(), $addedNames)) {
+            return 'Error: You can only grant permissions you hold.';
         }
 
         $role->syncPermissions($permissions);

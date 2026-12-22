@@ -129,7 +129,11 @@ function ownerlessGateSnapshot(array $keyPublicIds): array
             return ['description' => $entry->description, 'properties' => $properties];
         })->all();
         $epoch = DB::table('resource_grant_epochs')->where('boundary_key', $ceiling->organisation_id)
-            ->where('subject_key', hash('sha256', "principal:{$ceiling->id}"))->value('version');
+            ->where('subject_key', 'sha256:v1:'.hash('sha256', "principal:{$ceiling->id}"))->value('version');
+        if ($epoch === null) {
+            throw new RuntimeException("The grant epoch of ceiling {$ceiling->id} was not recorded.");
+        }
+
         $results['keys'][$key->uuid] = [
             'serviceRootUserId' => (int) $serviceRoot->user_id,
             'ceilingRootUserId' => (int) $ceilingRoot->user_id,

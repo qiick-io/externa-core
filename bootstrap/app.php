@@ -7,6 +7,7 @@ use App\Http\Exceptions\RenderNotFoundResponse;
 use App\Http\Middleware\AssignRequestIdMiddleware;
 use App\Http\Middleware\ConfigurePublicApiCorsMiddleware;
 use App\Http\Middleware\EnforcePublicApiOriginMiddleware;
+use App\Http\Middleware\EnsureActiveBrowserUserMiddleware;
 use App\Http\Middleware\EnsureCanManageFilesMiddleware;
 use App\Http\Middleware\EnsureMemberEmailIsVerifiedMiddleware;
 use App\Http\Middleware\EnsureSidebarModuleEnabledMiddleware;
@@ -30,6 +31,7 @@ use Illuminate\Http\Middleware\AddLinkHeadersForPreloadedAssets;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Middleware\ThrottleRequests;
 use Illuminate\Routing\Middleware\ThrottleRequestsWithRedis;
+use Illuminate\Session\Middleware\AuthenticateSession;
 use Illuminate\Support\Env;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Exception\HttpException;
@@ -90,6 +92,8 @@ $application = Application::configure(basePath: dirname(__DIR__))
 
         $middleware->api(prepend: [FenceResourceRollbackMiddleware::class]);
         $middleware->web(prepend: [FenceResourceRollbackMiddleware::class], append: [
+            EnsureActiveBrowserUserMiddleware::class,
+            AuthenticateSession::class,
             HandleAppearance::class,
             SetLocaleMiddleware::class,
             SelectMemberOrganisationMiddleware::class,

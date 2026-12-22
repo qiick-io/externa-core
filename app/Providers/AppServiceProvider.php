@@ -116,6 +116,9 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
+        // Keep the release's password write format when loading the access package.
+        config(['hashing.driver' => 'bcrypt']);
+
         $this->app->extend(WorkCommand::class, fn (): WorkCommand => new ResilientQueueWorkCommand(
             $this->app->make('queue.worker'), $this->app->make('cache.store'),
         ));
@@ -340,6 +343,8 @@ class AppServiceProvider extends ServiceProvider
     {
         // laravel/ai's model is outside App\Models, so policy auto-discovery cannot find it.
         Gate::policy(Conversation::class, AiConversationPolicy::class);
+
+        Gate::define('configureAuthentication', fn (User $user): bool => app(EffectivePermissionResolverService::class)->isSuperAdmin($user));
 
         Gate::define('viewPulse', function (?User $user = null): bool {
             if ($user === null) {

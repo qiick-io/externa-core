@@ -50,10 +50,12 @@ class ApiKeyController extends Controller
         $roles = Role::query()
             ->where('name', '!=', RoleEnum::SuperAdmin->value)
             ->when(! $isInstanceAdmin, fn ($query) => $query->where('organisation_id', $teamId))
+            ->when(! $isInstanceAdmin && $actor instanceof User, fn ($query) => $query->whereIn('id', $permissions->effectiveRoleIds($actor)))
             ->orderBy('name')
             ->get(['id', 'name', 'is_system', 'is_assignable']);
 
         $owners = $organisations->restrict(User::query(), $actor instanceof User ? $actor : null)
+            ->when(! $isInstanceAdmin, fn ($query) => $query->whereKey($actor?->id))
             ->where('is_active', true)
             ->whereNotNull('email_verified_at')
             ->orderBy('first_name')

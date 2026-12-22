@@ -37,9 +37,9 @@ use Database\Seeders\RoleSeeder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Inertia\Testing\AssertableInertia as Assert;
+use Qiick\Access\Contracts\PrincipalDirectoryContract;
 use Qiick\Access\Data\PerimeterRequestData;
 use Qiick\Access\Data\ResourceScopeData;
-use Qiick\Access\Principals\PrincipalDirectory;
 use Qiick\Access\Resources\PerimeterEvaluatorService;
 use Spatie\Activitylog\Models\Activity;
 
@@ -105,7 +105,7 @@ it('preserves a released key for an unverified owner until verification and disa
         ->and(app(ApiKeyAuthenticatorService::class)->authenticate(new Request, $credential['plain'])->owner_principal_id)->toBe($principalId);
 
     $owner->forceFill(['is_active' => false])->save();
-    expect(app(PrincipalDirectory::class)->isActive($principalId))->toBeFalse()
+    expect(app(PrincipalDirectoryContract::class)->isActive($principalId))->toBeFalse()
         ->and($imported->refresh()->isRevoked())->toBeTrue();
     expect(fn () => app(ApiKeyAuthenticatorService::class)->authenticate(new Request, $credential['plain']))
         ->toThrow(ApiKeyRejectedException::class);
@@ -172,7 +172,7 @@ it('defaults owner_id to the creator when storing an API key', function (): void
         PermissionEnum::CanManageApiKeys->value,
         PermissionEnum::CanShowCollections->value,
     ]);
-    $creator->syncRoles([$managerRole]);
+    $creator->syncRoles([$managerRole, $role]);
 
     $this->actingAs($creator)
         ->post(route('api-keys.store'), [

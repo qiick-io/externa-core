@@ -79,6 +79,36 @@ pest()->extend(TestCase::class)
 pest()->extend(TestCase::class)
     ->in('Upgrade');
 
+// These suites assert the outcome of an operation after a browser has confirmed it.
+uses()->beforeEach(function (): void {
+    $this->confirmSensitiveRequests();
+})->in(
+    'Feature/Admin/ActivityLogExportTest.php',
+    'Feature/Admin/ActivityLogTest.php',
+    'Feature/Admin/OrganisationAdministrationTest.php',
+    'Feature/Admin/RoleDeleteWithApiKeysTest.php',
+    'Feature/Admin/RoleDuplicateTest.php',
+    'Feature/Admin/RolePermissionManagementTest.php',
+    'Feature/Admin/SearchInputLimitsTest.php',
+    'Feature/Admin/SuperAdminEscalationGuardTest.php',
+    'Feature/Admin/UserGroupManagementTest.php',
+    'Feature/Admin/UserManagementTest.php',
+    'Feature/Api/ApiKeyOwnerBindingTest.php',
+    'Feature/Api/PublicCollectionApiTest.php',
+    'Feature/Auth/OidcAuthenticationTest.php',
+    'Feature/Auth/RequireTwoFactorTest.php',
+    'Feature/Deploy/DeployHookTest.php',
+    'Feature/Security/PasswordPolicyTest.php',
+    'Feature/Settings/LocaleTest.php',
+    'Feature/Settings/Pr924DeltaFixTest.php',
+    'Feature/Settings/Pr924ReviewFixTest.php',
+    'Feature/Settings/ProfileUpdateTest.php',
+    'Feature/Users/UserPublicIdTest.php',
+    'Feature/Webhooks/OutboundWebhookPinTest.php',
+    'Feature/Webhooks/OutboundWebhookTest.php',
+    'Feature/Webhooks/WebhookSsrfGuardTest.php',
+);
+
 /*
 |--------------------------------------------------------------------------
 | Expectations

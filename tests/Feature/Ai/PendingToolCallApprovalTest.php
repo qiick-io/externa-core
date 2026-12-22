@@ -150,6 +150,24 @@ it('refuses approval when the approver lacks the tool permission', function (): 
     expect($pending->refresh()->status)->toBe(PendingToolCallStatusEnum::Pending);
 });
 
+it('lists a users own pending tool calls when they cannot approve other calls', function (): void {
+    $viewer = grantAiPermissions(User::factory()->create(), [PermissionEnum::CanUseAi->value]);
+    $ownCall = PendingToolCall::factory()->create([
+        'tool' => 'ManageCollections',
+        'arguments' => ['action' => 'list'],
+        'requested_by' => $viewer->id,
+    ]);
+    PendingToolCall::factory()->create([
+        'tool' => 'ManageCollections',
+        'arguments' => ['action' => 'list'],
+    ]);
+
+    $this->actingAs($viewer)
+        ->get(route('pending-tool-calls.index'))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page->has('pending', 1)->where('pending.0.id', $ownCall->id));
+});
+
 it('expires overdue pending calls via the approval service', function (): void {
     $pending = PendingToolCall::factory()->expired()->create([
         'tool' => 'ManageCollections',

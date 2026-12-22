@@ -9,16 +9,16 @@ use App\Models\User;
 use App\Services\Mcp\McpClientCredentialsService;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use Qiick\Access\Contracts\PrincipalDirectoryContract;
 use Qiick\Access\Enums\DeactivationReasonEnum;
 use Qiick\Access\Principals\Principal;
-use Qiick\Access\Principals\PrincipalDirectory;
 
 /**
  * Keeps existing credentials and principals in step with their owner’s lifecycle.
  */
 final class ApiKeyOwnerLifecycleService
 {
-    public function __construct(private readonly PrincipalDirectory $principals) {}
+    public function __construct(private readonly PrincipalDirectoryContract $principals) {}
 
     /**
      * Revoke every active key owned by the user, and every OAuth grant with its tokens, and log

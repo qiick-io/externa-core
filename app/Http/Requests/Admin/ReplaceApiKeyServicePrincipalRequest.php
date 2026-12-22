@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Http\Requests\Admin;
 
 use App\Models\ApiKey;
+use App\Models\User;
+use App\Services\Authorization\EffectivePermissionResolverService;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Facades\Gate;
 
@@ -13,7 +15,10 @@ final class ReplaceApiKeyServicePrincipalRequest extends FormRequest
 {
     public function authorize(): bool
     {
-        return Gate::allows('create', ApiKey::class);
+        $actor = $this->user();
+
+        return $actor instanceof User && Gate::allows('create', ApiKey::class)
+            && app(EffectivePermissionResolverService::class)->isSuperAdmin($actor);
     }
 
     /** @return array<string, list<string>> */

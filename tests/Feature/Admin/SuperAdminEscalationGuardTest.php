@@ -131,6 +131,7 @@ test('group manager cannot restore a group that grants super-admin, on the web o
 
 test('user manager can still assign ordinary roles', function () {
     $target = User::factory()->create();
+    $this->userManager->assignRole($this->readerRole);
     $this->actingAs($this->userManager);
 
     $this->put(route('users.update', $target), ['role_ids' => [$this->readerRole->id]])

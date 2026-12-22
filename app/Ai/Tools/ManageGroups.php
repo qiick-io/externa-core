@@ -13,6 +13,7 @@ use App\Enums\PermissionEnum;
 use App\Models\Role;
 use App\Models\User;
 use App\Models\UserGroup;
+use App\Services\Authorization\EffectivePermissionResolverService;
 use App\Services\Authorization\OrganisationScopeService;
 use App\Services\Authorization\SuperAdminGuardService;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
@@ -395,6 +396,14 @@ class ManageGroups implements Approvable, ClassifiesToolActionsContract, Tool
             return 'Error: One or more user ids are invalid.';
         }
 
+        if ($ids->diff($group->users()->pluck('users.id'))->isNotEmpty()
+            && ! app(EffectivePermissionResolverService::class)->canGrantRoles(
+                $this->authenticatedUser(),
+                $group->roles()->pluck('roles.id')->map(intval(...))->all(),
+            )) {
+            return 'Error: You can only grant groups whose roles you hold.';
+        }
+
         $group->users()->sync($ids->all());
 
         return null;
@@ -425,6 +434,11 @@ class ManageGroups implements Approvable, ClassifiesToolActionsContract, Tool
             $missing = $names->diff($roles->pluck('name'))->values()->all();
 
             return 'Error: One or more role names are invalid: '.implode(', ', $missing);
+        }
+
+        $addedRoleIds = $roles->pluck('id')->map(intval(...))->diff($group->roles()->pluck('roles.id'))->values()->all();
+        if (! app(EffectivePermissionResolverService::class)->canGrantRoles($this->authenticatedUser(), $addedRoleIds)) {
+            return 'Error: You can only grant roles you hold.';
         }
 
         $group->roles()->sync($roles->modelKeys());

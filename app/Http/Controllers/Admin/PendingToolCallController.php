@@ -45,6 +45,8 @@ class PendingToolCallController extends Controller
             ->orderBy('expires_at')
             ->limit(100)
             ->get()
+            ->filter(fn (PendingToolCall $row): bool => Gate::allows('reject', $row))
+            ->values()
             ->map(fn (PendingToolCall $row): array => [
                 'id' => $row->id,
                 'uuid' => $row->uuid,

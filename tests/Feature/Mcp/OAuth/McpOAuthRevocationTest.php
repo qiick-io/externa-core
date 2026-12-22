@@ -221,8 +221,8 @@ it('explains why OAuth is unavailable on a public HTTP instance', function (): v
     $this->actingAs($admin)->get(route('project.integrations.edit'))->assertOk()
         ->assertInertia(fn ($page) => $page->where('mcpOAuth.hasValidIssuer', false));
 
-    $this->withSession(['auth.password_confirmed_at' => time()])
-        ->putJson(route('project.integrations.mcp-oauth.update'), ['isEnabled' => true])
+    $this->confirmSensitiveRequests();
+    $this->putJson(route('project.integrations.mcp-oauth.update'), ['isEnabled' => true])
         ->assertUnprocessable()
         ->assertJsonPath('errors.isEnabled.0', 'APP_URL must use HTTPS. HTTP is allowed only on localhost, 127.0.0.1 or [::1].');
 });
@@ -236,9 +236,10 @@ it('uses the audited admin switch to block existing OAuth tokens without discard
     $this->actingAs($admin)->get(route('project.integrations.edit'))->assertOk()
         ->assertInertia(fn ($page) => $page->where('mcpOAuth.isEnabled', true)
             ->where('mcpOAuth.url', OAuth::resource()));
-    $this->put($url, ['isEnabled' => false])->assertRedirect(route('password.confirm'));
+    $this->putJson($url, ['isEnabled' => false])->assertStatus(423)
+        ->assertJsonPath('code', 'identity_confirmation_required');
 
-    $this->withSession(['auth.password_confirmed_at' => time()]);
+    $this->confirmSensitiveRequests();
     $this->putJson($url, ['isEnabled' => 'invalid'])->assertUnprocessable();
     $this->put($url, ['isEnabled' => false])->assertRedirect(route('project.integrations.edit'));
 
@@ -248,7 +249,7 @@ it('uses the audited admin switch to block existing OAuth tokens without discard
     OAuth::mcpRequest($this, $issued['access_token'])->assertUnauthorized();
     expect($issued['grant']->fresh()->isRevoked())->toBeFalse();
 
-    $this->put($url, ['isEnabled' => true])->assertRedirect(route('project.integrations.edit'));
+    $this->withoutToken()->put($url, ['isEnabled' => true])->assertRedirect(route('project.integrations.edit'));
     OAuth::mcpRequest($this, $issued['access_token'])->assertOk();
     expect(Activity::query()->where('event', 'mcp_oauth_enabled')->sole()->causer_id)->toBe($admin->id);
 });

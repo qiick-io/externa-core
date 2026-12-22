@@ -8,6 +8,7 @@
  */
 
 use App\Enums\PermissionEnum;
+use App\Http\Controllers\Auth\IdentityConfirmationCallbackController;
 use App\Http\Controllers\Settings\AiToolSettingsController;
 use App\Http\Controllers\Settings\AppearanceSettingsController;
 use App\Http\Controllers\Settings\AppearanceSidebarSettingsController;
@@ -34,6 +35,10 @@ use App\Http\Middleware\RequireRecentAuthenticationMiddleware;
 use Illuminate\Support\Facades\Route;
 
 Route::middleware(['auth'])->group(function () {
+    Route::post('settings/identity-confirmation/result', [IdentityConfirmationCallbackController::class, 'result'])
+        ->middleware('throttle:90,1')
+        ->name('identity-confirmation.result');
+
     Route::redirect('settings', '/settings/profile');
 
     Route::get('settings/profile', [ProfileController::class, 'edit'])->name('profile.edit');
@@ -95,11 +100,11 @@ Route::middleware(['auth', 'verified'])->group(function () {
         ->name('project.localization.update');
 
     Route::get('settings/project/security', [ProjectSecuritySettingsController::class, 'edit'])
-        ->middleware($canManageProject)
+        ->middleware('can:configureAuthentication')
         ->name('project.security.edit');
 
     Route::put('settings/project/security', [ProjectSecuritySettingsController::class, 'update'])
-        ->middleware($canManageProject)
+        ->middleware('can:configureAuthentication')
         ->name('project.security.update');
 
     Route::get('settings/project/content', [ProjectContentSettingsController::class, 'edit'])
@@ -131,7 +136,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
         ->name('project.integrations.edit');
 
     Route::put('settings/project/integrations/mcp-oauth', McpOAuthSettingsController::class)
-        ->middleware([$canManageProject, RequireRecentAuthenticationMiddleware::class])
+        ->middleware($canManageProject)
         ->name('project.integrations.mcp-oauth.update');
 
     Route::put('settings/project/integrations', [ProjectIntegrationsSettingsController::class, 'update'])

@@ -16,8 +16,8 @@ use Qiick\Access\Contracts\TeamContextContract;
  * Admin decisions on project API keys (Settings → API keys).
  *
  * Each ability requires the same permission as its `permission:` route middleware;
- * super-admins pass through the resolver. Key managers may rotate or revoke keys in their
- * organisation. Rotation requires an active key.
+ * super-admins pass through the resolver. Key managers may revoke keys in their organisation
+ * and rotate active keys they own.
  * Every ability needs a session user: an API key never manages keys.
  *
  * An OAuth grant row (#802) is not an API key: it is neither listed, rotated nor revoked here.
@@ -46,7 +46,9 @@ final class ApiKeyPolicy
     {
         return ! $apiKey->isOAuthGrant()
             && $apiKey->isActive()
-            && $this->canManageKey($user, $apiKey);
+            && $user !== null
+            && $this->canManageKey($user, $apiKey)
+            && ($apiKey->owner_id === $user->id || $this->permissionResolver->isSuperAdmin($user));
     }
 
     public function delete(?User $user, ApiKey $apiKey): bool

@@ -20,10 +20,10 @@ use Illuminate\Validation\Rule;
 /**
  * Validate creating a project API key.
  *
- * Scopes are the only permission input: values of {@see ApiKeyScopeEnum}, at least one, and
+ * Scopes are values of {@see ApiKeyScopeEnum}, at least one, and
  * each one held by the person creating the key (a key never holds more than its creator;
  * {@see ApiKeyScopeEnum::requiredCreatorPermissions()}). Key management is a session route:
- * an API key cannot reach it, so a key can never mint or widen another key.
+ * a delegated manager can issue only for themselves and with a role they hold.
  */
 class StoreApiKeyRequest extends FormRequest
 {
@@ -47,8 +47,10 @@ class StoreApiKeyRequest extends FormRequest
         abort_unless($creator instanceof User, 403);
         $organisations = app(OrganisationScopeService::class);
         $organisation = $organisations->organisation($creator);
+        $permissions = app(EffectivePermissionResolverService::class);
+        $isSuperAdmin = $permissions->isSuperAdmin($creator);
 
-        return [
+        $rules = [
             'name' => ['required', 'string', 'max:255'],
             'role_id' => [
                 'required',
@@ -76,6 +78,13 @@ class StoreApiKeyRequest extends FormRequest
                     ->whereNull('deleted_at')),
             ],
         ];
+
+        if (! $isSuperAdmin) {
+            $rules['role_id'][] = Rule::in($permissions->effectiveRoleIds($creator));
+            $rules['owner_id'][] = Rule::in([$creator->id]);
+        }
+
+        return $rules;
     }
 
     /**
