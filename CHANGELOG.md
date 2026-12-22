@@ -11,6 +11,8 @@ Version source of truth: `composer.json` `version` (mirrored in `package.json`).
 
 ### Fixed
 
+- Sidebar unread badges sit on the same centre line as the nav label, and in the icon-only sidebar they sit on the icon corner (#1016).
+
 - Expired SSO logout revocations are pruned hourly while SSO is on. The schedule ignored the setting in **Settings → Authentication & security** and never ran.
 
 - Account erasure is resumable and keeps shared chat threads and other participants’ messages. API request limits also account for GraphQL operations and failed token authentication.
