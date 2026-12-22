@@ -67,7 +67,7 @@ it('asks for confirmation before processing a sensitive configuration change', f
         ->assertJsonPath('code', 'identity_confirmation_required');
 });
 
-it('accepts a browser confirmation for its original request only once', function (): void {
+it('enforces expiry and one-time use of a browser confirmation', function (int $minutes, bool $isFresh): void {
     $this->seed([PermissionSeeder::class, RoleSeeder::class]);
     $owner = User::factory()->create();
     $owner->assignRole(RoleEnum::SuperAdmin->value);
@@ -87,13 +87,26 @@ it('accepts a browser confirmation for its original request only once', function
     ])->assertOk()->json('proof');
     $headers = ['X-Identity-Confirmation' => $proof];
 
+    $this->travel($minutes)->minutes();
+    if (! $isFresh) {
+        $this->postJson($destination, $payload, $headers)
+            ->assertStatus(423)
+            ->assertJsonPath('code', 'identity_confirmation_required');
+        $this->assertDatabaseMissing('permissions', $payload);
+
+        return;
+    }
+
     $this->postJson($destination, ['name' => 'can-review-drafts'], $headers)->assertStatus(423);
     $this->postJson($destination, $payload, $headers)->assertRedirect(route('permissions.index'));
     $this->postJson($destination, $payload, $headers)->assertStatus(423);
 
     $this->assertDatabaseHas('permissions', $payload);
     $this->assertDatabaseMissing('permissions', ['name' => 'can-review-drafts']);
-});
+})->with([
+    'within the confirmation window' => [4, true],
+    'after the confirmation window' => [6, false],
+]);
 
 it('requires strong provider evidence even for a recent confirmation', function (array $methods, ?string $level, bool $isAllowed): void {
     $issuer = 'https://identity.example.test';

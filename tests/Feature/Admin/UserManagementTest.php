@@ -8,6 +8,7 @@ use App\Models\Role;
 use App\Models\User;
 use App\Models\UserGroup;
 use Database\Seeders\PermissionSeeder;
+use Database\Seeders\RoleSeeder;
 use Illuminate\Support\Facades\Hash;
 use Inertia\Testing\AssertableInertia;
 
@@ -111,6 +112,34 @@ test('authorized users can list users with filters and relationships', function 
         ->assertInertia(fn (AssertableInertia $page) => $page
             ->where('filters.trashed', true)
             ->has('users.data'));
+});
+
+test('user forms reject deleted groups and restoration leaves membership unchanged', function (): void {
+    $this->seed(RoleSeeder::class);
+    $this->confirmSensitiveRequests();
+    $administrator = User::factory()->create();
+    $administrator->assignRole(RoleEnum::SuperAdmin->value);
+    $this->actingAs($administrator);
+
+    $member = User::factory()->create();
+    $group = UserGroup::factory()->create();
+    $group->delete();
+
+    $this->postJson(route('users.store'), [
+        'first_name' => 'Example',
+        'email' => 'example.member@example.test',
+        'password' => 'harbour-lantern-copper',
+        'role_ids' => [Role::factory()->create()->id],
+        'group_ids' => [$group->id],
+    ])->assertUnprocessable()->assertJsonValidationErrors('group_ids.0');
+
+    $this->putJson(route('users.update', $member), ['group_ids' => [$group->id]])
+        ->assertUnprocessable()->assertJsonValidationErrors('group_ids.0');
+
+    $group->restore();
+
+    expect($group->users()->exists())->toBeFalse();
+    $this->assertDatabaseMissing('users', ['email' => 'example.member@example.test']);
 });
 
 test('authorized users can create update and sync roles and groups', function () {

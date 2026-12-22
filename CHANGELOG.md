@@ -21,9 +21,7 @@ Version source of truth: `composer.json` `version` (mirrored in `package.json`).
 
 ### Security
 
-- Security: fixes GHSA-7r2f-jxr6-q53x
-- Composer lock: `phpseclib/phpseclib` 4.0.5 and `mtdowling/jmespath.php` 2.11.0 so `composer audit` stays green on the high advisories published for those packages.
-- npm lock: `parse5` 7.3.0 → 8.1.1 ([GHSA-wp8c-jm64-5g84](https://github.com/advisories/GHSA-wp8c-jm64-5g84)) by updating the parent packages that pull it: `hast-util-raw` 9.1.0 → 9.2.2 and `hast-util-from-html` 2.0.3 → 2.1.0. No `overrides` entry.
+- User creation and editing reject deleted group assignments.
 
 ### Changed
 
@@ -159,6 +157,19 @@ Version source of truth: `composer.json` `version` (mirrored in `package.json`).
 
 - Replace the local Socialite OIDC client with `qiick/laravel-oidc` `^1.0@beta` (1.0.0-beta.4): settings-backed provider, JIT, auto-link, SSO-only + break-glass, domain allowlist, button label; identity key is `(issuer, subject)` in `user_identities` (#827).
 - `laravel/mcp` 1.1.2 → 1.2.1, ahead of OAuth for remote MCP clients (#802). Two effects on the `/mcp` endpoint: a request whose `Origin` header is neither `APP_URL` nor `localhost` is refused with `403` before authentication (DNS-rebinding protection; requests without an `Origin` header, which is what server-side clients send, are unaffected), and `ping` is answered only for clients on the legacy `initialize` handshake, so a 2026-07-28 client probes with `server/discover` instead. API keys, scopes and tools are unchanged.
+
+## [1.5.12] - 2026-12-22
+
+### Security
+
+- Security: fixes GHSA-7r2f-jxr6-q53x
+- Update `mtdowling/jmespath.php` to 2.11.0 and `phpseclib/phpseclib` to 4.0.5 for upstream security fixes. Update `hast-util-from-html` to 2.1.0 and `hast-util-raw` to 9.2.2 so the frontend resolves `parse5` 8.1.1 (GHSA-wp8c-jm64-5g84).
+
+### Upgrade notes
+
+- Sensitive administrative actions and account email changes now ask for recent password or passkey confirmation. Review delegated administrator roles and API key owners before upgrading. See [the upgrade guide](UPGRADING.md#1512).
+
+[1.5.12]: https://github.com/qiick-io/externa-core/compare/v1.5.11...v1.5.12
 
 ## [1.5.11] - 2026-12-20
 
@@ -765,7 +776,7 @@ Backport the Composer advisory fixes from [#848](https://github.com/qiick-io/ext
 
 [GitHub Release](https://github.com/qiick-io/externa-core/releases/tag/v1.0.0-beta.1)
 
-[Unreleased]: https://github.com/qiick-io/externa-core/compare/v1.5.8...HEAD
+[Unreleased]: https://github.com/qiick-io/externa-core/compare/v1.5.12...HEAD
 [1.5.5]: https://github.com/qiick-io/externa-core/compare/v1.5.4...v1.5.5
 [1.5.4]: https://github.com/qiick-io/externa-core/compare/v1.5.3...v1.5.4
 [1.5.3]: https://github.com/qiick-io/externa-core/compare/v1.5.2...v1.5.3
