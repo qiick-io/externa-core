@@ -27,6 +27,7 @@ use App\Services\Auth\GuardedDeletePasskeyService;
 use App\Services\Auth\OidcBreakGlassPolicyService;
 use App\Services\Auth\OidcSecondFactorChallengeService;
 use App\Services\Auth\OidcSettingsRepositoryService;
+use App\Services\Auth\OidcSsoSettingsService;
 use App\Services\Auth\OidcUserProvisioningService;
 use App\Services\Authorization\AccessActiveUsersService;
 use App\Services\Authorization\AccessResponseService;
@@ -95,11 +96,12 @@ use Qiick\Access\Resources\ResourceRegistryService;
 use Qiick\Oidc\Contracts\BreakGlassPolicyContract;
 use Qiick\Oidc\Contracts\ProviderConfigurationRepositoryContract;
 use Qiick\Oidc\Contracts\SecondFactorChallengeContract;
+use Qiick\Oidc\Contracts\SsoSettingsContract;
 use Qiick\Oidc\Contracts\UserProvisioningContract;
 use Qiick\Oidc\Services\IdentitySessionService;
 use Qiick\Oidc\Services\SsoOnlyModeService;
 use Qiick\Oidc\Services\UserLinkingService;
-use Qiick\Outbound\Contracts\HostResolver;
+use Qiick\Outbound\Contracts\HostResolverContract;
 use Qiick\Outbound\Http\PinnedHttpClient;
 use Qiick\Outbound\Ssrf\RemoteUrlGuard;
 use Spatie\Activitylog\Facades\Activity;
@@ -137,13 +139,15 @@ class AppServiceProvider extends ServiceProvider
         $this->app->singleton(OutboundWebhookTransportService::class, function (Application $app): OutboundWebhookTransportService {
             // The webhook's LAN opt-in is independent of every other outbound client.
             $guard = new RemoteUrlGuard(
-                $app->make(HostResolver::class),
+                $app->make(HostResolverContract::class),
+                allowPrivateHosts: (bool) config('webhooks.allow_private_hosts', false),
                 httpsOnly: (bool) config('webhooks.https_only', false),
             );
 
             return new OutboundWebhookTransportService($guard, new PinnedHttpClient(new HttpFactory, $guard));
         });
         $this->app->scoped(ActorResolverContract::class, RequestActorResolverService::class);
+        $this->app->scoped(AccessActiveUsersService::class);
         $this->app->bind(ActiveUsersContract::class, AccessActiveUsersService::class);
         $this->app->bind(RoleCatalogContract::class, AccessRoleCatalogService::class);
         $this->app->bind(TeamContextContract::class, SpatieTeamContext::class);
@@ -172,6 +176,7 @@ class AppServiceProvider extends ServiceProvider
     protected function registerOidcBindings(): void
     {
         $this->app->bind(ProviderConfigurationRepositoryContract::class, OidcSettingsRepositoryService::class);
+        $this->app->bind(SsoSettingsContract::class, OidcSsoSettingsService::class);
         $this->app->bind(UserProvisioningContract::class, OidcUserProvisioningService::class);
         $this->app->bind(SecondFactorChallengeContract::class, OidcSecondFactorChallengeService::class);
         $this->app->bind(BreakGlassPolicyContract::class, OidcBreakGlassPolicyService::class);

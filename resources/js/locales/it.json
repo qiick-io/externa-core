@@ -567,7 +567,7 @@
                 },
                 "strong": {
                     "label": "Forte",
-                    "description": "Almeno 15 e al massimo 128 caratteri, meno di 72 byte. Le passphrase lunghe sono benvenute; non serve mescolare tipi di carattere."
+                    "description": "Almeno 15 e al massimo 128 caratteri. Le passphrase lunghe sono benvenute; non serve mescolare tipi di carattere."
                 }
             },
             "breachCheck": "Verifica le nuove password nelle violazioni note",

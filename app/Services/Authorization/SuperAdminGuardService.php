@@ -41,11 +41,12 @@ class SuperAdminGuardService
     }
 
     /**
-     * Whether the actor is blocked from editing or deleting the target account.
+     * Whether the actor is blocked from editing or deleting the target account. The package reads
+     * the role assignment, so a deactivated or deleted super-admin stays protected.
      */
     public function isProtectedFrom(?User $actor, User $target): bool
     {
-        return ! $this->canManageSuperAdmins($actor) && $this->permissionResolver->isSuperAdmin($target);
+        return ! $this->canManageSuperAdmins($actor) && app(SuperAdminGuard::class)->isProtectedFrom($actor, $target);
     }
 
     /**

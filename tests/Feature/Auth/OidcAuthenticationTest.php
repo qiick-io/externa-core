@@ -14,6 +14,8 @@ use App\Services\Settings\SettingsRepositoryService;
 use App\Services\Users\UserEmailNormalisationService;
 use Database\Seeders\PermissionSeeder;
 use Database\Seeders\RoleSeeder;
+use Illuminate\Console\Scheduling\Event;
+use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\Crypt;
@@ -760,4 +762,18 @@ it('refuses AI ManageUsers delete of the last break-glass admin while SSO-only i
     expect($result)->toContain('Error:')
         ->and($result)->toContain('SSO-only mode needs an active super-admin')
         ->and($breakGlass->fresh()->trashed())->toBeFalse();
+});
+
+it('prunes logout revocations only while the administrator has SSO switched on', function (): void {
+    $prune = collect(app(Schedule::class)->events())
+        ->first(fn (Event $event): bool => str_contains((string) $event->command, 'oidc:prune-logout-revocations'));
+
+    enableOidc(['oidc_enabled' => false]);
+    app()->forgetScopedInstances();
+    app(ProjectSettingsService::class)->forgetRawCache();
+    expect($prune->filtersPass(app()))->toBeFalse();
+
+    enableOidc();
+    app(ProjectSettingsService::class)->forgetRawCache();
+    expect($prune->filtersPass(app()))->toBeTrue();
 });

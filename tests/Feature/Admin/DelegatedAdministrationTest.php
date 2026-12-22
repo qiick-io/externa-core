@@ -12,9 +12,11 @@ use App\Models\CollectionItem;
 use App\Models\Role;
 use App\Models\User;
 use App\Models\UserGroup;
+use App\Services\Authorization\DelegatedAccessMutationService;
 use App\Services\Authorization\EffectivePermissionResolverService;
 use Database\Seeders\PermissionSeeder;
 use Database\Seeders\RoleSeeder;
+use Illuminate\Validation\ValidationException;
 use Laravel\Ai\Tools\Request as ToolRequest;
 use Spatie\Permission\Models\Permission;
 
@@ -236,4 +238,47 @@ it('checks collection access that a permission change would activate on an exist
     $this->actingAs($editor)->putJson(route('roles.update', $memberRole), ['permission_ids' => [$permission->id]])
         ->assertUnprocessable();
     expect($memberRole->refresh()->permissions()->exists())->toBeFalse();
+});
+
+it('keeps a deactivated or deleted super-admin out of reach of a delegated administrator', function (string $state): void {
+    $this->seed(RoleSeeder::class);
+    $editor = User::factory()->create();
+    $editor->givePermissionTo([PermissionEnum::CanEditUsers->value, PermissionEnum::CanRestoreUsers->value]);
+    $target = User::factory()->create(['is_active' => $state !== 'deactivated']);
+    $target->assignRole(RoleEnum::SuperAdmin->value);
+    if ($state === 'deleted') {
+        $target->delete();
+    }
+
+    expect($editor->can('update', $target))->toBeFalse()
+        ->and($editor->can('updateCredentials', $target))->toBeFalse()
+        ->and($editor->can('restore', $target))->toBeFalse();
+})->with(['deactivated', 'deleted']);
+
+it('restricts credential changes on a deactivated account by the access it regains', function (): void {
+    $editor = User::factory()->create();
+    $editor->givePermissionTo(PermissionEnum::CanEditUsers->value);
+    $member = User::factory()->create(['is_active' => false]);
+    $member->givePermissionTo(PermissionEnum::CanManageProjectSettings->value);
+
+    $this->actingAs($editor)->putJson(route('users.update', $member), [
+        'email' => 'changed@example.test',
+    ])->assertForbidden();
+});
+
+it('compares the assigned access of a deactivated account across a delegated change', function (): void {
+    $editor = User::factory()->create();
+    $editor->givePermissionTo(PermissionEnum::CanEditUsers->value);
+    $member = User::factory()->create(['is_active' => false]);
+    $member->givePermissionTo(PermissionEnum::CanManageProjectSettings->value);
+    $mutations = app(DelegatedAccessMutationService::class);
+
+    // Reactivation restores what the account already held, so it is no gain.
+    $mutations->execute($editor, fn (): array => [$member->id], fn () => $member->update(['is_active' => true]));
+    expect($member->refresh()->is_active)->toBeTrue();
+
+    $member->update(['is_active' => false]);
+    expect(fn () => $mutations->execute($editor, fn (): array => [$member->id], fn () => $member->givePermissionTo(PermissionEnum::CanManageApiKeys->value)))
+        ->toThrow(ValidationException::class)
+        ->and(app(EffectivePermissionResolverService::class)->permissionsFor($member->refresh()))->toBe([]);
 });
