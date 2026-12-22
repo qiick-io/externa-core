@@ -7,6 +7,7 @@ namespace App\Providers;
 use App\Actions\Fortify\DisableTwoFactorAuthenticationAction;
 use App\Ai\Storage\AllowlistedConversationStore;
 use App\Console\Commands\ImportLegacyOidcSubjectsCommand;
+use App\Console\ResilientQueueWorkCommand;
 use App\Http\Middleware\RequireRecentAuthenticationMiddleware;
 use App\Listeners\AddQueueJobLogContextListener;
 use App\Listeners\Ai\LogAiToolApprovalEventsListener;
@@ -56,6 +57,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Events\MigrationsStarted;
 use Illuminate\Http\Client\Factory as HttpFactory;
 use Illuminate\Http\Request;
+use Illuminate\Queue\Console\WorkCommand;
 use Illuminate\Queue\Events\JobExceptionOccurred;
 use Illuminate\Queue\Events\JobFailed;
 use Illuminate\Queue\Events\JobPopping;
@@ -113,6 +115,9 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
+        $this->app->extend(WorkCommand::class, fn (): WorkCommand => new ResilientQueueWorkCommand(
+            $this->app->make('queue.worker'), $this->app->make('cache.store'),
+        ));
         $this->app->scoped(EffectivePermissionResolverService::class);
         $this->app->scoped(LegacyPermissionCacheService::class);
         $this->app->singleton(ProjectSettingsService::class);

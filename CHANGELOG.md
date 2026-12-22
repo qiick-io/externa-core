@@ -9,6 +9,10 @@ Version source of truth: `composer.json` `version` (mirrored in `package.json`).
 
 ## [Unreleased]
 
+### Fixed
+
+- **`queue:work` stays up through a MySQL restart** (#1005). When the database queue or cache option is in use, the daemon no longer exits when MySQL drops while it reads the restart key or maintenance state, including server shutdown (1053). It keeps the last readable restart signal, waits while maintenance status is unreadable, backs off, checks SIGTERM and `queue:restart` immediately before every reservation and after every restart-key lookup, resets the failure count after a healthy poll, and exits after eight failed iterations so the supervisor can replace the process. Schema errors still surface. Horizon on Redis is unchanged. Delivery stays at-least-once.
+
 ### Added
 
 - Dashboard overview: admin-only **instance health** card (#998). Current queue, scheduler, database, cache, disk, version and build, aligned with the shared app-ui card. The Health tab is unchanged. Only an instance super-admin receives the snapshot, including a grant that comes from an instance group. A failed-jobs count that hits the cap shows as `999+`.
@@ -19,6 +23,8 @@ Version source of truth: `composer.json` `version` (mirrored in `package.json`).
 - npm lock: `parse5` 7.3.0 → 8.1.1 ([GHSA-wp8c-jm64-5g84](https://github.com/advisories/GHSA-wp8c-jm64-5g84)) by updating the parent packages that pull it: `hast-util-raw` 9.1.0 → 9.2.2 and `hast-util-from-html` 2.0.3 → 2.1.0. No `overrides` entry.
 
 ### Changed
+
+- **Queue `retry_after` defaults sit above the Docker worker timeout.** `DB_QUEUE_RETRY_AFTER` and `REDIS_QUEUE_RETRY_AFTER` now default to 120 seconds, above the Docker `queue` role `--timeout=90`. Installs that already set those variables keep their values. A job class `$timeout` overrides the worker `--timeout`: `ImportCollectionJob` and `ConvertCollectionFieldJob` allow 600 seconds, and `EmptyFilesTrashJob` allows 3600. Keep `retry_after` above both the worker timeout and the longest job timeout that worker will run.
 
 - **Laravel Boost fleet standard** (Team Leader item, 2026-12-16). `laravel/boost` `^2.10` in `require-dev` with shared `boost.json` (`guidelines: false`, `mcp: true`), skills under `.github/skills`, and `docs/agents/laravel-boost.md` linked from `AGENTS.md`. Production installs stay `--no-dev`.
 
