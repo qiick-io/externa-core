@@ -35,7 +35,9 @@ final class ApiKeyPolicy
 
     public function rotate(?User $user, ApiKey $apiKey): bool
     {
-        return $apiKey->isActive() && $this->hasPermission($user, PermissionEnum::CanManageApiKeys);
+        return $user instanceof User && $apiKey->isActive()
+            && $this->hasPermission($user, PermissionEnum::CanManageApiKeys)
+            && ($apiKey->owner_id === $user->id || $this->permissionResolver->isSuperAdmin($user));
     }
 
     public function delete(?User $user, ApiKey $apiKey): bool

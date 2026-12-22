@@ -17,6 +17,7 @@ use App\Models\Role;
 use App\Services\Api\CollectionPermissionSyncService;
 use App\Services\Api\FilePermissionSyncService;
 use App\Services\Authorization\EffectivePermissionResolverService;
+use App\Services\Authorization\SuperAdminGuardService;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Illuminate\Support\Facades\Gate;
 use Laravel\Ai\Contracts\Approvable;
@@ -75,6 +76,11 @@ class ManageRoles implements Approvable, ClassifiesToolActionsContract, Tool
             }
 
             $action = (string) $request->string('action');
+
+            if (in_array($action, $this->destructiveActions(), true)
+                && ! app(SuperAdminGuardService::class)->canManageSuperAdmins($this->authenticatedUser())) {
+                return 'Error: This action requires an instance administrator.';
+            }
 
             return match ($action) {
                 'list' => $this->listRoles($request),

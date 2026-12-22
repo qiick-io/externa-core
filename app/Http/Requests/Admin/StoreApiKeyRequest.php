@@ -8,12 +8,14 @@ use App\Enums\ApiKeyScopeEnum;
 use App\Enums\RoleEnum;
 use App\Models\ApiKey;
 use App\Models\User;
+use App\Services\Authorization\DelegatedAccessCeilingService;
 use App\Services\Authorization\EffectivePermissionResolverService;
 use Closure;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\Validator;
 
 /**
  * Validate creating a project API key.
@@ -93,6 +95,26 @@ class StoreApiKeyRequest extends FormRequest
                 return;
             }
         }
+    }
+
+    /** @return list<Closure(Validator): void> */
+    public function after(): array
+    {
+        return [function (Validator $validator): void {
+            $actor = $this->user();
+            $ceiling = app(DelegatedAccessCeilingService::class);
+            if (! $actor instanceof User || $ceiling->isInstanceAdmin($actor)) {
+                return;
+            }
+
+            if ($this->filled('owner_id') && $this->integer('owner_id') !== $actor->id) {
+                $validator->errors()->add('owner_id', __('Select your own account as the key owner.'));
+            }
+
+            if (! $validator->errors()->has('role_id') && ! $ceiling->allowsRole($actor, $this->integer('role_id'))) {
+                $validator->errors()->add('role_id', __('Select a role within your own access.'));
+            }
+        }];
     }
 
     protected function prepareForValidation(): void

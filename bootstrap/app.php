@@ -3,6 +3,7 @@
 use App\Http\Exceptions\RenderNotFoundResponse;
 use App\Http\Middleware\AssignRequestIdMiddleware;
 use App\Http\Middleware\ConfigurePublicApiCorsMiddleware;
+use App\Http\Middleware\EnsureActiveBrowserUserMiddleware;
 use App\Http\Middleware\EnsureCanManageFilesMiddleware;
 use App\Http\Middleware\EnsureSidebarModuleEnabledMiddleware;
 use App\Http\Middleware\EnsureTwoFactorIsEnabledMiddleware;
@@ -68,6 +69,8 @@ return Application::configure(basePath: dirname(__DIR__))
         ]);
 
         $middleware->web(append: [
+            EnsureActiveBrowserUserMiddleware::class,
+            'auth.session',
             HandleAppearance::class,
             SetLocaleMiddleware::class,
             HandleInertiaRequests::class,

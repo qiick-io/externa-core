@@ -4,9 +4,15 @@ declare(strict_types=1);
 
 namespace App\Policies;
 
+use App\Enums\CollectionPermissionActionEnum;
+use App\Models\Collection;
+use App\Models\CollectionItem;
 use App\Models\PendingToolCall;
 use App\Models\User;
 use App\Services\Ai\AiToolRegistryService;
+use App\Services\Api\CollectionPermissionEnforcerService;
+use App\Services\Authorization\PolicyRequestResolverService;
+use Illuminate\Support\Facades\Gate;
 
 /**
  * Who may decide an AI tool call awaiting human approval (#441).
@@ -24,6 +30,11 @@ final class PendingToolCallPolicy
     public function __construct(
         private AiToolRegistryService $registry,
     ) {}
+
+    public function view(?User $user, PendingToolCall $pendingToolCall): bool
+    {
+        return $this->isRequester($user, $pendingToolCall) || $this->passesToolAbilities($user, $pendingToolCall);
+    }
 
     public function approve(?User $user, PendingToolCall $pendingToolCall): bool
     {
@@ -54,10 +65,42 @@ final class PendingToolCallPolicy
 
         $definition = $this->registry->get($pendingToolCall->tool);
 
-        return $definition !== null && $this->registry->actorPassesAbilities(
-            $definition,
-            $user,
-            is_array($pendingToolCall->arguments) ? $pendingToolCall->arguments : [],
-        );
+        $arguments = is_array($pendingToolCall->arguments) ? $pendingToolCall->arguments : [];
+
+        return $definition !== null && $this->registry->actorPassesAbilities($definition, $user, $arguments)
+            && $this->passesCollectionAccess($user, $pendingToolCall->tool, $arguments);
+    }
+
+    /** @param array<string, mixed> $arguments */
+    private function passesCollectionAccess(User $user, string $tool, array $arguments): bool
+    {
+        $itemId = $arguments['item_id'] ?? null;
+        $collectionId = $arguments['collection_id'] ?? null;
+        if ($itemId === null && $collectionId === null) {
+            return ! in_array($tool, ['ManageCollectionItems', 'ImportCollectionCsv', 'ImportRemoteJson', 'ManageAiSyncSources'], true)
+                && ! array_key_exists('field_id', $arguments);
+        }
+
+        $item = is_numeric($itemId) ? CollectionItem::withTrashed()->find((int) $itemId) : null;
+        $id = $item->collection_id ?? (is_numeric($collectionId) ? (int) $collectionId : null);
+        $collection = $id !== null ? Collection::withTrashed()->find($id) : null;
+        if ($collection === null || ($itemId !== null && $item === null)) {
+            return false;
+        }
+
+        $ability = match ($arguments['action'] ?? null) {
+            'create' => CollectionPermissionActionEnum::Create,
+            'update', 'publish', 'bulk_update' => CollectionPermissionActionEnum::Update,
+            'delete', 'force_delete', 'restore', 'bulk_delete' => CollectionPermissionActionEnum::Delete,
+            default => CollectionPermissionActionEnum::Read,
+        };
+        $gate = Gate::forUser($user);
+        $request = app(PolicyRequestResolverService::class)->forUser($user);
+        $enforcer = app(CollectionPermissionEnforcerService::class);
+
+        return $gate->allows($ability->itemsAbility(), $collection)
+            && $enforcer->isCollectionReadable($request, $collection)
+            && $enforcer->fieldGrantsForForm($request, $collection) === null
+            && ($item === null || $enforcer->isItemReadable($request, $collection, $item));
     }
 }

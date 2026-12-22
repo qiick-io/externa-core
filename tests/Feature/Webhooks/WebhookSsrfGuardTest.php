@@ -13,6 +13,7 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 
 beforeEach(function (): void {
+    $this->withSession(['auth.password_confirmed_at' => now()->unix()]);
     $this->seed(PermissionSeeder::class);
     $this->seed(RoleSeeder::class);
     config()->set('webhooks.allow_private_hosts', false);

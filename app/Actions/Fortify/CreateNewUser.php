@@ -4,6 +4,7 @@ namespace App\Actions\Fortify;
 
 use App\Concerns\PasswordValidationRules;
 use App\Concerns\ProfileValidationRules;
+use App\Enums\RoleEnum;
 use App\Models\Role;
 use App\Models\User;
 use App\Services\Settings\ProjectSettingsService;
@@ -72,6 +73,7 @@ class CreateNewUser implements CreatesNewUsers
                 ->where('name', $roleName)
                 ->where('guard_name', config('auth.defaults.guard', 'web'))
                 ->where('is_assignable', true)
+                ->where('name', '!=', RoleEnum::SuperAdmin->value)
                 ->first();
 
             if ($role !== null) {

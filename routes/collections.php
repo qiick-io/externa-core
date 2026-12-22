@@ -35,6 +35,7 @@ use App\Http\Controllers\Collections\ItemRevisionController;
 use App\Http\Controllers\Collections\ItemTrashController;
 use App\Http\Controllers\Collections\ItemWorkflowController;
 use App\Http\Middleware\EnsureAiItemDraftsEnabledMiddleware;
+use App\Http\Middleware\GuardAccessMutationMiddleware;
 use Illuminate\Support\Facades\Route;
 
 Route::middleware(['auth', 'verified'])
@@ -50,6 +51,7 @@ Route::middleware(['auth', 'verified'])
             ->name('collections.store');
 
         Route::post('collections/bulk', [CollectionTrashController::class, 'bulk'])
+            ->middleware(GuardAccessMutationMiddleware::class.':instance-admin')
             ->name('collections.bulk');
 
         Route::post('collections/packs/{pack}', [CollectionPackController::class, 'applyPack'])
@@ -78,6 +80,7 @@ Route::middleware(['auth', 'verified'])
 
         Route::delete('collections/{collection}/force', [CollectionTrashController::class, 'forceDelete'])
             ->middleware('permission:'.PermissionEnum::CanForceDeleteCollections->value)
+            ->middleware(GuardAccessMutationMiddleware::class.':instance-admin')
             ->name('collections.force-delete');
 
         Route::put('collections/{collection}/singleton-content', [CollectionSingletonContentController::class, 'upsertSingletonContent'])

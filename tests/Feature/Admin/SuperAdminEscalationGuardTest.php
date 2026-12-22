@@ -12,6 +12,7 @@ use Laravel\Ai\Tools\Request;
 use Spatie\Permission\Models\Role;
 
 beforeEach(function () {
+    $this->withSession(['auth.password_confirmed_at' => now()->unix()]);
     // These tests exercise destructive and security actions, off by default since #766.
     config(['ai.tools.destructive_enabled' => true]);
 
@@ -65,7 +66,7 @@ test('user manager cannot create a super-admin account or group', function () {
         'name' => 'Shadow owners',
         'user_ids' => [$this->userManager->id],
         'role_ids' => [$this->superAdminRole->id],
-    ])->assertSessionHasErrors('role_ids');
+    ])->assertForbidden();
 
     expect(User::query()->where('email', 'mallory@example.com')->exists())->toBeFalse()
         ->and(UserGroup::query()->where('name', 'Shadow owners')->exists())->toBeFalse();
@@ -114,7 +115,7 @@ test('group manager cannot restore a group that grants super-admin, on the web o
         'group_id' => $this->superAdminGroup->id,
     ]));
 
-    expect($aiRestore)->toContain('Only a super-admin can change a group that grants super-admin')
+    expect($aiRestore)->toContain('This action requires an instance administrator')
         ->and($this->superAdminGroup->fresh()->trashed())->toBeTrue();
 
     $superAdmin = User::factory()->create();
@@ -131,6 +132,7 @@ test('user manager can still assign ordinary roles', function () {
     $target = User::factory()->create();
     $this->actingAs($this->userManager);
 
+    $this->readerRole->syncPermissions([PermissionEnum::CanShowUsers->value]);
     $this->put(route('users.update', $target), ['role_ids' => [$this->readerRole->id]])
         ->assertSessionHasNoErrors();
 
@@ -175,10 +177,10 @@ test('AI tools refuse super-admin grants and super-admin targets for non super-a
         'user_ids_json' => json_encode([$this->userManager->id]),
     ]));
 
-    expect($grant)->toContain('Only a super-admin can grant super-admin access')
-        ->and($takeover)->toContain('Only a super-admin can modify a super-admin account')
-        ->and($publicRole)->toContain('One or more role names are invalid')
-        ->and($group)->toContain('Only a super-admin can change a group that grants super-admin')
+    expect($grant)->toContain('This action requires an instance administrator')
+        ->and($takeover)->toContain('This action requires an instance administrator')
+        ->and($publicRole)->toContain('This action requires an instance administrator')
+        ->and($group)->toContain('This action requires an instance administrator')
         ->and($this->userManager->fresh()->hasRole(RoleEnum::SuperAdmin->value))->toBeFalse()
         ->and($superAdmin->fresh()->email)->not->toBe('taken-over@example.com')
         ->and($this->superAdminGroup->users()->count())->toBe(0);

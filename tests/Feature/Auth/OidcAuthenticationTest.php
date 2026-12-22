@@ -202,10 +202,13 @@ test('jit on rejects disallowed domain', function () {
 });
 
 test('project settings encrypt oidc secret and never return plaintext', function () {
+    $this->withSession(['auth.password_confirmed_at' => now()->unix()]);
     $user = grantProjectSettingsPermissions(User::factory()->create(), [
         PermissionEnum::CanManageProjectSettings->value,
     ]);
 
+    $user->assignRole(Spatie\Permission\Models\Role::query()->firstOrCreate(['name' => 'super-admin', 'guard_name' => 'web']));
+    $this->withSession(['auth.password_confirmed_at' => now()->unix()]);
     $this->actingAs($user)
         ->put(route('project.security.update'), baseSecurityPayload([
             'oidc_enabled' => true,

@@ -22,6 +22,7 @@ function grantRolePermissions(User $user, array $permissions): User
 }
 
 beforeEach(function () {
+    $this->withSession(['auth.password_confirmed_at' => now()->unix()]);
     $this->seed(PermissionSeeder::class);
     $this->withoutVite();
 });
@@ -33,6 +34,7 @@ test('authorized users can manage roles on dedicated inertia pages', function ()
         PermissionEnum::CanEditRoles->value,
         PermissionEnum::CanDeleteRoles->value,
     ]);
+    $actor->assignRole(Role::query()->firstOrCreate(['name' => 'super-admin', 'guard_name' => 'web']));
     $this->actingAs($actor);
 
     $permission = Permission::query()->where('name', PermissionEnum::CanShowUsers->value)->first();
@@ -83,6 +85,7 @@ test('super admin role cannot be deleted or included in bulk delete', function (
     $actor = grantRolePermissions(User::factory()->create(), [
         PermissionEnum::CanDeleteRoles->value,
     ]);
+    $actor->assignRole(Role::query()->firstOrCreate(['name' => 'super-admin', 'guard_name' => 'web']));
     $this->actingAs($actor);
 
     $superAdminRole = Role::query()->firstOrCreate([
@@ -110,6 +113,7 @@ test('the super-admin role stays editable when an update keeps its name, and can
     $actor = grantRolePermissions(User::factory()->create(), [
         PermissionEnum::CanEditRoles->value,
     ]);
+    $actor->assignRole(Role::query()->firstOrCreate(['name' => 'super-admin', 'guard_name' => 'web']));
     $this->actingAs($actor);
 
     $superAdminRole = Role::query()->firstOrCreate([
@@ -193,6 +197,7 @@ test('authorized users can manage permissions and sync from enum', function () {
         PermissionEnum::CanEditPermissions->value,
         PermissionEnum::CanDeletePermissions->value,
     ]);
+    $actor->assignRole(Role::query()->firstOrCreate(['name' => 'super-admin', 'guard_name' => 'web']));
     $this->actingAs($actor);
 
     $totalPermissions = count(PermissionEnum::cases());

@@ -13,6 +13,7 @@ use Laravel\Fortify\Features;
 use Spatie\Permission\Models\Role;
 
 beforeEach(function () {
+    $this->withSession(['auth.password_confirmed_at' => now()->unix()]);
     $this->seed(PermissionSeeder::class);
     $this->withoutVite();
 });
@@ -43,6 +44,7 @@ test('authorized users can view and update project settings', function () {
         'guard_name' => config('auth.defaults.guard', 'web'),
     ]);
 
+    $user->assignRole(Role::query()->firstOrCreate(['name' => 'super-admin', 'guard_name' => 'web']));
     $this->actingAs($user)
         ->get(route('project.edit'))
         ->assertOk()
@@ -400,6 +402,7 @@ test('registration is blocked when disabled in project settings', function () {
         PermissionEnum::CanManageProjectSettings->value,
     ]);
 
+    $admin->assignRole(Role::query()->firstOrCreate(['name' => 'super-admin', 'guard_name' => 'web']));
     $this->actingAs($admin)
         ->put(route('project.security.update'), baseSecurityPayload([
             'registration_enabled' => false,

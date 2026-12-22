@@ -71,6 +71,11 @@ class ManageUsers implements Approvable, ClassifiesToolActionsContract, Tool
 
             $action = (string) $request->string('action');
 
+            if (in_array($action, ['create', 'update'], true)
+                && ! app(SuperAdminGuardService::class)->canManageSuperAdmins($this->authenticatedUser())) {
+                return 'Error: This action requires an instance administrator.';
+            }
+
             return match ($action) {
                 'list' => $this->listUsers($request),
                 'get' => $this->getUser($request->integer('user_id')),

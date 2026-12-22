@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Auth;
 
+use App\Enums\RoleEnum;
 use App\Models\Role;
 use App\Models\User;
 use App\Services\Settings\Project\ProjectSecuritySettingsService;
@@ -168,6 +169,7 @@ class OidcUserResolverService
             ->where('name', $roleName)
             ->where('guard_name', config('auth.defaults.guard', 'web'))
             ->where('is_assignable', true)
+            ->where('name', '!=', RoleEnum::SuperAdmin->value)
             ->first();
 
         if ($role !== null) {

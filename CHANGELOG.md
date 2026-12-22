@@ -9,6 +9,18 @@ Version source of truth: `composer.json` `version` (mirrored in `package.json`).
 
 ## [Unreleased]
 
+## [1.5.12] - 2026-12-22
+
+### Security
+
+- Security: fixes GHSA-7r2f-jxr6-q53x
+
+### Upgrade notes
+
+- Sensitive administrative actions and account email changes now ask for recent password or passkey confirmation. Review delegated administrator roles and API key owners before upgrading. See [the upgrade guide](UPGRADING.md#1512).
+
+[1.5.12]: https://github.com/qiick-io/externa-core/compare/v1.5.11...v1.5.12
+
 ## [1.5.11] - 2026-12-20
 
 ### Security
