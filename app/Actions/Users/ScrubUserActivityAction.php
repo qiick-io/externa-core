@@ -19,9 +19,9 @@ final class ScrubUserActivityAction
     ];
 
     /** @param list<string> $identifiers */
-    public function execute(int $userId, string $morphClass, array $identifiers): int
+    public function execute(int $userId, string $morphClass, array $identifiers, string $email): int
     {
-        $loginIdentifiers = array_map(fn (string $identifier): string => mb_strtolower(trim($identifier)), $identifiers);
+        $loginEmail = mb_strtolower(trim($email));
         $changed = 0;
         foreach (Activity::query()->lazyById() as $entry) {
             $wasSubject = $entry->subject_type === $morphClass && (int) $entry->subject_id === $userId;
@@ -31,7 +31,7 @@ final class ScrubUserActivityAction
                 : $this->scrub($entry->properties?->all(), $identifiers, $userId);
             $identifier = $properties['identifier'] ?? null;
             if ($entry->log_name === 'auth' && $entry->event === 'failed' && is_string($identifier)
-                && in_array(mb_strtolower(trim($identifier)), $loginIdentifiers, true)) {
+                && mb_strtolower(trim($identifier)) === $loginEmail) {
                 $properties['identifier'] = null;
             }
 

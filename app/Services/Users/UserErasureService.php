@@ -111,7 +111,10 @@ final readonly class UserErasureService
                 return $report->changed();
             });
             $this->step($caseId, 'audit', fn (array $subject): int => $this->activity->execute(
-                $subject['userId'], $subject['morphClass'], [$subject['userPublicId'], ...$subject['publicIds'], ...$subject['identifiers']],
+                $subject['userId'],
+                $subject['morphClass'],
+                [$subject['userPublicId'], ...$subject['publicIds'], ...$subject['identifiers']],
+                $subject['identifiers'][0],
             ));
 
             DB::transaction(function () use ($caseId): void {

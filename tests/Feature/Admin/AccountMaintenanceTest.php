@@ -51,8 +51,12 @@ it('erases identifying attributes from the activity history of a deleted account
 });
 
 it('clears only the erased account identifier from failed sign-ins', function (): void {
-    $member = User::factory()->create(['email' => 'member@example.test']);
     $other = User::factory()->create(['email' => 'other@example.test']);
+    $member = User::factory()->create([
+        'email' => 'member@example.test',
+        'first_name' => $other->email,
+        'last_name' => null,
+    ]);
 
     foreach ([$member, $other] as $account) {
         $this->postJson(route('login.store'), ['email' => $account->email, 'password' => 'incorrect']);
