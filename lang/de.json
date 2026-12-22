@@ -35,6 +35,7 @@
     "At least one locale must be filled.": "Mindestens eine Sprache muss ausgefüllt werden.",
     "Board move only allows select or radio group fields.": "Board-Verschieben erlaubt nur Select- oder Radio-Group-Felder.",
     "Board move requires a group field value.": "Board-Verschieben erfordert einen Gruppenfeldwert.",
+    "Branding files cannot be replaced with an SVG.": "Branding-Dateien können nicht durch ein SVG ersetzt werden.",
     "Bulk action completed.": "Massenaktion abgeschlossen.",
     "Calendar move only allows date fields.": "Kalender-Verschieben erlaubt nur Datumsfelder.",
     "Calendar move requires a date field value.": "Kalender-Verschieben erfordert einen Datumsfeldwert.",
@@ -309,5 +310,7 @@
     "upload files": "Dateien hochladen",
     "edit files": "Dateien bearbeiten",
     "delete files": "Dateien löschen",
-    "Use at least :min characters, up to :max. A few unrelated words make a strong password; you do not need symbols or numbers.": "Verwende mindestens :min Zeichen, höchstens :max. Ein paar Wörter ohne Zusammenhang ergeben ein starkes Passwort; Sonderzeichen oder Ziffern brauchst du nicht."
+    "Use at least :min characters, up to :max. A few unrelated words make a strong password; you do not need symbols or numbers.": "Verwende mindestens :min Zeichen, höchstens :max. Ein paar Wörter ohne Zusammenhang ergeben ein starkes Passwort; Sonderzeichen oder Ziffern brauchst du nicht.",
+    "The selected file is invalid.": "Die ausgewählte Datei ist ungültig.",
+    "Select a PNG, JPEG, WebP or ICO image.": "Wähle ein Bild im Format PNG, JPEG, WebP oder ICO aus."
 }
