@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Middleware;
 
+use App\Services\Api\ApiAuthenticationThrottleService;
 use App\Services\Api\ApiKeyAuthenticatorService;
 use App\Services\Api\PublicApiOriginService;
 use App\Services\Settings\ProjectSettingsService;
@@ -16,6 +17,8 @@ use Symfony\Component\HttpFoundation\Response;
  */
 class EnforcePublicApiOriginMiddleware
 {
+    public function __construct(private readonly ApiAuthenticationThrottleService $authenticationThrottle) {}
+
     public function handle(Request $request, Closure $next): Response
     {
         $allowlist = app(ProjectSettingsService::class)->api()->publicApiAllowedOrigins();
@@ -34,11 +37,17 @@ class EnforcePublicApiOriginMiddleware
         }
 
         $bearer = $request->bearerToken();
-        if ($bearer === null || $bearer === '' || ! $this->isValidApiKey($bearer, (string) $request->ip())) {
-            return response()->json(['message' => 'Origin required or API key.'], 403);
+        if ($bearer !== null && $bearer !== '') {
+            $this->authenticationThrottle->ensureCanAttempt($request);
+
+            if ($this->isValidApiKey($bearer, (string) $request->ip())) {
+                return $next($request);
+            }
+
+            $this->authenticationThrottle->recordFailure($request);
         }
 
-        return $next($request);
+        return response()->json(['message' => 'Origin required or API key.'], 403);
     }
 
     private function isValidApiKey(#[\SensitiveParameter] string $bearer, string $clientIp): bool

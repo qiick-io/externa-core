@@ -427,10 +427,16 @@ describe('sessions', function (): void {
     });
 });
 
-it('shares a bounded failed authentication budget across API surfaces', function (): void {
+it('shares a bounded failed authentication budget across API surfaces', function (bool $hasOriginAllowlist): void {
+    if ($hasOriginAllowlist) {
+        app(SettingsRepositoryService::class)->set(
+            SettingsRepositoryService::SCOPE_PROJECT, 'project', 'public_api_allowed_origins', ['https://app.example'],
+        );
+    }
+
     for ($attempt = 0; $attempt < 60; $attempt++) {
-        $this->withToken('invalid-credential')->getJson('/api/v1/collections')->assertUnauthorized();
+        $this->withToken('invalid-credential')->getJson('/api/v1/collections')->assertStatus($hasOriginAllowlist ? 403 : 401);
     }
 
     $this->withToken('invalid-credential')->postJson('/api/graphql', ['query' => '{ __typename }'])->assertTooManyRequests();
-});
+})->with([true, false]);
