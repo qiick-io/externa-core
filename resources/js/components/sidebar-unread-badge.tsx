@@ -35,7 +35,7 @@ export function SidebarUnreadBadge({
         <SidebarMenuBadge
             data-test={dataTest}
             className={cn(
-                'top-1/2 right-2 -translate-y-1/2 p-0 group-data-[collapsible=icon]:right-1 group-data-[collapsible=icon]:flex peer-data-[size=default]/menu-button:top-1/2 peer-data-[size=lg]/menu-button:top-1/2 peer-data-[size=sm]/menu-button:top-1/2',
+                'top-1/2 right-2 -translate-y-1/2 p-0 group-data-[collapsible=icon]:-top-1 group-data-[collapsible=icon]:-right-1 group-data-[collapsible=icon]:flex group-data-[collapsible=icon]:translate-y-0 peer-data-[size=default]/menu-button:top-1/2 group-data-[collapsible=icon]:peer-data-[size=default]/menu-button:-top-1 peer-data-[size=lg]/menu-button:top-1/2 group-data-[collapsible=icon]:peer-data-[size=lg]/menu-button:-top-1 peer-data-[size=sm]/menu-button:top-1/2 group-data-[collapsible=icon]:peer-data-[size=sm]/menu-button:-top-1',
                 className,
             )}
             {...(decorative
