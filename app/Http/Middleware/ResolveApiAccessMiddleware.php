@@ -6,8 +6,10 @@ namespace App\Http\Middleware;
 
 use App\Data\Api\ApiAccessData;
 use App\Enums\RoleEnum;
+use App\Exceptions\ApiKeyRejectedException;
 use App\Models\Organisation;
 use App\Models\Role;
+use App\Services\Api\ApiAuthenticationThrottleService;
 use App\Services\Api\ApiKeyAuthenticatorService;
 use Closure;
 use Illuminate\Http\Request;
@@ -25,6 +27,7 @@ class ResolveApiAccessMiddleware
 {
     public function __construct(
         private readonly ApiKeyAuthenticatorService $apiKeyAuthenticator,
+        private readonly ApiAuthenticationThrottleService $authenticationThrottle,
         private readonly TeamContextContract $teams,
     ) {}
 
@@ -75,7 +78,15 @@ class ResolveApiAccessMiddleware
 
     private function resolveFromApiKey(Request $request, string $bearer): ApiAccessData
     {
-        $apiKey = $this->apiKeyAuthenticator->authenticate($request, $bearer);
+        $this->authenticationThrottle->ensureCanAttempt($request);
+
+        try {
+            $apiKey = $this->apiKeyAuthenticator->authenticate($request, $bearer);
+        } catch (ApiKeyRejectedException $exception) {
+            $this->authenticationThrottle->recordFailure($request);
+
+            throw $exception;
+        }
 
         $limit = $apiKey->rate_limit_per_minute
             ?? (int) config('api.default_rate_limit_per_minute', 60);

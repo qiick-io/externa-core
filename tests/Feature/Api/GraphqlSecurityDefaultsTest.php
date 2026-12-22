@@ -88,6 +88,9 @@ it('refuses a query deeper than the default max depth', function (): void {
 });
 
 it('refuses a query above the default max complexity', function (): void {
+    // Admit the wide test document through the independent root-field ceiling.
+    config(['api.max_batch_size' => 134]);
+
     // Full items selection ≈ complexity 15; 134 aliases ≈ 2010 (> default 2000).
     $aliases = [];
 

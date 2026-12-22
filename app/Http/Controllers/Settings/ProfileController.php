@@ -7,7 +7,9 @@ namespace App\Http\Controllers\Settings;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Settings\ProfileDeleteRequest;
 use App\Http\Requests\Settings\ProfileUpdateRequest;
+use App\Models\User;
 use App\Services\Settings\UserNotificationPreferencesService;
+use App\Services\Users\UserErasureService;
 use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -71,13 +73,13 @@ class ProfileController extends Controller
     /**
      * Delete the account after password confirmation and invalidate the session.
      */
-    public function destroy(ProfileDeleteRequest $request): RedirectResponse
+    public function destroy(ProfileDeleteRequest $request, UserErasureService $erasure): RedirectResponse
     {
         $user = $request->user();
+        abort_unless($user instanceof User, 403);
 
-        Auth::logout();
-
-        $user->delete();
+        $erasure->erase($user);
+        Auth::guard('web')->logoutCurrentDevice();
 
         $request->session()->invalidate();
         $request->session()->regenerateToken();

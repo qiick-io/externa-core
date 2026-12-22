@@ -8,7 +8,7 @@ use App\Actions\Users\ApplyBulkUserAction;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\BulkUserActionRequest;
 use App\Models\User;
-use App\Services\Auth\OidcBreakGlassContinuityService;
+use App\Services\Users\UserErasureService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\Gate;
 
@@ -34,13 +34,11 @@ class UserTrashController extends Controller
     /**
      * Permanently delete a soft-deleted user.
      */
-    public function forceDelete(User $user): RedirectResponse
+    public function forceDelete(User $user, UserErasureService $erasure): RedirectResponse
     {
         abort_unless(Gate::allows('forceDelete', $user), 403);
 
-        app(OidcBreakGlassContinuityService::class)->assertCanDeactivateOrDelete($user);
-
-        $user->forceDelete();
+        $erasure->erase($user);
 
         return redirect()
             ->route('users.index', ['trashed' => 1])

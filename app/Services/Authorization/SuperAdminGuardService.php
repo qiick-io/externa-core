@@ -9,6 +9,8 @@ use App\Models\Role;
 use App\Models\User;
 use App\Models\UserGroup;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Validation\ValidationException;
+use Qiick\Access\SuperAdminGuard;
 
 /**
  * Keeps the super-admin role out of reach of delegated administrators.
@@ -21,6 +23,14 @@ use Illuminate\Database\Eloquent\Builder;
 class SuperAdminGuardService
 {
     public function __construct(private EffectivePermissionResolverService $permissionResolver) {}
+
+    /** @param callable(): mixed $change */
+    public function preserveActiveSuperAdmin(callable $change, string $errorField = 'is_active'): void
+    {
+        if (app(SuperAdminGuard::class)->wouldLeaveNoActiveSuperAdmin($change)) {
+            throw ValidationException::withMessages([$errorField => __('Keep at least one active super-admin.')]);
+        }
+    }
 
     /**
      * Whether the actor may grant, revoke, or manage super-admin access.

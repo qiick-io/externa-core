@@ -7,6 +7,7 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\BulkUserGroupActionRequest;
 use App\Models\UserGroup;
+use App\Services\Authorization\SuperAdminGuardService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\Gate;
 
@@ -51,11 +52,11 @@ class UserGroupTrashController extends Controller
         $action = $request->validated('action');
         $ids = $request->validated('ids');
 
-        match ($action) {
+        app(SuperAdminGuardService::class)->preserveActiveSuperAdmin(fn () => match ($action) {
             'delete' => UserGroup::query()->whereIn('id', $ids)->delete(),
             'restore' => UserGroup::query()->onlyTrashed()->whereIn('id', $ids)->restore(),
             'force_delete' => UserGroup::query()->onlyTrashed()->whereIn('id', $ids)->forceDelete(),
-        };
+        }, 'ids');
 
         return redirect()
             ->back()

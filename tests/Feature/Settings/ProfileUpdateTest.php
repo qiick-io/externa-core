@@ -135,9 +135,7 @@ test('user can delete their account', function () {
         ->assertRedirect(route('home'));
 
     $this->assertGuest();
-    // SoftDeletes: fresh() bypasses global scopes, so assert via the default query.
-    expect(User::query()->find($user->id))->toBeNull();
-    expect($user->fresh()->trashed())->toBeTrue();
+    $this->assertModelMissing($user);
 });
 
 test('correct password must be provided to delete account', function () {

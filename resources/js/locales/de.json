@@ -436,6 +436,7 @@
             "connectedApps": "Verbundene Apps"
         },
         "profile": {
+            "downloadPersonalData": "Personenbezogene Daten herunterladen",
             "breadcrumb": "Profil",
             "head": "Profil",
             "title": "Profil",

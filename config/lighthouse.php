@@ -54,9 +54,9 @@ return [
         'middleware' => [
             AcceptJson::class,
             FenceResourceRollbackMiddleware::class,
-            'throttle:api',
             EnforcePublicApiOriginMiddleware::class,
             ResolveApiAccessMiddleware::class,
+            'throttle:api',
             ApiRequestCostMiddleware::class,
         ],
 

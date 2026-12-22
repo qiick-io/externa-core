@@ -14,6 +14,7 @@ use App\Models\Role;
 use App\Models\User;
 use App\Services\Auth\OidcBreakGlassContinuityService;
 use App\Services\Authorization\OrganisationScopeService;
+use App\Services\Authorization\SuperAdminGuardService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -158,9 +159,16 @@ class UserController extends Controller
             $attributes['password'] = Hash::make($data['password']);
         }
 
-        $user->update($attributes);
+        $apply = function () use ($user, $attributes, $data): void {
+            $user->update($attributes);
+            $this->organisations->runInOrganisation($this->organisations->organisation($user), fn () => $this->syncRolesAndGroups($user, $data));
+        };
 
-        $this->organisations->runInOrganisation($this->organisations->organisation($user), fn () => $this->syncRolesAndGroups($user, $data));
+        if (array_key_exists('is_active', $attributes) || array_key_exists('role_ids', $data) || array_key_exists('group_ids', $data)) {
+            app(SuperAdminGuardService::class)->preserveActiveSuperAdmin($apply, $request->has('role_ids') ? 'role_ids' : 'is_active');
+        } else {
+            $apply();
+        }
 
         return redirect()
             ->route('users.index')
@@ -174,9 +182,10 @@ class UserController extends Controller
     {
         abort_unless(Gate::allows('delete', $user), 403);
 
-        app(OidcBreakGlassContinuityService::class)->assertCanDeactivateOrDelete($user);
-
-        $user->delete();
+        app(SuperAdminGuardService::class)->preserveActiveSuperAdmin(function () use ($user): void {
+            app(OidcBreakGlassContinuityService::class)->assertCanDeactivateOrDelete($user);
+            $user->delete();
+        });
 
         return redirect()
             ->route('users.index')

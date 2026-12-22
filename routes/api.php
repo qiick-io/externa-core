@@ -31,9 +31,9 @@ Route::prefix('v1')
 
 Route::prefix('v1')
     ->middleware([
-        'throttle:api',
         EnforcePublicApiOriginMiddleware::class,
         ResolveApiAccessMiddleware::class,
+        'throttle:api',
         ApiRequestCostMiddleware::class,
         EmitBigintUserIdDeprecationHeadersMiddleware::class,
     ])

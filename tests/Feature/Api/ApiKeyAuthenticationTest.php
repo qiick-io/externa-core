@@ -349,6 +349,17 @@ describe('limits and usage', function (): void {
         $this->withToken($this->auth['plain'])->getJson('/api/v1/collections')->assertTooManyRequests();
     });
 
+    it('honors a configured key limit above the public request limit', function (): void {
+        $this->auth['key']->forceFill(['rate_limit_per_minute' => 61])->save();
+
+        $this->withToken($this->auth['plain']);
+        for ($requestNumber = 1; $requestNumber <= 61; $requestNumber++) {
+            $this->getJson('/api/v1/collections')->assertOk();
+        }
+
+        $this->getJson('/api/v1/collections')->assertTooManyRequests();
+    });
+
     it('runs the same queries for a disallowed address as for an unknown prefix', function (): void {
         $this->auth['key']->forceFill(['ip_allowlist' => ['203.0.113.10']])->save();
         $queriesOf = function (string $token): array {
@@ -415,3 +426,17 @@ describe('sessions', function (): void {
         $this->withToken($this->auth['plain'])->get(route('api-keys.index'))->assertRedirect(route('login'));
     });
 });
+
+it('shares a bounded failed authentication budget across API surfaces', function (bool $hasOriginAllowlist): void {
+    if ($hasOriginAllowlist) {
+        app(SettingsRepositoryService::class)->set(
+            SettingsRepositoryService::SCOPE_PROJECT, 'project', 'public_api_allowed_origins', ['https://app.example'],
+        );
+    }
+
+    for ($attempt = 0; $attempt < 60; $attempt++) {
+        $this->withToken('invalid-credential')->getJson('/api/v1/collections')->assertStatus($hasOriginAllowlist ? 403 : 401);
+    }
+
+    $this->withToken('invalid-credential')->postJson('/api/graphql', ['query' => '{ __typename }'])->assertTooManyRequests();
+})->with([true, false]);

@@ -6,6 +6,7 @@ use App\Console\Commands\InstallCommand;
 use App\Http\Exceptions\RenderNotFoundResponse;
 use App\Http\Middleware\AssignRequestIdMiddleware;
 use App\Http\Middleware\ConfigurePublicApiCorsMiddleware;
+use App\Http\Middleware\EnforcePublicApiOriginMiddleware;
 use App\Http\Middleware\EnsureCanManageFilesMiddleware;
 use App\Http\Middleware\EnsureMemberEmailIsVerifiedMiddleware;
 use App\Http\Middleware\EnsureSidebarModuleEnabledMiddleware;
@@ -14,6 +15,7 @@ use App\Http\Middleware\EnsureUserHasPermissionMiddleware;
 use App\Http\Middleware\FenceResourceRollbackMiddleware;
 use App\Http\Middleware\HandleAppearance;
 use App\Http\Middleware\HandleInertiaRequests;
+use App\Http\Middleware\ResolveApiAccessMiddleware;
 use App\Http\Middleware\SelectMemberOrganisationMiddleware;
 use App\Http\Middleware\SetLocaleMiddleware;
 use App\Http\Middleware\SetSecurityHeadersMiddleware;
@@ -26,6 +28,8 @@ use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Middleware\AddLinkHeadersForPreloadedAssets;
 use Illuminate\Http\Request;
+use Illuminate\Routing\Middleware\ThrottleRequests;
+use Illuminate\Routing\Middleware\ThrottleRequestsWithRedis;
 use Illuminate\Support\Env;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Exception\HttpException;
@@ -45,6 +49,12 @@ $application = Application::configure(basePath: dirname(__DIR__))
         },
     )
     ->withMiddleware(function (Middleware $middleware): void {
+        $middleware->prependToPriorityList(
+            [ThrottleRequests::class, ThrottleRequestsWithRedis::class],
+            ResolveApiAccessMiddleware::class,
+        );
+        $middleware->prependToPriorityList(ResolveApiAccessMiddleware::class, EnforcePublicApiOriginMiddleware::class);
+
         $middleware->alias([
             'verified' => EnsureMemberEmailIsVerifiedMiddleware::class,
             'permission' => EnsureUserHasPermissionMiddleware::class,

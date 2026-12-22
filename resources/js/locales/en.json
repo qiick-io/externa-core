@@ -436,6 +436,7 @@
             "connectedApps": "Connected apps"
         },
         "profile": {
+            "downloadPersonalData": "Download personal data",
             "breadcrumb": "Profile",
             "head": "Profile",
             "title": "Profile",

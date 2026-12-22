@@ -312,5 +312,10 @@
     "delete files": "eliminare file",
     "Use at least :min characters, up to :max. A few unrelated words make a strong password; you do not need symbols or numbers.": "Usa almeno :min caratteri, fino a :max. Qualche parola senza legame tra loro forma una password forte; non servono simboli o numeri.",
     "The selected file is invalid.": "Il file selezionato non è valido.",
-    "Select a PNG, JPEG, WebP or ICO image.": "Seleziona un’immagine PNG, JPEG, WebP o ICO."
+    "Select a PNG, JPEG, WebP or ICO image.": "Seleziona un’immagine PNG, JPEG, WebP o ICO.",
+    "The snapshot for erasure case :case cannot be decrypted.": "Impossibile decifrare i dati salvati per il caso di cancellazione :case.",
+    "Account erasure is incomplete. Resume case :case.": "La cancellazione dell’account è incompleta. Riprendi il caso :case.",
+    "The uploaded data does not match the declared size.": "I dati caricati non corrispondono alla dimensione dichiarata.",
+    "Too many failed API authentication attempts.": "Troppi tentativi di autenticazione API non riusciti.",
+    "Keep at least one active super-admin.": "Mantieni almeno un super amministratore attivo."
 }

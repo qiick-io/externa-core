@@ -15,6 +15,7 @@ use App\Models\User;
 use App\Services\Auth\OidcBreakGlassContinuityService;
 use App\Services\Authorization\OrganisationScopeService;
 use App\Services\Authorization\SuperAdminGuardService;
+use App\Services\Users\UserErasureService;
 use App\Services\Users\UsernameUniquenessService;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Illuminate\Database\Eloquent\Builder;
@@ -307,12 +308,15 @@ class ManageUsers implements Approvable, ClassifiesToolActionsContract, Tool
             }
         }
 
-        $roleError = $this->committedUnlessError(function () use ($user, $attributes, $request): ?string {
-            if ($attributes !== []) {
-                $user->update($attributes);
-            }
+        $roleError = null;
+        app(SuperAdminGuardService::class)->preserveActiveSuperAdmin(function () use ($user, $attributes, $request, &$roleError): void {
+            $roleError = $this->committedUnlessError(function () use ($user, $attributes, $request): ?string {
+                if ($attributes !== []) {
+                    $user->update($attributes);
+                }
 
-            return $this->syncRoles($user, $request);
+                return $this->syncRoles($user, $request);
+            });
         });
 
         if ($roleError !== null) {
@@ -358,8 +362,10 @@ class ManageUsers implements Approvable, ClassifiesToolActionsContract, Tool
         }
 
         $summary = $this->serializeUser($user);
-        $this->logAiMutation($user, 'delete_user');
-        $user->delete();
+        app(SuperAdminGuardService::class)->preserveActiveSuperAdmin(function () use ($user): void {
+            $this->logAiMutation($user, 'delete_user');
+            $user->delete();
+        });
 
         return json_encode(['ok' => true, 'deleted' => $summary], JSON_PRETTY_PRINT) ?: '{}';
     }
@@ -416,7 +422,7 @@ class ManageUsers implements Approvable, ClassifiesToolActionsContract, Tool
 
         $summary = $this->serializeUser($user);
         $this->logAiMutation($user, 'force_delete_user');
-        $user->forceDelete();
+        app(UserErasureService::class)->erase($user);
 
         return json_encode(['ok' => true, 'force_deleted' => $summary], JSON_PRETTY_PRINT) ?: '{}';
     }

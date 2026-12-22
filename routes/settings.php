@@ -18,6 +18,7 @@ use App\Http\Controllers\Settings\MailSettingsController;
 use App\Http\Controllers\Settings\McpOAuthSettingsController;
 use App\Http\Controllers\Settings\NotificationPreferencesController;
 use App\Http\Controllers\Settings\PerformanceSettingsController;
+use App\Http\Controllers\Settings\PersonalDataExportController;
 use App\Http\Controllers\Settings\ProfileController;
 use App\Http\Controllers\Settings\ProjectApiSettingsController;
 use App\Http\Controllers\Settings\ProjectContentSettingsController;
@@ -43,6 +44,10 @@ Route::middleware(['auth'])->group(function () {
 });
 
 Route::middleware(['auth', 'verified'])->group(function () {
+    Route::get('settings/profile/export', PersonalDataExportController::class)
+        ->middleware([RequireRecentAuthenticationMiddleware::class, 'throttle:6,1'])
+        ->name('profile.export');
+
     Route::delete('settings/profile', [ProfileController::class, 'destroy'])->name('profile.destroy');
 
     // OAuth grants to remote MCP clients (#802 / #816): each user's own. Stays reachable while

@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Services;
 
 use App\Enums\FileTypeEnum;
@@ -8,22 +10,28 @@ use App\Models\FileUpload;
 use App\Services\Files\FileTreeService;
 use App\Services\Files\FileUploadService;
 use App\Services\Security\PlainTextSanitizerService;
+use App\Services\Settings\Project\ProjectFilesSettingsService;
 use App\Services\Uploads\ForbiddenUploadExtensionService;
 use App\Services\Uploads\MimeTypeValidatorService;
 use App\Services\Uploads\SafeUploadMimeService;
+use App\Services\Uploads\UploadSizeLimiterService;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\ValidationException;
 
 /**
  * Chunked file upload lifecycle (init / chunk / complete / status / stale cleanup).
  */
 class FileChunkUploadService
 {
+    public const int MAX_CHUNKS = 10000;
+
     public function __construct(
         private readonly FileUploadService $uploads,
         private readonly FileTreeService $tree,
+        private readonly ProjectFilesSettingsService $filesSettings,
     ) {}
 
     /**
@@ -126,6 +134,8 @@ class FileChunkUploadService
             }
 
             $hashContext = hash_init('sha256');
+            $maxBytes = $this->filesSettings->filesMaxUploadBytes();
+            $mergedBytes = 0;
 
             try {
                 for ($i = 0; $i < $fileUpload->total_chunks; $i++) {
@@ -139,11 +149,25 @@ class FileChunkUploadService
                         throw new \RuntimeException("Failed to read chunk {$i}.");
                     }
 
-                    fwrite($finalFile, $chunkContent);
+                    $mergedBytes += strlen($chunkContent);
+                    UploadSizeLimiterService::assertWithinCap($maxBytes, $mergedBytes, 'total_size');
+
+                    if ($mergedBytes > $fileUpload->total_size) {
+                        throw ValidationException::withMessages(['total_size' => __('The uploaded data does not match the declared size.')]);
+                    }
+
+                    if (fwrite($finalFile, $chunkContent) !== strlen($chunkContent)) {
+                        throw new \RuntimeException('Failed to write the merged file.');
+                    }
+
                     hash_update($hashContext, $chunkContent);
                 }
             } finally {
                 fclose($finalFile);
+            }
+
+            if ($mergedBytes !== $fileUpload->total_size) {
+                throw ValidationException::withMessages(['total_size' => __('The uploaded data does not match the declared size.')]);
             }
 
             $fileHash = hash_final($hashContext);
@@ -184,7 +208,7 @@ class FileChunkUploadService
                 $tempFilePath,
                 $fileHash,
                 $mimeType,
-                $fileUpload->total_size,
+                $mergedBytes,
                 $width,
                 $height,
                 $meta,
@@ -192,7 +216,7 @@ class FileChunkUploadService
                 fileName: $fileUpload->file_name
             );
 
-            $file = DB::transaction(function () use ($fileUpload, $fileHash, $width, $height, $meta, $version, $mimeType) {
+            $file = DB::transaction(function () use ($fileUpload, $fileHash, $width, $height, $meta, $version, $mimeType, $mergedBytes) {
                 $file = File::query()->create([
                     'parent_id' => $fileUpload->parent_id,
                     'name' => $fileUpload->file_name,
@@ -202,7 +226,7 @@ class FileChunkUploadService
                     'storage_path' => $version->storage_path,
                     'mime_type' => $mimeType,
                     'extension' => pathinfo($fileUpload->file_name, PATHINFO_EXTENSION) ?: null,
-                    'size' => $fileUpload->total_size,
+                    'size' => $mergedBytes,
                     'width' => $width,
                     'height' => $height,
                     'meta' => $meta,
