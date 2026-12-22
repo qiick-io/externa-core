@@ -1,0 +1,155 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Services\Users;
+
+use App\Actions\Users\EraseUserContentAction;
+use App\Actions\Users\ScrubUserActivityAction;
+use App\Models\ApiKey;
+use App\Models\ErasureRequest;
+use App\Models\User;
+use App\Services\Auth\OidcBreakGlassContinuityService;
+use App\Services\Authorization\SuperAdminGuardService;
+use Illuminate\Contracts\Encryption\DecryptException;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+use Qiick\Access\Erasure\AccessEraser;
+use Qiick\Access\Principals\Principal;
+use Qiick\Oidc\Models\UserIdentity;
+use RuntimeException;
+use Throwable;
+
+/** Persist each account erasure step so an interrupted request can resume by case ID. */
+final readonly class UserErasureService
+{
+    public function __construct(
+        private SuperAdminGuardService $continuity,
+        private OidcBreakGlassContinuityService $breakGlass,
+        private AccessEraser $access,
+        private EraseUserContentAction $content,
+        private ScrubUserActivityAction $activity,
+    ) {}
+
+    public function erase(User $user): void
+    {
+        $caseId = null;
+        $this->continuity->preserveActiveSuperAdmin(function () use ($user, &$caseId): void {
+            $subject = User::withTrashed()->lockForUpdate()->findOrFail($user->id);
+            $this->breakGlass->assertCanDeactivateOrDelete($subject);
+            $lookup = hash('sha256', $subject->public_id);
+            $case = ErasureRequest::query()->where('subject_lookup', $lookup)->first();
+            if ($case === null) {
+                $case = new ErasureRequest;
+                $case->forceFill([
+                    'subject_lookup' => $lookup,
+                    'mode' => AccessEraser::DELETE,
+                    'status' => 'pending',
+                    'steps' => [],
+                    'requested_at' => now(),
+                    'subject' => [
+                        'userId' => $subject->id,
+                        'userPublicId' => $subject->public_id,
+                        'morphClass' => $subject->getMorphClass(),
+                        'publicIds' => [
+                            ...Principal::query()->where('user_id', $subject->id)->pluck('id')->all(),
+                            ...ApiKey::query()->where('owner_id', $subject->id)->pluck('uuid')->all(),
+                        ],
+                        'identifiers' => array_values(array_filter([
+                            $subject->email,
+                            $subject->username,
+                            trim($subject->first_name.' '.$subject->last_name),
+                            $subject->phone,
+                            $subject->last_login_ip,
+                        ])),
+                    ],
+                ])->save();
+            }
+
+            $subject->forceFill(['is_active' => false, 'password' => Str::random(64), 'remember_token' => null])->save();
+            DB::connection(config('session.connection'))->table(config()->string('session.table'))->where('user_id', $subject->id)->delete();
+            $caseId = $case->id;
+        });
+
+        $this->resume($caseId);
+    }
+
+    public function resume(string $caseId): void
+    {
+        $case = ErasureRequest::query()->findOrFail($caseId);
+        if ($case->status === 'completed') {
+            return;
+        }
+
+        if ($case->last_error_code === 'snapshot_unreadable') {
+            throw new RuntimeException(__('The snapshot for erasure case :case cannot be decrypted.', ['case' => $caseId]));
+        }
+
+        ErasureRequest::query()->whereKey($caseId)->where('status', '!=', 'completed')
+            ->increment('attempts', extra: ['status' => 'running', 'last_error_code' => null]);
+
+        try {
+            $this->step($caseId, 'credentials', function (array $subject): int {
+                $tokens = DB::table('oauth_access_tokens')->where('user_id', $subject['userId']);
+                DB::table('oauth_refresh_tokens')->whereIn('access_token_id', (clone $tokens)->select('id'))->delete();
+                DB::table('oauth_auth_codes')->where('user_id', $subject['userId'])->delete();
+                DB::table('password_reset_tokens')->where('email', $subject['identifiers'][0])->delete();
+
+                return $tokens->delete() + ApiKey::query()->where('owner_id', $subject['userId'])->delete();
+            });
+            $this->step($caseId, 'oidc', fn (array $subject): int => UserIdentity::query()->where('user_id', $subject['userId'])->delete());
+            $this->step($caseId, 'content', fn (array $subject): int => $this->content->execute($subject['userId'], $subject['morphClass']));
+            $this->step($caseId, 'access', function (array $subject): int {
+                $report = $this->access->erase(
+                    (string) $subject['userId'],
+                    $subject['userPublicId'],
+                    AccessEraser::DELETE,
+                    $subject['publicIds'],
+                    $subject['identifiers'],
+                );
+                User::withTrashed()->findOrFail($subject['userId'])->forceDelete();
+
+                return $report->changed();
+            });
+            $this->step($caseId, 'audit', fn (array $subject): int => $this->activity->execute(
+                $subject['userId'], $subject['morphClass'], [$subject['userPublicId'], ...$subject['publicIds'], ...$subject['identifiers']],
+            ));
+
+            DB::transaction(function () use ($caseId): void {
+                $case = ErasureRequest::query()->lockForUpdate()->findOrFail($caseId);
+                if ($case->status === 'completed') {
+                    return;
+                }
+
+                activity('erasure')->causedByAnonymous()->event('erasure_completed')
+                    ->withProperties(['case_id' => $caseId, 'steps' => $case->steps])
+                    ->log('Account erasure completed');
+                $case->forceFill(['status' => 'completed', 'completed_at' => now(), 'subject' => null, 'subject_lookup' => null])->save();
+            });
+        } catch (Throwable $exception) {
+            ErasureRequest::query()->whereKey($caseId)->where('status', '!=', 'completed')->update([
+                'status' => 'failed',
+                'last_error_code' => $exception instanceof DecryptException ? 'snapshot_unreadable' : 'step_failed',
+            ]);
+
+            throw new RuntimeException(__('Account erasure is incomplete. Resume case :case.', ['case' => $caseId]));
+        }
+    }
+
+    /**
+     * @param  callable(array{userId: int, userPublicId: string, morphClass: string, publicIds: list<string>, identifiers: list<string>}): int  $run
+     */
+    private function step(string $caseId, string $step, callable $run): void
+    {
+        DB::transaction(function () use ($caseId, $step, $run): void {
+            $case = ErasureRequest::query()->lockForUpdate()->findOrFail($caseId);
+            $steps = $case->steps;
+            if (isset($steps[$step]) || $case->status === 'completed') {
+                return;
+            }
+
+            $steps[$step] = ['status' => 'done', 'changed' => $run($case->subject)];
+            $case->forceFill(['steps' => $steps])->save();
+        });
+    }
+}

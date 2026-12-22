@@ -7,7 +7,8 @@ namespace App\Actions\Users;
 use App\Models\User;
 use App\Services\Auth\OidcBreakGlassContinuityService;
 use App\Services\Authorization\OrganisationScopeService;
-use Illuminate\Support\Facades\DB;
+use App\Services\Authorization\SuperAdminGuardService;
+use App\Services\Users\UserErasureService;
 use Illuminate\Support\Facades\Gate;
 
 /** Applies an authorised batch through the same user lifecycle as the single-record actions. */
@@ -16,6 +17,8 @@ final readonly class ApplyBulkUserAction
     public function __construct(
         private OrganisationScopeService $organisations,
         private OidcBreakGlassContinuityService $continuity,
+        private SuperAdminGuardService $superAdmins,
+        private UserErasureService $erasure,
     ) {}
 
     /**
@@ -23,7 +26,20 @@ final readonly class ApplyBulkUserAction
      */
     public function execute(User $viewer, string $action, array $userIds): void
     {
-        DB::transaction(function () use ($viewer, $action, $userIds): void {
+        if ($action === 'force_delete') {
+            $users = $this->organisations->restrict(User::onlyTrashed(), $viewer)->whereIn('id', $userIds)->orderBy('id')->get();
+            foreach ($users as $user) {
+                Gate::forUser($viewer)->authorize('forceDelete', $user);
+            }
+
+            foreach ($users as $user) {
+                $this->erasure->erase($user);
+            }
+
+            return;
+        }
+
+        $this->superAdmins->preserveActiveSuperAdmin(function () use ($viewer, $action, $userIds): void {
             $users = $this->organisations->restrict(User::query(), $viewer)->whereIn('id', $userIds)->orderBy('id')->lockForUpdate();
 
             if ($action !== 'delete') {
@@ -38,14 +54,9 @@ final readonly class ApplyBulkUserAction
                     continue;
                 }
 
-                Gate::forUser($viewer)->authorize($action === 'force_delete' ? 'forceDelete' : 'delete', $user);
+                Gate::forUser($viewer)->authorize('delete', $user);
                 $this->continuity->assertCanDeactivateOrDelete($user);
-
-                if ($action === 'force_delete') {
-                    $user->forceDelete();
-                } else {
-                    $user->delete();
-                }
+                $user->delete();
             }
         });
     }

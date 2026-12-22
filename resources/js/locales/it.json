@@ -441,6 +441,7 @@
             "connectedApps": "App collegate"
         },
         "profile": {
+            "downloadPersonalData": "Scarica i dati personali",
             "breadcrumb": "Profilo",
             "head": "Profilo",
             "title": "Profilo",

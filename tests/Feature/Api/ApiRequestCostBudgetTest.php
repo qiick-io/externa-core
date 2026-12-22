@@ -23,6 +23,24 @@ it('does nothing when cost_limit is zero', function (): void {
     $this->getJson('/api/v1/collections/posts/items')->assertOk();
 });
 
+it('caps root selections in a GraphQL operation before execution', function (): void {
+    config(['api.max_batch_size' => 1]);
+
+    $this->postJson('/api/graphql', [
+        'query' => 'query { __typename ... on Query { name: __typename } }',
+    ])->assertOk()
+        ->assertJsonPath('errors.0.message', 'GraphQL operation has too many root fields.')
+        ->assertJsonMissingPath('data');
+});
+
+it('charges the GraphQL budget for every selected root field', function (): void {
+    config(['api.cost_limit' => 10, 'api.cost.base' => 1]);
+
+    $this->postJson('/api/graphql', [
+        'query' => 'query { __typename name: __typename }',
+    ])->assertOk()->assertHeader('X-RateLimit-Remaining', '8');
+});
+
 it('charges include tokens more than a plain read and returns 429 when exhausted', function (): void {
     config([
         'api.cost_limit' => 5,

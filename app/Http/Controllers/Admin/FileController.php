@@ -46,9 +46,9 @@ class FileController extends Controller
     /**
      * On-demand scan of collection items that reference this file.
      */
-    public function whereUsed(File $file): JsonResponse
+    public function whereUsed(Request $request, File $file): JsonResponse
     {
-        $references = $this->fileWhereUsedScanner->findReferences((int) $file->id);
+        $references = $this->fileWhereUsedScanner->findReferences((int) $file->id, $request);
 
         return response()->json([
             'file_id' => (int) $file->id,

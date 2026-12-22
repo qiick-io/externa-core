@@ -12,7 +12,6 @@ use App\Http\Controllers\Admin\ActivityLogController;
 use App\Http\Controllers\Admin\ApiKeyController;
 use App\Http\Controllers\Admin\ApiKeyRotationController;
 use App\Http\Controllers\Admin\ApiKeyServicePrincipalReplacementController;
-use App\Http\Controllers\Admin\FileAttachmentController;
 use App\Http\Controllers\Admin\FileChunkUploadController;
 use App\Http\Controllers\Admin\FileController;
 use App\Http\Controllers\Admin\FileDownloadController;
@@ -257,8 +256,6 @@ Route::middleware(['auth', 'verified'])->group(function () {
             Route::delete('{file}', [FileTrashController::class, 'destroy'])->name('destroy');
             Route::post('{file}/restore', [FileTrashController::class, 'restore'])->name('restore');
             Route::delete('{file}/force', [FileTrashController::class, 'forceDelete'])->name('force-delete');
-            Route::post('{file}/attach', [FileAttachmentController::class, 'attach'])->name('attach');
-            Route::post('{file}/detach', [FileAttachmentController::class, 'detach'])->name('detach');
 
             Route::post('uploads/init', [FileChunkUploadController::class, 'initChunkUpload'])->name('uploads.init');
             Route::post('uploads/chunk', [FileChunkUploadController::class, 'uploadChunk'])->name('uploads.chunk');

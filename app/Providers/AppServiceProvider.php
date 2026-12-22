@@ -8,6 +8,7 @@ use App\Actions\Fortify\DisableTwoFactorAuthenticationAction;
 use App\Ai\Storage\AllowlistedConversationStore;
 use App\Console\Commands\ImportLegacyOidcSubjectsCommand;
 use App\Console\ResilientQueueWorkCommand;
+use App\Data\Api\ApiAccessData;
 use App\Http\Middleware\RequireRecentAuthenticationMiddleware;
 use App\Listeners\AddQueueJobLogContextListener;
 use App\Listeners\Ai\LogAiToolApprovalEventsListener;
@@ -264,6 +265,12 @@ class AppServiceProvider extends ServiceProvider
     protected function configureRateLimiting(): void
     {
         RateLimiter::for('api', function (Request $request) {
+            $access = $request->attributes->get('apiAccess');
+
+            if ($access instanceof ApiAccessData && $access->apiKey !== null) {
+                return Limit::none();
+            }
+
             $key = $request->user()?->id ?: $request->ip();
 
             return Limit::perMinute(60)->by((string) $key);

@@ -349,6 +349,17 @@ describe('limits and usage', function (): void {
         $this->withToken($this->auth['plain'])->getJson('/api/v1/collections')->assertTooManyRequests();
     });
 
+    it('honors a configured key limit above the public request limit', function (): void {
+        $this->auth['key']->forceFill(['rate_limit_per_minute' => 61])->save();
+
+        $this->withToken($this->auth['plain']);
+        for ($requestNumber = 1; $requestNumber <= 61; $requestNumber++) {
+            $this->getJson('/api/v1/collections')->assertOk();
+        }
+
+        $this->getJson('/api/v1/collections')->assertTooManyRequests();
+    });
+
     it('runs the same queries for a disallowed address as for an unknown prefix', function (): void {
         $this->auth['key']->forceFill(['ip_allowlist' => ['203.0.113.10']])->save();
         $queriesOf = function (string $token): array {

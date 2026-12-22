@@ -63,9 +63,10 @@ test('file where-used scanner finds image field references', function () {
     expect(app(FileWhereUsedScannerService::class)->findReferences((int) $other->id))->toBe([]);
 });
 
-test('file where-used endpoint returns references for authorized users', function () {
+test('file where-used endpoint returns references for authorized users', function (bool $canReadCollection) {
     $user = grantFilePermissions(User::factory()->create(), [
         PermissionEnum::CanShowFiles->value,
+        ...($canReadCollection ? [PermissionEnum::CanShowCollections->value] : []),
     ]);
     $this->actingAs($user);
 
@@ -91,13 +92,15 @@ test('file where-used endpoint returns references for authorized users', functio
         app(CollectionItemDataNormalizerService::class)->normalize($collection, ['cover' => $file->id], true),
     );
 
-    $this->getJson(route('files.where-used', $file))
+    $response = $this->getJson(route('files.where-used', $file))
         ->assertOk()
         ->assertJsonPath('file_id', $file->id)
-        ->assertJsonPath('count', 1)
-        ->assertJsonPath('references.0.item_id', $item->id)
-        ->assertJsonPath('references.0.field', 'cover');
-});
+        ->assertJsonPath('count', $canReadCollection ? 1 : 0);
+
+    if ($canReadCollection) {
+        $response->assertJsonPath('references.0.item_id', $item->id)->assertJsonPath('references.0.field', 'cover');
+    }
+})->with([true, false]);
 
 test('file where-used ignores soft-deleted items', function () {
     $collection = Collection::factory()->create();

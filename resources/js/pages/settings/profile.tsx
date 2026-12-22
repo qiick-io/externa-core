@@ -38,7 +38,7 @@ import {
     unlockNotificationSound,
 } from '@/lib/notification-sound';
 import { wayfinderInertiaFormProps } from '@/lib/wayfinder-form';
-import { edit } from '@/routes/profile';
+import { edit, exportMethod as exportPersonalData } from '@/routes/profile';
 import { send } from '@/routes/verification';
 import type { BreadcrumbItem } from '@/types';
 
@@ -597,6 +597,12 @@ export default function Profile({
                     </div>
 
                     <Separator />
+
+                    <Button variant="outline" asChild>
+                        <a href={exportPersonalData.url()}>
+                            {t('settings.profile.downloadPersonalData')}
+                        </a>
+                    </Button>
 
                     <DeleteUser />
                 </div>

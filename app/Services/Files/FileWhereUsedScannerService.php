@@ -1,26 +1,34 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Services\Files;
 
 use App\Enums\FieldTypeEnum;
 use App\Models\CollectionField;
 use App\Models\CollectionItemValue;
+use App\Services\Api\CollectionPermissionEnforcerService;
 use App\Services\Collections\BlocksFieldSchemaService;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 
 /**
  * On-demand scan of collection item values that reference a given file id.
  *
- * ponytail: no dedicated index in v1 — LIKE prefilter + exact id match; 30s cache.
- * Upgrade: GIN/inverted index on file refs if scan cost grows.
+ * The prefilter runs in bounded pages until a reference index can replace the scan.
  */
 class FileWhereUsedScannerService
 {
     private const CACHE_SECONDS = 30;
 
+    private const int CANDIDATE_PAGE_SIZE = 250;
+
+    private const int MAX_VISIBLE_REFERENCES = 100;
+
     public function __construct(
         private BlocksFieldSchemaService $blocksFieldSchema,
+        private CollectionPermissionEnforcerService $permissions,
     ) {}
 
     /**
@@ -32,10 +40,14 @@ class FileWhereUsedScannerService
      *     field: string
      * }>
      */
-    public function findReferences(int $fileId): array
+    public function findReferences(int $fileId, ?Request $viewer = null): array
     {
         if ($fileId < 1) {
             return [];
+        }
+
+        if ($viewer !== null) {
+            return $this->scan($fileId, $viewer);
         }
 
         return Cache::remember(
@@ -64,7 +76,7 @@ class FileWhereUsedScannerService
      *     field: string
      * }>
      */
-    private function scan(int $fileId): array
+    private function scan(int $fileId, ?Request $viewer = null): array
     {
         $fieldIds = CollectionField::query()
             ->whereIn('type', [
@@ -99,8 +111,8 @@ class FileWhereUsedScannerService
                     $q->whereRaw('CAST(value AS CHAR) LIKE ?', ['%'.$needle.'%']);
                 }
             })
-            ->with(['item.collection:id,name,slug', 'field:id,name,type,settings'])
-            ->get();
+            ->with(['item.collection:id,public_id,organisation_id,name,slug', 'field:id,name,type,settings'])
+            ->lazyById(self::CANDIDATE_PAGE_SIZE);
 
         $refs = [];
         $seen = [];
@@ -113,6 +125,12 @@ class FileWhereUsedScannerService
             }
 
             if (! $this->valueReferencesFile($row->value, $field, $fileId)) {
+                continue;
+            }
+
+            if ($viewer !== null
+                && ($this->permissions->stripData($viewer, $item->collection, [$field->name => true]) === []
+                    || ! $this->permissions->isItemReadable($viewer, $item->collection, $item))) {
                 continue;
             }
 
@@ -129,6 +147,10 @@ class FileWhereUsedScannerService
                 'item_id' => (int) $item->id,
                 'field' => (string) $field->name,
             ];
+
+            if ($viewer !== null && count($refs) >= self::MAX_VISIBLE_REFERENCES) {
+                break;
+            }
         }
 
         usort(

@@ -9,7 +9,6 @@ use App\Models\User;
 use App\Services\Authorization\EffectivePermissionResolverService;
 use App\Services\Authorization\OrganisationScopeService;
 use App\Services\Authorization\SuperAdminGuardService;
-use Qiick\Access\Principals\Principal;
 
 /**
  * Admin decisions on user accounts.
@@ -59,8 +58,7 @@ final class UserPolicy
     public function forceDelete(?User $user, User $targetUser): bool
     {
         return $this->hasPermission($user, PermissionEnum::CanForceDeleteUsers)
-            && $this->canTouch($user, $targetUser)
-            && Principal::query()->where('user_id', $targetUser->id)->doesntExist();
+            && $this->canTouch($user, $targetUser);
     }
 
     private function hasPermission(?User $user, PermissionEnum $permission): bool

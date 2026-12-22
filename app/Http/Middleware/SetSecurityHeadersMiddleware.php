@@ -23,6 +23,10 @@ class SetSecurityHeadersMiddleware
      */
     public function handle(Request $request, Closure $next): Response
     {
+        if (app()->isProduction()) {
+            Vite::useCspNonce();
+        }
+
         $response = $next($request);
 
         if (! (bool) config('security.enabled', true)) {
@@ -82,7 +86,9 @@ class SetSecurityHeadersMiddleware
 
         // connect-src stays open for Reverb/Echo websockets and Vite HMR.
         $connectSources = ["'self'", 'ws:', 'wss:', 'http:', 'https:'];
-        $scriptSources = array_merge(["'self'", "'unsafe-inline'", "'unsafe-eval'"], $developmentServerOrigins);
+        $scriptSources = app()->isProduction()
+            ? ["'self'", "'nonce-".Vite::cspNonce()."'"]
+            : array_merge(["'self'", "'unsafe-inline'", "'unsafe-eval'"], $developmentServerOrigins);
         $styleSources = array_merge(["'self'", "'unsafe-inline'"], $developmentServerOrigins);
         $fontSources = array_merge(["'self'", 'data:'], $developmentServerOrigins);
         $imageSources = array_merge(["'self'", 'data:', 'blob:', 'https:'], $developmentServerOrigins, $filesDiskOrigins);

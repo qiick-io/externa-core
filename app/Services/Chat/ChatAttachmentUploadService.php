@@ -278,6 +278,15 @@ class ChatAttachmentUploadService
         return $count;
     }
 
+    /** Erase interrupted uploads before the account's rows and their storage paths disappear. */
+    public function eraseForUser(int $userId): void
+    {
+        foreach (ChatAttachmentUpload::query()->where('user_id', $userId)->lazyById() as $upload) {
+            $this->deleteChunks($upload->upload_id, $upload->total_chunks);
+            $upload->delete();
+        }
+    }
+
     /**
      * @return array{path: string, mime: string}|null
      */

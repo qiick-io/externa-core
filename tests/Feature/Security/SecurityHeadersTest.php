@@ -76,6 +76,17 @@ it('sends one-year HSTS only on production HTTPS when enabled', function (): voi
         ->assertHeaderMissing('Strict-Transport-Security');
 });
 
+it('authorizes the appearance bootstrap with a per-response nonce in production', function (): void {
+    $this->withoutVite();
+    app()->instance('env', 'production');
+
+    $response = $this->withUnencryptedCookie('appearance', 'unknown')->get('/login')->assertOk();
+    $scriptPolicy = contentSecurityPolicyDirective($response->headers, 'script-src');
+    expect($scriptPolicy)->toMatch("/^script-src 'self' 'nonce-[a-zA-Z0-9]+'$/");
+    expect($response->getContent())->toMatch('/<script\s+nonce="'.Vite::cspNonce().'"/');
+    $response->assertDontSee("const appearance = 'unknown';", false);
+});
+
 it('does not apply admin CSP to public API JSON', function (): void {
     $response = $this->getJson('/api/v1/collections');
 
