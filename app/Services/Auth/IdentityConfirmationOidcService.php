@@ -96,7 +96,9 @@ final readonly class IdentityConfirmationOidcService
                 'redirect_uri' => $provider->redirectUri,
                 ...$formAuthentication,
             ], $headers);
-            if (! is_string($response['id_token'] ?? null) || ! is_string($response['access_token'] ?? null)) {
+            $tokenType = $response['token_type'] ?? null;
+            if (! is_string($response['id_token'] ?? null) || ! is_string($response['access_token'] ?? null)
+                || ! is_string($tokenType) || strcasecmp($tokenType, 'Bearer') !== 0) {
                 return null;
             }
 

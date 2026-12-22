@@ -9,6 +9,7 @@ use App\Enums\PermissionEnum;
 use App\Enums\RoleEnum;
 use App\Models\Role;
 use App\Models\User;
+use Closure;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\Date;
 use Qiick\Access\EffectivePermissionResolver as AccessPermissionResolver;
@@ -114,12 +115,41 @@ class EffectivePermissionResolverService
     /** A credential reset must stay within the caller's full effective authority. */
     public function canGrantAccountAccess(?User $actor, User $target): bool
     {
-        if ($actor === null || ! $this->canGrantPermissions($actor, $this->permissionsFor($target))) {
+        if ($actor === null) {
             return false;
         }
 
-        return (app(RequestActorResolverService::class)->apiAccess() === null && $this->isSuperAdmin($actor))
-            || app(DelegatedResourceAccessService::class)->canGrant($actor, $this->effectiveRoleIds($target), $target);
+        return $this->withAssignedAccess($target, function (User $account) use ($actor): bool {
+            if (! $this->canGrantPermissions($actor, $this->permissionsFor($account))) {
+                return false;
+            }
+
+            return (app(RequestActorResolverService::class)->apiAccess() === null && $this->isSuperAdmin($actor))
+                || app(DelegatedResourceAccessService::class)->canGrant($actor, $this->effectiveRoleIds($account), $account);
+        });
+    }
+
+    /**
+     * Read what an account's assignments give it, even while it is deactivated or deleted.
+     *
+     * An inactive account has no effective permissions, but whoever manages it must hold what it
+     * regains on reactivation. The callback receives a copy, so the caller's loaded relations stay.
+     *
+     * @template TResult
+     *
+     * @param  Closure(User): TResult  $read
+     * @return TResult
+     */
+    public function withAssignedAccess(User $account, Closure $read): mixed
+    {
+        $subject = $account->withoutRelations();
+        $this->access->forget($subject);
+
+        try {
+            return app(AccessActiveUsersService::class)->disregardingActivityOf($subject, fn (): mixed => $read($subject));
+        } finally {
+            $this->access->forget($subject);
+        }
     }
 
     /** @param array<string> $permissionNames */

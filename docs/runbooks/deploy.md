@@ -4,6 +4,8 @@ Commands in order, and what success looks like after each one (fleet convention 
 
 ## Deploy or upgrade
 
+Upgrading to 1.6.0 goes through 1.5.11 or a later 1.5 patch: deploy it, restart every web and queue process, check `php artisan config:show hashing` (`driver` bcrypt, `rehash_on_login` false; it reads bcrypt and Argon2id hashes and never rewrites one), and deploy 1.6.0 only after every older process has stopped. See [UPGRADING.md](../../UPGRADING.md#password-policy-and-argon2id).
+
 1. Back up first (`backup.md`): the database and `.env`.
 2. Put the new release in place (`git checkout vX.Y.Z` or the new image) and install its dependencies (`composer install --no-dev --optimize-autoloader`).
 3. Run the upgrade command: `php artisan externa:upgrade --force` (migrations, package checks, queue restart). Success is a **zero exit status** (product output varies, for example "Automated subset done"). The upgrade **clears** any on-disk config cache, runs against this release's files, then restarts the queue — it does **not** run `config:cache`.
@@ -31,5 +33,7 @@ migrating, then open the printed link in the browser. See [First-run setup](../i
 
 - **Code only** (the new release broke something, its migrations were expand-only, F21): put the previous release back, `composer install --no-dev`, `php artisan optimize:clear`, `php artisan queue:restart`. The schema stays; the previous release works with it.
 - **Code and data** (a migration damaged data, or the release contracted a column): put the app in maintenance mode (`php artisan down`), restore the backup taken in step 1 (`backup.md`), put the previous release back, `php artisan up`.
+
+**From 1.6.0, roll back to 1.5.11 or a later 1.5 patch only.** 1.5.10 and older cannot verify the Argon2id hashes 1.6.0 writes (Laravel's default makes the bcrypt hasher throw on them), so those users would be locked out. While 1.5 and 1.6.0 run side by side, pause password writes (see UPGRADING.md).
 
 Write down what happened in `incident.md`.
