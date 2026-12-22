@@ -6,6 +6,7 @@ namespace App\Http\Middleware;
 
 use App\Data\Api\ApiAccessData;
 use App\Enums\RoleEnum;
+use App\Exceptions\ApiKeyRejectedException;
 use App\Models\Organisation;
 use App\Models\Role;
 use App\Services\Api\ApiKeyAuthenticatorService;
@@ -23,6 +24,8 @@ use Symfony\Component\HttpFoundation\Response;
  */
 class ResolveApiAccessMiddleware
 {
+    private const int AUTH_FAILURES_PER_MINUTE = 60;
+
     public function __construct(
         private readonly ApiKeyAuthenticatorService $apiKeyAuthenticator,
         private readonly TeamContextContract $teams,
@@ -75,7 +78,20 @@ class ResolveApiAccessMiddleware
 
     private function resolveFromApiKey(Request $request, string $bearer): ApiAccessData
     {
-        $apiKey = $this->apiKeyAuthenticator->authenticate($request, $bearer);
+        $failureKey = 'api-auth-failures:'.$request->ip();
+        if (RateLimiter::tooManyAttempts($failureKey, self::AUTH_FAILURES_PER_MINUTE)) {
+            abort(429, __('Too many failed API authentication attempts.'), [
+                'Retry-After' => (string) RateLimiter::availableIn($failureKey),
+            ]);
+        }
+
+        try {
+            $apiKey = $this->apiKeyAuthenticator->authenticate($request, $bearer);
+        } catch (ApiKeyRejectedException $exception) {
+            RateLimiter::hit($failureKey);
+
+            throw $exception;
+        }
 
         $limit = $apiKey->rate_limit_per_minute
             ?? (int) config('api.default_rate_limit_per_minute', 60);

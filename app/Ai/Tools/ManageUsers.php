@@ -308,12 +308,15 @@ class ManageUsers implements Approvable, ClassifiesToolActionsContract, Tool
             }
         }
 
-        $roleError = $this->committedUnlessError(function () use ($user, $attributes, $request): ?string {
-            if ($attributes !== []) {
-                $user->update($attributes);
-            }
+        $roleError = null;
+        app(SuperAdminGuardService::class)->preserveActiveSuperAdmin(function () use ($user, $attributes, $request, &$roleError): void {
+            $roleError = $this->committedUnlessError(function () use ($user, $attributes, $request): ?string {
+                if ($attributes !== []) {
+                    $user->update($attributes);
+                }
 
-            return $this->syncRoles($user, $request);
+                return $this->syncRoles($user, $request);
+            });
         });
 
         if ($roleError !== null) {

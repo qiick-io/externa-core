@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Admin;
 
+use App\Actions\Users\UpdateUserGroupAction;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\StoreUserGroupRequest;
 use App\Http\Requests\Admin\UpdateUserGroupRequest;
@@ -15,6 +16,7 @@ use App\Models\Role;
 use App\Models\User;
 use App\Models\UserGroup;
 use App\Services\Authorization\OrganisationScopeService;
+use App\Services\Authorization\SuperAdminGuardService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -145,35 +147,17 @@ class UserGroupController extends Controller
      */
     public function update(UpdateUserGroupRequest $request, UserGroup $group): RedirectResponse
     {
-        $validated = $request->validated();
+        $description = $request->validated('description');
+        $ids = fn (string $field): ?array => $request->has($field)
+            ? array_values(array_map('intval', $request->array($field))) : null;
 
-        $group->update([
-            'name' => $validated['name'],
-            'description' => $validated['description'] ?? null,
-        ]);
-
-        // Only sync when the key is present (empty array = intentional clear).
-        if (array_key_exists('user_ids', $validated)) {
-            $userIds = array_values(array_map('intval', $validated['user_ids'] ?? []));
-            $group->users()->sync($userIds);
-
-            activity()
-                ->performedOn($group)
-                ->event('members_synced')
-                ->withProperties(['user_ids' => $userIds])
-                ->log('Group members synced');
-        }
-
-        if (array_key_exists('role_ids', $validated)) {
-            $roleIds = array_values(array_map('intval', $validated['role_ids'] ?? []));
-            $group->roles()->sync($roleIds);
-
-            activity()
-                ->performedOn($group)
-                ->event('roles_synced')
-                ->withProperties(['role_ids' => $roleIds])
-                ->log('Group roles synced');
-        }
+        app(UpdateUserGroupAction::class)->execute(
+            $group,
+            $request->string('name')->toString(),
+            is_string($description) ? $description : null,
+            $ids('user_ids'),
+            $ids('role_ids'),
+        );
 
         return redirect()->route('groups.index')
             ->with('success', __('User group updated.'));
@@ -186,7 +170,7 @@ class UserGroupController extends Controller
     {
         abort_unless(Gate::allows('delete', $group), 403);
 
-        $group->delete();
+        app(SuperAdminGuardService::class)->preserveActiveSuperAdmin(fn () => $group->delete(), 'group');
 
         return redirect()->route('groups.index')
             ->with('success', __('User group deleted.'));

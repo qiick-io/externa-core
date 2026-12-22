@@ -5,7 +5,9 @@ declare(strict_types=1);
 use App\Enums\RoleEnum;
 use App\Models\Chat;
 use App\Models\CollectionItemChatMessage;
+use App\Models\ErasureRequest;
 use App\Models\User;
+use App\Models\UserGroup;
 use Database\Seeders\PermissionSeeder;
 use Database\Seeders\RoleSeeder;
 use Spatie\Activitylog\Models\Activity;
@@ -33,13 +35,18 @@ it('preserves a thread and other participants messages when removing its origina
 });
 
 it('erases identifying attributes from the activity history of a deleted account', function (): void {
-    $member = User::factory()->create();
+    $member = User::factory()->create(['first_name' => 'Al', 'username' => 'post', 'last_login_ip' => '192.0.2.1']);
+    $otherEntry = activity()->performedOn($this->administrator)->log('Approval of posts finalised');
+    $otherEntry->forceFill(['properties' => ['ip' => '192.0.2.1']])->save();
     activity()->performedOn($member)->withProperties(['email' => $member->email])->log('Profile updated');
     $member->delete();
 
     $this->actingAs($this->administrator)->delete(route('users.force-delete', $member))->assertRedirect();
     $this->assertModelMissing($member);
-    expect(Activity::query()->pluck('properties')->toJson())->not->toContain($member->email);
+    expect(Activity::query()->pluck('properties')->toJson())->not->toContain($member->email)
+        ->and(Activity::query()->pluck('attribute_changes')->toJson())->not->toContain($member->email)
+        ->and($otherEntry->refresh()->description)->toBe('Approval of posts finalised')
+        ->and($otherEntry->properties?->get('ip'))->toBe('192.0.2.1');
     $this->assertDatabaseHas('erasure_requests', ['status' => 'completed', 'subject' => null]);
 });
 
@@ -66,4 +73,44 @@ it('allows a recently confirmed member to download their own profile and message
     expect($export['profile']['email'])->toBe($member->email)
         ->and($export['profile'])->not->toHaveKey('password')
         ->and(array_column($export['chat_messages'], 'body'))->toBe(['My note']);
+});
+
+it('keeps the active instance administrator when a group is changed', function (string $change): void {
+    $group = UserGroup::factory()->create(['is_instance' => true, 'organisation_id' => null]);
+    $group->roles()->attach($this->administrator->roles()->firstOrFail());
+    $group->users()->attach($this->administrator);
+    $this->administrator->syncRoles([]);
+
+    $response = match ($change) {
+        'delete' => $this->actingAs($this->administrator)->deleteJson(route('groups.destroy', $group)),
+        'bulk-delete' => $this->actingAs($this->administrator)->postJson(route('groups.bulk-actions'), ['action' => 'delete', 'ids' => [$group->id]]),
+        default => $this->actingAs($this->administrator)->putJson(route('groups.update', $group), [
+            'name' => $group->name,
+            $change => [],
+        ]),
+    };
+
+    $response->assertUnprocessable();
+    $this->assertNotSoftDeleted($group);
+    expect($group->users()->exists())->toBeTrue()->and($group->roles()->exists())->toBeTrue();
+})->with(['user_ids', 'role_ids', 'delete', 'bulk-delete']);
+
+it('keeps a failed account erasure available for retry', function (): void {
+    $member = User::factory()->create();
+    $member->delete();
+    $shouldFail = true;
+    User::forceDeleting(function (User $candidate) use ($member, &$shouldFail): void {
+        if ($candidate->is($member) && $shouldFail) {
+            throw new RuntimeException('Simulated final removal failure.');
+        }
+    });
+
+    $this->actingAs($this->administrator)->deleteJson(route('users.force-delete', $member))->assertServerError();
+    $case = ErasureRequest::query()->sole();
+    expect($case->status)->toBe('failed')->and($case->steps)->toHaveKey('content');
+
+    $shouldFail = false;
+    $this->artisan('externa:resume-erasure', ['case' => $case->id])->assertSuccessful();
+    expect($case->refresh()->status)->toBe('completed');
+    $this->assertModelMissing($member);
 });

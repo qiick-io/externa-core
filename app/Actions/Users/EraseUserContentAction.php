@@ -31,8 +31,11 @@ final readonly class EraseUserContentAction
 
         $this->uploads->eraseForUser($userId);
         DB::table('chats')->where('created_by_user_id', $userId)->update(['created_by_user_id' => null]);
-        DB::table('chat_messages')->whereIn('forwarded_from_message_id', (clone $messages)->select('id'))
-            ->update(['forwarded_from_author_name' => null]);
+        // MySQL cannot update a table selected by its own subquery.
+        (clone $messages)->select('id')->chunkById(500, function ($authoredMessages): void {
+            DB::table('chat_messages')->whereIn('forwarded_from_message_id', $authoredMessages->modelKeys())
+                ->update(['forwarded_from_author_name' => null]);
+        });
 
         foreach (CollectionItemChatMessage::withTrashed()->whereJsonContains('mentioned_user_ids', $userId)->lazyById() as $message) {
             $message->forceFill(['mentioned_user_ids' => array_values(array_filter(

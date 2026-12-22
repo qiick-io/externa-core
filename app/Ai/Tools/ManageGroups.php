@@ -77,8 +77,8 @@ class ManageGroups implements Approvable, ClassifiesToolActionsContract, Tool
                 'list' => $this->listGroups($request),
                 'get' => $this->getGroup($request->integer('group_id')),
                 'create' => $this->createGroup($request),
-                'update' => $this->updateGroup($request),
-                'delete' => $this->deleteGroup($request->integer('group_id')),
+                'update' => $this->preserveAdministrators(fn (): string => $this->updateGroup($request)),
+                'delete' => $this->preserveAdministrators(fn (): string => $this->deleteGroup($request->integer('group_id'))),
                 'restore' => $this->restoreGroup($request->integer('group_id')),
                 'force_delete' => $this->forceDeleteGroup($request->integer('group_id')),
                 default => 'Error: Unknown action. Use list, get, create, update, delete, restore, or force_delete.',
@@ -104,6 +104,17 @@ class ManageGroups implements Approvable, ClassifiesToolActionsContract, Tool
             'limit' => $schema->integer(),
             'include_trashed' => $schema->boolean(),
         ];
+    }
+
+    /** @param callable(): string $change */
+    private function preserveAdministrators(callable $change): string
+    {
+        $result = '';
+        app(SuperAdminGuardService::class)->preserveActiveSuperAdmin(function () use ($change, &$result): void {
+            $result = $change();
+        });
+
+        return $result;
     }
 
     private function listGroups(Request $request): string

@@ -60,7 +60,6 @@ final readonly class UserErasureService
                             $subject->username,
                             trim($subject->first_name.' '.$subject->last_name),
                             $subject->phone,
-                            $subject->last_login_ip,
                         ])),
                     ],
                 ])->save();

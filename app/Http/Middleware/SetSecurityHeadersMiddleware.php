@@ -8,6 +8,7 @@ use App\Http\Responses\UserContentResponse;
 use Closure;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Vite;
+use Laravel\Horizon\Horizon;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -24,7 +25,7 @@ class SetSecurityHeadersMiddleware
     public function handle(Request $request, Closure $next): Response
     {
         if (app()->isProduction()) {
-            Vite::useCspNonce();
+            Horizon::cspNonce(Vite::useCspNonce());
         }
 
         $response = $next($request);
@@ -58,7 +59,7 @@ class SetSecurityHeadersMiddleware
 
         // Do not clobber user-content CSP sandbox.
         if (! $response->headers->has('Content-Security-Policy')) {
-            $response->headers->set('Content-Security-Policy', $this->contentSecurityPolicy());
+            $response->headers->set('Content-Security-Policy', $this->contentSecurityPolicy($request));
         }
 
         return $response;
@@ -70,7 +71,7 @@ class SetSecurityHeadersMiddleware
      * Adds the running Vite dev server to script/style/font/img sources and the
      * configured files disk origin (S3 / GCS / Azure / CDN) to img/media sources.
      */
-    private function contentSecurityPolicy(): string
+    private function contentSecurityPolicy(Request $request): string
     {
         $override = config('security.csp');
         if (is_string($override) && trim($override) !== '') {
@@ -89,6 +90,11 @@ class SetSecurityHeadersMiddleware
         $scriptSources = app()->isProduction()
             ? ["'self'", "'nonce-".Vite::cspNonce()."'"]
             : array_merge(["'self'", "'unsafe-inline'", "'unsafe-eval'"], $developmentServerOrigins);
+        if (app()->isProduction() && $request->routeIs('pulse')) {
+            // Pulse's packaged Livewire dashboard ships inline scripts and Alpine expressions.
+            $scriptSources = ["'self'", "'unsafe-inline'", "'unsafe-eval'"];
+        }
+
         $styleSources = array_merge(["'self'", "'unsafe-inline'"], $developmentServerOrigins);
         $fontSources = array_merge(["'self'", 'data:'], $developmentServerOrigins);
         $imageSources = array_merge(["'self'", 'data:', 'blob:', 'https:'], $developmentServerOrigins, $filesDiskOrigins);

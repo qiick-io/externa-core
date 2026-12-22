@@ -426,3 +426,11 @@ describe('sessions', function (): void {
         $this->withToken($this->auth['plain'])->get(route('api-keys.index'))->assertRedirect(route('login'));
     });
 });
+
+it('shares a bounded failed authentication budget across API surfaces', function (): void {
+    for ($attempt = 0; $attempt < 60; $attempt++) {
+        $this->withToken('invalid-credential')->getJson('/api/v1/collections')->assertUnauthorized();
+    }
+
+    $this->withToken('invalid-credential')->postJson('/api/graphql', ['query' => '{ __typename }'])->assertTooManyRequests();
+});
