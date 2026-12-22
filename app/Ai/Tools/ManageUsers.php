@@ -362,8 +362,10 @@ class ManageUsers implements Approvable, ClassifiesToolActionsContract, Tool
         }
 
         $summary = $this->serializeUser($user);
-        $this->logAiMutation($user, 'delete_user');
-        $user->delete();
+        app(SuperAdminGuardService::class)->preserveActiveSuperAdmin(function () use ($user): void {
+            $this->logAiMutation($user, 'delete_user');
+            $user->delete();
+        });
 
         return json_encode(['ok' => true, 'deleted' => $summary], JSON_PRETTY_PRINT) ?: '{}';
     }
