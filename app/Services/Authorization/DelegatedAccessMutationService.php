@@ -29,17 +29,19 @@ final readonly class DelegatedAccessMutationService
      */
     public function execute(?User $actor, Closure $affectedAccounts, Closure $write): mixed
     {
-        abort_unless($actor !== null && $this->actors->apiAccess() === null, 403);
+        abort_unless($actor !== null, 403);
 
         try {
             return DB::transaction(function () use ($actor, $affectedAccounts, $write): mixed {
                 SuperAdminMutex::acquire(DB::connection());
                 $this->permissions->forget($actor);
-                if ($this->permissions->isSuperAdmin($actor)) {
+                $isCredentialActor = $this->actors->apiAccess() !== null;
+                if (! $isCredentialActor && $this->permissions->isSuperAdmin($actor)) {
                     return $write();
                 }
 
-                $authority = $this->access->snapshot($actor);
+                // Credential-scoped tools can remove resources, but cannot delegate browser access.
+                $authority = $isCredentialActor ? null : $this->access->snapshot($actor);
                 $accountIds = [...$affectedAccounts(), $actor->id];
                 $before = [];
                 foreach (User::withTrashed()->whereIntegerInRaw('id', $accountIds)->lazyById() as $account) {

@@ -130,13 +130,13 @@ final readonly class DelegatedResourceAccessService
     public function canChangeAccess(
         ?EffectiveDelegatedAccessData $before,
         EffectiveDelegatedAccessData $after,
-        EffectiveDelegatedAccessData $actor,
+        ?EffectiveDelegatedAccessData $actor,
     ): bool {
-        if ($actor->isSuperAdmin || $before?->isSuperAdmin === true) {
+        if ($actor?->isSuperAdmin === true || $before?->isSuperAdmin === true) {
             return true;
         }
 
-        $authority = $after->organisation === $actor->organisation ? $actor : null;
+        $authority = $after->organisation === $actor?->organisation ? $actor : null;
         if ($after->isSuperAdmin
             || array_diff($after->permissions, $before->permissions ?? [], $authority->permissions ?? []) !== []
             || array_diff($after->fileActions, $before->fileActions ?? [], $authority->fileActions ?? []) !== []) {

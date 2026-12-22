@@ -149,25 +149,34 @@ it('preserves the account ceiling when delegated role or group changes remove it
         PermissionEnum::CanUseAi->value,
         PermissionEnum::CanEditUsers->value,
         PermissionEnum::CanDeleteRoles->value,
+        PermissionEnum::CanDeleteGroups->value,
+        PermissionEnum::CanForceDeleteCollections->value,
     ]);
     $siteReader = Role::factory()->create();
     $siteReader->givePermissionTo(PermissionEnum::CanShowCollections->value);
     $scope = Role::factory()->create();
-    grantRoleActions($scope, Collection::factory()->create(), [CollectionPermissionActionEnum::Read]);
+    $collection = Collection::factory()->create();
+    grantRoleActions($scope, $collection, [CollectionPermissionActionEnum::Read]);
 
     $editor->assignRole($siteReader);
     $group = UserGroup::factory()->create();
-    if ($surface === 'group membership') {
+    if (in_array($surface, ['group membership', 'group deletion'], true)) {
         $group->roles()->attach($scope);
         $group->users()->attach($editor);
     } else {
         $editor->assignRole($scope);
     }
 
+    if ($surface === 'collection deletion') {
+        $collection->delete();
+    }
+
     $this->actingAs($editor);
     match ($surface) {
         'membership' => $this->putJson(route('users.update', $editor), ['role_ids' => [$siteReader->id]])->assertUnprocessable(),
         'group membership' => $this->putJson(route('users.update', $editor), ['group_ids' => []])->assertUnprocessable(),
+        'group deletion' => $this->deleteJson(route('groups.destroy', $group))->assertUnprocessable(),
+        'collection deletion' => $this->deleteJson(route('collections.force-delete', $collection))->assertUnprocessable(),
         'role deletion' => $this->deleteJson(route('roles.destroy', $scope))->assertUnprocessable(),
         'tool membership' => expect((string) (new ManageUsers)->handle(new ToolRequest([
             'action' => 'update', 'user_id' => $editor->id, 'role_names_json' => [$siteReader->name],
@@ -178,9 +187,10 @@ it('preserves the account ceiling when delegated role or group changes remove it
     };
 
     $this->assertModelExists($scope);
+    $this->assertModelExists($collection);
     expect(app(EffectivePermissionResolverService::class)->effectiveRoleIds($editor->refresh()))
         ->toContain($scope->id);
-})->with(['membership', 'group membership', 'role deletion', 'tool membership', 'tool role deletion']);
+})->with(['membership', 'group membership', 'group deletion', 'collection deletion', 'role deletion', 'tool membership', 'tool role deletion']);
 
 it('keeps an existing GraphQL key within the account ceiling after a rejected role change', function (): void {
     $this->seed(RoleSeeder::class);
