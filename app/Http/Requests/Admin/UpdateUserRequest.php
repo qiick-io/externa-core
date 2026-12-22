@@ -117,7 +117,7 @@ class UpdateUserRequest extends FormRequest
             'role_ids' => ['sometimes', 'array'],
             'role_ids.*' => ['integer', $organisations->existsInOrganisation('roles', $organisation, $isInstanceAdmin)->where('is_assignable', true)],
             'group_ids' => ['sometimes', 'array'],
-            'group_ids.*' => ['integer', $organisations->existsInOrganisation('user_groups', $organisation, $isInstanceAdmin)],
+            'group_ids.*' => ['integer', $organisations->existsInOrganisation('user_groups', $organisation, $isInstanceAdmin)->withoutTrashed()],
         ];
     }
 

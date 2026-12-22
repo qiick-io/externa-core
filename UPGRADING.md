@@ -533,6 +533,14 @@ The direct-chat rows stay in the database through 2.0 (no destructive migration 
 release), so an export can still be taken after upgrading; a later release drops them only
 after its own notice.
 
+## 1.5.12
+
+From 1.5.11, deploy the new code and run `php artisan externa:upgrade --force` as usual. Rebuild any configuration cache and restart the web and queue workers as part of the rollout. This patch makes no schema changes. The [changelog](CHANGELOG.md#1512---2026-12-22) lists the security updates to dependencies.
+
+- **Recent confirmation.** Externa asks for a password or an enrolled passkey before sensitive actions. Confirmation lasts five minutes. After confirming, return to the original page and retry a pending change. SSO sign-in by itself does not satisfy this prompt. Before deploying, ensure each administrator has a supported confirmation method or another instance administrator can perform the operation.
+- **Delegated administration.** Use an instance administrator to change authentication settings, role and permission definitions, or group membership. The same role is required to permanently delete collections or to create or edit users through AI tools. Delegated user editors may still assign roles and groups within their effective access. Review role assignments and existing API key ownership before the change. Delegated key managers may issue keys for themselves within their own access and may rotate keys they own.
+- **Sessions and data visibility.** Deactivated accounts lose browser access. Password changes end other database-backed sessions and invalidate previously tracked sessions. The relation picker, item list labels and AI approval inbox apply the viewer's access rules.
+
 ## 1.5.11
 
 1.5.11 is the required step before 1.6.0. Externa 1.6.0 hashes passwords with Argon2id, and a

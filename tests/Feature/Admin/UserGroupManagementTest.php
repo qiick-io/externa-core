@@ -333,6 +333,28 @@ test('removing a user from a group removes group-derived permissions', function 
     expect($resolver->hasPermission($user, PermissionEnum::CanShowGroups->value))->toBeFalse();
 });
 
+test('a deleted group grants its prior members permissions again only after restore', function (): void {
+    $permission = Permission::query()->firstOrCreate([
+        'name' => PermissionEnum::CanShowGroups->value,
+        'guard_name' => 'web',
+    ]);
+    $role = Role::factory()->create();
+    $role->givePermissionTo($permission);
+    $group = UserGroup::factory()->create();
+    $group->roles()->attach($role);
+    $member = User::factory()->create();
+    $member->groups()->attach($group);
+
+    $group->delete();
+    $resolver = app(EffectivePermissionResolverService::class);
+    expect($resolver->hasPermission($member, $permission->name))->toBeFalse()
+        ->and($resolver->effectiveRoleIds($member))->not->toContain($role->id);
+
+    $group->restore();
+    $resolver->forget($member);
+    expect($resolver->hasPermission($member, $permission->name))->toBeTrue();
+});
+
 test('collection permission rules use group-inherited roles', function () {
     $editorRole = Role::query()->create(['name' => 'acl-editor', 'guard_name' => 'web']);
 

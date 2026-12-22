@@ -286,7 +286,7 @@ describe('rotate and revoke', function (): void {
 
         $this->actingAs($this->manager)->delete(route('api-keys.destroy', $apiKey))->assertRedirect(route('api-keys.index'));
         $revokedAt = $apiKey->fresh()->revoked_at;
-        $this->travel(5)->minutes();
+        $this->travel(4)->minutes();
         $this->actingAs($this->manager)->delete(route('api-keys.destroy', $apiKey))->assertRedirect(route('api-keys.index'));
 
         expect($apiKey->fresh()->revoked_at->equalTo($revokedAt))->toBeTrue()
