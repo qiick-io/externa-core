@@ -6,6 +6,7 @@ namespace App\Services\Files;
 
 use App\Enums\FileTypeEnum;
 use App\Models\File;
+use App\Models\FileVersion;
 use App\Services\Security\PlainTextSanitizerService;
 use App\Services\Uploads\ForbiddenUploadExtensionService;
 use App\Services\Webhooks\OutboundWebhookDispatcherService;
@@ -57,7 +58,8 @@ class FileTreeService
     /**
      * Move a file or folder, optionally across disks, with optimistic locking when version is supplied.
      *
-     * Side effects: moves bytes between disks (rolled back on failure), recomputes effective access,
+     * Side effects: copies bytes to the new disk (removed on failure) and removes the old copy unless
+     * another file still uses it, recomputes effective access,
      * dispatches the `file.updated` webhook and reconciles privacy disks.
      *
      * @throws HttpResponseException When optimistic lock fails (409)
@@ -71,18 +73,17 @@ class FileTreeService
 
         $oldDisk = $file->disk;
         $newDisk = $targetDisk ?? $oldDisk;
-        $oldStoragePath = $file->storage_path;
+        $old = clone $file;
         $newStoragePath = null;
         $fileMoved = false;
 
         try {
             if ($oldDisk !== $newDisk && $file->isFile() && $file->storage_path) {
-                $newStoragePath = $this->storage->generateStoragePath($file->name, $newDisk);
-                $this->storage->movePhysicalFileBetweenDisks($file, $oldDisk, $newDisk, $oldStoragePath, $newStoragePath);
+                $newStoragePath = $this->storage->copyToDisk($file, $newDisk);
                 $fileMoved = true;
             }
 
-            $moved = DB::transaction(function () use ($file, $targetParentId, $newDisk, $newStoragePath, $fileMoved, $version) {
+            $moved = DB::transaction(function () use ($file, $old, $targetParentId, $newDisk, $newStoragePath, $fileMoved, $version) {
                 if ($version !== null) {
                     $updated = File::query()
                         ->where('id', $file->id)
@@ -117,8 +118,16 @@ class FileTreeService
                     $this->updateChildrenPaths($file);
                 }
 
+                if ($fileMoved) {
+                    // The version describes the same bytes: left behind, it would keep the old copy in use.
+                    FileVersion::query()->whereKey($file->current_version_id)->update(['disk' => $newDisk, 'storage_path' => $newStoragePath]);
+                    $this->storage->releaseBytes($old);
+                }
+
                 return $file->fresh();
             });
+            // Committed: a later error must not remove the copy the file now uses.
+            $fileMoved = false;
 
             // query()->update and path-only saves can skip access/parent dirty checks — force recompute.
             $this->syncEffectiveAccess($moved);
@@ -132,17 +141,8 @@ class FileTreeService
 
             return $moved;
         } catch (\Throwable $e) {
-            if ($fileMoved && $oldStoragePath && $newStoragePath) {
-                $oldStorage = Storage::disk($oldDisk);
-                $newStorage = Storage::disk($newDisk);
-
-                if ($newStorage->exists($newStoragePath)) {
-                    $contents = $newStorage->get($newStoragePath);
-                    if ($contents !== false) {
-                        $oldStorage->put($oldStoragePath, $contents);
-                        $newStorage->delete($newStoragePath);
-                    }
-                }
+            if ($fileMoved && $newStoragePath) {
+                Storage::disk($newDisk)->delete($newStoragePath);
             }
 
             throw $e;

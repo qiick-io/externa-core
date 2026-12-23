@@ -7,7 +7,8 @@ namespace App\Services\Files;
 use App\Enums\FileTypeEnum;
 use App\Models\File;
 use App\Models\FileVersion;
-use App\Services\FileTransformService;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 
 /**
  * Keeps local file bytes on the disk that matches effective privacy (assets ↔ private_assets).
@@ -48,7 +49,8 @@ class FilePrivacyDiskService
     /**
      * Ensure a file's local disk matches effective privacy (assets ↔ private_assets).
      *
-     * Side effects: clears cached transforms, moves the bytes and repoints the current version row.
+     * Side effects: copies the bytes, repoints the current version row, then removes the old copy and
+     * its cached transforms unless another file still uses them.
      */
     public function reconcilePrivacyDisk(File $file): File
     {
@@ -65,28 +67,30 @@ class FilePrivacyDiskService
             return $file;
         }
 
-        app(FileTransformService::class)->clearTransforms($file);
+        $old = clone $file;
+        $newPath = $this->storage->copyToDisk($file, $targetDisk);
 
-        $newPath = $this->storage->generateStoragePath($file->name, $targetDisk);
-        $this->storage->movePhysicalFileBetweenDisks(
-            $file,
-            $file->disk,
-            $targetDisk,
-            $file->storage_path,
-            $newPath,
-        );
+        try {
+            DB::transaction(function () use ($file, $old, $targetDisk, $newPath): void {
+                $file->disk = $targetDisk;
+                $file->storage_path = $newPath;
+                $file->save();
 
-        $file->disk = $targetDisk;
-        $file->storage_path = $newPath;
-        $file->save();
+                if ($file->current_version_id) {
+                    FileVersion::query()
+                        ->where('id', $file->current_version_id)
+                        ->update([
+                            'disk' => $targetDisk,
+                            'storage_path' => $newPath,
+                        ]);
+                }
 
-        if ($file->current_version_id) {
-            FileVersion::query()
-                ->where('id', $file->current_version_id)
-                ->update([
-                    'disk' => $targetDisk,
-                    'storage_path' => $newPath,
-                ]);
+                $this->storage->releaseBytes($old);
+            });
+        } catch (\Throwable $e) {
+            Storage::disk($targetDisk)->delete($newPath);
+
+            throw $e;
         }
 
         return $file->fresh(['tags']);

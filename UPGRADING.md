@@ -7,7 +7,7 @@ extra warning gets a short section here; the full upgrade steps stay in `CHANGEL
 
 From 1.5.14, deploy the patch and run `php artisan externa:upgrade --force` as usual. Restart web and queue workers after deploying, because the "Empty trash" job runs in a queue worker. This patch makes no schema, configuration or dependency changes.
 
-**Until you deploy it, do not permanently delete files or empty the trash.** When the same content is uploaded more than once, the files share one stored copy. Earlier releases removed that copy as soon as one of the files was permanently deleted, and the others then failed to open or download.
+**Until you deploy it, do not permanently delete files, empty the trash, move files to another disk or change who can see them.** When the same content is uploaded more than once, the files share one stored copy. Earlier releases removed that copy as soon as one of the files was permanently deleted or moved between disks, which also happens when a file or its folder becomes private or public. The others then failed to open or download.
 
 The patch prevents new losses and does not bring back bytes that are already gone. To find affected files, run this read-only check in `php artisan tinker`. On a remote disk it makes one request per file:
 
@@ -19,7 +19,7 @@ App\Models\File::withTrashed()->whereNotNull('storage_path')->lazyById()
 
 Restore the listed files from a storage backup to the same path, or open each file and replace it with the original.
 
-**Known limit.** Moving a file to another disk, or changing its visibility so that it moves between the public and private disks, can still remove bytes it shares with an identical upload. Check for duplicates before you do that.
+**Private files.** If a public file has the same content as a file you make private, the public file keeps its copy and its link still works. The same applies while such a file is in the trash. To take the content offline, make every copy private or delete it permanently.
 
 ## 1.5.14
 

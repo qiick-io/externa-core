@@ -13,8 +13,9 @@ Version source of truth: `composer.json` `version` (mirrored in `package.json`).
 
 ### Fixed
 
-- Permanently deleting a file no longer breaks other files with identical content. Such uploads share their stored bytes, which now stay until the last file or file version that uses them is deleted.
-- The stored bytes of a permanently deleted file are removed only after the database change is committed.
+- Permanently deleting a file no longer breaks other files with identical content. Such uploads share their stored bytes, which now stay until no file or file version uses them.
+- Moving a file to another disk, or making it private or public, no longer breaks other files with identical content in the same way.
+- The old bytes of a deleted or moved file are removed only after the database change is committed. A file whose copy to the new disk fails stays where it was; before, it could end up empty.
 
 ### Upgrade notes
 

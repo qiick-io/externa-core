@@ -5,11 +5,8 @@ declare(strict_types=1);
 namespace App\Services\Files;
 
 use App\Models\File;
-use App\Models\FileVersion;
-use App\Services\FileTransformService;
 use App\Services\Webhooks\OutboundWebhookDispatcherService;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Storage;
 
 /**
  * Trash lifecycle of file-manager nodes: soft delete, restore and permanent delete, always for the
@@ -65,30 +62,10 @@ class FileTrashService
             }
 
             $file->forceDelete();
-            // After the commit, so a rollback keeps the bytes and other files' rows are up to date.
-            // A storage error is reported and must not stop the other files of the tree.
-            DB::afterCommit(fn () => rescue(fn () => $this->deleteStoredBytes($file)));
+            app(FileStorageService::class)->releaseBytes($file);
         });
 
         app(OutboundWebhookDispatcherService::class)->dispatchFile('file.deleted', $file);
-    }
-
-    /** Uploads with the same content share their bytes: the last file that uses them removes them. */
-    private function deleteStoredBytes(File $file): void
-    {
-        if (! $file->isFile() || ! $file->storage_path) {
-            return;
-        }
-
-        $sameBytes = ['hash' => $file->hash, 'disk' => $file->disk, 'storage_path' => $file->storage_path];
-
-        if (File::query()->withTrashed()->where($sameBytes)->exists()
-            || FileVersion::query()->where($sameBytes)->whereNotNull('file_id')->exists()) {
-            return;
-        }
-
-        app(FileTransformService::class)->clearTransforms($file);
-        Storage::disk($file->disk)->delete($file->storage_path);
     }
 
     /**
