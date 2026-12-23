@@ -50,7 +50,8 @@ final readonly class OidcSettingsRepositoryService implements ProviderConfigurat
             scopes: ['openid', 'profile', 'email'],
             // 1.5 Socialite client posted the secret in the body; keep that for IdP parity.
             tokenEndpointAuthMethod: TokenEndpointAuthMethodEnum::ClientSecretPost,
-            postLogoutRedirectUri: route('login'),
+            // The package route checks the logout `state`, then goes to `oidc.logout.redirect_to`.
+            postLogoutRedirectUri: route('oidc.logged-out'),
         );
     }
 }

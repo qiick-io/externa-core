@@ -21,6 +21,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 use Qiick\Oidc\Http\Controllers\BackChannelLogoutController;
 use Qiick\Oidc\Http\Controllers\OidcRedirectController;
+use Qiick\Oidc\Http\Controllers\PostLogoutReturnController;
 
 Route::get('/', function () {
     return auth()->check()
@@ -61,6 +62,11 @@ Route::middleware(['auth'])->prefix('auth/oidc')->group(function (): void {
 // IdP server-to-server POST: no CSRF (see bootstrap/app.php). No guest — the IdP has no session.
 Route::post('auth/oidc/backchannel-logout', BackChannelLogoutController::class)
     ->name('oidc.backchannel-logout');
+
+// The browser returns here from the IdP after logout. Throttled because every unmatched state is logged.
+Route::get('auth/oidc/logged-out', PostLogoutReturnController::class)
+    ->middleware('throttle:60,1,oidc-logged-out:')
+    ->name('oidc.logged-out');
 
 Route::middleware(['auth', 'verified'])->group(function () {
     // Command palette record search (app-ui command-palette provider contract).

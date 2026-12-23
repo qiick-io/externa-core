@@ -11,7 +11,7 @@ declare(strict_types=1);
  * Settings → Authentication & Security (AppServiceProvider::registerOidcBindings()). Only the
  * Docker and lab variables of `http` are env vars.
  *
- * Package route registration is off: `routes/web.php` registers the same three paths so the
+ * Package route registration is off: `routes/web.php` registers the same paths so the
  * callback can dual-read `users.oidc_sub` for one release (LegacyOidcSubjectBridgeService)
  * before the package links the identity. While SSO is off the routes still answer 404 through
  * OidcSettingsRepositoryService::isEnabled().
@@ -37,6 +37,15 @@ return [
     'id_token' => [
 
         'algorithms' => ['RS256', 'PS256', 'ES256', 'ES384'],
+
+    ],
+
+    /*
+     * Where `/auth/oidc/logged-out` sends the browser once the IdP has ended its session.
+     */
+    'logout' => [
+
+        'redirect_to' => '/login',
 
     ],
 
