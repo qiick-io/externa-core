@@ -44,6 +44,7 @@ class FileUploadService
         $disk = $this->resolveUploadDisk($disk, $parentId);
         $fileName = PlainTextSanitizerService::sanitize($name ?? $uploadedFile->getClientOriginalName()) ?? '';
         $field = $name !== null ? 'name' : 'file';
+        SafeFileNameService::assertAllowed($fileName, $field);
         $absolutePath = $this->absolutePathOfUpload($uploadedFile, $field);
         $sniffed = MimeTypeValidatorService::assertAllowedPath($fileName, $absolutePath, $field);
         $mimeType = SafeUploadMimeService::assertFilePoolAllowed($fileName, $sniffed, $field);

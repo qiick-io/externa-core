@@ -32,6 +32,7 @@ class FileTreeService
      */
     public function createFolder(string $name, ?int $parentId = null, ?string $disk = null): File
     {
+        SafeFileNameService::assertAllowed($name, 'name');
         $disk ??= FilesDiskService::default();
 
         $file = DB::transaction(function () use ($name, $parentId, $disk) {
@@ -172,6 +173,7 @@ class FileTreeService
     public function rename(File $file, string $newName): File
     {
         $newName = PlainTextSanitizerService::sanitize($newName) ?? '';
+        SafeFileNameService::assertAllowed($newName, 'name');
         ForbiddenUploadExtensionService::assertAllowed($newName, 'name');
 
         $renamed = DB::transaction(function () use ($file, $newName) {
