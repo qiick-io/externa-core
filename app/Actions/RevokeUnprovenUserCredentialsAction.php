@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Actions;
 
-use App\Actions\Auth\DeletePasskeyAction;
 use App\Http\Middleware\EnsureActiveBrowserUserMiddleware;
 use App\Models\User;
 use App\Services\Api\ApiKeyOwnerLifecycleService;
@@ -19,7 +18,6 @@ final readonly class RevokeUnprovenUserCredentialsAction
     public function __construct(
         private ApiKeyOwnerLifecycleService $credentials,
         private OidcBreakGlassContinuityService $continuity,
-        private DeletePasskeyAction $deletePasskey,
     ) {}
 
     /** The caller locks the user row and owns the transaction. */
@@ -63,7 +61,7 @@ final readonly class RevokeUnprovenUserCredentialsAction
         $request = request();
         $currentSessionId = null;
 
-        if ($request->hasSession() && $request->routeIs('verification.verify')) {
+        if ($request->hasSession() && $request->routeIs('verification.verify', 'profile.update')) {
             $request->session()->put(EnsureActiveBrowserUserMiddleware::SESSION_VERSION_KEY, $sessionVersion);
             $currentSessionId = $request->session()->getId();
         }
@@ -71,21 +69,5 @@ final readonly class RevokeUnprovenUserCredentialsAction
         if (config('session.driver') === 'database') {
             app(DeleteBrowserSessionsAction::class)->execute($user, $currentSessionId);
         }
-    }
-
-    /** The caller locks the user row within the automatic-link transaction. */
-    public function revokePasskeysPredatingPasswordRecovery(User $user): void
-    {
-        $passkeys = $user->passkeys()->where('is_pending_sso_link_revocation', true)->get();
-
-        if ($passkeys->isEmpty()) {
-            return;
-        }
-
-        foreach ($passkeys as $passkey) {
-            $this->deletePasskey->execute($user, $passkey);
-        }
-
-        $this->execute($user, shouldRevokeApiCredentials: false, shouldRevokePasskeys: false);
     }
 }

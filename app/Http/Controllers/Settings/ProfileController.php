@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Settings;
 
+use App\Actions\Users\UpdateOwnProfileAction;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Settings\ProfileDeleteRequest;
 use App\Http\Requests\Settings\ProfileUpdateRequest;
@@ -47,15 +48,13 @@ class ProfileController extends Controller
      *
      * Side effects: mirrors a changed locale into the `locale` cookie (same as LocaleController).
      */
-    public function update(ProfileUpdateRequest $request): RedirectResponse
+    public function update(ProfileUpdateRequest $request, UpdateOwnProfileAction $updateOwnProfile): RedirectResponse
     {
         $user = $request->user();
-        $user->fill($request->validated());
+        abort_unless($user instanceof User, 403);
 
-        $localeChanged = $user->isDirty('locale');
+        $localeChanged = $updateOwnProfile->execute($user, $request->validated());
         $locale = $user->locale;
-
-        $user->save();
 
         $redirect = to_route('profile.edit');
 

@@ -87,6 +87,23 @@ test('email can be verified before enrolling a required second factor', function
     $this->get(route('dashboard'))->assertRedirect(route('security.edit'));
 });
 
+test('first email verification keeps confirmed TOTP and discards unfinished setup', function (bool $isConfirmed) {
+    $user = User::factory()->unverified()->withTwoFactor()->create($isConfirmed ? [] : ['two_factor_confirmed_at' => null]);
+    $previousSecret = $user->two_factor_secret;
+    $previousRecoveryCodes = $user->two_factor_recovery_codes;
+    $verificationUrl = URL::temporarySignedRoute('verification.verify', now()->addMinutes(10), [
+        'id' => $user->id,
+        'hash' => sha1($user->email),
+    ]);
+
+    $this->actingAs($user)->get($verificationUrl)->assertRedirect(route('dashboard', absolute: false).'?verified=1');
+
+    expect($user->refresh()->hasVerifiedEmail())->toBeTrue()
+        ->and($user->two_factor_secret)->toBe($isConfirmed ? $previousSecret : null)
+        ->and($user->two_factor_recovery_codes)->toBe($isConfirmed ? $previousRecoveryCodes : null)
+        ->and($user->hasEnabledTwoFactorAuthentication())->toBe($isConfirmed);
+})->with([true, false]);
+
 test('email can be verified', function () {
     $user = User::factory()->unverified()->create();
 

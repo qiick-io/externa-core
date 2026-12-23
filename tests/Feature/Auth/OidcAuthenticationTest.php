@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Ai\Tools\ManageUsers;
 use App\Enums\RoleEnum;
+use App\Http\Middleware\RequireSensitiveIdentityMiddleware;
 use App\Http\Middleware\ThrottleAuthSensitiveMiddleware;
 use App\Models\Role;
 use App\Models\User;
@@ -841,6 +842,24 @@ it('keeps the only passkey break-glass sign-in available during account recovery
         ->and($administrator->hasVerifiedEmail())->toBeFalse()
         ->and($passkey->fresh())->not->toBeNull();
 })->with(['reset', 'verification']);
+
+it('keeps the only break-glass factors when a profile email change would clear them', function () {
+    enableOidc(['oidc_only' => true]);
+    $this->withoutMiddleware(RequireSensitiveIdentityMiddleware::class);
+    $administrator = User::factory()->withTwoFactor()->create()->assignRole(RoleEnum::SuperAdmin->value);
+    $email = $administrator->email;
+
+    $this->actingAs($administrator)->patch(route('profile.update'), [
+        'first_name' => $administrator->first_name,
+        'email' => 'updated@example.test',
+        'locale' => 'en',
+        'timezone' => 'UTC',
+    ])->assertSessionHasErrors('email');
+
+    expect($administrator->refresh()->email)->toBe($email)
+        ->and($administrator->hasVerifiedEmail())->toBeTrue()
+        ->and($administrator->hasEnabledTwoFactorAuthentication())->toBeTrue();
+});
 
 it('refuses operator recovery that would clear the only break-glass TOTP', function () {
     enableOidc(['oidc_only' => true]);

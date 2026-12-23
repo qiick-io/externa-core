@@ -193,6 +193,7 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
                 return true;
             }
 
+            $user->clearUnconfirmedTwoFactor();
             app(RevokeUnprovenUserCredentialsAction::class)->execute(
                 $user,
                 shouldRevokeApiCredentials: false,
@@ -209,11 +210,22 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
         });
     }
 
+    private function clearUnconfirmedTwoFactor(): void
+    {
+        if ($this->two_factor_confirmed_at === null) {
+            $this->forceFill([
+                'two_factor_secret' => null,
+                'two_factor_recovery_codes' => null,
+            ]);
+        }
+    }
+
     protected static function booted(): void
     {
         static::updating(function (User $user): void {
             if ($user->isDirty('email')) {
                 $user->email_verified_at = null;
+                $user->clearUnconfirmedTwoFactor();
                 // Clear 1.5.13 eligibility too, so reverting the code cannot trust the new address.
                 if ($user->getRawOriginal('is_sso_auto_link_allowed')) {
                     $user->forceFill(['is_sso_auto_link_allowed' => false]);
