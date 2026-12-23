@@ -27,6 +27,7 @@ import { edit as editProfile } from '@/routes/profile';
 import type { BreadcrumbItem } from '@/types';
 
 type Props = {
+    ssoLinkUrl?: string | null;
     canManageTwoFactor?: boolean;
     requiresConfirmation?: boolean;
     twoFactorEnabled?: boolean;
@@ -38,6 +39,7 @@ type Props = {
  * Password, two-factor, and passkey security settings.
  */
 export default function Security({
+    ssoLinkUrl,
     canManageTwoFactor = false,
     canManagePasskeys = false,
     requiresConfirmation = false,
@@ -384,6 +386,13 @@ export default function Security({
                         </>
                     ) : null}
                 </div>
+                {ssoLinkUrl && (
+                    <Form action={ssoLinkUrl} method="post">
+                        <Button variant="outline">
+                            {t('auth.ssoLink.confirm')}
+                        </Button>
+                    </Form>
+                )}
             </SettingsLayout>
         </AppLayout>
     );

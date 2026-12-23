@@ -320,6 +320,9 @@
         "fixHighlightedFields": "Markierte Felder korrigieren"
     },
     "auth": {
+        "ssoLink": {
+            "confirm": "SSO verknüpfen"
+        },
         "setup": {
             "title": "Externa einrichten",
             "description": "Erstellen Sie die erste Organisation und das zugehörige Inhaberkonto.",

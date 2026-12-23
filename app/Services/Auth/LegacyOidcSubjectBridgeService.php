@@ -6,6 +6,7 @@ namespace App\Services\Auth;
 
 use App\Models\User;
 use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Support\Facades\DB;
 use Qiick\Oidc\Data\AuthenticatedIdentityData;
 use Qiick\Oidc\Events\OidcIdentityLinkedEvent;
 use Qiick\Oidc\Models\UserIdentity;
@@ -34,6 +35,7 @@ final readonly class LegacyOidcSubjectBridgeService
 {
     public function __construct(
         private OidcLegacyImportIssuerService $legacyImportIssuer,
+        private OidcEmailOwnershipService $emailOwnership,
     ) {}
 
     /**
@@ -60,7 +62,7 @@ final readonly class LegacyOidcSubjectBridgeService
 
         $user = $this->userWithExactLegacySubject($identity->subject);
 
-        if ($user === null) {
+        if ($user === null || ! $this->emailOwnership->hasMatchingVerifiedClaim($user, $identity->claims)) {
             return;
         }
 
@@ -71,20 +73,15 @@ final readonly class LegacyOidcSubjectBridgeService
             return;
         }
 
-        $email = $identity->claim('email');
-        $emailAtLink = is_string($email) && filter_var(trim($email), FILTER_VALIDATE_EMAIL) !== false
-            ? mb_strtolower(trim($email))
-            : null;
-
         try {
-            // No wrapping transaction: a concurrent login's insert must stay visible when this
-            // create hits the unique index, so the package login can find the winner's row.
-            $linkedIdentity = UserIdentity::query()->create([
+            // A savepoint lets PostgreSQL continue the login transaction after a duplicate insert.
+            $linkedIdentity = DB::transaction(fn (): UserIdentity => UserIdentity::query()->create([
                 'user_id' => $user->id,
                 'issuer' => $identity->issuer,
                 'subject' => $identity->subject,
-                'email_at_link' => $emailAtLink,
-            ]);
+                'email_at_link' => User::normaliseEmail($user->email),
+                'email_verified_at_link' => true,
+            ]));
         } catch (UniqueConstraintViolationException) {
             // Concurrent login already wrote this (issuer, subject); package login will find it.
             return;

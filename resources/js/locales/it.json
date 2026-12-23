@@ -325,6 +325,9 @@
         "fixHighlightedFields": "Correggi i campi evidenziati"
     },
     "auth": {
+        "ssoLink": {
+            "confirm": "Collega SSO"
+        },
         "setup": {
             "title": "Configura Externa",
             "description": "Crea la prima organizzazione e il suo account proprietario.",

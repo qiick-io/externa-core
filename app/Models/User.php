@@ -4,10 +4,11 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use App\Actions\Auth\ConfirmSsoEmailOwnershipAction;
 use App\Actions\DeleteBrowserSessionsAction;
-use App\Actions\RevokeUnprovenUserCredentialsAction;
 use App\Services\Api\ApiKeyOwnerLifecycleService;
 use App\Services\Api\UserRelationColumnService;
+use App\Services\Auth\OidcEmailOwnershipService;
 use App\Services\Users\UserIdentifierDatesService;
 use App\Traits\LogsApplicationActivityTrait;
 use App\Traits\NormalisesUserEmailTrait;
@@ -30,6 +31,7 @@ use Laravel\Ai\Concerns\HasConversations;
 use Laravel\Fortify\Contracts\PasskeyUser;
 use Laravel\Fortify\PasskeyAuthenticatable;
 use Laravel\Fortify\TwoFactorAuthenticatable;
+use Qiick\Oidc\Models\UserIdentity;
 use Spatie\Activitylog\Support\LogOptions;
 use Spatie\Permission\Traits\HasRoles;
 
@@ -47,7 +49,7 @@ use Spatie\Permission\Traits\HasRoles;
     'last_login_ip',
     'password',
 ])]
-#[Hidden(['password', 'two_factor_secret', 'two_factor_recovery_codes', 'remember_token', 'email_ownership_verified_at', 'is_email_verification_exempt', 'is_password_set_by_email_reset', 'is_passkey_sign_in_suspended', 'browser_session_version', 'email_set_at', 'username_set_at'])]
+#[Hidden(['password', 'two_factor_secret', 'two_factor_recovery_codes', 'remember_token', 'email_change_version', 'is_email_change_pending', 'is_two_factor_from_previous_email', 'email_ownership_verified_at', 'is_email_verification_exempt', 'is_password_set_by_email_reset', 'is_passkey_sign_in_suspended', 'browser_session_version', 'email_set_at', 'username_set_at'])]
 /**
  * Authenticated application user with roles, groups, soft deletes, and AI conversations.
  *
@@ -75,6 +77,10 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
         'last_name' => null,
         'username' => null,
         'oidc_sub' => null,
+        'email_change_version' => null,
+        'is_email_change_pending' => false,
+        'is_two_factor_from_previous_email' => false,
+        'is_sso_auto_link_allowed' => false,
         'email_verified_at' => null,
         'phone' => null,
         'locale' => 'en',
@@ -146,6 +152,9 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
     {
         return [
             'is_active' => 'boolean',
+            'is_sso_auto_link_allowed' => 'boolean',
+            'is_email_change_pending' => 'boolean',
+            'is_two_factor_from_previous_email' => 'boolean',
             'email_verified_at' => 'datetime',
             'email_set_at' => 'datetime',
             'username_set_at' => 'datetime',
@@ -156,6 +165,60 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
             'two_factor_confirmed_at' => 'datetime',
             'last_login_at' => 'datetime',
         ];
+    }
+
+    /**
+     * Commit the address change and removal of its old SSO links together.
+     *
+     * @param  Builder<static>  $query
+     */
+    protected function performUpdate(Builder $query): bool
+    {
+        if (! $this->isDirty('email')) {
+            return parent::performUpdate($query);
+        }
+
+        $changes = $this->getDirty();
+
+        return $this->getConnection()->transaction(function () use ($query, $changes): bool {
+            $current = $this->newQueryWithoutScopes()->whereKey($this->getKey())->lockForUpdate()->first();
+            if ($current === null) {
+                return false;
+            }
+
+            $this->setRawAttributes($current->getAttributes(), true);
+            $this->setRawAttributes(array_replace($this->getAttributes(), $changes));
+
+            $hasEmailChanged = self::normaliseEmail($current->email) !== self::normaliseEmail($this->email);
+            if ($hasEmailChanged) {
+                $this->clearUnconfirmedTwoFactor();
+                $this->forceFill([
+                    'email_verified_at' => null,
+                    'email_ownership_verified_at' => null,
+                    'is_password_set_by_email_reset' => false,
+                    'is_sso_auto_link_allowed' => false,
+                    'oidc_sub' => null,
+                    'email_change_version' => (string) Str::uuid(),
+                    'is_email_change_pending' => true,
+                    'is_two_factor_from_previous_email' => $current->hasEnabledTwoFactorAuthentication(),
+                ]);
+            }
+
+            $isSaved = parent::performUpdate($query);
+            if ($isSaved && $hasEmailChanged) {
+                app(OidcEmailOwnershipService::class)->revokeStaleLinks($this, $current->email);
+            }
+
+            return $isSaved;
+        }, 3);
+    }
+
+    /**
+     * @return HasMany<UserIdentity, $this>
+     */
+    public function ssoIdentities(): HasMany
+    {
+        return $this->hasMany(UserIdentity::class);
     }
 
     public function hasVerifiedEmail(): bool
@@ -174,50 +237,20 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
     }
 
     /**
-     * Preserve the public email timestamp and record proof for the address in the signed request.
+     * Fortify calls this after accepting the signed mailbox verification.
      */
     public function markEmailAsVerified(): bool
     {
-        return $this->recordEmailVerification(shouldRevokeTotp: false);
+        return app(ConfirmSsoEmailOwnershipAction::class)->execute($this);
     }
 
     /** The operator can retire earlier factors after independently confirming the mailbox. */
     public function markEmailAsVerifiedByOperator(): bool
     {
-        return $this->recordEmailVerification(shouldRevokeTotp: true);
+        return app(ConfirmSsoEmailOwnershipAction::class)->execute($this, isOperatorVerification: true);
     }
 
-    private function recordEmailVerification(bool $shouldRevokeTotp): bool
-    {
-        return $this->getConnection()->transaction(function () use ($shouldRevokeTotp): bool {
-            $user = static::query()->whereKey($this->getKey())->lockForUpdate()->first();
-
-            if ($user === null || ! $user->is_active || $user->email !== $this->getRawOriginal('email')) {
-                return false;
-            }
-
-            if ($user->hasVerifiedEmail()) {
-                return true;
-            }
-
-            $user->clearUnconfirmedTwoFactor();
-            app(RevokeUnprovenUserCredentialsAction::class)->execute(
-                $user,
-                shouldRevokeApiCredentials: false,
-                shouldRevokeTotp: $shouldRevokeTotp,
-            );
-            $this->setRawAttributes($user->getAttributes(), sync: true);
-            $verifiedAt = $this->freshTimestamp();
-
-            return $this->forceFill([
-                'email_verified_at' => $user->email_verified_at ?? $verifiedAt,
-                'email_ownership_verified_at' => $verifiedAt,
-                'is_passkey_sign_in_suspended' => false,
-            ])->save();
-        });
-    }
-
-    private function clearUnconfirmedTwoFactor(): void
+    public function clearUnconfirmedTwoFactor(): void
     {
         if ($this->two_factor_confirmed_at === null) {
             $this->forceFill([
@@ -244,21 +277,15 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
         });
 
         static::updating(function (User $user): void {
-            if ($user->isDirty('email')) {
-                $user->email_verified_at = null;
-                $user->clearUnconfirmedTwoFactor();
-                // Clear 1.5.13 eligibility too, so reverting the code cannot trust the new address.
-                if ($user->getRawOriginal('is_sso_auto_link_allowed')) {
-                    $user->forceFill(['is_sso_auto_link_allowed' => false]);
-                }
+            if ($user->isDirty('two_factor_secret')) {
+                $user->is_two_factor_from_previous_email = false;
             }
 
-            if (($user->isDirty('email') || ($user->isDirty('email_verified_at') && $user->email_verified_at === null))
-                && $user->getRawOriginal('email_ownership_verified_at') !== null) {
+            if ($user->isDirty('email_verified_at') && $user->email_verified_at === null) {
                 $user->email_ownership_verified_at = null;
             }
 
-            if (($user->isDirty('password') || $user->isDirty('email')) && $user->getRawOriginal('is_password_set_by_email_reset')) {
+            if ($user->isDirty('password') && $user->getRawOriginal('is_password_set_by_email_reset')) {
                 $user->is_password_set_by_email_reset = false;
             }
 

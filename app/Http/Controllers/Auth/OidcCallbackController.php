@@ -9,7 +9,9 @@ use App\Http\Middleware\RequireRecentAuthenticationMiddleware;
 use App\Models\User;
 use App\Services\Auth\IdentityConfirmationOidcService;
 use App\Services\Auth\LegacyOidcSubjectBridgeService;
+use App\Services\Auth\OidcEmailOwnershipService;
 use App\Services\Auth\OidcSignInService;
+use App\Services\Auth\SsoRelinkingService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Config;
@@ -44,8 +46,10 @@ final class OidcCallbackController extends Controller
         ProviderConfigurationRepositoryContract $configurationRepository,
         AuthorizationCodeFlowService $authorizationCodeFlow,
         LegacyOidcSubjectBridgeService $legacySubjectBridge,
+        OidcEmailOwnershipService $emailOwnership,
         OidcSignInService $signIn,
         LoginResponseContract $loginResponse,
+        SsoRelinkingService $links,
     ): Response {
         abort_unless($configurationRepository->isEnabled(), 404);
 
@@ -57,18 +61,37 @@ final class OidcCallbackController extends Controller
 
         try {
             $identity = $authorizationCodeFlow->handleCallback($request);
-            $legacySubjectBridge->promoteIfNeeded($identity);
 
-            if (is_array($stepUp)) {
-                return $this->completeStepUp($request, $identity, $stepUp, app(OidcLoginService::class), $loginResponse);
+            // Only a signed-in user who started from settings can relink.
+            $actor = $request->user();
+            if (! is_array($stepUp) && $actor instanceof User) {
+                $email = $identity->claim('email');
+                $isVerified = in_array($identity->claim('email_verified'), [true, 'true'], true);
+                $linked = $links->completeSettingsLink(
+                    $request,
+                    $actor,
+                    $identity->issuer,
+                    $configurationRepository->configuration()->clientId,
+                    $identity->subject,
+                    $isVerified && is_string($email) ? $email : null,
+                );
+
+                return match ($linked) {
+                    true => to_route('security.edit'),
+                    false => to_route('security.edit')->withErrors(['email' => __('The SSO link request expired or is no longer available.')]),
+                    null => redirect(Config::string('oidc.home', '/')),
+                };
             }
 
-            // S2: ordinary login while already signed in must not replace the session user.
-            if ($request->user() instanceof User) {
-                return redirect(Config::string('oidc.home', '/'));
-            }
+            $secondFactorChallenge = $emailOwnership->authenticate($identity, function () use ($request, $identity, $stepUp, $signIn, $loginResponse, $legacySubjectBridge): ?Response {
+                $legacySubjectBridge->promoteIfNeeded($identity);
 
-            $secondFactorChallenge = $signIn->login($request, $identity);
+                if (is_array($stepUp)) {
+                    return $this->completeStepUp($request, $identity, $stepUp, app(OidcLoginService::class), $loginResponse);
+                }
+
+                return $signIn->login($request, $identity);
+            });
         } catch (OidcException $exception) {
             return PackageOidcCallbackController::backToLogin($exception);
         }
