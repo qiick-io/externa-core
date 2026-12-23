@@ -71,8 +71,10 @@ it('stops a purge that waits for a lock, restores the session and lets the next 
 
     try {
         config(['activitylog.activity_model' => $purgeActivity::class]);
+        // By primary key: a scan of the small table would lock every entry, and block the recorded outcome too.
+        $blockedId = (clone $row)->value('id');
         $blocker->beginTransaction();
-        (clone $row)->lockForUpdate()->first();
+        $blocker->table('activity_log')->where('id', $blockedId)->lockForUpdate()->first();
         $startedAt = microtime(true);
 
         expect(fn () => app(PruneActivityLogAction::class)->execute())->toThrow(ActivityPurgeStoppedException::class)
