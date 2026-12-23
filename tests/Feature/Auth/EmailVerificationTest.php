@@ -1,6 +1,7 @@
 <?php
 
 use App\Models\User;
+use App\Services\Settings\SettingsRepositoryService;
 use Illuminate\Auth\Events\Verified;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\URL;
@@ -17,6 +18,26 @@ test('email verification screen can be rendered', function () {
     $response = $this->actingAs($user)->get(route('verification.notice'));
 
     $response->assertOk();
+});
+
+test('email can be verified before enrolling a required second factor', function () {
+    app(SettingsRepositoryService::class)->set(
+        SettingsRepositoryService::SCOPE_PROJECT,
+        'project',
+        'two_factor_required',
+        true,
+    );
+    $user = User::factory()->unverified()->create();
+
+    $this->actingAs($user)->get(route('verification.notice'))->assertOk();
+    $verificationUrl = URL::temporarySignedRoute('verification.verify', now()->addMinutes(10), [
+        'id' => $user->id,
+        'hash' => sha1($user->email),
+    ]);
+
+    $this->get($verificationUrl)->assertRedirect();
+    expect($user->fresh()->hasVerifiedEmail())->toBeTrue();
+    $this->get(route('dashboard'))->assertRedirect(route('security.edit'));
 });
 
 test('email can be verified', function () {

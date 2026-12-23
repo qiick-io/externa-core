@@ -17,7 +17,8 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
  * Dispatch through the release's real HTTP middleware in-process. Each probe
- * rolls back writes, usage timestamps, and audit entries before the next one.
+ * rolls back writes, usage timestamps, and audit entries unless the probe is
+ * completing verification for a disposable fixture account.
  *
  * @param  array<string, string>  $headers
  * @param  array<string, mixed>|null  $payload

@@ -176,9 +176,15 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
         static::updating(function (User $user): void {
             if ($user->isDirty('email')) {
                 $user->email_verified_at = null;
-                if ($user->getRawOriginal('email_ownership_verified_at') !== null) {
-                    $user->email_ownership_verified_at = null;
+                // Clear 1.5.13 eligibility too, so reverting the code cannot trust the new address.
+                if ($user->getRawOriginal('is_sso_auto_link_allowed')) {
+                    $user->forceFill(['is_sso_auto_link_allowed' => false]);
                 }
+            }
+
+            if (($user->isDirty('email') || ($user->isDirty('email_verified_at') && $user->email_verified_at === null))
+                && $user->getRawOriginal('email_ownership_verified_at') !== null) {
+                $user->email_ownership_verified_at = null;
             }
 
             if ($user->isDirty('password') || ($user->isDirty('is_active') && ! $user->is_active)) {

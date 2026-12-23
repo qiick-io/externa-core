@@ -456,10 +456,10 @@ function verifyGateEmailOwnership(HttpKernel $kernel, array $fixture): array
             'hash' => sha1($user->getEmailForVerification()),
         ]);
         $verificationPath = substr($verificationLink, strlen('http://localhost'));
-        gateRequest($kernel, 'GET', $verificationPath, '127.24.0.1', null, $user->getKey(), shouldPersist: true);
+        $response = gateRequest($kernel, 'GET', $verificationPath, '127.24.0.1', null, $user->getKey(), shouldPersist: true);
 
         if (! $user->refresh()->hasVerifiedEmail()) {
-            $violations[] = 'Fixture user '.$user->getKey().' could not verify the email address after upgrade.';
+            $violations[] = 'Fixture user '.$user->getKey().' could not verify the email address after upgrade (HTTP '.$response['status'].').';
         }
     });
 
