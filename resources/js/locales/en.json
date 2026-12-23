@@ -322,6 +322,9 @@
         "fixHighlightedFields": "Fix the highlighted fields"
     },
     "auth": {
+        "ssoLink": {
+            "confirm": "Link SSO"
+        },
         "setup": {
             "title": "Set up Externa",
             "description": "Create the first organisation and its owner.",

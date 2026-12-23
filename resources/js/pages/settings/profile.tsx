@@ -130,6 +130,7 @@ export default function Profile({
     ]);
 
     const breadcrumbs: BreadcrumbItem[] = [
+        { title: t('settings.layout.title'), href: edit() },
         {
             title: t('settings.profile.breadcrumb'),
             href: edit(),

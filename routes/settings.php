@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 /**
  * Account settings routes.
  *
@@ -9,6 +11,7 @@
 
 use App\Enums\PermissionEnum;
 use App\Http\Controllers\Auth\IdentityConfirmationCallbackController;
+use App\Http\Controllers\Auth\SsoLinkController;
 use App\Http\Controllers\Settings\AiToolSettingsController;
 use App\Http\Controllers\Settings\AppearanceSettingsController;
 use App\Http\Controllers\Settings\AppearanceSidebarSettingsController;
@@ -76,6 +79,11 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('settings/security', [SecurityController::class, 'edit'])
         ->middleware(RequireRecentAuthenticationMiddleware::class)
         ->name('security.edit');
+
+    // Password confirmation returns to this URL with GET. Linking still starts on POST.
+    Route::get('settings/security/sso-link', fn () => to_route('security.edit'));
+    Route::post('settings/security/sso-link', [SsoLinkController::class, 'start'])
+        ->middleware(['password.confirm', 'throttle:10,1'])->name('sso-link.start');
 
     Route::put('settings/password', [SecurityController::class, 'update'])
         ->middleware('throttle:6,1')

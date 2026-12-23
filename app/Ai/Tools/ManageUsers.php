@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Ai\Tools;
 
+use App\Actions\SendProvisionedUserVerificationAction;
 use App\Actions\Users\UpdateOwnProfileAction;
 use App\Ai\Concerns\ChecksAiPermissionsTrait;
 use App\Ai\Concerns\LogsAiToolUseTrait;
@@ -231,6 +232,7 @@ class ManageUsers implements Approvable, ClassifiesToolActionsContract, Tool
             return $roleError ?? 'Error: The user could not be created.';
         }
 
+        app(SendProvisionedUserVerificationAction::class)->execute($user);
         $this->logAiMutation($user, 'create_user');
         $user->load('roles:id,name');
 

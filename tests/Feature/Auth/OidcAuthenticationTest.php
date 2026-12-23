@@ -4,25 +4,31 @@ declare(strict_types=1);
 
 use App\Ai\Tools\ManageUsers;
 use App\Enums\RoleEnum;
+use App\Http\Middleware\EnsureActiveBrowserUserMiddleware;
 use App\Http\Middleware\RequireSensitiveIdentityMiddleware;
 use App\Http\Middleware\ThrottleAuthSensitiveMiddleware;
 use App\Models\Role;
 use App\Models\User;
 use App\Services\Auth\LegacyOidcSubjectBridgeService;
 use App\Services\Auth\OidcBreakGlassPolicyService;
+use App\Services\Auth\OidcEmailOwnershipService;
 use App\Services\Auth\OidcLegacyImportIssuerService;
 use App\Services\Settings\ProjectSettingsService;
 use App\Services\Settings\SettingsRepositoryService;
 use App\Services\Users\UserEmailNormalisationService;
 use Database\Seeders\PermissionSeeder;
 use Database\Seeders\RoleSeeder;
+use Illuminate\Auth\Notifications\VerifyEmail;
 use Illuminate\Console\Scheduling\Event;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Password;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Str;
@@ -31,7 +37,10 @@ use Inertia\Testing\AssertableInertia;
 use Laravel\Ai\Tools\Request;
 use Laravel\Fortify\Features;
 use Qiick\Oidc\Data\AuthenticatedIdentityData;
+use Qiick\Oidc\Enums\LoginRefusalReasonEnum;
+use Qiick\Oidc\Exceptions\LoginRefusedException;
 use Qiick\Oidc\Models\UserIdentity;
+use Qiick\Oidc\Services\SsoOnlyModeService;
 use Qiick\Oidc\Testing\FakeIdentityProvider;
 use Tests\TestCase;
 
@@ -87,7 +96,12 @@ function signInThroughSso(TestCase $testCase, FakeIdentityProvider $identityProv
 
 function linkIdentity(User $user, string $subject, string $issuer = FAKE_ISSUER): UserIdentity
 {
-    return UserIdentity::query()->create(['user_id' => $user->id, 'issuer' => $issuer, 'subject' => $subject]);
+    return UserIdentity::query()->create([
+        'user_id' => $user->id,
+        'issuer' => $issuer,
+        'subject' => $subject,
+        'email_at_link' => $user->email,
+    ]);
 }
 
 it('answers 404 on the redirect, callback and back-channel logout routes while SSO is off', function (Closure $arrange) {
@@ -160,7 +174,8 @@ it('signs in a user who only has a legacy oidc_sub and creates an identity row',
 
     signInThroughSso($this, $identityProvider, [
         'sub' => 'sub-legacy-only',
-        'email' => 'nobody@example.com',
+        'email' => 'legacy@example.com',
+        'email_verified' => true,
     ])->assertRedirect();
 
     $this->assertAuthenticatedAs($user);
@@ -346,6 +361,306 @@ it('requires local email ownership verification for an automatic link', function
 
     $this->assertGuest();
     expect(UserIdentity::query()->count())->toBe(0);
+});
+
+it('requires mailbox proof even with the legacy administrator eligibility flag', function () {
+    $identityProvider = FakeIdentityProvider::fake(issuer: FAKE_ISSUER, clientId: 'externa-app');
+    enableOidc(['oidc_auto_link' => true]);
+    $user = User::factory()->unverified()->create(['is_sso_auto_link_allowed' => true]);
+
+    signInThroughSso($this, $identityProvider, [
+        'sub' => 'eligible-subject',
+        'email' => $user->email,
+        'email_verified' => true,
+    ])->assertRedirect(route('login'))
+        ->assertSessionHasErrors(['email' => 'Verify your local account email before linking it to SSO.']);
+
+    $this->assertGuest();
+    expect($user->ssoIdentities()->exists())->toBeFalse();
+});
+
+it('requires the mailbox of an administrator-created member to be verified before first SSO sign-in', function (bool $viaTool) {
+    config(['session.serialization' => 'json']);
+    Notification::fake();
+    $this->confirmSensitiveRequests();
+    $identityProvider = FakeIdentityProvider::fake(issuer: FAKE_ISSUER, clientId: 'externa-app');
+    enableOidc(['oidc_auto_link' => true]);
+    $administrator = User::factory()->create();
+    $administrator->assignRole(RoleEnum::SuperAdmin->value);
+    $this->actingAs($administrator);
+    if ($viaTool) {
+        config(['ai.tools.destructive_enabled' => true]);
+        $result = (string) (new ManageUsers)->handle(new Request([
+            'action' => 'create',
+            'first_name' => 'Member',
+            'email' => 'provisioned@example.com',
+        ]));
+        expect($result)->toContain('"ok": true');
+    } else {
+        $this->post(route('users.store'), [
+            'first_name' => 'Member',
+            'email' => 'provisioned@example.com',
+            'password' => 'harbour-copper-lantern',
+            'role_ids' => [Role::factory()->create()->id],
+        ])->assertSessionHasNoErrors()->assertRedirect(route('users.index'));
+    }
+    $user = User::query()->where('email', 'provisioned@example.com')->sole();
+    expect($user->hasVerifiedEmail())->toBeFalse();
+    Notification::assertSentTo($user, VerifyEmail::class);
+    $this->post(route('logout'));
+
+    $providerClaims = ['sub' => 'first-sign-in', 'email' => $user->email, 'email_verified' => true];
+    signInThroughSso($this, $identityProvider, $providerClaims)->assertRedirect(route('login'))
+        ->assertSessionHasErrors(['email' => 'Verify your local account email before linking it to SSO.']);
+    $this->assertGuest();
+    expect($user->ssoIdentities()->exists())->toBeFalse();
+
+    $verificationUrl = URL::temporarySignedRoute('verification.verify', now()->addMinutes(10), [
+        'id' => $user->id,
+        'hash' => sha1($user->email),
+    ]);
+    $this->actingAs($user)->get($verificationUrl)->assertRedirect();
+    expect($user->refresh()->hasVerifiedEmail())->toBeTrue();
+    $this->post(route('logout'));
+
+    signInThroughSso($this, $identityProvider, $providerClaims)->assertRedirect();
+    $this->assertAuthenticatedAs($user);
+    expect($user->ssoIdentities()->sole()->subject)->toBe('first-sign-in');
+})->with([false, true]);
+
+it('keeps SSO sign-in after a matching owner resets the password with auto-link off', function () {
+    $identityProvider = FakeIdentityProvider::fake(issuer: FAKE_ISSUER, clientId: 'externa-app');
+    enableOidc(['oidc_auto_link' => false, 'oidc_only' => true]);
+    $user = User::factory()->create(['email' => 'sso-owner@example.com']);
+    linkIdentity($user, 'sso-owner');
+
+    $this->post(route('password.update'), [
+        'email' => $user->email,
+        'token' => Password::broker()->createToken($user),
+        'password' => 'harbour-copper-lantern',
+        'password_confirmation' => 'harbour-copper-lantern',
+    ])->assertSessionHasNoErrors()->assertRedirect(route('login'));
+
+    signInThroughSso($this, $identityProvider, ['sub' => 'sso-owner'])->assertRedirect();
+    $this->assertAuthenticatedAs($user);
+});
+
+it('retries a first sign-in when the same subject was linked concurrently', function (bool $isUniqueError) {
+    $user = User::factory()->create(['email' => 'first-login@example.com']);
+    linkIdentity($user, 'shared-subject');
+    $identity = new AuthenticatedIdentityData(
+        issuer: FAKE_ISSUER,
+        subject: 'shared-subject',
+        claims: ['email' => $user->email, 'email_verified' => true],
+        idToken: 'unused',
+        accessToken: 'unused',
+        sessionId: null,
+    );
+
+    $attempts = 0;
+    $result = app(OidcEmailOwnershipService::class)->authenticate($identity, function () use (&$attempts, $isUniqueError, $user): User {
+        if (++$attempts === 1) {
+            if ($isUniqueError) {
+                throw new UniqueConstraintViolationException('testing', 'insert into user_identities', [], new RuntimeException('duplicate key'));
+            }
+
+            throw new LoginRefusedException(LoginRefusalReasonEnum::LinkedToAnotherIdentity);
+        }
+
+        return $user;
+    });
+
+    expect($attempts)->toBe(2)->and($result->is($user))->toBeTrue();
+})->with([true, false]);
+
+it('confirms sensitive actions for an imported user whose provider asserts email in UserInfo', function (bool $firstSignsIn) {
+    $this->confirmSensitiveRequests(false);
+    Cache::put('health-badge', ['status' => 'ok', 'label' => 'OK']);
+    $identityProvider = FakeIdentityProvider::fake(issuer: FAKE_ISSUER, clientId: 'externa-app');
+    enableOidc();
+    $user = User::factory()->create(['email' => 'userinfo@example.com']);
+    $user->assignRole(RoleEnum::SuperAdmin->value);
+    $link = UserIdentity::query()->create([
+        'user_id' => $user->id,
+        'issuer' => FAKE_ISSUER,
+        'subject' => 'userinfo-subject',
+        'link_method' => 'legacy_import',
+    ]);
+    $authorize = function (string $url) use ($identityProvider, $user): string {
+        parse_str((string) parse_url($url, PHP_URL_QUERY), $parameters);
+        $claims = $identityProvider->idTokenClaims([
+            'sub' => 'userinfo-subject',
+            'nonce' => $parameters['nonce'],
+            'amr' => ['mfa'],
+        ]);
+        unset($claims['email'], $claims['email_verified']);
+        $identityProvider->modifyTokenResponseUsing(function (array $response) use ($identityProvider, $claims): array {
+            $response['id_token'] = $identityProvider->sign($claims);
+
+            return $response;
+        });
+
+        return $identityProvider->authorize($url, ['sub' => 'userinfo-subject'], [
+            'email' => $user->email,
+            'email_verified' => true,
+        ]);
+    };
+
+    if ($firstSignsIn) {
+        $url = (string) $this->get(route('oidc.redirect'))->assertRedirect()->headers->get('Location');
+        $this->get($authorize($url))->assertRedirect();
+        $this->assertAuthenticatedAs($user);
+        expect($link->refresh()->email_at_link)->toBe($user->email)
+            ->and($link->email_verified_at_link)->toBeTrue();
+    }
+
+    $this->actingAs($user)->withSession([Auth::guard('web')->getName() => $user->id]);
+    $challenge = $this->postJson(route('permissions.store'), ['name' => 'can-review-content'])->assertStatus(423);
+    $cookie = $challenge->getCookie(config()->string('session.cookie'), false);
+    $this->withCredentials()->withUnencryptedCookie($cookie->getName(), $cookie->getValue());
+    $confirmation = $this->postJson(route('access.step-up.begin'), [
+        'context' => $challenge->json('context'),
+        'method' => 'identity_provider',
+    ])->assertOk();
+    $this->get($authorize($confirmation->json('redirect')))->assertOk();
+
+    $this->postJson(route('identity-confirmation.result'), ['attempt' => $confirmation->json('attempt')])
+        ->assertOk()->assertJsonStructure(['proof']);
+})->with([true, false]);
+
+it('does not automatically relink a changed address after mailbox proof', function (bool $viaReset) {
+    config(['session.serialization' => 'json']);
+    $identityProvider = FakeIdentityProvider::fake(issuer: FAKE_ISSUER, clientId: 'externa-app');
+    enableOidc(['oidc_auto_link' => true]);
+    $user = User::factory()->create();
+    $user->update(['email' => 'new-mailbox@example.com']);
+
+    if ($viaReset) {
+        $this->post(route('password.update'), [
+            'email' => $user->email,
+            'token' => Password::broker()->createToken($user),
+            'password' => 'new-mailbox-password',
+            'password_confirmation' => 'new-mailbox-password',
+        ])->assertSessionHasNoErrors();
+    } else {
+        expect($user->markEmailAsVerified())->toBeTrue();
+    }
+
+    signInThroughSso($this, $identityProvider, [
+        'sub' => 'new-subject',
+        'email' => $user->email,
+        'email_verified' => true,
+    ])->assertRedirect(route('login'));
+    $this->assertGuest();
+    expect($user->ssoIdentities()->exists())->toBeFalse();
+})->with([true, false]);
+
+it('relinks from confirmed settings using a freshly read JSON session', function () {
+    config(['session.driver' => 'database', 'session.serialization' => 'json']);
+    $this->confirmSensitiveRequests(false);
+    Cache::put('health-badge', ['status' => 'ok', 'label' => 'OK'], now()->addHour());
+    $identityProvider = FakeIdentityProvider::fake(issuer: FAKE_ISSUER, clientId: 'externa-app');
+    enableOidc(['oidc_auto_link' => false]);
+    $user = User::factory()->create();
+    $user->update(['email' => 'changed@example.com']);
+    expect($user->markEmailAsVerified())->toBeTrue();
+    $this->actingAs($user)->withSession([
+        Auth::guard('web')->getName() => $user->id,
+        EnsureActiveBrowserUserMiddleware::SESSION_VERSION_KEY => $user->getRawOriginal('browser_session_version'),
+        'auth.password_confirmed_at' => now()->getTimestamp(),
+    ]);
+    $start = $this->post(route('sso-link.start'))->assertRedirect();
+    $url = (string) $start->headers->get('Location');
+    $cookie = $start->getCookie(config()->string('session.cookie'), false);
+    $this->withUnencryptedCookie($cookie->getName(), $cookie->getValue());
+    app('auth')->forgetGuards();
+    app('session')->forgetDrivers();
+    app()->forgetInstance('session.store');
+
+    $this->get($identityProvider->authorize($url, [
+        'sub' => 'settings-subject',
+        'email' => $user->email,
+        'email_verified' => true,
+    ]))->assertRedirect(route('security.edit'))->assertSessionHasNoErrors();
+    expect($user->ssoIdentities()->sole()->subject)->toBe('settings-subject');
+    $this->assertAuthenticatedAs($user);
+});
+
+it('lets an operator relink in SSO-only mode after mailbox recovery', function () {
+    config(['session.serialization' => 'json']);
+    $identityProvider = FakeIdentityProvider::fake(issuer: FAKE_ISSUER, clientId: 'externa-app');
+    enableOidc(['oidc_auto_link' => false, 'oidc_only' => true]);
+    expect(app(SsoOnlyModeService::class)->isActive())->toBeTrue();
+    $user = User::factory()->create();
+    $user->update(['email' => 'changed@example.com']);
+
+    $this->artisan('externa:relink-sso', ['email' => $user->email, 'subject' => 'new-subject'])->assertFailed();
+    $this->post(route('password.update'), [
+        'email' => $user->email,
+        'token' => Password::broker()->createToken($user),
+        'password' => 'new-mailbox-password',
+        'password_confirmation' => 'new-mailbox-password',
+    ])->assertSessionHasNoErrors();
+    $this->artisan('externa:relink-sso', ['email' => $user->email, 'subject' => 'new-subject'])->assertSuccessful();
+    $this->artisan('externa:relink-sso', ['email' => $user->email, 'subject' => 'different-subject'])->assertFailed();
+
+    signInThroughSso($this, $identityProvider, [
+        'sub' => 'new-subject',
+        'email' => $user->email,
+        'email_verified' => true,
+    ])->assertRedirect();
+    $this->assertAuthenticatedAs($user);
+});
+
+it('clears the previous break-glass TOTP on password recovery for a changed mailbox', function () {
+    config(['session.serialization' => 'json']);
+    enableOidc(['oidc_only' => true]);
+    $user = User::factory()->withTwoFactor()->create();
+    $user->assignRole(RoleEnum::SuperAdmin->value);
+    $user->update(['email' => 'new-breakglass@example.com']);
+
+    $this->post(route('password.update'), [
+        'email' => $user->email,
+        'token' => Password::broker()->createToken($user),
+        'password' => 'new-mailbox-password',
+        'password_confirmation' => 'new-mailbox-password',
+    ])->assertSessionHasNoErrors();
+
+    expect($user->refresh()->two_factor_secret)->toBeNull()
+        ->and($user->two_factor_recovery_codes)->toBeNull()
+        ->and($user->two_factor_confirmed_at)->toBeNull()
+        ->and($user->is_email_change_pending)->toBeFalse();
+
+    $this->artisan('externa:relink-sso', ['email' => $user->email, 'subject' => 'recovered-admin'])->assertSuccessful();
+    expect($user->ssoIdentities()->sole()->subject)->toBe('recovered-admin');
+});
+
+it('keeps password break-glass protected by its original TOTP after signed mailbox verification', function () {
+    config(['session.serialization' => 'json']);
+    enableOidc(['oidc_only' => true]);
+    $user = User::factory()->withTwoFactor()->create();
+    $user->assignRole(RoleEnum::SuperAdmin->value);
+    $secret = $user->two_factor_secret;
+    $user->update(['email' => 'new-breakglass@example.com']);
+    expect($user->markEmailAsVerified())->toBeTrue();
+
+    expect($user->refresh()->two_factor_secret)->toBe($secret)
+        ->and($user->is_email_change_pending)->toBeFalse();
+    $this->post(route('login.store'), ['email' => $user->email, 'password' => 'password'])
+        ->assertRedirect(route('two-factor.login'));
+    expect(session('login.id'))->toBe($user->id);
+    $this->assertGuest();
+});
+
+it('refuses a stored SSO link bound to a different local address', function () {
+    $identityProvider = FakeIdentityProvider::fake(issuer: FAKE_ISSUER, clientId: 'externa-app');
+    enableOidc();
+    $user = User::factory()->create();
+    linkIdentity($user, 'stored-subject')->update(['email_at_link' => 'previous@example.com']);
+
+    signInThroughSso($this, $identityProvider, ['sub' => 'stored-subject'])->assertRedirect(route('login'));
+
+    $this->assertGuest();
 });
 
 it('links an account stored before the users standard whatever the case of either email', function () {
@@ -579,7 +894,7 @@ it('does not bridge under a new IdP after Settings switch even when the login is
 it('swallows a unique-index race when promoting a legacy subject', function () {
     enableOidc();
     rememberLegacyImportIssuer();
-    User::factory()->create(['oidc_sub' => 'sub-race']);
+    User::factory()->create(['oidc_sub' => 'sub-race', 'email' => 'race@example.com']);
 
     // Throw the unique-index exception without a real DB conflict: PostgreSQL would abort the
     // RefreshDatabase transaction on a real duplicate, and later assertions would fail.
@@ -595,7 +910,7 @@ it('swallows a unique-index race when promoting a legacy subject', function () {
     $identity = new AuthenticatedIdentityData(
         issuer: FAKE_ISSUER,
         subject: 'sub-race',
-        claims: ['sub' => 'sub-race', 'email' => 'race@example.com'],
+        claims: ['sub' => 'sub-race', 'email' => 'race@example.com', 'email_verified' => true],
         idToken: 'unused',
         accessToken: 'unused',
         sessionId: null,

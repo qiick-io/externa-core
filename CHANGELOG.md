@@ -15,6 +15,8 @@ Version source of truth: `composer.json` `version` (mirrored in `package.json`).
 
 ### Fixed
 
+- Every settings page starts its breadcrumb at a linked Settings crumb.
+
 - Sidebar unread badges sit on the same centre line as the nav label, and in the icon-only sidebar they sit on the icon corner (#1016).
 
 - Expired SSO logout revocations are pruned hourly while SSO is on. The schedule ignored the setting in **Settings → Authentication & security** and never ran.
@@ -36,6 +38,8 @@ Version source of truth: `composer.json` `version` (mirrored in `package.json`).
 - Dashboard overview: admin-only **instance health** card (#998). Current queue, scheduler, database, cache, disk, version and build, aligned with the shared app-ui card. The Health tab is unchanged. Only an instance super-admin receives the snapshot, including a grant that comes from an instance group. A failed-jobs count that hits the cap shows as `999+`.
 
 ### Security
+
+- Revoke SSO links tied to the previous address after an account email change or mailbox recovery. Keep existing links tied to the current address and clear stale factors on proof of a pending change. Relink through Account Settings or deployment administration (GHSA-xpm8-52gv-f6xj).
 
 - The personal data export lists the times of failed sign-ins, only after the account got its current email or username, so a person who takes over a freed one does not see earlier attempts on it. The new columns `users.email_set_at` and `users.username_set_at` record these dates.
 

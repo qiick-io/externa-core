@@ -17,6 +17,7 @@ import { useSettingsFormState } from '@/hooks/use-settings-form-state';
 import AppLayout from '@/layouts/app-layout';
 import SettingsLayout from '@/layouts/settings/layout';
 import { edit as editApi } from '@/routes/project/api';
+import { edit as editProfile } from '@/routes/profile';
 import type { BreadcrumbItem, ProjectSettingsForm } from '@/types';
 
 type ApiProjectSettings = Pick<
@@ -46,6 +47,7 @@ export default function ProjectApiSettingsPage({ project }: Props) {
         useSettingsFormState(initialForm);
 
     const breadcrumbs: BreadcrumbItem[] = [
+        { title: t('settings.layout.title'), href: editProfile() },
         {
             title: t('settings.project.apiNav.breadcrumb'),
             href: editApi(),

@@ -14,7 +14,6 @@ declare(strict_types=1);
  */
 return [
     'App\Actions\Deploy\TriggerDeployHooksAction',
-    'App\Actions\Fortify\ResetUserPassword',
     'App\Ai\Agents\AppAssistant',
     'App\Ai\Agents\ContentTranslator',
     'App\Ai\Concerns\ChecksAiPermissionsTrait',

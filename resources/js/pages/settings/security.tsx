@@ -23,9 +23,11 @@ import AppLayout from '@/layouts/app-layout';
 import SettingsLayout from '@/layouts/settings/layout';
 import { edit } from '@/routes/security';
 import { disable, enable } from '@/routes/two-factor';
+import { edit as editProfile } from '@/routes/profile';
 import type { BreadcrumbItem } from '@/types';
 
 type Props = {
+    ssoLinkUrl?: string | null;
     canManageTwoFactor?: boolean;
     requiresConfirmation?: boolean;
     twoFactorEnabled?: boolean;
@@ -37,6 +39,7 @@ type Props = {
  * Password, two-factor, and passkey security settings.
  */
 export default function Security({
+    ssoLinkUrl,
     canManageTwoFactor = false,
     canManagePasskeys = false,
     requiresConfirmation = false,
@@ -61,6 +64,7 @@ export default function Security({
     const [showSetupModal, setShowSetupModal] = useState<boolean>(false);
 
     const breadcrumbs: BreadcrumbItem[] = [
+        { title: t('settings.layout.title'), href: editProfile() },
         {
             title: t('settings.security.breadcrumb'),
             href: edit(),
@@ -382,6 +386,13 @@ export default function Security({
                         </>
                     ) : null}
                 </div>
+                {ssoLinkUrl && (
+                    <Form action={ssoLinkUrl} method="post">
+                        <Button variant="outline">
+                            {t('auth.ssoLink.confirm')}
+                        </Button>
+                    </Form>
+                )}
             </SettingsLayout>
         </AppLayout>
     );
