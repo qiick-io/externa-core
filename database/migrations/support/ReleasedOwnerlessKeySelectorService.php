@@ -330,7 +330,7 @@ final class ReleasedOwnerlessKeySelectorService
             $scopes = [];
         }
 
-        $slugs = json_decode((string) $credential->collection_slugs, true);
+        $slugs = ReleasedCredentialSnapshot::storedCollectionSlugs($credential->collection_slugs);
         $collection = in_array('collections:write', $scopes, true) ? ['create', 'read', 'update', 'delete']
             : (in_array('collections:read', $scopes, true) ? ['read'] : []);
         $files = in_array('files:write', $scopes, true) ? ['read', 'read_private', 'create', 'update', 'delete']

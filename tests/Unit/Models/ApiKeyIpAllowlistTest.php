@@ -103,6 +103,8 @@ it('allows no address when the stored allowlist does not hold a list', function 
     'json null' => ['null'],
     'empty object' => ['{}'],
     'number' => ['5'],
+    'string' => ['"203.0.113.5"'],
+    'cidr string' => ['"0.0.0.0/0"'],
 ]);
 
 it('still matches the entries of an allowlist stored with keys', function (): void {
