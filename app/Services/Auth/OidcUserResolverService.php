@@ -26,9 +26,6 @@ class OidcUserResolverService
     {
         $sub = trim((string) $socialiteUser->getId());
         $email = strtolower(trim((string) $socialiteUser->getEmail()));
-        $raw = method_exists($socialiteUser, 'getRaw')
-            ? $socialiteUser->getRaw()
-            : (is_array($socialiteUser->user ?? null) ? $socialiteUser->user : []);
 
         if ($sub === '') {
             throw ValidationException::withMessages([
@@ -42,15 +39,27 @@ class OidcUserResolverService
             ]);
         }
 
-        if (! $this->emailVerified($raw)) {
+        if (! $this->hasVerifiedProviderEmail($socialiteUser)) {
             throw ValidationException::withMessages([
                 'email' => __('SSO login requires a verified email from the identity provider.'),
             ]);
         }
 
-        $bySub = User::query()->where('oidc_sub', $sub)->first();
-        if ($bySub !== null) {
-            return $this->assertActive($bySub);
+        $linkedUser = User::query()->where('oidc_sub', $sub)->value('id');
+        if ($linkedUser !== null) {
+            return DB::transaction(function () use ($linkedUser, $sub, $email): User {
+                $user = User::query()->whereKey($linkedUser)->lockForUpdate()->first();
+                if ($user === null || $user->oidc_sub !== $sub || ! User::isSameMailbox($user->email, $email)) {
+                    throw ValidationException::withMessages([
+                        'email' => __('SSO cannot link this account automatically. Sign in with your password or contact an administrator.'),
+                    ]);
+                }
+
+                $this->assertActive($user);
+                $user->forceFill(['oidc_email_at_link' => $email])->save();
+
+                return $user;
+            }, 3);
         }
 
         $byEmail = DB::transaction(fn (): ?User => $this->linkExistingUser($email, $sub));
@@ -69,12 +78,13 @@ class OidcUserResolverService
         $name = trim((string) ($socialiteUser->getName() ?: ''));
         [$first, $last] = $this->splitName($name, $email);
 
-        $user = User::query()->create([
+        $user = User::query()->forceCreate([
             'first_name' => $first,
             'last_name' => $last,
             'email' => $email,
             'password' => null,
             'oidc_sub' => $sub,
+            'oidc_email_at_link' => $email,
             'is_active' => true,
         ]);
 
@@ -98,7 +108,13 @@ class OidcUserResolverService
 
         $this->assertActive($user);
 
+        if (! User::isSameMailbox($user->email, $email)) {
+            return null;
+        }
+
         if ($user->oidc_sub === $sub) {
+            $user->forceFill(['oidc_email_at_link' => $email])->save();
+
             return $user;
         }
 
@@ -115,16 +131,20 @@ class OidcUserResolverService
             ]);
         }
 
-        $user->forceFill(['oidc_sub' => $sub])->save();
+        $user->forceFill(['oidc_sub' => $sub, 'oidc_email_at_link' => $email])->save();
 
         return $user;
     }
 
     /**
-     * @param  array<string, mixed>  $raw
+     * Read the provider assertion from the validated Socialite response.
      */
-    private function emailVerified(array $raw): bool
+    public function hasVerifiedProviderEmail(SocialiteUser $socialiteUser): bool
     {
+        $raw = method_exists($socialiteUser, 'getRaw')
+            ? $socialiteUser->getRaw()
+            : (is_array($socialiteUser->user ?? null) ? $socialiteUser->user : []);
+
         $flag = $raw['email_verified'] ?? null;
 
         if (is_bool($flag)) {

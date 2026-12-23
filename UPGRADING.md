@@ -3,6 +3,14 @@
 Operator notes that do not belong in the Keep a Changelog file. Each release that needs an
 extra warning gets a short section here; the full upgrade steps stay in `CHANGELOG.md`.
 
+## 1.5.14
+
+Deploy the patch and run `php artisan externa:upgrade --force` to add credential ownership tracking before resuming web traffic. Restart web and queue workers after deploying.
+
+An account email change clears verification and unlinks SSO identities tied to the previous address. Verifying or resetting a changed, unproven address revokes passkeys, authenticator secrets, and recovery codes that predate proof, including unconfirmed authenticator enrollment. Accounts without a pending email change keep their factors when resetting a password.
+
+After proving the mailbox, sign in with another factor and open **Account Settings → Security → Link SSO**. For SSO-only accounts, a deployment administrator relinks the verified address from the configured provider using `php artisan externa:relink-sso`. See [OIDC administration](docs/oidc.md#relinking-an-account-after-its-email-changes).
+
 ## 1.5.13
 
 From 1.5.12, deploy the patch and run `php artisan externa:upgrade --force` to add the SSO linking eligibility column before resuming web traffic. Rebuild any configuration cache and restart the web and queue workers as part of the rollout.

@@ -297,6 +297,9 @@
         "expandSidebar": "Espandi barra laterale"
     },
     "auth": {
+        "ssoLink": {
+            "confirm": "Collega SSO"
+        },
         "login": {
             "title": "Accedi al tuo account",
             "description": "Inserisci email e password per accedere",

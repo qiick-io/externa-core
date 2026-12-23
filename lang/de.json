@@ -1,4 +1,5 @@
 {
+    "The SSO link request expired or is no longer available.": "Die SSO-Verknüpfungsanfrage ist abgelaufen oder nicht mehr verfügbar.",
     ":actor approved your item in :collection.": ":actor hat Ihr Element in :collection genehmigt.",
     ":actor rejected your item in :collection.": ":actor hat Ihr Element in :collection abgelehnt.",
     ":actor rejected your item in :collection: :note": ":actor hat Ihr Element in :collection abgelehnt: :note",

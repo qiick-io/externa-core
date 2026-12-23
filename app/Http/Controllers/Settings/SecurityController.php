@@ -7,6 +7,8 @@ namespace App\Http\Controllers\Settings;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Settings\PasswordUpdateRequest;
 use App\Http\Requests\Settings\TwoFactorAuthenticationRequest;
+use App\Models\User;
+use App\Services\Auth\SsoRelinkingService;
 use App\Services\Settings\Project\ProjectSecuritySettingsService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Routing\Controllers\HasMiddleware;
@@ -55,6 +57,9 @@ class SecurityController extends Controller implements HasMiddleware
         $hasPasskeys = false;
 
         $props = [
+            'ssoLinkUrl' => $user instanceof User && $this->securitySettings->isOidcLoginAvailable()
+                && app(SsoRelinkingService::class)->canStartSettingsLink($user, (string) $this->securitySettings->oidcIssuer())
+                ? route('sso-link.start') : null,
             'canManageTwoFactor' => $canManageTwoFactor,
             'canManagePasskeys' => $canManagePasskeys,
             'isTwoFactorRequired' => $isTwoFactorRequired,

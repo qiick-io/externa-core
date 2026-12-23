@@ -9,6 +9,18 @@ Version source of truth: `composer.json` `version` (mirrored in `package.json`).
 
 ## [Unreleased]
 
+## [1.5.14] - 2026-12-23
+
+### Security
+
+- Revoke stale SSO links on account email changes. Clear factors on proof of a pending email change. Relink through Account Settings or deployment administration (GHSA-xpm8-52gv-f6xj).
+
+### Upgrade notes
+
+- Deploy the patch and run `php artisan externa:upgrade --force` as usual. See [the upgrade guide](UPGRADING.md#1514).
+
+[1.5.14]: https://github.com/qiick-io/externa-core/compare/v1.5.13...v1.5.14
+
 ## [1.5.13] - 2026-12-23
 
 ### Security
