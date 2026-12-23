@@ -415,12 +415,6 @@ parameters:
 			path: app/Http/Requests/Settings/UpdateProjectSecuritySettingsRequest.php
 
 		-
-			message: '#^Parameter \#1 \$file of method App\\Services\\FileService\:\:forceDelete\(\) expects App\\Models\\File, App\\Models\\File\|Illuminate\\Database\\Eloquent\\Collection\<int, App\\Models\\File\> given\.$#'
-			identifier: argument.type
-			count: 1
-			path: app/Jobs/EmptyFilesTrashJob.php
-
-		-
 			message: '#^Method App\\Services\\Admin\\JobMonitorQueryService\:\:snapshot\(\) should return array\{pending_count\: int, pending\: list\<array\<string, mixed\>\>, failed\: list\<array\<string, mixed\>\>\} but returns array\{pending_count\: int\<0, max\>, pending\: array\<int, array\{id\: mixed, queue\: mixed, display_name\: string, attempts\: mixed, available_at\: mixed, created_at\: mixed\}\>, failed\: array\<int, array\{id\: mixed, uuid\: mixed, queue\: mixed, display_name\: string, exception\: string, failed_at\: mixed\}\>\}\.$#'
 			identifier: return.type
 			count: 1
