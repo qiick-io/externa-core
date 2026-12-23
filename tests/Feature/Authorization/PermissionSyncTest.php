@@ -55,6 +55,7 @@ test('externa:upgrade grants permissions new since 1.3.0 to admin without restor
     Role::findByName(RoleEnum::Admin->value)->revokePermissionTo(PermissionEnum::CanManageApiKeys->value);
     app(PermissionRegistrar::class)->forgetCachedPermissions();
 
+    useSharedLockStore();
     $this->artisan('externa:upgrade', ['--force' => true, '--no-migrate' => true])->assertSuccessful();
 
     $admin = Role::findByName(RoleEnum::Admin->value);
