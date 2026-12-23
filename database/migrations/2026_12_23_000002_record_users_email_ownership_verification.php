@@ -15,6 +15,7 @@ return new class extends Migration
             $table->dateTime('email_ownership_verified_at')->nullable();
             $table->boolean('is_email_verification_exempt')->default(false);
             $table->boolean('is_password_set_by_email_reset')->default(false);
+            $table->boolean('is_passkey_sign_in_suspended')->default(false);
             $table->uuid('browser_session_version')->nullable();
         });
 
@@ -26,7 +27,7 @@ return new class extends Migration
     public function down(): void
     {
         Schema::table('users', function (Blueprint $table): void {
-            $table->dropColumn(['email_ownership_verified_at', 'is_email_verification_exempt', 'is_password_set_by_email_reset', 'browser_session_version']);
+            $table->dropColumn(['email_ownership_verified_at', 'is_email_verification_exempt', 'is_password_set_by_email_reset', 'is_passkey_sign_in_suspended', 'browser_session_version']);
         });
     }
 };

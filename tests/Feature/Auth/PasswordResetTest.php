@@ -104,6 +104,10 @@ test('mailbox recovery keeps sign-in factors and revokes older access credential
 
     // An authenticated request from before recovery has no current session version.
     $this->actingAs($user)->getJson(route('profile.edit'))->assertUnauthorized();
+
+    expect($user->markEmailAsVerified())->toBeTrue()
+        ->and($user->canSignInWithPasskey())->toBeTrue()
+        ->and($passkey->fresh())->toBeNull();
 });
 
 test('the new password still requires the enrolled TOTP factor', function (bool $hasVerifiedEmail) {

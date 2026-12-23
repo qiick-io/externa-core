@@ -45,7 +45,7 @@ use Spatie\Permission\Traits\HasRoles;
     'last_login_ip',
     'password',
 ])]
-#[Hidden(['password', 'two_factor_secret', 'two_factor_recovery_codes', 'remember_token', 'email_ownership_verified_at', 'is_email_verification_exempt', 'is_password_set_by_email_reset', 'browser_session_version'])]
+#[Hidden(['password', 'two_factor_secret', 'two_factor_recovery_codes', 'remember_token', 'email_ownership_verified_at', 'is_email_verification_exempt', 'is_password_set_by_email_reset', 'is_passkey_sign_in_suspended', 'browser_session_version'])]
 /**
  * Authenticated application user with roles, groups, soft deletes, and AI conversations.
  *
@@ -107,7 +107,7 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
         return $this->applicationActivityLogOptions()
             ->logExcept([
                 'password', 'two_factor_secret', 'two_factor_recovery_codes', 'remember_token',
-                'browser_session_version', 'is_password_set_by_email_reset', 'is_email_verification_exempt', 'email_ownership_verified_at',
+                'browser_session_version', 'is_password_set_by_email_reset', 'is_email_verification_exempt', 'email_ownership_verified_at', 'is_passkey_sign_in_suspended',
             ]);
     }
 
@@ -158,7 +158,7 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
 
     public function canSignInWithPasskey(): bool
     {
-        return $this->hasVerifiedEmail() || $this->getRawOriginal('browser_session_version') === null;
+        return ! $this->getRawOriginal('is_passkey_sign_in_suspended');
     }
 
     public function canAccessWithoutEmailVerification(): bool
@@ -189,6 +189,7 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
             return $this->forceFill([
                 'email_verified_at' => $user->email_verified_at ?? $verifiedAt,
                 'email_ownership_verified_at' => $verifiedAt,
+                'is_passkey_sign_in_suspended' => false,
             ])->save();
         });
     }

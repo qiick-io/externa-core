@@ -53,7 +53,10 @@ class ResetUserPassword implements ResetsUserPasswords
             }
 
             $lockedUser->forceFill(['password' => $password])->save();
-            $lockedUser->forceFill(['is_password_set_by_email_reset' => true])->save();
+            $lockedUser->forceFill([
+                'is_password_set_by_email_reset' => true,
+                'is_passkey_sign_in_suspended' => ! $lockedUser->hasVerifiedEmail(),
+            ])->save();
             $user->setRawAttributes($lockedUser->getAttributes(), sync: true);
         });
     }
