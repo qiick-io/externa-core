@@ -25,6 +25,8 @@ Version source of truth: `composer.json` `version` (mirrored in `package.json`).
 
     **Upgrade.** Existing entries are kept. The purge requires `CACHE_STORE=redis` or `database`, and production does not start with `ACTIVITYLOG_ENABLED=false` or `ACTIVITYLOG_BUFFER_ENABLED=true`. See [UPGRADING](UPGRADING.md#activity-log-retention-and-audit-schema).
 
+- Operators can opt in to SSO providers on a private network. The admin instance health card and Health tab show a warning while the option is enabled. See the [private-network SSO guide](docs/oidc.md).
+
 - Dashboard overview: admin-only **instance health** card (#998). Current queue, scheduler, database, cache, disk, version and build, aligned with the shared app-ui card. The Health tab is unchanged. Only an instance super-admin receives the snapshot, including a grant that comes from an instance group. A failed-jobs count that hits the cap shows as `999+`.
 
 ### Security
@@ -33,7 +35,7 @@ Version source of truth: `composer.json` `version` (mirrored in `package.json`).
 
 - Failed sign-ins store a keyed hash of the typed email or username in the activity log instead of the value.
 
-- User creation and editing reject deleted group assignments.
+- User creation and editing reject deleted group assignments. Credential changes and account restores also check the access an account would regain if its archived groups were restored.
 
 - Updated qiick packages include the fixes for GHSA-8x9w-22g5-6xwx (`laravel-access`) and GHSA-72jm-hh6w-4m54 (`laravel-oidc`). Laravel, Lighthouse, graphql-php, Livewire, Pulse, CommonMark, Symfony Mailer and Symfony Routing move past their December advisories.
 
@@ -45,7 +47,7 @@ Version source of truth: `composer.json` `version` (mirrored in `package.json`).
 
 - AI tool entries in the activity log follow the activity log retention. `AI_TOOLS_AUDIT_RETENTION_DAYS` now applies only to resolved approvals.
 
-- **qiick package release candidates.** `qiick/laravel-access` 1.0.0-rc.7, `qiick/laravel-oidc` 1.0.0-rc.5 and `qiick/laravel-outbound` 1.0.0-rc.4. Remove `OIDC_ALLOW_PRIVATE_HOSTS` from the environment before upgrading: Externa does not start while it is set. See [the upgrade note](UPGRADING.md#sso-and-outbound-hosts).
+- **qiick package release candidates.** `qiick/laravel-access` 1.0.0-rc.7, `qiick/laravel-oidc` 1.0.0-rc.5 and `qiick/laravel-outbound` 1.0.0-rc.4. Replace `OIDC_ALLOW_PRIVATE_HOSTS` with `EXTERNA_OIDC_ALLOW_PRIVATE_HOSTS` if you use a private-network provider. See [the upgrade note](UPGRADING.md#sso-and-outbound-hosts).
 
 - **Queue `retry_after` defaults sit above the Docker worker timeout.** `DB_QUEUE_RETRY_AFTER` and `REDIS_QUEUE_RETRY_AFTER` now default to 120 seconds, above the Docker `queue` role `--timeout=90`. Installs that already set those variables keep their values. A job class `$timeout` overrides the worker `--timeout`: `ImportCollectionJob` and `ConvertCollectionFieldJob` allow 600 seconds, and `EmptyFilesTrashJob` allows 3600. Keep `retry_after` above both the worker timeout and the longest job timeout that worker will run.
 

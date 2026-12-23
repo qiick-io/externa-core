@@ -3619,6 +3619,8 @@
         "needHttps": "Le passkey richiedono HTTPS."
     },
     "instanceHealth": {
+        "privateOidcHost": "SSO su rete privata attivo",
+        "privateOidcHostWarning": "HTTP senza cifratura è consentito per tutti i provider, inclusi quelli su host pubblici. Le credenziali possono essere esposte durante il transito. Usa HTTPS con un provider di fiducia.",
         "title": "Salute dell'istanza",
         "status": {
             "ok": "OK",

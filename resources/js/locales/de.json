@@ -3559,6 +3559,8 @@
         "needHttps": "Passkeys benötigen HTTPS."
     },
     "instanceHealth": {
+        "privateOidcHost": "SSO im privaten Netzwerk ist aktiviert",
+        "privateOidcHostWarning": "Unverschlüsseltes HTTP ist für alle Anbieter erlaubt, auch für öffentliche Hosts. Zugangsdaten können bei der Übertragung offengelegt werden. Verwenden Sie HTTPS mit einem vertrauenswürdigen Anbieter.",
         "title": "Instanzzustand",
         "status": {
             "ok": "OK",
