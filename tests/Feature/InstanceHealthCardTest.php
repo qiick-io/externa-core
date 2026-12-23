@@ -56,17 +56,27 @@ it('sends the instance health snapshot to a super-admin and withholds it from a 
             ->has('health'));
 });
 
-it('reads the private OIDC opt-in from the Externa environment variable', function (): void {
+it('strictly reads the private OIDC opt-in', function (string $value, bool $isAllowed): void {
     $repository = Env::getRepository();
-    $repository->set('EXTERNA_OIDC_ALLOW_PRIVATE_HOSTS', 'true');
+    $repository->set('EXTERNA_OIDC_ALLOW_PRIVATE_HOSTS', $value);
 
     try {
         $oidc = require config_path('oidc.php');
-        expect($oidc['http']['allow_private_hosts'])->toBeTrue();
+        expect($oidc['http']['allow_private_hosts'])->toBe($isAllowed);
     } finally {
         $repository->clear('EXTERNA_OIDC_ALLOW_PRIVATE_HOSTS');
     }
-});
+})->with([
+    'true' => ['true', true],
+    'on' => ['on', true],
+    'yes' => ['yes', true],
+    'one' => ['1', true],
+    'false' => ['false', false],
+    'off' => ['off', false],
+    'no' => ['no', false],
+    'zero' => ['0', false],
+    'invalid' => ['enabled-please', false],
+]);
 
 it('warns administrators on the Health tab when private-network SSO is allowed', function (): void {
     config(['oidc.http.allow_private_hosts' => true]);

@@ -3535,7 +3535,7 @@
     },
     "instanceHealth": {
         "privateOidcHost": "Private-network SSO is enabled",
-        "privateOidcHostWarning": "Externa can contact identity providers on your private network. Use a provider you trust and prefer HTTPS.",
+        "privateOidcHostWarning": "Plain HTTP is allowed for every provider, including public hosts. Credentials can be exposed in transit. Use HTTPS with a trusted provider.",
         "title": "Instance health",
         "status": {
             "ok": "OK",

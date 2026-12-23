@@ -74,7 +74,7 @@ return [
 
         'server_origin' => env('OIDC_SERVER_ORIGIN'),
 
-        'allow_private_hosts' => (bool) env('EXTERNA_OIDC_ALLOW_PRIVATE_HOSTS', false),
+        'allow_private_hosts' => filter_var(env('EXTERNA_OIDC_ALLOW_PRIVATE_HOSTS', false), FILTER_VALIDATE_BOOL),
 
     ],
 

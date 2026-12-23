@@ -3535,7 +3535,7 @@
     },
     "instanceHealth": {
         "privateOidcHost": "SSO im privaten Netzwerk ist aktiviert",
-        "privateOidcHostWarning": "Externa kann Identitätsanbieter in Ihrem privaten Netzwerk erreichen. Verwenden Sie einen vertrauenswürdigen Anbieter und bevorzugen Sie HTTPS.",
+        "privateOidcHostWarning": "Unverschlüsseltes HTTP ist für alle Anbieter erlaubt, auch für öffentliche Hosts. Zugangsdaten können bei der Übertragung offengelegt werden. Verwenden Sie HTTPS mit einem vertrauenswürdigen Anbieter.",
         "title": "Instanzzustand",
         "status": {
             "ok": "OK",
