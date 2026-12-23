@@ -10,10 +10,11 @@ A PR that adds a cookie, a browser-storage key or an outbound browser request up
 | ---------------- | -------------------------------------------------------------- | --------------------------------- | ------------------------- |
 | `externa-session` | Session identification (name from `SESSION_COOKIE`, default `<app-slug>-session`) | `SESSION_LIFETIME` (120 minutes) | Strictly necessary      |
 | `XSRF-TOKEN`     | CSRF token, read by JavaScript and sent as `X-XSRF-TOKEN`      | Session                           | Strictly necessary      |
+| `__Host-oidc_logout_state` | Matches the return from the identity provider after an SSO logout (`oidc_logout_state` over plain HTTP) | 10 minutes, or until the return | Strictly necessary |
 | `appearance`     | Theme choice (light/dark/system), applied before paint for SSR hydration | 365 days                          | User-requested preference |
 | `sidebar_state`  | Sidebar expanded or collapsed (set by the shadcn `Sidebar`)    | 7 days                            | User-requested preference |
 
-`externa-session` and `XSRF-TOKEN` are `HttpOnly` (except `XSRF-TOKEN`, which JavaScript must read), `Secure` when served over HTTPS, and `SameSite=Lax`. `appearance` and `sidebar_state` are not `HttpOnly` and are not `__Host-` prefixed.
+`externa-session`, `__Host-oidc_logout_state` and `XSRF-TOKEN` are `HttpOnly` (except `XSRF-TOKEN`, which JavaScript must read), `Secure` when served over HTTPS, and `SameSite=Lax`. `appearance` and `sidebar_state` are not `HttpOnly` and are not `__Host-` prefixed.
 
 ## Browser storage
 
