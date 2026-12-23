@@ -5,6 +5,7 @@ declare(strict_types=1);
 use App\Ai\Tools\ManageUsers;
 use App\Enums\RoleEnum;
 use App\Http\Middleware\EnsureActiveBrowserUserMiddleware;
+use App\Http\Middleware\RequireSensitiveIdentityMiddleware;
 use App\Http\Middleware\ThrottleAuthSensitiveMiddleware;
 use App\Models\Role;
 use App\Models\User;
@@ -268,6 +269,63 @@ it('withdraws a password without mailbox proof on the first automatic link', fun
         ->and($passkey->fresh() !== null)->toBe($isPasswordSetByEmailReset);
     $this->get(route('profile.edit'))->assertOk();
 })->with([false, true]);
+
+it('retires only the passkeys that predate trusted password recovery when auto-linking', function () {
+    $identityProvider = FakeIdentityProvider::fake(issuer: FAKE_ISSUER, clientId: 'externa-app');
+    enableOidc(['oidc_auto_link' => true]);
+    $user = User::factory()->create([
+        'email' => 'sso.user@example.com',
+        'is_password_set_by_email_reset' => true,
+    ]);
+    $earlierPasskey = $user->passkeys()->create([
+        'name' => 'Earlier key',
+        'credential_id' => 'earlier-sso-key',
+        'credential' => ['publicKeyCredentialId' => 'earlier-sso-key'],
+    ]);
+    $earlierPasskey->forceFill(['is_pending_sso_link_revocation' => true])->save();
+    $currentPasskey = $user->passkeys()->create([
+        'name' => 'Current key',
+        'credential_id' => 'current-sso-key',
+        'credential' => ['publicKeyCredentialId' => 'current-sso-key'],
+    ]);
+    $password = $user->password;
+
+    signInThroughSso($this, $identityProvider, [
+        'sub' => 'sub-new',
+        'email' => $user->email,
+        'email_verified' => true,
+    ])->assertRedirect();
+
+    $this->assertAuthenticatedAs($user);
+    expect($earlierPasskey->fresh())->toBeNull()
+        ->and($currentPasskey->fresh())->not->toBeNull()
+        ->and($user->fresh()->password)->toBe($password);
+    $this->get(route('profile.edit'))->assertOk();
+});
+
+it('keeps the only break-glass passkey when automatic linking would withdraw it', function () {
+    $identityProvider = FakeIdentityProvider::fake(issuer: FAKE_ISSUER, clientId: 'externa-app');
+    enableOidc(['oidc_auto_link' => true, 'oidc_only' => true]);
+    $administrator = User::factory()->create([
+        'is_password_set_by_email_reset' => true,
+    ])->assignRole(RoleEnum::SuperAdmin->value);
+    $passkey = $administrator->passkeys()->create([
+        'name' => 'Break-glass key',
+        'credential_id' => 'break-glass-sso-key',
+        'credential' => ['publicKeyCredentialId' => 'break-glass-sso-key'],
+    ]);
+    $passkey->forceFill(['is_pending_sso_link_revocation' => true])->save();
+
+    signInThroughSso($this, $identityProvider, [
+        'sub' => 'sub-new',
+        'email' => $administrator->email,
+        'email_verified' => true,
+    ])->assertRedirect(route('login'));
+
+    $this->assertGuest();
+    expect($passkey->fresh())->not->toBeNull()
+        ->and(UserIdentity::query()->exists())->toBeFalse();
+});
 
 it('keeps existing credentials when a required factor prevents automatic SSO sign-in', function () {
     $identityProvider = FakeIdentityProvider::fake(issuer: FAKE_ISSUER, clientId: 'externa-app');
@@ -1099,6 +1157,36 @@ it('keeps the only passkey break-glass sign-in available during account recovery
         ->and($administrator->hasVerifiedEmail())->toBeFalse()
         ->and($passkey->fresh())->not->toBeNull();
 })->with(['reset', 'verification']);
+
+it('keeps the only break-glass factors when a profile email change would clear them', function () {
+    enableOidc(['oidc_only' => true]);
+    $this->withoutMiddleware(RequireSensitiveIdentityMiddleware::class);
+    $administrator = User::factory()->withTwoFactor()->create()->assignRole(RoleEnum::SuperAdmin->value);
+    $email = $administrator->email;
+
+    $this->actingAs($administrator)->patch(route('profile.update'), [
+        'first_name' => $administrator->first_name,
+        'email' => 'updated@example.test',
+        'locale' => 'en',
+        'timezone' => 'UTC',
+    ])->assertSessionHasErrors('email');
+
+    expect($administrator->refresh()->email)->toBe($email)
+        ->and($administrator->hasVerifiedEmail())->toBeTrue()
+        ->and($administrator->hasEnabledTwoFactorAuthentication())->toBeTrue();
+});
+
+it('refuses operator recovery that would clear the only break-glass TOTP', function () {
+    enableOidc(['oidc_only' => true]);
+    $administrator = User::factory()->unverified()->withTwoFactor()->create()->assignRole(RoleEnum::SuperAdmin->value);
+
+    $this->artisan('externa:verify-user-email', ['email' => $administrator->email, '--force' => true])
+        ->expectsOutput('SSO-only mode needs an active super-admin with confirmed two-factor authentication or a passkey.')
+        ->assertFailed();
+
+    expect($administrator->refresh()->hasVerifiedEmail())->toBeFalse()
+        ->and($administrator->hasEnabledTwoFactorAuthentication())->toBeTrue();
+});
 
 it('keeps the only TOTP break-glass sign-in available after email verification', function () {
     enableOidc(['oidc_only' => true]);

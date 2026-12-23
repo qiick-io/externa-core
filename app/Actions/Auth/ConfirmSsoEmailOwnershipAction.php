@@ -22,9 +22,9 @@ final readonly class ConfirmSsoEmailOwnershipAction
         private OidcEmailOwnershipService $emailOwnership,
     ) {}
 
-    public function execute(User $user, ?string $passwordHash = null): bool
+    public function execute(User $user, ?string $passwordHash = null, bool $isOperatorVerification = false): bool
     {
-        return $user->getConnection()->transaction(function () use ($user, $passwordHash): bool {
+        return $user->getConnection()->transaction(function () use ($user, $passwordHash, $isOperatorVerification): bool {
             $current = $user->newQuery()->whereKey($user->getKey())->lockForUpdate()->first();
 
             if ($current === null || ! $current->is_active || $current->email !== $user->getRawOriginal('email')) {
@@ -44,13 +44,21 @@ final readonly class ConfirmSsoEmailOwnershipAction
                     $this->continuity->assertCanRevokePasskeyAccess($current, hasUsablePasswordAfterChange: true);
                 }
 
+                // A first reset retires earlier passkeys on automatic linking. Pending
+                // changes discard those passkeys immediately instead.
+                if (! $hasPendingEmailChange && ! $current->is_password_set_by_email_reset) {
+                    $current->passkeys()->toBase()->update(['is_pending_sso_link_revocation' => true]);
+                }
+
                 if (! $hasVerifiedEmail || ! $current->is_password_set_by_email_reset) {
                     $this->unprovenCredentials->execute($current, shouldRevokePasskeys: false);
                 }
 
                 $current->password = $passwordHash;
             } else {
-                if ($hasPendingEmailChange) {
+                $current->clearUnconfirmedTwoFactor();
+
+                if ($hasPendingEmailChange && ! $isOperatorVerification) {
                     $this->continuity->assertCanRevokePasskeyAccess(
                         $current,
                         hasUsablePasswordAfterChange: $current->password !== null && $current->is_two_factor_from_previous_email,
@@ -60,11 +68,12 @@ final readonly class ConfirmSsoEmailOwnershipAction
                 $this->unprovenCredentials->execute(
                     $current,
                     shouldRevokeApiCredentials: false,
-                    shouldRevokePasskeys: ! $hasPendingEmailChange,
+                    shouldRevokePasskeys: ! $hasPendingEmailChange || $isOperatorVerification,
+                    shouldRevokeTotp: $isOperatorVerification,
                 );
             }
 
-            $this->previousFactors->execute($current, isSignedVerification: ! $isPasswordReset);
+            $this->previousFactors->execute($current, isSignedVerification: ! $isPasswordReset && ! $isOperatorVerification);
 
             // A reset of a pending address proves the change. Ordinary resets continue to
             // require separate mailbox verification before the first automatic SSO link.

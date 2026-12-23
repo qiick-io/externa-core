@@ -65,11 +65,11 @@ final readonly class OidcBreakGlassContinuityService
     }
 
     /** The password path must remain usable when recovery withdraws passkey sign-in. */
-    public function assertCanRevokePasskeyAccess(User $user, bool $hasUsablePasswordAfterChange): void
+    public function assertCanRevokePasskeyAccess(User $user, bool $hasUsablePasswordAfterChange, bool $shouldKeepTotp = true): void
     {
         $this->assertSoleBreakGlassWouldStillQualify(
             $user,
-            fn (User $candidate): bool => $hasUsablePasswordAfterChange && $candidate->hasEnabledTwoFactorAuthentication(),
+            fn (User $candidate): bool => $shouldKeepTotp && $hasUsablePasswordAfterChange && $candidate->hasEnabledTwoFactorAuthentication(),
         );
     }
 

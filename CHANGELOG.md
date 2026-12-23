@@ -31,6 +31,8 @@ Version source of truth: `composer.json` `version` (mirrored in `package.json`).
 
 - Require email ownership proof for new accounts and automatic SSO linking, and revoke unproven credentials during account recovery (GHSA-98xm-x8fg-3772). See [the upgrade guide](UPGRADING.md#email-verification).
 
+- Require a verified mailbox before enrolling an authenticator app or passkey and clear earlier factors during operator-assisted verification (#1029).
+
 - User creation and editing reject deleted group assignments. Credential changes and account restores also check the access an account would regain if its archived groups were restored.
 
 - Updated qiick packages include the fixes for GHSA-8x9w-22g5-6xwx (`laravel-access`) and GHSA-72jm-hh6w-4m54 (`laravel-oidc`). Laravel, Lighthouse, graphql-php, Livewire, Pulse, CommonMark, Symfony Mailer and Symfony Routing move past their December advisories.

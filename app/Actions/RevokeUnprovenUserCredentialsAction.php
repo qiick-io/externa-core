@@ -26,10 +26,25 @@ final readonly class RevokeUnprovenUserCredentialsAction
         bool $shouldRevokeApiCredentials = true,
         bool $shouldRevokePasskeys = true,
         ?bool $hasUsablePasswordAfterChange = null,
+        bool $shouldRevokeTotp = false,
     ): void {
         if ($shouldRevokePasskeys) {
-            $this->continuity->assertCanRevokePasskeyAccess($user, $hasUsablePasswordAfterChange ?? ($user->password !== null));
+            $this->continuity->assertCanRevokePasskeyAccess(
+                $user,
+                $hasUsablePasswordAfterChange ?? ($user->password !== null),
+                shouldKeepTotp: ! $shouldRevokeTotp,
+            );
             $user->passkeys()->delete();
+        } elseif ($shouldRevokeTotp) {
+            $this->continuity->assertCanDisableTwoFactor($user);
+        }
+
+        if ($shouldRevokeTotp) {
+            $user->forceFill([
+                'two_factor_secret' => null,
+                'two_factor_recovery_codes' => null,
+                'two_factor_confirmed_at' => null,
+            ]);
         }
 
         $sessionVersion = Str::uuid()->toString();
@@ -46,7 +61,7 @@ final readonly class RevokeUnprovenUserCredentialsAction
         $request = request();
         $currentSessionId = null;
 
-        if ($request->hasSession() && $request->routeIs('verification.verify')) {
+        if ($request->hasSession() && $request->routeIs('verification.verify', 'profile.update')) {
             $request->session()->put(EnsureActiveBrowserUserMiddleware::SESSION_VERSION_KEY, $sessionVersion);
             $currentSessionId = $request->session()->getId();
         }

@@ -184,6 +184,7 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
 
             $hasEmailChanged = self::normaliseEmail($current->email) !== self::normaliseEmail($this->email);
             if ($hasEmailChanged) {
+                $this->clearUnconfirmedTwoFactor();
                 $this->forceFill([
                     'email_verified_at' => null,
                     'email_ownership_verified_at' => null,
@@ -234,6 +235,22 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
     public function markEmailAsVerified(): bool
     {
         return app(ConfirmSsoEmailOwnershipAction::class)->execute($this);
+    }
+
+    /** The operator can retire earlier factors after independently confirming the mailbox. */
+    public function markEmailAsVerifiedByOperator(): bool
+    {
+        return app(ConfirmSsoEmailOwnershipAction::class)->execute($this, isOperatorVerification: true);
+    }
+
+    public function clearUnconfirmedTwoFactor(): void
+    {
+        if ($this->two_factor_confirmed_at === null) {
+            $this->forceFill([
+                'two_factor_secret' => null,
+                'two_factor_recovery_codes' => null,
+            ]);
+        }
     }
 
     protected static function booted(): void
