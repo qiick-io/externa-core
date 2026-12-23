@@ -385,9 +385,11 @@ export default function Security({
                     ) : null}
                 </div>
                 {ssoLinkUrl && (
-                    <Button asChild variant="outline">
-                        <a href={ssoLinkUrl}>{t('auth.ssoLink.confirm')}</a>
-                    </Button>
+                    <Form action={ssoLinkUrl} method="post">
+                        <Button variant="outline">
+                            {t('auth.ssoLink.confirm')}
+                        </Button>
+                    </Form>
                 )}
             </SettingsLayout>
         </AppLayout>

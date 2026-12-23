@@ -321,10 +321,7 @@
     },
     "auth": {
         "ssoLink": {
-            "title": "Link single sign-on",
-            "description": "Allow this identity provider to sign in to {{email}}.",
-            "confirm": "Link SSO",
-            "cancel": "Cancel"
+            "confirm": "Link SSO"
         },
         "setup": {
             "title": "Set up Externa",

@@ -10,7 +10,7 @@ use App\Models\User;
 use App\Services\Auth\IdentityConfirmationOidcService;
 use App\Services\Auth\LegacyOidcSubjectBridgeService;
 use App\Services\Auth\OidcEmailOwnershipService;
-use App\Services\Auth\SsoLinkGrantService;
+use App\Services\Auth\SsoRelinkingService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Config;
@@ -48,7 +48,7 @@ final class OidcCallbackController extends Controller
         OidcEmailOwnershipService $emailOwnership,
         OidcLoginService $oidcLogin,
         LoginResponseContract $loginResponse,
-        SsoLinkGrantService $links,
+        SsoRelinkingService $links,
     ): Response {
         abort_unless($configurationRepository->isEnabled(), 404);
 
@@ -61,26 +61,25 @@ final class OidcCallbackController extends Controller
         try {
             $identity = $authorizationCodeFlow->handleCallback($request);
 
-            $clientId = $configurationRepository->configuration()->clientId;
-            if (! is_array($stepUp) && ! $links->canContinueSignIn($request, $identity->issuer, $clientId, $identity->subject)) {
-                return to_route('login')->withErrors(['email' => __('The SSO link request expired or is no longer available.')]);
-            }
+            // Only a signed-in user who started from settings can relink.
+            $actor = $request->user();
+            if (! is_array($stepUp) && $actor instanceof User) {
+                $email = $identity->claim('email');
+                $isVerified = in_array($identity->claim('email_verified'), [true, 'true'], true);
+                $linked = $links->completeSettingsLink(
+                    $request,
+                    $actor,
+                    $identity->issuer,
+                    $configurationRepository->configuration()->clientId,
+                    $identity->subject,
+                    $isVerified && is_string($email) ? $email : null,
+                );
 
-            $email = $identity->claim('email');
-            $isVerified = in_array($identity->claim('email_verified'), [true, 'true'], true);
-            if (! is_array($stepUp) && $links->stage(
-                $request,
-                $identity->issuer,
-                $clientId,
-                $identity->subject,
-                $isVerified && is_string($email) ? $email : null,
-            )) {
-                return to_route('sso-link.show');
-            }
-
-            // An ordinary callback must never replace a signed-in session.
-            if (! is_array($stepUp) && $request->user() instanceof User) {
-                return redirect(Config::string('oidc.home', '/'));
+                return match ($linked) {
+                    true => to_route('security.edit'),
+                    false => to_route('security.edit')->withErrors(['email' => __('The SSO link request expired or is no longer available.')]),
+                    null => redirect(Config::string('oidc.home', '/')),
+                };
             }
 
             $secondFactorChallenge = $emailOwnership->authenticate($identity, function () use ($request, $identity, $stepUp, $oidcLogin, $loginResponse, $legacySubjectBridge): ?Response {

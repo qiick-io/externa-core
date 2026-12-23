@@ -143,6 +143,7 @@ test('the user management tool revokes SSO links on an email change', function (
 });
 
 test('mailbox proof removes factors enrolled on either side of an unproved address change', function (bool $viaReset, bool $isAuthenticatorAfterChange) {
+    config(['session.serialization' => 'json']);
     $this->freezeTime();
     $user = User::factory()->create();
     $previous = $user->passkeys()->create([
@@ -207,3 +208,29 @@ test('a later password reset preserves factors enrolled after mailbox proof', fu
     expect($passkey->fresh())->not->toBeNull()
         ->and(decrypt($user->refresh()->two_factor_secret))->toBe('proved-totp');
 });
+
+test('password reset preserves TOTP and passkeys without a pending email change', function (bool $isVerified) {
+    config(['session.serialization' => 'json']);
+    $user = User::factory()->withTwoFactor()->create([
+        'email_verified_at' => $isVerified ? now() : null,
+        'is_sso_auto_link_allowed' => true,
+    ]);
+    $passkey = $user->passkeys()->create([
+        'name' => 'Stable device',
+        'credential_id' => 'stable-passkey',
+        'credential' => ['publicKeyCredentialId' => 'stable-passkey'],
+    ]);
+    $secret = $user->two_factor_secret;
+    $recovery = $user->two_factor_recovery_codes;
+
+    $this->post(route('password.update'), [
+        'email' => $user->email,
+        'token' => Password::broker()->createToken($user),
+        'password' => 'changed-account-password',
+        'password_confirmation' => 'changed-account-password',
+    ])->assertSessionHasNoErrors();
+
+    expect($passkey->fresh())->not->toBeNull()
+        ->and($user->refresh()->two_factor_secret)->toBe($secret)
+        ->and($user->two_factor_recovery_codes)->toBe($recovery);
+})->with([true, false]);

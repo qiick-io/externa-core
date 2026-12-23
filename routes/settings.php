@@ -80,7 +80,9 @@ Route::middleware(['auth', 'verified'])->group(function () {
         ->middleware(RequireRecentAuthenticationMiddleware::class)
         ->name('security.edit');
 
-    Route::get('settings/security/sso-link', [SsoLinkController::class, 'start'])
+    // Password confirmation returns to this URL with GET. Linking still starts on POST.
+    Route::get('settings/security/sso-link', fn () => to_route('security.edit'));
+    Route::post('settings/security/sso-link', [SsoLinkController::class, 'start'])
         ->middleware(['password.confirm', 'throttle:10,1'])->name('sso-link.start');
 
     Route::put('settings/password', [SecurityController::class, 'update'])

@@ -11,15 +11,15 @@ return new class extends Migration
     public function up(): void
     {
         Schema::table('users', function (Blueprint $table): void {
-            $table->uuid('email_ownership_proof')->nullable();
-            $table->dateTime('sso_link_grant_expires_at')->nullable();
+            $table->uuid('email_change_version')->nullable();
+            $table->boolean('is_email_change_pending')->default(false);
         });
     }
 
     public function down(): void
     {
         Schema::table('users', function (Blueprint $table): void {
-            $table->dropColumn(['email_ownership_proof', 'sso_link_grant_expires_at']);
+            $table->dropColumn(['email_change_version', 'is_email_change_pending']);
         });
     }
 };

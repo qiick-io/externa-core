@@ -46,7 +46,7 @@ use Spatie\Permission\Traits\HasRoles;
     'last_login_ip',
     'password',
 ])]
-#[Hidden(['password', 'two_factor_secret', 'two_factor_recovery_codes', 'remember_token', 'email_ownership_proof', 'sso_link_grant_expires_at', 'email_change_passkey_id', 'is_two_factor_from_previous_email'])]
+#[Hidden(['password', 'two_factor_secret', 'two_factor_recovery_codes', 'remember_token', 'email_change_version', 'is_email_change_pending', 'is_two_factor_from_previous_email'])]
 /**
  * Authenticated application user with roles, groups, soft deletes, and AI conversations.
  *
@@ -72,9 +72,8 @@ class User extends Authenticatable implements PasskeyUser
         'last_name' => null,
         'username' => null,
         'oidc_sub' => null,
-        'email_change_passkey_id' => null,
-        'email_ownership_proof' => null,
-        'sso_link_grant_expires_at' => null,
+        'email_change_version' => null,
+        'is_email_change_pending' => false,
         'is_two_factor_from_previous_email' => false,
         'is_sso_auto_link_allowed' => false,
         'email_verified_at' => null,
@@ -145,8 +144,8 @@ class User extends Authenticatable implements PasskeyUser
         return [
             'is_active' => 'boolean',
             'is_sso_auto_link_allowed' => 'boolean',
-            'email_change_passkey_id' => 'integer',
-            'sso_link_grant_expires_at' => 'datetime',
+            'is_email_change_pending' => 'boolean',
+            'is_two_factor_from_previous_email' => 'boolean',
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
             'two_factor_confirmed_at' => 'datetime',
@@ -182,9 +181,9 @@ class User extends Authenticatable implements PasskeyUser
                     'email_verified_at' => null,
                     'is_sso_auto_link_allowed' => false,
                     'oidc_sub' => null,
-                    'email_ownership_proof' => null,
-                    'sso_link_grant_expires_at' => null,
-                    'email_change_passkey_id' => max(0, (int) $current->passkeys()->latest('id')->lockForUpdate()->value('id')),
+                    'email_change_version' => (string) Str::uuid(),
+                    'is_email_change_pending' => true,
+                    'is_two_factor_from_previous_email' => $current->hasEnabledTwoFactorAuthentication(),
                 ]);
             }
 
@@ -216,6 +215,10 @@ class User extends Authenticatable implements PasskeyUser
     protected static function booted(): void
     {
         static::updating(function (User $user): void {
+            if ($user->isDirty('two_factor_secret')) {
+                $user->is_two_factor_from_previous_email = false;
+            }
+
             if ($user->isDirty('password') || ($user->isDirty('is_active') && ! $user->is_active)) {
                 $user->setRememberToken(Str::random(60));
             }

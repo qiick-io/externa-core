@@ -5,36 +5,40 @@ declare(strict_types=1);
 namespace App\Actions\Auth;
 
 use App\Models\User;
-use App\Services\Auth\AccountEmailHistoryService;
+use App\Services\Auth\OidcBreakGlassContinuityService;
+use Laravel\Fortify\Fortify;
 
 /**
- * Clears authentication factors present before the current mailbox was proven.
+ * On mailbox proof, revoke factors on accounts with a pending email change.
  */
-final readonly class RevokePreviousEmailFactorsAction
+final class RevokePreviousEmailFactorsAction
 {
-    public function __construct(private AccountEmailHistoryService $history) {}
-
     /** The caller holds the user row lock and saves the updated authentication fields. */
-    public function execute(User $user): bool
+    public function execute(User $user): void
     {
-        if ($user->email_ownership_proof !== null) {
-            return false;
+        if (! $user->is_email_change_pending) {
+            return;
         }
 
-        $hasChangedEmail = $user->email_change_passkey_id !== null || $this->history->latestEmailChange($user) !== null;
-        if (! $hasChangedEmail && $user->hasVerifiedEmail()) {
-            return false;
-        }
-
-        // Every existing factor predates proof, including factors enrolled after the address changed.
         $user->passkeys()->delete();
+        if ($user->is_two_factor_from_previous_email
+            && app(OidcBreakGlassContinuityService::class)->isLastPasswordBreakGlassAccount($user)) {
+            // Keep the established authenticator, but discard backup credentials from the transition.
+            $user->forceFill([
+                'two_factor_recovery_codes' => Fortify::currentEncrypter()->encrypt('[]'),
+                'is_two_factor_from_previous_email' => false,
+                'is_email_change_pending' => false,
+            ]);
+
+            return;
+        }
+
         $user->forceFill([
             'two_factor_secret' => null,
             'two_factor_recovery_codes' => null,
             'two_factor_confirmed_at' => null,
             'is_two_factor_from_previous_email' => false,
+            'is_email_change_pending' => false,
         ]);
-
-        return $hasChangedEmail;
     }
 }

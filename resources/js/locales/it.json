@@ -326,10 +326,7 @@
     },
     "auth": {
         "ssoLink": {
-            "title": "Collega il Single Sign-On",
-            "description": "Consenti a questo provider di identità di accedere a {{email}}.",
-            "confirm": "Collega SSO",
-            "cancel": "Annulla"
+            "confirm": "Collega SSO"
         },
         "setup": {
             "title": "Configura Externa",

@@ -26,6 +26,20 @@ final readonly class OidcBreakGlassContinuityService
     ) {}
 
     /**
+     * Preserve the existing TOTP when it is the last SSO-only password fallback.
+     */
+    public function isLastPasswordBreakGlassAccount(User $user): bool
+    {
+        return $this->ssoOnlyMode->isActive()
+            && $user->password !== null
+            && $user->hasEnabledTwoFactorAuthentication()
+            && $this->breakGlassPolicy->isBreakGlassAccount($user)
+            && ! User::query()->where('is_active', true)->whereNotNull('password')
+                ->whereKeyNot($user->getKey())->role(RoleEnum::SuperAdmin->value)
+                ->get()->contains(fn (User $candidate): bool => $candidate->hasEnabledTwoFactorAuthentication());
+    }
+
+    /**
      * @throws ValidationException when this would remove the last break-glass account
      */
     public function assertCanDisableTwoFactor(User $user): void

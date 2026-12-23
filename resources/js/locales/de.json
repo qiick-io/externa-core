@@ -321,10 +321,7 @@
     },
     "auth": {
         "ssoLink": {
-            "title": "Single Sign-on verknüpfen",
-            "description": "Diesem Identitätsanbieter die Anmeldung bei {{email}} erlauben.",
-            "confirm": "SSO verknüpfen",
-            "cancel": "Abbrechen"
+            "confirm": "SSO verknüpfen"
         },
         "setup": {
             "title": "Externa einrichten",
