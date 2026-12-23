@@ -1,0 +1,31 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Actions\Auth;
+
+use App\Models\User;
+
+/**
+ * On mailbox proof, revoke factors on accounts with a pending email change.
+ */
+final class RevokePreviousEmailFactorsAction
+{
+    /** The caller holds the user row lock and saves the updated authentication fields. */
+    public function execute(User $user): void
+    {
+        if (! $user->is_email_change_pending) {
+            return;
+        }
+
+        $user->passkeys()->delete();
+
+        $user->forceFill([
+            'two_factor_secret' => null,
+            'two_factor_recovery_codes' => null,
+            'two_factor_confirmed_at' => null,
+            'is_two_factor_from_previous_email' => false,
+            'is_email_change_pending' => false,
+        ]);
+    }
+}

@@ -297,6 +297,9 @@
         "expandSidebar": "Seitenleiste ausklappen"
     },
     "auth": {
+        "ssoLink": {
+            "confirm": "SSO verknüpfen"
+        },
         "login": {
             "title": "In Ihr Konto einloggen",
             "description": "Geben Sie unten E-Mail und Passwort ein, um sich anzumelden",

@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 /**
  * Application web routes: home redirect, authenticated shell, and domain route composition.
  *
@@ -24,9 +26,8 @@ Route::get('/', function () {
 Route::middleware('guest')->group(function () {
     Route::get('auth/oidc/redirect', [OidcController::class, 'redirect'])
         ->name('auth.oidc.redirect');
-    Route::get('auth/oidc/callback', [OidcController::class, 'callback'])
-        ->name('auth.oidc.callback');
 });
+Route::get('auth/oidc/callback', [OidcController::class, 'callback'])->name('auth.oidc.callback');
 
 Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('dashboard', [DashboardController::class, 'index'])

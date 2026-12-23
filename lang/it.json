@@ -1,4 +1,5 @@
 {
+    "The SSO link request expired or is no longer available.": "La richiesta di collegamento SSO è scaduta o non è più disponibile.",
     ":actor approved your item in :collection.": ":actor ha approvato il tuo elemento in :collection.",
     ":actor rejected your item in :collection.": ":actor ha rifiutato il tuo elemento in :collection.",
     ":actor rejected your item in :collection: :note": ":actor ha rifiutato il tuo elemento in :collection: :note",

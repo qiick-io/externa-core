@@ -51,6 +51,7 @@ type PasskeyItem = {
 };
 
 type Props = {
+    ssoLinkUrl?: string | null;
     canManageTwoFactor?: boolean;
     canManagePasskeys?: boolean;
     requiresConfirmation?: boolean;
@@ -64,6 +65,7 @@ type Props = {
  * Password, two-factor, and passkey security settings.
  */
 export default function Security({
+    ssoLinkUrl,
     canManageTwoFactor = false,
     canManagePasskeys = false,
     requiresConfirmation = false,
@@ -599,6 +601,13 @@ export default function Security({
                         </>
                     )}
                 </div>
+                {ssoLinkUrl && (
+                    <Form action={ssoLinkUrl} method="post">
+                        <Button variant="outline">
+                            {t('auth.ssoLink.confirm')}
+                        </Button>
+                    </Form>
+                )}
             </SettingsLayout>
         </AppLayout>
     );

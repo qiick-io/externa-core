@@ -10,6 +10,7 @@ use App\Services\Settings\SettingsRepositoryService;
 use Database\Seeders\PermissionSeeder;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Password;
 use Illuminate\Validation\ValidationException;
 use Inertia\Testing\AssertableInertia;
 use Laravel\Socialite\Two\User as SocialiteUser;
@@ -134,6 +135,61 @@ test('changing the email clears administrator eligibility', function () {
     expect($user->fresh()->is_sso_auto_link_allowed)->toBeFalse();
 });
 
+test('mailbox proof does not automatically relink a changed address', function () {
+    config(['session.serialization' => 'json']);
+    enableOidc();
+    $user = User::factory()->create(['oidc_sub' => 'previous-subject']);
+    $user->update(['email' => 'sso@example.com']);
+    $this->post(route('password.update'), [
+        'email' => $user->email,
+        'token' => Password::broker()->createToken($user),
+        'password' => 'new-mailbox-password',
+        'password_confirmation' => 'new-mailbox-password',
+    ])->assertSessionHasNoErrors();
+
+    bindOidcFactory(fakeSocialiteUser());
+    $this->get(route('auth.oidc.callback'))->assertRedirect(route('login'));
+    $this->assertGuest();
+    expect($user->refresh()->oidc_sub)->toBeNull();
+});
+
+test('settings link survives JSON session storage and cannot be reused', function () {
+    config(['session.driver' => 'database', 'session.serialization' => 'json']);
+    enableOidc();
+    $user = User::factory()->create();
+    $user->update(['email' => 'sso@example.com']);
+    expect($user->markEmailAsVerified())->toBeTrue();
+    bindOidcFactory(fakeSocialiteUser());
+    $this->actingAs($user)->withSession([
+        auth()->guard('web')->getName() => $user->id,
+        'auth.password_confirmed_at' => now()->timestamp,
+    ]);
+    $start = $this->post(route('sso-link.start'))->assertRedirect('https://idp.example.com/auth');
+    $cookie = $start->getCookie(config()->string('session.cookie'), false);
+    $this->withUnencryptedCookie($cookie->getName(), $cookie->getValue());
+    app('auth')->forgetGuards();
+    app('session')->forgetDrivers();
+    app()->forgetInstance('session.store');
+
+    $this->get(route('auth.oidc.callback'))->assertRedirect(route('security.edit'))->assertSessionHasNoErrors();
+    expect($user->refresh()->oidc_sub)->toBe('sub-abc');
+    $this->assertAuthenticatedAs($user);
+    $this->get(route('auth.oidc.callback'))->assertRedirect(route('security.edit'));
+    expect($user->refresh()->oidc_sub)->toBe('sub-abc');
+});
+
+test('an operator can relink a proven address without replacing an existing identity', function () {
+    enableOidc();
+    $user = User::factory()->create();
+    $user->update(['email' => 'sso@example.com']);
+
+    $this->artisan('externa:relink-sso', ['email' => $user->email, 'subject' => 'new-subject'])->assertFailed();
+    expect($user->markEmailAsVerified())->toBeTrue();
+    $this->artisan('externa:relink-sso', ['email' => $user->email, 'subject' => 'new-subject'])->assertSuccessful();
+    $this->artisan('externa:relink-sso', ['email' => $user->email, 'subject' => 'different-subject'])->assertFailed();
+    expect($user->refresh()->oidc_sub)->toBe('new-subject');
+});
+
 test('callback rejects unknown email when jit off', function () {
     enableOidc(['oidc_jit_provisioning' => false]);
     bindOidcFactory(fakeSocialiteUser());
@@ -256,10 +312,10 @@ test('project settings encrypt oidc secret and never return plaintext', function
         );
 });
 
-test('resolver prefers existing oidc_sub over email', function () {
+test('resolver rejects an existing subject without a matching verified email', function () {
     enableOidc();
 
-    $linked = User::factory()->create([
+    User::factory()->create([
         'email' => 'old@example.com',
         'oidc_sub' => 'sub-abc',
         'is_active' => true,
@@ -269,9 +325,8 @@ test('resolver prefers existing oidc_sub over email', function () {
         'is_active' => true,
     ]);
 
-    $resolved = app(OidcUserResolverService::class)->resolve(fakeSocialiteUser());
-
-    expect($resolved->is($linked))->toBeTrue();
+    expect(fn () => app(OidcUserResolverService::class)->resolve(fakeSocialiteUser()))
+        ->toThrow(ValidationException::class);
 });
 
 test('resolver throws when email already linked to different sub', function () {
