@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Ai\Tools;
 
+use App\Actions\Users\UpdateOwnProfileAction;
 use App\Ai\Concerns\ChecksAiPermissionsTrait;
 use App\Ai\Concerns\LogsAiToolUseTrait;
 use App\Ai\Concerns\RequiresDestructiveApprovalTrait;
@@ -316,9 +317,11 @@ class ManageUsers implements Approvable, ClassifiesToolActionsContract, Tool
             $attributes['is_active'] = $request->boolean('is_active');
         }
 
-        if ((($attributes['email'] ?? $user->email) !== $user->email
-                || ($attributes['is_active'] ?? $user->is_active) !== $user->is_active)
-            && Gate::forUser($this->authenticatedUser())->denies('updateCredentials', $user)) {
+        $actor = $this->authenticatedUser();
+        $isChangingEmail = ($attributes['email'] ?? $user->email) !== $user->email;
+
+        if (($isChangingEmail || ($attributes['is_active'] ?? $user->is_active) !== $user->is_active)
+            && Gate::forUser($actor)->denies('updateCredentials', $user)) {
             return 'Error: You cannot change credentials for this account.';
         }
 
@@ -332,10 +335,13 @@ class ManageUsers implements Approvable, ClassifiesToolActionsContract, Tool
             }
         }
 
+        $isChangingOwnEmail = $isChangingEmail && $user->is($actor);
         $roleError = null;
-        app(SuperAdminGuardService::class)->preserveActiveSuperAdmin(function () use ($user, $attributes, $request, &$roleError): void {
-            $roleError = $this->committedUnlessError(function () use ($user, $attributes, $request): ?string {
-                if ($attributes !== []) {
+        app(SuperAdminGuardService::class)->preserveActiveSuperAdmin(function () use ($user, $attributes, $request, $isChangingOwnEmail, &$roleError): void {
+            $roleError = $this->committedUnlessError(function () use ($user, $attributes, $request, $isChangingOwnEmail): ?string {
+                if ($isChangingOwnEmail) {
+                    app(UpdateOwnProfileAction::class)->execute($user, $attributes);
+                } elseif ($attributes !== []) {
                     $user->update($attributes);
                 }
 

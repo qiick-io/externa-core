@@ -79,8 +79,8 @@ class AiActivityLogger
             ->useLog('ai')
             ->event('ai_tool')
             ->withProperties(array_merge([
-                'api_key_id' => self::currentApiKeyId(),
-                ...self::currentOAuthClient(),
+                'authorising_key_id' => self::currentApiKeyId(),
+                ...array_filter(['oauth_client_name' => self::currentOAuthClientName()]),
                 'tool' => $tool,
                 'input' => $redacted,
                 'result' => self::truncate($result),
@@ -93,32 +93,24 @@ class AiActivityLogger
     /**
      * The API key the current request authenticated with (MCP, public API), so a tool decision
      * names the key that authorised it; null for session users. Callers that know better (an
-     * approved call names the key that asked for it) pass `api_key_id` in `$extra`.
+     * approved call names the key that asked for it) pass `authorising_key_id` in `$extra`. The
+     * `api_key_id` of the entry is the server's own record of the request.
      */
-    private static function currentApiKeyId(): ?int
+    private static function currentApiKeyId(): ?string
     {
-        return app()->bound(ApiAccessData::class) ? app(ApiAccessData::class)->apiKey?->id : null;
+        return app()->bound(ApiAccessData::class) ? app(ApiAccessData::class)->apiKey?->uuid : null;
     }
 
     /**
-     * When the request authenticated with an OAuth access token (#802), the client it was issued
-     * to, so the entry names the connector and not only the grant row behind `api_key_id`. Empty
-     * for API keys and session users, whose entries keep their 1.5.0 shape.
-     *
-     * @return array{oauth_client_id?: string, oauth_client_name?: string}
+     * When the request authenticated with an OAuth access token (#802), the name of the client it was
+     * issued to, so the entry names the connector and not only the grant. Null for API keys and
+     * session users.
      */
-    private static function currentOAuthClient(): array
+    private static function currentOAuthClientName(): ?string
     {
         $apiKey = app()->bound(ApiAccessData::class) ? app(ApiAccessData::class)->apiKey : null;
 
-        if ($apiKey === null || ! $apiKey->isOAuthGrant()) {
-            return [];
-        }
-
-        return [
-            'oauth_client_id' => (string) $apiKey->oauth_client_id,
-            'oauth_client_name' => $apiKey->name,
-        ];
+        return $apiKey?->isOAuthGrant() === true ? $apiKey->name : null;
     }
 
     /**
@@ -153,8 +145,8 @@ class AiActivityLogger
             ->useLog('ai')
             ->event('ai_tool')
             ->withProperties(array_merge([
-                'api_key_id' => self::currentApiKeyId(),
-                ...self::currentOAuthClient(),
+                'authorising_key_id' => self::currentApiKeyId(),
+                ...array_filter(['oauth_client_name' => self::currentOAuthClientName()]),
                 'tool' => $tool,
                 'input' => $redacted,
                 'arguments' => $redacted,

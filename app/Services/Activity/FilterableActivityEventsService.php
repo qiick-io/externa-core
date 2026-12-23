@@ -39,6 +39,7 @@ final class FilterableActivityEventsService
         'collection_permissions_synced',
         'file_permissions_synced',
         'activity_exported',
+        'activity_purged',
     ];
 
     /**

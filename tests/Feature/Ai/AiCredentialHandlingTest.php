@@ -5,6 +5,7 @@ declare(strict_types=1);
 use App\Ai\Agents\AppAssistant;
 use App\Ai\Tools\ManageUsers;
 use App\Enums\PermissionEnum;
+use App\Models\Activity;
 use App\Models\User;
 use App\Services\Ai\AiToolApprovalService;
 use App\Services\Ai\AiToolArgumentAllowlistService;
@@ -21,7 +22,6 @@ use Laravel\Ai\Responses\Data\ToolCall;
 use Laravel\Ai\Streaming\Events\ToolInputDelta;
 use Laravel\Ai\Streaming\Events\ToolInputError;
 use Laravel\Ai\Tools\Request;
-use Spatie\Activitylog\Models\Activity;
 
 const AI_CREDENTIAL_PASSWORD = 'harbour-lantern-copper';
 

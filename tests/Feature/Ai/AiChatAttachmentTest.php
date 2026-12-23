@@ -4,6 +4,7 @@ use App\Ai\Agents\AppAssistant;
 use App\Ai\Tools\ImportCollectionCsv;
 use App\Enums\FieldTypeEnum;
 use App\Enums\PermissionEnum;
+use App\Models\Activity;
 use App\Models\AiChatAttachment;
 use App\Models\Collection;
 use App\Models\CollectionField;
@@ -13,7 +14,6 @@ use Database\Seeders\PermissionSeeder;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Laravel\Ai\Tools\Request;
-use Spatie\Activitylog\Models\Activity;
 
 beforeEach(function () {
     config([

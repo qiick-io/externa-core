@@ -5,6 +5,7 @@ namespace App\Ai\Tools;
 use App\Ai\Concerns\ChecksAiPermissionsTrait;
 use App\Ai\Concerns\LogsAiToolUseTrait;
 use App\Enums\PermissionEnum;
+use App\Models\Activity;
 use App\Models\Collection;
 use App\Models\CollectionItem;
 use App\Services\Ai\AiToolWriteGateService;
@@ -14,7 +15,6 @@ use Laravel\Ai\Concerns\InteractsWithApprovals;
 use Laravel\Ai\Contracts\Approvable;
 use Laravel\Ai\Contracts\Tool;
 use Laravel\Ai\Tools\Request;
-use Spatie\Activitylog\Models\Activity;
 use Stringable;
 
 /**

@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace App\Services\Ai;
 
+use App\Models\Activity;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
 use Laravel\Ai\Models\ConversationMessage;
-use Spatie\Activitylog\Models\Activity;
 
 /**
  * Per-user daily AI budget: the prompt cap (`ai.daily_prompt_limit`) and the token budget

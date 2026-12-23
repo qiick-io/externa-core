@@ -4,22 +4,20 @@ declare(strict_types=1);
 
 namespace App\Services\Authorization;
 
+use App\Models\Activity;
 use App\Models\Organisation;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
-use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Exists;
 use Qiick\Access\Contracts\TeamContextContract;
-use Spatie\Activitylog\Models\Activity;
+use Qiick\Audit\Contracts\OrganisationResolverContract;
 
 /** Applies the verified caller's organisation to admin queries before filtering or pagination. */
-final class OrganisationScopeService
+final class OrganisationScopeService implements OrganisationResolverContract
 {
-    private bool $hasActivityBoundary = false;
-
     public function __construct(private readonly EffectivePermissionResolverService $permissions) {}
 
     /** A pre-expansion model belongs to the single installation boundary. */
@@ -100,19 +98,11 @@ final class OrganisationScopeService
     }
 
     /** The subject decides where a cross-organisation administrator's write is recorded. */
-    public function stampActivity(Activity $activity): void
+    public function resolve(?Model $subject, ?Model $causer): string
     {
-        $this->hasActivityBoundary = $this->hasActivityBoundary || Schema::hasColumn($activity->getTable(), 'organisation_id');
-
-        if (! $this->hasActivityBoundary || isset($activity->getAttributes()['organisation_id'])) {
-            return;
-        }
-
-        $subject = $activity->subject;
-        $causer = $activity->causer;
-        $subjectOrganisation = $subject?->getAttributes()['organisation_id'] ?? null;
-        $actorOrganisation = $causer?->getAttributes()['organisation_id'] ?? null;
-        $contextOrganisation = app(TeamContextContract::class)->currentId();
-        $activity->setAttribute('organisation_id', $subjectOrganisation ?? $actorOrganisation ?? $contextOrganisation ?? Organisation::DEFAULT_ID);
+        return $subject?->getAttributes()['organisation_id']
+            ?? $causer?->getAttributes()['organisation_id']
+            ?? app(TeamContextContract::class)->currentId()
+            ?? Organisation::DEFAULT_ID;
     }
 }

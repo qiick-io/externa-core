@@ -9,6 +9,10 @@ Version source of truth: `composer.json` `version` (mirrored in `package.json`).
 
 ## [Unreleased]
 
+### Changed
+
+- The README no longer copies the develop working version. The published version is the GitHub release badge, and a pin example uses `qiick/externa-core:^1.5`.
+
 ### Fixed
 
 - Every settings page starts its breadcrumb at a linked Settings crumb.
@@ -23,11 +27,19 @@ Version source of truth: `composer.json` `version` (mirrored in `package.json`).
 
 ### Added
 
+- **Activity log retention settings.** Settings → General sets the newest entries kept per log, the maximum age and an optional maximum number of entries. It also shows the fixed security and legal limits, the result of the last purge and whether the purge is ready to run. The activity log now uses `qiick/laravel-audit` 1.0.0-rc.7, with a hash chain that shows later changes and support for legal holds.
+
+    **Upgrade.** Existing entries are kept. The purge requires `CACHE_STORE=redis` or `database`, and production does not start with `ACTIVITYLOG_ENABLED=false` or `ACTIVITYLOG_BUFFER_ENABLED=true`. See [UPGRADING](UPGRADING.md#activity-log-retention-and-audit-schema).
+
 - Operators can opt in to SSO providers on a private network. The admin instance health card and Health tab show a warning while the option is enabled. See the [private-network SSO guide](docs/oidc.md).
 
 - Dashboard overview: admin-only **instance health** card (#998). Current queue, scheduler, database, cache, disk, version and build, aligned with the shared app-ui card. The Health tab is unchanged. Only an instance super-admin receives the snapshot, including a grant that comes from an instance group. A failed-jobs count that hits the cap shows as `999+`.
 
 ### Security
+
+- The personal data export lists the times of failed sign-ins, only after the account got its current email or username, so a person who takes over a freed one does not see earlier attempts on it. The new columns `users.email_set_at` and `users.username_set_at` record these dates.
+
+- Failed sign-ins store a keyed hash of the typed email or username in the activity log instead of the value.
 
 - Require email ownership proof for new accounts and automatic SSO linking, and revoke unproven credentials during account recovery (GHSA-98xm-x8fg-3772). See [the upgrade guide](UPGRADING.md#email-verification).
 
@@ -42,6 +54,8 @@ Version source of truth: `composer.json` `version` (mirrored in `package.json`).
 - Confirming identity through SSO requires the provider to return a Bearer token, as SSO sign-in does.
 
 ### Changed
+
+- AI tool entries in the activity log follow the activity log retention. `AI_TOOLS_AUDIT_RETENTION_DAYS` now applies only to resolved approvals.
 
 - **qiick package release candidates.** `qiick/laravel-access` 1.0.0-rc.7, `qiick/laravel-oidc` 1.0.0-rc.5 and `qiick/laravel-outbound` 1.0.0-rc.4. Replace `OIDC_ALLOW_PRIVATE_HOSTS` with `EXTERNA_OIDC_ALLOW_PRIVATE_HOSTS` if you use a private-network provider. See [the upgrade note](UPGRADING.md#sso-and-outbound-hosts).
 

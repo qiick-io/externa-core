@@ -29,5 +29,9 @@ A key carrying only historical channel values needs to be reissued with the inte
 scopes. OAuth clients can reauthorize with resource scopes through the same consent screen.
 The OAuth protocol scope `mcp:use` is unchanged.
 
+SQLite suits small installs on a single server. While another process keeps the database busy, the
+daily purge of the activity log can exceed its time limit by up to about 140 seconds. See
+[Activity log](activity-log.md#sqlite).
+
 An installation with any existing account keeps its current sign-in flow. See the
 [deploy runbook](runbooks/deploy.md) for deployment and upgrade steps.

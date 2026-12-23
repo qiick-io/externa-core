@@ -7,6 +7,7 @@ use App\Enums\CollectionPermissionActionEnum;
 use App\Enums\FileAccessEnum;
 use App\Enums\FilePermissionActionEnum;
 use App\Enums\PermissionEnum;
+use App\Models\Activity;
 use App\Models\ApiKey;
 use App\Models\Collection;
 use App\Models\CollectionField;
@@ -23,7 +24,6 @@ use Database\Seeders\PermissionSeeder;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Support\Facades\Storage;
 use Laravel\Passport\Token;
-use Spatie\Activitylog\Models\Activity;
 use Tests\Support\McpOAuthTestHelpers;
 
 /**
@@ -557,8 +557,8 @@ describe('through both doors', function (): void {
             expect($toolDecisions->map(fn (Activity $activity): mixed => $activity->properties->get('decision'))->unique()->values()->all())
                 ->toContain('pending')
                 ->and($toolDecisions->count())->toBeGreaterThanOrEqual(3)
-                ->and($toolDecisions->map(fn (Activity $activity): mixed => $activity->properties->get('api_key_id'))->unique()->all())
-                ->toBe([$apiKeyId]);
+                ->and($toolDecisions->map(fn (Activity $activity): mixed => $activity->properties->get('authorising_key_id'))->unique()->all())
+                ->toBe([ApiKey::query()->whereKey($apiKeyId)->value('uuid')]);
         });
 
         it('records who approved a call, when, and whether the requester approved it (#441)', function (string $door): void {

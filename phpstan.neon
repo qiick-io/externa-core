@@ -31,6 +31,8 @@ parameters:
             message: 'Raw SQL must live in a reviewed allowlisted file (#208).'
             errorIdentifier: externa.rawSql
             allowIn:
+                # Dates of email and username: fixed trigger and default statements, no input.
+                - 'app/Services/Users/UserIdentifierDatesService.php'
                 - 'app/Services/Collections/CollectionItemQueryService.php'
                 - 'app/Services/Collections/CollectionItemOptionsService.php'
                 - 'app/Services/Collections/FieldValidationRuleEvaluatorService.php'
@@ -64,6 +66,8 @@ parameters:
             message: 'Raw SQL must live in a reviewed allowlisted file (#208).'
             errorIdentifier: externa.rawSql
             allowIn:
+                # Dates of email and username: fixed trigger and default statements, no input.
+                - 'app/Services/Users/UserIdentifierDatesService.php'
                 - 'app/Services/Health/ReadinessChecksService.php'
                 # Instance health card: the same fixed `select 1` probe as readiness.
                 - 'app/Services/InstanceHealthService.php'

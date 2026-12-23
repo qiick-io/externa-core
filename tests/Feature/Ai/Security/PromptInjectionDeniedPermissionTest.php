@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Mcp\Adapters\RegistryMcpToolAdapter;
+use App\Models\Activity;
 use App\Models\Collection;
 use App\Models\CollectionItem;
 use App\Models\File;
@@ -12,7 +13,6 @@ use App\Services\Ai\AiToolExecutorService;
 use Database\Seeders\PermissionSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
-use Spatie\Activitylog\Models\Activity;
 use Tests\Feature\Ai\Security\Support\AiSecurityFixture;
 use Tests\Feature\Ai\Security\Support\CompromisedLlmDriver;
 use Tests\Feature\Ai\Security\Support\InjectionPayloadCatalog;

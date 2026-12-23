@@ -421,18 +421,6 @@ parameters:
 			path: app/Jobs/EmptyFilesTrashJob.php
 
 		-
-			message: '#^Unable to resolve the template type TKey in call to function collect$#'
-			identifier: argument.templateType
-			count: 1
-			path: app/Providers/AppServiceProvider.php
-
-		-
-			message: '#^Unable to resolve the template type TValue in call to function collect$#'
-			identifier: argument.templateType
-			count: 1
-			path: app/Providers/AppServiceProvider.php
-
-		-
 			message: '#^Method App\\Services\\Admin\\JobMonitorQueryService\:\:snapshot\(\) should return array\{pending_count\: int, pending\: list\<array\<string, mixed\>\>, failed\: list\<array\<string, mixed\>\>\} but returns array\{pending_count\: int\<0, max\>, pending\: array\<int, array\{id\: mixed, queue\: mixed, display_name\: string, attempts\: mixed, available_at\: mixed, created_at\: mixed\}\>, failed\: array\<int, array\{id\: mixed, uuid\: mixed, queue\: mixed, display_name\: string, exception\: string, failed_at\: mixed\}\>\}\.$#'
 			identifier: return.type
 			count: 1

@@ -6,6 +6,7 @@ use App\Ai\Tools\ImportRemoteJson;
 use App\Data\Ai\AiToolExecutionResultData;
 use App\Enums\PendingToolCallStatusEnum;
 use App\Enums\PermissionEnum;
+use App\Models\Activity;
 use App\Models\Collection;
 use App\Models\CollectionItem;
 use App\Models\PendingToolCall;
@@ -28,7 +29,6 @@ use Laravel\Ai\Models\Conversation;
 use Laravel\Ai\Models\ConversationMessage;
 use Laravel\Ai\Responses\Data\ToolCall;
 use Laravel\Ai\Tools\Request;
-use Spatie\Activitylog\Models\Activity;
 
 beforeEach(function () {
     config([

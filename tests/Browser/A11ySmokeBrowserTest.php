@@ -122,7 +122,10 @@ it('focuses an empty required time zone and saves the selected profile preferenc
     $page = visitA11y('/settings/profile', $mode);
     $save = '[data-test="update-profile-button"]';
 
-    $page->assertAttribute('#timezone', 'aria-required', 'true')
+    $page->assertAttribute('#email', 'aria-describedby', 'email-change-warning')
+        ->assertSeeIn('#email-change-warning', 'Changing your email removes your passkeys, authenticator app setup, and recovery codes.')
+        ->assertSeeIn('#email-change-warning', 'Verify the new address before setting them up again.')
+        ->assertAttribute('#timezone', 'aria-required', 'true')
         ->click($save)
         ->assertPresent('#timezone:focus')
         ->assertMissing('#timezone-error')
