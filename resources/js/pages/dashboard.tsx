@@ -1,3 +1,4 @@
+import { TriangleAlert } from 'lucide-react';
 import { Head } from '@inertiajs/react';
 import { useTranslation } from 'react-i18next';
 import { DashboardHealthPanel } from '@/components/dashboard/dashboard-health-panel';
@@ -9,6 +10,7 @@ import type {
     HealthMetrics,
 } from '@/components/dashboard/dashboard-types';
 import { InstanceHealthCard } from '@/components/instance-health-card';
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import type { InstanceHealthSnapshot } from '@/components/instance-health-card';
 import { PageLayout } from '@/components/layout/page-layout';
 import AppLayout from '@/layouts/app-layout';
@@ -46,7 +48,20 @@ export default function Dashboard({
             <DashboardTabs view={view} />
             <PageLayout scrollContent>
                 {view === 'health' ? (
-                    <DashboardHealthPanel health={health} />
+                    <div className="flex flex-col gap-4">
+                        {instanceHealth?.isPrivateOidcHostAllowed ? (
+                            <Alert variant="warning">
+                                <TriangleAlert aria-hidden />
+                                <AlertTitle>
+                                    {t('instanceHealth.privateOidcHost')}
+                                </AlertTitle>
+                                <AlertDescription>
+                                    {t('instanceHealth.privateOidcHostWarning')}
+                                </AlertDescription>
+                            </Alert>
+                        ) : null}
+                        <DashboardHealthPanel health={health} />
+                    </div>
                 ) : (
                     <div className="flex flex-col gap-4">
                         <DashboardOverviewPanel {...overviewMetrics} />

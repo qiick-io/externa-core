@@ -3534,6 +3534,8 @@
         "needHttps": "Passkeys need HTTPS."
     },
     "instanceHealth": {
+        "privateOidcHost": "Private-network SSO is enabled",
+        "privateOidcHostWarning": "Plain HTTP is allowed for every provider, including public hosts. Credentials can be exposed in transit. Use HTTPS with a trusted provider.",
         "title": "Instance health",
         "status": {
             "ok": "OK",

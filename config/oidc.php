@@ -64,8 +64,7 @@ return [
     /*
      * The package defaults, listed so .env.example documents their env vars. `discovery_base` and
      * `server_origin` serve Docker setups where the app reaches the IdP under another host than
-     * the browser. `allow_private_hosts` has no env var: the package refuses to boot with
-     * OIDC_ALLOW_PRIVATE_HOSTS. Change it here for local development only.
+     * the browser. Private-network access is an explicit Externa operator opt-in.
      */
     'http' => [
 
@@ -75,7 +74,7 @@ return [
 
         'server_origin' => env('OIDC_SERVER_ORIGIN'),
 
-        'allow_private_hosts' => false,
+        'allow_private_hosts' => filter_var(env('EXTERNA_OIDC_ALLOW_PRIVATE_HOSTS', false), FILTER_VALIDATE_BOOL),
 
     ],
 
