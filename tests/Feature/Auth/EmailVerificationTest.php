@@ -3,6 +3,7 @@
 use App\Enums\RoleEnum;
 use App\Models\User;
 use App\Services\Settings\SettingsRepositoryService;
+use Database\Seeders\PermissionSeeder;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Auth\Events\Verified;
 use Illuminate\Support\Facades\Event;
@@ -23,7 +24,7 @@ test('email verification screen can be rendered', function () {
 });
 
 test('an upgrading super-admin keeps web access without local ownership proof', function () {
-    $this->seed(RoleSeeder::class);
+    $this->seed([PermissionSeeder::class, RoleSeeder::class]);
     $user = User::factory()->create([
         'is_email_verification_exempt' => true,
         'email_ownership_verified_at' => null,
