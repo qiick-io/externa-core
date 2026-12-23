@@ -1039,6 +1039,25 @@ it('keeps password login when SSO-only is saved but SSO is disabled', function (
     $this->assertAuthenticatedAs($regular);
 });
 
+it('sets no remember-me cookie on an SSO login, so a back-channel logout ends the session', function () {
+    $identityProvider = FakeIdentityProvider::fake(issuer: FAKE_ISSUER, clientId: 'externa-app');
+    enableOidc();
+    $user = User::factory()->create();
+    linkIdentity($user, 'sub-remember');
+
+    signInThroughSso($this, $identityProvider, ['sub' => 'sub-remember', 'sid' => 'idp-session'])
+        ->assertRedirect()
+        ->assertCookieMissing(Auth::guard('web')->getRecallerName());
+    $this->assertAuthenticatedAs($user);
+
+    $this->post('/auth/oidc/backchannel-logout', [
+        'logout_token' => $identityProvider->sign($identityProvider->logoutTokenClaims(['sub' => 'sub-remember', 'sid' => 'idp-session']), ['typ' => 'logout+jwt']),
+    ])->assertOk();
+
+    $this->get(route('dashboard'))->assertRedirect(route('login'));
+    $this->assertGuest();
+});
+
 it('logs out a local user with a normal redirect', function () {
     $user = User::factory()->create();
 

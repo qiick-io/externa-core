@@ -215,3 +215,18 @@ it('keeps an auto-link choice that is already saved', function () {
 
     expect(app(ProjectSettingsService::class)->security()->isOidcAutoLinkEnabled())->toBeFalse();
 });
+
+it('ends the remember-me cookies of SSO users on upgrade and keeps those of password users', function () {
+    $legacy = User::factory()->create(['oidc_sub' => 'sub-legacy']);
+    $linked = User::factory()->create();
+    UserIdentity::query()->create(['user_id' => $linked->id, 'issuer' => $this->issuer, 'subject' => 'sub-linked']);
+    $local = User::factory()->create(['oidc_sub' => '']);
+    $localToken = $local->getRememberToken();
+
+    (require database_path('migrations/2026_12_23_130000_clear_remember_tokens_of_sso_users.php'))->up();
+
+    expect($legacy->refresh()->remember_token)->toBeNull()
+        ->and($linked->refresh()->remember_token)->toBeNull()
+        ->and($localToken)->not->toBeEmpty()
+        ->and($local->refresh()->getRememberToken())->toBe($localToken);
+});
