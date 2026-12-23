@@ -9,6 +9,10 @@ Version source of truth: `composer.json` `version` (mirrored in `package.json`).
 
 ## [Unreleased]
 
+### Changed
+
+- The README no longer copies the develop working version. The published version is the GitHub release badge, and a pin example uses `qiick/externa-core:^1.5`.
+
 ### Fixed
 
 - Sidebar unread badges sit on the same centre line as the nav label, and in the icon-only sidebar they sit on the icon corner (#1016).
