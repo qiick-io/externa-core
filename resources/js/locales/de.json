@@ -240,6 +240,8 @@
         "buildCommit": "Build {{id}}: Commit öffnen"
     },
     "a11y": {
+        "backTo": "Zurück zu",
+        "pageActions": "Seitenaktionen",
         "skipToContent": "Zum Inhalt springen",
         "mainNav": "Hauptnavigation",
         "breadcrumb": "Brotkrümelnavigation",
