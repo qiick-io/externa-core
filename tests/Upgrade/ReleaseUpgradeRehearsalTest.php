@@ -215,6 +215,63 @@ test('upgrading v1.5.9 preserves the MCP boundary for issued keys', function ():
     }
 });
 
+test('upgrading v1.5.12 keeps every activity log entry and adopts the audit schema', function (): void {
+    $releaseTree = sys_get_temp_dir().'/externa-release-'.bin2hex(random_bytes(4));
+    File::ensureDirectoryExists($releaseTree);
+
+    try {
+        Process::path(base_path())
+            ->run('git archive v1.5.12 database/migrations | tar -x -C '.escapeshellarg($releaseTree))
+            ->throw();
+        expect(Artisan::call('migrate:fresh', [
+            '--path' => $releaseTree.'/database/migrations', '--realpath' => true, '--force' => true,
+        ]))->toBe(0, Artisan::output());
+    } finally {
+        File::deleteDirectory($releaseTree);
+    }
+
+    useUtcSession();
+    $userId = DB::table('users')->insertGetId(['first_name' => 'Editor', 'email' => 'editor@example.test', 'password' => 'unused']);
+    $releasedEntry = fn (string $description, ?int $causerId, ?int $subjectId): array => [
+        'log_name' => $description === 'unnamed' ? null : 'default', 'description' => $description, 'event' => 'updated',
+        'causer_type' => $causerId === null ? null : (new User)->getMorphClass(), 'causer_id' => $causerId,
+        'subject_type' => $subjectId === null ? null : (new User)->getMorphClass(), 'subject_id' => $subjectId,
+        'attribute_changes' => json_encode(['old' => ['first_name' => 'Ada'], 'attributes' => ['first_name' => 'Editor']], JSON_THROW_ON_ERROR),
+        'properties' => json_encode(['ip' => '192.0.2.1'], JSON_THROW_ON_ERROR),
+        'created_at' => '2025-08-03 15:00:00', 'updated_at' => '2025-08-03 15:00:00',
+    ];
+    DB::table('activity_log')->insert([$releasedEntry('named', $userId, $userId), $releasedEntry('unnamed', null, null)]);
+    // A gap in the ids larger than one backfill range.
+    DB::table('activity_log')->insert(['id' => 12000, ...$releasedEntry('after a gap', $userId, null)]);
+    $columns = Schema::getColumnListing('activity_log');
+    $before = DB::table('activity_log')->orderBy('id')->get($columns)->toArray();
+
+    expect(Artisan::call('migrate', ['--force' => true]))->toBe(0, Artisan::output());
+    useUtcSession();
+    $adoption = require database_path('migrations/2026_12_23_100000_adopt_audit_activity_log_schema.php');
+    $adoption->up();
+
+    expect(DB::table('activity_log')->whereIn('description', ['named', 'unnamed', 'after a gap'])->orderBy('id')->get($columns)->toArray())->toEqual($before);
+
+    // The previous release still writes while the workers restart and after a rollback.
+    DB::table('activity_log')->insert($releasedEntry('previous release', $userId, null));
+    activity()->causedBy(User::query()->findOrFail($userId))->performedOn(Organisation::query()->firstOrFail())->log('this release');
+
+    useSharedLockStore();
+    expect(Artisan::call('audit:check'))->toBe(0, Artisan::output());
+    $this->travel(10)->minutes();
+    expect(Artisan::call('audit:seal'))->toBe(0, Artisan::output())
+        ->and(Artisan::call('audit:verify'))->toBe(0, Artisan::output());
+
+    $entries = DB::table('activity_log')->get();
+    expect($entries->whereNull('content_hash'))->toBeEmpty()
+        ->and($entries->pluck('public_id')->unique())->toHaveCount($entries->count())
+        ->and($entries->pluck('chain_key')->unique()->all())->toBe([Organisation::DEFAULT_ID])
+        ->and($entries->whereNotNull('causer_id')->every(fn (stdClass $entry): bool => $entry->causer_ref === (string) $entry->causer_id))->toBeTrue()
+        ->and($entries->firstWhere('description', 'previous release')->schema_version)->toEqual(0)
+        ->and($entries->firstWhere('description', 'this release')->subject_ref)->toBe(Organisation::DEFAULT_ID);
+});
+
 test('super-admin group upgrades preserve released permissions and archive competing assignments', function () {
     $releaseTree = sys_get_temp_dir().'/externa-release-'.bin2hex(random_bytes(4));
     File::ensureDirectoryExists($releaseTree);

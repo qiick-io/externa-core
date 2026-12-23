@@ -81,7 +81,7 @@ final class GrantMcpClientAccessAction
                 ->event('oauth_authorized')
                 ->withProperties([
                     'name' => $grant->name,
-                    'oauth_client_id' => $grant->oauth_client_id,
+                    'client_id' => $grant->oauth_client_id,
                     'redirect_host' => app(McpOAuthRedirectUriService::class)->rawHostOf($grantData->redirectUri),
                     'role_id' => $grant->role_id,
                     'scopes' => $grant->scopes,

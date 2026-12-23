@@ -34,7 +34,9 @@ final class ResumeUserErasureCommand extends Command
             return self::FAILURE;
         }
 
-        $this->info('Account erasure completed.');
+        $this->info(ErasureRequest::query()->whereKey($case)->value('status') === ErasureRequest::STATUS_HELD
+            ? 'The account is erased, except activity log entries under a legal hold. Externa erases them when the hold ends.'
+            : 'Account erasure completed.');
 
         return self::SUCCESS;
     }

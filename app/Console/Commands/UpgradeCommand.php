@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Console\Commands;
 
+use App\Services\Activity\ActivityRetentionService;
 use App\Services\Api\UserRelationColumnService;
 use App\Services\AppVersionService;
 use App\Services\Mcp\McpOAuthServerService;
@@ -96,6 +97,13 @@ class UpgradeCommand extends Command
             return $exitCode;
         }
 
+        // Before the first migration, so a failure here leaves the database as it was.
+        if (! app(ActivityRetentionService::class)->hasSharedLock()) {
+            $this->error('No migration was applied. The activity log purge needs a cache store with shared locks: set CACHE_STORE to redis or database and check its connection.');
+
+            return self::FAILURE;
+        }
+
         if (! $this->option('no-migrate')) {
             $code = $this->runMigrateUnderMaintenance();
 
@@ -123,6 +131,10 @@ class UpgradeCommand extends Command
         // optimize:clear leaves Lighthouse's schema file; a stale one hides new GraphQL arguments and fields.
         if (array_key_exists('lighthouse:clear-cache', Artisan::all())) {
             $this->call('lighthouse:clear-cache');
+        }
+
+        if ($this->call('audit:check') !== self::SUCCESS) {
+            return self::FAILURE;
         }
 
         // Signal queue workers after upgrade steps. Do not rebuild config:cache here —

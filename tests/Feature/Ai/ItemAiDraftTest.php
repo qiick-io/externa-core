@@ -6,6 +6,7 @@ use App\Ai\Agents\ItemDraftWriter;
 use App\Ai\Support\AiActivityLogger;
 use App\Enums\FieldTypeEnum;
 use App\Enums\PermissionEnum;
+use App\Models\Activity;
 use App\Models\Collection;
 use App\Models\CollectionField;
 use App\Models\CollectionItem;
@@ -14,7 +15,6 @@ use App\Services\Ai\AiDailyBudgetService;
 use Database\Seeders\PermissionSeeder;
 use Illuminate\Testing\TestResponse;
 use Inertia\Testing\AssertableInertia;
-use Spatie\Activitylog\Models\Activity;
 
 beforeEach(function (): void {
     $this->seed(PermissionSeeder::class);

@@ -6,6 +6,7 @@ namespace App\Services\Dashboard;
 
 use App\Enums\FileTypeEnum;
 use App\Enums\PermissionEnum;
+use App\Models\Activity;
 use App\Models\Collection;
 use App\Models\File;
 use App\Models\FileUpload;
@@ -14,7 +15,6 @@ use Carbon\CarbonInterface;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Gate;
-use Spatie\Activitylog\Models\Activity;
 
 /**
  * Activity, file, upload, storage and content metrics for the dashboard page.

@@ -114,7 +114,7 @@ final readonly class ImportSpatieFallbackGrantsAction
 
             if ($grantIds !== []) {
                 activity('access')->event('api_key_spatie_fallback_imported')->performedOn($key)->withProperties([
-                    'api_key_public_id' => $key->uuid,
+                    'key_public_id' => $key->uuid,
                     'owner_principal_id' => $owner,
                     'grant_public_ids' => $grantIds,
                     'source' => $source,

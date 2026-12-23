@@ -262,7 +262,7 @@ Copy from `.env.example` and tune. Full reference: [Environment variables](https
 | --- | --- | --- |
 | **App** | `APP_NAME`, `APP_ENV`, `APP_KEY`, `APP_DEBUG`, `APP_URL` | `APP_URL` must match how you browse. **HTTP is fine** for password login, TOTP 2FA, and the rest of the CMS. **Passkeys / WebAuthn** need a [secure context](https://developer.mozilla.org/en-US/docs/Web/Security/Secure_Contexts): HTTPS, or `http://localhost` / `http://*.localhost`. Plain `http://*.test` hosts are not secure — browsers hide `PublicKeyCredential`. Local HTTPS: secure the site in your local environment, set a matching `APP_URL=https://…`, and `VITE_DEV_SERVER_KEY` / `VITE_DEV_SERVER_CERT` for Vite. After switching back to HTTP, clear **http + https** cookies for the site or browsers may keep Secure session cookies → **419 Page Expired** on login. Docs: [Passkeys](https://docs.qiick.io/externa/passkeys). |
 | **Database** | `DB_CONNECTION` (+ `DB_*` if not SQLite) | Default `sqlite`. Also `pgsql`, `mysql`, `mariadb` — see [Supported databases](https://docs.qiick.io/externa/supported-databases). |
-| **Session / cache** | `SESSION_DRIVER`, `CACHE_STORE` | Default `database`. |
+| **Session / cache** | `SESSION_DRIVER`, `CACHE_STORE` | Default `database`. The [activity log purge](docs/activity-log.md) needs `redis` or `database`. |
 | **Queue** | `QUEUE_CONNECTION` | Full: `redis` + Horizon. Minimal: `database` + `queue:listen`. |
 | **Redis** | `REDIS_CLIENT`, `REDIS_HOST`, `REDIS_PORT`, `REDIS_PASSWORD` | Required for Horizon / Pulse redis ingest. |
 | **Broadcast / Reverb** | `BROADCAST_CONNECTION`, `REVERB_*`, `VITE_REVERB_*` | Full: `reverb`. Minimal: `log` (60s notification poll). Restart Vite after `VITE_REVERB_*` changes. |

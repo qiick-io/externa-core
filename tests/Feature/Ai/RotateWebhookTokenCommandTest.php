@@ -1,10 +1,10 @@
 <?php
 
 use App\Http\Controllers\Ai\CollectionImportWebhookController;
+use App\Models\Activity;
 use App\Models\Collection;
 use Database\Seeders\PermissionSeeder;
 use Illuminate\Support\Facades\File;
-use Spatie\Activitylog\Models\Activity;
 
 beforeEach(function (): void {
     $this->seed(PermissionSeeder::class);

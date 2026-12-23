@@ -36,7 +36,7 @@ printf 'source\tstage\tstatus\n' >"$evidence/stages.tsv"
 checkout=''
 export DB_HOST=127.0.0.1 DB_URL='' DB_SOCKET=''
 export DB_USERNAME="${UPGRADE_GATE_DB_USER:-root}" DB_PASSWORD="${UPGRADE_GATE_DB_PASSWORD:-}"
-export APP_ENV=local APP_DEBUG=false APP_URL=http://localhost CACHE_STORE=array SESSION_DRIVER=array
+export APP_ENV=local APP_DEBUG=false APP_URL=http://localhost CACHE_STORE=file SESSION_DRIVER=array
 export QUEUE_CONNECTION=database BROADCAST_CONNECTION=null MAIL_MAILER=array PULSE_ENABLED=false
 export LIGHTHOUSE_SCHEMA_CACHE_ENABLE=false TELESCOPE_ENABLED=false INERTIA_SSR_ENABLED=false
 export NIGHTWATCH_ENABLED=false MCP_OAUTH_ENABLED=false BCRYPT_ROUNDS=4 API_KEY_RATE_LIMIT=0

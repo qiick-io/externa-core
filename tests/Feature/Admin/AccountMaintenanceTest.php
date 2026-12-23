@@ -3,14 +3,15 @@
 declare(strict_types=1);
 
 use App\Enums\RoleEnum;
+use App\Models\Activity;
 use App\Models\Chat;
 use App\Models\CollectionItemChatMessage;
 use App\Models\ErasureRequest;
 use App\Models\User;
 use App\Models\UserGroup;
+use App\Services\Auth\SignInIdentifierService;
 use Database\Seeders\PermissionSeeder;
 use Database\Seeders\RoleSeeder;
-use Spatie\Activitylog\Models\Activity;
 
 beforeEach(function (): void {
     $this->seed([PermissionSeeder::class, RoleSeeder::class]);
@@ -36,8 +37,8 @@ it('preserves a thread and other participants messages when removing its origina
 
 it('erases identifying attributes from the activity history of a deleted account', function (): void {
     $member = User::factory()->create(['first_name' => 'Al', 'username' => 'post', 'last_login_ip' => '192.0.2.1']);
-    $otherEntry = activity()->performedOn($this->administrator)->log('Approval of posts finalised');
-    $otherEntry->forceFill(['properties' => ['ip' => '192.0.2.1']])->save();
+    $otherEntry = activity()->causedBy($this->administrator)->performedOn($this->administrator)->log('Approval of posts finalised');
+    Activity::query()->whereKey($otherEntry->id)->toBase()->update(['properties' => json_encode(['ip' => '192.0.2.1'])]);
     activity()->performedOn($member)->withProperties(['email' => $member->email])->log('Profile updated');
     $member->delete();
 
@@ -68,8 +69,8 @@ it('clears only the erased account identifier from failed sign-ins', function ()
     $member->delete();
     $this->actingAs($this->administrator)->delete(route('users.force-delete', $member))->assertRedirect();
 
-    $identifiers = $failedSignIns->orderBy('id')->get()->map(fn (Activity $entry) => $entry->properties?->get('identifier'));
-    expect($identifiers->all())->toBe([null, $other->email]);
+    $identifiers = $failedSignIns->orderBy('id')->get()->map(fn (Activity $entry) => $entry->properties?->get('identifier_hash'));
+    expect($identifiers->all())->toBe([null, app(SignInIdentifierService::class)->hash($other->email)]);
 });
 
 it('keeps at least one active instance administrator', function (): void {

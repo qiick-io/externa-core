@@ -408,6 +408,29 @@
         }
     },
     "settings": {
+        "activityRetention": {
+            "title": "Conservazione del registro attività",
+            "description": "Per quanto tempo Externa conserva le voci del registro attività. La pulizia viene eseguita ogni giorno alle 03:00 UTC.",
+            "keepLatest": "Ultime voci conservate per registro",
+            "keepLatestHint": "Le voci più recenti di ogni registro restano anche oltre l'età massima. Inserisci 0 per applicare l'età massima a tutte le voci.",
+            "maximumAge": "Età massima (giorni)",
+            "maximumAgeHint": "Le voci più vecchie vengono eliminate. Almeno {{days}} giorni.",
+            "maximumEntries": "Numero massimo di voci",
+            "maximumEntriesHint": "Facoltativo. Oltre questo totale, la pulizia elimina le voci più vecchie che nessun'altra regola protegge. Lascia vuoto per nessun limite.",
+            "securityMinimum": "Minimo di sicurezza",
+            "securityMinimumText": "Le voci dei registri di sicurezza ({{logs}}) sono conservate per almeno {{days}} giorni, qualunque sia l'impostazione sopra.",
+            "legalHolds": "Blocchi legali",
+            "legalHoldsText": "Le voci soggette a un blocco legale restano fino alla fine del blocco. Le registrazioni delle cancellazioni di utenti non vengono mai eliminate.",
+            "lastPurge": "Ultima pulizia",
+            "lastPurgeNone": "Nessuna pulizia registrata.",
+            "lastPurgeSucceeded": "{{date}}. Voci eliminate: {{deleted}}.",
+            "lastPurgeFailed": "{{date}}. La pulizia non è riuscita. Controlla lo stato qui sotto e il log dell'applicazione.",
+            "lastPurgeOverLimit": "Il registro supera ancora il numero massimo di voci, perché le voci rimaste sono protette.",
+            "readiness": "Stato",
+            "readinessChecking": "Verifica in corso…",
+            "readinessReady": "Pronto per la pulizia.",
+            "readinessFailed": "Non pronto. La pulizia non può essere eseguita finché non risolvi questo problema:"
+        },
         "layout": {
             "title": "Impostazioni",
             "description": "Gestisci il tuo account e le impostazioni.",
@@ -914,7 +937,7 @@
             "killSwitchOn": "abilitato (default)",
             "killSwitchOff": "disabilitato",
             "killSwitchHint": "Imposta AI_TOOLS_WRITE_ENABLED=false nell’ambiente per un assistente e un MCP in sola lettura.",
-            "ttlHint": "Le approvazioni MCP scadono dopo {{minutes}} minuti. Le voci di audit degli strumenti sono conservate per {{days}} giorni.",
+            "ttlHint": "Le approvazioni MCP scadono dopo {{minutes}} minuti. Le approvazioni concluse sono conservate per {{days}} giorni. Le voci degli strumenti seguono la conservazione del registro attività nelle impostazioni generali.",
             "save": "Salva",
             "models": {
                 "title": "Modelli",
@@ -2767,6 +2790,7 @@
             "ai_tool": "Tool AI",
             "ai_mutation": "Mutazione AI",
             "settings_updated": "Impostazioni aggiornate",
+            "activity_purged": "Registro attività ripulito",
             "chat_message": "Messaggio chat",
             "chat_message_deleted": "Messaggio chat eliminato",
             "chat_message_edited": "Messaggio chat modificato",

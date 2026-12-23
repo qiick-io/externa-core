@@ -2,13 +2,13 @@
 
 namespace App\Services\Collections;
 
+use App\Models\Activity;
 use App\Models\Collection;
 use App\Models\CollectionField;
 use App\Models\CollectionItem;
 use App\Models\CollectionItemRevision;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
-use Spatie\Activitylog\Models\Activity;
 
 /**
  * One-off repair for drafts/revisions left with pre-rename field-name keys.

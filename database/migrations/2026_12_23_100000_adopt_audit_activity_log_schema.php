@@ -1,0 +1,224 @@
+<?php
+
+declare(strict_types=1);
+
+use App\Exceptions\IrreversibleMigrationException;
+use Database\Migrations\Support\ReleasedAccessDefaults;
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\MySqlConnection;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Database\Schema\ColumnDefinition;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+
+/**
+ * Adds the laravel-audit columns and indexes to the existing activity log. No row is removed and no
+ * existing column changes. Each step checks what is already there, because MySQL and MariaDB commit
+ * every schema change on its own.
+ *
+ * `subject_ref` and `causer_ref` hold every kind of key as text; the integer columns of 1.5 stay.
+ * An earlier release inserts entries without the new columns, during the upgrade or after a
+ * rollback: the database fills in what the chain, the erasure and the resources need.
+ */
+return new class extends Migration
+{
+    private const string TABLE = 'activity_log';
+
+    private const int LOCK_WAIT_SECONDS = 30;
+
+    private const int BACKFILL_CHUNK = 5000;
+
+    public function up(): void
+    {
+        $connection = Schema::getConnection();
+
+        if (! $connection instanceof MySqlConnection) {
+            $this->adopt();
+
+            return;
+        }
+
+        // Give up on a busy table instead of queueing every writer behind this change.
+        $lockWaitSeconds = (int) $connection->scalar('select @@session.lock_wait_timeout');
+        $connection->statement('set session lock_wait_timeout = '.self::LOCK_WAIT_SECONDS);
+
+        try {
+            $this->adopt();
+        } finally {
+            $connection->statement('set session lock_wait_timeout = '.$lockWaitSeconds);
+        }
+    }
+
+    private function adopt(): void
+    {
+        $this->addColumns();
+        $this->fillColumnsOnInsert();
+        $this->backfill();
+        $this->addIndexes();
+    }
+
+    private function addColumns(): void
+    {
+        $connection = Schema::getConnection();
+        // Case-exact and without padding, so two identifiers never match by accident.
+        $binaryCollation = $connection instanceof MySqlConnection
+            ? ($connection->isMaria() ? 'utf8mb4_nopad_bin' : 'utf8mb4_0900_bin')
+            : null;
+        $binary = static fn (ColumnDefinition $column): ColumnDefinition => $binaryCollation === null
+            ? $column->nullable()
+            : $column->nullable()->collation($binaryCollation);
+
+        $columns = [
+            'public_id' => static fn (Blueprint $table) => $binary($table->uuid('public_id')),
+            'subject_ref' => static fn (Blueprint $table) => $binary($table->string('subject_ref', 64)),
+            'causer_ref' => static fn (Blueprint $table) => $binary($table->string('causer_ref', 64)),
+            // 0 is the row format of Externa 1.x; the package writes its own version.
+            'schema_version' => static fn (Blueprint $table) => $table->unsignedSmallInteger('schema_version')->default(0),
+            'request_id' => static fn (Blueprint $table) => $binary($table->string('request_id', 128)),
+            'trace_id' => static fn (Blueprint $table) => $binary($table->char('trace_id', 32)),
+            'actor_principal_public_id' => static fn (Blueprint $table) => $binary($table->uuid('actor_principal_public_id')),
+            'owner_principal_public_id' => static fn (Blueprint $table) => $binary($table->uuid('owner_principal_public_id')),
+            'subject_morph_uuid' => static fn (Blueprint $table) => $binary($table->uuid('subject_morph_uuid')),
+            'causer_morph_uuid' => static fn (Blueprint $table) => $binary($table->uuid('causer_morph_uuid')),
+            'api_key_id' => static fn (Blueprint $table) => $binary($table->uuid('api_key_id')),
+            'api_key_created_by' => static fn (Blueprint $table) => $binary($table->uuid('api_key_created_by')),
+            'is_erasure_record' => static fn (Blueprint $table) => $table->boolean('is_erasure_record')->default(false),
+            'content_hash' => static fn (Blueprint $table) => $binary($table->string('content_hash')),
+            'previous_hash' => static fn (Blueprint $table) => $binary($table->string('previous_hash')),
+            'chain_key' => static fn (Blueprint $table) => $binary($table->string('chain_key', 64)),
+            'personal_digest' => static fn (Blueprint $table) => $binary($table->string('personal_digest')),
+            'personal_salt' => static fn (Blueprint $table) => $binary($table->string('personal_salt', 64)),
+            'batch_uuid' => static fn (Blueprint $table) => $binary($table->uuid('batch_uuid')),
+            'retain_until' => static fn (Blueprint $table) => $table->dateTime('retain_until')->nullable(),
+            'anonymised_at' => static fn (Blueprint $table) => $table->dateTime('anonymised_at')->nullable(),
+            'chain_position' => static fn (Blueprint $table) => $table->unsignedBigInteger('chain_position')->nullable(),
+            'previous_created_at' => static fn (Blueprint $table) => $table->dateTime('previous_created_at')->nullable(),
+            // A stored column copies the whole table on MySQL and is refused by SQLite. PostgreSQL
+            // before 18 has no virtual ones.
+            'chain_partition' => static fn (Blueprint $table) => $connection->getDriverName() === 'pgsql'
+                ? $table->string('chain_partition', 64)->nullable()->storedAs("coalesce(chain_key, '')")
+                : $binary($table->string('chain_partition', 64))->virtualAs("coalesce(chain_key, '')"),
+        ];
+
+        foreach ($columns as $name => $addColumn) {
+            if (! Schema::hasColumn(self::TABLE, $name)) {
+                Schema::table(self::TABLE, static fn (Blueprint $table) => $addColumn($table)->instant());
+            }
+        }
+    }
+
+    private function fillColumnsOnInsert(): void
+    {
+        $connection = Schema::getConnection();
+
+        if ($connection instanceof MySqlConnection) {
+            foreach ($this->missingValues() as $column => $expression) {
+                DB::statement('alter table '.self::TABLE." alter column {$column} set default ({$expression})");
+            }
+
+            return;
+        }
+
+        // Only MySQL and MariaDB accept another column in a default.
+        if ($connection->getDriverName() === 'pgsql') {
+            $assignments = '';
+
+            foreach ($this->missingValues('new.') as $column => $expression) {
+                $assignments .= "new.{$column} := coalesce(new.{$column}, {$expression}); ";
+            }
+
+            DB::unprepared(<<<SQL
+                create or replace function activity_log_fill_audit_columns() returns trigger language plpgsql as $$
+                begin
+                    {$assignments}
+                    return new;
+                end $$;
+                create or replace trigger activity_log_fill_audit_columns before insert on activity_log
+                    for each row execute function activity_log_fill_audit_columns();
+                SQL);
+
+            return;
+        }
+
+        $assignments = [];
+
+        foreach ($this->missingValues('new.') as $column => $expression) {
+            $assignments[] = "{$column} = coalesce({$column}, {$expression})";
+        }
+
+        DB::unprepared('create trigger if not exists activity_log_fill_audit_columns after insert on activity_log when new.public_id is null
+            begin update activity_log set '.implode(', ', $assignments).' where id = new.id; end');
+    }
+
+    /** Entries written before the columns existed. One statement per range of ids, so no lock covers the whole table. */
+    private function backfill(): void
+    {
+        $lastId = (int) DB::table(self::TABLE)->max('id');
+        $values = array_map(static fn (string $expression) => DB::raw($expression), $this->missingValues());
+
+        for ($fromId = (int) DB::table(self::TABLE)->min('id'); $fromId <= $lastId; $fromId += self::BACKFILL_CHUNK) {
+            DB::table(self::TABLE)->whereBetween('id', [$fromId, $fromId + self::BACKFILL_CHUNK - 1])->whereNull('public_id')->update($values);
+        }
+    }
+
+    /** @return array<string, string> SQL for the values an earlier release leaves out, by column */
+    private function missingValues(string $row = ''): array
+    {
+        $driver = DB::getDriverName();
+        $text = match ($driver) {
+            'mysql', 'mariadb' => 'char',
+            'pgsql' => 'varchar',
+            default => 'text',
+        };
+        $uuid = match ($driver) {
+            'mysql', 'mariadb' => 'uuid()',
+            'pgsql' => 'gen_random_uuid()',
+            default => "lower(hex(randomblob(4)) || '-' || hex(randomblob(2)) || '-4' || substr(hex(randomblob(2)), 2) || '-8' || substr(hex(randomblob(2)), 2) || '-' || hex(randomblob(6)))",
+        };
+        // SQLite assigns the default organisation in a trigger of its own, before or after this one.
+        $organisation = $driver === 'sqlite'
+            ? "coalesce({$row}organisation_id, '".ReleasedAccessDefaults::ORGANISATION_ID."')"
+            : "cast({$row}organisation_id as {$text})";
+
+        return [
+            'public_id' => $uuid,
+            'subject_ref' => "cast({$row}subject_id as {$text})",
+            'causer_ref' => "cast({$row}causer_id as {$text})",
+            'chain_key' => "lower({$organisation})",
+        ];
+    }
+
+    private function addIndexes(): void
+    {
+        $indexes = [
+            'activity_log_subject_ref' => ['subject_type', 'subject_ref'],
+            'activity_log_causer_ref' => ['causer_type', 'causer_ref'],
+            'activity_log_organisation_created_at' => ['organisation_id', 'created_at'],
+            'activity_log_log_name_created_at' => ['log_name', 'created_at'],
+            'activity_log_chain_key_id' => ['chain_key', 'id'],
+            'activity_log_schema_version_id' => ['schema_version', 'id'],
+        ];
+
+        foreach (['event', 'request_id', 'trace_id', 'actor_principal_public_id', 'owner_principal_public_id', 'subject_morph_uuid', 'causer_morph_uuid',
+            'api_key_id', 'api_key_created_by', 'is_erasure_record', 'content_hash', 'previous_hash', 'batch_uuid', 'retain_until', 'anonymised_at', 'created_at'] as $name) {
+            $indexes["activity_log_{$name}_index"] = [$name];
+        }
+
+        foreach ($indexes as $name => $columns) {
+            if (! Schema::hasIndex(self::TABLE, $name)) {
+                Schema::table(self::TABLE, static fn (Blueprint $table) => $table->index($columns, $name)->inplace()->lock('none'));
+            }
+        }
+
+        foreach (['activity_log_public_id_unique' => ['public_id'], 'activity_log_chain_position_unique' => ['chain_partition', 'chain_position']] as $name => $columns) {
+            if (! Schema::hasIndex(self::TABLE, $name)) {
+                Schema::table(self::TABLE, static fn (Blueprint $table) => $table->unique($columns, $name)->inplace()->lock('none'));
+            }
+        }
+    }
+
+    public function down(): void
+    {
+        throw new IrreversibleMigrationException('Keep the activity log columns on application rollback: an earlier release ignores them, and dropping them would lose legal holds and the hash chain.');
+    }
+};

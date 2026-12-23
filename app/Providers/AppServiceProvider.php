@@ -16,6 +16,10 @@ use App\Listeners\FenceResourceRollbackListener;
 use App\Models\ApiKey;
 use App\Models\User;
 use App\Policies\AiConversationPolicy;
+use App\Services\Activity\ActivityAnonymiserService;
+use App\Services\Activity\ActivityRetentionService;
+use App\Services\Activity\ActivitySchemaService;
+use App\Services\Activity\AuditActorResolverService;
 use App\Services\Ai\AiToolApprovalService;
 use App\Services\Ai\AiToolArgumentAllowlistService;
 use App\Services\Ai\AiToolArgumentRedactorService;
@@ -29,6 +33,7 @@ use App\Services\Auth\OidcSecondFactorChallengeService;
 use App\Services\Auth\OidcSettingsRepositoryService;
 use App\Services\Auth\OidcSsoSettingsService;
 use App\Services\Auth\OidcUserProvisioningService;
+use App\Services\Auth\SignInIdentifierService;
 use App\Services\Authorization\AccessActiveUsersService;
 use App\Services\Authorization\AccessResponseService;
 use App\Services\Authorization\AccessRoleCatalogService;
@@ -53,6 +58,7 @@ use Illuminate\Auth\Events\Failed;
 use Illuminate\Auth\Events\Login;
 use Illuminate\Auth\Events\Logout;
 use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Console\Events\CommandStarting;
 use Illuminate\Contracts\Events\Dispatcher;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Database\Eloquent\Model;
@@ -93,6 +99,9 @@ use Qiick\Access\Contracts\TwoFactorPolicyContract;
 use Qiick\Access\Contracts\TwoFactorResponderContract;
 use Qiick\Access\Laravel\SpatieTeamContext;
 use Qiick\Access\Resources\ResourceRegistryService;
+use Qiick\Audit\Contracts\AuditActorResolverContract;
+use Qiick\Audit\Contracts\AuditAnonymiserContract;
+use Qiick\Audit\Contracts\OrganisationResolverContract;
 use Qiick\Oidc\Contracts\BreakGlassPolicyContract;
 use Qiick\Oidc\Contracts\ProviderConfigurationRepositoryContract;
 use Qiick\Oidc\Contracts\SecondFactorChallengeContract;
@@ -104,7 +113,6 @@ use Qiick\Oidc\Services\UserLinkingService;
 use Qiick\Outbound\Contracts\HostResolverContract;
 use Qiick\Outbound\Http\PinnedHttpClient;
 use Qiick\Outbound\Ssrf\RemoteUrlGuard;
-use Spatie\Activitylog\Facades\Activity;
 use Spatie\Permission\PermissionRegistrar;
 use Throwable;
 
@@ -158,6 +166,10 @@ class AppServiceProvider extends ServiceProvider
         $this->app->scoped(ResourceGrantRollbackService::class);
         $this->app->scoped(CollectionItemFilterCompilerService::class);
         $this->app->scoped(OrganisationScopeService::class);
+        $this->app->scoped(ActivitySchemaService::class);
+        $this->app->bind(OrganisationResolverContract::class, OrganisationScopeService::class);
+        $this->app->bind(AuditActorResolverContract::class, AuditActorResolverService::class);
+        $this->app->bind(AuditAnonymiserContract::class, ActivityAnonymiserService::class);
         $this->app->bind(ResourceGrantGovernanceContract::class, ImportedResourceGrantGovernanceService::class);
         $this->app->bind(PerimeterActorResolverContract::class, ExternaPerimeterActorResolverService::class);
         $this->app->scoped(ResourceRegistryService::class, fn (): ResourceRegistryService => $this->app->make(ExternaResourceRegistryService::class)->build());
@@ -219,7 +231,7 @@ class AppServiceProvider extends ServiceProvider
         $this->configureDefaults();
         $this->configureAuthorization();
         $this->configureRateLimiting();
-        $this->configureActivityLogging();
+        $this->configureActivityRetention();
         $this->registerAuthActivityListeners();
         $this->registerAiToolApprovalListeners();
         $this->registerQueueJobLogContextListeners();
@@ -357,16 +369,13 @@ class AppServiceProvider extends ServiceProvider
         });
     }
 
-    protected function configureActivityLogging(): void
+    /** Scheduled or by hand, a purge deletes activity with the policy of Settings → General. */
+    protected function configureActivityRetention(): void
     {
-        Activity::beforeLogging(function ($activity): void {
-            app(OrganisationScopeService::class)->stampActivity($activity);
-            $properties = collect($activity->properties ?? []);
-
-            $activity->properties = $properties->merge([
-                'ip' => request()->ip(),
-                'user_agent' => request()->userAgent(),
-            ]);
+        Event::listen(CommandStarting::class, function (CommandStarting $event): void {
+            if (in_array($event->command, ActivityRetentionService::PURGE_COMMANDS, true)) {
+                app(ActivityRetentionService::class)->applyPolicy();
+            }
         });
     }
 
@@ -415,7 +424,7 @@ class AppServiceProvider extends ServiceProvider
                 ->useLog('auth')
                 ->event('failed')
                 ->withProperties([
-                    'identifier' => is_string($identifier) ? $identifier : null,
+                    'identifier_hash' => is_string($identifier) ? app(SignInIdentifierService::class)->hash($identifier) : null,
                 ])
                 ->log('Failed login attempt');
         });

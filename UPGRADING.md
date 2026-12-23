@@ -5,6 +5,27 @@ extra warning gets a short section here; the full upgrade steps stay in `CHANGEL
 
 ## 1.6.0 (Unreleased)
 
+### Activity log retention and audit schema
+
+Externa now writes the activity log through `qiick/laravel-audit`. `php artisan externa:upgrade` keeps every existing entry and adds the new columns and indexes. [Activity log](docs/activity-log.md) describes the settings, the purge and legal holds.
+
+Before the upgrade:
+
+- **Cache store.** The purge requires a cache store with shared locks. Set `CACHE_STORE` to `redis` or `database`, with the same backend and `CACHE_PREFIX` on every server. With `array`, `null` or an unreachable store, `externa:upgrade` stops before the first migration.
+- **Environment.** In production, Externa does not start with `ACTIVITYLOG_ENABLED=false` or `ACTIVITYLOG_BUFFER_ENABLED=true`. Remove both.
+- **Large logs.** The migration adds about 24 columns and 24 indexes and fills four columns of every entry. On PostgreSQL and SQLite the table is locked meanwhile. On MySQL and MariaDB each step waits at most 30 seconds for its lock, then stops; run the upgrade again to continue. The first hourly `audit:seal` then writes to every entry once. Check the free disk space of the database first.
+
+What changes:
+
+- **More entries are kept.** The purge keeps the newest 10,000 entries of each log even past 365 days, and the `auth`, `security`, `access` and `api-keys` logs for at least 730 days. To delete by age only, set **Latest entries kept per log** to 0 in **Settings → General → Activity log retention**.
+- **AI tool entries follow the same retention.** `ai:prune-tool-audit` deleted them after `AI_TOOLS_AUDIT_RETENTION_DAYS` (90 days). That variable now applies only to resolved approvals.
+- **Entries cannot be edited.** `php artisan audit:verify` reports a row changed by hand. Custom code must not update or delete `activity_log` rows, and must use `App\Models\Activity` instead of Spatie's model.
+- **Property names.** `api_key_id` holds the key's public UUID. AI tool entries name the key that authorised the call in `authorising_key_id`. MCP client entries use `client_id` instead of `oauth_client_id`. Failed sign-ins store `identifier_hash`, a keyed hash, instead of the typed email or username. `ip` and `user_agent` are written only for HTTP requests. Existing entries keep their names.
+- **Export.** An activity log export no longer contains its own `activity_exported` entry.
+- **Account erasure** replaces personal values with `erased` and keeps the internal account ID as audit evidence.
+
+**Rolling back to 1.5.** The added columns stay and 1.5 works with them: its new entries join the hash chain after the next upgrade. The 1.5 scheduler deletes every entry older than 365 days and AI tool entries after 90 days. It ignores legal holds and the 730 days of the security logs, and `audit:verify` later reports the missing AI entries. If that matters, do not run the 1.5 scheduler.
+
 ### Account deletion and API clients
 
 Deleting your own account is permanent. Instance administrators can resume an interrupted erasure with `php artisan externa:resume-erasure <case>` using the case ID shown by Externa. Shared chat threads and other participants' messages remain available.

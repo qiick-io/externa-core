@@ -42,7 +42,7 @@ final class RevokeMcpClientAccessAction
                 ->event('oauth_revoked')
                 ->withProperties([
                     'name' => $grant->name,
-                    'oauth_client_id' => $grant->oauth_client_id,
+                    'client_id' => $grant->oauth_client_id,
                     'scopes' => $grant->scopes,
                 ])
                 ->log('MCP client access revoked');

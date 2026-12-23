@@ -21,9 +21,15 @@ Version source of truth: `composer.json` `version` (mirrored in `package.json`).
 
 ### Added
 
+- **Activity log retention settings.** Settings → General sets the newest entries kept per log, the maximum age and an optional maximum number of entries. It also shows the fixed security and legal limits, the result of the last purge and whether the purge is ready to run. The activity log now uses `qiick/laravel-audit` 1.0.0-rc.7, with a hash chain that shows later changes and support for legal holds.
+
+    **Upgrade.** Existing entries are kept. The purge requires `CACHE_STORE=redis` or `database`, and production does not start with `ACTIVITYLOG_ENABLED=false` or `ACTIVITYLOG_BUFFER_ENABLED=true`. See [UPGRADING](UPGRADING.md#activity-log-retention-and-audit-schema).
+
 - Dashboard overview: admin-only **instance health** card (#998). Current queue, scheduler, database, cache, disk, version and build, aligned with the shared app-ui card. The Health tab is unchanged. Only an instance super-admin receives the snapshot, including a grant that comes from an instance group. A failed-jobs count that hits the cap shows as `999+`.
 
 ### Security
+
+- Failed sign-ins store a keyed hash of the typed email or username in the activity log instead of the value.
 
 - User creation and editing reject deleted group assignments.
 
@@ -34,6 +40,8 @@ Version source of truth: `composer.json` `version` (mirrored in `package.json`).
 - Confirming identity through SSO requires the provider to return a Bearer token, as SSO sign-in does.
 
 ### Changed
+
+- AI tool entries in the activity log follow the activity log retention. `AI_TOOLS_AUDIT_RETENTION_DAYS` now applies only to resolved approvals.
 
 - **qiick package release candidates.** `qiick/laravel-access` 1.0.0-rc.7, `qiick/laravel-oidc` 1.0.0-rc.5 and `qiick/laravel-outbound` 1.0.0-rc.4. Remove `OIDC_ALLOW_PRIVATE_HOSTS` from the environment before upgrading: Externa does not start while it is set. See [the upgrade note](UPGRADING.md#sso-and-outbound-hosts).
 

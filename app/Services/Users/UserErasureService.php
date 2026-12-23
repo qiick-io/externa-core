@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace App\Services\Users;
 
+use App\Actions\Users\EraseUserActivityAction;
 use App\Actions\Users\EraseUserContentAction;
-use App\Actions\Users\ScrubUserActivityAction;
 use App\Models\ApiKey;
 use App\Models\ErasureRequest;
 use App\Models\User;
@@ -20,7 +20,10 @@ use Qiick\Oidc\Models\UserIdentity;
 use RuntimeException;
 use Throwable;
 
-/** Persist each account erasure step so an interrupted request can resume by case ID. */
+/**
+ * Persist each account erasure step so an interrupted request can resume by case ID. A case stays
+ * `held` while a legal hold keeps some of the person's activity; the scheduler resumes it daily.
+ */
 final readonly class UserErasureService
 {
     public function __construct(
@@ -28,7 +31,7 @@ final readonly class UserErasureService
         private OidcBreakGlassContinuityService $breakGlass,
         private AccessEraser $access,
         private EraseUserContentAction $content,
-        private ScrubUserActivityAction $activity,
+        private EraseUserActivityAction $activity,
     ) {}
 
     public function erase(User $user): void
@@ -61,6 +64,7 @@ final readonly class UserErasureService
                             trim($subject->first_name.' '.$subject->last_name),
                             $subject->phone,
                         ])),
+                        'loginIdentifiers' => array_values(array_filter([$subject->email, $subject->username])),
                     ],
                 ])->save();
             }
@@ -71,6 +75,18 @@ final readonly class UserErasureService
         });
 
         $this->resume($caseId);
+    }
+
+    /** Continue the cases that waited for a legal hold. One that fails is reported and does not stop the others. */
+    public function resumeHeld(): void
+    {
+        foreach (ErasureRequest::query()->where('status', ErasureRequest::STATUS_HELD)->pluck('id') as $caseId) {
+            try {
+                $this->resume($caseId);
+            } catch (Throwable $exception) {
+                report($exception);
+            }
+        }
     }
 
     public function resume(string $caseId): void
@@ -110,16 +126,17 @@ final readonly class UserErasureService
 
                 return $report->changed();
             });
-            $this->step($caseId, 'audit', fn (array $subject): int => $this->activity->execute(
-                $subject['userId'],
-                $subject['morphClass'],
-                [$subject['userPublicId'], ...$subject['publicIds'], ...$subject['identifiers']],
-                $subject['identifiers'][0],
-            ));
+            $this->step($caseId, 'audit', $this->activity->execute(...));
 
             DB::transaction(function () use ($caseId): void {
                 $case = ErasureRequest::query()->lockForUpdate()->findOrFail($caseId);
                 if ($case->status === 'completed') {
+                    return;
+                }
+
+                if (! isset($case->steps['audit'])) {
+                    $case->forceFill(['status' => ErasureRequest::STATUS_HELD])->save();
+
                     return;
                 }
 
@@ -139,7 +156,7 @@ final readonly class UserErasureService
     }
 
     /**
-     * @param  callable(array{userId: int, userPublicId: string, morphClass: string, publicIds: list<string>, identifiers: list<string>}): int  $run
+     * @param  callable(array{userId: int, userPublicId: string, morphClass: string, publicIds: list<string>, identifiers: list<string>, loginIdentifiers?: list<string>}): (int|null)  $run  null leaves the step open
      */
     private function step(string $caseId, string $step, callable $run): void
     {
@@ -150,13 +167,18 @@ final readonly class UserErasureService
                 return;
             }
 
-            /** @var array{userId: int, userPublicId: string, morphClass: string, publicIds: list<string>, identifiers: list<string>}|null $subject */
+            /** @var array{userId: int, userPublicId: string, morphClass: string, publicIds: list<string>, identifiers: list<string>, loginIdentifiers?: list<string>}|null $subject */
             $subject = $case->subject;
             if ($subject === null) {
                 throw new DecryptException('The erasure snapshot is missing.');
             }
 
-            $steps[$step] = ['status' => 'done', 'changed' => $run($subject)];
+            $changed = $run($subject);
+            if ($changed === null) {
+                return;
+            }
+
+            $steps[$step] = ['status' => 'done', 'changed' => $changed];
             $case->forceFill(['steps' => $steps])->save();
         });
     }
