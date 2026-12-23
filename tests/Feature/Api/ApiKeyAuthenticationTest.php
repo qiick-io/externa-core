@@ -246,6 +246,13 @@ describe('rotation', function (): void {
         $this->keyAdministrator = User::factory()->create()->assignRole(RoleEnum::SuperAdmin->value);
     });
 
+    it('refuses a key whose stored allowlist is unusable, without changing the row', function (): void {
+        DB::table('api_keys')->where('id', $this->auth['key']->id)->update(['ip_allowlist' => 'null']);
+
+        $this->withToken($this->auth['plain'])->getJson('/api/v1/collections')->assertUnauthorized();
+        expect(DB::table('api_keys')->where('id', $this->auth['key']->id)->value('ip_allowlist'))->toBe('null');
+    });
+
     it('answers a disallowed address like an unknown key before and after the previous secret is retired', function (bool $hasOriginGate): void {
         if ($hasOriginGate) {
             app(SettingsRepositoryService::class)->set(
