@@ -20,6 +20,7 @@ use App\Services\Authorization\ExternaResourceRegistryService;
 use App\Services\Collections\CollectionItemQueryService;
 use App\Services\Settings\ProjectSettingsService;
 use App\Services\Settings\SettingsRepositoryService;
+use App\Services\Users\UserIdentifierDatesService;
 use Illuminate\Database\Events\MigrationEnded;
 use Illuminate\Database\Events\MigrationStarted;
 use Illuminate\Database\Events\QueryExecuted;
@@ -256,7 +257,8 @@ test('upgrading v1.5.12 keeps every activity log entry and adopts the audit sche
     // Nothing proves since when an existing account has its email, so it counts from the upgrade.
     $emailSetAt = DB::table('users')->where('id', $userId)->value('email_set_at');
     expect($emailSetAt)->toBeGreaterThanOrEqual($migratedAfter->toDateTimeString())
-        ->and(DB::table('users')->where('id', $userId)->value('username_set_at'))->toBeNull();
+        ->and(DB::table('users')->where('id', $userId)->value('username_set_at'))->toBeNull()
+        ->and(app(UserIdentifierDatesService::class)->isKept())->toBeTrue();
     $adoption = require database_path('migrations/2026_12_23_100000_adopt_audit_activity_log_schema.php');
     $adoption->up();
 
@@ -310,7 +312,8 @@ test('the audit and account date migrations let others read and write between th
         $visits = 0;
         // What a 1.5 process does meanwhile. A lock held past its statement makes this throw.
         DB::listen(function (QueryExecuted $query) use ($traffic, $entry, $userId, &$visits, &$isRunning): void {
-            if (! $isRunning || $query->connectionName === 'traffic') {
+            // The triggers of the accounts are replaced in one short transaction. A whole migration in one leaves too few visits.
+            if (! $isRunning || $query->connectionName === 'traffic' || $query->connection->transactionLevel() > 0) {
                 return;
             }
 

@@ -13,7 +13,10 @@ use stdClass;
 /** Streams first-party data for the signed-in member, omitting credentials and other authors' content. */
 final class PersonalDataExportService
 {
-    public function __construct(private readonly SignInIdentifierService $signInIdentifiers) {}
+    public function __construct(
+        private readonly SignInIdentifierService $signInIdentifiers,
+        private readonly UserIdentifierDatesService $identifierDates,
+    ) {}
 
     public function write(User $user): void
     {
@@ -92,6 +95,10 @@ final class PersonalDataExportService
      */
     private function failedSignIns(User $user): array
     {
+        if (! $this->identifierDates->isKept()) {
+            return [];
+        }
+
         $identifiers = [];
 
         foreach (['email', 'username'] as $field) {

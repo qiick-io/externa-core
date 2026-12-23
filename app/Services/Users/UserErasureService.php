@@ -35,6 +35,7 @@ final readonly class UserErasureService
         private AccessEraser $access,
         private EraseUserContentAction $content,
         private EraseUserActivityAction $activity,
+        private UserIdentifierDatesService $identifierDates,
     ) {}
 
     public function erase(User $user): void
@@ -199,9 +200,11 @@ final readonly class UserErasureService
     {
         $user = DB::table('users')->where('id', $userId)->lockForUpdate()->first(['email', 'username', 'email_set_at', 'username_set_at']);
         $ownedValues = [];
+        // Without the triggers a date can be of an earlier value, and nothing proves what was the person's.
+        $areDatesKept = $this->identifierDates->isKept();
 
         foreach (['email', 'username'] as $field) {
-            if ($user?->{$field} !== null && $user->{"{$field}_set_at"} !== null) {
+            if ($areDatesKept && $user?->{$field} !== null && $user->{"{$field}_set_at"} !== null) {
                 $ownedValues[] = ['value' => $user->{$field}, 'since' => $user->{"{$field}_set_at"}];
             }
         }

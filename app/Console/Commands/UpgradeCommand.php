@@ -10,11 +10,13 @@ use App\Services\AppVersionService;
 use App\Services\Mcp\McpOAuthServerService;
 use App\Services\Settings\SettingsScopeRefService;
 use App\Services\Upgrade\UpgradeGitService;
+use App\Services\Users\UserIdentifierDatesService;
 use App\Traits\EnsuresFreshConfigurationForUpgradeTrait;
 use Illuminate\Console\Command;
 use Illuminate\Contracts\Process\ProcessResult;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Redis;
+use Illuminate\Support\Facades\Schema;
 use Symfony\Component\Console\Attribute\AsCommand;
 
 /**
@@ -132,6 +134,8 @@ class UpgradeCommand extends Command
         if (array_key_exists('lighthouse:clear-cache', Artisan::all())) {
             $this->call('lighthouse:clear-cache');
         }
+
+        $this->keepUserIdentifierDates(app(UserIdentifierDatesService::class));
 
         if ($this->call('audit:check') !== self::SUCCESS) {
             return self::FAILURE;
@@ -438,6 +442,17 @@ class UpgradeCommand extends Command
 
         $this->info('Generating Passport OAuth signing keys…');
         $this->call('passport:keys', ['--no-interaction' => true]);
+    }
+
+    /**
+     * Tries again after the migration was refused or interrupted. A warning, not a failure: the export
+     * then leaves the entries out. With --no-migrate the columns and table can still be missing.
+     */
+    private function keepUserIdentifierDates(UserIdentifierDatesService $dates): void
+    {
+        if (Schema::hasTable(UserIdentifierDatesService::INSTALLATIONS_TABLE) && ! $dates->isKept() && ! $dates->install()) {
+            $this->warn(UserIdentifierDatesService::DENIED_MESSAGE);
+        }
     }
 
     /**

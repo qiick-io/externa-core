@@ -52,6 +52,7 @@ use App\Services\Http\CurlSseStreamerService;
 use App\Services\Settings\Project\ProjectSecuritySettingsService;
 use App\Services\Settings\ProjectSettingsService;
 use App\Services\Settings\SettingsScopeRefService;
+use App\Services\Users\UserIdentifierDatesService;
 use App\Services\Webhooks\OutboundWebhookTransportService;
 use Carbon\CarbonImmutable;
 use Illuminate\Auth\Events\Failed;
@@ -167,6 +168,7 @@ class AppServiceProvider extends ServiceProvider
         $this->app->scoped(CollectionItemFilterCompilerService::class);
         $this->app->scoped(OrganisationScopeService::class);
         $this->app->scoped(ActivitySchemaService::class);
+        $this->app->scoped(UserIdentifierDatesService::class);
         $this->app->bind(OrganisationResolverContract::class, OrganisationScopeService::class);
         $this->app->bind(AuditActorResolverContract::class, AuditActorResolverService::class);
         $this->app->bind(AuditAnonymiserContract::class, ActivityAnonymiserService::class);

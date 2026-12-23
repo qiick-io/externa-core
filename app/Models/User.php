@@ -7,6 +7,7 @@ namespace App\Models;
 use App\Actions\DeleteBrowserSessionsAction;
 use App\Services\Api\ApiKeyOwnerLifecycleService;
 use App\Services\Api\UserRelationColumnService;
+use App\Services\Users\UserIdentifierDatesService;
 use App\Traits\LogsApplicationActivityTrait;
 use App\Traits\NormalisesUserEmailTrait;
 use Carbon\CarbonInterface;
@@ -22,7 +23,6 @@ use Illuminate\Database\Eloquent\Relations\Pivot;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
-use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use Laravel\Ai\Concerns\HasConversations;
 use Laravel\Fortify\Contracts\PasskeyUser;
@@ -152,12 +152,14 @@ class User extends Authenticatable implements PasskeyUser
     protected static function booted(): void
     {
         // Saved with the value itself: somebody else may have used the same email or username before.
+        // Left to the database until it dates every change itself: a date it cannot keep would go stale.
         static::saving(function (User $user): void {
-            $changedFields = array_filter(['email', 'username'], static fn (string $field): bool => ! $user->exists || $user->isDirty($field));
+            if (! $user->isDirty(['email', 'username']) || ! app(UserIdentifierDatesService::class)->isKept()) {
+                return;
+            }
 
-            // The 1.6 migrations can still have to add the columns.
-            if ($changedFields !== [] && Schema::hasColumn($user->getTable(), 'username_set_at')) {
-                foreach ($changedFields as $field) {
+            foreach (['email', 'username'] as $field) {
+                if (! $user->exists || $user->isDirty($field)) {
                     $user->setAttribute("{$field}_set_at", $user->getAttribute($field) === null ? null : now('UTC'));
                 }
             }
