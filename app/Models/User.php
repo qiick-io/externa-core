@@ -12,6 +12,7 @@ use App\Services\Auth\OidcEmailOwnershipService;
 use App\Traits\LogsApplicationActivityTrait;
 use App\Traits\NormalisesUserEmailTrait;
 use Database\Factories\UserFactory;
+use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Builder;
@@ -46,7 +47,7 @@ use Spatie\Permission\Traits\HasRoles;
     'last_login_ip',
     'password',
 ])]
-#[Hidden(['password', 'two_factor_secret', 'two_factor_recovery_codes', 'remember_token', 'email_change_version', 'is_email_change_pending', 'is_two_factor_from_previous_email'])]
+#[Hidden(['password', 'two_factor_secret', 'two_factor_recovery_codes', 'remember_token', 'email_change_version', 'is_email_change_pending', 'is_two_factor_from_previous_email', 'email_ownership_verified_at', 'is_email_verification_exempt', 'is_password_set_by_email_reset', 'is_passkey_sign_in_suspended', 'browser_session_version'])]
 /**
  * Authenticated application user with roles, groups, soft deletes, and AI conversations.
  *
@@ -55,7 +56,7 @@ use Spatie\Permission\Traits\HasRoles;
  *
  * @property string $public_id
  */
-class User extends Authenticatable implements PasskeyUser
+class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
 {
     /** @use HasFactory<UserFactory> */
     use HasConversations, HasFactory, HasRoles, HasUuids, LogsApplicationActivityTrait, NormalisesUserEmailTrait, Notifiable, PasskeyAuthenticatable, SoftDeletes, TwoFactorAuthenticatable;
@@ -110,7 +111,10 @@ class User extends Authenticatable implements PasskeyUser
     public function getActivitylogOptions(): LogOptions
     {
         return $this->applicationActivityLogOptions()
-            ->logExcept(['password', 'two_factor_secret', 'two_factor_recovery_codes', 'remember_token']);
+            ->logExcept([
+                'password', 'two_factor_secret', 'two_factor_recovery_codes', 'remember_token',
+                'browser_session_version', 'is_password_set_by_email_reset', 'is_email_verification_exempt', 'email_ownership_verified_at', 'is_passkey_sign_in_suspended',
+            ]);
     }
 
     /**
@@ -147,6 +151,9 @@ class User extends Authenticatable implements PasskeyUser
             'is_email_change_pending' => 'boolean',
             'is_two_factor_from_previous_email' => 'boolean',
             'email_verified_at' => 'datetime',
+            'email_ownership_verified_at' => 'datetime',
+            'is_email_verification_exempt' => 'boolean',
+            'is_password_set_by_email_reset' => 'boolean',
             'password' => 'hashed',
             'two_factor_confirmed_at' => 'datetime',
             'last_login_at' => 'datetime',
@@ -179,6 +186,8 @@ class User extends Authenticatable implements PasskeyUser
             if ($hasEmailChanged) {
                 $this->forceFill([
                     'email_verified_at' => null,
+                    'email_ownership_verified_at' => null,
+                    'is_password_set_by_email_reset' => false,
                     'is_sso_auto_link_allowed' => false,
                     'oidc_sub' => null,
                     'email_change_version' => (string) Str::uuid(),
@@ -204,6 +213,21 @@ class User extends Authenticatable implements PasskeyUser
         return $this->hasMany(UserIdentity::class);
     }
 
+    public function hasVerifiedEmail(): bool
+    {
+        return $this->email_verified_at !== null && isset($this->getAttributes()['email_ownership_verified_at']);
+    }
+
+    public function canSignInWithPasskey(): bool
+    {
+        return ! $this->getRawOriginal('is_passkey_sign_in_suspended');
+    }
+
+    public function canAccessWithoutEmailVerification(): bool
+    {
+        return (bool) $this->getRawOriginal('is_email_verification_exempt');
+    }
+
     /**
      * Fortify calls this after accepting the signed mailbox verification.
      */
@@ -217,6 +241,14 @@ class User extends Authenticatable implements PasskeyUser
         static::updating(function (User $user): void {
             if ($user->isDirty('two_factor_secret')) {
                 $user->is_two_factor_from_previous_email = false;
+            }
+
+            if ($user->isDirty('email_verified_at') && $user->email_verified_at === null) {
+                $user->email_ownership_verified_at = null;
+            }
+
+            if ($user->isDirty('password') && $user->getRawOriginal('is_password_set_by_email_reset')) {
+                $user->is_password_set_by_email_reset = false;
             }
 
             if ($user->isDirty('password') || ($user->isDirty('is_active') && ! $user->is_active)) {

@@ -46,7 +46,7 @@ final readonly class OidcBreakGlassContinuityService
     {
         $this->assertSoleBreakGlassWouldStillQualify(
             $user,
-            fn (User $candidate): bool => $candidate->hasPasskeysEnabled(),
+            fn (User $candidate): bool => $candidate->canSignInWithPasskey() && $candidate->hasPasskeysEnabled(),
         );
     }
 
@@ -59,8 +59,17 @@ final readonly class OidcBreakGlassContinuityService
 
         $this->assertSoleBreakGlassWouldStillQualify(
             $user,
-            fn (User $candidate): bool => $candidate->hasEnabledTwoFactorAuthentication()
-                || $remainingPasskeys > 0,
+            fn (User $candidate): bool => ($candidate->password !== null && $candidate->hasEnabledTwoFactorAuthentication())
+                || ($candidate->canSignInWithPasskey() && $remainingPasskeys > 0),
+        );
+    }
+
+    /** The password path must remain usable when recovery withdraws passkey sign-in. */
+    public function assertCanRevokePasskeyAccess(User $user, bool $hasUsablePasswordAfterChange): void
+    {
+        $this->assertSoleBreakGlassWouldStillQualify(
+            $user,
+            fn (User $candidate): bool => $hasUsablePasswordAfterChange && $candidate->hasEnabledTwoFactorAuthentication(),
         );
     }
 
@@ -78,8 +87,7 @@ final readonly class OidcBreakGlassContinuityService
 
         $this->assertSoleBreakGlassWouldStillQualify(
             $user,
-            fn (User $candidate): bool => $keepsSuperAdmin
-                && ($candidate->hasEnabledTwoFactorAuthentication() || $candidate->hasPasskeysEnabled()),
+            fn (): bool => $keepsSuperAdmin,
             'role_ids',
         );
     }
@@ -102,7 +110,7 @@ final readonly class OidcBreakGlassContinuityService
         callable $wouldStillQualify,
         string $errorField = 'email',
     ): void {
-        if (! $this->ssoOnlyMode->isActive() || ! $this->breakGlassPolicy->isBreakGlassAccount($user)) {
+        if (! $this->ssoOnlyMode->isActive() || ! $this->breakGlassPolicy->isBreakGlassAccount($user) || $wouldStillQualify($user)) {
             return;
         }
 
@@ -110,10 +118,12 @@ final readonly class OidcBreakGlassContinuityService
             ->where('is_active', true)
             ->whereKeyNot($user->getKey())
             ->role(RoleEnum::SuperAdmin->value)
+            ->orderBy('id')
+            ->lockForUpdate()
             ->get()
             ->contains(fn (User $candidate): bool => $this->breakGlassPolicy->isBreakGlassAccount($candidate));
 
-        if ($hasOtherBreakGlass || $wouldStillQualify($user)) {
+        if ($hasOtherBreakGlass) {
             return;
         }
 

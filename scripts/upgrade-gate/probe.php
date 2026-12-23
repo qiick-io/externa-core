@@ -11,6 +11,8 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\Session;
+use Illuminate\Support\Facades\URL;
 use Laravel\Fortify\Fortify;
 use Tests\Support\ReleaseUpgradeFixtures;
 
@@ -107,6 +109,7 @@ if ($phase === 'after') {
     array_push($violations, ...verifyGateLegacyTransforms($snapshot['tables']));
     array_push($violations, ...compareGateInventory(readGateJson($evidence.'/inventory-before.json'), $inventory));
     array_push($violations, ...verifyGatePasswordSignIn($fixture));
+    array_push($violations, ...verifyGateEmailOwnership($application->make(HttpKernel::class), $fixture));
 
     foreach (readGateJson($evidence.'/files-before.json') as $path => $hash) {
         if (($files[$path] ?? null) !== $hash) {
@@ -429,4 +432,41 @@ function reportGateViolations(array $violations): int
     printf("%d violation(s).\n", count($violations));
 
     return (int) ($violations !== []);
+}
+
+/**
+ * Exercise the verification link separately from the permission parity probes.
+ * The temporary credential changes roll back before the upgraded users are compared.
+ *
+ * @param  array{users: array<string, int>}  $fixture
+ * @return list<string>
+ */
+function verifyGateEmailOwnership(HttpKernel $kernel, array $fixture): array
+{
+    $admin = User::query()->findOrFail($fixture['users']['admin']);
+    Session::flush();
+    $before = gateRequest($kernel, 'GET', '/dashboard', '127.24.0.1', null, $admin->id, ['HTTP_X_INERTIA' => 'true']);
+
+    if ($before['status'] !== 200 || $admin->hasVerifiedEmail()) {
+        return ['A historical administrator should retain local access without acquiring verified ownership.'];
+    }
+
+    $verificationLink = URL::temporarySignedRoute('verification.verify', now()->addMinutes(10), [
+        'id' => $admin->id,
+        'hash' => sha1($admin->getEmailForVerification()),
+    ]);
+    $verificationPath = substr($verificationLink, strlen('http://localhost'));
+    $level = DB::transactionLevel();
+    DB::beginTransaction();
+
+    try {
+        $response = gateRequest($kernel, 'GET', $verificationPath, '127.24.0.1', null, $admin->id, shouldPersist: true);
+
+        return $admin->refresh()->hasVerifiedEmail()
+            ? []
+            : ['The historical administrator could not complete email verification (HTTP '.$response['status'].').'];
+    } finally {
+        DB::rollBack($level);
+        Session::flush();
+    }
 }

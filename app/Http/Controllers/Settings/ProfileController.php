@@ -35,7 +35,7 @@ class ProfileController extends Controller
         abort_if($user === null, 403);
 
         return Inertia::render('settings/profile', [
-            'mustVerifyEmail' => $user instanceof MustVerifyEmail,
+            'isEmailVerificationPending' => $user instanceof MustVerifyEmail && ! $user->hasVerifiedEmail(),
             'status' => $request->session()->get('status'),
             'notificationSounds' => $this->notificationPreferences->shared($user),
             'timezones' => timezone_identifiers_list(),

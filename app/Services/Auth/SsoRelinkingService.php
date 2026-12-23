@@ -103,7 +103,8 @@ final class SsoRelinkingService
 
     private function canLink(User $user, string $issuer): bool
     {
-        return $user->is_active && ! $user->is_email_change_pending && ! $user->ssoIdentities()->where('issuer', $issuer)->exists();
+        return $user->is_active && $user->hasVerifiedEmail() && ! $user->is_email_change_pending
+            && ! $user->ssoIdentities()->where('issuer', $issuer)->exists();
     }
 
     private function matchesEmail(User $user, string $email): bool

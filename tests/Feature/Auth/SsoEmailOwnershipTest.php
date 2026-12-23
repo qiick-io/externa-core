@@ -45,7 +45,7 @@ test('email changes clear the legacy subject and nonmatching issuer links', func
         ->and($user->ssoIdentities()->pluck('id')->all())->toBe([$retained->id]);
 });
 
-test('a password reset removes mismatched links and establishes the current address', function () {
+test('a reset without a pending change removes mismatched SSO links and preserves separate email verification', function () {
     $user = User::factory()->unverified()->create(['oidc_sub' => 'legacy-subject']);
     linkSsoEmailOwnershipFixture($user, emailAtLink: 'previous@example.com', subject: 'legacy-subject');
     $retained = linkSsoEmailOwnershipFixture($user, 'https://secondary.example.com');
@@ -60,7 +60,7 @@ test('a password reset removes mismatched links and establishes the current addr
     ])->assertSessionHasNoErrors()->assertRedirect(route('login'));
 
     expect($user->refresh()->oidc_sub)->toBeNull()
-        ->and($user->hasVerifiedEmail())->toBeTrue()
+        ->and($user->hasVerifiedEmail())->toBeFalse()
         ->and($user->ssoIdentities()->orderBy('id')->pluck('id')->all())->toBe([$retained->id, $unasserted->id]);
 });
 
@@ -182,6 +182,7 @@ test('mailbox proof removes factors enrolled on either side of an unproved addre
     }
 
     expect($user->refresh()->is_email_change_pending)->toBeFalse()
+        ->and($user->hasVerifiedEmail())->toBeTrue()
         ->and($previous->fresh())->toBeNull()
         ->and($pending->fresh())->toBeNull()
         ->and($user->refresh()->two_factor_secret)->toBeNull()
@@ -221,6 +222,7 @@ test('password reset preserves TOTP and passkeys without a pending email change'
     config(['session.serialization' => 'json']);
     $user = User::factory()->withTwoFactor()->create([
         'email_verified_at' => $isVerified ? now() : null,
+        'email_ownership_verified_at' => $isVerified ? now() : null,
         'is_sso_auto_link_allowed' => true,
     ]);
     $passkey = $user->passkeys()->create([

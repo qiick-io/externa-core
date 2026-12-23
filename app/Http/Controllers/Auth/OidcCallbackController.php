@@ -10,6 +10,7 @@ use App\Models\User;
 use App\Services\Auth\IdentityConfirmationOidcService;
 use App\Services\Auth\LegacyOidcSubjectBridgeService;
 use App\Services\Auth\OidcEmailOwnershipService;
+use App\Services\Auth\OidcSignInService;
 use App\Services\Auth\SsoRelinkingService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -46,7 +47,7 @@ final class OidcCallbackController extends Controller
         AuthorizationCodeFlowService $authorizationCodeFlow,
         LegacyOidcSubjectBridgeService $legacySubjectBridge,
         OidcEmailOwnershipService $emailOwnership,
-        OidcLoginService $oidcLogin,
+        OidcSignInService $signIn,
         LoginResponseContract $loginResponse,
         SsoRelinkingService $links,
     ): Response {
@@ -82,14 +83,14 @@ final class OidcCallbackController extends Controller
                 };
             }
 
-            $secondFactorChallenge = $emailOwnership->authenticate($identity, function () use ($request, $identity, $stepUp, $oidcLogin, $loginResponse, $legacySubjectBridge): ?Response {
+            $secondFactorChallenge = $emailOwnership->authenticate($identity, function () use ($request, $identity, $stepUp, $signIn, $loginResponse, $legacySubjectBridge): ?Response {
                 $legacySubjectBridge->promoteIfNeeded($identity);
 
                 if (is_array($stepUp)) {
-                    return $this->completeStepUp($request, $identity, $stepUp, $oidcLogin, $loginResponse);
+                    return $this->completeStepUp($request, $identity, $stepUp, app(OidcLoginService::class), $loginResponse);
                 }
 
-                return $oidcLogin->login($request, $identity);
+                return $signIn->login($request, $identity);
             });
         } catch (OidcException $exception) {
             return PackageOidcCallbackController::backToLogin($exception);

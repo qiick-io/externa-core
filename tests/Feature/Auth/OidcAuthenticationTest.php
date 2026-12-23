@@ -4,10 +4,12 @@ declare(strict_types=1);
 
 use App\Ai\Tools\ManageUsers;
 use App\Enums\RoleEnum;
+use App\Http\Middleware\EnsureActiveBrowserUserMiddleware;
 use App\Http\Middleware\ThrottleAuthSensitiveMiddleware;
 use App\Models\Role;
 use App\Models\User;
 use App\Services\Auth\LegacyOidcSubjectBridgeService;
+use App\Services\Auth\OidcBreakGlassPolicyService;
 use App\Services\Auth\OidcEmailOwnershipService;
 use App\Services\Auth\OidcLegacyImportIssuerService;
 use App\Services\Settings\ProjectSettingsService;
@@ -15,6 +17,7 @@ use App\Services\Settings\SettingsRepositoryService;
 use App\Services\Users\UserEmailNormalisationService;
 use Database\Seeders\PermissionSeeder;
 use Database\Seeders\RoleSeeder;
+use Illuminate\Auth\Notifications\VerifyEmail;
 use Illuminate\Console\Scheduling\Event;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -24,7 +27,9 @@ use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Password;
+use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use Inertia\Testing\AssertableInertia;
@@ -238,7 +243,69 @@ it('links an existing user by verified email only with auto-link on', function (
     expect(UserIdentity::query()->sole()->subject)->toBe('sub-new');
 });
 
-it('retains administrator-established SSO eligibility from the maintenance release', function () {
+it('withdraws a password without mailbox proof on the first automatic link', function (bool $isPasswordSetByEmailReset) {
+    $identityProvider = FakeIdentityProvider::fake(issuer: FAKE_ISSUER, clientId: 'externa-app');
+    enableOidc(['oidc_auto_link' => true]);
+    $user = User::factory()->create([
+        'email' => 'sso.user@example.com',
+        'is_password_set_by_email_reset' => $isPasswordSetByEmailReset,
+    ]);
+    $password = $user->password;
+    $passkey = $user->passkeys()->create([
+        'name' => 'Security key',
+        'credential_id' => 'credential-before-linking',
+        'credential' => ['publicKeyCredentialId' => 'credential-before-linking'],
+    ]);
+
+    signInThroughSso($this, $identityProvider, [
+        'sub' => 'sub-new',
+        'email' => $user->email,
+        'email_verified' => true,
+    ])->assertRedirect();
+
+    $this->assertAuthenticatedAs($user);
+    expect($user->fresh()->password)->toBe($isPasswordSetByEmailReset ? $password : null)
+        ->and($passkey->fresh() !== null)->toBe($isPasswordSetByEmailReset);
+    $this->get(route('profile.edit'))->assertOk();
+})->with([false, true]);
+
+it('keeps existing credentials when a required factor prevents automatic SSO sign-in', function () {
+    $identityProvider = FakeIdentityProvider::fake(issuer: FAKE_ISSUER, clientId: 'externa-app');
+    enableOidc(['oidc_auto_link' => true, 'two_factor_required' => true]);
+    $user = User::factory()->create(['email' => 'sso.user@example.com']);
+    $password = $user->password;
+
+    signInThroughSso($this, $identityProvider, [
+        'sub' => 'sub-new',
+        'email' => $user->email,
+        'email_verified' => true,
+    ])->assertRedirect(route('login'));
+
+    $this->assertGuest();
+    expect($user->fresh()->password)->toBe($password)
+        ->and(UserIdentity::query()->exists())->toBeFalse();
+});
+
+it('requires local email ownership verification for an automatic link', function () {
+    $identityProvider = FakeIdentityProvider::fake(issuer: FAKE_ISSUER, clientId: 'externa-app');
+    enableOidc(['oidc_auto_link' => true, 'oidc_jit_provisioning' => true]);
+    $user = User::factory()->create([
+        'email' => 'sso.user@example.com',
+        'email_ownership_verified_at' => null,
+    ]);
+
+    signInThroughSso($this, $identityProvider, [
+        'sub' => 'sub-new',
+        'email' => $user->email,
+        'email_verified' => true,
+    ])->assertRedirect(route('login'))
+        ->assertSessionHasErrors(['email' => 'Verify your local account email before linking it to SSO.']);
+
+    $this->assertGuest();
+    expect(UserIdentity::query()->count())->toBe(0);
+});
+
+it('requires mailbox proof even with the legacy administrator eligibility flag', function () {
     $identityProvider = FakeIdentityProvider::fake(issuer: FAKE_ISSUER, clientId: 'externa-app');
     enableOidc(['oidc_auto_link' => true]);
     $user = User::factory()->unverified()->create(['is_sso_auto_link_allowed' => true]);
@@ -247,12 +314,16 @@ it('retains administrator-established SSO eligibility from the maintenance relea
         'sub' => 'eligible-subject',
         'email' => $user->email,
         'email_verified' => true,
-    ])->assertRedirect();
+    ])->assertRedirect(route('login'))
+        ->assertSessionHasErrors(['email' => 'Verify your local account email before linking it to SSO.']);
 
-    $this->assertAuthenticatedAs($user);
+    $this->assertGuest();
+    expect($user->ssoIdentities()->exists())->toBeFalse();
 });
 
-it('lets an administrator-created member sign in through SSO for the first time', function (bool $viaTool) {
+it('requires the mailbox of an administrator-created member to be verified before first SSO sign-in', function (bool $viaTool) {
+    config(['session.serialization' => 'json']);
+    Notification::fake();
     $this->confirmSensitiveRequests();
     $identityProvider = FakeIdentityProvider::fake(issuer: FAKE_ISSUER, clientId: 'externa-app');
     enableOidc(['oidc_auto_link' => true]);
@@ -276,16 +347,27 @@ it('lets an administrator-created member sign in through SSO for the first time'
         ])->assertSessionHasNoErrors()->assertRedirect(route('users.index'));
     }
     $user = User::query()->where('email', 'provisioned@example.com')->sole();
-    expect($user->is_sso_auto_link_allowed)->toBeTrue();
+    expect($user->hasVerifiedEmail())->toBeFalse();
+    Notification::assertSentTo($user, VerifyEmail::class);
     $this->post(route('logout'));
 
-    signInThroughSso($this, $identityProvider, [
-        'sub' => 'first-sign-in',
-        'email' => $user->email,
-        'email_verified' => true,
-    ])->assertRedirect();
+    $providerClaims = ['sub' => 'first-sign-in', 'email' => $user->email, 'email_verified' => true];
+    signInThroughSso($this, $identityProvider, $providerClaims)->assertRedirect(route('login'))
+        ->assertSessionHasErrors(['email' => 'Verify your local account email before linking it to SSO.']);
+    $this->assertGuest();
+    expect($user->ssoIdentities()->exists())->toBeFalse();
 
+    $verificationUrl = URL::temporarySignedRoute('verification.verify', now()->addMinutes(10), [
+        'id' => $user->id,
+        'hash' => sha1($user->email),
+    ]);
+    $this->actingAs($user)->get($verificationUrl)->assertRedirect();
+    expect($user->refresh()->hasVerifiedEmail())->toBeTrue();
+    $this->post(route('logout'));
+
+    signInThroughSso($this, $identityProvider, $providerClaims)->assertRedirect();
     $this->assertAuthenticatedAs($user);
+    expect($user->ssoIdentities()->sole()->subject)->toBe('first-sign-in');
 })->with([false, true]);
 
 it('keeps SSO sign-in after a matching owner resets the password with auto-link off', function () {
@@ -426,6 +508,7 @@ it('relinks from confirmed settings using a freshly read JSON session', function
     expect($user->markEmailAsVerified())->toBeTrue();
     $this->actingAs($user)->withSession([
         Auth::guard('web')->getName() => $user->id,
+        EnsureActiveBrowserUserMiddleware::SESSION_VERSION_KEY => $user->getRawOriginal('browser_session_version'),
         'auth.password_confirmed_at' => now()->getTimestamp(),
     ]);
     $start = $this->post(route('sso-link.start'))->assertRedirect();
@@ -984,6 +1067,52 @@ it('refuses to disable the last break-glass admin 2FA while SSO-only is active',
         ->assertSessionHasErrors('email');
 
     expect($breakGlass->fresh()->hasEnabledTwoFactorAuthentication())->toBeTrue();
+});
+
+it('keeps the only passkey break-glass sign-in available during account recovery', function (string $operation) {
+    enableOidc(['oidc_only' => true]);
+    $administrator = User::factory()->unverified()->create()->assignRole(RoleEnum::SuperAdmin->value);
+    $passkey = $administrator->passkeys()->create([
+        'name' => 'Recovery passkey',
+        'credential_id' => 'last-break-glass-passkey',
+        'credential' => ['publicKeyCredentialId' => 'last-break-glass-passkey'],
+    ]);
+    $password = $administrator->password;
+
+    if ($operation === 'reset') {
+        $this->post(route('password.update'), [
+            'token' => Password::broker()->createToken($administrator),
+            'email' => $administrator->email,
+            'password' => 'harbour-lantern-copper',
+            'password_confirmation' => 'harbour-lantern-copper',
+        ])->assertSessionHasErrors('email');
+    } else {
+        $link = URL::temporarySignedRoute('verification.verify', now()->addMinutes(10), [
+            'id' => $administrator->id,
+            'hash' => sha1($administrator->email),
+        ]);
+        $this->actingAs($administrator)->get($link)->assertSessionHasErrors('email');
+    }
+
+    expect($administrator->refresh()->canSignInWithPasskey())->toBeTrue()
+        ->and($administrator->password)->toBe($password)
+        ->and($administrator->hasVerifiedEmail())->toBeFalse()
+        ->and($passkey->fresh())->not->toBeNull();
+})->with(['reset', 'verification']);
+
+it('keeps the only TOTP break-glass sign-in available after email verification', function () {
+    enableOidc(['oidc_only' => true]);
+    $administrator = User::factory()->unverified()->withTwoFactor()->create()->assignRole(RoleEnum::SuperAdmin->value);
+    $link = URL::temporarySignedRoute('verification.verify', now()->addMinutes(10), [
+        'id' => $administrator->id,
+        'hash' => sha1($administrator->email),
+    ]);
+
+    $this->actingAs($administrator)->get($link)->assertSessionHasNoErrors();
+
+    expect($administrator->refresh()->hasVerifiedEmail())->toBeTrue()
+        ->and($administrator->hasEnabledTwoFactorAuthentication())->toBeTrue()
+        ->and(app(OidcBreakGlassPolicyService::class)->isBreakGlassAccount($administrator))->toBeTrue();
 });
 
 it('refuses to strip the last break-glass admin role while SSO-only is active', function () {

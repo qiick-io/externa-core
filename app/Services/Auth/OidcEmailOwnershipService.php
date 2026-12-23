@@ -114,7 +114,7 @@ final class OidcEmailOwnershipService
                     throw new LoginRefusedException(LoginRefusalReasonEnum::AccountNotLinked);
                 }
 
-                if (! $localUser->hasVerifiedEmail() && ! $localUser->is_sso_auto_link_allowed) {
+                if (! $localUser->hasVerifiedEmail()) {
                     throw new LoginRefusedException(LoginRefusalReasonEnum::LocalEmailNotVerified);
                 }
             }

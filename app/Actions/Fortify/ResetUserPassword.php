@@ -8,7 +8,6 @@ use App\Actions\Auth\ConfirmSsoEmailOwnershipAction;
 use App\Concerns\PasswordValidationRules;
 use App\Models\User;
 use Illuminate\Support\Facades\Hash;
-use Illuminate\Support\Facades\Password;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ValidationException;
 use Laravel\Fortify\Contracts\ResetsUserPasswords;
@@ -19,6 +18,8 @@ use Laravel\Fortify\Contracts\ResetsUserPasswords;
 class ResetUserPassword implements ResetsUserPasswords
 {
     use PasswordValidationRules;
+
+    public function __construct(private readonly ConfirmSsoEmailOwnershipAction $emailOwnership) {}
 
     /**
      * Validate and reset the user's forgotten password.
@@ -31,8 +32,8 @@ class ResetUserPassword implements ResetsUserPasswords
             'password' => $this->passwordRules(),
         ])->validate();
 
-        if (! app(ConfirmSsoEmailOwnershipAction::class)->execute($user, Hash::make($input['password']))) {
-            throw ValidationException::withMessages(['email' => __(Password::INVALID_TOKEN)]);
+        if (! $this->emailOwnership->execute($user, Hash::make($input['password']))) {
+            throw ValidationException::withMessages(['email' => __('The account email changed. Request a new password reset link.')]);
         }
     }
 }

@@ -9,7 +9,9 @@ use App\Models\User;
 use App\Models\UserGroup;
 use Database\Seeders\PermissionSeeder;
 use Database\Seeders\RoleSeeder;
+use Illuminate\Auth\Notifications\VerifyEmail;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Notification;
 use Inertia\Testing\AssertableInertia;
 
 function grantUserPermissions(User $user, array $permissions): User
@@ -143,6 +145,7 @@ test('user forms reject deleted groups and restoration leaves membership unchang
 });
 
 test('authorized users can create update and sync roles and groups', function () {
+    Notification::fake();
     $actor = grantUserPermissions(User::factory()->create(), [
         PermissionEnum::CanCreateUsers->value,
         PermissionEnum::CanEditUsers->value,
@@ -170,8 +173,11 @@ test('authorized users can create update and sync roles and groups', function ()
     $created = User::query()->where('email', 'new.person@example.com')->first();
 
     expect($created)->not->toBeNull()
+        ->and($created->hasVerifiedEmail())->toBeFalse()
         ->and($created->hasRole('editor'))->toBeTrue()
         ->and($created->groups()->pluck('user_groups.id')->all())->toBe([$group->id]);
+
+    Notification::assertSentTo($created, VerifyEmail::class);
 
     $this->put(route('users.update', $created), [
         'first_name' => 'Updated',

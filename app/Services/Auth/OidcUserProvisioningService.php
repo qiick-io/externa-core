@@ -31,6 +31,7 @@ final readonly class OidcUserProvisioningService implements UserProvisioningCont
     public function provision(AuthenticatedIdentityData $identity, string $email): User
     {
         $personName = $identity->personName();
+        $verifiedAt = now();
 
         $user = (new User)->forceFill([
             'first_name' => $personName?->givenName ?: Str::before($email, '@'),
@@ -38,7 +39,8 @@ final readonly class OidcUserProvisioningService implements UserProvisioningCont
             'email' => $email,
             'password' => null,
             'is_active' => true,
-            'email_verified_at' => now(),
+            'email_verified_at' => $verifiedAt,
+            'email_ownership_verified_at' => $verifiedAt,
         ]);
         $user->save();
 
