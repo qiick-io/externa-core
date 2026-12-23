@@ -92,6 +92,27 @@ class CollectionPermissionEnforcerService
         return $this->rulesService->stripUnreadableFields($rules, $data);
     }
 
+    /** Whether the actor may read the values of this field, by the same rule as {@see stripData()}. */
+    public function isFieldReadable(Request $request, Collection $collection, string $fieldName): bool
+    {
+        return $this->stripData($request, $collection, [$fieldName => true]) !== [];
+    }
+
+    /**
+     * Whether the actor may convert a field. A conversion reads and rewrites the value of every
+     * item, so an item filter or a field rule that hides part of them rules it out.
+     */
+    public function canConvertField(Request $request, Collection $collection, string $fieldName): bool
+    {
+        $rules = $this->resolveRules($request, $collection);
+
+        return $rules === null
+            ? ! $this->isAclScopedActor($request)
+            : $rules['item_filter'] === null
+                && $this->rulesService->isFieldAllowed($rules, $fieldName, 'read')
+                && $this->rulesService->isFieldAllowed($rules, $fieldName, 'update');
+    }
+
     public function assertItemReadable(Request $request, Collection $collection, CollectionItem $item): void
     {
         if (! $this->isItemReadable($request, $collection, $item)) {
