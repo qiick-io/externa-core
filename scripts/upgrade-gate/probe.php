@@ -11,6 +11,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\Session;
 use Illuminate\Support\Facades\URL;
 use Laravel\Fortify\Fortify;
 use Tests\Support\ReleaseUpgradeFixtures;
@@ -456,7 +457,11 @@ function verifyGateEmailOwnership(HttpKernel $kernel, array $fixture): array
             'hash' => sha1($user->getEmailForVerification()),
         ]);
         $verificationPath = substr($verificationLink, strlen('http://localhost'));
+        // Each person opens the link in their own session, with their own password hash.
+        Session::flush();
         $response = gateRequest($kernel, 'GET', $verificationPath, '127.24.0.1', null, $user->getKey(), shouldPersist: true);
+
+        Session::flush();
 
         if (! $user->refresh()->hasVerifiedEmail()) {
             $violations[] = 'Fixture user '.$user->getKey().' could not verify the email address after upgrade (HTTP '.$response['status'].').';
