@@ -109,15 +109,19 @@ class ActivityPurgeLimitService
     }
 
     /**
-     * No statement waits for a busy file past the deadline. A delete has its full wait even then, so that
-     * the purge can release its lock: a lock left behind would stop the purges of the next 24 hours.
+     * No statement waits for a busy file past the deadline, except the release of the purge lock: a lock
+     * left behind would stop the purges of the next 24 hours.
+     *
+     * shortcut: the locks the scheduler takes before the purge wait for the timeout of the connection.
+     * Accepted, because SQLite is for small installations on one server (docs/activity-log.md).
      */
     private function limitBusyWaits(Connection $connection, bool &$isRunning, int|float $deadline): void
     {
         $connection->beforeExecuting(function (string $query) use ($connection, &$isRunning, $deadline): void {
             if ($isRunning) {
                 $remaining = (int) max(0, ($deadline - hrtime(true)) / 1_000_000);
-                $milliseconds = str_starts_with($query, 'delete') ? self::SQLITE_BUSY_MILLISECONDS : min(self::SQLITE_BUSY_MILLISECONDS, $remaining);
+                $isLockRelease = preg_match('/^delete .*"owner" = \?$/', $query) === 1;
+                $milliseconds = $isLockRelease ? self::SQLITE_BUSY_MILLISECONDS : min(self::SQLITE_BUSY_MILLISECONDS, $remaining);
                 $connection->getPdo()->exec("pragma busy_timeout = {$milliseconds}");
             }
         });

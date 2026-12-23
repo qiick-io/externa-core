@@ -25,9 +25,18 @@ The log can therefore stay above the maximum number of entries. The section says
 
 ## The daily purge
 
-The scheduler runs the purge at 03:00 UTC on one server and records its result, which the section shows. One run deletes at most 20,000 entries and starts no new statement after 30 seconds. A statement that waits for a database lock stops after 5 seconds, and so does the entry that records the result. If that entry cannot be written, the application log has the result.
+The scheduler runs the purge at 03:00 UTC on one server and records its result, which the section shows. One run deletes at most 20,000 entries and starts no new statement after 30 seconds. A statement that waits for a database lock stops after 5 seconds, and so does the entry that records the result. If that entry cannot be written, the application log has the result. The next daily run continues, and the section says so. To delete a large backlog sooner, run `php artisan audit:prune` again. `php artisan audit:prune --dry-run` prints what the saved policy would delete. Both use the settings above.
 
-SQLite has one writer at a time and no time limit for a running statement. The same limits on waiting, entries and seconds per run apply, but a purge can hold up other writes for as long as one of its deletes, of at most 1,000 entries, runs. With `CACHE_STORE=database` in the same file, taking the purge lock is limited too. The lock the scheduler takes before every task is not: it waits for the busy timeout of the connection, 60 seconds by default. Use SQLite only with a single server. The next daily run continues, and the section says so. To delete a large backlog sooner, run `php artisan audit:prune` again. `php artisan audit:prune --dry-run` prints what the saved policy would delete. Both use the settings above.
+### SQLite
+
+SQLite is for small installs on a single server, and there the time limits are best effort. It has one writer at a time and no time limit for a running statement, so a purge can hold up other writes for as long as one of its deletes, of at most 1,000 entries, runs.
+
+Another process that keeps the database busy can make the scheduled purge exceed its 30 seconds:
+
+- **Before the purge**, the scheduler takes its own lock. With `CACHE_STORE=database` in the same file it waits up to about 130 seconds: two attempts with the default busy timeout of 60 seconds each. If both fail, that day's purge does not run and the section shows no new result.
+- **After the 30 seconds**, releasing the purge lock and recording the result can wait up to 5 seconds each.
+
+Every other wait of the purge ends within the 30 seconds. `CACHE_STORE=redis` avoids the wait before the purge.
 
 The purge requires a cache store with shared locks: `CACHE_STORE=redis` or `database`, with the same backend and `CACHE_PREFIX` on every server. With `array` or `null` the purge does not run, the section shows **Not ready**, and `php artisan externa:upgrade` stops.
 

@@ -40,6 +40,7 @@ Externa now writes the activity log through `qiick/laravel-audit`. `php artisan 
     - **MySQL and MariaDB:** reads and writes continue.
     - **SQLite:** other processes can read, but a write can wait for the whole migration, about 6 seconds for 500,000 entries.
     - The first hourly `audit:seal` then writes to every entry once. Check the free disk space of the database first.
+- **SQLite.** The time limits of the daily purge are best effort. While another process keeps the database busy, the scheduled purge can take up to about 130 seconds longer to start and 10 seconds longer to end than its 30 seconds. See [Activity log](docs/activity-log.md#sqlite).
 
 **Rolling back to 1.5.** The added columns stay and 1.5 works with them: its new entries join the hash chain after the next upgrade. The 1.5 scheduler deletes every entry older than 365 days and AI tool entries after 90 days. It ignores legal holds and the 730 days of the security logs, and `audit:verify` later reports the missing AI entries. If that matters, do not run the 1.5 scheduler.
 

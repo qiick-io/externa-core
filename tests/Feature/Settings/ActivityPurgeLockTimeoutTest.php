@@ -301,7 +301,17 @@ it('bounds the wait for the purge lock in a busy SQLite database by the deadline
             ->and($readLimit('purge'))->toBe(20000)->and($readLimit($lockConnection))->toBe(20000);
         $blocker->unprepared('rollback');
 
-        // Past the deadline a delete still waits, so the lock does not stay behind.
+        // Neither the housekeeping of expired locks nor an activity delete waits longer than what is left.
+        $deleteLimits = app(ActivityPurgeLimitService::class)->run(function () use ($readLimit, $lockConnection): array {
+            DB::connection('purge')->table('activity_log')->where('id', 0)->delete();
+            $activityLimit = $readLimit('purge');
+            Cache::lock('expired')->pruneExpiredLocks();
+
+            return [$activityLimit, $readLimit($lockConnection)];
+        });
+        expect(max($deleteLimits))->toBeLessThanOrEqual(1000);
+
+        // Past the deadline the release still waits, so the lock does not stay behind.
         $releaseLimit = app(ActivityPurgeLimitService::class)->run(function () use ($readLimit, $lockConnection): int {
             $lock = Cache::lock('late');
             expect($lock->get())->toBeTrue();
