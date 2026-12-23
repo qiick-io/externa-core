@@ -66,6 +66,7 @@ Products use the official Laravel React starter kit (Laravel, Inertia, React, Ty
 Externa is the qiick UI and self-hosted distribution reference app. It uses Laravel 13, Inertia 3, React 19 and Vite+.
 
 - Run focused tests with `php artisan test <path>` or `--filter`.
+- For a user-visible change, add a fragment `changelog.d/<pr-or-branch-slug>.md` (see [`changelog.d/README.md`](changelog.d/README.md)). Never add entries to `CHANGELOG.md`.
 - Read [docs/agents/externa.md](docs/agents/externa.md) before UI patterns, install or upgrade, architecture checks, or the 1.6.0 release.
 - Read [docs/agents/laravel-boost.md](docs/agents/laravel-boost.md) before Laravel PHP, Artisan, Inertia or framework test work. If `.ai/rules` exists, read its index, open matching rules and search it by task keyword before planning or editing.
 
