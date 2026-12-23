@@ -446,6 +446,7 @@
             "head": "Profilo",
             "title": "Profilo",
             "description": "Aggiorna nome, username, email, lingua e fuso orario",
+            "emailChangeWarning": "Cambiare email rimuove le passkey, la configurazione dell’app di autenticazione e i codici di recupero. Verifica il nuovo indirizzo prima di configurarli di nuovo.",
             "unverified": "Il tuo indirizzo email non è verificato.",
             "resend": "Clicca qui per reinviare l'email di verifica.",
             "linkSent": "Un nuovo link di verifica è stato inviato al tuo indirizzo email.",

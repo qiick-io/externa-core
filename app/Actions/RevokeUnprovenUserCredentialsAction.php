@@ -61,7 +61,8 @@ final readonly class RevokeUnprovenUserCredentialsAction
         $request = request();
         $currentSessionId = null;
 
-        if ($request->hasSession() && $request->routeIs('verification.verify', 'profile.update')) {
+        if ($request->hasSession() && $request->routeIs('verification.verify', 'profile.update', 'users.update')
+            && $user->is($request->user('web'))) {
             $request->session()->put(EnsureActiveBrowserUserMiddleware::SESSION_VERSION_KEY, $sessionVersion);
             $currentSessionId = $request->session()->getId();
         }

@@ -441,6 +441,7 @@
             "head": "Profile",
             "title": "Profile",
             "description": "Update your name, username, email, language and timezone",
+            "emailChangeWarning": "Changing your email removes your passkeys, authenticator app setup, and recovery codes. Verify the new address before setting them up again.",
             "unverified": "Your email address is unverified.",
             "resend": "Click here to resend the verification email.",
             "linkSent": "A new verification link has been sent to your email address.",
