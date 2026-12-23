@@ -37,6 +37,13 @@ use App\Http\Controllers\Settings\SystemSettingsController;
 use App\Http\Middleware\RequireRecentAuthenticationMiddleware;
 use Illuminate\Support\Facades\Route;
 
+// The passkeys package binds the bigint key on its own route.
+app()->booted(static function (): void {
+    $routes = Route::getRoutes();
+    $routes->refreshNameLookups();
+    $routes->getByName('passkey.destroy')?->whereNumber('passkey');
+});
+
 Route::middleware(['auth'])->group(function () {
     Route::post('settings/identity-confirmation/result', [IdentityConfirmationCallbackController::class, 'result'])
         ->middleware('throttle:90,1')
@@ -74,6 +81,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
         ->middleware(RequireRecentAuthenticationMiddleware::class)
         ->name('sessions.destroy-others');
     Route::delete('settings/sessions/{publicId}', [BrowserSessionController::class, 'destroy'])
+        ->whereUuid('publicId')
         ->middleware(RequireRecentAuthenticationMiddleware::class)
         ->name('sessions.destroy');
 

@@ -191,6 +191,7 @@ Route::middleware(['auth', 'verified'])
             ->name('collections.items.chat.attachments.uploads.status');
 
         Route::get('collections/{collection}/items/{item}/chat/attachments/{attachment}', [ItemChatAttachmentController::class, 'showAttachment'])
+            ->whereUuid('attachment')
             ->middleware([
                 'permission:'.PermissionEnum::CanShowCollections->value,
                 'permission:'.PermissionEnum::CanShowChat->value,
@@ -199,6 +200,7 @@ Route::middleware(['auth', 'verified'])
             ->name('collections.items.chat.attachments.show');
 
         Route::get('collections/{collection}/items/{item}/chat/attachments/{attachment}/preview', [ItemChatAttachmentController::class, 'showAttachmentPreview'])
+            ->whereUuid('attachment')
             ->middleware([
                 'permission:'.PermissionEnum::CanShowCollections->value,
                 'permission:'.PermissionEnum::CanShowChat->value,
@@ -207,14 +209,17 @@ Route::middleware(['auth', 'verified'])
             ->name('collections.items.chat.attachments.preview');
 
         Route::delete('collections/{collection}/items/{item}/chat/attachments/{attachment}', [ItemChatAttachmentController::class, 'destroyAttachment'])
+            ->whereUuid('attachment')
             ->middleware('permission:'.PermissionEnum::CanShowCollections->value)
             ->name('collections.items.chat.attachments.destroy');
 
         Route::post('collections/{collection}/items/{item}/chat/attachments/{attachment}/save-to-files', [ItemChatAttachmentTransferController::class, 'saveToFiles'])
+            ->whereUuid('attachment')
             ->middleware('permission:'.PermissionEnum::CanShowCollections->value)
             ->name('collections.items.chat.attachments.save-to-files');
 
         Route::post('collections/{collection}/items/{item}/chat/attachments/{attachment}/add-to-field', [ItemChatAttachmentTransferController::class, 'addToField'])
+            ->whereUuid('attachment')
             ->middleware('permission:'.PermissionEnum::CanEditCollections->value)
             ->name('collections.items.chat.attachments.add-to-field');
 

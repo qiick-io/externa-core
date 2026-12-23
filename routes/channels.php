@@ -8,6 +8,7 @@ use App\Models\User;
 use App\Services\Api\CollectionPermissionEnforcerService;
 use Illuminate\Support\Facades\Broadcast;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Str;
 
 Broadcast::channel('App.Models.User.{id}', function ($user, $id): bool {
     return (int) $user->id === (int) $id;
@@ -24,8 +25,8 @@ Broadcast::channel('online', function ($user): array|bool {
     ];
 });
 
-Broadcast::channel('chat.{chatId}', function ($user, $chatId): array|bool {
-    if (! $user instanceof User || ! $user->is_active) {
+Broadcast::channel('chat.{chatId}', function ($user, string $chatId): array|bool {
+    if (! $user instanceof User || ! $user->is_active || ! Str::isUuid($chatId)) {
         return false;
     }
 
@@ -52,7 +53,7 @@ Broadcast::channel('chat.{chatId}', function ($user, $chatId): array|bool {
     ];
 });
 
-Broadcast::channel('collection-item.{collectionId}.{itemId}', function ($user, $collectionId, $itemId): array|bool {
+Broadcast::channel('collection-item.{collectionId}.{itemId}', function ($user, string $collectionId, string $itemId): array|bool {
     if (! $user instanceof User || ! $user->is_active) {
         return false;
     }
@@ -61,14 +62,20 @@ Broadcast::channel('collection-item.{collectionId}.{itemId}', function ($user, $
         return false;
     }
 
-    $collection = Collection::query()->find($collectionId);
+    $collectionKey = ctype_digit($collectionId) ? filter_var(ltrim($collectionId, '0') ?: '0', FILTER_VALIDATE_INT) : false;
+    $itemKey = ctype_digit($itemId) ? filter_var(ltrim($itemId, '0') ?: '0', FILTER_VALIDATE_INT) : false;
+    if ($collectionKey === false || $itemKey === false) {
+        return false;
+    }
+
+    $collection = Collection::query()->find($collectionKey);
     if (! $collection instanceof Collection) {
         return false;
     }
 
     $item = CollectionItem::query()
         ->where('collection_id', $collection->id)
-        ->find($itemId);
+        ->find($itemKey);
     if (! $item instanceof CollectionItem) {
         return false;
     }

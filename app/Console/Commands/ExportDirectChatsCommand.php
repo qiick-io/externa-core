@@ -144,7 +144,9 @@ class ExportDirectChatsCommand extends Command
         $userQuery = User::withTrashed();
 
         if (ctype_digit($identifier)) {
-            return $userQuery->whereKey((int) $identifier)->first();
+            $userId = filter_var(ltrim($identifier, '0') ?: '0', FILTER_VALIDATE_INT);
+
+            return $userId === false ? null : $userQuery->whereKey($userId)->first();
         }
 
         if (str_contains($identifier, '@')) {

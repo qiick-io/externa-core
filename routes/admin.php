@@ -198,9 +198,11 @@ Route::middleware(['auth', 'verified'])->whereNumber(['apiKey', 'file', 'group']
             ->middleware('permission:'.PermissionEnum::CanShowJobs->value)
             ->name('jobs.index');
         Route::post('jobs/{uuid}/retry', [JobMonitorController::class, 'retry'])
+            ->whereUuid('uuid')
             ->middleware('permission:'.PermissionEnum::CanManageJobs->value)
             ->name('jobs.retry');
         Route::delete('jobs/{uuid}', [JobMonitorController::class, 'destroy'])
+            ->whereUuid('uuid')
             ->middleware('permission:'.PermissionEnum::CanManageJobs->value)
             ->name('jobs.destroy');
 
@@ -208,6 +210,7 @@ Route::middleware(['auth', 'verified'])->whereNumber(['apiKey', 'file', 'group']
             ->middleware('permission:'.PermissionEnum::CanManageApiKeys->value)
             ->name('mcp-oauth-clients.index');
         Route::post('mcp-oauth-clients/{client}/block', [McpOAuthClientController::class, 'blockClient'])
+            ->whereUuid('client')
             ->middleware('permission:'.PermissionEnum::CanManageApiKeys->value)
             ->name('mcp-oauth-clients.block');
         Route::post('mcp-oauth-clients/bulk-block', [McpOAuthClientController::class, 'bulkBlockClients'])
@@ -220,6 +223,7 @@ Route::middleware(['auth', 'verified'])->whereNumber(['apiKey', 'file', 'group']
             ->middleware('permission:'.PermissionEnum::CanManageApiKeys->value)
             ->name('mcp-oauth-clients.block-host');
         Route::delete('mcp-oauth-clients/blocked-hosts/{blockedHost}', [McpOAuthClientController::class, 'unblockHost'])
+            ->whereNumber('blockedHost')
             ->middleware('permission:'.PermissionEnum::CanManageApiKeys->value)
             ->name('mcp-oauth-clients.unblock-host');
 
@@ -250,7 +254,7 @@ Route::middleware(['auth', 'verified'])->whereNumber(['apiKey', 'file', 'group']
             Route::post('import-url', [FileUploadController::class, 'importFromUrl'])->name('import-url');
             Route::post('bulk', [FileOrganizationController::class, 'bulk'])->name('bulk');
             Route::post('download', [FileDownloadController::class, 'downloadMany'])->name('download-many');
-            Route::get('zips/{jobId}', [FileDownloadController::class, 'downloadPreparedZip'])->name('zips.download');
+            Route::get('zips/{jobId}', [FileDownloadController::class, 'downloadPreparedZip'])->whereUuid('jobId')->name('zips.download');
             Route::delete('trash', [FileTrashController::class, 'emptyTrash'])->name('trash.empty');
             Route::patch('{file}', [FileController::class, 'update'])->name('update');
             Route::post('{file}/replace', [FileUploadController::class, 'replace'])->name('replace');
