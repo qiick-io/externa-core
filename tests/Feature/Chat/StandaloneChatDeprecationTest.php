@@ -202,7 +202,7 @@ test('the 1.6 migration keeps standalone chats on only for installs that already
     expect($storedValues())->toBe([false]);
 });
 
-test('chat:export-direct writes every direct chat of a user, deleted messages included, and no item thread', function () {
+test('chat:export-direct writes every direct chat of a user, deleted messages included, and no item thread', function (string $identifierField) {
     ['user' => $user, 'peer' => $peer, 'chat' => $chat] = standaloneChatPair();
     CollectionItemChatMessage::factory()->create([
         'chat_id' => $chat->id,
@@ -215,7 +215,7 @@ test('chat:export-direct writes every direct chat of a user, deleted messages in
 
     $outputPath = storage_path('framework/testing/chat-export-'.uniqid().'.json');
 
-    $this->artisan('chat:export-direct', ['--user' => $peer->email, '--path' => $outputPath])->assertSuccessful();
+    $this->artisan('chat:export-direct', ['--user' => (string) $peer->getAttribute($identifierField), '--path' => $outputPath])->assertSuccessful();
 
     $export = json_decode(File::get($outputPath), true, flags: JSON_THROW_ON_ERROR);
     File::delete($outputPath);
@@ -232,12 +232,20 @@ test('chat:export-direct writes every direct chat of a user, deleted messages in
     File::delete($outputPath);
 
     expect(array_column($export['chats'], 'id'))->toEqualCanonicalizing([$chat->id, $strangerChat->id]);
-});
+})->with(['email', 'id', 'public_id']);
 
 test('chat:export-direct needs exactly one scope and a known user', function () {
     $this->artisan('chat:export-direct')->assertFailed();
     $this->artisan('chat:export-direct', ['--all' => true, '--user' => '1'])->assertFailed();
     $this->artisan('chat:export-direct', ['--user' => 'nobody@example.com'])->assertFailed();
+});
+
+test('chat:export-direct rejects malformed public IDs without querying users', function (): void {
+    $this->expectsDatabaseQueryCount(0);
+
+    $this->artisan('chat:export-direct', ['--user' => 'invalid-id'])
+        ->expectsOutput('No user matches "invalid-id".')
+        ->assertFailed();
 });
 
 test('chat:export-direct writes an owner-only file, never overwrites one and leaves no temporary file', function () {
