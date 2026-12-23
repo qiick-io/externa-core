@@ -7,6 +7,7 @@ namespace App\Actions;
 use App\Exceptions\ActivityPurgeStoppedException;
 use App\Services\Activity\ActivityPurgeLimitService;
 use App\Services\Activity\ActivityRetentionService;
+use Illuminate\Support\Facades\Log;
 use Qiick\Audit\Audit;
 use Qiick\Audit\Data\RetentionPurgeResultData;
 use Throwable;
@@ -31,8 +32,7 @@ final class PruneActivityLogAction
             $this->retention->applyPolicy();
             $result = $this->limits->run(fn (): RetentionPurgeResultData => Audit::prune());
         } catch (Throwable $failure) {
-            // The inner rescue reports a failed record, the outer one a failed report: neither replaces $failure.
-            rescue(fn () => rescue(fn () => $this->record(null, hasRemainingWork: $failure instanceof ActivityPurgeStoppedException)), report: false);
+            $this->record(null, hasRemainingWork: $failure instanceof ActivityPurgeStoppedException);
 
             throw $failure;
         }
@@ -40,18 +40,24 @@ final class PruneActivityLogAction
         $this->record($result, $result->hasRemainingWork);
     }
 
+    /**
+     * Has its own short lock wait, because what blocked the purge can block this entry too. A failure
+     * goes to the application log and, even if that fails too, never replaces the error of the purge.
+     */
     private function record(?RetentionPurgeResultData $result, bool $hasRemainingWork): void
     {
-        activity()
-            ->useLog('default')
-            ->event(self::EVENT)
-            ->withProperties([
-                'is_successful' => $result !== null,
-                'deleted_rows' => $result === null ? null : $result->generalRows + $result->securityRows,
-                // A run that stopped at its budget continues the next day: the log is not over the limit for good.
-                'is_over_limit' => ! $hasRemainingWork && $result !== null && $result->unmetCaps !== [],
-                'has_remaining_work' => $hasRemainingWork,
-            ])
-            ->log('Activity log purged');
+        $outcome = [
+            'is_successful' => $result !== null,
+            'deleted_rows' => $result === null ? null : $result->generalRows + $result->securityRows,
+            // A run that stopped at its budget continues the next day: the log is not over the limit for good.
+            'is_over_limit' => ! $hasRemainingWork && $result !== null && $result->unmetCaps !== [],
+            'has_remaining_work' => $hasRemainingWork,
+        ];
+
+        try {
+            $this->limits->run(static fn () => activity()->useLog('default')->event(self::EVENT)->withProperties($outcome)->log('Activity log purged'));
+        } catch (Throwable $recordFailure) {
+            rescue(static fn () => Log::error('The outcome of the activity log purge could not be recorded.', [...$outcome, 'exception' => $recordFailure]), report: false);
+        }
     }
 }

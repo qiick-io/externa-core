@@ -12,6 +12,7 @@ use App\Models\UserGroup;
 use App\Services\Auth\SignInIdentifierService;
 use Database\Seeders\PermissionSeeder;
 use Database\Seeders\RoleSeeder;
+use Illuminate\Auth\Events\Failed;
 
 beforeEach(function (): void {
     $this->seed([PermissionSeeder::class, RoleSeeder::class]);
@@ -96,6 +97,62 @@ it('allows a recently confirmed member to download their own profile and message
     expect($export['profile']['email'])->toBe($member->email)
         ->and($export['profile'])->not->toHaveKey('password')
         ->and(array_column($export['chat_messages'], 'body'))->toBe(['My note']);
+});
+
+/** @return list<string> the exported times of failed sign-ins */
+function exportedFailedSignIns(User $member): array
+{
+    $response = test()->actingAs($member->refresh())->withSession(['auth.password_confirmed_at' => now()->unix()])->get('/settings/profile/export')->assertOk();
+
+    return array_column(json_decode($response->streamedContent(), true, flags: JSON_THROW_ON_ERROR)['failed_sign_ins'], 'created_at');
+}
+
+/** One entry as 1.6 writes it and one as 1.5 did. */
+function failSignInWith(string $email, string $username): string
+{
+    event(new Failed('web', null, ['email' => $email, 'password' => 'typed']));
+    activity()->causedByAnonymous()->useLog('auth')->event('failed')->withProperties(['identifier' => $username])->log('Failed login attempt');
+
+    return now('UTC')->format('Y-m-d H:i:s');
+}
+
+it('leaves failed sign-ins from before the account existed out of the export', function (): void {
+    $this->freezeSecond();
+    $account = ['email' => 'reused@example.test', 'username' => 'reused-name'];
+    $previous = User::factory()->create($account);
+    failSignInWith('reused@example.test', 'reused-name');
+    // Released without erasing the log, as 1.5 did.
+    $previous->forceDelete();
+    $this->travel(1)->days();
+    $member = User::factory()->create($account);
+    $sinceCreation = failSignInWith('Reused@example.test', 'reused-name');
+    failSignInWith('someone@example.test', 'someone');
+
+    expect(exportedFailedSignIns($member))->toBe([$sinceCreation, $sinceCreation]);
+});
+
+it('leaves failed sign-ins from before the account got its current email or username out of the export', function (): void {
+    $this->freezeSecond();
+    $member = User::factory()->create(['username' => 'first-name']);
+    $this->travel(1)->hours();
+    failSignInWith('freed@example.test', 'freed-name');
+
+    // The username follows later, so the attempts on it stay out for longer.
+    $this->travel(1)->hours();
+    $member->update(['email' => 'freed@example.test']);
+    $this->travel(1)->hours();
+    $sinceEmail = failSignInWith('freed@example.test', 'freed-name');
+    expect(exportedFailedSignIns($member))->toBe([$sinceEmail]);
+
+    $this->travel(1)->hours();
+    $member->update(['username' => 'freed-name']);
+    $this->travel(1)->hours();
+    $sinceUsername = failSignInWith('freed@example.test', 'freed-name');
+    // Another change of the account does not move the date.
+    $this->travel(1)->hours();
+    $member->update(['first_name' => 'Renamed']);
+
+    expect(exportedFailedSignIns($member))->toBe([$sinceEmail, $sinceUsername, $sinceUsername]);
 });
 
 it('keeps the active instance administrator when a group is changed', function (string $change): void {

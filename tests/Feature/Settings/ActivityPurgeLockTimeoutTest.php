@@ -11,6 +11,7 @@ use Illuminate\Contracts\Debug\ExceptionHandler;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 
@@ -104,6 +105,40 @@ it('stops a purge that waits for a lock, restores the session and lets the next 
         DB::purge('blocker');
     }
 })->with(['cache_locks', 'activity_log_locks', 'ACTIVITY_LOG'])->skip(fn (): bool => DB::getDriverName() === 'sqlite', 'SQLite has one writer and no row locks.');
+
+it('gives up on the outcome too when the whole table is locked, and keeps the error of the purge', function (): void {
+    $isPostgres = DB::getDriverName() === 'pgsql';
+    $default = config('database.connections.'.DB::getDefaultConnection());
+    config(['database.connections.purge' => $default, 'database.connections.blocker' => $default]);
+    useSharedLockStore();
+    $purgeActivity = new class extends Activity
+    {
+        protected $connection = 'purge';
+
+        protected $table = 'activity_log';
+    };
+    config(['activitylog.activity_model' => $purgeActivity::class]);
+    // Raw PDO: a query through Laravel would itself make the purge restore the session.
+    $readLimit = fn (): mixed => DB::connection('purge')->getPdo()->query($isPostgres ? "select current_setting('lock_timeout')" : 'select @@session.lock_wait_timeout')->fetchColumn();
+    $originalLimit = $readLimit();
+    Log::spy();
+    $blocker = DB::connection('blocker');
+    $blocker->unprepared($isPostgres ? 'begin; lock table activity_log in access exclusive mode' : 'lock tables activity_log write');
+    $startedAt = microtime(true);
+
+    try {
+        expect(fn () => app(PruneActivityLogAction::class)->execute())->toThrow(ActivityPurgeStoppedException::class, 'database timeout')
+            // Five seconds for the purge and five for its outcome.
+            ->and(microtime(true) - $startedAt)->toBeLessThan(15.0)
+            ->and($readLimit())->toBe($originalLimit);
+    } finally {
+        $blocker->unprepared($isPostgres ? 'rollback' : 'unlock tables');
+        DB::purge('purge');
+        DB::purge('blocker');
+    }
+
+    Log::shouldHaveReceived('error')->once()->withArgs(fn (string $message, array $context): bool => str_contains($message, 'could not be recorded') && $context['is_successful'] === false);
+})->skip(fn (): bool => DB::getDriverName() === 'sqlite', 'SQLite has one writer and no table locks.');
 
 it('restores the session and stops limiting it when the setup fails halfway', function (): void {
     $isPostgres = DB::getDriverName() === 'pgsql';

@@ -13,10 +13,10 @@ use App\Services\Settings\SettingsRepositoryService;
 use Database\Seeders\PermissionSeeder;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Console\Scheduling\Schedule;
-use Illuminate\Contracts\Debug\ExceptionHandler;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Foundation\Testing\WithConsoleEvents;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Inertia\Testing\AssertableInertia as Assert;
 
 uses(WithConsoleEvents::class);
@@ -226,7 +226,7 @@ it('keeps the error of the purge when neither recording nor reporting works', fu
             throw new RuntimeException('Recording failed.');
         }
     });
-    app(ExceptionHandler::class)->reportable(function (Throwable $failure) use (&$failedSteps): void {
+    Log::shouldReceive('error')->once()->andReturnUsing(function () use (&$failedSteps): never {
         $failedSteps[] = 'report';
 
         throw new RuntimeException('Reporting failed.');

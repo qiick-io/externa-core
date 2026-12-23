@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services\Users;
 
 use App\Models\User;
+use App\Services\Auth\SignInIdentifierService;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use stdClass;
@@ -12,6 +13,8 @@ use stdClass;
 /** Streams first-party data for the signed-in member, omitting credentials and other authors' content. */
 final class PersonalDataExportService
 {
+    public function __construct(private readonly SignInIdentifierService $signInIdentifiers) {}
+
     public function write(User $user): void
     {
         $profile = $user->only([
@@ -77,7 +80,63 @@ final class PersonalDataExportService
             echo ']';
         }
 
-        echo '}';
+        echo ',"failed_sign_ins":'.$this->encode($this->failedSignIns($user)).'}';
+    }
+
+    /**
+     * Failed sign-ins with the person's email and username since each became theirs: earlier ones can
+     * belong to somebody else who used the same value. The IP address and browser are left out,
+     * because the attempt can be another person's.
+     *
+     * @return list<array{created_at: string}>
+     */
+    private function failedSignIns(User $user): array
+    {
+        $identifiers = [];
+
+        foreach (['email', 'username'] as $field) {
+            $value = $user->getAttribute($field);
+
+            if (is_string($value) && trim($value) !== '') {
+                $identifiers[] = ['hashes' => $this->signInIdentifiers->knownHashes($value), 'since' => $this->identifierHeldSince($user, $field)];
+            }
+        }
+
+        $failures = [];
+
+        foreach (DB::table('activity_log')->where('log_name', 'auth')->where('event', 'failed')
+            ->where('created_at', '>=', $user->created_at ?? now())
+            ->select('id', 'properties', 'created_at')->lazyById() as $entry) {
+            $properties = json_decode((string) $entry->properties, true);
+            $typed = $properties['identifier'] ?? null;
+            // Entries from before 1.6 hold the typed value itself.
+            $hash = $properties['identifier_hash'] ?? (is_string($typed) ? $this->signInIdentifiers->hash($typed) : null);
+
+            if (array_any($identifiers, static fn (array $identifier): bool => $entry->created_at >= $identifier['since'] && in_array($hash, $identifier['hashes'], true))) {
+                $failures[] = ['created_at' => (string) $entry->created_at];
+            }
+        }
+
+        return $failures;
+    }
+
+    /**
+     * When the account got its current email or username, as the database stores it.
+     *
+     * shortcut: a change is known only while its activity entry exists, at least 365 days. Keep the
+     * date on the user if failed sign-ins, kept for 730 days, must be cut off for longer.
+     *
+     * @param  'email'|'username'  $field
+     */
+    private function identifierHeldSince(User $user, string $field): string
+    {
+        $createdAt = ($user->created_at ?? now())->format('Y-m-d H:i:s');
+        $changedAt = DB::table('activity_log')->where('event', 'updated')
+            ->where('subject_type', $user->getMorphClass())->where('subject_id', $user->id)
+            ->whereNotNull("attribute_changes->attributes->{$field}")
+            ->max('created_at');
+
+        return is_string($changedAt) ? max($createdAt, $changedAt) : $createdAt;
     }
 
     /** Encode owned attachment bytes incrementally so the export does not buffer the file. */
