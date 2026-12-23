@@ -156,7 +156,7 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
     public function markEmailAsVerified(): bool
     {
         return $this->getConnection()->transaction(function (): bool {
-            $user = static::query()->lockForUpdate()->find($this->getKey());
+            $user = static::query()->whereKey($this->getKey())->lockForUpdate()->first();
 
             if ($user === null || $user->email !== $this->getRawOriginal('email')) {
                 return false;
