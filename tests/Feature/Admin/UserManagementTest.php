@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Enums\PermissionEnum;
 use App\Enums\RoleEnum;
+use App\Http\Middleware\RequireSensitiveIdentityMiddleware;
 use App\Models\Role;
 use App\Models\User;
 use App\Models\UserGroup;
@@ -216,6 +217,29 @@ test('admin email changes retain confirmed factors and discard unfinished authen
         ->and($user->hasEnabledTwoFactorAuthentication())->toBe($isConfirmed)
         ->and($passkey->fresh())->not->toBeNull();
 })->with([true, false]);
+
+test('an administrator changing their own email from user administration retires their previous factors', function () {
+    $this->seed(RoleSeeder::class);
+    $this->withoutMiddleware(RequireSensitiveIdentityMiddleware::class);
+    $administrator = User::factory()->withTwoFactor()->create()->assignRole(RoleEnum::SuperAdmin->value);
+    $passkey = $administrator->passkeys()->create([
+        'name' => 'Administrator key',
+        'credential_id' => 'admin-own-email-change-key',
+        'credential' => ['publicKeyCredentialId' => 'admin-own-email-change-key'],
+    ]);
+
+    $this->actingAs($administrator)->put(route('users.update', $administrator), [
+        'email' => 'updated@example.test',
+    ])->assertSessionHasNoErrors()->assertRedirect(route('users.index'));
+
+    expect($administrator->refresh()->email)->toBe('updated@example.test')
+        ->and($administrator->hasVerifiedEmail())->toBeFalse()
+        ->and($administrator->two_factor_secret)->toBeNull()
+        ->and($administrator->two_factor_confirmed_at)->toBeNull()
+        ->and($administrator->two_factor_recovery_codes)->toBeNull()
+        ->and($passkey->fresh())->toBeNull();
+    $this->get(route('profile.edit'))->assertOk();
+});
 
 test('creating user requires role and valid email', function () {
     $actor = grantUserPermissions(User::factory()->create(), [

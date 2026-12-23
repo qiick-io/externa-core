@@ -843,23 +843,27 @@ it('keeps the only passkey break-glass sign-in available during account recovery
         ->and($passkey->fresh())->not->toBeNull();
 })->with(['reset', 'verification']);
 
-it('keeps the only break-glass factors when a profile email change would clear them', function () {
+it('keeps the only break-glass factors when a self-service email change would clear them', function (string $surface) {
     enableOidc(['oidc_only' => true]);
     $this->withoutMiddleware(RequireSensitiveIdentityMiddleware::class);
     $administrator = User::factory()->withTwoFactor()->create()->assignRole(RoleEnum::SuperAdmin->value);
     $email = $administrator->email;
 
-    $this->actingAs($administrator)->patch(route('profile.update'), [
-        'first_name' => $administrator->first_name,
-        'email' => 'updated@example.test',
-        'locale' => 'en',
-        'timezone' => 'UTC',
-    ])->assertSessionHasErrors('email');
+    $this->actingAs($administrator)->call(
+        $surface === 'profile' ? 'PATCH' : 'PUT',
+        $surface === 'profile' ? route('profile.update') : route('users.update', $administrator),
+        [
+            'first_name' => $administrator->first_name,
+            'email' => 'updated@example.test',
+            'locale' => 'en',
+            'timezone' => 'UTC',
+        ],
+    )->assertSessionHasErrors('email');
 
     expect($administrator->refresh()->email)->toBe($email)
         ->and($administrator->hasVerifiedEmail())->toBeTrue()
         ->and($administrator->hasEnabledTwoFactorAuthentication())->toBeTrue();
-});
+})->with(['profile', 'user administration']);
 
 it('refuses operator recovery that would clear the only break-glass TOTP', function () {
     enableOidc(['oidc_only' => true]);
