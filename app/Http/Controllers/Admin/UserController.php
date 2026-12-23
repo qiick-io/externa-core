@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Admin;
 
+use App\Actions\SendProvisionedUserVerificationAction;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\StoreUserRequest;
 use App\Http\Requests\Admin\UpdateUserRequest;
@@ -123,10 +124,7 @@ class UserController extends Controller
         $actor = $request->user();
         abort_unless($actor instanceof User, 403);
 
-        $verifiedAt = now();
         $user = User::query()->forceCreate([
-            'email_verified_at' => $verifiedAt,
-            'email_ownership_verified_at' => $verifiedAt,
             'first_name' => $data['first_name'],
             'last_name' => $data['last_name'] ?? null,
             'email' => $data['email'],
@@ -137,6 +135,7 @@ class UserController extends Controller
         ]);
 
         $this->organisations->runInOrganisation($this->organisations->organisation($user), fn () => $this->syncRolesAndGroups($user, $data));
+        app(SendProvisionedUserVerificationAction::class)->execute($user);
 
         return redirect()
             ->route('users.index')

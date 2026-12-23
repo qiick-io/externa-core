@@ -27,9 +27,11 @@ Externa 1.6.0 uses `qiick/laravel-outbound` 1.0.0-rc.4. It requires PHP 8.4 or n
 
 ### Email verification
 
-Self-registered users must verify their local email before accessing Externa or using automatic SSO linking. Configure transactional email before upgrading and test delivery. See the [email verification guide](docs/email-verification.md). The former registration setting for optional verification is no longer used.
+Existing accounts keep access through their current sign-in methods, even if mail delivery is unavailable. Historical email timestamps and administrator provisioning do not establish ownership for automatic SSO linking. Existing links remain valid. Newly created accounts must verify their mailbox before using Externa. Configure transactional email before opening registration.
 
-Accounts created by administrators on 1.6 and accounts with administrator provenance recorded by 1.5.13 count as verified for their original addresses. Older installations lack reliable proof for other accounts. Their historical email timestamps, linked SSO identities, roles, and passwords are preserved. Those users can sign in as before and then verify the address using the prompt. Updating an email address requires fresh verification.
+A user can sign in locally and request a verification link from their profile. If SSO-only mode blocks local sign-in and the account has no existing SSO link, an instance super-admin can temporarily allow local sign-in or a server operator can run `php artisan externa:verify-user-email user@example.com` after independently confirming mailbox control. Keep an existing break-glass path available.
+
+Verifying or resetting the password on an unverified account discards its earlier passkeys, TOTP enrollment and API and MCP credentials. The account can enroll new credentials after verification. When the first automatic SSO link is created, Externa withdraws an existing local password and the credentials it could have enrolled unless the owner set that password through an emailed reset. The user can set a new local password through an emailed reset where local sign-in is allowed. See the [email verification guide](docs/email-verification.md).
 
 ### SSO and outbound hosts
 

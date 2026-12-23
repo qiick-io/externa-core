@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Ai\Tools;
 
+use App\Actions\SendProvisionedUserVerificationAction;
 use App\Ai\Concerns\ChecksAiPermissionsTrait;
 use App\Ai\Concerns\LogsAiToolUseTrait;
 use App\Ai\Concerns\RequiresDestructiveApprovalTrait;
@@ -213,10 +214,7 @@ class ManageUsers implements Approvable, ClassifiesToolActionsContract, Tool
 
         $user = null;
         $roleError = $this->committedUnlessError(function () use (&$user, $request, $firstName, $email, $username, $actor): ?string {
-            $verifiedAt = now();
             $user = User::query()->forceCreate([
-                'email_verified_at' => $verifiedAt,
-                'email_ownership_verified_at' => $verifiedAt,
                 'first_name' => $firstName,
                 'last_name' => trim((string) $request->string('last_name')) ?: null,
                 'email' => $email,
@@ -232,6 +230,8 @@ class ManageUsers implements Approvable, ClassifiesToolActionsContract, Tool
         if ($roleError !== null || ! $user instanceof User) {
             return $roleError ?? 'Error: The user could not be created.';
         }
+
+        app(SendProvisionedUserVerificationAction::class)->execute($user);
 
         $this->logAiMutation($user, 'create_user');
         $user->load('roles:id,name');

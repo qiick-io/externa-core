@@ -25,7 +25,7 @@ Version source of truth: `composer.json` `version` (mirrored in `package.json`).
 
 ### Security
 
-- Require local email verification for self-registration and automatic SSO linking (GHSA-98xm-x8fg-3772). See [the upgrade guide](UPGRADING.md#email-verification).
+- Require email ownership proof for new accounts and automatic SSO linking, and revoke unproven credentials during account recovery (GHSA-98xm-x8fg-3772). See [the upgrade guide](UPGRADING.md#email-verification).
 
 - User creation and editing reject deleted group assignments.
 

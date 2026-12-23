@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Providers;
 
 use App\Actions\Fortify\DisableTwoFactorAuthenticationAction;
+use App\Actions\RevokeUnprovenUserCredentialsAction;
 use App\Ai\Storage\AllowlistedConversationStore;
 use App\Console\Commands\ImportLegacyOidcSubjectsCommand;
 use App\Console\ResilientQueueWorkCommand;
@@ -29,6 +30,7 @@ use App\Services\Auth\OidcSecondFactorChallengeService;
 use App\Services\Auth\OidcSettingsRepositoryService;
 use App\Services\Auth\OidcSsoSettingsService;
 use App\Services\Auth\OidcUserProvisioningService;
+use App\Services\Auth\RefreshOidcUserService;
 use App\Services\Authorization\AccessActiveUsersService;
 use App\Services\Authorization\AccessResponseService;
 use App\Services\Authorization\AccessRoleCatalogService;
@@ -97,6 +99,7 @@ use Qiick\Oidc\Contracts\BreakGlassPolicyContract;
 use Qiick\Oidc\Contracts\ProviderConfigurationRepositoryContract;
 use Qiick\Oidc\Contracts\SecondFactorChallengeContract;
 use Qiick\Oidc\Contracts\SsoSettingsContract;
+use Qiick\Oidc\Contracts\UserClaimSynchronizationContract;
 use Qiick\Oidc\Contracts\UserProvisioningContract;
 use Qiick\Oidc\Enums\LoginRefusalReasonEnum;
 use Qiick\Oidc\Exceptions\LoginRefusedException;
@@ -181,6 +184,7 @@ class AppServiceProvider extends ServiceProvider
         $this->app->bind(ProviderConfigurationRepositoryContract::class, OidcSettingsRepositoryService::class);
         $this->app->bind(SsoSettingsContract::class, OidcSsoSettingsService::class);
         $this->app->bind(UserProvisioningContract::class, OidcUserProvisioningService::class);
+        $this->app->bind(UserClaimSynchronizationContract::class, RefreshOidcUserService::class);
         $this->app->bind(SecondFactorChallengeContract::class, OidcSecondFactorChallengeService::class);
         $this->app->bind(BreakGlassPolicyContract::class, OidcBreakGlassPolicyService::class);
         $this->app->singleton(DisableTwoFactorAuthentication::class, DisableTwoFactorAuthenticationAction::class);
@@ -250,6 +254,11 @@ class AppServiceProvider extends ServiceProvider
             if ($user === null || ! $user->is_active || ! $user->hasVerifiedEmail()
                 || User::normaliseEmail($user->email) !== $identity->email_at_link) {
                 throw new LoginRefusedException(LoginRefusalReasonEnum::LocalEmailNotVerified);
+            }
+
+            if ($user->password !== null && ! $user->is_password_set_by_email_reset) {
+                app(RevokeUnprovenUserCredentialsAction::class)->execute($user);
+                $user->forceFill(['password' => null])->save();
             }
         });
     }

@@ -2,6 +2,7 @@
 
 namespace App\Actions\Fortify;
 
+use App\Actions\RevokeUnprovenUserCredentialsAction;
 use App\Concerns\PasswordValidationRules;
 use App\Models\User;
 use Illuminate\Support\Facades\Hash;
@@ -15,6 +16,8 @@ class ResetUserPassword implements ResetsUserPasswords
 {
     use PasswordValidationRules;
 
+    public function __construct(private readonly RevokeUnprovenUserCredentialsAction $revokeCredentials) {}
+
     /**
      * Validate and reset the user's forgotten password.
      *
@@ -26,8 +29,22 @@ class ResetUserPassword implements ResetsUserPasswords
             'password' => $this->passwordRules(),
         ])->validate();
 
-        $user->forceFill([
-            'password' => Hash::make($input['password']),
-        ])->save();
+        $password = Hash::make($input['password']);
+
+        $user->getConnection()->transaction(function () use ($user, $password): void {
+            $lockedUser = User::query()->whereKey($user->getKey())->lockForUpdate()->firstOrFail();
+
+            if ($lockedUser->email !== $user->getRawOriginal('email')) {
+                throw ValidationException::withMessages(['email' => __('The account email changed. Request a new password reset link.')]);
+            }
+
+            if (! $lockedUser->hasVerifiedEmail()) {
+                $this->revokeCredentials->execute($lockedUser);
+            }
+
+            $lockedUser->forceFill(['password' => $password])->save();
+            $lockedUser->forceFill(['is_password_set_by_email_reset' => true])->save();
+            $user->setRawAttributes($lockedUser->getAttributes(), sync: true);
+        });
     }
 }

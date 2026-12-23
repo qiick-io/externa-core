@@ -24,6 +24,10 @@ final class EnsureMemberEmailIsVerifiedMiddleware extends EnsureEmailIsVerified
                 : Redirect::guest(URL::route($redirectToRoute ?: 'verification.notice'));
         }
 
+        if ($user instanceof User && $user->canAccessWithoutEmailVerification()) {
+            return $next($request);
+        }
+
         return parent::handle($request, $next, $redirectToRoute);
     }
 }

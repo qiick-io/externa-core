@@ -2,9 +2,11 @@
 
 declare(strict_types=1);
 
+use App\Models\ApiKey;
 use App\Models\User;
 use Illuminate\Auth\Notifications\ResetPassword;
 use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Facades\Password;
 use Inertia\Testing\AssertableInertia as Assert;
 use Laravel\Fortify\Features;
 
@@ -74,6 +76,30 @@ test('password can be reset with valid token', function () {
 
         return true;
     });
+});
+
+test('mailbox recovery replaces an unverified password and revokes older credentials', function () {
+    $user = User::factory()->unverified()->withTwoFactor()->create();
+    $passkey = $user->passkeys()->create([
+        'name' => 'Old security key',
+        'credential_id' => 'credential-before-recovery',
+        'credential' => ['publicKeyCredentialId' => 'credential-before-recovery'],
+    ]);
+    $key = ApiKey::factory()->create(['owner_id' => $user->id]);
+
+    $this->post(route('password.update'), [
+        'token' => Password::broker()->createToken($user),
+        'email' => $user->email,
+        'password' => 'harbour-lantern-copper',
+        'password_confirmation' => 'harbour-lantern-copper',
+    ])->assertSessionHasNoErrors()->assertRedirect(route('login'));
+
+    $user->refresh();
+    expect($user->is_password_set_by_email_reset)->toBeTrue()
+        ->and($user->hasVerifiedEmail())->toBeFalse()
+        ->and($user->hasEnabledTwoFactorAuthentication())->toBeFalse()
+        ->and($passkey->fresh())->toBeNull()
+        ->and($key->fresh()->revoked_at)->not->toBeNull();
 });
 
 test('password cannot be reset with invalid token', function () {

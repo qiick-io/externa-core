@@ -1,7 +1,9 @@
 # Email verification
 
-Self-registered users receive a verification link after signing up. They can sign in to resend the email. Following the link while signed in verifies the current address. If the address changes, the user must verify it again. Administrators creating an account establish the original address.
+New accounts must verify their email before using Externa. Follow the link while signed in. If the link expires, request another from the verification screen or your profile. Changing the email address requires fresh proof for SSO linking.
 
-Automatic SSO linking requires a verified local email address. A user with an existing SSO link can still sign in through that link and will see the verification prompt if needed.
+Existing accounts keep local access after upgrading. Automatic SSO linking requires proof of the current mailbox, even when an administrator originally created the account. An existing SSO link still works.
 
-Configure outbound mail before opening registration or [upgrading](../UPGRADING.md#email-verification) an installation that already has users.
+Verifying or resetting the password on an unverified account revokes earlier passkeys, TOTP enrollment and API and MCP credentials. Passkey enrollment becomes available after verification. A first automatic SSO link also withdraws any local password that did not come from an emailed reset and the credentials it could have enrolled.
+
+See the [upgrade guide](../UPGRADING.md#email-verification) for operator recovery when mail is unavailable or SSO-only mode prevents a local sign-in.

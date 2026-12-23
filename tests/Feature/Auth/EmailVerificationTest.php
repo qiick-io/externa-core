@@ -1,5 +1,7 @@
 <?php
 
+use App\Enums\RoleEnum;
+use App\Models\Role;
 use App\Models\User;
 use App\Services\Settings\SettingsRepositoryService;
 use Illuminate\Auth\Events\Verified;
@@ -18,6 +20,30 @@ test('email verification screen can be rendered', function () {
     $response = $this->actingAs($user)->get(route('verification.notice'));
 
     $response->assertOk();
+});
+
+test('an upgrading super-admin keeps web access without local ownership proof', function () {
+    Role::findOrCreate(RoleEnum::SuperAdmin->value);
+    $user = User::factory()->create([
+        'is_email_verification_exempt' => true,
+        'email_ownership_verified_at' => null,
+    ])->assignRole(RoleEnum::SuperAdmin->value);
+
+    expect($user->hasVerifiedEmail())->toBeFalse();
+    $this->actingAs($user)->get(route('dashboard'))->assertOk();
+});
+
+test('the operator can confirm ownership for a named active account', function () {
+    $user = User::factory()->unverified()->create();
+
+    $this->artisan('externa:verify-user-email', ['email' => $user->email])
+        ->expectsConfirmation('Have you independently confirmed control of the current mailbox?', 'no')
+        ->assertFailed();
+    expect($user->fresh()->hasVerifiedEmail())->toBeFalse();
+
+    $this->artisan('externa:verify-user-email', ['email' => $user->email, '--force' => true])
+        ->assertSuccessful();
+    expect($user->fresh()->hasVerifiedEmail())->toBeTrue();
 });
 
 test('email can be verified before enrolling a required second factor', function () {

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Models;
 
 use App\Actions\DeleteBrowserSessionsAction;
+use App\Actions\RevokeUnprovenUserCredentialsAction;
 use App\Services\Api\ApiKeyOwnerLifecycleService;
 use App\Services\Api\UserRelationColumnService;
 use App\Traits\LogsApplicationActivityTrait;
@@ -44,7 +45,7 @@ use Spatie\Permission\Traits\HasRoles;
     'last_login_ip',
     'password',
 ])]
-#[Hidden(['password', 'two_factor_secret', 'two_factor_recovery_codes', 'remember_token', 'email_ownership_verified_at'])]
+#[Hidden(['password', 'two_factor_secret', 'two_factor_recovery_codes', 'remember_token', 'email_ownership_verified_at', 'is_email_verification_exempt', 'is_password_set_by_email_reset'])]
 /**
  * Authenticated application user with roles, groups, soft deletes, and AI conversations.
  *
@@ -139,6 +140,8 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
             'is_active' => 'boolean',
             'email_verified_at' => 'datetime',
             'email_ownership_verified_at' => 'datetime',
+            'is_email_verification_exempt' => 'boolean',
+            'is_password_set_by_email_reset' => 'boolean',
             'password' => 'hashed',
             'two_factor_confirmed_at' => 'datetime',
             'last_login_at' => 'datetime',
@@ -150,6 +153,11 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
         return $this->email_verified_at !== null && isset($this->getAttributes()['email_ownership_verified_at']);
     }
 
+    public function canAccessWithoutEmailVerification(): bool
+    {
+        return (bool) $this->getRawOriginal('is_email_verification_exempt');
+    }
+
     /**
      * Preserve the public email timestamp and record proof for the address in the signed request.
      */
@@ -158,10 +166,16 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
         return $this->getConnection()->transaction(function (): bool {
             $user = static::query()->whereKey($this->getKey())->lockForUpdate()->first();
 
-            if ($user === null || $user->email !== $this->getRawOriginal('email')) {
+            if ($user === null || ! $user->is_active || $user->email !== $this->getRawOriginal('email')) {
                 return false;
             }
 
+            if ($user->hasVerifiedEmail()) {
+                return true;
+            }
+
+            app(RevokeUnprovenUserCredentialsAction::class)->execute($user);
+            $this->setRawAttributes($user->getAttributes(), sync: true);
             $verifiedAt = $this->freshTimestamp();
 
             return $this->forceFill([
@@ -185,6 +199,10 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
             if (($user->isDirty('email') || ($user->isDirty('email_verified_at') && $user->email_verified_at === null))
                 && $user->getRawOriginal('email_ownership_verified_at') !== null) {
                 $user->email_ownership_verified_at = null;
+            }
+
+            if (($user->isDirty('password') || $user->isDirty('email')) && $user->getRawOriginal('is_password_set_by_email_reset')) {
+                $user->is_password_set_by_email_reset = false;
             }
 
             if ($user->isDirty('password') || ($user->isDirty('is_active') && ! $user->is_active)) {

@@ -44,6 +44,10 @@ function seedUpgradeInstallation(): array
         DB::table('model_has_roles')->insert(['model_type' => User::class, 'model_id' => $users[$name], 'role_id' => $roleId]);
     }
 
+    if (Schema::hasColumn('users', 'is_sso_auto_link_allowed')) {
+        DB::table('users')->where('id', $users['admin'])->update(['is_sso_auto_link_allowed' => true]);
+    }
+
     $users['unverified'] = User::factory()->unverified()->create(['email' => 'gate-unverified@example.test'])->getKey();
     // A legacy bcrypt password of 72 bytes or more: bcrypt kept only its first 72 bytes.
     $users['long-password'] = User::factory()->create([

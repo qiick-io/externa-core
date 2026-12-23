@@ -435,38 +435,38 @@ function reportGateViolations(array $violations): int
 }
 
 /**
- * Verify the new prompt first, then simulate mailbox access for the candidate's
- * disposable fixture accounts before comparing their underlying permissions.
+ * Exercise the verification link separately from the permission parity probes.
+ * The temporary credential changes roll back before the upgraded users are compared.
  *
  * @param  array{users: array<string, int>}  $fixture
  * @return list<string>
  */
 function verifyGateEmailOwnership(HttpKernel $kernel, array $fixture): array
 {
-    $adminId = $fixture['users']['admin'];
-    $before = gateRequest($kernel, 'GET', '/dashboard', '127.24.0.1', null, $adminId);
-    $violations = $before['status'] === 403 ? [] : ['Historical email timestamps should not satisfy web verification.'];
+    $admin = User::query()->findOrFail($fixture['users']['admin']);
+    Session::flush();
+    $before = gateRequest($kernel, 'GET', '/dashboard', '127.24.0.1', null, $admin->id, ['HTTP_X_INERTIA' => 'true']);
 
-    User::query()->where('is_active', true)->eachById(function (User $user) use ($kernel, &$violations): void {
-        if ($user->hasVerifiedEmail() || $user->email_verified_at === null) {
-            return;
-        }
+    if ($before['status'] !== 200 || $admin->hasVerifiedEmail()) {
+        return ['A historical administrator should retain local access without acquiring verified ownership.'];
+    }
 
-        $verificationLink = URL::temporarySignedRoute('verification.verify', now()->addMinutes(10), [
-            'id' => $user->getKey(),
-            'hash' => sha1($user->getEmailForVerification()),
-        ]);
-        $verificationPath = substr($verificationLink, strlen('http://localhost'));
-        // Each person opens the link in their own session, with their own password hash.
+    $verificationLink = URL::temporarySignedRoute('verification.verify', now()->addMinutes(10), [
+        'id' => $admin->id,
+        'hash' => sha1($admin->getEmailForVerification()),
+    ]);
+    $verificationPath = substr($verificationLink, strlen('http://localhost'));
+    $level = DB::transactionLevel();
+    DB::beginTransaction();
+
+    try {
+        $response = gateRequest($kernel, 'GET', $verificationPath, '127.24.0.1', null, $admin->id, shouldPersist: true);
+
+        return $admin->refresh()->hasVerifiedEmail()
+            ? []
+            : ['The historical administrator could not complete email verification (HTTP '.$response['status'].').'];
+    } finally {
+        DB::rollBack($level);
         Session::flush();
-        $response = gateRequest($kernel, 'GET', $verificationPath, '127.24.0.1', null, $user->getKey(), shouldPersist: true);
-
-        Session::flush();
-
-        if (! $user->refresh()->hasVerifiedEmail()) {
-            $violations[] = 'Fixture user '.$user->getKey().' could not verify the email address after upgrade (HTTP '.$response['status'].').';
-        }
-    });
-
-    return $violations;
+    }
 }

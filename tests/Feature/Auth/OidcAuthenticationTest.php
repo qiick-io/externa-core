@@ -225,6 +225,49 @@ it('links an existing user by verified email only with auto-link on', function (
     expect(UserIdentity::query()->sole()->subject)->toBe('sub-new');
 });
 
+it('withdraws a password without mailbox proof on the first automatic link', function (bool $isPasswordSetByEmailReset) {
+    $identityProvider = FakeIdentityProvider::fake(issuer: FAKE_ISSUER, clientId: 'externa-app');
+    enableOidc(['oidc_auto_link' => true]);
+    $user = User::factory()->create([
+        'email' => 'sso.user@example.com',
+        'is_password_set_by_email_reset' => $isPasswordSetByEmailReset,
+    ]);
+    $password = $user->password;
+    $passkey = $user->passkeys()->create([
+        'name' => 'Security key',
+        'credential_id' => 'credential-before-linking',
+        'credential' => ['publicKeyCredentialId' => 'credential-before-linking'],
+    ]);
+
+    signInThroughSso($this, $identityProvider, [
+        'sub' => 'sub-new',
+        'email' => $user->email,
+        'email_verified' => true,
+    ])->assertRedirect();
+
+    $this->assertAuthenticatedAs($user);
+    expect($user->fresh()->password)->toBe($isPasswordSetByEmailReset ? $password : null)
+        ->and($passkey->fresh() !== null)->toBe($isPasswordSetByEmailReset);
+    $this->get(route('profile.edit'))->assertOk();
+})->with([false, true]);
+
+it('keeps existing credentials when a required factor prevents automatic SSO sign-in', function () {
+    $identityProvider = FakeIdentityProvider::fake(issuer: FAKE_ISSUER, clientId: 'externa-app');
+    enableOidc(['oidc_auto_link' => true, 'two_factor_required' => true]);
+    $user = User::factory()->create(['email' => 'sso.user@example.com']);
+    $password = $user->password;
+
+    signInThroughSso($this, $identityProvider, [
+        'sub' => 'sub-new',
+        'email' => $user->email,
+        'email_verified' => true,
+    ])->assertRedirect(route('login'));
+
+    $this->assertGuest();
+    expect($user->fresh()->password)->toBe($password)
+        ->and(UserIdentity::query()->exists())->toBeFalse();
+});
+
 it('requires local email ownership verification for an automatic link', function () {
     $identityProvider = FakeIdentityProvider::fake(issuer: FAKE_ISSUER, clientId: 'externa-app');
     enableOidc(['oidc_auto_link' => true, 'oidc_jit_provisioning' => true]);

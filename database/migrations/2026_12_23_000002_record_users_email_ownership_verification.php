@@ -13,22 +13,19 @@ return new class extends Migration
     {
         Schema::table('users', function (Blueprint $table): void {
             $table->dateTime('email_ownership_verified_at')->nullable();
+            $table->boolean('is_email_verification_exempt')->default(false);
+            $table->boolean('is_password_set_by_email_reset')->default(false);
         });
 
-        // Only the 1.5.13 patch recorded administrator provenance. Older email
-        // timestamps could have been set when self-registration skipped verification.
-        if (Schema::hasColumn('users', 'is_sso_auto_link_allowed')) {
-            $verifiedAt = now();
-            $adminCreated = DB::table('users')->where('is_sso_auto_link_allowed', true);
-            (clone $adminCreated)->whereNull('email_verified_at')->update(['email_verified_at' => $verifiedAt]);
-            $adminCreated->update(['email_ownership_verified_at' => $verifiedAt]);
-        }
+        // Grandfather access, never email ownership. Old timestamps and the 1.5.13
+        // administrator-provisioning flag did not prove control of the mailbox.
+        DB::table('users')->update(['is_email_verification_exempt' => true]);
     }
 
     public function down(): void
     {
         Schema::table('users', function (Blueprint $table): void {
-            $table->dropColumn('email_ownership_verified_at');
+            $table->dropColumn(['email_ownership_verified_at', 'is_email_verification_exempt', 'is_password_set_by_email_reset']);
         });
     }
 };
