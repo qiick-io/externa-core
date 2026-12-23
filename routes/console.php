@@ -23,9 +23,11 @@ Artisan::command('inspire', function () {
 
 Schedule::when(static fn (): bool => ! app(ResourceGrantRollbackService::class)->requiresIntersection())->group(function (): void {
     // The purge of laravel-audit with the policy of Settings → General. Scheduled here, with the package's
-    // own schedule off (config/audit.php), to record the result of each run.
+    // own schedule off (config/audit.php), to record the result of each run. The package bounds each run
+    // (20,000 rows and 30 seconds), ActivityPurgeLimitService stops a blocked one, and the next one continues.
+    // The overlap lock expires after 10 minutes, well past the longest run, in case a run is killed.
     Schedule::call(fn () => app(PruneActivityLogAction::class)->execute())
-        ->name('activity:prune')->dailyAt('03:00')->timezone('UTC')->withoutOverlapping()->onOneServer();
+        ->name('activity:prune')->dailyAt('03:00')->timezone('UTC')->withoutOverlapping(10)->onOneServer();
     Schedule::call(fn () => app(UserErasureService::class)->resumeHeld())
         ->name('erasure:resume-held')->daily()->withoutOverlapping()->onOneServer();
     Schedule::command('files:cleanup-uploads')->hourly();

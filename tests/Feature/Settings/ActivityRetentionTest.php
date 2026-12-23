@@ -4,13 +4,17 @@ declare(strict_types=1);
 
 use App\Actions\PruneActivityLogAction;
 use App\Enums\PermissionEnum;
+use App\Exceptions\ActivityPurgeStoppedException;
 use App\Models\Activity;
 use App\Models\User;
+use App\Services\Activity\ActivityRetentionService;
 use App\Services\Settings\ProjectSettingsService;
 use App\Services\Settings\SettingsRepositoryService;
 use Database\Seeders\PermissionSeeder;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Console\Scheduling\Schedule;
+use Illuminate\Contracts\Debug\ExceptionHandler;
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Foundation\Testing\WithConsoleEvents;
 use Illuminate\Support\Facades\DB;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -118,15 +122,118 @@ it('applies the saved policy to a purge run by hand', function (): void {
     expect(Activity::query()->where('event', null)->pluck('description')->all())->toBe(['kept']);
 });
 
-it('works toward the maximum number of entries', function (): void {
+it('previews the deletes of the maximum number of entries', function (): void {
     Activity::query()->toBase()->delete();
     saveRetention(['activity_keep_latest' => 0, 'activity_retention_days' => 1000, 'activity_max_rows' => 1]);
     logAged('default', 'oldest', 501);
     logAged('default', 'old', 500);
     logAged('default', 'inside the minimum age', 10);
 
-    // laravel-audit refuses a capped live purge inside the transaction of the test.
     $this->artisan('audit:prune', ['--dry-run' => true])->expectsOutputToContain('2 general rows')->assertSuccessful();
+});
+
+it('deletes down to the maximum number of entries in a live run', function (): void {
+    // laravel-audit refuses a capped live purge inside a transaction: leave the one of the test, and clean up by hand.
+    DB::rollBack();
+    $keepsEntries = DB::table('activity_log')->pluck('id');
+
+    try {
+        saveRetention(['activity_keep_latest' => 0, 'activity_retention_days' => 1000, 'activity_max_rows' => $keepsEntries->count() + 2]);
+        logAged('default', 'oldest', 502);
+        logAged('default', 'old', 501);
+        logAged('default', 'held', 503, now('UTC')->addDay()->toDateTimeString());
+        logAged('auth', 'security', 504);
+        logAged('default', 'inside the minimum age', 10);
+
+        app(PruneActivityLogAction::class)->execute();
+
+        // The cap is still exceeded, but only protected entries are left.
+        expect(DB::table('activity_log')->whereNotIn('id', $keepsEntries)->where('event', null)->orderBy('id')->pluck('description')->all())
+            ->toBe(['held', 'security', 'inside the minimum age'])
+            ->and(app(ActivityRetentionService::class)->lastPurge())
+            ->toMatchArray(['isSuccessful' => true, 'deletedRows' => 2, 'hasRemainingWork' => false, 'isOverLimit' => true]);
+    } finally {
+        DB::table('activity_log')->whereNotIn('id', $keepsEntries)->delete();
+        DB::table('settings')->whereIn('key', ['activity_keep_latest', 'activity_retention_days', 'activity_max_rows'])->delete();
+        DB::beginTransaction();
+    }
+});
+
+it('limits each run and lets the next one continue', function (): void {
+    config(['audit.prune.max_rows_per_run' => 2]);
+    saveRetention(['activity_keep_latest' => 0]);
+    foreach ([402, 401, 400] as $days) {
+        logAged('default', 'expired', $days);
+    }
+
+    $retention = app(ActivityRetentionService::class);
+    app(PruneActivityLogAction::class)->execute();
+    expect($retention->lastPurge())->toMatchArray(['deletedRows' => 2, 'hasRemainingWork' => true]);
+
+    app(PruneActivityLogAction::class)->execute();
+    expect($retention->lastPurge())->toMatchArray(['deletedRows' => 1, 'hasRemainingWork' => false]);
+});
+
+it('starts no delete once the search for entries has used the time limit', function (): void {
+    config(['audit.prune.max_seconds_per_run' => 1, 'cache.default' => 'database']);
+    saveRetention(['activity_keep_latest' => 0]);
+    logAged('default', 'expired', 400);
+    $statements = [];
+    DB::listen(function (QueryExecuted $query) use (&$statements): void {
+        if (str_contains($query->sql, 'activity_log') && preg_match('/^(select|delete)/', $query->sql) === 1) {
+            $statements[] = $query->sql;
+            usleep(count($statements) === 1 ? 1_100_000 : 0);
+        }
+    });
+
+    expect(fn () => app(PruneActivityLogAction::class)->execute())->toThrow(ActivityPurgeStoppedException::class)
+        ->and($statements)->toHaveCount(1)
+        ->and(Activity::query()->where('description', 'expired')->exists())->toBeTrue()
+        ->and(app(ActivityRetentionService::class)->lastPurge())->toMatchArray(['isSuccessful' => false, 'hasRemainingWork' => true])
+        ->and(DB::table('cache_locks')->where('key', 'like', '%retention-purge%')->exists())->toBeFalse();
+});
+
+it('starts no further delete past the time limit, counted from before the purge lock', function (): void {
+    config(['audit.prune.max_seconds_per_run' => 1, 'audit.prune.chunk_size' => 1, 'cache.default' => 'database']);
+    saveRetention(['activity_keep_latest' => 0]);
+    logAged('default', 'first', 401);
+    logAged('default', 'second', 400);
+    $deletes = 0;
+    DB::listen(function (QueryExecuted $query) use (&$deletes): void {
+        if (preg_match('/^insert .*cache_locks/', $query->sql) === 1) {
+            usleep(650_000);
+        }
+
+        if (preg_match('/^delete from .activity_log./', $query->sql) === 1) {
+            $deletes++;
+            usleep(500_000);
+        }
+    });
+
+    expect(fn () => app(PruneActivityLogAction::class)->execute())->toThrow(ActivityPurgeStoppedException::class)
+        ->and($deletes)->toBe(1)
+        ->and(Activity::query()->where('description', 'second')->exists())->toBeTrue()
+        ->and(config('audit.prune.max_seconds_per_run'))->toBe(1);
+});
+
+it('keeps the error of the purge when neither recording nor reporting works', function (): void {
+    config(['cache.default' => 'array']);
+    $failedSteps = [];
+    DB::connection()->beforeExecuting(function (string $query) use (&$failedSteps): void {
+        if (preg_match('/^insert into .activity_log./', $query) === 1) {
+            $failedSteps[] = 'record';
+
+            throw new RuntimeException('Recording failed.');
+        }
+    });
+    app(ExceptionHandler::class)->reportable(function (Throwable $failure) use (&$failedSteps): void {
+        $failedSteps[] = 'report';
+
+        throw new RuntimeException('Reporting failed.');
+    });
+
+    expect(fn () => app(PruneActivityLogAction::class)->execute())->toThrow(InvalidArgumentException::class, 'CACHE_STORE')
+        ->and($failedSteps)->toBe(['record', 'report']);
 });
 
 it('records a purge that could not run', function (): void {
@@ -141,6 +248,6 @@ it('schedules one daily purge on one server', function (): void {
     $purge = $events->sole(fn ($event): bool => $event->description === 'activity:prune');
 
     expect($purge->expression)->toBe('0 3 * * *')->and($purge->timezone)->toBe('UTC')
-        ->and($purge->onOneServer)->toBeTrue()->and($purge->withoutOverlapping)->toBeTrue()
+        ->and($purge->onOneServer)->toBeTrue()->and($purge->withoutOverlapping)->toBeTrue()->and($purge->expiresAt)->toBe(10)
         ->and($events->filter(fn ($event): bool => preg_match('/audit:prune|activitylog:clean/', (string) $event->command) === 1))->toBeEmpty();
 });

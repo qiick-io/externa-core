@@ -420,6 +420,7 @@
             "lastPurgeNone": "No purge recorded yet.",
             "lastPurgeSucceeded": "{{date}}. Entries deleted: {{deleted}}.",
             "lastPurgeFailed": "{{date}}. The purge failed. Check the readiness below and the application log.",
+            "lastPurgeRemaining": "The purge reached its limit for one run. The next daily run continues.",
             "lastPurgeOverLimit": "The log is still above the maximum entries, because the remaining entries are protected.",
             "readiness": "Readiness",
             "readinessChecking": "Checking…",

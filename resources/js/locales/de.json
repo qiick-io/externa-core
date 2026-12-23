@@ -420,6 +420,7 @@
             "lastPurgeNone": "Noch keine Bereinigung aufgezeichnet.",
             "lastPurgeSucceeded": "{{date}}. Gelöschte Einträge: {{deleted}}.",
             "lastPurgeFailed": "{{date}}. Die Bereinigung ist fehlgeschlagen. Prüfe den Status unten und das Anwendungsprotokoll.",
+            "lastPurgeRemaining": "Die Bereinigung hat ihr Limit für einen Lauf erreicht. Der nächste tägliche Lauf macht weiter.",
             "lastPurgeOverLimit": "Das Protokoll liegt weiterhin über der Höchstzahl, weil die übrigen Einträge geschützt sind.",
             "readiness": "Status",
             "readinessChecking": "Wird geprüft…",

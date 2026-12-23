@@ -166,6 +166,13 @@ export function ActivityRetentionSection({
                     </dt>
                     <dd data-test="activity-retention-last-purge">
                         {lastPurgeText()}
+                        {lastPurge?.hasRemainingWork && (
+                            <p>
+                                {t(
+                                    'settings.activityRetention.lastPurgeRemaining',
+                                )}
+                            </p>
+                        )}
                         {lastPurge?.isOverLimit && (
                             <p>
                                 {t(

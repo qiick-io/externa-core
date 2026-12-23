@@ -425,6 +425,7 @@
             "lastPurgeNone": "Nessuna pulizia registrata.",
             "lastPurgeSucceeded": "{{date}}. Voci eliminate: {{deleted}}.",
             "lastPurgeFailed": "{{date}}. La pulizia non è riuscita. Controlla lo stato qui sotto e il log dell'applicazione.",
+            "lastPurgeRemaining": "La pulizia ha raggiunto il limite di una singola esecuzione. Continua con la prossima esecuzione giornaliera.",
             "lastPurgeOverLimit": "Il registro supera ancora il numero massimo di voci, perché le voci rimaste sono protette.",
             "readiness": "Stato",
             "readinessChecking": "Verifica in corso…",

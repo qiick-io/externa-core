@@ -25,7 +25,7 @@ The log can therefore stay above the maximum number of entries. The section says
 
 ## The daily purge
 
-The scheduler runs the purge at 03:00 UTC on one server and records its result, which the section shows. One run deletes at most 20,000 entries and stops after about 30 seconds; the next day continues. To delete a large backlog sooner, run `php artisan audit:prune` again. `php artisan audit:prune --dry-run` prints what the saved policy would delete. Both use the settings above.
+The scheduler runs the purge at 03:00 UTC on one server and records its result, which the section shows. One run deletes at most 20,000 entries and starts no new statement after 30 seconds. A statement that waits for a database lock stops after 5 seconds. The next daily run continues, and the section says so. To delete a large backlog sooner, run `php artisan audit:prune` again. `php artisan audit:prune --dry-run` prints what the saved policy would delete. Both use the settings above.
 
 The purge requires a cache store with shared locks: `CACHE_STORE=redis` or `database`, with the same backend and `CACHE_PREFIX` on every server. With `array` or `null` the purge does not run, the section shows **Not ready**, and `php artisan externa:upgrade` stops.
 

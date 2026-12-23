@@ -140,6 +140,7 @@ export type ActivityRetention = {
         at: string | null;
         isSuccessful: boolean;
         deletedRows: number | null;
+        hasRemainingWork: boolean;
         isOverLimit: boolean;
     } | null;
 };
