@@ -53,12 +53,28 @@ class UserTrashController extends Controller
 
         match ($action) {
             'delete' => User::query()->whereIn('id', $ids)->delete(),
-            'restore' => User::query()->onlyTrashed()->whereIn('id', $ids)->restore(),
+            'restore' => $this->restoreSelectedUsers($ids),
             'force_delete' => User::query()->onlyTrashed()->whereIn('id', $ids)->forceDelete(),
         };
 
         return redirect()
             ->back()
             ->with('success', __('Bulk action completed.'));
+    }
+
+    /**
+     * Authorize the entire selection before restoring any accounts.
+     *
+     * @param  list<int|numeric-string>  $ids
+     */
+    private function restoreSelectedUsers(array $ids): void
+    {
+        $trashedUsers = User::query()->onlyTrashed()->whereIn('id', $ids)->get();
+
+        foreach ($trashedUsers as $trashedUser) {
+            Gate::authorize('restore', $trashedUser);
+        }
+
+        User::query()->onlyTrashed()->whereKey($trashedUsers->modelKeys())->restore();
     }
 }

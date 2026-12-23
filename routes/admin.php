@@ -56,7 +56,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
 
     Route::post('users/{user}/restore', [UserTrashController::class, 'restore'])
         ->middleware('permission:'.PermissionEnum::CanRestoreUsers->value)
-        ->middleware(RequireSensitiveConfirmationMiddleware::class)
+        ->middleware([RequireSensitiveConfirmationMiddleware::class, GuardAccessMutationMiddleware::class])
         ->name('users.restore');
 
     Route::delete('users/{user}/force', [UserTrashController::class, 'forceDelete'])
@@ -65,7 +65,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
         ->name('users.force-delete');
 
     Route::post('users/bulk-actions', [UserTrashController::class, 'bulkActions'])
-        ->middleware(RequireSensitiveConfirmationMiddleware::class)
+        ->middleware([RequireSensitiveConfirmationMiddleware::class, GuardAccessMutationMiddleware::class])
         ->name('users.bulk-actions');
 
     Route::get('groups', [UserGroupController::class, 'index'])

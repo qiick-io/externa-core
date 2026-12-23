@@ -86,6 +86,7 @@ class User extends Authenticatable implements PasskeyUser
     {
         return [
             'is_active' => 'boolean',
+            'is_sso_auto_link_allowed' => 'boolean',
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
             'two_factor_confirmed_at' => 'datetime',
@@ -96,6 +97,11 @@ class User extends Authenticatable implements PasskeyUser
     protected static function booted(): void
     {
         static::updating(function (User $user): void {
+            // The administrator established the original email address only.
+            if ($user->isDirty('email') && $user->getRawOriginal('is_sso_auto_link_allowed')) {
+                $user->is_sso_auto_link_allowed = false;
+            }
+
             if ($user->isDirty('password') || ($user->isDirty('is_active') && ! $user->is_active)) {
                 $user->setRememberToken(Str::random(60));
             }

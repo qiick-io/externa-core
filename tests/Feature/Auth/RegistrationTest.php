@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\User;
 use App\Services\Settings\SettingsRepositoryService;
 use Laravel\Fortify\Features;
 
@@ -30,6 +31,7 @@ test('new users can register', function () {
         'password_confirmation' => 'password',
     ]);
 
+    expect(User::query()->where('email', 'test@example.com')->sole()->is_sso_auto_link_allowed)->toBeFalse();
     $this->assertAuthenticated();
     $response->assertRedirect(route('dashboard', absolute: false));
 });

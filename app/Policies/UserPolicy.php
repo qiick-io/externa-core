@@ -49,10 +49,12 @@ final class UserPolicy
             && $this->canTouch($user, $targetUser);
     }
 
+    /** Restoring an account returns its access, so the caller must hold all of it. */
     public function restore(?User $user, User $targetUser): bool
     {
         return $this->hasPermission($user, PermissionEnum::CanRestoreUsers)
-            && $this->canTouch($user, $targetUser);
+            && $user instanceof User
+            && app(DelegatedAccessCeilingService::class)->allowsUser($user, $targetUser);
     }
 
     public function forceDelete(?User $user, User $targetUser): bool

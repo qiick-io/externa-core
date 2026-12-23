@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Admin;
 
+use App\Enums\RoleEnum;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\StoreUserRequest;
 use App\Http\Requests\Admin\UpdateUserRequest;
@@ -109,7 +110,8 @@ class UserController extends Controller
     {
         $data = $request->validated();
 
-        $user = User::query()->create([
+        $user = User::query()->forceCreate([
+            'is_sso_auto_link_allowed' => $request->user()?->hasAnyRole([RoleEnum::Admin->value, RoleEnum::SuperAdmin->value]) === true,
             'first_name' => $data['first_name'],
             'last_name' => $data['last_name'] ?? null,
             'email' => $data['email'],

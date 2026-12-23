@@ -32,8 +32,15 @@ final readonly class DelegatedAccessCeilingService
 
     public function allowsUser(User $actor, User $target): bool
     {
-        return $this->isInstanceAdmin($actor) || (! $this->isInstanceAdmin($target)
-            && $this->allows($actor, $this->permissions->permissionsFor($target), $this->permissions->effectiveRoleIds($target)));
+        if ($this->isInstanceAdmin($actor)) {
+            return true;
+        }
+
+        // Restoring an archived group reactivates its existing memberships.
+        $roleIds = array_values(array_map(intval(...), $target->roles()->pluck('roles.id')->all()));
+        $groupIds = array_values(array_map(intval(...), $target->groups()->withTrashed()->pluck('user_groups.id')->all()));
+
+        return $this->allowsAssignments($actor, $target, $roleIds, $groupIds);
     }
 
     public function allowsRole(User $actor, int $roleId): bool
