@@ -78,7 +78,7 @@ test('password can be reset with valid token', function () {
     });
 });
 
-test('mailbox recovery replaces an unverified password and revokes older credentials', function () {
+test('mailbox recovery keeps sign-in factors and revokes older access credentials', function () {
     $user = User::factory()->unverified()->withTwoFactor()->create();
     $passkey = $user->passkeys()->create([
         'name' => 'Old security key',
@@ -97,13 +97,38 @@ test('mailbox recovery replaces an unverified password and revokes older credent
     $user->refresh();
     expect($user->is_password_set_by_email_reset)->toBeTrue()
         ->and($user->hasVerifiedEmail())->toBeFalse()
-        ->and($user->hasEnabledTwoFactorAuthentication())->toBeFalse()
-        ->and($passkey->fresh())->toBeNull()
+        ->and($user->hasEnabledTwoFactorAuthentication())->toBeTrue()
+        ->and($user->canSignInWithPasskey())->toBeFalse()
+        ->and($passkey->fresh())->not->toBeNull()
         ->and($key->fresh()->revoked_at)->not->toBeNull();
 
     // An authenticated request from before recovery has no current session version.
     $this->actingAs($user)->getJson(route('profile.edit'))->assertUnauthorized();
 });
+
+test('the new password still requires the enrolled TOTP factor', function (bool $hasVerifiedEmail) {
+    $this->skipUnlessFortifyFeature(Features::twoFactorAuthentication());
+    $factory = User::factory()->withTwoFactor();
+    $user = ($hasVerifiedEmail ? $factory : $factory->unverified())->create();
+    $secret = $user->two_factor_secret;
+    $codes = $user->two_factor_recovery_codes;
+    $confirmedAt = $user->two_factor_confirmed_at;
+
+    $this->post(route('password.update'), [
+        'token' => Password::broker()->createToken($user),
+        'email' => $user->email,
+        'password' => 'harbour-lantern-copper',
+        'password_confirmation' => 'harbour-lantern-copper',
+    ])->assertSessionHasNoErrors();
+
+    $this->post(route('login.store'), ['email' => $user->email, 'password' => 'harbour-lantern-copper'])
+        ->assertRedirect(route('two-factor.login'));
+
+    $this->assertGuest();
+    expect($user->refresh()->two_factor_secret)->toBe($secret)
+        ->and($user->two_factor_recovery_codes)->toBe($codes)
+        ->and($user->two_factor_confirmed_at->equalTo($confirmedAt))->toBeTrue();
+})->with([true, false]);
 
 test('password cannot be reset with invalid token', function () {
     $user = User::factory()->create();

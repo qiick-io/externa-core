@@ -8,6 +8,7 @@ use App\Http\Middleware\ThrottleAuthSensitiveMiddleware;
 use App\Models\Role;
 use App\Models\User;
 use App\Services\Auth\LegacyOidcSubjectBridgeService;
+use App\Services\Auth\OidcBreakGlassPolicyService;
 use App\Services\Auth\OidcLegacyImportIssuerService;
 use App\Services\Settings\ProjectSettingsService;
 use App\Services\Settings\SettingsRepositoryService;
@@ -21,6 +22,8 @@ use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Password;
+use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use Inertia\Testing\AssertableInertia;
@@ -749,6 +752,52 @@ it('refuses to disable the last break-glass admin 2FA while SSO-only is active',
         ->assertSessionHasErrors('email');
 
     expect($breakGlass->fresh()->hasEnabledTwoFactorAuthentication())->toBeTrue();
+});
+
+it('keeps the only passkey break-glass sign-in available during account recovery', function (string $operation) {
+    enableOidc(['oidc_only' => true]);
+    $administrator = User::factory()->unverified()->create()->assignRole(RoleEnum::SuperAdmin->value);
+    $passkey = $administrator->passkeys()->create([
+        'name' => 'Recovery passkey',
+        'credential_id' => 'last-break-glass-passkey',
+        'credential' => ['publicKeyCredentialId' => 'last-break-glass-passkey'],
+    ]);
+    $password = $administrator->password;
+
+    if ($operation === 'reset') {
+        $this->post(route('password.update'), [
+            'token' => Password::broker()->createToken($administrator),
+            'email' => $administrator->email,
+            'password' => 'harbour-lantern-copper',
+            'password_confirmation' => 'harbour-lantern-copper',
+        ])->assertSessionHasErrors('email');
+    } else {
+        $link = URL::temporarySignedRoute('verification.verify', now()->addMinutes(10), [
+            'id' => $administrator->id,
+            'hash' => sha1($administrator->email),
+        ]);
+        $this->actingAs($administrator)->get($link)->assertSessionHasErrors('email');
+    }
+
+    expect($administrator->refresh()->canSignInWithPasskey())->toBeTrue()
+        ->and($administrator->password)->toBe($password)
+        ->and($administrator->hasVerifiedEmail())->toBeFalse()
+        ->and($passkey->fresh())->not->toBeNull();
+})->with(['reset', 'verification']);
+
+it('keeps the only TOTP break-glass sign-in available after email verification', function () {
+    enableOidc(['oidc_only' => true]);
+    $administrator = User::factory()->unverified()->withTwoFactor()->create()->assignRole(RoleEnum::SuperAdmin->value);
+    $link = URL::temporarySignedRoute('verification.verify', now()->addMinutes(10), [
+        'id' => $administrator->id,
+        'hash' => sha1($administrator->email),
+    ]);
+
+    $this->actingAs($administrator)->get($link)->assertSessionHasNoErrors();
+
+    expect($administrator->refresh()->hasVerifiedEmail())->toBeTrue()
+        ->and($administrator->hasEnabledTwoFactorAuthentication())->toBeTrue()
+        ->and(app(OidcBreakGlassPolicyService::class)->isBreakGlassAccount($administrator))->toBeTrue();
 });
 
 it('refuses to strip the last break-glass admin role while SSO-only is active', function () {

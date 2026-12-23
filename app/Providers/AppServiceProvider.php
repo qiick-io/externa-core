@@ -258,7 +258,7 @@ class AppServiceProvider extends ServiceProvider
             }
 
             if (! $user->is_password_set_by_email_reset) {
-                app(RevokeUnprovenUserCredentialsAction::class)->execute($user);
+                app(RevokeUnprovenUserCredentialsAction::class)->execute($user, hasUsablePasswordAfterChange: false);
                 $user->forceFill(['password' => null])->save();
             }
         });

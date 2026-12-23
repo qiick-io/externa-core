@@ -6,6 +6,7 @@ namespace App\Console\Commands;
 
 use App\Models\User;
 use Illuminate\Console\Command;
+use Illuminate\Validation\ValidationException;
 
 /** Recover verification when the operator independently confirms mailbox ownership. */
 final class VerifyUserEmailCommand extends Command
@@ -37,7 +38,15 @@ final class VerifyUserEmailCommand extends Command
             return self::FAILURE;
         }
 
-        if (! $user->markEmailAsVerified()) {
+        try {
+            $isVerified = $user->markEmailAsVerified();
+        } catch (ValidationException $exception) {
+            $this->error($exception->getMessage());
+
+            return self::FAILURE;
+        }
+
+        if (! $isVerified) {
             $this->error('The account email changed. Confirm ownership again before retrying.');
 
             return self::FAILURE;

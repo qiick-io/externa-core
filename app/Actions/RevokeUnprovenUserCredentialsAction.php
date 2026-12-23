@@ -7,6 +7,7 @@ namespace App\Actions;
 use App\Http\Middleware\EnsureActiveBrowserUserMiddleware;
 use App\Models\User;
 use App\Services\Api\ApiKeyOwnerLifecycleService;
+use App\Services\Auth\OidcBreakGlassContinuityService;
 use App\Services\Mcp\McpClientCredentialsService;
 use Illuminate\Support\Str;
 use Laravel\Passport\Token;
@@ -14,17 +15,25 @@ use Laravel\Passport\Token;
 /** Discard credentials that could have been enrolled before mailbox ownership was proven. */
 final readonly class RevokeUnprovenUserCredentialsAction
 {
-    public function __construct(private ApiKeyOwnerLifecycleService $credentials) {}
+    public function __construct(
+        private ApiKeyOwnerLifecycleService $credentials,
+        private OidcBreakGlassContinuityService $continuity,
+    ) {}
 
     /** The caller locks the user row and owns the transaction. */
-    public function execute(User $user, bool $shouldRevokeApiCredentials = true): void
-    {
-        $user->passkeys()->delete();
+    public function execute(
+        User $user,
+        bool $shouldRevokeApiCredentials = true,
+        bool $shouldRevokePasskeys = true,
+        ?bool $hasUsablePasswordAfterChange = null,
+    ): void {
+        if ($shouldRevokePasskeys) {
+            $this->continuity->assertCanRevokePasskeyAccess($user, $hasUsablePasswordAfterChange ?? ($user->password !== null));
+            $user->passkeys()->delete();
+        }
+
         $sessionVersion = Str::uuid()->toString();
         $user->forceFill([
-            'two_factor_secret' => null,
-            'two_factor_recovery_codes' => null,
-            'two_factor_confirmed_at' => null,
             'remember_token' => Str::random(60),
             'browser_session_version' => $sessionVersion,
         ])->save();

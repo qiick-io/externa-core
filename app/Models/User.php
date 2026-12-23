@@ -105,7 +105,10 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
     public function getActivitylogOptions(): LogOptions
     {
         return $this->applicationActivityLogOptions()
-            ->logExcept(['password', 'two_factor_secret', 'two_factor_recovery_codes', 'remember_token']);
+            ->logExcept([
+                'password', 'two_factor_secret', 'two_factor_recovery_codes', 'remember_token',
+                'browser_session_version', 'is_password_set_by_email_reset', 'is_email_verification_exempt', 'email_ownership_verified_at',
+            ]);
     }
 
     /**
@@ -151,6 +154,11 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
     public function hasVerifiedEmail(): bool
     {
         return $this->email_verified_at !== null && isset($this->getAttributes()['email_ownership_verified_at']);
+    }
+
+    public function canSignInWithPasskey(): bool
+    {
+        return $this->hasVerifiedEmail() || $this->getRawOriginal('browser_session_version') === null;
     }
 
     public function canAccessWithoutEmailVerification(): bool
