@@ -290,6 +290,10 @@ class ManageCollections implements Approvable, ClassifiesToolActionsContract, To
             return 'Error: Collection not found.';
         }
 
+        if ($error = $this->guardAiCollectionDefinition($collection, 'updateDefinition')) {
+            return $error;
+        }
+
         $attributes = [];
 
         if ($request->filled('name')) {
@@ -329,6 +333,10 @@ class ManageCollections implements Approvable, ClassifiesToolActionsContract, To
             return 'Error: Collection not found.';
         }
 
+        if ($error = $this->guardAiCollectionDefinition($collection, 'deleteDefinition')) {
+            return $error;
+        }
+
         $summary = $collection->only(['id', 'name', 'slug']);
         $this->logAiMutation($collection, 'delete_collection');
         $collection->delete();
@@ -346,6 +354,10 @@ class ManageCollections implements Approvable, ClassifiesToolActionsContract, To
 
         if ($collection === null) {
             return 'Error: Trashed collection not found.';
+        }
+
+        if ($error = $this->guardAiCollectionDefinition($collection, 'updateDefinition')) {
+            return $error;
         }
 
         $collection->restore();
@@ -369,6 +381,10 @@ class ManageCollections implements Approvable, ClassifiesToolActionsContract, To
             return 'Error: Collection not found.';
         }
 
+        if ($error = $this->guardAiCollectionDefinition($collection, 'deleteDefinition')) {
+            return $error;
+        }
+
         $summary = $collection->only(['id', 'name', 'slug']);
         $this->logAiMutation($collection, 'force_delete_collection');
         $collection->forceDelete();
@@ -384,7 +400,7 @@ class ManageCollections implements Approvable, ClassifiesToolActionsContract, To
 
         $source = Collection::query()->with('fields')->find($request->integer('collection_id'));
 
-        if ($source === null) {
+        if ($source === null || $this->guardAiCollectionDefinition($source, 'viewDefinition') !== null) {
             return 'Error: Collection not found.';
         }
 
@@ -405,7 +421,9 @@ class ManageCollections implements Approvable, ClassifiesToolActionsContract, To
                 'is_singleton' => $source->is_singleton,
             ]);
 
-            foreach ($source->fields as $field) {
+            $fields = $this->readableAiFields($source);
+
+            foreach ($fields as $field) {
                 $duplicate->fields()->create([
                     'name' => $field->name,
                     'type' => $field->type,
@@ -422,11 +440,14 @@ class ManageCollections implements Approvable, ClassifiesToolActionsContract, To
                 $assembler = app(CollectionItemValuesAssemblerService::class);
                 $createAction = app(CreateCollectionItemAction::class);
 
-                foreach ($source->items()->oldest('id')->limit(5)->get() as $sourceItem) {
+                $sourceItems = CollectionItem::query()->where('collection_id', $source->id)->oldest('id')->limit(5);
+                $this->applyAiItemFilter($source, $sourceItems);
+
+                foreach ($sourceItems->get() as $sourceItem) {
                     /** @var CollectionItem $sourceItem */
                     $createAction->execute(new CollectionItemWriteData(
                         collection: $duplicate,
-                        data: $assembler->assemble($sourceItem),
+                        data: $this->stripAiItemData($source, $assembler->assemble($sourceItem)),
                         creating: true,
                         shouldValidate: false,
                     ));
@@ -439,7 +460,7 @@ class ManageCollections implements Approvable, ClassifiesToolActionsContract, To
             return [
                 'ok' => true,
                 'collection' => $duplicate->only(['id', 'name', 'slug', 'is_singleton']),
-                'fields_copied' => $source->fields->count(),
+                'fields_copied' => $fields->count(),
                 'sample_items_copied' => $sampleCount,
             ];
         });
@@ -468,6 +489,10 @@ class ManageCollections implements Approvable, ClassifiesToolActionsContract, To
 
         if ($collection === null) {
             return 'Error: Collection not found.';
+        }
+
+        if ($error = $this->guardAiCollectionDefinition($collection, 'updateDefinition')) {
+            return $error;
         }
 
         $packKey = trim((string) $request->string('pack'));
@@ -553,6 +578,10 @@ class ManageCollections implements Approvable, ClassifiesToolActionsContract, To
 
         if ($collection === null) {
             return 'Error: Collection not found.';
+        }
+
+        if ($error = $this->guardAiCollectionDefinition($collection, 'updateDefinition')) {
+            return $error;
         }
 
         if ($error = $this->guardApiKeySchemaChange(PermissionEnum::CanEditCollections, (string) $collection->slug)) {
@@ -648,6 +677,10 @@ class ManageCollections implements Approvable, ClassifiesToolActionsContract, To
 
         if ($collection === null) {
             return 'Error: Collection not found.';
+        }
+
+        if ($error = $this->guardAiCollectionDefinition($collection, 'updateDefinition')) {
+            return $error;
         }
 
         if ($error = $this->guardApiKeySchemaChange(PermissionEnum::CanEditCollections, (string) $collection->slug)) {
@@ -867,7 +900,13 @@ class ManageCollections implements Approvable, ClassifiesToolActionsContract, To
             return 'Error: Field does not belong to the given collection.';
         }
 
-        return $field;
+        $collection = $field->collection;
+
+        if ($collection === null || $this->guardAiCollectionDefinition($collection, 'viewDefinition') !== null) {
+            return 'Error: Field not found.';
+        }
+
+        return $this->guardAiCollectionDefinition($collection, 'updateDefinition') ?? $field;
     }
 
     /**

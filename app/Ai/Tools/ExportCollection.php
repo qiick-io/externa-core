@@ -3,6 +3,7 @@
 namespace App\Ai\Tools;
 
 use App\Ai\Concerns\ChecksAiPermissionsTrait;
+use App\Ai\Concerns\EnforcesAiCollectionPermissionsTrait;
 use App\Ai\Concerns\LogsAiToolUseTrait;
 use App\Enums\PermissionEnum;
 use App\Models\Collection;
@@ -18,6 +19,7 @@ use Stringable;
 class ExportCollection implements Tool
 {
     use ChecksAiPermissionsTrait;
+    use EnforcesAiCollectionPermissionsTrait;
     use LogsAiToolUseTrait;
 
     /**
@@ -43,7 +45,7 @@ class ExportCollection implements Tool
                 ->withCount('items')
                 ->find($request->integer('collection_id'));
 
-            if ($collection === null) {
+            if ($collection === null || ! $this->isAiCollectionReadable($collection)) {
                 return 'Error: Collection not found.';
             }
 

@@ -71,6 +71,25 @@ trait EnforcesAiCollectionPermissionsTrait
             : 'Error: This action is unauthorized for the collection.';
     }
 
+    /**
+     * Gate for a change to the collection itself (settings, fields, trash). A collection the
+     * actor cannot read stays invisible.
+     *
+     * @param  'viewDefinition'|'updateDefinition'|'deleteDefinition'  $ability
+     */
+    protected function guardAiCollectionDefinition(Collection $collection, string $ability): ?string
+    {
+        $gate = $this->aiCollectionGate();
+
+        if ($gate->allows($ability, $collection)) {
+            return null;
+        }
+
+        return $gate->allows('viewDefinition', $collection)
+            ? 'Error: This action is unauthorized for the collection.'
+            : 'Error: Collection not found.';
+    }
+
     protected function isAiCollectionReadable(Collection $collection): bool
     {
         return $this->guardAiCollectionAction($collection, CollectionPermissionActionEnum::Read) === null;
