@@ -115,3 +115,32 @@ test('the job permanently deletes trashed rows and their storage, keeps active f
         fn (FilesTrashEmptiedNotification $notification): bool => $notification->jobId === 'job-123' && $notification->count === 3,
     );
 });
+
+test('a large trash continues in a new job, without the files trashed meanwhile', function () {
+    Notification::fake();
+    Queue::fake();
+    $this->freezeSecond();
+    $user = User::factory()->create();
+    [$first, $second] = [createStoredTestFile('first.txt'), createStoredTestFile('second.txt')];
+    $first->delete();
+    $second->delete();
+
+    // Deleting the first file takes longer than one job may spend.
+    File::forceDeleted(fn () => $this->travel(481)->seconds());
+    (new EmptyFilesTrashJob($user->id, 'job-123'))->handle(app(FileService::class));
+
+    expect(File::query()->onlyTrashed()->pluck('id')->all())->toBe([$second->id]);
+    Notification::assertNothingSent();
+    $next = Queue::pushed(EmptyFilesTrashJob::class)->sole();
+
+    $later = createStoredTestFile('later.txt');
+    $later->delete();
+    unserialize(serialize($next))->handle(app(FileService::class));
+
+    expect(File::query()->onlyTrashed()->pluck('id')->all())->toBe([$later->id]);
+    Notification::assertSentTo(
+        $user,
+        FilesTrashEmptiedNotification::class,
+        fn (FilesTrashEmptiedNotification $notification): bool => $notification->jobId === 'job-123' && $notification->count === 2,
+    );
+});

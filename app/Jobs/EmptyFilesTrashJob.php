@@ -15,7 +15,8 @@ use Throwable;
  * Queued job that permanently deletes every trashed file and folder, then
  * notifies the requesting user. Idempotent: rows already removed (with their
  * folder) or restored meanwhile are skipped, so a retry or an overlapping run
- * only finishes what is left.
+ * only finishes what is left. A large trash is emptied by several jobs in a
+ * row, so none outlives the queue's `retry_after`.
  */
 class EmptyFilesTrashJob implements ShouldQueue
 {
@@ -23,7 +24,16 @@ class EmptyFilesTrashJob implements ShouldQueue
 
     public int $tries = 2;
 
-    public int $timeout = 3600;
+    public int $timeout = 600;
+
+    /** Seconds after which the rest goes to a new job, well inside the timeout. */
+    private const int BUDGET_SECONDS = 480;
+
+    /** Rows removed by the earlier jobs of the same request. */
+    public int $deletedCount = 0;
+
+    /** When the first job started: files trashed later are not part of the request. */
+    public ?string $trashedBefore = null;
 
     public function __construct(
         public readonly int $userId,
@@ -44,7 +54,10 @@ class EmptyFilesTrashJob implements ShouldQueue
      */
     public function handle(FileService $fileService): void
     {
-        $trashedFileIds = File::query()->onlyTrashed()->orderBy('id')->pluck('id');
+        $deadline = now()->addSeconds(self::BUDGET_SECONDS);
+        $this->trashedBefore ??= now()->toDateTimeString();
+        $trashedFileIds = File::query()->onlyTrashed()->where('deleted_at', '<=', $this->trashedBefore)->orderBy('id')->pluck('id');
+        $isOutOfTime = false;
 
         foreach ($trashedFileIds as $trashedFileId) {
             $trashedFile = File::query()->onlyTrashed()->find($trashedFileId);
@@ -53,14 +66,28 @@ class EmptyFilesTrashJob implements ShouldQueue
                 continue;
             }
 
+            if ($isOutOfTime = now()->gte($deadline)) {
+                break;
+            }
+
             $fileService->forceDelete($trashedFile);
         }
 
         $remainingCount = File::query()->withTrashed()->whereIn('id', $trashedFileIds)->count();
+        $deletedCount = $this->deletedCount + $trashedFileIds->count() - $remainingCount;
+
+        if ($isOutOfTime) {
+            $next = new self($this->userId, $this->jobUuid);
+            $next->deletedCount = $deletedCount;
+            $next->trashedBefore = $this->trashedBefore;
+            dispatch($next);
+
+            return;
+        }
 
         User::query()->find($this->userId)?->notify(new FilesTrashEmptiedNotification(
             jobId: $this->jobUuid,
-            count: $trashedFileIds->count() - $remainingCount,
+            count: $deletedCount,
         ));
     }
 
