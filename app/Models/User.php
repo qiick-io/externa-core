@@ -10,6 +10,7 @@ use App\Services\Api\UserRelationColumnService;
 use App\Traits\LogsApplicationActivityTrait;
 use App\Traits\NormalisesUserEmailTrait;
 use Database\Factories\UserFactory;
+use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Builder;
@@ -43,7 +44,7 @@ use Spatie\Permission\Traits\HasRoles;
     'last_login_ip',
     'password',
 ])]
-#[Hidden(['password', 'two_factor_secret', 'two_factor_recovery_codes', 'remember_token'])]
+#[Hidden(['password', 'two_factor_secret', 'two_factor_recovery_codes', 'remember_token', 'email_ownership_verified_at'])]
 /**
  * Authenticated application user with roles, groups, soft deletes, and AI conversations.
  *
@@ -52,7 +53,7 @@ use Spatie\Permission\Traits\HasRoles;
  *
  * @property string $public_id
  */
-class User extends Authenticatable implements PasskeyUser
+class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
 {
     /** @use HasFactory<UserFactory> */
     use HasConversations, HasFactory, HasRoles, HasUuids, LogsApplicationActivityTrait, NormalisesUserEmailTrait, Notifiable, PasskeyAuthenticatable, SoftDeletes, TwoFactorAuthenticatable;
@@ -137,15 +138,49 @@ class User extends Authenticatable implements PasskeyUser
         return [
             'is_active' => 'boolean',
             'email_verified_at' => 'datetime',
+            'email_ownership_verified_at' => 'datetime',
             'password' => 'hashed',
             'two_factor_confirmed_at' => 'datetime',
             'last_login_at' => 'datetime',
         ];
     }
 
+    public function hasVerifiedEmail(): bool
+    {
+        return $this->email_verified_at !== null && isset($this->getAttributes()['email_ownership_verified_at']);
+    }
+
+    /**
+     * Preserve the public email timestamp and record proof for the address in the signed request.
+     */
+    public function markEmailAsVerified(): bool
+    {
+        return $this->getConnection()->transaction(function (): bool {
+            $user = static::query()->lockForUpdate()->find($this->getKey());
+
+            if ($user === null || $user->email !== $this->getRawOriginal('email')) {
+                return false;
+            }
+
+            $verifiedAt = $this->freshTimestamp();
+
+            return $this->forceFill([
+                'email_verified_at' => $user->email_verified_at ?? $verifiedAt,
+                'email_ownership_verified_at' => $verifiedAt,
+            ])->save();
+        });
+    }
+
     protected static function booted(): void
     {
         static::updating(function (User $user): void {
+            if ($user->isDirty('email')) {
+                $user->email_verified_at = null;
+                if ($user->getRawOriginal('email_ownership_verified_at') !== null) {
+                    $user->email_ownership_verified_at = null;
+                }
+            }
+
             if ($user->isDirty('password') || ($user->isDirty('is_active') && ! $user->is_active)) {
                 $user->setRememberToken(Str::random(60));
             }

@@ -170,6 +170,7 @@ test('authorized users can create update and sync roles and groups', function ()
     $created = User::query()->where('email', 'new.person@example.com')->first();
 
     expect($created)->not->toBeNull()
+        ->and($created->hasVerifiedEmail())->toBeTrue()
         ->and($created->hasRole('editor'))->toBeTrue()
         ->and($created->groups()->pluck('user_groups.id')->all())->toBe([$group->id]);
 

@@ -213,7 +213,10 @@ class ManageUsers implements Approvable, ClassifiesToolActionsContract, Tool
 
         $user = null;
         $roleError = $this->committedUnlessError(function () use (&$user, $request, $firstName, $email, $username, $actor): ?string {
+            $verifiedAt = now();
             $user = User::query()->forceCreate([
+                'email_verified_at' => $verifiedAt,
+                'email_ownership_verified_at' => $verifiedAt,
                 'first_name' => $firstName,
                 'last_name' => trim((string) $request->string('last_name')) ?: null,
                 'email' => $email,

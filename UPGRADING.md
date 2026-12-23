@@ -25,6 +25,12 @@ Existing HTTP receiver URLs still work in 1.6.x and produce a deprecation warnin
 
 Externa 1.6.0 uses `qiick/laravel-outbound` 1.0.0-rc.4. It requires PHP 8.4 or newer for web, CLI and queue workers, accepts visible ASCII webhook IDs without spaces or dots, and uses the receiver's `Retry-After` when scheduling eligible retries. Externa's existing event IDs satisfy the ASCII requirement. Externa explicitly controls HTTPS policy and the private-host opt-in (`WEBHOOKS_HTTPS_ONLY`, `WEBHOOKS_ALLOW_PRIVATE_HOSTS`) and retains its own HKDF conversion for legacy text and hex secrets. See the [outbound 1.0 upgrade notes](https://github.com/qiick-io/laravel-outbound/blob/v1.0.0-rc.4/UPGRADING.md#to-100-rc4).
 
+### Email verification
+
+Self-registered users must verify their local email before accessing Externa or using automatic SSO linking. Configure transactional email before upgrading and test delivery. See the [email verification guide](docs/email-verification.md). The former registration setting for optional verification is no longer used.
+
+Accounts created by administrators on 1.6 and accounts with administrator provenance recorded by 1.5.13 count as verified for their original addresses. Older installations lack reliable proof for other accounts. Their historical email timestamps, linked SSO identities, roles, and passwords are preserved. Those users can sign in as before and then verify the address using the prompt. Updating an email address requires fresh verification.
+
 ### SSO and outbound hosts
 
 - **Remove `OIDC_ALLOW_PRIVATE_HOSTS` before you upgrade.** Externa does not start while the variable is present, whatever its value. The identity provider must be reachable over HTTPS at a public address. An installation whose provider has only a private address or plain HTTP cannot use SSO on 1.6 until the provider has one; keep a super-admin who can sign in with a password. `OIDC_ONLY`, `OIDC_JIT`, `OIDC_SSO_ONLY` and `OIDC_FRONTCHANNEL_LOGOUT` are refused in the same way. SSO switches are in **Settings → Authentication & security**.

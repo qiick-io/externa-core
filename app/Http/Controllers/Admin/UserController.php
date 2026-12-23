@@ -123,7 +123,10 @@ class UserController extends Controller
         $actor = $request->user();
         abort_unless($actor instanceof User, 403);
 
+        $verifiedAt = now();
         $user = User::query()->forceCreate([
+            'email_verified_at' => $verifiedAt,
+            'email_ownership_verified_at' => $verifiedAt,
             'first_name' => $data['first_name'],
             'last_name' => $data['last_name'] ?? null,
             'email' => $data['email'],

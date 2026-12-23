@@ -225,6 +225,25 @@ it('links an existing user by verified email only with auto-link on', function (
     expect(UserIdentity::query()->sole()->subject)->toBe('sub-new');
 });
 
+it('requires local email ownership verification for an automatic link', function () {
+    $identityProvider = FakeIdentityProvider::fake(issuer: FAKE_ISSUER, clientId: 'externa-app');
+    enableOidc(['oidc_auto_link' => true, 'oidc_jit_provisioning' => true]);
+    $user = User::factory()->create([
+        'email' => 'sso.user@example.com',
+        'email_ownership_verified_at' => null,
+    ]);
+
+    signInThroughSso($this, $identityProvider, [
+        'sub' => 'sub-new',
+        'email' => $user->email,
+        'email_verified' => true,
+    ])->assertRedirect(route('login'))
+        ->assertSessionHasErrors(['email' => 'Verify your local account email before linking it to SSO.']);
+
+    $this->assertGuest();
+    expect(UserIdentity::query()->count())->toBe(0);
+});
+
 it('links an account stored before the users standard whatever the case of either email', function () {
     // Users standard: the model stores the email lower-cased, laravel-oidc matches the lower-cased claim.
     $identityProvider = FakeIdentityProvider::fake(issuer: FAKE_ISSUER, clientId: 'externa-app');

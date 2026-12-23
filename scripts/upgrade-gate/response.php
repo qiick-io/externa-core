@@ -23,7 +23,7 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
  * @param  array<string, mixed>|null  $payload
  * @return array{status: int, body: mixed}
  */
-function gateRequest(Kernel $kernel, string $method, string $path, string $ip, ?string $token, ?int $userId, array $headers = [], ?array $payload = null): array
+function gateRequest(Kernel $kernel, string $method, string $path, string $ip, ?string $token, ?int $userId, array $headers = [], ?array $payload = null, bool $shouldPersist = false): array
 {
     Auth::forgetGuards();
     Auth::shouldUse('web');
@@ -72,9 +72,16 @@ function gateRequest(Kernel $kernel, string $method, string $path, string $ip, ?
         );
         $kernel->terminate($request, $response);
 
+        if ($shouldPersist && $response->getStatusCode() < 400) {
+            DB::commit();
+        }
+
         return ['status' => $response->getStatusCode(), 'body' => $body];
     } finally {
-        DB::rollBack($level);
+        if (DB::transactionLevel() > $level) {
+            DB::rollBack($level);
+        }
+
         Auth::forgetGuards();
     }
 }

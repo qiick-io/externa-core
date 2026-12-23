@@ -8,6 +8,7 @@ use Laravel\Fortify\Features;
 
 beforeEach(function () {
     $this->skipUnlessFortifyFeature(Features::emailVerification());
+    $this->withoutVite();
 });
 
 test('email verification screen can be rendered', function () {

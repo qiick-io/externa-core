@@ -11,6 +11,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\URL;
 use Laravel\Fortify\Fortify;
 use Tests\Support\ReleaseUpgradeFixtures;
 
@@ -107,6 +108,7 @@ if ($phase === 'after') {
     array_push($violations, ...verifyGateLegacyTransforms($snapshot['tables']));
     array_push($violations, ...compareGateInventory(readGateJson($evidence.'/inventory-before.json'), $inventory));
     array_push($violations, ...verifyGatePasswordSignIn($fixture));
+    array_push($violations, ...verifyGateEmailOwnership($application->make(HttpKernel::class), $fixture));
 
     foreach (readGateJson($evidence.'/files-before.json') as $path => $hash) {
         if (($files[$path] ?? null) !== $hash) {
@@ -429,4 +431,37 @@ function reportGateViolations(array $violations): int
     printf("%d violation(s).\n", count($violations));
 
     return (int) ($violations !== []);
+}
+
+/**
+ * Verify the new prompt first, then simulate mailbox access for the candidate's
+ * disposable fixture accounts before comparing their underlying permissions.
+ *
+ * @param  array{users: array<string, int>}  $fixture
+ * @return list<string>
+ */
+function verifyGateEmailOwnership(HttpKernel $kernel, array $fixture): array
+{
+    $adminId = $fixture['users']['admin'];
+    $before = gateRequest($kernel, 'GET', '/dashboard', '127.24.0.1', null, $adminId);
+    $violations = $before['status'] === 403 ? [] : ['Historical email timestamps should not satisfy web verification.'];
+
+    User::query()->where('is_active', true)->eachById(function (User $user) use ($kernel, &$violations): void {
+        if ($user->hasVerifiedEmail() || $user->email_verified_at === null) {
+            return;
+        }
+
+        $verificationLink = URL::temporarySignedRoute('verification.verify', now()->addMinutes(10), [
+            'id' => $user->getKey(),
+            'hash' => sha1($user->getEmailForVerification()),
+        ]);
+        $verificationPath = substr($verificationLink, strlen('http://localhost'));
+        gateRequest($kernel, 'GET', $verificationPath, '127.24.0.1', null, $user->getKey(), shouldPersist: true);
+
+        if (! $user->refresh()->hasVerifiedEmail()) {
+            $violations[] = 'Fixture user '.$user->getKey().' could not verify the email address after upgrade.';
+        }
+    });
+
+    return $violations;
 }

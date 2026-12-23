@@ -98,6 +98,9 @@ use Qiick\Oidc\Contracts\ProviderConfigurationRepositoryContract;
 use Qiick\Oidc\Contracts\SecondFactorChallengeContract;
 use Qiick\Oidc\Contracts\SsoSettingsContract;
 use Qiick\Oidc\Contracts\UserProvisioningContract;
+use Qiick\Oidc\Enums\LoginRefusalReasonEnum;
+use Qiick\Oidc\Exceptions\LoginRefusedException;
+use Qiick\Oidc\Models\UserIdentity;
 use Qiick\Oidc\Services\IdentitySessionService;
 use Qiick\Oidc\Services\SsoOnlyModeService;
 use Qiick\Oidc\Services\UserLinkingService;
@@ -221,6 +224,7 @@ class AppServiceProvider extends ServiceProvider
         $this->configureRateLimiting();
         $this->configureActivityLogging();
         $this->registerAuthActivityListeners();
+        $this->guardAutomaticOidcLinks();
         $this->registerAiToolApprovalListeners();
         $this->registerQueueJobLogContextListeners();
         $this->registerResourceRollbackFence();
@@ -231,6 +235,23 @@ class AppServiceProvider extends ServiceProvider
         }
         $this->commands([ImportLegacyOidcSubjectsCommand::class]);
         $this->configureHttpClientStreaming();
+    }
+
+    /** Recheck the matched address under the package's link transaction. */
+    private function guardAutomaticOidcLinks(): void
+    {
+        UserIdentity::creating(function (UserIdentity $identity): void {
+            if ($identity->link_method !== 'auto_link_email') {
+                return;
+            }
+
+            $user = User::query()->lockForUpdate()->find($identity->user_id);
+
+            if ($user === null || ! $user->is_active || ! $user->hasVerifiedEmail()
+                || User::normaliseEmail($user->email) !== $identity->email_at_link) {
+                throw new LoginRefusedException(LoginRefusalReasonEnum::LocalEmailNotVerified);
+            }
+        });
     }
 
     /** Run the immutable published Spatie migration with the same configuration as v1.5.5. */

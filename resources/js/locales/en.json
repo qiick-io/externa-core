@@ -589,7 +589,7 @@
             "registrationEnabled": "Registration enabled",
             "defaultUserRole": "Default user role",
             "noRole": "No default role",
-            "emailVerificationRequired": "Email verification required",
+            "registrationEmailVerification": "New users must verify their email address before accessing Externa.",
             "allowedDomains": "Allowed email domains",
             "allowedDomainsHint": "Comma-separated. Leave empty to allow any domain.",
             "publicApiTitle": "Public API",

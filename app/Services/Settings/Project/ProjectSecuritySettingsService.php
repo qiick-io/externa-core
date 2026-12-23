@@ -38,11 +38,6 @@ class ProjectSecuritySettingsService
         return (bool) $this->projectSettings->raw()['registration_enabled'];
     }
 
-    public function isEmailVerificationRequired(): bool
-    {
-        return (bool) $this->projectSettings->raw()['email_verification_required'];
-    }
-
     public function isTwoFactorRequired(): bool
     {
         return (bool) $this->projectSettings->raw()['two_factor_required'];
