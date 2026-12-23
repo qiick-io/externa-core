@@ -13,14 +13,14 @@ final readonly class UpdateOwnProfileAction
     public function __construct(private RevokeUnprovenUserCredentialsAction $revokeCredentials) {}
 
     /**
-     * The browser has already confirmed the user's identity for an email change.
+     * The caller ensures the email change is authorized by the account owner.
      *
      * @param  array<string, mixed>  $attributes
      * @return bool Whether the locale cookie needs to be updated
      */
     public function execute(User $user, array $attributes): bool
     {
-        // A form that kept the current address did not require email-change confirmation.
+        // A request that kept the current address did not authorize an email change.
         if (($attributes['email'] ?? null) === $user->email) {
             unset($attributes['email']);
         }
