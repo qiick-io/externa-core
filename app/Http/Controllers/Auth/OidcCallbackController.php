@@ -14,7 +14,6 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\Date;
-use Illuminate\Support\Facades\DB;
 use Laravel\Fortify\Contracts\LoginResponse as LoginResponseContract;
 use Qiick\Access\StepUp\StepUpService;
 use Qiick\Oidc\Contracts\ProviderConfigurationRepositoryContract;
@@ -65,8 +64,7 @@ final class OidcCallbackController extends Controller
                 return redirect(Config::string('oidc.home', '/'));
             }
 
-            $secondFactorChallenge = DB::transaction(function () use ($request, $identity, $stepUp, $oidcLogin, $loginResponse, $legacySubjectBridge, $emailOwnership): ?Response {
-                $emailOwnership->assertCanAuthenticate($identity);
+            $secondFactorChallenge = $emailOwnership->authenticate($identity, function () use ($request, $identity, $stepUp, $oidcLogin, $loginResponse, $legacySubjectBridge): ?Response {
                 $legacySubjectBridge->promoteIfNeeded($identity);
 
                 if (is_array($stepUp)) {

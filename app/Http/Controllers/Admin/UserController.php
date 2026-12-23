@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Admin;
 
+use App\Enums\RoleEnum;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\StoreUserRequest;
 use App\Http\Requests\Admin\UpdateUserRequest;
@@ -124,6 +125,8 @@ class UserController extends Controller
         abort_unless($actor instanceof User, 403);
 
         $user = User::query()->forceCreate([
+            'is_sso_auto_link_allowed' => app(SuperAdminGuardService::class)->canManageSuperAdmins($actor)
+                || $actor->hasRole(RoleEnum::Admin->value),
             'first_name' => $data['first_name'],
             'last_name' => $data['last_name'] ?? null,
             'email' => $data['email'],

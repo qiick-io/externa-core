@@ -10,6 +10,7 @@ use App\Ai\Concerns\RequiresDestructiveApprovalTrait;
 use App\Ai\Support\AiToolJsonDecoder;
 use App\Contracts\Ai\ClassifiesToolActionsContract;
 use App\Enums\PermissionEnum;
+use App\Enums\RoleEnum;
 use App\Models\Role;
 use App\Models\User;
 use App\Services\Auth\OidcBreakGlassContinuityService;
@@ -214,6 +215,8 @@ class ManageUsers implements Approvable, ClassifiesToolActionsContract, Tool
         $user = null;
         $roleError = $this->committedUnlessError(function () use (&$user, $request, $firstName, $email, $username, $actor): ?string {
             $user = User::query()->forceCreate([
+                'is_sso_auto_link_allowed' => app(SuperAdminGuardService::class)->canManageSuperAdmins($actor)
+                    || $actor->hasRole(RoleEnum::Admin->value),
                 'first_name' => $firstName,
                 'last_name' => trim((string) $request->string('last_name')) ?: null,
                 'email' => $email,

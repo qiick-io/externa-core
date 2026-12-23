@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Actions\Auth;
 
 use App\Models\User;
+use App\Services\Auth\OidcEmailOwnershipService;
 
 /**
  * Records proof for the current address and revokes any links that predate it.
@@ -26,7 +27,6 @@ final class ConfirmSsoEmailOwnershipAction
 
             $current->forceFill([
                 'email_verified_at' => $current->email_verified_at ?? $current->freshTimestamp(),
-                'oidc_sub' => null,
             ]);
 
             if ($passwordHash !== null) {
@@ -37,7 +37,7 @@ final class ConfirmSsoEmailOwnershipAction
                 return false;
             }
 
-            $current->ssoIdentities()->delete();
+            app(OidcEmailOwnershipService::class)->revokeStaleLinks($current);
             $user->refresh();
 
             return true;

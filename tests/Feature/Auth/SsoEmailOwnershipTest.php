@@ -13,35 +13,44 @@ use Illuminate\Support\Facades\URL;
 use Laravel\Ai\Tools\Request;
 use Qiick\Oidc\Models\UserIdentity;
 
-function linkSsoEmailOwnershipFixture(User $user, string $issuer = 'https://idp.example.com'): void
-{
-    UserIdentity::query()->create([
+function linkSsoEmailOwnershipFixture(
+    User $user,
+    string $issuer = 'https://idp.example.com',
+    ?string $emailAtLink = null,
+    string $subject = 'linked-subject',
+): UserIdentity {
+    return UserIdentity::query()->create([
         'user_id' => $user->id,
         'issuer' => $issuer,
-        'subject' => 'linked-subject',
-        'email_at_link' => $user->email,
+        'subject' => $subject,
+        'email_at_link' => $emailAtLink ?? $user->email,
     ]);
 }
 
-test('email changes clear the legacy subject and every issuer link', function () {
+test('email changes clear the legacy subject and nonmatching issuer links', function () {
     $user = User::factory()->create([
         'oidc_sub' => 'previous-subject',
         'is_sso_auto_link_allowed' => true,
     ]);
     linkSsoEmailOwnershipFixture($user);
-    linkSsoEmailOwnershipFixture($user, 'https://secondary.example.com');
+    $retained = linkSsoEmailOwnershipFixture($user, 'https://secondary.example.com', 'updated@example.com');
+    $unasserted = linkSsoEmailOwnershipFixture($user, 'https://unasserted.example.com');
+    $unasserted->forceFill(['email_at_link' => null])->save();
 
     $user->update(['email' => 'updated@example.com']);
 
     expect($user->refresh()->oidc_sub)->toBeNull()
         ->and($user->is_sso_auto_link_allowed)->toBeFalse()
         ->and($user->hasVerifiedEmail())->toBeFalse()
-        ->and(UserIdentity::query()->where('user_id', $user->id)->exists())->toBeFalse();
+        ->and($user->ssoIdentities()->pluck('id')->all())->toBe([$retained->id]);
 });
 
-test('a password reset removes pre-existing links and establishes the current address', function () {
+test('a password reset removes mismatched links and establishes the current address', function () {
     $user = User::factory()->unverified()->create(['oidc_sub' => 'legacy-subject']);
-    linkSsoEmailOwnershipFixture($user);
+    linkSsoEmailOwnershipFixture($user, emailAtLink: 'previous@example.com', subject: 'legacy-subject');
+    $retained = linkSsoEmailOwnershipFixture($user, 'https://secondary.example.com');
+    $unasserted = linkSsoEmailOwnershipFixture($user, 'https://unasserted.example.com');
+    $unasserted->forceFill(['email_at_link' => null])->save();
 
     $this->post(route('password.update'), [
         'email' => $user->email,
@@ -52,12 +61,13 @@ test('a password reset removes pre-existing links and establishes the current ad
 
     expect($user->refresh()->oidc_sub)->toBeNull()
         ->and($user->hasVerifiedEmail())->toBeTrue()
-        ->and(UserIdentity::query()->where('user_id', $user->id)->exists())->toBeFalse();
+        ->and($user->ssoIdentities()->orderBy('id')->pluck('id')->all())->toBe([$retained->id, $unasserted->id]);
 });
 
 test('signed verification removes SSO identities linked before mailbox proof', function () {
     $user = User::factory()->unverified()->create(['oidc_sub' => 'legacy-subject']);
-    linkSsoEmailOwnershipFixture($user);
+    linkSsoEmailOwnershipFixture($user, emailAtLink: 'previous@example.com', subject: 'legacy-subject');
+    $retained = linkSsoEmailOwnershipFixture($user, 'https://secondary.example.com');
 
     $url = URL::temporarySignedRoute('verification.verify', now()->addHour(), [
         'id' => $user->id,
@@ -67,7 +77,7 @@ test('signed verification removes SSO identities linked before mailbox proof', f
 
     expect($user->refresh()->oidc_sub)->toBeNull()
         ->and($user->hasVerifiedEmail())->toBeTrue()
-        ->and(UserIdentity::query()->where('user_id', $user->id)->exists())->toBeFalse();
+        ->and($user->ssoIdentities()->pluck('id')->all())->toBe([$retained->id]);
 });
 
 test('profile updates revoke SSO links only when the email changes', function () {

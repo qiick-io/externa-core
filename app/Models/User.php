@@ -8,6 +8,7 @@ use App\Actions\Auth\ConfirmSsoEmailOwnershipAction;
 use App\Actions\DeleteBrowserSessionsAction;
 use App\Services\Api\ApiKeyOwnerLifecycleService;
 use App\Services\Api\UserRelationColumnService;
+use App\Services\Auth\OidcEmailOwnershipService;
 use App\Traits\LogsApplicationActivityTrait;
 use App\Traits\NormalisesUserEmailTrait;
 use Database\Factories\UserFactory;
@@ -158,38 +159,33 @@ class User extends Authenticatable implements PasskeyUser
             return parent::performUpdate($query);
         }
 
-        return $this->getConnection()->transaction(function () use ($query): bool {
-            $this->forceFill([
-                'email_verified_at' => null,
-                'is_sso_auto_link_allowed' => false,
-                'oidc_sub' => null,
-            ]);
+        $changes = $this->getDirty();
+
+        return $this->getConnection()->transaction(function () use ($query, $changes): bool {
+            $current = $this->newQueryWithoutScopes()->whereKey($this->getKey())->lockForUpdate()->first();
+            if ($current === null) {
+                return false;
+            }
+
+            $this->setRawAttributes($current->getAttributes(), true);
+            $this->setRawAttributes(array_replace($this->getAttributes(), $changes));
+
+            $hasEmailChanged = self::normaliseEmail($current->email) !== self::normaliseEmail($this->email);
+            if ($hasEmailChanged) {
+                $this->forceFill([
+                    'email_verified_at' => null,
+                    'is_sso_auto_link_allowed' => false,
+                    'oidc_sub' => null,
+                ]);
+            }
 
             $isSaved = parent::performUpdate($query);
-            if ($isSaved) {
-                $this->ssoIdentities()->delete();
+            if ($isSaved && $hasEmailChanged) {
+                app(OidcEmailOwnershipService::class)->revokeStaleLinks($this, $current->email);
             }
 
             return $isSaved;
-        });
-    }
-
-    /**
-     * Include both revocations even when the loaded user predates a concurrent link.
-     *
-     * @return array<string, mixed>
-     */
-    protected function getDirtyForUpdate(): array
-    {
-        $dirty = parent::getDirtyForUpdate();
-
-        if (array_key_exists('email', $dirty)) {
-            $dirty['email_verified_at'] = null;
-            $dirty['is_sso_auto_link_allowed'] = false;
-            $dirty['oidc_sub'] = null;
-        }
-
-        return $dirty;
+        }, 3);
     }
 
     /**

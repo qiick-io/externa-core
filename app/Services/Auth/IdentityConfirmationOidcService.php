@@ -15,6 +15,7 @@ use Qiick\Oidc\Models\UserIdentity;
 use Qiick\Oidc\Services\DiscoveryService;
 use Qiick\Oidc\Services\IdentityProviderHttpService;
 use Qiick\Oidc\Services\IdTokenValidatorService;
+use Qiick\Oidc\Services\UserinfoService;
 
 /** Reuses the configured and already registered provider callback for step-up. */
 final readonly class IdentityConfirmationOidcService
@@ -27,6 +28,7 @@ final readonly class IdentityConfirmationOidcService
         private IdentityProviderHttpService $http,
         private IdTokenValidatorService $tokens,
         private OidcEmailOwnershipService $emailOwnership,
+        private UserinfoService $userinfo,
     ) {}
 
     /** @param array{prompt: string, max_age: int, state: string, nonce: string, code_challenge: string, code_challenge_method: string} $parameters */
@@ -111,8 +113,18 @@ final readonly class IdentityConfirmationOidcService
                 ->where('issuer', $issuer)
                 ->where('subject', $claims['sub'])
                 ->first();
-            $user = $linked?->user;
-            if ($linked === null || ! $user instanceof User || ! $this->emailOwnership->hasMatchingLink($user, $linked, $claims)) {
+            $user = $linked?->user()->useWritePdo()->first();
+            if ($linked === null || ! $user instanceof User) {
+                return null;
+            }
+
+            $hasMatchingLink = $this->emailOwnership->hasMatchingLink($user, $linked, $claims);
+            if (! $hasMatchingLink && ! is_string($claims['email'] ?? null) && config()->boolean('oidc.userinfo', true)) {
+                $userinfo = $this->userinfo->fetch($metadata, $response['access_token'], $claims['sub']);
+                $hasMatchingLink = $this->emailOwnership->hasMatchingLink($user, $linked, $userinfo);
+            }
+
+            if (! $hasMatchingLink) {
                 return null;
             }
 

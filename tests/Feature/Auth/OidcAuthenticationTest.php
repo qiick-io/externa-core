@@ -8,6 +8,7 @@ use App\Http\Middleware\ThrottleAuthSensitiveMiddleware;
 use App\Models\Role;
 use App\Models\User;
 use App\Services\Auth\LegacyOidcSubjectBridgeService;
+use App\Services\Auth\OidcEmailOwnershipService;
 use App\Services\Auth\OidcLegacyImportIssuerService;
 use App\Services\Settings\ProjectSettingsService;
 use App\Services\Settings\SettingsRepositoryService;
@@ -17,16 +18,21 @@ use Database\Seeders\RoleSeeder;
 use Illuminate\Console\Scheduling\Event;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Password;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use Inertia\Testing\AssertableInertia;
 use Laravel\Ai\Tools\Request;
 use Laravel\Fortify\Features;
 use Qiick\Oidc\Data\AuthenticatedIdentityData;
+use Qiick\Oidc\Enums\LoginRefusalReasonEnum;
+use Qiick\Oidc\Exceptions\LoginRefusedException;
 use Qiick\Oidc\Models\UserIdentity;
 use Qiick\Oidc\Testing\FakeIdentityProvider;
 use Tests\TestCase;
@@ -244,6 +250,142 @@ it('retains administrator-established SSO eligibility from the maintenance relea
 
     $this->assertAuthenticatedAs($user);
 });
+
+it('lets an administrator-created member sign in through SSO for the first time', function (bool $viaTool) {
+    $this->confirmSensitiveRequests();
+    $identityProvider = FakeIdentityProvider::fake(issuer: FAKE_ISSUER, clientId: 'externa-app');
+    enableOidc(['oidc_auto_link' => true]);
+    $administrator = User::factory()->create();
+    $administrator->assignRole(RoleEnum::SuperAdmin->value);
+    $this->actingAs($administrator);
+    if ($viaTool) {
+        config(['ai.tools.destructive_enabled' => true]);
+        $result = (string) (new ManageUsers)->handle(new Request([
+            'action' => 'create',
+            'first_name' => 'Member',
+            'email' => 'provisioned@example.com',
+        ]));
+        expect($result)->toContain('"ok": true');
+    } else {
+        $this->post(route('users.store'), [
+            'first_name' => 'Member',
+            'email' => 'provisioned@example.com',
+            'password' => 'harbour-copper-lantern',
+            'role_ids' => [Role::factory()->create()->id],
+        ])->assertSessionHasNoErrors()->assertRedirect(route('users.index'));
+    }
+    $user = User::query()->where('email', 'provisioned@example.com')->sole();
+    expect($user->is_sso_auto_link_allowed)->toBeTrue();
+    $this->post(route('logout'));
+
+    signInThroughSso($this, $identityProvider, [
+        'sub' => 'first-sign-in',
+        'email' => $user->email,
+        'email_verified' => true,
+    ])->assertRedirect();
+
+    $this->assertAuthenticatedAs($user);
+})->with([false, true]);
+
+it('keeps SSO sign-in after a matching owner resets the password with auto-link off', function () {
+    $identityProvider = FakeIdentityProvider::fake(issuer: FAKE_ISSUER, clientId: 'externa-app');
+    enableOidc(['oidc_auto_link' => false, 'oidc_only' => true]);
+    $user = User::factory()->create(['email' => 'sso-owner@example.com']);
+    linkIdentity($user, 'sso-owner');
+
+    $this->post(route('password.update'), [
+        'email' => $user->email,
+        'token' => Password::broker()->createToken($user),
+        'password' => 'harbour-copper-lantern',
+        'password_confirmation' => 'harbour-copper-lantern',
+    ])->assertSessionHasNoErrors()->assertRedirect(route('login'));
+
+    signInThroughSso($this, $identityProvider, ['sub' => 'sso-owner'])->assertRedirect();
+    $this->assertAuthenticatedAs($user);
+});
+
+it('retries a first sign-in when the same subject was linked concurrently', function (bool $isUniqueError) {
+    $user = User::factory()->create(['email' => 'first-login@example.com']);
+    linkIdentity($user, 'shared-subject');
+    $identity = new AuthenticatedIdentityData(
+        issuer: FAKE_ISSUER,
+        subject: 'shared-subject',
+        claims: ['email' => $user->email, 'email_verified' => true],
+        idToken: 'unused',
+        accessToken: 'unused',
+        sessionId: null,
+    );
+
+    $attempts = 0;
+    $result = app(OidcEmailOwnershipService::class)->authenticate($identity, function () use (&$attempts, $isUniqueError, $user): User {
+        if (++$attempts === 1) {
+            if ($isUniqueError) {
+                throw new UniqueConstraintViolationException('testing', 'insert into user_identities', [], new RuntimeException('duplicate key'));
+            }
+
+            throw new LoginRefusedException(LoginRefusalReasonEnum::LinkedToAnotherIdentity);
+        }
+
+        return $user;
+    });
+
+    expect($attempts)->toBe(2)->and($result->is($user))->toBeTrue();
+})->with([true, false]);
+
+it('confirms sensitive actions for an imported user whose provider asserts email in UserInfo', function (bool $firstSignsIn) {
+    $this->confirmSensitiveRequests(false);
+    Cache::put('health-badge', ['status' => 'ok', 'label' => 'OK']);
+    $identityProvider = FakeIdentityProvider::fake(issuer: FAKE_ISSUER, clientId: 'externa-app');
+    enableOidc();
+    $user = User::factory()->create(['email' => 'userinfo@example.com']);
+    $user->assignRole(RoleEnum::SuperAdmin->value);
+    $link = UserIdentity::query()->create([
+        'user_id' => $user->id,
+        'issuer' => FAKE_ISSUER,
+        'subject' => 'userinfo-subject',
+        'link_method' => 'legacy_import',
+    ]);
+    $authorize = function (string $url) use ($identityProvider, $user): string {
+        parse_str((string) parse_url($url, PHP_URL_QUERY), $parameters);
+        $claims = $identityProvider->idTokenClaims([
+            'sub' => 'userinfo-subject',
+            'nonce' => $parameters['nonce'],
+            'amr' => ['mfa'],
+        ]);
+        unset($claims['email'], $claims['email_verified']);
+        $identityProvider->modifyTokenResponseUsing(function (array $response) use ($identityProvider, $claims): array {
+            $response['id_token'] = $identityProvider->sign($claims);
+
+            return $response;
+        });
+
+        return $identityProvider->authorize($url, ['sub' => 'userinfo-subject'], [
+            'email' => $user->email,
+            'email_verified' => true,
+        ]);
+    };
+
+    if ($firstSignsIn) {
+        $url = (string) $this->get(route('oidc.redirect'))->assertRedirect()->headers->get('Location');
+        $this->get($authorize($url))->assertRedirect();
+        $this->assertAuthenticatedAs($user);
+        expect($link->refresh()->email_at_link)->toBe($user->email)
+            ->and($link->email_verified_at_link)->toBeTrue();
+    }
+
+    $this->actingAs($user)->withSession([Auth::guard('web')->getName() => $user->id]);
+    $challenge = $this->postJson(route('permissions.store'), ['name' => 'can-review-content'])->assertStatus(423);
+    $cookie = $challenge->getCookie(config()->string('session.cookie'), false);
+    $this->withCredentials()->withUnencryptedCookie($cookie->getName(), $cookie->getValue());
+    $confirmation = $this->postJson(route('access.step-up.begin'), [
+        'context' => $challenge->json('context'),
+        'method' => 'identity_provider',
+    ])->assertOk();
+    $this->get($authorize($confirmation->json('redirect')))->assertOk();
+
+    $this->postJson(route('identity-confirmation.result'), ['attempt' => $confirmation->json('attempt')])
+        ->assertOk()->assertJsonStructure(['proof']);
+})->with([true, false]);
 
 it('links the current address only after local mailbox proof', function () {
     $identityProvider = FakeIdentityProvider::fake(issuer: FAKE_ISSUER, clientId: 'externa-app');
@@ -502,7 +644,7 @@ it('does not bridge under a new IdP after Settings switch even when the login is
 it('swallows a unique-index race when promoting a legacy subject', function () {
     enableOidc();
     rememberLegacyImportIssuer();
-    User::factory()->create(['oidc_sub' => 'sub-race']);
+    User::factory()->create(['oidc_sub' => 'sub-race', 'email' => 'race@example.com']);
 
     // Throw the unique-index exception without a real DB conflict: PostgreSQL would abort the
     // RefreshDatabase transaction on a real duplicate, and later assertions would fail.
@@ -518,7 +660,7 @@ it('swallows a unique-index race when promoting a legacy subject', function () {
     $identity = new AuthenticatedIdentityData(
         issuer: FAKE_ISSUER,
         subject: 'sub-race',
-        claims: ['sub' => 'sub-race', 'email' => 'race@example.com'],
+        claims: ['sub' => 'sub-race', 'email' => 'race@example.com', 'email_verified' => true],
         idToken: 'unused',
         accessToken: 'unused',
         sessionId: null,
