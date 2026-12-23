@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Middleware;
 
+use App\Models\User;
 use App\Services\Settings\Project\ProjectSecuritySettingsService;
 use Closure;
 use Illuminate\Http\Request;
@@ -66,12 +67,14 @@ class EnsureTwoFactorIsEnabledMiddleware
         if (! $this->securitySettings->isTwoFactorRequired()
             || ! Features::canManageTwoFactorAuthentication()
             || $user->hasEnabledTwoFactorAuthentication()
-            || (Features::canManagePasskeys() && $user->hasPasskeysEnabled())
+            || (Features::canManagePasskeys() && $user instanceof User && $user->canSignInWithPasskey() && $user->hasPasskeysEnabled())
         ) {
             return $next($request);
         }
 
-        return redirect()->route('security.edit');
+        return $user instanceof User && ! $user->hasVerifiedEmail()
+            ? redirect()->route('verification.notice')
+            : redirect()->route('security.edit');
     }
 
     private function isExempt(Request $request): bool

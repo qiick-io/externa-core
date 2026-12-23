@@ -14,8 +14,9 @@ PHPStan at `max` runs as an advisory check for PHP alongside the existing PHP qu
 
 [![Docs](https://img.shields.io/badge/docs-docs.qiick.io%2Fexterna-0f766e)](https://docs.qiick.io/externa)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
+[![GitHub release](https://img.shields.io/github/v/release/qiick-io/externa-core?include_prereleases)](https://github.com/qiick-io/externa-core/releases)
 
-**Version:** `1.6.0-dev` (from `composer.json`; mirrored in `package.json`). See [CHANGELOG.md](./CHANGELOG.md) and [Releasing docs](https://docs.qiick.io/externa/releasing).
+See [CHANGELOG.md](./CHANGELOG.md) and [Releasing docs](https://docs.qiick.io/externa/releasing). The working version lives in `composer.json` and `package.json`.
 
 Externa is a **Laravel-native headless CMS**: operators manage structured content in a full admin UI; websites and apps consume it through the **Public CMS API** (`/api/v1`) and **GraphQL** (`/api/graphql`). Optional in-app AI tools respect the signed-in user’s permissions — you own the code, so automation is Jobs/listeners, not a locked Flow canvas.
 
@@ -68,7 +69,7 @@ php artisan externa:install
 php artisan externa:setup-link
 ```
 
-Pin a release if needed: `qiick/externa-core:1.5.0`. Pre-tag smoke from git: `composer create-project --no-dev qiick/externa-core:dev-develop my-externa`.
+Pin a release if needed: `qiick/externa-core:^1.5`. Pre-tag smoke from git: `composer create-project --no-dev qiick/externa-core:dev-develop my-externa`.
 
 `create-project` copies `.env` if missing and runs `key:generate`. The installer configures the app, migrates the database and can seed the roles and build the frontend. Open the link printed by `externa:setup-link` to name the organisation and create its first owner in the browser. See [First-run setup](docs/installation.md).
 

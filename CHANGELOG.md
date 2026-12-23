@@ -9,6 +9,10 @@ Version source of truth: `composer.json` `version` (mirrored in `package.json`).
 
 ## [Unreleased]
 
+### Changed
+
+- The README no longer copies the develop working version. The published version is the GitHub release badge, and a pin example uses `qiick/externa-core:^1.5`.
+
 ### Fixed
 
 - Sidebar unread badges sit on the same centre line as the nav label, and in the icon-only sidebar they sit on the icon corner (#1016).
@@ -36,6 +40,8 @@ Version source of truth: `composer.json` `version` (mirrored in `package.json`).
 - Failed sign-ins store a keyed hash of the typed email or username in the activity log instead of the value.
 
 - Require email ownership proof for new accounts and automatic SSO linking, and revoke unproven credentials during account recovery (GHSA-98xm-x8fg-3772). See [the upgrade guide](UPGRADING.md#email-verification).
+
+- Require a verified mailbox before enrolling an authenticator app or passkey and clear earlier factors during operator-assisted verification (#1029).
 
 - User creation and editing reject deleted group assignments. Credential changes and account restores also check the access an account would regain if its archived groups were restored.
 
