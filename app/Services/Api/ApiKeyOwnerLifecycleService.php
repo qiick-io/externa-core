@@ -26,9 +26,9 @@ final class ApiKeyOwnerLifecycleService
      *
      * @return int Number of keys revoked
      */
-    public function revokeForOwner(User $owner, string $reason): int
+    public function revokeForOwner(User $owner, string $reason, bool $shouldDeactivatePrincipal = true): int
     {
-        return (int) DB::transaction(function () use ($owner, $reason): int {
+        return (int) DB::transaction(function () use ($owner, $reason, $shouldDeactivatePrincipal): int {
             $keys = ApiKey::query()
                 ->where('owner_id', $owner->id)
                 ->whereNull('revoked_at')
@@ -58,7 +58,7 @@ final class ApiKeyOwnerLifecycleService
                 $count++;
             }
 
-            if (Schema::hasTable('principals')) {
+            if ($shouldDeactivatePrincipal && Schema::hasTable('principals')) {
                 Principal::query()->where('type', 'user')->where('user_id', $owner->id)->whereNull('deactivated_at')->get()
                     ->each(fn (Principal $principal) => $this->principals->deactivate($principal, DeactivationReasonEnum::Offboarded));
             }

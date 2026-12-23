@@ -589,7 +589,7 @@
             "registrationEnabled": "Registrierung aktiviert",
             "defaultUserRole": "Standard-Benutzerrolle",
             "noRole": "Keine Standardrolle",
-            "emailVerificationRequired": "E-Mail-Verifizierung erforderlich",
+            "registrationEmailVerification": "Neue Benutzer müssen ihre E-Mail-Adresse bestätigen, bevor sie auf Externa zugreifen können.",
             "allowedDomains": "Erlaubte E-Mail-Domains",
             "allowedDomainsHint": "Kommagetrennt. Leer lassen, um alle Domains zu erlauben.",
             "revisionRetentionTitle": "Revisionsaufbewahrung",

@@ -25,6 +25,14 @@ Existing HTTP receiver URLs still work in 1.6.x and produce a deprecation warnin
 
 Externa 1.6.0 uses `qiick/laravel-outbound` 1.0.0-rc.4. It requires PHP 8.4 or newer for web, CLI and queue workers, accepts visible ASCII webhook IDs without spaces or dots, and uses the receiver's `Retry-After` when scheduling eligible retries. Externa's existing event IDs satisfy the ASCII requirement. Externa explicitly controls HTTPS policy and the private-host opt-in (`WEBHOOKS_HTTPS_ONLY`, `WEBHOOKS_ALLOW_PRIVATE_HOSTS`) and retains its own HKDF conversion for legacy text and hex secrets. See the [outbound 1.0 upgrade notes](https://github.com/qiick-io/laravel-outbound/blob/v1.0.0-rc.4/UPGRADING.md#to-100-rc4).
 
+### Email verification
+
+Existing accounts keep access through their current sign-in methods, even if mail delivery is unavailable. Historical email timestamps and administrator provisioning do not establish ownership for automatic SSO linking. Existing links remain valid. Newly created accounts must verify their mailbox before using Externa. Configure transactional email before opening registration.
+
+A user can sign in locally and request a verification link from their profile. If SSO-only mode blocks local sign-in and the account has no existing SSO link, an instance super-admin can temporarily allow local sign-in or a server operator can run `php artisan externa:verify-user-email user@example.com` after independently confirming mailbox control. Keep another break-glass sign-in available before resetting or verifying the only passkey-only super-admin.
+
+Verifying a mailbox revokes earlier browser sessions and unproven passkeys. Password reset preserves enrolled factors. Until mailbox ownership is verified, a reset suspends passwordless sign-in using earlier passkeys. Resetting an unproven password or creating a first automatic SSO link without a prior ownership-proven reset also removes API and MCP credentials. The first automatic link withdraws any password that did not come from an emailed reset. The user can set a new local password through an emailed reset where local sign-in is allowed. See the [email verification guide](docs/email-verification.md).
+
 ### SSO and outbound hosts
 
 - **Rename `OIDC_ALLOW_PRIVATE_HOSTS` before you upgrade.** Remove the old variable because the OIDC package refuses it. If you need a provider on a private network, set `EXTERNA_OIDC_ALLOW_PRIVATE_HOSTS=true` and rebuild cached configuration. Leave it unset for public HTTPS providers. While the option is on, every provider, including public hosts, can use plain HTTP, which can expose credentials in transit. The Dashboard → Health warning stays visible to instance super-admins. See the [private-network SSO guide](docs/oidc.md). `OIDC_ONLY`, `OIDC_JIT`, `OIDC_SSO_ONLY` and `OIDC_FRONTCHANNEL_LOGOUT` are still refused. Manage SSO switches in **Settings → Authentication & security**.

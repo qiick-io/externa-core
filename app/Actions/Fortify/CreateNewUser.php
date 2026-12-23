@@ -69,10 +69,6 @@ class CreateNewUser implements CreatesNewUsers
             'password' => Hash::make($input['password']),
         ]);
 
-        if (! $securitySettings->isEmailVerificationRequired()) {
-            $user->forceFill(['email_verified_at' => now()])->save();
-        }
-
         $roleName = $securitySettings->defaultUserRole();
         if ($roleName !== null) {
             $role = Role::query()
