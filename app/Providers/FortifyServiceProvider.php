@@ -103,6 +103,7 @@ class FortifyServiceProvider extends ServiceProvider
         Passkeys::authorizeLoginUsing(
             fn (Request $request, $user): bool => $user instanceof User
                 && $user->is_active
+                && $user->canSignInWithPasskey()
                 && app(SsoOnlyModeService::class)->canUseLocalLogin($user),
         );
     }

@@ -30,6 +30,7 @@ class CreateInitialSuperAdminAction
         $user->last_name = $data->lastName;
         $user->password = Hash::make($data->password);
         $user->email_verified_at = now();
+        $user->is_email_verification_exempt = true;
         $user->is_active = true;
         $user->save();
         $user->assignRole(RoleEnum::SuperAdmin->value);

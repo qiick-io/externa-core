@@ -618,7 +618,7 @@
             "registrationEnabled": "Registrazione abilitata",
             "defaultUserRole": "Ruolo utente predefinito",
             "noRole": "Nessun ruolo predefinito",
-            "emailVerificationRequired": "Verifica email obbligatoria",
+            "registrationEmailVerification": "I nuovi utenti devono verificare il proprio indirizzo email prima di accedere a Externa.",
             "allowedDomains": "Domini email consentiti",
             "allowedDomainsHint": "Separati da virgola. Lascia vuoto per consentire qualsiasi dominio.",
             "publicApiTitle": "API pubblica",

@@ -49,6 +49,7 @@ test('profile information can be updated with fleet fields', function () {
         ->and($user->locale)->toBe('it')
         ->and($user->timezone)->toBe('Europe/Rome')
         ->and($user->email_verified_at)->toBeNull();
+    expect($user->hasVerifiedEmail())->toBeFalse();
 });
 
 test('profile keeps every previously existing identity field when saving', function () {

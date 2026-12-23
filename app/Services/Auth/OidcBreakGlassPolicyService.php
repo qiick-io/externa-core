@@ -27,6 +27,7 @@ final readonly class OidcBreakGlassPolicyService implements BreakGlassPolicyCont
             return false;
         }
 
-        return $user->hasEnabledTwoFactorAuthentication() || $user->hasPasskeysEnabled();
+        return ($user->password !== null && $user->hasEnabledTwoFactorAuthentication())
+            || ($user->canSignInWithPasskey() && $user->hasPasskeysEnabled());
     }
 }

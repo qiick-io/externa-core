@@ -30,14 +30,25 @@ function failedSignInSubject(): User
     return User::factory()->create(['email' => 'export-me@example.test', 'username' => 'export-me']);
 }
 
-/** @return list<string> */
-function exportedFailureTimes(User $user): array
+/** @return list<string> the export of an account the request loaded earlier */
+function exportedFailureTimesOf(User $loaded): array
 {
-    $response = test()->actingAs($user->refresh())->withSession(['auth.password_confirmed_at' => now()->unix()])->get('/settings/profile/export')->assertOk();
-    $content = $response->streamedContent();
+    ob_start();
+    app(PersonalDataExportService::class)->write($loaded);
+    $content = (string) ob_get_clean();
     expect($content)->not->toContain('identifier_hash');
 
     return array_column(json_decode($content, true, flags: JSON_THROW_ON_ERROR)['failed_sign_ins'], 'created_at');
+}
+
+/**
+ * Without the route, which asks an account to verify a changed email first.
+ *
+ * @return list<string>
+ */
+function exportedFailureTimes(User $user): array
+{
+    return exportedFailureTimesOf($user->refresh());
 }
 
 it('leaves out failed sign-ins from before the account existed', function (): void {
@@ -334,15 +345,6 @@ it('finishes an interrupted installation with the next upgrade', function (strin
     'before the username dates' => '/^update .users. set .username_set_at. = /',
     'before it is recorded' => '/^insert into .user_identifier_date_installations/',
 ]);
-
-/** @return list<string> the export of an account the request loaded earlier */
-function exportedFailureTimesOf(User $loaded): array
-{
-    ob_start();
-    app(PersonalDataExportService::class)->write($loaded);
-
-    return array_column(json_decode((string) ob_get_clean(), true, flags: JSON_THROW_ON_ERROR)['failed_sign_ins'], 'created_at');
-}
 
 it('leaves out an identifier the account gave up after the request loaded it', function (bool $isErased): void {
     $loaded = failedSignInSubject();

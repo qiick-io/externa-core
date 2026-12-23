@@ -60,6 +60,20 @@ test('security page lists passkeys for the authenticated user', function () {
         );
 });
 
+test('passkey enrollment requires ownership proof even for a grandfathered account', function () {
+    $this->skipUnlessFortifyFeature(Features::passkeys());
+    $user = User::factory()->create([
+        'email_ownership_verified_at' => null,
+        'is_email_verification_exempt' => true,
+    ]);
+
+    $this->actingAs($user)
+        ->withSession(['auth.password_confirmed_at' => time()])
+        ->getJson(route('passkey.registration-options'))
+        ->assertForbidden();
+    $this->postJson(route('passkey.store'))->assertForbidden();
+});
+
 test('authenticated user can delete their own passkey', function () {
     $this->skipUnlessFortifyFeature(Features::passkeys());
 

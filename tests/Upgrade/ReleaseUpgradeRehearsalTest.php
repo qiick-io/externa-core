@@ -635,6 +635,12 @@ test('super-admin group upgrades preserve released permissions and archive compe
     expect(DB::table('collections_items_values')->orderBy('id')->get()->all())->toEqual($originalValues)
         ->and(DB::table('collection_permissions')->where('id', $legacyCollectionGrantId)->exists())->toBeTrue();
 
+    if (DB::getDriverName() === 'mysql') {
+        // Refresh statistics after importing the fixture's grants. Stale estimates can
+        // lead MySQL to expand the nested field-permission queries into large semijoins.
+        DB::selectFromWriteConnection('ANALYZE TABLE resource_grants');
+    }
+
     $collection = Collection::query()->findOrFail($collectionId);
     $scope = new ResourceScopeData('collection', $collection->public_id);
     $perimeter = app(PerimeterEvaluatorService::class);

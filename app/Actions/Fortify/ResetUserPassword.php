@@ -2,10 +2,13 @@
 
 namespace App\Actions\Fortify;
 
+use App\Actions\RevokeUnprovenUserCredentialsAction;
 use App\Concerns\PasswordValidationRules;
 use App\Models\User;
+use App\Services\Auth\OidcBreakGlassContinuityService;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\ValidationException;
 use Laravel\Fortify\Contracts\ResetsUserPasswords;
 
 /**
@@ -14,6 +17,11 @@ use Laravel\Fortify\Contracts\ResetsUserPasswords;
 class ResetUserPassword implements ResetsUserPasswords
 {
     use PasswordValidationRules;
+
+    public function __construct(
+        private readonly RevokeUnprovenUserCredentialsAction $revokeCredentials,
+        private readonly OidcBreakGlassContinuityService $continuity,
+    ) {}
 
     /**
      * Validate and reset the user's forgotten password.
@@ -26,8 +34,30 @@ class ResetUserPassword implements ResetsUserPasswords
             'password' => $this->passwordRules(),
         ])->validate();
 
-        $user->forceFill([
-            'password' => Hash::make($input['password']),
-        ])->save();
+        $password = Hash::make($input['password']);
+
+        $user->getConnection()->transaction(function () use ($user, $password): void {
+            $lockedUser = User::query()->whereKey($user->getKey())->lockForUpdate()->firstOrFail();
+
+            if ($lockedUser->email !== $user->getRawOriginal('email')) {
+                throw ValidationException::withMessages(['email' => __('The account email changed. Request a new password reset link.')]);
+            }
+
+            if (! $lockedUser->hasVerifiedEmail()) {
+                // A reset can suspend passwordless sign-in with passkeys of unknown provenance.
+                $this->continuity->assertCanRevokePasskeyAccess($lockedUser, hasUsablePasswordAfterChange: true);
+            }
+
+            if (! $lockedUser->hasVerifiedEmail() || ! $lockedUser->is_password_set_by_email_reset) {
+                $this->revokeCredentials->execute($lockedUser, shouldRevokePasskeys: false);
+            }
+
+            $lockedUser->forceFill(['password' => $password])->save();
+            $lockedUser->forceFill([
+                'is_password_set_by_email_reset' => true,
+                'is_passkey_sign_in_suspended' => ! $lockedUser->hasVerifiedEmail(),
+            ])->save();
+            $user->setRawAttributes($lockedUser->getAttributes(), sync: true);
+        });
     }
 }

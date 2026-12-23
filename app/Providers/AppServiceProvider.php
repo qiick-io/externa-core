@@ -5,10 +5,12 @@ declare(strict_types=1);
 namespace App\Providers;
 
 use App\Actions\Fortify\DisableTwoFactorAuthenticationAction;
+use App\Actions\RevokeUnprovenUserCredentialsAction;
 use App\Ai\Storage\AllowlistedConversationStore;
 use App\Console\Commands\ImportLegacyOidcSubjectsCommand;
 use App\Console\ResilientQueueWorkCommand;
 use App\Data\Api\ApiAccessData;
+use App\Http\Middleware\EnsureActiveBrowserUserMiddleware;
 use App\Http\Middleware\RequireRecentAuthenticationMiddleware;
 use App\Listeners\AddQueueJobLogContextListener;
 use App\Listeners\Ai\LogAiToolApprovalEventsListener;
@@ -33,6 +35,7 @@ use App\Services\Auth\OidcSecondFactorChallengeService;
 use App\Services\Auth\OidcSettingsRepositoryService;
 use App\Services\Auth\OidcSsoSettingsService;
 use App\Services\Auth\OidcUserProvisioningService;
+use App\Services\Auth\RefreshOidcUserService;
 use App\Services\Auth\SignInIdentifierService;
 use App\Services\Authorization\AccessActiveUsersService;
 use App\Services\Authorization\AccessResponseService;
@@ -107,7 +110,11 @@ use Qiick\Oidc\Contracts\BreakGlassPolicyContract;
 use Qiick\Oidc\Contracts\ProviderConfigurationRepositoryContract;
 use Qiick\Oidc\Contracts\SecondFactorChallengeContract;
 use Qiick\Oidc\Contracts\SsoSettingsContract;
+use Qiick\Oidc\Contracts\UserClaimSynchronizationContract;
 use Qiick\Oidc\Contracts\UserProvisioningContract;
+use Qiick\Oidc\Enums\LoginRefusalReasonEnum;
+use Qiick\Oidc\Exceptions\LoginRefusedException;
+use Qiick\Oidc\Models\UserIdentity;
 use Qiick\Oidc\Services\IdentitySessionService;
 use Qiick\Oidc\Services\SsoOnlyModeService;
 use Qiick\Oidc\Services\UserLinkingService;
@@ -192,6 +199,7 @@ class AppServiceProvider extends ServiceProvider
         $this->app->bind(ProviderConfigurationRepositoryContract::class, OidcSettingsRepositoryService::class);
         $this->app->bind(SsoSettingsContract::class, OidcSsoSettingsService::class);
         $this->app->bind(UserProvisioningContract::class, OidcUserProvisioningService::class);
+        $this->app->bind(UserClaimSynchronizationContract::class, RefreshOidcUserService::class);
         $this->app->bind(SecondFactorChallengeContract::class, OidcSecondFactorChallengeService::class);
         $this->app->bind(BreakGlassPolicyContract::class, OidcBreakGlassPolicyService::class);
         $this->app->singleton(DisableTwoFactorAuthentication::class, DisableTwoFactorAuthenticationAction::class);
@@ -235,6 +243,7 @@ class AppServiceProvider extends ServiceProvider
         $this->configureRateLimiting();
         $this->configureActivityRetention();
         $this->registerAuthActivityListeners();
+        $this->guardAutomaticOidcLinks();
         $this->registerAiToolApprovalListeners();
         $this->registerQueueJobLogContextListeners();
         $this->registerResourceRollbackFence();
@@ -245,6 +254,28 @@ class AppServiceProvider extends ServiceProvider
         }
         $this->commands([ImportLegacyOidcSubjectsCommand::class]);
         $this->configureHttpClientStreaming();
+    }
+
+    /** Recheck the matched address under the package's link transaction. */
+    private function guardAutomaticOidcLinks(): void
+    {
+        UserIdentity::creating(function (UserIdentity $identity): void {
+            if ($identity->link_method !== 'auto_link_email') {
+                return;
+            }
+
+            $user = User::query()->lockForUpdate()->find($identity->user_id);
+
+            if ($user === null || ! $user->is_active || ! $user->hasVerifiedEmail()
+                || User::normaliseEmail($user->email) !== $identity->email_at_link) {
+                throw new LoginRefusedException(LoginRefusalReasonEnum::LocalEmailNotVerified);
+            }
+
+            if (! $user->is_password_set_by_email_reset) {
+                app(RevokeUnprovenUserCredentialsAction::class)->execute($user, hasUsablePasswordAfterChange: false);
+                $user->forceFill(['password' => null])->save();
+            }
+        });
     }
 
     /** Run the immutable published Spatie migration with the same configuration as v1.5.5. */
@@ -386,6 +417,10 @@ class AppServiceProvider extends ServiceProvider
         Event::listen(Login::class, function (Login $event): void {
             if (! $event->user instanceof User) {
                 return;
+            }
+
+            if ($event->guard === 'web' && request()->hasSession()) {
+                request()->session()->put(EnsureActiveBrowserUserMiddleware::SESSION_VERSION_KEY, $event->user->getRawOriginal('browser_session_version'));
             }
 
             activity()

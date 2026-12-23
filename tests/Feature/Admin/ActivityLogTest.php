@@ -220,7 +220,12 @@ test('user password is excluded from activity log properties', function () {
 
     $user = User::factory()->create();
     // A logged field changes too: a password-only change is excluded entirely, so it logs nothing.
-    $user->update(['first_name' => 'Renamed', 'password' => Hash::make('new-secret-password')]);
+    $user->forceFill([
+        'first_name' => 'Renamed',
+        'password' => Hash::make('new-secret-password'),
+        'browser_session_version' => '918c0552-0694-4f20-9bcd-e3060219598c',
+        'is_password_set_by_email_reset' => true,
+    ])->save();
 
     $activity = Activity::query()
         ->where('subject_type', User::class)
@@ -234,7 +239,8 @@ test('user password is excluded from activity log properties', function () {
     $encoded = json_encode($activity->attribute_changes?->toArray() ?? []);
 
     expect($encoded)->not->toContain('new-secret-password')
-        ->and($encoded)->not->toContain('password');
+        ->and($encoded)->not->toContain('password')
+        ->and($encoded)->not->toContain('browser_session_version');
 });
 
 test('project settings update writes settings_updated activity', function () {

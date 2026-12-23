@@ -37,6 +37,7 @@ use Database\Seeders\PermissionSeeder;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\URL;
 use Inertia\Testing\AssertableInertia as Assert;
 use Qiick\Access\Contracts\PrincipalDirectoryContract;
 use Qiick\Access\Data\PerimeterRequestData;
@@ -97,8 +98,11 @@ it('preserves a released key for an unverified owner until verification and disa
         request()->attributes->remove('apiAccess');
     }
 
-    $owner->markEmailAsVerified();
-    $this->actingAs($owner->refresh());
+    $verificationLink = URL::temporarySignedRoute('verification.verify', now()->addMinutes(10), [
+        'id' => $owner->id,
+        'hash' => sha1($owner->email),
+    ]);
+    $this->get($verificationLink)->assertRedirect();
     $this->getJson(route('users.index'))->assertOk();
     expect($actors->resolve($read)?->principalId)->toBe($principalId)
         ->and($imported->refresh()->has_legacy_unverified_owner)->toBeFalse()

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Admin;
 
+use App\Actions\SendProvisionedUserVerificationAction;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\StoreUserRequest;
 use App\Http\Requests\Admin\UpdateUserRequest;
@@ -134,6 +135,7 @@ class UserController extends Controller
         ]);
 
         $this->organisations->runInOrganisation($this->organisations->organisation($user), fn () => $this->syncRolesAndGroups($user, $data));
+        app(SendProvisionedUserVerificationAction::class)->execute($user);
 
         return redirect()
             ->route('users.index')
