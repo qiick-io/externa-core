@@ -12,6 +12,7 @@ use App\Services\Api\CollectionPermissionEnforcerService;
 use App\Traits\LogsApplicationActivityTrait;
 use Database\Factories\ApiKeyFactory;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -207,6 +208,25 @@ class ApiKey extends Model
     }
 
     /**
+     * The stored collection limit. Only SQL NULL means every collection: the `array` cast reads a
+     * value that does not decode as null, so such a value is read here as a limit to none.
+     *
+     * @return Attribute<list<string>|null, never>
+     */
+    protected function collectionSlugs(): Attribute
+    {
+        return Attribute::get(static function (?string $stored): ?array {
+            if ($stored === null) {
+                return null;
+            }
+
+            $slugs = json_decode($stored, true);
+
+            return is_array($slugs) ? array_values(array_filter($slugs, is_string(...))) : [];
+        });
+    }
+
+    /**
      * Whether this key may touch the given collection slug.
      * null collection_slugs = unrestricted (legacy).
      */
@@ -373,7 +393,9 @@ class ApiKey extends Model
     /**
      * Whether `$ip` is allowed by this key's `ip_allowlist`.
      *
-     * An empty or null allowlist allows every address. Matching uses
+     * An empty or null allowlist allows every address. The stored JSON is decoded here because the
+     * `array` cast reads a value that does not decode as null: such a value, a JSON `null`, a
+     * lone string or an empty object allows no address. Matching uses
      * {@see IpUtils::checkIp()} so IPv4 and IPv6 single addresses and CIDRs work;
      * a malformed entry never matches (fail closed). An IPv4-mapped IPv6 address
      * (`::ffff:203.0.113.5`, which dual-stack sockets and proxies present) is the
@@ -383,14 +405,20 @@ class ApiKey extends Model
      */
     public function allowsIp(string $ip): bool
     {
-        $allowlist = $this->ip_allowlist;
-        if ($allowlist === null || $allowlist === []) {
+        $storedAllowlist = $this->getAttributes()['ip_allowlist'] ?? null;
+        $allowlist = $storedAllowlist === null ? [] : json_decode((string) $storedAllowlist);
+
+        if ($allowlist === []) {
             return true;
+        }
+
+        if (! is_array($allowlist) && ! is_object($allowlist)) {
+            return false;
         }
 
         $unmappedIp = self::unmappedIpv4($ip);
 
-        foreach ($allowlist as $entry) {
+        foreach ((array) $allowlist as $entry) {
             if (! is_string($entry) || $entry === '') {
                 continue;
             }
