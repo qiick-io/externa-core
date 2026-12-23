@@ -105,6 +105,7 @@ test('callback links existing user by verified email and stores sub', function (
     $user = User::factory()->create([
         'email' => 'sso@example.com',
         'is_active' => true,
+        'is_sso_auto_link_allowed' => true,
     ]);
 
     bindOidcFactory(fakeSocialiteUser());
@@ -114,6 +115,23 @@ test('callback links existing user by verified email and stores sub', function (
 
     $this->assertAuthenticatedAs($user->fresh());
     expect($user->fresh()->oidc_sub)->toBe('sub-abc');
+});
+
+test('automatic linking requires recorded administrator eligibility', function () {
+    enableOidc(['oidc_jit_provisioning' => true]);
+    $user = User::factory()->create(['email' => 'sso@example.com', 'email_verified_at' => now()]);
+
+    expect(fn () => app(OidcUserResolverService::class)->resolve(fakeSocialiteUser()))
+        ->toThrow(ValidationException::class, 'SSO cannot link this account automatically.');
+    expect($user->fresh()->oidc_sub)->toBeNull();
+});
+
+test('changing the email clears administrator eligibility', function () {
+    $user = User::factory()->create(['is_sso_auto_link_allowed' => true]);
+
+    $user->update(['email' => 'changed@example.com']);
+
+    expect($user->fresh()->is_sso_auto_link_allowed)->toBeFalse();
 });
 
 test('callback rejects unknown email when jit off', function () {

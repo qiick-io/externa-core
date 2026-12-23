@@ -9,6 +9,21 @@ Version source of truth: `composer.json` `version` (mirrored in `package.json`).
 
 ## [Unreleased]
 
+## [1.5.13] - 2026-12-23
+
+### Security
+
+- Require delegated administrators to hold the access a restored user account regains, including single, bulk, and AI-assisted restores ([GHSA-qvh8-4hrh-rjrc](https://github.com/qiick-io/externa-core/security/advisories/GHSA-qvh8-4hrh-rjrc)).
+- Return HTTP 403 when a delegated administrator edits an account whose access exceeds their own, including access from archived groups.
+- Require administrator-established local email ownership for new automatic SSO links (GHSA-98xm-x8fg-3772).
+- Update `es-toolkit` to 1.54.0 (GHSA-mc5p-3gj7-h877) and `league/commonmark` to 2.11.1 (GHSA-3jp3-hwvj-8g9p).
+
+### Upgrade notes
+
+- Deploy the patch and run `php artisan externa:upgrade --force` as usual. See [the upgrade guide](UPGRADING.md#1513).
+
+[1.5.13]: https://github.com/qiick-io/externa-core/compare/v1.5.12...v1.5.13
+
 ## [1.5.12] - 2026-12-22
 
 ### Security

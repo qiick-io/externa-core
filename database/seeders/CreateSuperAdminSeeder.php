@@ -29,6 +29,10 @@ class CreateSuperAdminSeeder extends Seeder
             ],
         );
 
+        if ($user->wasRecentlyCreated) {
+            $user->forceFill(['is_sso_auto_link_allowed' => true])->save();
+        }
+
         $user->syncRoles([RoleEnum::SuperAdmin->value]);
     }
 }

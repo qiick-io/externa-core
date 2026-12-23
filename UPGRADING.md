@@ -3,6 +3,16 @@
 Operator notes that do not belong in the Keep a Changelog file. Each release that needs an
 extra warning gets a short section here; the full upgrade steps stay in `CHANGELOG.md`.
 
+## 1.5.13
+
+From 1.5.12, deploy the patch and run `php artisan externa:upgrade --force` to add the SSO linking eligibility column before resuming web traffic. Rebuild any configuration cache and restart the web and queue workers as part of the rollout.
+
+Existing SSO links and password sign-in continue to work. Accounts created by administrators after the upgrade can be linked automatically while their original email address stays the same. Self-registered accounts and older accounts without recorded administrator provenance must use password sign-in or ask an administrator for help.
+
+Review existing SSO links where public registration was enabled. For links that cannot be confirmed, verify ownership and rotate local credentials, including associated sessions and tokens, before restoring access.
+
+Use an instance administrator to restore accounts whose permissions exceed those of the delegated administrator. If a bulk selection includes such an account, ask an instance administrator to restore it or select only accounts within your access. Delegated administrators now receive HTTP 403 when they edit an account whose access exceeds their own, including access the account would regain if an archived group were restored.
+
 ## 1.5.12
 
 From 1.5.11, deploy the new code and run `php artisan externa:upgrade --force` as usual. Rebuild any configuration cache and restart the web and queue workers as part of the rollout. This patch makes no schema or dependency changes.

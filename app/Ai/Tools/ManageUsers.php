@@ -181,7 +181,8 @@ class ManageUsers implements Approvable, ClassifiesToolActionsContract, Tool
             return 'Error: A user with this username already exists.';
         }
 
-        $user = User::query()->create([
+        $user = User::query()->forceCreate([
+            'is_sso_auto_link_allowed' => true,
             'first_name' => $firstName,
             'last_name' => trim((string) $request->string('last_name')) ?: null,
             'email' => $email,
@@ -369,12 +370,18 @@ class ManageUsers implements Approvable, ClassifiesToolActionsContract, Tool
     /**
      * Only super-admins may modify, delete, or restore a super-admin account (UserPolicy).
      *
-     * Runs after requirePermission() has checked the ability's permission, so a denial
-     * here is the super-admin protection.
+     * Runs after requirePermission() has checked the ability's permission, so a denial here is
+     * the super-admin protection or, for a restore, access the caller does not hold.
      */
     private function superAdminTargetError(string $ability, User $user): ?string
     {
-        if (Gate::forUser($this->authenticatedUser())->inspect($ability, $user)->denied()) {
+        $actor = $this->authenticatedUser();
+
+        if (Gate::forUser($actor)->inspect($ability, $user)->denied()) {
+            if ($ability === 'restore' && ! app(SuperAdminGuardService::class)->isProtectedFrom($actor, $user)) {
+                return 'Error: You can only restore an account whose access you hold.';
+            }
+
             return 'Error: Only a super-admin can modify a super-admin account.';
         }
 

@@ -125,6 +125,7 @@ test('authorized users can create update and sync roles and groups', function ()
     $created = User::query()->where('email', 'new.person@example.com')->first();
 
     expect($created)->not->toBeNull()
+        ->and($created->is_sso_auto_link_allowed)->toBeFalse()
         ->and($created->hasRole('editor'))->toBeTrue()
         ->and($created->groups()->pluck('user_groups.id')->all())->toBe([$group->id]);
 
@@ -211,11 +212,19 @@ test('super admin can manage users without explicit permissions', function () {
 
     $this->get(route('users.index'))->assertOk();
 
+    $role = Role::query()->firstOrCreate([
+        'name' => 'editor',
+        'guard_name' => config('auth.defaults.guard', 'web'),
+    ]);
+
     $this->post(route('users.store'), [
         'first_name' => 'Super',
         'email' => 'super.created@example.com',
         'password' => 'password',
-    ])->assertRedirect(route('users.index'));
+        'role_ids' => [$role->id],
+    ])->assertSessionHasNoErrors()->assertRedirect(route('users.index'));
+
+    expect(User::query()->where('email', 'super.created@example.com')->sole()->is_sso_auto_link_allowed)->toBeTrue();
 });
 
 test('users index returns json for multi-select pickers', function () {

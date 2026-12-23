@@ -8,6 +8,7 @@ use App\Enums\RoleEnum;
 use App\Models\Role;
 use App\Models\User;
 use App\Services\Settings\Project\ProjectSecuritySettingsService;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Laravel\Socialite\Contracts\User as SocialiteUser;
@@ -52,18 +53,9 @@ class OidcUserResolverService
             return $this->assertActive($bySub);
         }
 
-        $byEmail = User::query()->where('email', $email)->first();
+        $byEmail = DB::transaction(fn (): ?User => $this->linkExistingUser($email, $sub));
         if ($byEmail !== null) {
-            $user = $this->assertActive($byEmail);
-            if ($user->oidc_sub === null || $user->oidc_sub === '') {
-                $user->forceFill(['oidc_sub' => $sub])->save();
-            } elseif ($user->oidc_sub !== $sub) {
-                throw ValidationException::withMessages([
-                    'email' => __('This account is already linked to a different SSO identity.'),
-                ]);
-            }
-
-            return $user;
+            return $byEmail;
         }
 
         if (! $this->securitySettings->isOidcJitProvisioningEnabled()) {
@@ -89,6 +81,41 @@ class OidcUserResolverService
         $user->forceFill(['email_verified_at' => now()])->save();
 
         $this->assignDefaultRole($user);
+
+        return $user;
+    }
+
+    /**
+     * Lock the account so its email and eligibility cannot change while it is linked.
+     */
+    private function linkExistingUser(string $email, string $sub): ?User
+    {
+        $user = User::query()->where('email', $email)->lockForUpdate()->first();
+
+        if ($user === null) {
+            return null;
+        }
+
+        $this->assertActive($user);
+
+        if ($user->oidc_sub === $sub) {
+            return $user;
+        }
+
+        if ($user->oidc_sub !== null && $user->oidc_sub !== '') {
+            throw ValidationException::withMessages([
+                'email' => __('This account is already linked to a different SSO identity.'),
+            ]);
+        }
+
+        // Legacy email_verified_at also includes registrations where verification was disabled.
+        if (! $user->is_sso_auto_link_allowed) {
+            throw ValidationException::withMessages([
+                'email' => __('SSO cannot link this account automatically. Sign in with your password or contact an administrator.'),
+            ]);
+        }
+
+        $user->forceFill(['oidc_sub' => $sub])->save();
 
         return $user;
     }

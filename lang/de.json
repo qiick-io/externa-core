@@ -153,6 +153,7 @@
     "SSO login failed. Try again or use email and password.": "SSO-Anmeldung fehlgeschlagen. Versuchen Sie es erneut oder nutzen Sie E-Mail und Passwort.",
     "SSO login failed: missing email claim.": "SSO-Anmeldung fehlgeschlagen: E-Mail-Claim fehlt.",
     "SSO login failed: missing subject claim.": "SSO-Anmeldung fehlgeschlagen: Subject-Claim fehlt.",
+    "SSO cannot link this account automatically. Sign in with your password or contact an administrator.": "SSO kann dieses Konto nicht automatisch verknüpfen. Melden Sie sich mit Ihrem Passwort an oder wenden Sie sich an einen Administrator.",
     "SSO login requires a verified email from the identity provider.": "SSO-Anmeldung erfordert eine verifizierte E-Mail vom Identity Provider.",
     "SVG uploads are disabled. Enable SVG in Files project settings to allow them (XSS risk).": "SVG-Uploads sind deaktiviert. Aktivieren Sie SVG in den Files-Projekteinstellungen (XSS-Risiko).",
     "Save a draft before scheduling publish.": "Speichern Sie einen Entwurf, bevor Sie die Veröffentlichung planen.",
