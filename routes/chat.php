@@ -30,7 +30,7 @@ Route::middleware([
     'verified',
     'permission:'.PermissionEnum::CanShowChat->value,
     EmitStandaloneChatDeprecationHeadersMiddleware::class,
-])->prefix('chat')->name('chat.')->group(function (): void {
+])->prefix('chat')->name('chat.')->whereUuid('attachment')->group(function (): void {
     Route::get('/', [ChatPageController::class, 'index'])->name('index');
 
     Route::get('/threads', [ChatHubController::class, 'threads'])->name('threads.index');
@@ -50,15 +50,19 @@ Route::middleware([
         ->whereUuid('chat')
         ->name('messages.store');
     Route::patch('/{chat}/messages/{message}', [ChatMessageController::class, 'update'])
+        ->whereNumber('message')
         ->whereUuid('chat')
         ->name('messages.update');
     Route::delete('/{chat}/messages/{message}', [ChatMessageController::class, 'destroy'])
+        ->whereNumber('message')
         ->whereUuid('chat')
         ->name('messages.destroy');
     Route::put('/{chat}/messages/{message}/pin', [ChatMessageController::class, 'pin'])
+        ->whereNumber('message')
         ->whereUuid('chat')
         ->name('messages.pin');
     Route::post('/{chat}/messages/{message}/reactions', [ChatMessageReactionController::class, 'react'])
+        ->whereNumber('message')
         ->whereUuid('chat')
         ->name('messages.react');
     Route::get('/{chat}/mentions', [ChatThreadActivityController::class, 'mentions'])

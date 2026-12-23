@@ -49,7 +49,7 @@ it('lists database sessions when the session driver is database', function (): v
         ->and($sessions[0]->platform)->toBe('macOS');
 });
 
-it('revokes another browser session and keeps the current one', function (): void {
+it('revokes another browser session and keeps the current one', function (bool $shouldRevokeAllOthers): void {
     Config::set('session.driver', 'database');
     Config::set('session.connection', null);
     Config::set('session.table', 'sessions');
@@ -66,10 +66,17 @@ it('revokes another browser session and keeps the current one', function (): voi
         'last_activity' => now()->subHour()->getTimestamp(),
     ]);
 
+    $url = $shouldRevokeAllOthers
+        ? route('sessions.destroy-others')
+        : route('sessions.destroy', app(BrowserSessionService::class)->publicId($otherSessionId));
+
     $this->actingAs($user)
         ->withSession(['auth.password_confirmed_at' => time()])
-        ->delete(route('sessions.destroy-others'))
+        ->delete($url)
         ->assertRedirect(route('sessions.index'));
 
     expect(DB::table('sessions')->where('id', $otherSessionId)->exists())->toBeFalse();
-});
+})->with([
+    'one session' => [false],
+    'all other sessions' => [true],
+]);

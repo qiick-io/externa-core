@@ -45,7 +45,9 @@ class RepairAiSyncSourceCommand extends Command
             return self::SUCCESS;
         }
 
-        $source = AiSyncSource::query()->find((int) $id);
+        $identifier = (string) $id;
+        $sourceId = ctype_digit($identifier) ? filter_var(ltrim($identifier, '0') ?: '0', FILTER_VALIDATE_INT) : false;
+        $source = $sourceId === false ? null : AiSyncSource::query()->find($sourceId);
 
         if ($source === null) {
             $this->error("Sync source #{$id} not found.");
