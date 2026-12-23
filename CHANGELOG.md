@@ -20,6 +20,7 @@ Version source of truth: `composer.json` `version` (mirrored in `package.json`).
 ### Security
 
 - Files in private folders no longer end up on the public `assets` disk when a public file has the same content, when they are copied from a public folder, or when the folder becomes private during a chunked upload. Uploads now share stored bytes only on the same disk.
+- **Collections outside a role's grants.** A role with grants on some collections and global collection permissions could read the fields of every other collection, rename it, change its fields and layout, delete or restore it, and overwrite singleton content. The assistant could do the same, copy sample items and import rows. These actions now need the matching grant on that collection, and relation pickers list only readable collections. Roles without any collection grant are unchanged (GHSA-8vmc-7fxx-h8cp).
 
 ### Upgrade notes
 

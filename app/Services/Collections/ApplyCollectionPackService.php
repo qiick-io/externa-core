@@ -6,6 +6,7 @@ use App\Enums\FieldTypeEnum;
 use App\Models\Collection;
 use App\Services\Collections\CollectionPacks\CollectionPackRegistryService;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
 use InvalidArgumentException;
 
 /**
@@ -64,6 +65,8 @@ final class ApplyCollectionPackService
             $createdCollection = false;
 
             if ($existing instanceof Collection) {
+                // The pack adds fields, so an existing collection needs the same grant as the field builder.
+                Gate::authorize('updateDefinition', $existing);
                 $collection = $existing;
             } else {
                 $collection = Collection::query()->create([

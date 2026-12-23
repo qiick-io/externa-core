@@ -5,12 +5,17 @@ namespace App\Ai\Concerns;
 use App\Actions\Collections\CreateCollectionItemAction;
 use App\Actions\Collections\UpdateCollectionItemAction;
 use App\Data\Collections\CollectionItemWriteData;
+use App\Enums\CollectionPermissionActionEnum;
 use App\Enums\FieldTypeEnum;
 use App\Models\Collection;
 use App\Models\CollectionField;
+use App\Models\User;
+use App\Services\Api\CollectionPermissionEnforcerService;
+use App\Services\Authorization\PolicyRequestResolverService;
 use App\Services\Collections\CollectionItemValuesAssemblerService;
 use App\Services\Search\MeilisearchSyncDispatcherService;
 use App\Services\Webhooks\OutboundWebhookDispatcherService;
+use Illuminate\Http\Request;
 use Illuminate\Support\Str;
 use Throwable;
 
@@ -65,6 +70,31 @@ trait ImportsCollectionRecordsTrait
     }
 
     /**
+     * Why the signed-in user may not import these rows into an existing collection, or null.
+     * New columns change the field definitions, and an upsert changes stored items.
+     *
+     * @param  list<array<string, string>>  $rows
+     */
+    protected function importDenial(Collection $collection, array $rows, string $upsertKey = ''): ?string
+    {
+        $user = auth()->user();
+        $request = app(PolicyRequestResolverService::class)->forUser($user instanceof User ? $user : null);
+        $permissions = app(CollectionPermissionEnforcerService::class);
+
+        if (! $permissions->allowsWithinCollectionGrants($request, $collection, CollectionPermissionActionEnum::Read)) {
+            return 'Error: Collection not found.';
+        }
+
+        $headers = array_filter(array_map(trim(...), array_map(strval(...), array_keys(array_merge(...$rows)))));
+        $hasNewFields = array_filter($headers, fn (string $header): bool => ! $this->headerMatchesExistingField($header, $collection)) !== [];
+        $isAllowed = $permissions->allowsWithinCollectionGrants($request, $collection, CollectionPermissionActionEnum::Create)
+            && (($upsertKey === '' && ! $hasNewFields)
+                || $permissions->allowsWithinCollectionGrants($request, $collection, CollectionPermissionActionEnum::Update));
+
+        return $isAllowed ? null : 'Error: This action is unauthorized for the collection.';
+    }
+
+    /**
      * @param  list<string|null>  $headerRow
      * @param  list<array<string, string>>  $sampleRows
      * @return list<string> created field names
@@ -114,6 +144,8 @@ trait ImportsCollectionRecordsTrait
      * Import rows already keyed by source labels (CSV headers or JSON keys).
      *
      * @param  list<array<string, string>>  $rows
+     * @param  Request|null  $enforcedFor  Whose field and item rules each row must respect. Null for a
+     *                                     signed webhook and for a collection this import just created.
      * @return array{
      *     mapped_headers: list<string>,
      *     fields_created: list<string>,
@@ -128,6 +160,7 @@ trait ImportsCollectionRecordsTrait
         array $rows,
         int $maxRows,
         string $upsertKey = '',
+        ?Request $enforcedFor = null,
     ): array {
         /** @var array<string, true> $headerSet */
         $headerSet = [];
@@ -171,6 +204,7 @@ trait ImportsCollectionRecordsTrait
             $assembler,
             $createAction,
             $updateAction,
+            $enforcedFor,
         ): array {
             return MeilisearchSyncDispatcherService::withoutMeilisearch(function () use (
                 $collection,
@@ -182,6 +216,7 @@ trait ImportsCollectionRecordsTrait
                 $assembler,
                 $createAction,
                 $updateAction,
+                $enforcedFor,
             ): array {
                 $created = 0;
                 $updated = 0;
@@ -239,6 +274,15 @@ trait ImportsCollectionRecordsTrait
                             ? ($existingByUpsertValue[(string) $upsertValue] ?? null)
                             : null;
                         $isUpdate = $item !== null;
+
+                        if ($enforcedFor !== null) {
+                            $permissions = app(CollectionPermissionEnforcerService::class);
+                            $permissions->assertWritableFields($enforcedFor, $collection, $data, $isUpdate ? 'update' : 'create');
+
+                            if ($isUpdate) {
+                                $permissions->assertItemWritable($enforcedFor, $collection, $item);
+                            }
+                        }
 
                         if ($isUpdate) {
                             $data = array_replace($assembler->assemble($item), $data);

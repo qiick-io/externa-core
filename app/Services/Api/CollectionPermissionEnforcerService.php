@@ -169,6 +169,41 @@ class CollectionPermissionEnforcerService
     }
 
     /**
+     * Whether the actor's collection grants leave room for the action, such as a change to the
+     * collection's settings, fields or layout.
+     *
+     * The caller has already checked the global permission. Once a role holds grants on some
+     * collections, the actor also needs the matching grant on this one; a role without any
+     * collection grant keeps the reach of its global permission. Under an API key both the key's
+     * role and its owner must pass.
+     */
+    public function allowsWithinCollectionGrants(
+        Request $request,
+        Collection $collection,
+        CollectionPermissionActionEnum $action,
+    ): bool {
+        $access = $request->attributes->get('apiAccess');
+        $user = $request->user();
+
+        if ($access instanceof ApiAccessData) {
+            $apiKey = $access->apiKey;
+            $isRoleScoped = $this->guard->matrixForRole($access->roleId()) !== [];
+
+            if ($apiKey === null
+                || ! $apiKey->allowsCollectionSlug((string) $collection->slug)
+                || ! $apiKey->allowsCollectionAction($action)
+                || ($isRoleScoped && ! $this->guard->allows($access->roleId(), (int) $collection->id, $action))) {
+                return false;
+            }
+
+            $user = $apiKey->owner;
+        }
+
+        return $user instanceof User
+            && (! $this->userHasAnyCollectionGrant($user) || $this->userAllowsCollectionAction($user, $collection, $action));
+    }
+
+    /**
      * Soft collection Read check (API role grant or admin user Read / Spatie-only).
      */
     public function isCollectionReadable(Request $request, Collection $collection): bool

@@ -31,6 +31,10 @@ Run the same command if making a file or folder private ends with an error. The 
 
 **Public copies.** If a public file has the same content as a file you make private, the public file keeps its copy and its link still works. The same applies while such a file is in the trash. To take the content offline, make every copy private or delete it permanently.
 
+**Collection grants now cover the collection itself.** Once a role has grants on some collections, its members need the matching grant on a collection to work on its settings: Read to open its fields, Update to change settings, fields, layout and singleton content or to restore it, and Delete to delete it. Before, the global collection permissions were enough for every collection. Roles without any collection grant and super-admins are unchanged. The same holds for API keys: a key whose role has grants on some collections can add fields to a collection it just created only after you grant that collection in **Settings → Roles**.
+
+Review the activity log for collections or fields that members of such roles changed, created or deleted without a grant.
+
 ## 1.5.14
 
 Deploy the patch and run `php artisan externa:upgrade --force` to add credential ownership tracking before resuming web traffic. Restart web and queue workers after deploying.
