@@ -11,6 +11,7 @@ use App\Ai\Tools\ManageUsers;
 use App\Enums\FieldTypeEnum;
 use App\Enums\FileTypeEnum;
 use App\Enums\PermissionEnum;
+use App\Models\Activity;
 use App\Models\Collection;
 use App\Models\CollectionField;
 use App\Models\CollectionItem;
@@ -23,7 +24,6 @@ use Laravel\Ai\Enums\MessageStatus;
 use Laravel\Ai\Models\Conversation;
 use Laravel\Ai\Models\ConversationMessage;
 use Laravel\Ai\Tools\Request;
-use Spatie\Activitylog\Models\Activity;
 
 beforeEach(function () {
     // These tests exercise destructive and security actions, off by default since #766.

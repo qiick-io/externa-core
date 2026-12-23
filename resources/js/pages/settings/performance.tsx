@@ -16,6 +16,7 @@ import { Separator } from '@/components/ui/separator';
 import AppLayout from '@/layouts/app-layout';
 import SettingsLayout from '@/layouts/settings/layout';
 import { edit as editPerformance } from '@/routes/performance';
+import { edit as editProfile } from '@/routes/profile';
 import type { BreadcrumbItem } from '@/types';
 
 type FlushAction = {
@@ -74,6 +75,7 @@ export default function PerformanceSettingsPage({
     const [flushing, setFlushing] = useState<string | null>(null);
 
     const breadcrumbs: BreadcrumbItem[] = [
+        { title: t('settings.layout.title'), href: editProfile() },
         {
             title: t('settings.performance.breadcrumb'),
             href: editPerformance(),

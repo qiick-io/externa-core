@@ -5,12 +5,14 @@ declare(strict_types=1);
 /**
  * Console commands and scheduled maintenance tasks.
  *
- * Schedules clean up activity logs, stale uploads/zips, AI attachments, sync sources,
+ * Schedules purge the activity log, clean up stale uploads/zips, AI attachments, sync sources,
  * and collection item revisions past retention limits, and warn about expiring API keys.
  */
 
+use App\Actions\PruneActivityLogAction;
 use App\Services\Authorization\ResourceGrantRollbackService;
 use App\Services\InstanceHealthService;
+use App\Services\Users\UserErasureService;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Schedule;
@@ -20,7 +22,14 @@ Artisan::command('inspire', function () {
 })->purpose('Display an inspiring quote');
 
 Schedule::when(static fn (): bool => ! app(ResourceGrantRollbackService::class)->requiresIntersection())->group(function (): void {
-    Schedule::command('activitylog:clean')->daily();
+    // The purge of laravel-audit with the policy of Settings → General. Scheduled here, with the package's
+    // own schedule off (config/audit.php), to record the result of each run. The package bounds each run
+    // (20,000 rows and 30 seconds), ActivityPurgeLimitService stops a blocked one, and the next one continues.
+    // The overlap lock expires after 10 minutes, well past the longest run, in case a run is killed.
+    Schedule::call(fn () => app(PruneActivityLogAction::class)->execute())
+        ->name('activity:prune')->dailyAt('03:00')->timezone('UTC')->withoutOverlapping(10)->onOneServer();
+    Schedule::call(fn () => app(UserErasureService::class)->resumeHeld())
+        ->name('erasure:resume-held')->daily()->withoutOverlapping()->onOneServer();
     Schedule::command('files:cleanup-uploads')->hourly();
     Schedule::command('files:cleanup-zips')->hourly();
     Schedule::command('ai:cleanup-attachments')->daily();

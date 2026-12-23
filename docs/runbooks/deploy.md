@@ -31,7 +31,7 @@ migrating, then open the printed link in the browser. See [First-run setup](../i
 
 ## Rollback
 
-- **Code only** (the new release broke something, its migrations were expand-only, F21): put the previous release back, `composer install --no-dev`, `php artisan optimize:clear`, `php artisan queue:restart`. The schema stays; the previous release works with it.
+- **Code only** (the new release broke something, its migrations were expand-only, F21): put the previous release back, `composer install --no-dev`, `php artisan optimize:clear`, `php artisan queue:restart`. The schema stays; the previous release works with it. After a rollback from 1.6.0, read [the activity log note](../../UPGRADING.md#activity-log-retention-and-audit-schema).
 - **Code and data** (a migration damaged data, or the release contracted a column): put the app in maintenance mode (`php artisan down`), restore the backup taken in step 1 (`backup.md`), put the previous release back, `php artisan up`.
 
 **From 1.6.0, roll back to 1.5.11 or a later 1.5 patch only.** 1.5.10 and older cannot verify the Argon2id hashes 1.6.0 writes (Laravel's default makes the bcrypt hasher throw on them), so those users would be locked out. While 1.5 and 1.6.0 run side by side, pause password writes (see UPGRADING.md).

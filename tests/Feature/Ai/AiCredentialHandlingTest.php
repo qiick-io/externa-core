@@ -5,10 +5,12 @@ declare(strict_types=1);
 use App\Ai\Agents\AppAssistant;
 use App\Ai\Tools\ManageUsers;
 use App\Enums\PermissionEnum;
+use App\Models\Activity;
 use App\Models\User;
 use App\Services\Ai\AiToolApprovalService;
 use App\Services\Ai\AiToolArgumentAllowlistService;
 use Database\Seeders\PermissionSeeder;
+use Illuminate\Auth\Notifications\VerifyEmail;
 use Illuminate\JsonSchema\JsonSchemaTypeFactory;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
@@ -21,7 +23,6 @@ use Laravel\Ai\Responses\Data\ToolCall;
 use Laravel\Ai\Streaming\Events\ToolInputDelta;
 use Laravel\Ai\Streaming\Events\ToolInputError;
 use Laravel\Ai\Tools\Request;
-use Spatie\Activitylog\Models\Activity;
 
 const AI_CREDENTIAL_PASSWORD = 'harbour-lantern-copper';
 
@@ -80,15 +81,18 @@ function createUserThroughAi(string $email = 'ai.created@example.com'): array
     ])), true);
 }
 
-it('creates a user without a password and sends no email', function () {
+it('creates an unverified user without a password and sends only mailbox verification', function () {
     Notification::fake();
 
     $result = createUserThroughAi();
+    $user = User::query()->where('email', 'ai.created@example.com')->sole();
 
     expect($result['ok'] ?? null)->toBeTrue()
         ->and($result['password_setup'] ?? '')->toContain('Forgot password')
-        ->and(User::query()->where('email', 'ai.created@example.com')->value('password'))->toBeNull();
-    Notification::assertNothingSent();
+        ->and($user->password)->toBeNull()
+        ->and($user->hasVerifiedEmail())->toBeFalse();
+    Notification::assertSentTo($user, VerifyEmail::class);
+    Notification::assertCount(1);
 });
 
 it('stores a call without an undeclared argument and refuses it when the approval resumes it', function () {

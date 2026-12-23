@@ -1158,23 +1158,27 @@ it('keeps the only passkey break-glass sign-in available during account recovery
         ->and($passkey->fresh())->not->toBeNull();
 })->with(['reset', 'verification']);
 
-it('keeps the only break-glass factors when a profile email change would clear them', function () {
+it('keeps the only break-glass factors when a self-service email change would clear them', function (string $surface) {
     enableOidc(['oidc_only' => true]);
     $this->withoutMiddleware(RequireSensitiveIdentityMiddleware::class);
     $administrator = User::factory()->withTwoFactor()->create()->assignRole(RoleEnum::SuperAdmin->value);
     $email = $administrator->email;
 
-    $this->actingAs($administrator)->patch(route('profile.update'), [
-        'first_name' => $administrator->first_name,
-        'email' => 'updated@example.test',
-        'locale' => 'en',
-        'timezone' => 'UTC',
-    ])->assertSessionHasErrors('email');
+    $this->actingAs($administrator)->call(
+        $surface === 'profile' ? 'PATCH' : 'PUT',
+        $surface === 'profile' ? route('profile.update') : route('users.update', $administrator),
+        [
+            'first_name' => $administrator->first_name,
+            'email' => 'updated@example.test',
+            'locale' => 'en',
+            'timezone' => 'UTC',
+        ],
+    )->assertSessionHasErrors('email');
 
     expect($administrator->refresh()->email)->toBe($email)
         ->and($administrator->hasVerifiedEmail())->toBeTrue()
         ->and($administrator->hasEnabledTwoFactorAuthentication())->toBeTrue();
-});
+})->with(['profile', 'user administration']);
 
 it('refuses operator recovery that would clear the only break-glass TOTP', function () {
     enableOidc(['oidc_only' => true]);
@@ -1257,6 +1261,51 @@ it('refuses bulk delete of the last break-glass admin while SSO-only is active',
     expect($breakGlass->fresh()->trashed())->toBeFalse()
         ->and($bystander->fresh()->trashed())->toBeFalse();
 });
+
+it('applies the self-service email rules to AI ManageUsers', function (bool $hasOtherBreakGlass) {
+    config(['ai.tools.destructive_enabled' => true]);
+    enableOidc(['oidc_only' => true]);
+    $administrator = User::factory()->withTwoFactor()->create()->assignRole(RoleEnum::SuperAdmin->value);
+    $email = $administrator->email;
+    $secret = $administrator->two_factor_secret;
+    $recoveryCodes = $administrator->two_factor_recovery_codes;
+    $passkey = $administrator->passkeys()->create([
+        'name' => 'Administrator key',
+        'credential_id' => 'ai-email-change-key',
+        'credential' => ['publicKeyCredentialId' => 'ai-email-change-key'],
+    ]);
+
+    if ($hasOtherBreakGlass) {
+        User::factory()->withTwoFactor()->create()->assignRole(RoleEnum::SuperAdmin->value);
+    }
+
+    $this->actingAs($administrator);
+    $result = (string) (new ManageUsers)->handle(new Request([
+        'action' => 'update',
+        'user_id' => $administrator->id,
+        'email' => 'updated@example.test',
+    ]));
+
+    $administrator->refresh();
+
+    if ($hasOtherBreakGlass) {
+        expect($result)->toContain('"ok": true')
+            ->and($administrator->email)->toBe('updated@example.test')
+            ->and($administrator->hasVerifiedEmail())->toBeFalse()
+            ->and($administrator->two_factor_secret)->toBeNull()
+            ->and($administrator->two_factor_confirmed_at)->toBeNull()
+            ->and($administrator->two_factor_recovery_codes)->toBeNull()
+            ->and($passkey->fresh())->toBeNull();
+    } else {
+        expect($result)->toStartWith('Error: SSO-only mode needs an active super-admin')
+            ->and($administrator->email)->toBe($email)
+            ->and($administrator->hasVerifiedEmail())->toBeTrue()
+            ->and($administrator->hasEnabledTwoFactorAuthentication())->toBeTrue()
+            ->and($administrator->two_factor_secret)->toBe($secret)
+            ->and($administrator->two_factor_recovery_codes)->toBe($recoveryCodes)
+            ->and($passkey->fresh())->not->toBeNull();
+    }
+})->with(['another break-glass admin' => true, 'only break-glass admin' => false]);
 
 it('refuses AI ManageUsers delete of the last break-glass admin while SSO-only is active', function () {
     config(['ai.tools.destructive_enabled' => true]);

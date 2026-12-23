@@ -10,6 +10,7 @@ use App\Events\ItemChatMessageCreatedEvent;
 use App\Events\ItemChatMessageDeletedEvent;
 use App\Events\ItemChatMessageUpdatedEvent;
 use App\Events\ItemChatReactionToggledEvent;
+use App\Models\Activity;
 use App\Models\Collection;
 use App\Models\CollectionField;
 use App\Models\CollectionItem;
@@ -31,7 +32,6 @@ use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia;
-use Spatie\Activitylog\Models\Activity;
 
 beforeEach(function () {
     $this->seed(PermissionSeeder::class);
@@ -718,7 +718,7 @@ test('editing and pinning a chat message write activity log entries', function (
     $edited = Activity::query()->where('log_name', 'chat')->where('event', 'chat_message_edited')->sole();
 
     expect($edited->causer_id)->toBe($user->id)
-        ->and($edited->properties->except(['ip', 'user_agent'])->sortKeys()->all())->toBe([
+        ->and($edited->properties->except(['ip', 'user_agent', 'actor_kind'])->sortKeys()->all())->toBe([
             'body_length' => 14,
             'changed_fields' => ['body'],
             'chat_id' => (string) CollectionItemChatMessage::query()->findOrFail($messageId)->chat_id,

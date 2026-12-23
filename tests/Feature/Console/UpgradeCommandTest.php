@@ -13,6 +13,7 @@ use Illuminate\Support\Facades\Process;
  * per-process array cache so `externa:upgrade` tests cannot 503 siblings.
  */
 beforeEach(function (): void {
+    useSharedLockStore();
     config([
         'app.maintenance.driver' => 'cache',
         'app.maintenance.store' => 'array',
@@ -37,6 +38,15 @@ it('refuses production without --force', function () {
 
     $this->artisan(UpgradeCommand::class)
         ->expectsOutputToContain('Refusing to run in production without --force.')
+        ->assertFailed();
+});
+
+it('stops before the first migration when the cache store has no shared locks', function (): void {
+    config(['cache.default' => 'array']);
+
+    $this->artisan(UpgradeCommand::class, ['--force' => true])
+        ->expectsOutputToContain('No migration was applied. The activity log purge needs a cache store with shared locks')
+        ->doesntExpectOutputToContain('Running migrate')
         ->assertFailed();
 });
 

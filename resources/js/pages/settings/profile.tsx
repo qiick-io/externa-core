@@ -130,6 +130,7 @@ export default function Profile({
     ]);
 
     const breadcrumbs: BreadcrumbItem[] = [
+        { title: t('settings.layout.title'), href: edit() },
         {
             title: t('settings.profile.breadcrumb'),
             href: edit(),
@@ -291,11 +292,16 @@ export default function Profile({
                                                 }
                                                 aria-describedby={
                                                     errors.email
-                                                        ? 'email-error'
-                                                        : undefined
+                                                        ? 'email-change-warning email-error'
+                                                        : 'email-change-warning'
                                                 }
                                             />
 
+                                            <FieldDescription id="email-change-warning">
+                                                {t(
+                                                    'settings.profile.emailChangeWarning',
+                                                )}
+                                            </FieldDescription>
                                             <FieldError id="email-error">
                                                 {errors.email}
                                             </FieldError>

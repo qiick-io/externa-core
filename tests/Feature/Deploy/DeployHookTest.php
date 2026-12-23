@@ -5,6 +5,7 @@ declare(strict_types=1);
 use App\Enums\FieldTypeEnum;
 use App\Enums\PermissionEnum;
 use App\Jobs\DeliverDeployHookJob;
+use App\Models\Activity;
 use App\Models\Collection;
 use App\Models\CollectionField;
 use App\Models\User;
@@ -16,7 +17,6 @@ use Database\Seeders\PermissionSeeder;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
-use Spatie\Activitylog\Models\Activity;
 
 beforeEach(function () {
     $this->seed(PermissionSeeder::class);

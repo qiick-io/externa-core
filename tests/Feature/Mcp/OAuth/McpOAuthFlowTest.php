@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Enums\PermissionEnum;
 use App\Enums\RoleEnum;
+use App\Models\Activity;
 use App\Models\ApiKey;
 use App\Models\Collection;
 use App\Models\Role;
@@ -14,7 +15,6 @@ use Database\Seeders\RoleSeeder;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Testing\TestResponse;
 use Laravel\Passport\Token;
-use Spatie\Activitylog\Models\Activity;
 use Tests\Support\McpOAuthTestHelpers as OAuth;
 
 /**
@@ -429,7 +429,7 @@ describe('the audit trail', function (): void {
         expect($entry->causer_id)->toBe($this->user->id)
             ->and($entry->subject_id)->toBe($issued['grant']->id)
             ->and($entry->properties->get('name'))->toBe('Claude')
-            ->and($entry->properties->get('oauth_client_id'))->toBe($issued['client_id'])
+            ->and($entry->properties->get('client_id'))->toBe($issued['client_id'])
             ->and($entry->properties->get('redirect_host'))->toBe('claude.ai')
             ->and($entry->properties->get('scopes'))->toBe(['collections:read'])
             ->and($entry->properties->get('role_id'))->toBe($this->role->id);
@@ -444,7 +444,7 @@ describe('the audit trail', function (): void {
         $toolEntries = Activity::query()->where('log_name', 'ai')->where('event', 'ai_tool')->get();
 
         expect($toolEntries)->not->toBeEmpty()
-            ->and($toolEntries->map(fn (Activity $entry): mixed => $entry->properties->get('api_key_id'))->unique()->all())->toBe([$issued['grant']->id])
+            ->and($toolEntries->map(fn (Activity $entry): mixed => $entry->properties->get('api_key_id'))->unique()->all())->toBe([$issued['grant']->uuid])
             ->and($toolEntries->map(fn (Activity $entry): mixed => $entry->properties->get('oauth_client_id'))->unique()->all())->toBe([$issued['client_id']])
             ->and($toolEntries->map(fn (Activity $entry): mixed => $entry->properties->get('oauth_client_name'))->unique()->all())->toBe(['Claude']);
     });

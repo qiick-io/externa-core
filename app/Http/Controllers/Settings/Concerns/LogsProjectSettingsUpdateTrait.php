@@ -13,7 +13,7 @@ trait LogsProjectSettingsUpdateTrait
     /**
      * @param  array<string, mixed>  $values
      * @param  list<string>  $secretKeys
-     * @param  array<string, array{old: bool, new: bool}>  $changes  boolean switches that changed, logged with their values
+     * @param  array<string, array{old: bool|int|null, new: bool|int|null}>  $changes  switches and numbers that changed, logged with their values
      */
     protected function logProjectSettingsUpdate(
         Request $request,

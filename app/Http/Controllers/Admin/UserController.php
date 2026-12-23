@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Admin;
 
 use App\Actions\SendProvisionedUserVerificationAction;
+use App\Actions\Users\UpdateOwnProfileAction;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\StoreUserRequest;
 use App\Http\Requests\Admin\UpdateUserRequest;
@@ -145,9 +146,11 @@ class UserController extends Controller
     /**
      * Update a user and sync optional role and group assignments.
      */
-    public function update(UpdateUserRequest $request, User $user): RedirectResponse
+    public function update(UpdateUserRequest $request, User $user, UpdateOwnProfileAction $updateOwnProfile): RedirectResponse
     {
         $data = $request->validated();
+        $actor = $request->user();
+        abort_unless($actor instanceof User, 403);
 
         $attributes = collect($data)->only([
             'first_name',
@@ -161,8 +164,16 @@ class UserController extends Controller
             $attributes['password'] = Hash::make($data['password']);
         }
 
-        $apply = function () use ($user, $attributes, $data): void {
-            $user->update($attributes);
+        $isChangingOwnEmail = $actor->is($user) && ($attributes['email'] ?? $user->email) !== $user->email;
+
+        $apply = function () use ($actor, $user, $attributes, $data, $isChangingOwnEmail, $updateOwnProfile): void {
+            if ($isChangingOwnEmail) {
+                $updateOwnProfile->execute($actor, $attributes);
+                $user = $actor;
+            } else {
+                $user->update($attributes);
+            }
+
             $this->organisations->runInOrganisation($this->organisations->organisation($user), fn () => $this->syncRolesAndGroups($user, $data));
         };
 

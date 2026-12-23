@@ -12,6 +12,7 @@ use App\Ai\Tools\ManageGroups;
 use App\Ai\Tools\ManageRoles;
 use App\Ai\Tools\ManageUsers;
 use App\Enums\PermissionEnum;
+use App\Models\Activity;
 use App\Models\Collection;
 use App\Models\File;
 use App\Models\Role;
@@ -21,7 +22,6 @@ use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Str;
 use Laravel\Ai\Tools\Request;
-use Spatie\Activitylog\Models\Activity;
 use Symfony\Component\Process\Process;
 
 /**

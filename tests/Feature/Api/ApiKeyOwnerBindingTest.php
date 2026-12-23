@@ -12,6 +12,7 @@ use App\Enums\FilePermissionActionEnum;
 use App\Enums\PermissionEnum;
 use App\Enums\RoleEnum;
 use App\Exceptions\ApiKeyRejectedException;
+use App\Models\Activity;
 use App\Models\ApiKey;
 use App\Models\Collection;
 use App\Models\CollectionField;
@@ -42,7 +43,6 @@ use Qiick\Access\Contracts\PrincipalDirectoryContract;
 use Qiick\Access\Data\PerimeterRequestData;
 use Qiick\Access\Data\ResourceScopeData;
 use Qiick\Access\Resources\PerimeterEvaluatorService;
-use Spatie\Activitylog\Models\Activity;
 
 beforeEach(function (): void {
     $this->seed(PermissionSeeder::class);

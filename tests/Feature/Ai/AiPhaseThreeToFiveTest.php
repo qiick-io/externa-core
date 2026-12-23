@@ -11,6 +11,7 @@ use App\Enums\FieldTypeEnum;
 use App\Enums\PermissionEnum;
 use App\Http\Controllers\Ai\CollectionImportWebhookController;
 use App\Jobs\ImportCollectionJob;
+use App\Models\Activity;
 use App\Models\AiChatAttachment;
 use App\Models\AiSyncSource;
 use App\Models\Collection;
@@ -34,7 +35,6 @@ use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Laravel\Ai\Models\Conversation;
 use Laravel\Ai\Tools\Request;
-use Spatie\Activitylog\Models\Activity;
 use Symfony\Component\Console\Exception\RuntimeException as SymfonyRuntimeException;
 use Symfony\Component\Console\Question\Question;
 

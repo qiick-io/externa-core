@@ -18,6 +18,7 @@ import { useSettingsFormState } from '@/hooks/use-settings-form-state';
 import AppLayout from '@/layouts/app-layout';
 import SettingsLayout from '@/layouts/settings/layout';
 import { edit as editIntegrations } from '@/routes/project/integrations';
+import { edit as editProfile } from '@/routes/profile';
 import type {
     BreadcrumbItem,
     DeployLastRun,
@@ -49,6 +50,7 @@ export default function ProjectIntegrationsSettingsPage({
         useSettingsFormState<IntegrationsFormState>(initialForm);
 
     const breadcrumbs: BreadcrumbItem[] = [
+        { title: t('settings.layout.title'), href: editProfile() },
         {
             title: t('settings.project.integrationsNav.breadcrumb'),
             href: editIntegrations(),

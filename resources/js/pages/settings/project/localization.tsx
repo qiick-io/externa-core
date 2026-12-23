@@ -26,6 +26,7 @@ import AppLayout from '@/layouts/app-layout';
 import SettingsLayout from '@/layouts/settings/layout';
 import type { ContentLocaleCatalogEntry } from '@/lib/content-locales-catalog';
 import { edit as editLocalization } from '@/routes/project/localization';
+import { edit as editProfile } from '@/routes/profile';
 import type { BreadcrumbItem, ProjectSettingsForm } from '@/types';
 
 type LocalizationProjectSettings = Pick<
@@ -69,6 +70,7 @@ export default function ProjectLocalizationSettingsPage({
         useSettingsFormState(initialForm);
 
     const breadcrumbs: BreadcrumbItem[] = [
+        { title: t('settings.layout.title'), href: editProfile() },
         {
             title: t('settings.project.localization.breadcrumb'),
             href: editLocalization(),

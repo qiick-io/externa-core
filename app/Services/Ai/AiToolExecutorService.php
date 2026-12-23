@@ -552,26 +552,26 @@ class AiToolExecutorService
             approver: $approver,
             result: $result ?? $outcome->result ?? $outcome->message,
             pendingId: $pendingId ?? $outcome->pendingId,
-            extra: ['api_key_id' => $this->authorisingApiKeyId($pendingId ?? $outcome->pendingId)],
+            extra: ['authorising_key_id' => $this->authorisingApiKeyId($pendingId ?? $outcome->pendingId)],
         );
 
         return $outcome;
     }
 
     /**
-     * The API key that authorised this call, so the audit entry says which key did what: the
+     * The public ID of the API key that authorised this call, so the audit entry says which key did what: the
      * key of the current MCP request, or, for an approved call, the key that asked for it
      * (`pending_tool_calls.api_key_id`). Null for session users.
      */
-    private function authorisingApiKeyId(?string $pendingId): ?int
+    private function authorisingApiKeyId(?string $pendingId): ?string
     {
-        $apiKeyId = app()->bound(ApiAccessData::class) ? app(ApiAccessData::class)->apiKey?->id : null;
+        $apiKeyId = app()->bound(ApiAccessData::class) ? app(ApiAccessData::class)->apiKey?->uuid : null;
 
         if ($apiKeyId !== null || $pendingId === null) {
             return $apiKeyId;
         }
 
-        return PendingToolCall::query()->where('uuid', $pendingId)->value('api_key_id');
+        return ApiKey::query()->whereKey(PendingToolCall::query()->where('uuid', $pendingId)->value('api_key_id'))->value('uuid');
     }
 
     private function resolveActor(): ?Authenticatable

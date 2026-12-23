@@ -60,6 +60,9 @@ return [
             'report_issue_url',
             'report_bug_url',
             'report_error_url',
+            'activity_keep_latest',
+            'activity_retention_days',
+            'activity_max_rows',
             'webhook_url',
             'webhook_secret',
             'notifier_slack_webhook_url',
@@ -162,6 +165,10 @@ return [
             // Fallback for settings nav + Project settings form; empty/null overrides stay empty
             'report_bug_url' => 'https://github.com/qiick-io/externa-core/issues/new?template=bug_report.yml',
             'report_error_url' => null,
+            // Activity log retention: the defaults of qiick/laravel-audit.
+            'activity_keep_latest' => 10000,
+            'activity_retention_days' => 365,
+            'activity_max_rows' => null,
             'webhook_url' => null,
             // Stored encrypted via Crypt; never share plaintext on Inertia shared()
             'webhook_secret' => null,

@@ -138,6 +138,13 @@ expect()->extend('toBeOne', function () {
 |
 */
 
+/** The activity log purge and `audit:check` refuse the array store of the test environment. */
+function useSharedLockStore(): void
+{
+    $directory = storage_path('framework/testing/cache-'.(getenv('TEST_TOKEN') ?: getmypid()));
+    config(['cache.default' => 'file', 'cache.stores.file.path' => $directory, 'cache.stores.file.lock_path' => $directory]);
+}
+
 function publicRole(): Role
 {
     return Role::query()->where('name', RoleEnum::Public->value)->firstOrFail();

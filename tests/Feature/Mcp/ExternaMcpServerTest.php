@@ -7,6 +7,7 @@ use App\Enums\ApiKeyScopeEnum;
 use App\Enums\CollectionPermissionActionEnum;
 use App\Enums\PermissionEnum;
 use App\Mcp\Tools\CreateItem;
+use App\Models\Activity;
 use App\Models\ApiKey;
 use App\Models\Collection;
 use App\Models\Role;
@@ -16,7 +17,6 @@ use Database\Seeders\RoleSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\RateLimiter;
 use Laravel\Mcp\Request;
-use Spatie\Activitylog\Models\Activity;
 
 uses(RefreshDatabase::class);
 

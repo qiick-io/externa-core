@@ -20,10 +20,15 @@ use App\Services\Authorization\ExternaResourceRegistryService;
 use App\Services\Collections\CollectionItemQueryService;
 use App\Services\Settings\ProjectSettingsService;
 use App\Services\Settings\SettingsRepositoryService;
+use App\Services\Users\UserIdentifierDatesService;
+use Illuminate\Database\Events\MigrationEnded;
+use Illuminate\Database\Events\MigrationStarted;
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Schema;
@@ -212,6 +217,147 @@ test('upgrading v1.5.9 preserves the MCP boundary for issued keys', function ():
             $response->assertForbidden()->assertJsonPath('error', 'insufficient_scope');
         } else {
             $response->assertOk();
+        }
+    }
+});
+
+test('upgrading v1.5.12 keeps every activity log entry and adopts the audit schema', function (): void {
+    $releaseTree = sys_get_temp_dir().'/externa-release-'.bin2hex(random_bytes(4));
+    File::ensureDirectoryExists($releaseTree);
+
+    try {
+        Process::path(base_path())
+            ->run('git archive v1.5.12 database/migrations | tar -x -C '.escapeshellarg($releaseTree))
+            ->throw();
+        expect(Artisan::call('migrate:fresh', [
+            '--path' => $releaseTree.'/database/migrations', '--realpath' => true, '--force' => true,
+        ]))->toBe(0, Artisan::output());
+    } finally {
+        File::deleteDirectory($releaseTree);
+    }
+
+    useUtcSession();
+    $userId = DB::table('users')->insertGetId(['first_name' => 'Editor', 'email' => 'editor@example.test', 'password' => 'unused']);
+    $releasedEntry = fn (string $description, ?int $causerId, ?int $subjectId): array => [
+        'log_name' => $description === 'unnamed' ? null : 'default', 'description' => $description, 'event' => 'updated',
+        'causer_type' => $causerId === null ? null : (new User)->getMorphClass(), 'causer_id' => $causerId,
+        'subject_type' => $subjectId === null ? null : (new User)->getMorphClass(), 'subject_id' => $subjectId,
+        'attribute_changes' => json_encode(['old' => ['first_name' => 'Ada'], 'attributes' => ['first_name' => 'Editor']], JSON_THROW_ON_ERROR),
+        'properties' => json_encode(['ip' => '192.0.2.1'], JSON_THROW_ON_ERROR),
+        'created_at' => '2025-08-03 15:00:00', 'updated_at' => '2025-08-03 15:00:00',
+    ];
+    DB::table('activity_log')->insert([$releasedEntry('named', $userId, $userId), $releasedEntry('unnamed', null, null)]);
+    // A gap in the ids larger than one backfill range.
+    DB::table('activity_log')->insert(['id' => 12000, ...$releasedEntry('after a gap', $userId, null)]);
+    $columns = Schema::getColumnListing('activity_log');
+    $before = DB::table('activity_log')->orderBy('id')->get($columns)->toArray();
+
+    $migratedAfter = now('UTC')->startOfSecond();
+    expect(Artisan::call('migrate', ['--force' => true]))->toBe(0, Artisan::output());
+    useUtcSession();
+    // Nothing proves since when an existing account has its email, so it counts from the upgrade.
+    $emailSetAt = DB::table('users')->where('id', $userId)->value('email_set_at');
+    expect($emailSetAt)->toBeGreaterThanOrEqual($migratedAfter->toDateTimeString())
+        ->and(DB::table('users')->where('id', $userId)->value('username_set_at'))->toBeNull()
+        ->and(app(UserIdentifierDatesService::class)->isKept())->toBeTrue();
+    $adoption = require database_path('migrations/2026_12_23_100000_adopt_audit_activity_log_schema.php');
+    $adoption->up();
+
+    expect(DB::table('activity_log')->whereIn('description', ['named', 'unnamed', 'after a gap'])->orderBy('id')->get($columns)->toArray())->toEqual($before);
+
+    // The previous release still writes while the workers restart and after a rollback.
+    DB::table('activity_log')->insert($releasedEntry('previous release', $userId, null));
+    activity()->causedBy(User::query()->findOrFail($userId))->performedOn(Organisation::query()->firstOrFail())->log('this release');
+
+    useSharedLockStore();
+    expect(Artisan::call('audit:check'))->toBe(0, Artisan::output());
+    $this->travel(10)->minutes();
+    expect(Artisan::call('audit:seal'))->toBe(0, Artisan::output())
+        ->and(Artisan::call('audit:verify'))->toBe(0, Artisan::output());
+
+    $entries = DB::table('activity_log')->get();
+    expect($entries->whereNull('content_hash'))->toBeEmpty()
+        ->and($entries->pluck('public_id')->unique())->toHaveCount($entries->count())
+        ->and($entries->pluck('chain_key')->unique()->all())->toBe([Organisation::DEFAULT_ID])
+        ->and($entries->whereNotNull('causer_id')->every(fn (stdClass $entry): bool => $entry->causer_ref === (string) $entry->causer_id))->toBeTrue()
+        ->and($entries->firstWhere('description', 'previous release')->schema_version)->toEqual(0)
+        ->and($entries->firstWhere('description', 'this release')->subject_ref)->toBe(Organisation::DEFAULT_ID);
+});
+
+test('the audit and account date migrations let others read and write between their steps', function (): void {
+    $databasePath = null;
+
+    if (DB::getDriverName() === 'sqlite') {
+        // Two connections need a file.
+        $databasePath = tempnam(sys_get_temp_dir(), 'externa-upgrade-');
+        config(['database.connections.'.DB::getDefaultConnection().'.database' => $databasePath]);
+        DB::purge();
+    }
+
+    config(['database.connections.traffic' => config('database.connections.'.DB::getDefaultConnection())]);
+    $isRunning = false;
+
+    try {
+        ReleaseSchema::migrateFresh('v1.5.12');
+        $steps = ['2026_12_23_100000_adopt_audit_activity_log_schema', '2026_12_23_110000_add_identifier_dates_to_users'];
+        $userId = DB::table('users')->insertGetId(['first_name' => 'Editor', 'email' => 'editor@example.test', 'password' => 'unused']);
+        $entry = ['log_name' => 'default', 'description' => 'before', 'causer_type' => User::class, 'causer_id' => $userId, 'created_at' => '2025-08-03 15:00:00', 'updated_at' => '2025-08-03 15:00:00'];
+        DB::table('activity_log')->insert(array_fill(0, 20, $entry));
+
+        $traffic = DB::connection('traffic');
+        match (DB::getDriverName()) {
+            'pgsql' => $traffic->statement("set lock_timeout = '250ms'"),
+            'sqlite' => $traffic->statement('pragma busy_timeout = 250'),
+            default => $traffic->unprepared('set session lock_wait_timeout = 1; set session innodb_lock_wait_timeout = 1'),
+        };
+        $visits = 0;
+        $apiKeyId = (string) Str::uuid7();
+        $foundColumns = Schema::getColumnListing('activity_log');
+        // What a 1.5 process does meanwhile. A lock held past its statement makes this throw.
+        DB::listen(function (QueryExecuted $query) use ($traffic, $entry, $userId, $apiKeyId, &$foundColumns, &$visits, &$isRunning): void {
+            // The triggers of the accounts are replaced in one short transaction. A whole migration in one leaves too few visits.
+            if (! $isRunning || $query->connectionName === 'traffic' || $query->connection->transactionLevel() > 0) {
+                return;
+            }
+
+            $traffic->table('activity_log')->max('id');
+            $traffic->table('activity_log')->insert([...$entry, 'description' => 'traffic']);
+            // A 1.6 process writes the columns it finds. This one looked before the last step, the next one now.
+            $currentEntry = [
+                ...$entry, 'description' => 'current traffic', 'public_id' => (string) Str::uuid7(), 'organisation_id' => Organisation::DEFAULT_ID,
+                'chain_key' => Organisation::DEFAULT_ID, 'causer_ref' => (string) $userId, 'schema_version' => 2, 'api_key_id' => $apiKeyId,
+            ];
+            $traffic->table('activity_log')->insert(array_intersect_key($currentEntry, array_flip($foundColumns)));
+            $foundColumns = $traffic->getSchemaBuilder()->getColumnListing('activity_log');
+            $traffic->table('activity_log')->insert(array_intersect_key([...$currentEntry, 'public_id' => (string) Str::uuid7()], array_flip($foundColumns)));
+            $traffic->table('users')->where('id', $userId)->update(['last_login_ip' => '192.0.2.'.(++$visits % 250)]);
+        });
+        Event::listen(MigrationStarted::class, function (MigrationStarted $event) use ($steps, &$isRunning): void {
+            $isRunning = in_array($event->name, $steps, true);
+        });
+        Event::listen(MigrationEnded::class, function () use (&$isRunning): void {
+            $isRunning = false;
+        });
+        expect(Artisan::call('migrate', ['--force' => true]))->toBe(0, Artisan::output());
+
+        useSharedLockStore();
+        expect(Artisan::call('audit:check'))->toBe(0, Artisan::output())
+            ->and($visits)->toBeGreaterThan(50)
+            ->and(DB::table('activity_log')->where('description', 'traffic')->count())->toBe($visits)
+            ->and(DB::table('activity_log')->where('description', 'current traffic')->count())->toBe(2 * $visits)
+            ->and(DB::table('activity_log')->whereNull('public_id')->orWhereNull('chain_key')->count())->toBe(0)
+            ->and(DB::table('activity_log')->distinct()->pluck('chain_key')->all())->toBe([Organisation::DEFAULT_ID])
+            // An erasure looks these entries up by the columns of their owners.
+            ->and(DB::table('activity_log')->where('description', 'current traffic')->where('schema_version', 2)->whereNull('api_key_id')->count())->toBe(0)
+            ->and(DB::table('activity_log')->where('description', 'current traffic')->where('schema_version', 2)->count())->toBeGreaterThan(50)
+            ->and(DB::table('activity_log')->whereNotNull('causer_id')->whereNull('causer_ref')->count())->toBe(0)
+            ->and(DB::table('users')->where('id', $userId)->value('email_set_at'))->not->toBeNull();
+    } finally {
+        $isRunning = false;
+        DB::purge('traffic');
+
+        if ($databasePath !== null) {
+            unlink($databasePath);
         }
     }
 });
