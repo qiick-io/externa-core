@@ -171,7 +171,18 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
      */
     public function markEmailAsVerified(): bool
     {
-        return $this->getConnection()->transaction(function (): bool {
+        return $this->recordEmailVerification(shouldRevokeTotp: false);
+    }
+
+    /** The operator can retire earlier factors after independently confirming the mailbox. */
+    public function markEmailAsVerifiedByOperator(): bool
+    {
+        return $this->recordEmailVerification(shouldRevokeTotp: true);
+    }
+
+    private function recordEmailVerification(bool $shouldRevokeTotp): bool
+    {
+        return $this->getConnection()->transaction(function () use ($shouldRevokeTotp): bool {
             $user = static::query()->whereKey($this->getKey())->lockForUpdate()->first();
 
             if ($user === null || ! $user->is_active || $user->email !== $this->getRawOriginal('email')) {
@@ -182,7 +193,12 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
                 return true;
             }
 
-            app(RevokeUnprovenUserCredentialsAction::class)->execute($user, shouldRevokeApiCredentials: false);
+            $user->clearUnconfirmedTwoFactor();
+            app(RevokeUnprovenUserCredentialsAction::class)->execute(
+                $user,
+                shouldRevokeApiCredentials: false,
+                shouldRevokeTotp: $shouldRevokeTotp,
+            );
             $this->setRawAttributes($user->getAttributes(), sync: true);
             $verifiedAt = $this->freshTimestamp();
 
@@ -194,11 +210,22 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
         });
     }
 
+    private function clearUnconfirmedTwoFactor(): void
+    {
+        if ($this->two_factor_confirmed_at === null) {
+            $this->forceFill([
+                'two_factor_secret' => null,
+                'two_factor_recovery_codes' => null,
+            ]);
+        }
+    }
+
     protected static function booted(): void
     {
         static::updating(function (User $user): void {
             if ($user->isDirty('email')) {
                 $user->email_verified_at = null;
+                $user->clearUnconfirmedTwoFactor();
                 // Clear 1.5.13 eligibility too, so reverting the code cannot trust the new address.
                 if ($user->getRawOriginal('is_sso_auto_link_allowed')) {
                     $user->forceFill(['is_sso_auto_link_allowed' => false]);

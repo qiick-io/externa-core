@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Providers;
 
+use App\Actions\Auth\RevokePasskeysPredatingPasswordRecoveryAction;
 use App\Actions\Fortify\DisableTwoFactorAuthenticationAction;
 use App\Actions\RevokeUnprovenUserCredentialsAction;
 use App\Ai\Storage\AllowlistedConversationStore;
@@ -257,10 +258,14 @@ class AppServiceProvider extends ServiceProvider
                 throw new LoginRefusedException(LoginRefusalReasonEnum::LocalEmailNotVerified);
             }
 
-            if (! $user->is_password_set_by_email_reset) {
-                app(RevokeUnprovenUserCredentialsAction::class)->execute($user, hasUsablePasswordAfterChange: false);
-                $user->forceFill(['password' => null])->save();
+            if ($user->is_password_set_by_email_reset) {
+                app(RevokePasskeysPredatingPasswordRecoveryAction::class)->execute($user);
+
+                return;
             }
+
+            app(RevokeUnprovenUserCredentialsAction::class)->execute($user, hasUsablePasswordAfterChange: false);
+            $user->forceFill(['password' => null])->save();
         });
     }
 

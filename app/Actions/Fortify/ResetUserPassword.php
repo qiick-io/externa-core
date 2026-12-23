@@ -48,6 +48,12 @@ class ResetUserPassword implements ResetsUserPasswords
                 $this->continuity->assertCanRevokePasskeyAccess($lockedUser, hasUsablePasswordAfterChange: true);
             }
 
+            // The new password proves mailbox access. Earlier passkeys may have been
+            // enrolled with the password being replaced, so retire them on the first link.
+            if (! $lockedUser->is_password_set_by_email_reset) {
+                $lockedUser->passkeys()->toBase()->update(['is_pending_sso_link_revocation' => true]);
+            }
+
             if (! $lockedUser->hasVerifiedEmail() || ! $lockedUser->is_password_set_by_email_reset) {
                 $this->revokeCredentials->execute($lockedUser, shouldRevokePasskeys: false);
             }
