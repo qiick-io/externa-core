@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services\Files;
 
 use App\Models\File;
+use App\Models\FileVersion;
 use App\Services\FileTransformService;
 use App\Services\Webhooks\OutboundWebhookDispatcherService;
 use Illuminate\Support\Facades\DB;
@@ -53,8 +54,8 @@ class FileTrashService
     /**
      * Permanently delete a file or folder tree and remove storage bytes.
      *
-     * Side effects: clears cached transforms, deletes the stored bytes and dispatches the
-     * `file.deleted` webhook for every node.
+     * Side effects: clears cached transforms, deletes the stored bytes no other file uses and
+     * dispatches the `file.deleted` webhook for every node.
      */
     public function forceDelete(File $file): void
     {
@@ -63,15 +64,31 @@ class FileTrashService
                 $this->forceDelete($child);
             }
 
-            if ($file->isFile() && $file->storage_path) {
-                app(FileTransformService::class)->clearTransforms($file);
-                Storage::disk($file->disk)->delete($file->storage_path);
-            }
-
             $file->forceDelete();
+            // After the commit, so a rollback keeps the bytes and other files' rows are up to date.
+            // A storage error is reported and must not stop the other files of the tree.
+            DB::afterCommit(fn () => rescue(fn () => $this->deleteStoredBytes($file)));
         });
 
         app(OutboundWebhookDispatcherService::class)->dispatchFile('file.deleted', $file);
+    }
+
+    /** Uploads with the same content share their bytes: the last file that uses them removes them. */
+    private function deleteStoredBytes(File $file): void
+    {
+        if (! $file->isFile() || ! $file->storage_path) {
+            return;
+        }
+
+        $sameBytes = ['hash' => $file->hash, 'disk' => $file->disk, 'storage_path' => $file->storage_path];
+
+        if (File::query()->withTrashed()->where($sameBytes)->exists()
+            || FileVersion::query()->where($sameBytes)->whereNotNull('file_id')->exists()) {
+            return;
+        }
+
+        app(FileTransformService::class)->clearTransforms($file);
+        Storage::disk($file->disk)->delete($file->storage_path);
     }
 
     /**

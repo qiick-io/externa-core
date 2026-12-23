@@ -9,6 +9,19 @@ Version source of truth: `composer.json` `version` (mirrored in `package.json`).
 
 ## [Unreleased]
 
+## [1.5.15] - 2026-12-24
+
+### Fixed
+
+- Permanently deleting a file no longer breaks other files with identical content. Such uploads share their stored bytes, which now stay until the last file or file version that uses them is deleted.
+- The stored bytes of a permanently deleted file are removed only after the database change is committed.
+
+### Upgrade notes
+
+- Deploy the patch and run `php artisan externa:upgrade --force` as usual. There is no schema change. Files that already lost their bytes are not repaired. See [the upgrade guide](UPGRADING.md#1515).
+
+[1.5.15]: https://github.com/qiick-io/externa-core/compare/v1.5.14...v1.5.15
+
 ## [1.5.14] - 2026-12-23
 
 ### Security

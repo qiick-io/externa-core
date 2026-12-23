@@ -3,6 +3,24 @@
 Operator notes that do not belong in the Keep a Changelog file. Each release that needs an
 extra warning gets a short section here; the full upgrade steps stay in `CHANGELOG.md`.
 
+## 1.5.15
+
+From 1.5.14, deploy the patch and run `php artisan externa:upgrade --force` as usual. Restart web and queue workers after deploying, because the "Empty trash" job runs in a queue worker. This patch makes no schema, configuration or dependency changes.
+
+**Until you deploy it, do not permanently delete files or empty the trash.** When the same content is uploaded more than once, the files share one stored copy. Earlier releases removed that copy as soon as one of the files was permanently deleted, and the others then failed to open or download.
+
+The patch prevents new losses and does not bring back bytes that are already gone. To find affected files, run this read-only check in `php artisan tinker`. On a remote disk it makes one request per file:
+
+```php
+App\Models\File::withTrashed()->whereNotNull('storage_path')->lazyById()
+    ->reject(fn ($file) => Storage::disk($file->disk)->exists($file->storage_path))
+    ->each(fn ($file) => print("{$file->id} {$file->path}\n"));
+```
+
+Restore the listed files from a storage backup to the same path, or open each file and replace it with the original.
+
+**Known limit.** Moving a file to another disk, or changing its visibility so that it moves between the public and private disks, can still remove bytes it shares with an identical upload. Check for duplicates before you do that.
+
 ## 1.5.14
 
 Deploy the patch and run `php artisan externa:upgrade --force` to add credential ownership tracking before resuming web traffic. Restart web and queue workers after deploying.
