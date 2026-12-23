@@ -81,7 +81,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
         ->middleware(RequireRecentAuthenticationMiddleware::class)
         ->name('sessions.destroy-others');
     Route::delete('settings/sessions/{publicId}', [BrowserSessionController::class, 'destroy'])
-        ->whereUuid('publicId')
+        ->where('publicId', '[0-9a-f]{64}')
         ->middleware(RequireRecentAuthenticationMiddleware::class)
         ->name('sessions.destroy');
 

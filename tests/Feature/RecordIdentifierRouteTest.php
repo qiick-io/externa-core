@@ -55,8 +55,11 @@ it('constrains application route parameters used as record IDs', function (): vo
                 continue;
             }
 
-            if (in_array($route->wheres[$parameter] ?? null, $identifierPatterns, true)
-                || (! $isPasskeyDeletion && Route::getBindingCallback($parameter) !== null)) {
+            $isSessionIdentifier = $route->named('sessions.destroy') && $parameter === 'publicId';
+            $allowedPatterns = $isSessionIdentifier ? ['[0-9a-f]{64}'] : $identifierPatterns;
+
+            if (in_array($route->wheres[$parameter] ?? null, $allowedPatterns, true)
+                || (! $isSessionIdentifier && ! $isPasskeyDeletion && Route::getBindingCallback($parameter) !== null)) {
                 continue;
             }
 
