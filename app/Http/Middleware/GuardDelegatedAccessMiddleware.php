@@ -20,7 +20,7 @@ final readonly class GuardDelegatedAccessMiddleware
 {
     /** @var list<string> */
     public const array ROUTES = [
-        'users.store', 'users.update',
+        'users.store', 'users.update', 'users.restore',
         'groups.store', 'groups.update', 'groups.destroy', 'groups.restore', 'groups.force-delete', 'groups.bulk-actions',
         'roles.store', 'roles.update', 'roles.destroy', 'roles.duplicate', 'roles.bulk-actions',
         'permissions.store', 'permissions.update', 'permissions.destroy', 'permissions.sync',

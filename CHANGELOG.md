@@ -25,7 +25,7 @@ Version source of truth: `composer.json` `version` (mirrored in `package.json`).
 
 ### Security
 
-- User creation and editing reject deleted group assignments.
+- User creation and editing reject deleted group assignments. Credential changes and account restores also check the access an account would regain if its archived groups were restored.
 
 - Updated qiick packages include the fixes for GHSA-8x9w-22g5-6xwx (`laravel-access`) and GHSA-72jm-hh6w-4m54 (`laravel-oidc`). Laravel, Lighthouse, graphql-php, Livewire, Pulse, CommonMark, Symfony Mailer and Symfony Routing move past their December advisories.
 
