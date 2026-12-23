@@ -48,7 +48,7 @@ class FileZipService
         $totalBytes = 0;
 
         foreach ($files as $file) {
-            $totalBytes = $this->addFileToZip($zip, $file, $file->name, $totalBytes, $maxBytes);
+            $totalBytes = $this->addFileToZip($zip, $file, SafeFileNameService::archiveSegment($file->name), $totalBytes, $maxBytes);
         }
 
         $zip->close();
@@ -100,7 +100,7 @@ class FileZipService
                 $totalBytes = $this->addFileToZip(
                     $zip,
                     $child,
-                    $entryName.'/'.$child->name,
+                    $entryName.'/'.SafeFileNameService::archiveSegment($child->name),
                     $totalBytes,
                     $maxBytes,
                 );

@@ -9,6 +9,7 @@ use App\Models\File;
 use App\Models\FileUpload;
 use App\Services\Files\FileTreeService;
 use App\Services\Files\FileUploadService;
+use App\Services\Files\SafeFileNameService;
 use App\Services\Security\PlainTextSanitizerService;
 use App\Services\Settings\Project\ProjectFilesSettingsService;
 use App\Services\Uploads\ForbiddenUploadExtensionService;
@@ -42,6 +43,7 @@ class FileChunkUploadService
         $disk = $this->uploads->resolveUploadDisk($disk, $parentId);
 
         $fileName = PlainTextSanitizerService::sanitize($fileName) ?? '';
+        SafeFileNameService::assertAllowed($fileName, 'file_name');
         ForbiddenUploadExtensionService::assertAllowed($fileName, 'file_name');
 
         $uploadId = bin2hex(random_bytes(32));
