@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 /**
  * Content collection routes: collection CRUD, field schema, and item management.
  *
@@ -38,8 +40,8 @@ use App\Http\Middleware\EnsureAiItemDraftsEnabledMiddleware;
 use Illuminate\Support\Facades\Route;
 
 Route::middleware(['auth', 'verified'])
-    // Numeric IDs only — avoids /collections/create binding as a missing collection.
-    ->whereNumber('collection')
+    // Keep reserved segments, such as /collections/create, out of record bindings.
+    ->whereNumber(['collection', 'item', 'field', 'revision', 'message'])
     ->group(function () {
         Route::get('collections', [ContentCollectionController::class, 'index'])
             ->middleware('permission:'.PermissionEnum::CanShowCollections->value)

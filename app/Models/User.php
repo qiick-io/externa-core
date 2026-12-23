@@ -20,6 +20,7 @@ use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\Pivot;
@@ -434,6 +435,10 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
             return $this->withTrashed()
                 ->where('public_id', $value)
                 ->firstOrFail();
+        }
+
+        if (! is_int($value) && (! is_string($value) || preg_match('/^\s*[+-]?[0-9]+\s*$/D', $value) !== 1)) {
+            throw (new ModelNotFoundException)->setModel(static::class);
         }
 
         return $this->withTrashed()

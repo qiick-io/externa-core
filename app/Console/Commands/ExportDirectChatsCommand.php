@@ -151,6 +151,6 @@ class ExportDirectChatsCommand extends Command
             return $userQuery->where('email', mb_strtolower(trim($identifier)))->first();
         }
 
-        return $userQuery->where('public_id', $identifier)->first();
+        return Str::isUuid($identifier) ? $userQuery->where('public_id', $identifier)->first() : null;
     }
 }

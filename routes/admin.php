@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 /**
  * Admin routes for users, groups, roles, permissions, activity logs, and the file manager.
  *
@@ -35,7 +37,7 @@ use App\Http\Controllers\Admin\UserGroupTrashController;
 use App\Http\Controllers\Admin\UserTrashController;
 use Illuminate\Support\Facades\Route;
 
-Route::middleware(['auth', 'verified'])->group(function () {
+Route::middleware(['auth', 'verified'])->whereNumber(['apiKey', 'file', 'group'])->group(function () {
     Route::get('users', [UserController::class, 'index'])
         ->middleware('permission:'.PermissionEnum::CanShowUsers->value)
         ->name('users.index');

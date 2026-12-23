@@ -63,6 +63,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('settings/connected-apps', [ConnectedMcpClientController::class, 'index'])
         ->name('connected-apps.index');
     Route::delete('settings/connected-apps/{apiKey}', [ConnectedMcpClientController::class, 'destroy'])
+        ->whereNumber('apiKey')
         ->name('connected-apps.destroy');
 
     // Fleet Account → Security / Sessions: recent auth confirmation (password, passkey, or SSO login).
