@@ -92,6 +92,28 @@ it('allows every address when the allowlist is empty or null', function (?array 
     'empty array' => [[]],
 ]);
 
+it('allows no address when the stored allowlist does not hold a list', function (string $stored): void {
+    $apiKey = (new ApiKey)->setRawAttributes(['ip_allowlist' => $stored]);
+
+    expect($apiKey->allowsIp('203.0.113.5'))->toBeFalse()
+        ->and($apiKey->allowsIp('2001:db8::1'))->toBeFalse();
+})->with([
+    'truncated json' => ['["203.0.113.5"'],
+    'empty text' => [''],
+    'json null' => ['null'],
+    'empty object' => ['{}'],
+    'number' => ['5'],
+    'string' => ['"203.0.113.5"'],
+    'cidr string' => ['"0.0.0.0/0"'],
+]);
+
+it('still matches the entries of an allowlist stored with keys', function (): void {
+    $apiKey = (new ApiKey)->setRawAttributes(['ip_allowlist' => '{"1":"203.0.113.0/24"}']);
+
+    expect($apiKey->allowsIp('203.0.113.5'))->toBeTrue()
+        ->and($apiKey->allowsIp('198.51.100.7'))->toBeFalse();
+});
+
 it('accepts only well-formed allowlist entries for validation', function (string $entry, bool $isValid): void {
     expect(ApiKey::isValidAllowlistEntry($entry))->toBe($isValid);
 })->with([

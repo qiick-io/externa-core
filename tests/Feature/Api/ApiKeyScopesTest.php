@@ -20,10 +20,13 @@ use App\Services\Api\PublicApiResponseCacheService;
 use App\Services\Collections\CollectionItemDataNormalizerService;
 use App\Services\Collections\CollectionItemValuesWriterService;
 use App\Services\Collections\CollectionLocaleResolverService;
+use Database\Migrations\Support\ReleasedCredentialSnapshot;
+use Database\Migrations\Support\ReleasedOwnerlessKeySelectorService;
 use Database\Seeders\PermissionSeeder;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 
@@ -808,6 +811,41 @@ it('partitions GraphQL ItemQuery and ItemsQuery cache keys by api key scopes', f
     expect($emptyKey->fresh()->collection_slugs)->toBe([])
         ->and($wide['key']->fresh()->collection_slugs)->toBeNull();
 });
+
+it('limits a key to no collection when its stored collection list is unusable', function (string $stored): void {
+    if (! json_validate($stored) && DB::getDriverName() !== 'sqlite') {
+        $this->markTestSkipped('This database refuses invalid JSON.');
+    }
+
+    $auth = makeApiKeyForRole();
+    $posts = Collection::factory()->create(['slug' => 'posts']);
+    grantRoleActions($auth['role'], $posts, [CollectionPermissionActionEnum::Read]);
+    $this->withToken($auth['plain'])->getJson('/api/v1/collections/posts/items')->assertOk();
+
+    DB::table('api_keys')->where('id', $auth['key']->id)->update(['collection_slugs' => $stored]);
+
+    $this->withToken($auth['plain'])->getJson('/api/v1/collections/posts/items')->assertForbidden();
+    expect($auth['key']->fresh()->collection_slugs)->toBe([])
+        ->and($auth['key']->fresh()->toArray()['collection_slugs'])->toBe([])
+        ->and((new ApiAccessData('api_key', $auth['role'], $auth['key']->fresh()))->responseCacheScopeFactors()['api_key_scopes']['collection_slugs'])->toBe([])
+        ->and(DB::table('api_keys')->where('id', $auth['key']->id)->value('collection_slugs'))->toBe($stored);
+})->with(['json null' => 'null', 'object' => '{}', 'string' => '"posts"', 'truncated' => '["posts"']);
+
+it('reads stored collection limits the same way at runtime and in the owner import', function (?string $stored, ?array $expected): void {
+    $attributes = ['collection_slugs' => $stored, 'scopes' => '["collections:read"]'];
+
+    expect((new ApiKey)->setRawAttributes($attributes)->collection_slugs)->toBe($expected)
+        ->and((new ReleasedCredentialSnapshot)->setRawAttributes($attributes)->collection_slugs)->toBe($expected)
+        ->and(ReleasedOwnerlessKeySelectorService::scope((object) $attributes)['slugs'])->toBe($expected);
+})->with([
+    'no limit' => [null, null],
+    'empty list' => ['[]', []],
+    'list' => ['["posts","pages"]', ['posts', 'pages']],
+    'list stored with keys' => ['{"1":"posts"}', ['posts']],
+    'truncated json' => ['["posts"', []],
+    'empty text' => ['', []],
+    'json null' => ['null', []],
+]);
 
 it('rejects file writes when key holds only files:read but still allows reads', function (): void {
     Storage::fake('assets');
