@@ -15,6 +15,7 @@ use App\Http\Middleware\EnsureUserHasPermissionMiddleware;
 use App\Http\Middleware\FenceResourceRollbackMiddleware;
 use App\Http\Middleware\HandleAppearance;
 use App\Http\Middleware\HandleInertiaRequests;
+use App\Http\Middleware\RequireVerifiedEmailForFactorEnrollmentMiddleware;
 use App\Http\Middleware\ResolveApiAccessMiddleware;
 use App\Http\Middleware\SelectMemberOrganisationMiddleware;
 use App\Http\Middleware\SetLocaleMiddleware;
@@ -97,6 +98,7 @@ $application = Application::configure(basePath: dirname(__DIR__))
             SelectMemberOrganisationMiddleware::class,
             HandleInertiaRequests::class,
             AddLinkHeadersForPreloadedAssets::class,
+            RequireVerifiedEmailForFactorEnrollmentMiddleware::class,
             EnsureTwoFactorIsEnabledMiddleware::class,
             ThrottleAuthSensitiveMiddleware::class,
             SetSecurityHeadersMiddleware::class,

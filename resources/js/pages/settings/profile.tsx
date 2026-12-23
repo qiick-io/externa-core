@@ -96,12 +96,12 @@ function PersonalAppearance() {
  * User profile settings page.
  */
 export default function Profile({
-    mustVerifyEmail,
+    isEmailVerificationPending,
     status,
     notificationSounds,
     timezones,
 }: {
-    mustVerifyEmail: boolean;
+    isEmailVerificationPending: boolean;
     status?: string;
     notificationSounds: NotificationSounds;
     timezones: string[];
@@ -364,41 +364,40 @@ export default function Profile({
                                         />
                                     </FieldGroup>
 
-                                    {mustVerifyEmail &&
-                                        user.email_verified_at === null && (
-                                            <div>
-                                                <p className="-mt-4 text-sm text-muted-foreground">
+                                    {isEmailVerificationPending && (
+                                        <div>
+                                            <p className="-mt-4 text-sm text-muted-foreground">
+                                                {t(
+                                                    'settings.profile.unverified',
+                                                )}{' '}
+                                                <Link
+                                                    href={send()}
+                                                    as="button"
+                                                    className="text-foreground underline decoration-muted-foreground underline-offset-4 transition-colors duration-300 ease-out hover:decoration-current!"
+                                                >
                                                     {t(
-                                                        'settings.profile.unverified',
-                                                    )}{' '}
-                                                    <Link
-                                                        href={send()}
-                                                        as="button"
-                                                        className="text-foreground underline decoration-muted-foreground underline-offset-4 transition-colors duration-300 ease-out hover:decoration-current!"
-                                                    >
-                                                        {t(
-                                                            'settings.profile.resend',
-                                                        )}
-                                                    </Link>
-                                                </p>
+                                                        'settings.profile.resend',
+                                                    )}
+                                                </Link>
+                                            </p>
 
-                                                {status ===
-                                                    'verification-link-sent' && (
-                                                    <Alert
-                                                        variant="success"
-                                                        role="status"
-                                                        className="mt-2"
-                                                    >
-                                                        <CircleCheck />
-                                                        <AlertTitle className="line-clamp-none">
-                                                            {t(
-                                                                'settings.profile.linkSent',
-                                                            )}
-                                                        </AlertTitle>
-                                                    </Alert>
-                                                )}
-                                            </div>
-                                        )}
+                                            {status ===
+                                                'verification-link-sent' && (
+                                                <Alert
+                                                    variant="success"
+                                                    role="status"
+                                                    className="mt-2"
+                                                >
+                                                    <CircleCheck />
+                                                    <AlertTitle className="line-clamp-none">
+                                                        {t(
+                                                            'settings.profile.linkSent',
+                                                        )}
+                                                    </AlertTitle>
+                                                </Alert>
+                                            )}
+                                        </div>
+                                    )}
 
                                     <SettingsFormActions
                                         processing={processing}

@@ -9,6 +9,7 @@ use App\Http\Middleware\RequireRecentAuthenticationMiddleware;
 use App\Models\User;
 use App\Services\Auth\IdentityConfirmationOidcService;
 use App\Services\Auth\LegacyOidcSubjectBridgeService;
+use App\Services\Auth\OidcSignInService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Config;
@@ -43,7 +44,7 @@ final class OidcCallbackController extends Controller
         ProviderConfigurationRepositoryContract $configurationRepository,
         AuthorizationCodeFlowService $authorizationCodeFlow,
         LegacyOidcSubjectBridgeService $legacySubjectBridge,
-        OidcLoginService $oidcLogin,
+        OidcSignInService $signIn,
         LoginResponseContract $loginResponse,
     ): Response {
         abort_unless($configurationRepository->isEnabled(), 404);
@@ -59,7 +60,7 @@ final class OidcCallbackController extends Controller
             $legacySubjectBridge->promoteIfNeeded($identity);
 
             if (is_array($stepUp)) {
-                return $this->completeStepUp($request, $identity, $stepUp, $oidcLogin, $loginResponse);
+                return $this->completeStepUp($request, $identity, $stepUp, app(OidcLoginService::class), $loginResponse);
             }
 
             // S2: ordinary login while already signed in must not replace the session user.
@@ -67,7 +68,7 @@ final class OidcCallbackController extends Controller
                 return redirect(Config::string('oidc.home', '/'));
             }
 
-            $secondFactorChallenge = $oidcLogin->login($request, $identity);
+            $secondFactorChallenge = $signIn->login($request, $identity);
         } catch (OidcException $exception) {
             return PackageOidcCallbackController::backToLogin($exception);
         }

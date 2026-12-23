@@ -201,6 +201,7 @@
     "Test Slack notifier queued.": "Test notifier Slack messo in coda.",
     "Test Telegram message sent.": "Messaggio di test Telegram inviato.",
     "Test webhook event queued.": "Evento di test webhook messo in coda.",
+    "The account email changed. Request a new password reset link.": "L’indirizzo email dell’account è cambiato. Richiedi un nuovo link per reimpostare la password.",
     "The :attribute field may not contain duplicates.": "Il campo :attribute non può contenere duplicati.",
     "The :attribute has already been taken.": "Il valore di :attribute è già stato usato.",
     "The :attribute must be a positive integer.": "The :attribute must be a positive integer.",

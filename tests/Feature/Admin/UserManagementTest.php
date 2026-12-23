@@ -9,7 +9,9 @@ use App\Models\User;
 use App\Models\UserGroup;
 use Database\Seeders\PermissionSeeder;
 use Database\Seeders\RoleSeeder;
+use Illuminate\Auth\Notifications\VerifyEmail;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Notification;
 use Inertia\Testing\AssertableInertia;
 
 function grantUserPermissions(User $user, array $permissions): User
@@ -143,6 +145,7 @@ test('user forms reject deleted groups and restoration leaves membership unchang
 });
 
 test('authorized users can create update and sync roles and groups', function () {
+    Notification::fake();
     $actor = grantUserPermissions(User::factory()->create(), [
         PermissionEnum::CanCreateUsers->value,
         PermissionEnum::CanEditUsers->value,
@@ -170,8 +173,11 @@ test('authorized users can create update and sync roles and groups', function ()
     $created = User::query()->where('email', 'new.person@example.com')->first();
 
     expect($created)->not->toBeNull()
+        ->and($created->hasVerifiedEmail())->toBeFalse()
         ->and($created->hasRole('editor'))->toBeTrue()
         ->and($created->groups()->pluck('user_groups.id')->all())->toBe([$group->id]);
+
+    Notification::assertSentTo($created, VerifyEmail::class);
 
     $this->put(route('users.update', $created), [
         'first_name' => 'Updated',
@@ -187,6 +193,29 @@ test('authorized users can create update and sync roles and groups', function ()
         ->and($created->groups)->toBeEmpty()
         ->and(Hash::check('new-harbour-lantern-copper', $created->password))->toBeTrue();
 });
+
+test('admin email changes retain confirmed factors and discard unfinished authenticator setup', function (bool $isConfirmed) {
+    $this->seed(RoleSeeder::class);
+    $administrator = User::factory()->create()->assignRole(RoleEnum::SuperAdmin->value);
+    $user = User::factory()->withTwoFactor()->create($isConfirmed ? [] : ['two_factor_confirmed_at' => null]);
+    $previousSecret = $user->two_factor_secret;
+    $previousRecoveryCodes = $user->two_factor_recovery_codes;
+    $passkey = $user->passkeys()->create([
+        'name' => 'Member key',
+        'credential_id' => 'admin-email-change-key',
+        'credential' => ['publicKeyCredentialId' => 'admin-email-change-key'],
+    ]);
+
+    $this->actingAs($administrator)->put(route('users.update', $user), [
+        'email' => 'updated@example.test',
+    ])->assertSessionHasNoErrors()->assertRedirect(route('users.index'));
+
+    expect($user->refresh()->hasVerifiedEmail())->toBeFalse()
+        ->and($user->two_factor_secret)->toBe($isConfirmed ? $previousSecret : null)
+        ->and($user->two_factor_recovery_codes)->toBe($isConfirmed ? $previousRecoveryCodes : null)
+        ->and($user->hasEnabledTwoFactorAuthentication())->toBe($isConfirmed)
+        ->and($passkey->fresh())->not->toBeNull();
+})->with([true, false]);
 
 test('creating user requires role and valid email', function () {
     $actor = grantUserPermissions(User::factory()->create(), [

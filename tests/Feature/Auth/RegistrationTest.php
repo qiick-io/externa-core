@@ -1,6 +1,9 @@
 <?php
 
+use App\Models\User;
 use App\Services\Settings\SettingsRepositoryService;
+use Illuminate\Auth\Notifications\VerifyEmail;
+use Illuminate\Support\Facades\Notification;
 use Laravel\Fortify\Features;
 
 beforeEach(function () {
@@ -21,7 +24,9 @@ test('registration screen can be rendered', function () {
     $response->assertOk();
 });
 
-test('new users can register', function () {
+test('new users can register and must verify their email', function () {
+    Notification::fake();
+
     $response = $this->post(route('register.store'), [
         'first_name' => 'Test',
         'last_name' => 'User',
@@ -30,6 +35,10 @@ test('new users can register', function () {
         'password_confirmation' => 'harbour-lantern-copper',
     ]);
 
-    $this->assertAuthenticated();
+    $user = User::query()->where('email', 'test@example.com')->sole();
+    $this->assertAuthenticatedAs($user);
+    expect($user->hasVerifiedEmail())->toBeFalse();
+    Notification::assertSentTo($user, VerifyEmail::class);
     $response->assertRedirect(route('dashboard', absolute: false));
+    $this->get(route('dashboard'))->assertRedirect(route('verification.notice'));
 });

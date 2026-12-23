@@ -594,7 +594,7 @@
             "registrationEnabled": "Registrazione abilitata",
             "defaultUserRole": "Ruolo utente predefinito",
             "noRole": "Nessun ruolo predefinito",
-            "emailVerificationRequired": "Verifica email obbligatoria",
+            "registrationEmailVerification": "I nuovi utenti devono verificare il proprio indirizzo email prima di accedere a Externa.",
             "allowedDomains": "Domini email consentiti",
             "allowedDomainsHint": "Separati da virgola. Lascia vuoto per consentire qualsiasi dominio.",
             "publicApiTitle": "API pubblica",
@@ -3594,6 +3594,8 @@
         "needHttps": "Le passkey richiedono HTTPS."
     },
     "instanceHealth": {
+        "privateOidcHost": "SSO su rete privata attivo",
+        "privateOidcHostWarning": "HTTP senza cifratura è consentito per tutti i provider, inclusi quelli su host pubblici. Le credenziali possono essere esposte durante il transito. Usa HTTPS con un provider di fiducia.",
         "title": "Salute dell'istanza",
         "status": {
             "ok": "OK",
