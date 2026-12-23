@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 use App\Enums\ApiKeyScopeEnum;
 use App\Http\Controllers\Api\V1\CollectionController;
 use App\Http\Controllers\Api\V1\CollectionItemBatchController;
@@ -30,6 +32,7 @@ Route::prefix('v1')
     });
 
 Route::prefix('v1')
+    ->whereNumber('item')
     ->middleware([
         EnforcePublicApiOriginMiddleware::class,
         ResolveApiAccessMiddleware::class,
