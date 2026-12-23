@@ -12,6 +12,7 @@ use Database\Seeders\PermissionSeeder;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Cache\ArrayStore;
 use Illuminate\Cache\Repository;
+use Illuminate\Support\Env;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -35,6 +36,7 @@ it('sends the instance health snapshot to a super-admin and withholds it from a 
             ->has('instanceHealth')
             ->has('instanceHealth.queue.pending')
             ->where('instanceHealth.scheduler.isReadable', true)
+            ->where('instanceHealth.isPrivateOidcHostAllowed', false)
             ->where('instanceHealth.excubiaUrl', null));
 
     $readerRole = Role::query()->firstOrCreate([
@@ -52,6 +54,33 @@ it('sends the instance health snapshot to a super-admin and withholds it from a 
         ->assertInertia(fn (Assert $page) => $page
             ->missing('instanceHealth')
             ->has('health'));
+});
+
+it('reads the private OIDC opt-in from the Externa environment variable', function (): void {
+    $repository = Env::getRepository();
+    $repository->set('EXTERNA_OIDC_ALLOW_PRIVATE_HOSTS', 'true');
+
+    try {
+        $oidc = require config_path('oidc.php');
+        expect($oidc['http']['allow_private_hosts'])->toBeTrue();
+    } finally {
+        $repository->clear('EXTERNA_OIDC_ALLOW_PRIVATE_HOSTS');
+    }
+});
+
+it('warns administrators on the Health tab when private-network SSO is allowed', function (): void {
+    config(['oidc.http.allow_private_hosts' => true]);
+    InstanceHealthService::recordSchedulerHeartbeat();
+
+    $superAdmin = User::factory()->create()->assignRole(RoleEnum::SuperAdmin->value);
+
+    $this->actingAs($superAdmin)
+        ->get(route('dashboard.view', ['view' => 'health']))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('view', 'health')
+            ->where('instanceHealth.isPrivateOidcHostAllowed', true)
+            ->where('instanceHealth.status', 'warning'));
 });
 
 it('marks a missing scheduler heartbeat as never ran, not unreadable', function (): void {

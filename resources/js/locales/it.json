@@ -3594,6 +3594,8 @@
         "needHttps": "Le passkey richiedono HTTPS."
     },
     "instanceHealth": {
+        "privateOidcHost": "SSO su rete privata attivo",
+        "privateOidcHostWarning": "Externa può contattare i provider di identità sulla rete privata. Usa un provider di fiducia e preferisci HTTPS.",
         "title": "Salute dell'istanza",
         "status": {
             "ok": "OK",

@@ -3534,6 +3534,8 @@
         "needHttps": "Passkeys need HTTPS."
     },
     "instanceHealth": {
+        "privateOidcHost": "Private-network SSO is enabled",
+        "privateOidcHostWarning": "Externa can contact identity providers on your private network. Use a provider you trust and prefer HTTPS.",
         "title": "Instance health",
         "status": {
             "ok": "OK",

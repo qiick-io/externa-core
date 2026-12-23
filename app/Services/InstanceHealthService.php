@@ -57,6 +57,7 @@ class InstanceHealthService
      *     scheduler: array{status: 'ok'|'warning'|'failing', lastRunAt: string|null, isLate: bool, isReadable: bool},
      *     database: array{status: 'ok'|'warning'|'failing', isReachable: bool|null},
      *     cache: array{status: 'ok'|'warning'|'failing', isReachable: bool|null},
+     *     isPrivateOidcHostAllowed: bool,
      *     disk: array{status: 'ok'|'warning'|'failing', freeBytes: int|null, usedPercent: int|null},
      *     version: string,
      *     buildId: string|null,
@@ -83,6 +84,7 @@ class InstanceHealthService
      *     scheduler: array{status: 'ok'|'warning'|'failing', lastRunAt: string|null, isLate: bool, isReadable: bool},
      *     database: array{status: 'ok'|'warning'|'failing', isReachable: bool|null},
      *     cache: array{status: 'ok'|'warning'|'failing', isReachable: bool|null},
+     *     isPrivateOidcHostAllowed: bool,
      *     disk: array{status: 'ok'|'warning'|'failing', freeBytes: int|null, usedPercent: int|null},
      *     version: string,
      *     buildId: string|null,
@@ -96,11 +98,20 @@ class InstanceHealthService
         $database = $this->database();
         $cache = $this->cache();
         $disk = $this->disk();
+        $isPrivateOidcHostAllowed = config()->boolean('oidc.http.allow_private_hosts');
         $build = $this->appBuild->current();
         $buildId = is_string($build) && $build !== '' ? $build : null;
 
         return [
-            'status' => $this->worst([$queue['status'], $scheduler['status'], $database['status'], $cache['status'], $disk['status']]),
+            'status' => $this->worst([
+                $queue['status'],
+                $scheduler['status'],
+                $database['status'],
+                $cache['status'],
+                $disk['status'],
+                $isPrivateOidcHostAllowed ? 'warning' : 'ok',
+            ]),
+            'isPrivateOidcHostAllowed' => $isPrivateOidcHostAllowed,
             'queue' => $queue,
             'scheduler' => $scheduler,
             'database' => $database,
