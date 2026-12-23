@@ -18,6 +18,11 @@ vi.hoisted(() => {
         }) as unknown as MediaQueryList;
 });
 
+vi.mock('@inertiajs/react', () => ({
+    Link: () => null,
+    usePage: () => ({ url: '/' }),
+}));
+
 vi.mock('react-i18next', () => ({
     useTranslation: () => ({ t: (key: string) => key }),
 }));

@@ -21,6 +21,8 @@ Version source of truth: `composer.json` `version` (mirrored in `package.json`).
 
 - Expired SSO logout revocations are pruned hourly while SSO is on. The schedule ignored the setting in **Settings → Authentication & security** and never ran.
 
+- On phones the breadcrumb is a single link back to the parent page. It was squeezed to a few letters or to bare separators. The header keeps room for it, and the page actions scroll.
+
 - Account erasure is resumable and keeps shared chat threads and other participants’ messages. API request limits also account for GraphQL operations and failed token authentication.
 
 - **`queue:work` stays up through a MySQL restart** (#1005). When the database queue or cache option is in use, the daemon no longer exits when MySQL drops while it reads the restart key or maintenance state, including server shutdown (1053). It keeps the last readable restart signal, waits while maintenance status is unreadable, backs off, checks SIGTERM and `queue:restart` immediately before every reservation and after every restart-key lookup, resets the failure count after a healthy poll, and exits after eight failed iterations so the supervisor can replace the process. Schema errors still surface. Horizon on Redis is unchanged. Delivery stays at-least-once.
