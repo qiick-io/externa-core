@@ -26,6 +26,7 @@ import { disable, enable } from '@/routes/two-factor';
 import type { BreadcrumbItem } from '@/types';
 
 type Props = {
+    ssoLinkUrl?: string | null;
     canManageTwoFactor?: boolean;
     requiresConfirmation?: boolean;
     twoFactorEnabled?: boolean;
@@ -37,6 +38,7 @@ type Props = {
  * Password, two-factor, and passkey security settings.
  */
 export default function Security({
+    ssoLinkUrl,
     canManageTwoFactor = false,
     canManagePasskeys = false,
     requiresConfirmation = false,
@@ -382,6 +384,11 @@ export default function Security({
                         </>
                     ) : null}
                 </div>
+                {ssoLinkUrl && (
+                    <Button asChild variant="outline">
+                        <a href={ssoLinkUrl}>{t('auth.ssoLink.confirm')}</a>
+                    </Button>
+                )}
             </SettingsLayout>
         </AppLayout>
     );

@@ -325,6 +325,12 @@
         "fixHighlightedFields": "Correggi i campi evidenziati"
     },
     "auth": {
+        "ssoLink": {
+            "title": "Collega il Single Sign-On",
+            "description": "Consenti a questo provider di identità di accedere a {{email}}.",
+            "confirm": "Collega SSO",
+            "cancel": "Annulla"
+        },
         "setup": {
             "title": "Configura Externa",
             "description": "Crea la prima organizzazione e il suo account proprietario.",

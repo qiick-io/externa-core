@@ -34,6 +34,7 @@ use Qiick\Oidc\Data\AuthenticatedIdentityData;
 use Qiick\Oidc\Enums\LoginRefusalReasonEnum;
 use Qiick\Oidc\Exceptions\LoginRefusedException;
 use Qiick\Oidc\Models\UserIdentity;
+use Qiick\Oidc\Services\SsoOnlyModeService;
 use Qiick\Oidc\Testing\FakeIdentityProvider;
 use Tests\TestCase;
 
@@ -387,9 +388,10 @@ it('confirms sensitive actions for an imported user whose provider asserts email
         ->assertOk()->assertJsonStructure(['proof']);
 })->with([true, false]);
 
-it('links the current address only after local mailbox proof', function () {
+it('links a newly proven address after approval even in SSO-only mode', function (bool $viaReset) {
     $identityProvider = FakeIdentityProvider::fake(issuer: FAKE_ISSUER, clientId: 'externa-app');
-    enableOidc(['oidc_auto_link' => true]);
+    enableOidc(['oidc_auto_link' => false, 'oidc_only' => true]);
+    expect(app(SsoOnlyModeService::class)->isActive())->toBeTrue();
     $user = User::factory()->create();
     $user->update(['email' => 'new-mailbox@example.com']);
     $claims = ['sub' => 'new-subject', 'email' => $user->email, 'email_verified' => true];
@@ -397,8 +399,54 @@ it('links the current address only after local mailbox proof', function () {
     signInThroughSso($this, $identityProvider, $claims)->assertRedirect(route('login'));
     $this->assertGuest();
 
-    expect($user->markEmailAsVerified())->toBeTrue();
+    if ($viaReset) {
+        $this->post(route('password.update'), [
+            'email' => $user->email,
+            'token' => Password::broker()->createToken($user),
+            'password' => 'new-mailbox-password',
+            'password_confirmation' => 'new-mailbox-password',
+        ])->assertSessionHasNoErrors();
+    } else {
+        expect($user->markEmailAsVerified())->toBeTrue();
+    }
+
+    signInThroughSso($this, $identityProvider, [...$claims, 'email' => 'different@example.com'])->assertRedirect(route('login'));
+    signInThroughSso($this, $identityProvider, [...$claims, 'email_verified' => false])->assertRedirect(route('login'));
+    signInThroughSso($this, $identityProvider, $claims)->assertRedirect(route('sso-link.show'));
+    $this->get(route('sso-link.show'))->assertOk();
+    $this->assertGuest();
+    expect($user->ssoIdentities()->exists())->toBeFalse();
+
+    $confirmation = session('auth.sso_link.confirmation')->id;
+    $this->post(route('sso-link.confirm'), ['confirmation' => 'another-attempt'])->assertRedirect(route('login'));
+    expect($user->ssoIdentities()->exists())->toBeFalse();
+    $this->post(route('sso-link.confirm'), ['confirmation' => $confirmation])->assertRedirect(route('oidc.redirect'));
+
+    expect($user->ssoIdentities()->sole()->subject)->toBe('new-subject')
+        ->and($user->refresh()->sso_link_grant_expires_at)->toBeNull();
+    $this->post(route('sso-link.confirm'), ['confirmation' => $confirmation])->assertRedirect(route('login'));
     signInThroughSso($this, $identityProvider, $claims)->assertRedirect();
+    $this->assertAuthenticatedAs($user);
+})->with([true, false]);
+
+it('links from confirmed settings after the mailbox grant expires', function () {
+    $this->confirmSensitiveRequests(false);
+    Cache::put('health-badge', ['status' => 'ok', 'label' => 'OK'], now()->addHour());
+    $identityProvider = FakeIdentityProvider::fake(issuer: FAKE_ISSUER, clientId: 'externa-app');
+    enableOidc(['oidc_auto_link' => false]);
+    $user = User::factory()->create();
+    $user->update(['email' => 'changed@example.com']);
+    expect($user->markEmailAsVerified())->toBeTrue();
+    $this->travel(16)->minutes();
+    $claims = ['sub' => 'settings-subject', 'email' => $user->email, 'email_verified' => true];
+    signInThroughSso($this, $identityProvider, $claims)->assertRedirect(route('login'));
+
+    $this->actingAs($user)->withSession([Auth::guard('web')->getName() => $user->id, 'auth.password_confirmed_at' => now()->timestamp]);
+    $url = (string) $this->get(route('sso-link.start'))->assertRedirect()->headers->get('Location');
+    $this->get($identityProvider->authorize($url, $claims))->assertRedirect(route('sso-link.show'));
+    $this->post(route('sso-link.confirm'), ['confirmation' => session('auth.sso_link.confirmation')->id])
+        ->assertRedirect(route('security.edit'))->assertSessionHasNoErrors();
+    expect($user->ssoIdentities()->sole()->subject)->toBe('settings-subject');
     $this->assertAuthenticatedAs($user);
 });
 

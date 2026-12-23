@@ -13,6 +13,7 @@ use App\Enums\PermissionEnum;
 use App\Http\Controllers\Auth\OidcCallbackController;
 use App\Http\Controllers\Auth\OidcStepUpController;
 use App\Http\Controllers\Auth\SetupController;
+use App\Http\Controllers\Auth\SsoLinkController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\GlobalSearchController;
 use App\Http\Controllers\NotificationController;
@@ -57,6 +58,10 @@ Route::middleware(['auth'])->prefix('auth/oidc')->group(function (): void {
         ->middleware('throttle:60,1')
         ->name('oidc.step-up');
 });
+
+Route::get('auth/oidc/link/confirm', [SsoLinkController::class, 'show'])->name('sso-link.show');
+Route::post('auth/oidc/link/confirm', [SsoLinkController::class, 'confirm'])
+    ->middleware('throttle:10,1')->name('sso-link.confirm');
 
 // IdP server-to-server POST: no CSRF (see bootstrap/app.php). No guest — the IdP has no session.
 Route::post('auth/oidc/backchannel-logout', BackChannelLogoutController::class)

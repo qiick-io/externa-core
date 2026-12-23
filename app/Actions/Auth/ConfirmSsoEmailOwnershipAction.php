@@ -6,6 +6,7 @@ namespace App\Actions\Auth;
 
 use App\Models\User;
 use App\Services\Auth\OidcEmailOwnershipService;
+use RuntimeException;
 
 /**
  * Records proof for the current address and revokes any links that predate it.
@@ -25,6 +26,7 @@ final class ConfirmSsoEmailOwnershipAction
                 return false;
             }
 
+            app(RecordEmailOwnershipAction::class)->execute($current);
             $current->forceFill([
                 'email_verified_at' => $current->email_verified_at ?? $current->freshTimestamp(),
             ]);
@@ -34,7 +36,7 @@ final class ConfirmSsoEmailOwnershipAction
             }
 
             if (! $current->save()) {
-                return false;
+                throw new RuntimeException('Unable to record mailbox ownership.');
             }
 
             app(OidcEmailOwnershipService::class)->revokeStaleLinks($current);

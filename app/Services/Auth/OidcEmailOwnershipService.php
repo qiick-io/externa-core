@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Services\Auth;
 
 use App\Models\User;
-use Carbon\CarbonInterface;
 use Closure;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -14,7 +13,6 @@ use Qiick\Oidc\Data\AuthenticatedIdentityData;
 use Qiick\Oidc\Enums\LoginRefusalReasonEnum;
 use Qiick\Oidc\Exceptions\LoginRefusedException;
 use Qiick\Oidc\Models\UserIdentity;
-use Spatie\Activitylog\Models\Activity;
 
 /**
  * Coordinates account email ownership with the package's OIDC login and linking.
@@ -61,7 +59,7 @@ final class OidcEmailOwnershipService
         $previousEmail = $previousEmail === null ? null : User::normaliseEmail($previousEmail);
         $links = $user->ssoIdentities()->lockForUpdate()->get();
         $lastEmailChange = $previousEmail === null && $links->contains(fn (UserIdentity $link): bool => $this->assertedEmail($link) === null)
-            ? $this->latestHistoricalEmailChange($user, $currentEmail)
+            ? app(AccountEmailHistoryService::class)->latestEmailChange($user)?->created_at
             : null;
         $removedSubjects = [];
 
@@ -134,7 +132,7 @@ final class OidcEmailOwnershipService
             return $this->hasMatchingVerifiedClaim($user, $claims);
         }
 
-        $lastEmailChange = $this->latestHistoricalEmailChange($user, User::normaliseEmail($user->email));
+        $lastEmailChange = app(AccountEmailHistoryService::class)->latestEmailChange($user)?->created_at;
 
         return $lastEmailChange === null || $linked->created_at?->lt($lastEmailChange) !== true;
     }
@@ -156,29 +154,6 @@ final class OidcEmailOwnershipService
         }
 
         return User::normaliseEmail($linked->email_at_link);
-    }
-
-    /**
-     * Retained activity can place an older unasserted link before an address change.
-     */
-    private function latestHistoricalEmailChange(User $user, string $currentEmail): ?CarbonInterface
-    {
-        $activities = Activity::query()->forSubject($user)
-            ->where('event', 'updated')
-            ->whereNotNull('attribute_changes->attributes->email')
-            ->latest('id')
-            ->cursor();
-
-        foreach ($activities as $activity) {
-            $newEmail = data_get($activity->attribute_changes, 'attributes.email');
-            $oldEmail = data_get($activity->attribute_changes, 'old.email');
-            if (is_string($newEmail) && is_string($oldEmail)
-                && User::normaliseEmail($newEmail) === $currentEmail && User::normaliseEmail($oldEmail) !== $currentEmail) {
-                return $activity->created_at;
-            }
-        }
-
-        return null;
     }
 
     /** @return Builder<UserIdentity> */

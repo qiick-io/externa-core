@@ -141,3 +141,69 @@ test('the user management tool revokes SSO links on an email change', function (
     expect($result)->toContain('"ok": true')
         ->and(UserIdentity::query()->where('user_id', $user->id)->exists())->toBeFalse();
 });
+
+test('mailbox proof removes factors enrolled on either side of an unproved address change', function (bool $viaReset, bool $isAuthenticatorAfterChange) {
+    $this->freezeTime();
+    $user = User::factory()->create();
+    $previous = $user->passkeys()->create([
+        'name' => 'Previous',
+        'credential_id' => 'previous-passkey',
+        'credential' => ['publicKeyCredentialId' => 'previous-passkey'],
+    ]);
+    $authenticator = [
+        'two_factor_secret' => encrypt('pending-totp'),
+        'two_factor_recovery_codes' => encrypt('["pending-code"]'),
+        'two_factor_confirmed_at' => now(),
+    ];
+    if (! $isAuthenticatorAfterChange) {
+        $user->forceFill($authenticator)->save();
+    }
+
+    $user->update(['email' => 'changed-mailbox@example.com']);
+    $pending = $user->passkeys()->create([
+        'name' => 'Pending',
+        'credential_id' => 'pending-passkey',
+        'credential' => ['publicKeyCredentialId' => 'pending-passkey'],
+    ]);
+    if ($isAuthenticatorAfterChange) {
+        $user->forceFill($authenticator)->save();
+    }
+
+    if ($viaReset) {
+        $this->post(route('password.update'), [
+            'email' => $user->email,
+            'token' => Password::broker()->createToken($user),
+            'password' => 'new-mailbox-password',
+            'password_confirmation' => 'new-mailbox-password',
+        ])->assertSessionHasNoErrors();
+    } else {
+        expect($user->markEmailAsVerified())->toBeTrue();
+    }
+
+    expect($previous->fresh())->toBeNull()
+        ->and($pending->fresh())->toBeNull()
+        ->and($user->refresh()->two_factor_secret)->toBeNull()
+        ->and($user->two_factor_recovery_codes)->toBeNull();
+})->with([[true, false], [true, true], [false, true]]);
+
+test('a later password reset preserves factors enrolled after mailbox proof', function () {
+    $user = User::factory()->create();
+    $user->update(['email' => 'proved-mailbox@example.com']);
+    expect($user->markEmailAsVerified())->toBeTrue();
+    $passkey = $user->passkeys()->create([
+        'name' => 'After proof',
+        'credential_id' => 'proved-passkey',
+        'credential' => ['publicKeyCredentialId' => 'proved-passkey'],
+    ]);
+    $user->forceFill(['two_factor_secret' => encrypt('proved-totp')])->save();
+
+    $this->post(route('password.update'), [
+        'email' => $user->email,
+        'token' => Password::broker()->createToken($user),
+        'password' => 'another-mailbox-password',
+        'password_confirmation' => 'another-mailbox-password',
+    ])->assertSessionHasNoErrors();
+
+    expect($passkey->fresh())->not->toBeNull()
+        ->and(decrypt($user->refresh()->two_factor_secret))->toBe('proved-totp');
+});

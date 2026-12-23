@@ -320,6 +320,12 @@
         "fixHighlightedFields": "Markierte Felder korrigieren"
     },
     "auth": {
+        "ssoLink": {
+            "title": "Single Sign-on verknüpfen",
+            "description": "Diesem Identitätsanbieter die Anmeldung bei {{email}} erlauben.",
+            "confirm": "SSO verknüpfen",
+            "cancel": "Abbrechen"
+        },
         "setup": {
             "title": "Externa einrichten",
             "description": "Erstellen Sie die erste Organisation und das zugehörige Inhaberkonto.",

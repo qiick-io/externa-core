@@ -27,7 +27,7 @@ Version source of truth: `composer.json` `version` (mirrored in `package.json`).
 
 ### Security
 
-- Revoke SSO links tied to the previous address after an account email change or mailbox recovery. Keep existing links whose provider asserted the current address (GHSA-xpm8-52gv-f6xj).
+- Revoke SSO links tied to the previous address after an account email change or mailbox recovery. Keep existing links whose provider asserted the current address, remove factors enrolled before mailbox proof, and offer a one-time confirmed SSO link (GHSA-xpm8-52gv-f6xj).
 
 - User creation and editing reject deleted group assignments. Credential changes and account restores also check the access an account would regain if its archived groups were restored.
 

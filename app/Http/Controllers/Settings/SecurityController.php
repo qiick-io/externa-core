@@ -7,6 +7,8 @@ namespace App\Http\Controllers\Settings;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Settings\PasswordUpdateRequest;
 use App\Http\Requests\Settings\TwoFactorAuthenticationRequest;
+use App\Models\User;
+use App\Services\Auth\SsoLinkGrantService;
 use App\Services\Settings\Project\ProjectSecuritySettingsService;
 use Illuminate\Auth\Middleware\RequirePassword;
 use Illuminate\Http\RedirectResponse;
@@ -40,6 +42,9 @@ class SecurityController extends Controller
         $hasPasskeys = false;
 
         $props = [
+            'ssoLinkUrl' => $user instanceof User && $this->securitySettings->isOidcLoginAvailable()
+                && app(SsoLinkGrantService::class)->canStartSettingsLink($user, (string) $this->securitySettings->oidcIssuer())
+                ? route('sso-link.start') : null,
             'canManageTwoFactor' => $canManageTwoFactor,
             'canManagePasskeys' => $canManagePasskeys,
             'isTwoFactorRequired' => $isTwoFactorRequired,

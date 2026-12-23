@@ -320,6 +320,12 @@
         "fixHighlightedFields": "Fix the highlighted fields"
     },
     "auth": {
+        "ssoLink": {
+            "title": "Link single sign-on",
+            "description": "Allow this identity provider to sign in to {{email}}.",
+            "confirm": "Link SSO",
+            "cancel": "Cancel"
+        },
         "setup": {
             "title": "Set up Externa",
             "description": "Create the first organisation and its owner.",
