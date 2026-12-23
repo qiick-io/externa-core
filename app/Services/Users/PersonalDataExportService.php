@@ -13,13 +13,12 @@ use stdClass;
 /** Streams first-party data for the signed-in member, omitting credentials and other authors' content. */
 final class PersonalDataExportService
 {
-    public function __construct(
-        private readonly SignInIdentifierService $signInIdentifiers,
-        private readonly UserIdentifierDatesService $identifierDates,
-    ) {}
+    public function __construct(private readonly SignInIdentifierService $signInIdentifiers) {}
 
     public function write(User $user): void
     {
+        // Before the first byte: the other sections can take long to send.
+        $failedSignIns = $this->failedSignIns($user);
         $profile = $user->only([
             'public_id', 'first_name', 'last_name', 'email', 'username', 'phone', 'locale', 'timezone',
             'is_active', 'created_at', 'updated_at', 'email_verified_at', 'email_set_at', 'username_set_at', 'last_login_at', 'last_login_ip',
@@ -83,7 +82,7 @@ final class PersonalDataExportService
             echo ']';
         }
 
-        echo ',"failed_sign_ins":'.$this->encode($this->failedSignIns($user)).'}';
+        echo ',"failed_sign_ins":'.$this->encode($failedSignIns).'}';
     }
 
     /**
@@ -95,41 +94,63 @@ final class PersonalDataExportService
      */
     private function failedSignIns(User $user): array
     {
-        if (! $this->identifierDates->isKept()) {
-            return [];
-        }
-
-        $identifiers = [];
-
-        foreach (['email', 'username'] as $field) {
-            $value = $user->getAttribute($field);
-            $since = $this->identifierSince($user, $field);
-
-            if (is_string($value) && $since !== null) {
-                $identifiers[] = ['hashes' => $this->signInIdentifiers->knownHashes($value), 'since' => $since];
-            }
-        }
+        $identifiers = $this->ownedIdentifiers($user);
 
         if ($identifiers === []) {
             return [];
         }
 
-        $failures = [];
+        $attempts = [];
 
-        foreach (DB::table('activity_log')->where('log_name', 'auth')->where('event', 'failed')->whereNull('causer_ref')
+        foreach (DB::table('activity_log')->useWritePdo()->where('log_name', 'auth')->where('event', 'failed')->whereNull('causer_ref')
             ->where('created_at', '>', min(array_column($identifiers, 'since')))
             ->select('id', 'properties', 'created_at')->lazyById() as $entry) {
             $properties = json_decode((string) $entry->properties, true);
             $typed = $properties['identifier'] ?? null;
             // Entries from before 1.6 hold the typed value itself.
             $hash = $properties['identifier_hash'] ?? (is_string($typed) ? $this->signInIdentifiers->hash($typed) : null);
+            $matches = array_filter($identifiers, static fn (array $identifier): bool => $entry->created_at > $identifier['since'] && in_array($hash, $identifier['hashes'], true));
 
-            if (array_any($identifiers, static fn (array $identifier): bool => $entry->created_at > $identifier['since'] && in_array($hash, $identifier['hashes'], true))) {
-                $failures[] = ['created_at' => (string) $entry->created_at];
+            if ($matches !== []) {
+                $attempts[] = ['created_at' => (string) $entry->created_at, 'matches' => $matches];
+            }
+        }
+
+        // A value the account gave up during the read can already be somebody else's. An unchanged date
+        // proves that it was this person's all along.
+        $stillOwned = $this->ownedIdentifiers($user);
+        $failures = [];
+
+        foreach ($attempts as $attempt) {
+            if (array_any($attempt['matches'], static fn (array $identifier, string $field): bool => ($stillOwned[$field] ?? null) === $identifier)) {
+                $failures[] = ['created_at' => $attempt['created_at']];
             }
         }
 
         return $failures;
+    }
+
+    /**
+     * Read from the primary, not from the account of the request, which can have changed since.
+     *
+     * @return array<string, array{hashes: list<string>, since: string}> by field, none while the dates are not kept
+     */
+    private function ownedIdentifiers(User $user): array
+    {
+        // A new instance looks again: the bound one remembers its first answer.
+        $current = (new UserIdentifierDatesService)->isKept() ? User::query()->useWritePdo()->find($user->id) : null;
+        $identifiers = [];
+
+        foreach ($current === null ? [] : ['email', 'username'] as $field) {
+            $value = $current->getAttribute($field);
+            $since = $this->identifierSince($current, $field);
+
+            if (is_string($value) && $since !== null) {
+                $identifiers[$field] = ['hashes' => $this->signInIdentifiers->knownHashes($value), 'since' => $since];
+            }
+        }
+
+        return $identifiers;
     }
 
     /**
@@ -147,7 +168,7 @@ final class PersonalDataExportService
             return null;
         }
 
-        $lastEntryAt = DB::table('activity_log')->whereIn('event', ['created', 'updated'])
+        $lastEntryAt = DB::table('activity_log')->useWritePdo()->whereIn('event', ['created', 'updated'])
             ->where('subject_type', $user->getMorphClass())->where('subject_id', $user->id)
             ->whereNotNull("attribute_changes->attributes->{$field}")
             ->max('created_at');

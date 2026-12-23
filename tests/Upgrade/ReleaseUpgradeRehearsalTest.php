@@ -310,8 +310,10 @@ test('the audit and account date migrations let others read and write between th
             default => $traffic->unprepared('set session lock_wait_timeout = 1; set session innodb_lock_wait_timeout = 1'),
         };
         $visits = 0;
+        $apiKeyId = (string) Str::uuid7();
+        $foundColumns = Schema::getColumnListing('activity_log');
         // What a 1.5 process does meanwhile. A lock held past its statement makes this throw.
-        DB::listen(function (QueryExecuted $query) use ($traffic, $entry, $userId, &$visits, &$isRunning): void {
+        DB::listen(function (QueryExecuted $query) use ($traffic, $entry, $userId, $apiKeyId, &$foundColumns, &$visits, &$isRunning): void {
             // The triggers of the accounts are replaced in one short transaction. A whole migration in one leaves too few visits.
             if (! $isRunning || $query->connectionName === 'traffic' || $query->connection->transactionLevel() > 0) {
                 return;
@@ -319,6 +321,14 @@ test('the audit and account date migrations let others read and write between th
 
             $traffic->table('activity_log')->max('id');
             $traffic->table('activity_log')->insert([...$entry, 'description' => 'traffic']);
+            // A 1.6 process writes the columns it finds. This one looked before the last step, the next one now.
+            $currentEntry = [
+                ...$entry, 'description' => 'current traffic', 'public_id' => (string) Str::uuid7(), 'organisation_id' => Organisation::DEFAULT_ID,
+                'chain_key' => Organisation::DEFAULT_ID, 'causer_ref' => (string) $userId, 'schema_version' => 2, 'api_key_id' => $apiKeyId,
+            ];
+            $traffic->table('activity_log')->insert(array_intersect_key($currentEntry, array_flip($foundColumns)));
+            $foundColumns = $traffic->getSchemaBuilder()->getColumnListing('activity_log');
+            $traffic->table('activity_log')->insert(array_intersect_key([...$currentEntry, 'public_id' => (string) Str::uuid7()], array_flip($foundColumns)));
             $traffic->table('users')->where('id', $userId)->update(['last_login_ip' => '192.0.2.'.(++$visits % 250)]);
         });
         Event::listen(MigrationStarted::class, function (MigrationStarted $event) use ($steps, &$isRunning): void {
@@ -333,7 +343,12 @@ test('the audit and account date migrations let others read and write between th
         expect(Artisan::call('audit:check'))->toBe(0, Artisan::output())
             ->and($visits)->toBeGreaterThan(50)
             ->and(DB::table('activity_log')->where('description', 'traffic')->count())->toBe($visits)
+            ->and(DB::table('activity_log')->where('description', 'current traffic')->count())->toBe(2 * $visits)
             ->and(DB::table('activity_log')->whereNull('public_id')->orWhereNull('chain_key')->count())->toBe(0)
+            ->and(DB::table('activity_log')->distinct()->pluck('chain_key')->all())->toBe([Organisation::DEFAULT_ID])
+            // An erasure looks these entries up by the columns of their owners.
+            ->and(DB::table('activity_log')->where('description', 'current traffic')->where('schema_version', 2)->whereNull('api_key_id')->count())->toBe(0)
+            ->and(DB::table('activity_log')->where('description', 'current traffic')->where('schema_version', 2)->count())->toBeGreaterThan(50)
             ->and(DB::table('activity_log')->whereNotNull('causer_id')->whereNull('causer_ref')->count())->toBe(0)
             ->and(DB::table('users')->where('id', $userId)->value('email_set_at'))->not->toBeNull();
     } finally {

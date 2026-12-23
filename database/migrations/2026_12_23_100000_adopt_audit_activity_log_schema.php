@@ -23,7 +23,7 @@ use Illuminate\Support\Facades\Schema;
  *
  * `subject_ref` and `causer_ref` hold every kind of key as text; the integer columns of 1.5 stay.
  * An earlier release inserts entries without the new columns, during the upgrade or after a
- * rollback: the database fills in what the chain, the erasure and the resources need.
+ * rollback, and a 1.6 process without those it did not find yet: the database fills in what the chain, the erasure and the resources need.
  */
 return new class extends Migration
 {
@@ -44,6 +44,8 @@ return new class extends Migration
         $this->addColumns();
         $this->fillColumnsOnInsert();
         $this->backfill();
+        // Only now: audit:seal needs this column, and must not seal an entry before it has its chain.
+        $this->addColumn('chain_position', static fn (Blueprint $table) => $table->unsignedBigInteger('chain_position')->nullable());
         $this->addIndexes();
     }
 
@@ -62,8 +64,6 @@ return new class extends Migration
             'public_id' => static fn (Blueprint $table) => $binary($table->uuid('public_id')),
             'subject_ref' => static fn (Blueprint $table) => $binary($table->string('subject_ref', 64)),
             'causer_ref' => static fn (Blueprint $table) => $binary($table->string('causer_ref', 64)),
-            // 0 is the row format of Externa 1.x; the package writes its own version.
-            'schema_version' => static fn (Blueprint $table) => $table->unsignedSmallInteger('schema_version')->default(0),
             'request_id' => static fn (Blueprint $table) => $binary($table->string('request_id', 128)),
             'trace_id' => static fn (Blueprint $table) => $binary($table->char('trace_id', 32)),
             'actor_principal_public_id' => static fn (Blueprint $table) => $binary($table->uuid('actor_principal_public_id')),
@@ -81,19 +81,27 @@ return new class extends Migration
             'batch_uuid' => static fn (Blueprint $table) => $binary($table->uuid('batch_uuid')),
             'retain_until' => static fn (Blueprint $table) => $table->dateTime('retain_until')->nullable(),
             'anonymised_at' => static fn (Blueprint $table) => $table->dateTime('anonymised_at')->nullable(),
-            'chain_position' => static fn (Blueprint $table) => $table->unsignedBigInteger('chain_position')->nullable(),
             'previous_created_at' => static fn (Blueprint $table) => $table->dateTime('previous_created_at')->nullable(),
             // A stored column copies the whole table on MySQL and is refused by SQLite. PostgreSQL
             // cannot index a virtual one, not even in 18.
             'chain_partition' => static fn (Blueprint $table) => $connection->getDriverName() === 'pgsql'
                 ? $table->string('chain_partition', 64)->nullable()->storedAs("coalesce(chain_key, '')")
                 : $binary($table->string('chain_partition', 64))->virtualAs("coalesce(chain_key, '')"),
+            // 0 is the row format of Externa 1.x, whose owners are looked up in its properties. Last, because a 1.6
+            // process writes only the columns it finds: an entry with the version of the package has all of them.
+            'schema_version' => static fn (Blueprint $table) => $table->unsignedSmallInteger('schema_version')->default(0),
         ];
 
         foreach ($columns as $name => $addColumn) {
-            if (! Schema::hasColumn(self::TABLE, $name)) {
-                Schema::table(self::TABLE, static fn (Blueprint $table) => $addColumn($table)->instant());
-            }
+            $this->addColumn($name, $addColumn);
+        }
+    }
+
+    /** @param Closure(Blueprint): ColumnDefinition $define */
+    private function addColumn(string $name, Closure $define): void
+    {
+        if (! Schema::hasColumn(self::TABLE, $name)) {
+            Schema::table(self::TABLE, static fn (Blueprint $table) => $define($table)->instant());
         }
     }
 
@@ -136,19 +144,32 @@ return new class extends Migration
             $assignments[] = "{$column} = coalesce({$column}, {$expression})";
         }
 
-        DB::unprepared('create trigger if not exists activity_log_fill_audit_columns after insert on activity_log when new.public_id is null
+        DB::unprepared('create trigger if not exists activity_log_fill_audit_columns after insert on activity_log when '.$this->isIncomplete('new.').'
             begin update activity_log set '.implode(', ', $assignments).' where id = new.id; end');
     }
 
-    /** Entries written before the columns existed. One statement per range of ids, so no lock covers the whole table. */
+    /**
+     * Entries written before the database filled the columns: by 1.5, or by a 1.6 process that found only
+     * some of them. One statement per range of ids, so no lock covers the whole table.
+     */
     private function backfill(): void
     {
         $lastId = (int) DB::table(self::TABLE)->max('id');
-        $values = array_map(static fn (string $expression) => DB::raw($expression), $this->missingValues());
+        $values = [];
+
+        foreach ($this->missingValues() as $column => $expression) {
+            $values[$column] = DB::raw("coalesce({$column}, {$expression})");
+        }
 
         for ($fromId = (int) DB::table(self::TABLE)->min('id'); $fromId <= $lastId; $fromId += self::BACKFILL_CHUNK) {
-            DB::table(self::TABLE)->whereBetween('id', [$fromId, $fromId + self::BACKFILL_CHUNK - 1])->whereNull('public_id')->update($values);
+            DB::table(self::TABLE)->whereBetween('id', [$fromId, $fromId + self::BACKFILL_CHUNK - 1])->whereRaw($this->isIncomplete())->update($values);
         }
+    }
+
+    private function isIncomplete(string $row = ''): string
+    {
+        return "({$row}public_id is null or {$row}chain_key is null or ({$row}subject_id is not null and {$row}subject_ref is null)"
+            ." or ({$row}causer_id is not null and {$row}causer_ref is null))";
     }
 
     /** @return array<string, string> SQL for the values an earlier release leaves out, by column */
@@ -174,7 +195,6 @@ return new class extends Migration
             'subject_ref' => "cast({$row}subject_id as {$text})",
             'causer_ref' => "cast({$row}causer_id as {$text})",
             'chain_key' => "lower({$organisation})",
-            // Last: MySQL and MariaDB set one default at a time, and the backfill finds the entries without it.
             'public_id' => $uuid,
         ];
     }

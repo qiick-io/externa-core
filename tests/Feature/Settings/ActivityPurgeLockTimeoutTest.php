@@ -10,10 +10,12 @@ use App\Services\Settings\SettingsRepositoryService;
 use Illuminate\Contracts\Debug\ExceptionHandler;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
+use Qiick\Audit\Audit;
 
 /**
  * A blocked purge on a real server database. The purge runs on a second connection, outside the
@@ -267,3 +269,53 @@ it('gives up on a busy SQLite database and restores its timeout', function (): v
         unlink($path);
     }
 })->skip(fn (): bool => DB::getDriverName() !== 'sqlite', 'Covers SQLite only.');
+
+it('bounds the wait for the purge lock in a busy SQLite database by the deadline, and can still release it', function (bool $isLockSeparate): void {
+    $path = tempnam(sys_get_temp_dir(), 'externa-purge-');
+    $connectionConfig = [...config('database.connections.sqlite'), 'database' => $path, 'busy_timeout' => 20000];
+    $lockConnection = $isLockSeparate ? 'purge_lock' : 'purge';
+    config([
+        'database.connections.purge' => $connectionConfig, 'database.connections.purge_lock' => $connectionConfig, 'database.connections.blocker' => $connectionConfig,
+        'cache.default' => 'database', 'cache.stores.database.connection' => $lockConnection, 'cache.stores.database.lock_connection' => $lockConnection,
+        'audit.prune.max_seconds_per_run' => 1,
+    ]);
+    Cache::forgetDriver('database');
+    $purgeActivity = new class extends Activity
+    {
+        protected $connection = 'purge';
+
+        protected $table = 'activity_log';
+    };
+    config(['activitylog.activity_model' => $purgeActivity::class]);
+    DB::connection('purge')->statement('create table activity_log (id integer primary key, description text)');
+    DB::connection('purge')->statement('create table cache_locks (key text primary key, owner text, expiration integer)');
+    $readLimit = fn (string $name): int => (int) DB::connection($name)->getPdo()->query('pragma busy_timeout')->fetchColumn();
+    $blocker = DB::connection('blocker');
+    $blocker->unprepared('begin immediate');
+    $startedAt = microtime(true);
+
+    try {
+        expect(fn () => app(ActivityPurgeLimitService::class)->run(fn () => Audit::prune()))
+            ->toThrow(ActivityPurgeStoppedException::class, 'database timeout')
+            ->and(microtime(true) - $startedAt)->toBeLessThan(2.5)
+            ->and($readLimit('purge'))->toBe(20000)->and($readLimit($lockConnection))->toBe(20000);
+        $blocker->unprepared('rollback');
+
+        // Past the deadline a delete still waits, so the lock does not stay behind.
+        $releaseLimit = app(ActivityPurgeLimitService::class)->run(function () use ($readLimit, $lockConnection): int {
+            $lock = Cache::lock('late');
+            expect($lock->get())->toBeTrue();
+            usleep(1_100_000);
+            $lock->release();
+
+            return $readLimit($lockConnection);
+        });
+        expect($releaseLimit)->toBe(5000)->and(DB::connection('purge')->table('cache_locks')->count())->toBe(0);
+    } finally {
+        rescue(fn () => $blocker->unprepared('rollback'), report: false);
+        DB::purge('purge');
+        DB::purge('purge_lock');
+        DB::purge('blocker');
+        unlink($path);
+    }
+})->with(['same connection' => false, 'separate connection' => true])->skip(fn (): bool => DB::getDriverName() !== 'sqlite', 'Covers SQLite only.');

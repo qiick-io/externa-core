@@ -5,12 +5,14 @@ declare(strict_types=1);
 use App\Models\User;
 use App\Services\Activity\ActivityRetentionService;
 use App\Services\Settings\SettingsRepositoryService;
+use App\Services\Users\PersonalDataExportService;
 use App\Services\Users\UserErasureService;
 use App\Services\Users\UserIdentifierDatesService;
 use Carbon\CarbonInterface;
 use Database\Seeders\PermissionSeeder;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Auth\Events\Failed;
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabaseState;
 use Illuminate\Support\Facades\DB;
@@ -332,3 +334,45 @@ it('finishes an interrupted installation with the next upgrade', function (strin
     'before the username dates' => '/^update .users. set .username_set_at. = /',
     'before it is recorded' => '/^insert into .user_identifier_date_installations/',
 ]);
+
+/** @return list<string> the export of an account the request loaded earlier */
+function exportedFailureTimesOf(User $loaded): array
+{
+    ob_start();
+    app(PersonalDataExportService::class)->write($loaded);
+
+    return array_column(json_decode((string) ob_get_clean(), true, flags: JSON_THROW_ON_ERROR)['failed_sign_ins'], 'created_at');
+}
+
+it('leaves out an identifier the account gave up after the request loaded it', function (bool $isErased): void {
+    $loaded = failedSignInSubject();
+    $this->travel(1)->hours();
+    $isErased
+        ? app(UserErasureService::class)->erase($loaded->fresh())
+        : $loaded->fresh()?->update(['email' => 'moved@example.test', 'username' => 'moved-name']);
+    failedSignInSubject();
+    $this->travel(1)->hours();
+    event(new Failed('web', null, ['email' => 'export-me@example.test', 'password' => 'typed']));
+
+    expect(exportedFailureTimesOf($loaded))->toBe([]);
+})->with(['changed' => false, 'erased' => true]);
+
+it('leaves out an identifier the account gives up while its failed sign-ins are read, and keeps the other', function (): void {
+    $loaded = failedSignInSubject();
+    $this->travel(1)->hours();
+    event(new Failed('web', null, ['email' => 'export-me@example.test', 'password' => 'typed']));
+    $this->travel(1)->hours();
+    event(new Failed('web', null, ['username' => 'export-me', 'password' => 'typed']));
+    $sinceUsername = now('UTC')->toDateTimeString();
+    expect(exportedFailureTimesOf($loaded))->toHaveCount(2);
+
+    $isPending = true;
+    DB::listen(function (QueryExecuted $query) use ($loaded, &$isPending): void {
+        if ($isPending && preg_match('/^select .id., .properties., .created_at. from .activity_log./', $query->sql) === 1) {
+            $isPending = false;
+            $loaded->fresh()?->update(['email' => 'moved@example.test']);
+        }
+    });
+
+    expect(exportedFailureTimesOf($loaded))->toBe([$sinceUsername])->and($isPending)->toBeFalse();
+});
