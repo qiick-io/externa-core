@@ -7,6 +7,7 @@ use App\Concerns\PasswordValidationRules;
 use App\Models\User;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\ValidationException;
 use Laravel\Fortify\Contracts\ResetsUserPasswords;
 
 /**
@@ -38,7 +39,7 @@ class ResetUserPassword implements ResetsUserPasswords
                 throw ValidationException::withMessages(['email' => __('The account email changed. Request a new password reset link.')]);
             }
 
-            if (! $lockedUser->hasVerifiedEmail()) {
+            if (! $lockedUser->hasVerifiedEmail() || ! $lockedUser->is_password_set_by_email_reset) {
                 $this->revokeCredentials->execute($lockedUser);
             }
 

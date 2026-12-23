@@ -10,6 +10,7 @@ use App\Ai\Storage\AllowlistedConversationStore;
 use App\Console\Commands\ImportLegacyOidcSubjectsCommand;
 use App\Console\ResilientQueueWorkCommand;
 use App\Data\Api\ApiAccessData;
+use App\Http\Middleware\EnsureActiveBrowserUserMiddleware;
 use App\Http\Middleware\RequireRecentAuthenticationMiddleware;
 use App\Listeners\AddQueueJobLogContextListener;
 use App\Listeners\Ai\LogAiToolApprovalEventsListener;
@@ -256,7 +257,7 @@ class AppServiceProvider extends ServiceProvider
                 throw new LoginRefusedException(LoginRefusalReasonEnum::LocalEmailNotVerified);
             }
 
-            if ($user->password !== null && ! $user->is_password_set_by_email_reset) {
+            if (! $user->is_password_set_by_email_reset) {
                 app(RevokeUnprovenUserCredentialsAction::class)->execute($user);
                 $user->forceFill(['password' => null])->save();
             }
@@ -405,6 +406,10 @@ class AppServiceProvider extends ServiceProvider
         Event::listen(Login::class, function (Login $event): void {
             if (! $event->user instanceof User) {
                 return;
+            }
+
+            if ($event->guard === 'web' && request()->hasSession()) {
+                request()->session()->put(EnsureActiveBrowserUserMiddleware::SESSION_VERSION_KEY, $event->user->getRawOriginal('browser_session_version'));
             }
 
             activity()

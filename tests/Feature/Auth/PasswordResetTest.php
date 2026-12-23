@@ -100,6 +100,9 @@ test('mailbox recovery replaces an unverified password and revokes older credent
         ->and($user->hasEnabledTwoFactorAuthentication())->toBeFalse()
         ->and($passkey->fresh())->toBeNull()
         ->and($key->fresh()->revoked_at)->not->toBeNull();
+
+    // An authenticated request from before recovery has no current session version.
+    $this->actingAs($user)->getJson(route('profile.edit'))->assertUnauthorized();
 });
 
 test('password cannot be reset with invalid token', function () {

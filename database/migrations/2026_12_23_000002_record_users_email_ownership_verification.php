@@ -15,6 +15,7 @@ return new class extends Migration
             $table->dateTime('email_ownership_verified_at')->nullable();
             $table->boolean('is_email_verification_exempt')->default(false);
             $table->boolean('is_password_set_by_email_reset')->default(false);
+            $table->uuid('browser_session_version')->nullable();
         });
 
         // Grandfather access, never email ownership. Old timestamps and the 1.5.13
@@ -25,7 +26,7 @@ return new class extends Migration
     public function down(): void
     {
         Schema::table('users', function (Blueprint $table): void {
-            $table->dropColumn(['email_ownership_verified_at', 'is_email_verification_exempt', 'is_password_set_by_email_reset']);
+            $table->dropColumn(['email_ownership_verified_at', 'is_email_verification_exempt', 'is_password_set_by_email_reset', 'browser_session_version']);
         });
     }
 };

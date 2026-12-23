@@ -4,6 +4,6 @@ New accounts must verify their email before using Externa. Follow the link while
 
 Existing accounts keep local access after upgrading. Automatic SSO linking requires proof of the current mailbox, even when an administrator originally created the account. An existing SSO link still works.
 
-Verifying or resetting the password on an unverified account revokes earlier passkeys, TOTP enrollment and API and MCP credentials. Passkey enrollment becomes available after verification. A first automatic SSO link also withdraws any local password that did not come from an emailed reset and the credentials it could have enrolled.
+Verification revokes earlier browser sessions, passkeys and TOTP enrollment. Passkey enrollment becomes available after verification. A reset of an unproven password or a first automatic SSO link without a prior ownership-proven reset also removes API and MCP credentials. The first automatic link withdraws any password that did not come from an emailed reset.
 
 See the [upgrade guide](../UPGRADING.md#email-verification) for operator recovery when mail is unavailable or SSO-only mode prevents a local sign-in.

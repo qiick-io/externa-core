@@ -31,7 +31,7 @@ Existing accounts keep access through their current sign-in methods, even if mai
 
 A user can sign in locally and request a verification link from their profile. If SSO-only mode blocks local sign-in and the account has no existing SSO link, an instance super-admin can temporarily allow local sign-in or a server operator can run `php artisan externa:verify-user-email user@example.com` after independently confirming mailbox control. Keep an existing break-glass path available.
 
-Verifying or resetting the password on an unverified account discards its earlier passkeys, TOTP enrollment and API and MCP credentials. The account can enroll new credentials after verification. When the first automatic SSO link is created, Externa withdraws an existing local password and the credentials it could have enrolled unless the owner set that password through an emailed reset. The user can set a new local password through an emailed reset where local sign-in is allowed. See the [email verification guide](docs/email-verification.md).
+Verifying a mailbox revokes earlier browser sessions, passkeys and TOTP enrollment. Resetting an unproven password or creating a first automatic SSO link without a prior ownership-proven reset also removes API and MCP credentials. The first automatic link withdraws any password that did not come from an emailed reset. The user can set a new local password through an emailed reset where local sign-in is allowed. See the [email verification guide](docs/email-verification.md).
 
 ### SSO and outbound hosts
 

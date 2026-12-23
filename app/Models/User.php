@@ -45,7 +45,7 @@ use Spatie\Permission\Traits\HasRoles;
     'last_login_ip',
     'password',
 ])]
-#[Hidden(['password', 'two_factor_secret', 'two_factor_recovery_codes', 'remember_token', 'email_ownership_verified_at', 'is_email_verification_exempt', 'is_password_set_by_email_reset'])]
+#[Hidden(['password', 'two_factor_secret', 'two_factor_recovery_codes', 'remember_token', 'email_ownership_verified_at', 'is_email_verification_exempt', 'is_password_set_by_email_reset', 'browser_session_version'])]
 /**
  * Authenticated application user with roles, groups, soft deletes, and AI conversations.
  *
@@ -174,7 +174,7 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
                 return true;
             }
 
-            app(RevokeUnprovenUserCredentialsAction::class)->execute($user);
+            app(RevokeUnprovenUserCredentialsAction::class)->execute($user, shouldRevokeApiCredentials: false);
             $this->setRawAttributes($user->getAttributes(), sync: true);
             $verifiedAt = $this->freshTimestamp();
 
