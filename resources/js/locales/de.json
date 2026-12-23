@@ -465,6 +465,7 @@
             "head": "Profil",
             "title": "Profil",
             "description": "Name, Benutzername, E-Mail, Sprache und Zeitzone aktualisieren",
+            "emailChangeWarning": "Wenn Sie Ihre E-Mail-Adresse ändern, werden Ihre Passkeys, die Einrichtung der Authenticator-App und Ihre Wiederherstellungscodes entfernt. Bestätigen Sie die neue Adresse, bevor Sie diese erneut einrichten.",
             "unverified": "Ihre E-Mail-Adresse ist nicht bestätigt.",
             "resend": "Hier klicken, um die Bestätigungs-E-Mail erneut zu senden.",
             "linkSent": "Ein neuer Bestätigungslink wurde an Ihre E-Mail-Adresse gesendet.",
