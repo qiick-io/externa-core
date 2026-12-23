@@ -7,6 +7,7 @@ use App\Ai\Tools\ManageUsers;
 use App\Enums\CollectionPermissionActionEnum;
 use App\Enums\PermissionEnum;
 use App\Enums\RoleEnum;
+use App\Http\Middleware\GuardDelegatedAccessMiddleware;
 use App\Models\Collection;
 use App\Models\CollectionItem;
 use App\Models\Role;
@@ -16,6 +17,7 @@ use App\Services\Authorization\DelegatedAccessMutationService;
 use App\Services\Authorization\EffectivePermissionResolverService;
 use Database\Seeders\PermissionSeeder;
 use Database\Seeders\RoleSeeder;
+use Illuminate\Support\Facades\Route;
 use Illuminate\Validation\ValidationException;
 use Laravel\Ai\Tools\Request as ToolRequest;
 use Spatie\Permission\Models\Permission;
@@ -283,7 +285,7 @@ it('compares the assigned access of a deactivated account across a delegated cha
         ->and(app(EffectivePermissionResolverService::class)->permissionsFor($member->refresh()))->toBe([]);
 });
 
-it('restores a deleted account only within the access its administrator holds', function (string $surface, bool $isWithinCeiling): void {
+it('restores a deleted account only within the access its administrator holds', function (string $surface, bool $isWithinCeiling, bool $hasArchivedGroup): void {
     config(['ai.tools.write_enabled' => true, 'ai.tools.destructive_enabled' => true, 'ai.tools.write_allow' => ['ManageUsers']]);
     $administrator = User::factory()->create();
     $administrator->givePermissionTo([
@@ -293,8 +295,17 @@ it('restores a deleted account only within the access its administrator holds', 
     ]);
     $role = Role::factory()->create();
     $role->givePermissionTo($isWithinCeiling ? PermissionEnum::CanShowUsers->value : PermissionEnum::CanManageProjectSettings->value);
+    $allowedMember = $surface === 'bulk' ? User::factory()->create() : null;
+    $allowedMember?->delete();
     $member = User::factory()->create();
-    $member->assignRole($role);
+    if ($hasArchivedGroup) {
+        $group = UserGroup::factory()->create();
+        $group->roles()->attach($role);
+        $group->users()->attach($member);
+        $group->delete();
+    } else {
+        $member->assignRole($role);
+    }
     $member->delete();
     $this->actingAs($administrator);
 
@@ -302,11 +313,50 @@ it('restores a deleted account only within the access its administrator holds', 
         $result = (string) (new ManageUsers)->handle(new ToolRequest(['action' => 'restore', 'user_id' => $member->id]));
         expect($result)->toContain($isWithinCeiling ? '"ok": true' : 'You can only restore an account whose access you hold.');
     } else {
-        $response = $surface === 'single'
+        $response = $allowedMember === null
             ? $this->postJson(route('users.restore', $member))
-            : $this->postJson(route('users.bulk-actions'), ['action' => 'restore', 'ids' => [$member->id]]);
+            : $this->postJson(route('users.bulk-actions'), ['action' => 'restore', 'ids' => [$allowedMember->id, $member->id]]);
         $isWithinCeiling ? $response->assertRedirect() : $response->assertForbidden();
     }
 
     expect($member->refresh()->trashed())->toBe(! $isWithinCeiling);
-})->with(['single', 'bulk', 'ai'])->with(['above the ceiling' => false, 'within the ceiling' => true]);
+    if ($allowedMember !== null) {
+        expect($allowedMember->refresh()->trashed())->toBe(! $isWithinCeiling);
+    }
+})->with(['single', 'bulk', 'ai'])
+    ->with(['above the ceiling' => false, 'within the ceiling' => true])
+    ->with(['direct role' => false, 'archived group role' => true]);
+
+it('accounts for archived group resource grants when a delegated administrator changes a user email', function (bool $isWithinCeiling): void {
+    $editor = grantCollectionPermissions(User::factory()->create());
+    $member = User::factory()->create();
+    $editor->givePermissionTo(PermissionEnum::CanEditUsers->value);
+    $editorRole = Role::factory()->create();
+    $memberRole = Role::factory()->create();
+    $memberRole->givePermissionTo(PermissionEnum::CanShowCollections->value);
+    $editor->assignRole($editorRole);
+    $collection = Collection::factory()->create();
+    grantRoleActions($editorRole, $collection, [CollectionPermissionActionEnum::Read]);
+    grantRoleActions($memberRole, $isWithinCeiling ? $collection : Collection::factory()->create(), [CollectionPermissionActionEnum::Read]);
+
+    $group = UserGroup::factory()->create();
+    $group->roles()->attach($memberRole);
+    $group->users()->attach($member);
+    $group->delete();
+    $originalEmail = $member->email;
+    $newEmail = 'updated-member@example.test';
+
+    $response = $this->actingAs($editor)->putJson(route('users.update', $member), ['email' => $newEmail]);
+    if ($isWithinCeiling) {
+        $response->assertRedirect();
+    } else {
+        $response->assertForbidden();
+    }
+
+    expect($member->refresh()->email)->toBe($isWithinCeiling ? $newEmail : $originalEmail);
+})->with(['above the ceiling' => false, 'within the ceiling' => true]);
+
+it('uses the delegated access guard for single user restores', function (): void {
+    expect(Route::getRoutes()->getByName('users.restore')?->gatherMiddleware())
+        ->toContain(GuardDelegatedAccessMiddleware::class);
+});

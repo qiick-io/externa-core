@@ -10,8 +10,10 @@ use App\Enums\RoleEnum;
 use App\Models\Role;
 use App\Models\User;
 use Closure;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\Date;
+use Qiick\Access\Contracts\TeamContextContract;
 use Qiick\Access\EffectivePermissionResolver as AccessPermissionResolver;
 use Spatie\Permission\Models\Permission;
 
@@ -112,21 +114,67 @@ class EffectivePermissionResolverService
         });
     }
 
-    /** A credential reset must stay within the caller's full effective authority. */
+    /** Credential changes and restores must stay within the caller's full effective authority. */
     public function canGrantAccountAccess(?User $actor, User $target): bool
     {
         if ($actor === null) {
             return false;
         }
 
+        if (app(RequestActorResolverService::class)->apiAccess() === null && $this->isSuperAdmin($actor)) {
+            return true;
+        }
+
         return $this->withAssignedAccess($target, function (User $account) use ($actor): bool {
-            if (! $this->canGrantPermissions($actor, $this->permissionsFor($account))) {
+            $permissions = $this->permissionsFor($account);
+            $roleIds = $this->effectiveRoleIds($account);
+            $resources = app(DelegatedResourceAccessService::class);
+            if (! $this->canGrantPermissions($actor, $permissions) || ! $resources->canGrant($actor, $roleIds, $account)) {
                 return false;
             }
 
-            return (app(RequestActorResolverService::class)->apiAccess() === null && $this->isSuperAdmin($actor))
-                || app(DelegatedResourceAccessService::class)->canGrant($actor, $this->effectiveRoleIds($account), $account);
+            $archivedRoles = $this->archivedGroupRoles($account);
+            if ($archivedRoles->isEmpty()) {
+                return true;
+            }
+
+            if ($archivedRoles->contains('name', RoleEnum::SuperAdmin->value)) {
+                return false;
+            }
+
+            // An archived group can restore its grants without a new account assignment.
+            $archivedPermissionNames = $archivedRoles->flatMap(
+                fn (Role $role): array => array_values(array_map(strval(...), $role->permissions->pluck('name')->all())),
+            )->all();
+            $projectedPermissions = [...$permissions, ...array_values($archivedPermissionNames)];
+            $projectedRoleIds = [...$roleIds, ...array_map(intval(...), $archivedRoles->modelKeys())];
+
+            return $this->canGrantPermissions($actor, $projectedPermissions)
+                && $resources->canGrant($actor, $projectedRoleIds, rolePermissions: $projectedPermissions);
         });
+    }
+
+    /** @return Collection<int, Role> */
+    private function archivedGroupRoles(User $account): Collection
+    {
+        $groupRoles = $account->groups()->getQuery()
+            ->onlyTrashed()
+            ->join('user_group_role', 'user_group_role.user_group_id', '=', 'user_groups.id')
+            ->select('user_group_role.role_id');
+        $this->restrictExpiredMemberships($groupRoles->getQuery());
+
+        $roles = Role::query()->with('permissions');
+        if ($this->legacyCache->hasAccessGroupSchema()) {
+            $teamId = app(TeamContextContract::class)->currentId();
+            $groupRoles->where(fn ($boundary) => $boundary
+                ->whereNull('user_groups.organisation_id')->orWhere('user_groups.organisation_id', $teamId));
+            if (config()->boolean('permission.teams')) {
+                $groupRoles->where(fn ($boundary) => $boundary
+                    ->whereNull('roles.organisation_id')->orWhereColumn('roles.organisation_id', 'user_groups.organisation_id'));
+            }
+        }
+
+        return $roles->whereIn('roles.id', $groupRoles)->get();
     }
 
     /**
