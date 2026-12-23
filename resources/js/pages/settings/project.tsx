@@ -19,6 +19,7 @@ import { useSettingsFormState } from '@/hooks/use-settings-form-state';
 import AppLayout from '@/layouts/app-layout';
 import SettingsLayout from '@/layouts/settings/layout';
 import { edit as editProject } from '@/routes/project';
+import { edit as editProfile } from '@/routes/profile';
 import type { BreadcrumbItem, ProjectSettingsForm } from '@/types';
 import { examplePlaceholder } from '@/lib/example-placeholder';
 
@@ -69,6 +70,7 @@ export default function ProjectSettingsPage({
         useSettingsFormState(initialForm);
 
     const breadcrumbs: BreadcrumbItem[] = [
+        { title: t('settings.layout.title'), href: editProfile() },
         {
             title: t('settings.project.breadcrumb'),
             href: editProject(),

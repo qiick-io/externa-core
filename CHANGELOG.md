@@ -11,6 +11,8 @@ Version source of truth: `composer.json` `version` (mirrored in `package.json`).
 
 ### Fixed
 
+- Every settings page starts its breadcrumb at a linked Settings crumb.
+
 - Sidebar unread badges sit on the same centre line as the nav label, and in the icon-only sidebar they sit on the icon corner (#1016).
 
 - Expired SSO logout revocations are pruned hourly while SSO is on. The schedule ignored the setting in **Settings → Authentication & security** and never ran.

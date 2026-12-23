@@ -14,6 +14,7 @@ import { useSettingsFormState } from '@/hooks/use-settings-form-state';
 import AppLayout from '@/layouts/app-layout';
 import SettingsLayout from '@/layouts/settings/layout';
 import { edit as editSecurity } from '@/routes/project/security';
+import { edit as editProfile } from '@/routes/profile';
 import type { BreadcrumbItem, ProjectRoleOption } from '@/types';
 
 type Props = {
@@ -38,6 +39,7 @@ export default function ProjectSecuritySettingsPage({
         useSettingsFormState(initialForm);
 
     const breadcrumbs: BreadcrumbItem[] = [
+        { title: t('settings.layout.title'), href: editProfile() },
         {
             title: t('settings.project.securityNav.breadcrumb'),
             href: editSecurity(),

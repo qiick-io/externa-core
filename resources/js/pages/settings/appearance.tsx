@@ -37,6 +37,7 @@ import SettingsLayout from '@/layouts/settings/layout';
 import { brandPassesAa } from '@/lib/color-contrast';
 import { applyThemeCss, buildPreviewThemeCss } from '@/lib/theme-css';
 import { edit as editAppearance } from '@/routes/appearance';
+import { edit as editProfile } from '@/routes/profile';
 import type {
     AppearanceFileMeta,
     AppearanceSettings,
@@ -173,6 +174,7 @@ export default function Appearance({
     ]);
 
     const breadcrumbs: BreadcrumbItem[] = [
+        { title: t('settings.layout.title'), href: editProfile() },
         {
             title: t('settings.appearance.breadcrumb'),
             href: editAppearance(),
