@@ -33,6 +33,7 @@ import type { ApiKeyScopeAction } from '@/lib/api-key-scopes';
 import apiKeys from '@/routes/api-keys';
 
 const FORM_ID = 'api-key-create-form';
+const READER_ROLE = 'reader';
 const SCOPE_RESOURCES = ['collections', 'files'] as const;
 const SCOPE_ACTIONS: readonly ApiKeyScopeAction[] = ['read', 'write'];
 
@@ -69,6 +70,9 @@ export function ApiKeyCreateDialog({
     );
     const defaultOwner =
         owners.find(({ id }) => id === currentUserId) ?? owners[0];
+    // Roles are sorted by name, so the first one is usually "admin". Only the read-only role is
+    // safe to preselect; without it the person has to choose.
+    const leastPrivilegedRole = roles.find(({ name }) => name === READER_ROLE);
     const form = useForm<
         ApiKeyFormValues & {
             role_id: string;
@@ -81,7 +85,7 @@ export function ApiKeyCreateDialog({
         expires_at: expiry.initialValue,
         ip_allowlist: '',
         rate_limit_per_minute: '',
-        role_id: roles[0] ? String(roles[0].id) : '',
+        role_id: leastPrivilegedRole ? String(leastPrivilegedRole.id) : '',
         owner_id: defaultOwner ? String(defaultOwner.id) : '',
         collection_slugs: '',
     });
@@ -244,9 +248,11 @@ export function ApiKeyCreateDialog({
                                                 {collectionError}
                                             </FieldError>
                                         </Field>
-                                        <ApiKeyEffectiveAccessPreview
-                                            url={`${apiKeys.effectiveAccess.url()}?${previewQuery}`}
-                                        />
+                                        {form.data.role_id !== '' && (
+                                            <ApiKeyEffectiveAccessPreview
+                                                url={`${apiKeys.effectiveAccess.url()}?${previewQuery}`}
+                                            />
+                                        )}
                                     </>
                                 }
                                 expiry={{

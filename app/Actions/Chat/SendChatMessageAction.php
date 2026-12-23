@@ -90,7 +90,7 @@ class SendChatMessageAction
 
         // Side effects after commit; broadcast failures must not 500 a saved write.
         try {
-            $this->notifications->notifyRecipients($chat, $message, $user, $mentionedIds);
+            $this->notifications->notifyRecipients($chat, $message);
         } catch (Throwable $e) {
             report($e);
         }
