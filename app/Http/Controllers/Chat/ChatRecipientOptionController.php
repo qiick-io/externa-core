@@ -28,16 +28,17 @@ class ChatRecipientOptionController extends Controller
         abort_unless($user instanceof User, 401);
         abort_unless(Gate::forUser($user)->allows('createDirect', Chat::class), 403);
 
+        $canSeeEmails = Gate::forUser($user)->allows('viewAny', User::class);
         $q = trim((string) $request->query('q', ''));
         $rows = User::query()
             ->where('is_active', true)
             ->whereKeyNot($user->id)
-            ->when($q !== '', function ($query) use ($q): void {
+            ->when($q !== '', function ($query) use ($q, $canSeeEmails): void {
                 $like = '%'.$q.'%';
-                $query->where(function ($inner) use ($like): void {
+                $query->where(function ($inner) use ($like, $canSeeEmails): void {
                     $inner->where('first_name', 'like', $like)
                         ->orWhere('last_name', 'like', $like)
-                        ->orWhere('email', 'like', $like);
+                        ->when($canSeeEmails, fn ($visible) => $visible->orWhere('email', 'like', $like));
                 });
             })
             ->orderBy('first_name')
@@ -47,8 +48,8 @@ class ChatRecipientOptionController extends Controller
         return response()->json([
             'users' => $rows->map(fn (User $row): array => [
                 'id' => $row->id,
-                'name' => trim($row->name) !== '' ? $row->name : $row->email,
-                'email' => $row->email,
+                'name' => trim($row->name) !== '' ? $row->name : ($canSeeEmails ? $row->email : '#'.$row->id),
+                ...($canSeeEmails ? ['email' => $row->email] : []),
             ])->all(),
         ]);
     }
@@ -85,27 +86,28 @@ class ChatRecipientOptionController extends Controller
         $page = (int) ($validated['page'] ?? 1);
         $perPage = (int) ($validated['per_page'] ?? 25);
 
+        $canSeeEmails = Gate::forUser($user)->allows('viewAny', User::class);
         $users = User::query()
             ->where('is_active', true)
             ->whereKeyNot($user->id)
-            ->when($q !== '', function ($query) use ($q): void {
+            ->when($q !== '', function ($query) use ($q, $canSeeEmails): void {
                 $like = '%'.$q.'%';
-                $query->where(function ($inner) use ($like): void {
+                $query->where(function ($inner) use ($like, $canSeeEmails): void {
                     $inner->where('first_name', 'like', $like)
                         ->orWhere('last_name', 'like', $like)
-                        ->orWhere('email', 'like', $like);
+                        ->when($canSeeEmails, fn ($visible) => $visible->orWhere('email', 'like', $like));
                 });
             })
             ->orderBy('first_name')
             ->get(['id', 'first_name', 'last_name', 'email'])
-            ->map(function (User $row): array {
-                $name = trim($row->name) !== '' ? $row->name : $row->email;
+            ->map(function (User $row) use ($canSeeEmails): array {
+                $name = trim($row->name) !== '' ? $row->name : ($canSeeEmails ? $row->email : '#'.$row->id);
 
                 return [
                     'type' => 'user',
                     'id' => (int) $row->id,
                     'name' => $name,
-                    'email' => $row->email,
+                    ...($canSeeEmails ? ['email' => $row->email] : []),
                     'first_name' => (string) $row->first_name,
                     'last_name' => (string) ($row->last_name ?? ''),
                     'sort' => mb_strtolower($name),
@@ -134,6 +136,6 @@ class ChatRecipientOptionController extends Controller
             })
             ->all();
 
-        return response()->json($this->paginateRows($rows, $page, $perPage));
+        return response()->json($this->paginateRows(array_values($rows), $page, $perPage));
     }
 }
