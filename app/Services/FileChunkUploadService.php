@@ -7,6 +7,7 @@ namespace App\Services;
 use App\Enums\FileTypeEnum;
 use App\Models\File;
 use App\Models\FileUpload;
+use App\Services\Files\FilePrivacyDiskService;
 use App\Services\Files\FileTreeService;
 use App\Services\Files\FileUploadService;
 use App\Services\Security\PlainTextSanitizerService;
@@ -31,6 +32,7 @@ class FileChunkUploadService
     public function __construct(
         private readonly FileUploadService $uploads,
         private readonly FileTreeService $tree,
+        private readonly FilePrivacyDiskService $privacyDisks,
         private readonly ProjectFilesSettingsService $filesSettings,
     ) {}
 
@@ -246,6 +248,8 @@ class FileChunkUploadService
             $this->cleanupChunks($uploadId, $fileUpload->disk);
             $fileUpload->delete();
 
+            // The disk was chosen when the upload began: the folder may have changed visibility since.
+            $this->privacyDisks->reconcilePrivacyDisk($file);
             $this->uploads->dispatchThumbnailWarmup($file);
 
             return $file;

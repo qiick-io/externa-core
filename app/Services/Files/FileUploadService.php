@@ -29,6 +29,7 @@ class FileUploadService
     public function __construct(
         private readonly FileStorageService $storage,
         private readonly FileTreeService $tree,
+        private readonly FilePrivacyDiskService $privacyDisks,
         private readonly ProjectAppearanceService $appearance,
     ) {}
 
@@ -132,6 +133,8 @@ class FileUploadService
         $this->assertBrandingReplacementIsNotSvg($file, $originalName, $mimeType);
         $fileHash = $this->hashPathSha256($absolutePath);
 
+        // A private file that an earlier release left on the public disk moves off it first.
+        $file = $this->privacyDisks->reconcilePrivacyDisk($file);
         app(FileTransformService::class)->clearTransforms($file);
 
         $size = $uploadedFile->getSize() ?: 0;
@@ -319,7 +322,8 @@ class FileUploadService
         bool $moveFromTemp = false,
         ?string $fileName = null
     ): FileVersion {
-        $existingVersion = FileVersion::query()->where('hash', $fileHash)->first();
+        // Only on the same disk: private content must not end up on a public copy of the same bytes.
+        $existingVersion = FileVersion::query()->where('hash', $fileHash)->where('disk', $disk)->first();
 
         if ($existingVersion && Storage::disk($existingVersion->disk)->exists($existingVersion->storage_path)) {
             if (Storage::disk($disk)->exists($storagePath)) {

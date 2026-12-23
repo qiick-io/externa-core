@@ -19,6 +19,7 @@ class FileCopyService
     public function __construct(
         private readonly FileStorageService $storage,
         private readonly FileTreeService $tree,
+        private readonly FilePrivacyDiskService $privacyDisks,
     ) {}
 
     /**
@@ -110,7 +111,8 @@ class FileCopyService
             $copy->syncTags($tagNames);
         }
 
-        return $copy->fresh(['tags']);
+        // The bytes were copied on the source's disk: the target folder may have another visibility.
+        return $this->privacyDisks->reconcilePrivacyDisk($copy)->fresh(['tags']);
     }
 
     private function copyFolder(File $folder, ?int $targetParentId): File
