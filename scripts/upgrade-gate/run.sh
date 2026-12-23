@@ -176,7 +176,8 @@ test_fresh_installation() {
         export LARAVEL_PARALLEL_TESTING_DROP_DATABASES=1
         tests=(--parallel --processes=4)
     fi
-    in_checkout env APP_ENV=testing QUEUE_CONNECTION=sync vendor/bin/pest "${tests[@]}"
+    # The upgrade needs a store with shared locks; a file cache would leak between these tests.
+    in_checkout env APP_ENV=testing QUEUE_CONNECTION=sync CACHE_STORE=array vendor/bin/pest "${tests[@]}"
 }
 
 status=0
