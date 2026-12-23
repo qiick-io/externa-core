@@ -3,14 +3,13 @@
 namespace App\Services\Collections;
 
 use App\Enums\ItemApprovalStatusEnum;
-use App\Enums\PermissionEnum;
+use App\Jobs\Collections\NotifyItemReviewersJob;
 use App\Models\Collection;
 use App\Models\CollectionItem;
 use App\Models\User;
 use App\Notifications\ItemApprovalNotification;
 use App\Services\Webhooks\OutboundWebhookDispatcherService;
 use Illuminate\Support\Carbon;
-use Illuminate\Support\Facades\Notification;
 use Illuminate\Validation\ValidationException;
 use RuntimeException;
 
@@ -152,22 +151,17 @@ class CollectionItemApprovalService
 
     private function notifyReviewers(CollectionItem $item, Collection $collection, string $action, User $actor): void
     {
-        $reviewers = User::permission(PermissionEnum::CanApproveCollections->value)
-            ->where('id', '!=', $actor->id)
-            ->get();
-
-        if ($reviewers->isEmpty()) {
-            return;
-        }
-
-        Notification::send($reviewers, new ItemApprovalNotification(
+        $notification = (new ItemApprovalNotification(
             action: $action,
             collectionId: $collection->id,
             collectionName: $collection->name,
             itemId: $item->id,
             actorName: $actor->name,
             rejectionNote: null,
-        ));
+        ))->locale(app()->getLocale());
+
+        // The transition is saved: an unreachable queue must not turn it into an error page.
+        rescue(fn () => NotifyItemReviewersJob::dispatch($notification, $actor->id));
     }
 
     private function notifySubmitter(
@@ -187,13 +181,15 @@ class CollectionItemApprovalService
             return;
         }
 
-        $submitter->notify(new ItemApprovalNotification(
+        $notification = (new ItemApprovalNotification(
             action: $action,
             collectionId: $collection->id,
             collectionName: $collection->name,
             itemId: $item->id,
             actorName: $actor->name,
             rejectionNote: $rejectionNote,
-        ));
+        ))->locale(app()->getLocale());
+
+        rescue(fn () => $submitter->notify($notification));
     }
 }

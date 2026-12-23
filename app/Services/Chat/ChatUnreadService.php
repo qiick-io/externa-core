@@ -3,6 +3,7 @@
 namespace App\Services\Chat;
 
 use App\Events\ChatUnreadUpdatedEvent;
+use App\Jobs\Chat\BroadcastChatUnreadJob;
 use App\Models\Chat;
 use App\Models\ChatParticipant;
 use App\Models\ChatRead;
@@ -25,6 +26,9 @@ class ChatUnreadService
     public const NOTIFY_KEY = 'notify';
 
     private const VIEWING_TTL_SECONDS = 120;
+
+    /** Outlives every retry of the broadcast job. */
+    private const SOUND_TTL_SECONDS = 3600;
 
     public function __construct(
         private SettingsRepositoryService $settings,
@@ -107,7 +111,8 @@ class ChatUnreadService
     /**
      * Mark author + current viewers read, then broadcast totals to anyone whose unread may change.
      *
-     * ponytail: totals() per recipient. Ceiling: busy collection notify; upgrade: stored unread counter.
+     * On item chats only the author and the live viewers are served inside the request; the rest
+     * of the audience (every subscriber of the collection) goes through the queue.
      *
      * @param  list<int>  $mentionedIds
      */
@@ -128,7 +133,7 @@ class ChatUnreadService
             }
         }
 
-        $recipientIds = $this->recipientIds($chat, $message, $author, $mentionedIds);
+        $recipientIds = $chat->isItem() ? [] : $this->recipientIds($chat, $message, $author, $mentionedIds);
         $authorId = (int) $author->id;
         $soundIds = array_values(array_unique(array_filter(
             array_merge($recipientIds, $viewerIds),
@@ -158,6 +163,29 @@ class ChatUnreadService
         // Peer may never have joined presence chat.* — upsert hub row + last_message preview.
         if ($chat->isDirect()) {
             $this->chats->broadcastThreadUpserted($chat, $unreadByUserId);
+        }
+
+        if ($chat->isItem()) {
+            BroadcastChatUnreadJob::dispatch((int) $message->id, $viewerIds);
+        }
+    }
+
+    /**
+     * Broadcast an item-chat message's effect on the unread totals of these users. Repeating it
+     * refreshes the totals but never plays the sound twice.
+     *
+     * @param  list<int>  $userIds
+     */
+    public function broadcastNewMessage(CollectionItemChatMessage $message, array $userIds): void
+    {
+        $users = User::query()->whereIn('id', $userIds)->where('is_active', true)->get();
+
+        foreach ($users as $user) {
+            $this->broadcast(
+                $user,
+                $message->chat,
+                playSound: Cache::add('chat.sound.'.$message->id.'.'.$user->id, true, self::SOUND_TTL_SECONDS),
+            );
         }
     }
 

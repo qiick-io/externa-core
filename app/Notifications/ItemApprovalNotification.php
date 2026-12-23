@@ -3,14 +3,17 @@
 namespace App\Notifications;
 
 use App\Notifications\Concerns\BroadcastsWithDatabaseTrait;
+use Illuminate\Bus\Queueable;
+use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\Notification;
 
 /**
  * In-app notice for editorial approval transitions (submit / approve / reject).
  */
-class ItemApprovalNotification extends Notification
+class ItemApprovalNotification extends Notification implements ShouldQueue
 {
     use BroadcastsWithDatabaseTrait;
+    use Queueable;
 
     public function __construct(
         public readonly string $action,
