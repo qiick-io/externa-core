@@ -25,10 +25,10 @@ return [
     'home' => '/',
 
     /*
-     * 1.5 parity: SSO logins keep Laravel's remember-me cookie. The package default is off
-     * (a remember cookie can outlive a back-channel logout); Externa keeps the previous behaviour.
+     * No remember-me cookie for SSO logins: a session it restores has no SSO identity, so a
+     * back-channel logout could not end it.
      */
-    'remember' => true,
+    'remember' => false,
 
     /*
      * Algorithms accepted for the signed id_token (asymmetric only). Wider than the package

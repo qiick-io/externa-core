@@ -110,18 +110,22 @@ Route::middleware(['auth', 'verified'])->whereNumber(['apiKey', 'file', 'group']
             ->name('roles.store');
 
         Route::post('roles/{role}/duplicate', [RoleDuplicateController::class, 'duplicate'])
+            ->whereNumber('role')
             ->middleware('permission:'.PermissionEnum::CanCreateRoles->value)
             ->name('roles.duplicate');
 
         Route::get('roles/{role}/edit', [RoleController::class, 'edit'])
+            ->whereNumber('role')
             ->middleware('permission:'.PermissionEnum::CanEditRoles->value)
             ->name('roles.edit');
 
         Route::put('roles/{role}', [RoleController::class, 'update'])
+            ->whereNumber('role')
             ->middleware('permission:'.PermissionEnum::CanEditRoles->value)
             ->name('roles.update');
 
         Route::delete('roles/{role}', [RoleDeletionController::class, 'destroy'])
+            ->whereNumber('role')
             ->middleware('permission:'.PermissionEnum::CanDeleteRoles->value)
             ->name('roles.destroy');
 
@@ -162,10 +166,12 @@ Route::middleware(['auth', 'verified'])->whereNumber(['apiKey', 'file', 'group']
             ->name('permissions.store');
 
         Route::put('permissions/{permission}', [PermissionController::class, 'update'])
+            ->whereNumber('permission')
             ->middleware('permission:'.PermissionEnum::CanEditPermissions->value)
             ->name('permissions.update');
 
         Route::delete('permissions/{permission}', [PermissionController::class, 'destroy'])
+            ->whereNumber('permission')
             ->middleware('permission:'.PermissionEnum::CanDeletePermissions->value)
             ->name('permissions.destroy');
 
@@ -176,7 +182,7 @@ Route::middleware(['auth', 'verified'])->whereNumber(['apiKey', 'file', 'group']
 
     Route::redirect('roles', '/settings/roles');
     Route::redirect('roles/create', '/settings/roles/create');
-    Route::redirect('roles/{role}/edit', '/settings/roles/{role}/edit');
+    Route::redirect('roles/{role}/edit', '/settings/roles/{role}/edit')->whereNumber('role');
     Route::redirect('api-keys', '/settings/api-keys');
     Route::redirect('permissions', '/settings/permissions');
 
@@ -221,9 +227,11 @@ Route::middleware(['auth', 'verified'])->whereNumber(['apiKey', 'file', 'group']
             ->middleware('permission:'.PermissionEnum::CanUseAi->value)
             ->name('pending-tool-calls.index');
         Route::post('pending-tool-calls/{pendingToolCall}/approve', [PendingToolCallController::class, 'approve'])
+            ->whereNumber('pendingToolCall')
             ->middleware('permission:'.PermissionEnum::CanUseAi->value)
             ->name('pending-tool-calls.approve');
         Route::post('pending-tool-calls/{pendingToolCall}/reject', [PendingToolCallController::class, 'reject'])
+            ->whereNumber('pendingToolCall')
             ->middleware('permission:'.PermissionEnum::CanUseAi->value)
             ->name('pending-tool-calls.reject');
     });
