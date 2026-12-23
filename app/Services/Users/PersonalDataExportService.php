@@ -8,30 +8,35 @@ use App\Models\User;
 use App\Services\Auth\SignInIdentifierService;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use Qiick\Oidc\Export\OidcExporter;
 use stdClass;
 
 /** Streams first-party data for the signed-in member, omitting credentials and other authors' content. */
 final class PersonalDataExportService
 {
-    public function __construct(private readonly SignInIdentifierService $signInIdentifiers) {}
+    public function __construct(
+        private readonly SignInIdentifierService $signInIdentifiers,
+        private readonly OidcExporter $oidc,
+    ) {}
 
     public function write(User $user): void
     {
         // Before the first byte: the other sections can take long to send.
         $failedSignIns = $this->failedSignIns($user);
+        $oidc = $this->oidc->export((string) $user->id, $user->public_id);
         $profile = $user->only([
             'public_id', 'first_name', 'last_name', 'email', 'username', 'phone', 'locale', 'timezone',
             'is_active', 'created_at', 'updated_at', 'email_verified_at', 'email_set_at', 'username_set_at', 'last_login_at', 'last_login_ip',
             'two_factor_confirmed_at',
         ]);
         echo '{"profile":'.$this->encode($profile);
+        echo ',"linked_identities":'.$this->encode($oidc['user_identities']['rows']);
+        echo ',"sso_logouts":'.$this->encode($oidc['oidc_logout_revocations']['rows']);
 
         $conversations = DB::table(config('ai.conversations.tables.conversations', 'agent_conversations'))
             ->where('participant_id', $user->id)->where('participant_type', $user->getMorphClass());
 
         $sections = [
-            'linked_identities' => DB::table('user_identities')->where('user_id', $user->id)
-                ->select('id', 'issuer', 'subject', 'created_at', 'last_login_at'),
             'passkeys' => DB::table('passkeys')->where('user_id', $user->id)
                 ->select('id', 'name', 'created_at', 'last_used_at'),
             'chat_messages' => DB::table('chat_messages')->where('user_id', $user->id)

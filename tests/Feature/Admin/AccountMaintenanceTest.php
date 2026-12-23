@@ -12,6 +12,10 @@ use App\Models\UserGroup;
 use App\Services\Auth\SignInIdentifierService;
 use Database\Seeders\PermissionSeeder;
 use Database\Seeders\RoleSeeder;
+use Qiick\Oidc\Data\LogoutTokenData;
+use Qiick\Oidc\Models\OidcLogoutRevocation;
+use Qiick\Oidc\Models\UserIdentity;
+use Qiick\Oidc\Services\SessionRevocationService;
 
 beforeEach(function (): void {
     $this->seed([PermissionSeeder::class, RoleSeeder::class]);
@@ -96,6 +100,61 @@ it('allows a recently confirmed member to download their own profile and message
     expect($export['profile']['email'])->toBe($member->email)
         ->and($export['profile'])->not->toHaveKey('password')
         ->and(array_column($export['chat_messages'], 'body'))->toBe(['My note']);
+});
+
+/** A linked SSO identity and a logout the identity provider sent for it. */
+function ssoIdentityWithLogout(User $user, string $subject): void
+{
+    $issuer = 'https://idp.example.test';
+    UserIdentity::query()->create(['user_id' => $user->id, 'issuer' => $issuer, 'subject' => $subject, 'email_at_link' => $user->email]);
+    app(SessionRevocationService::class)->revoke(new LogoutTokenData(
+        issuer: $issuer,
+        subject: $subject,
+        sessionId: "{$subject}-session",
+        tokenId: "{$subject}-logout",
+        expiresAt: now()->addMinutes(2)->unix(),
+        channel: LogoutTokenData::BackChannel,
+    ));
+}
+
+it('exports the linked SSO identities and logouts of the member only, without internal ids', function (): void {
+    $member = User::factory()->create();
+    ssoIdentityWithLogout($member, 'member-subject');
+    ssoIdentityWithLogout($this->administrator, 'other-subject');
+
+    $response = $this->actingAs($member)
+        ->withSession(['auth.password_confirmed_at' => now()->unix()])
+        ->get('/settings/profile/export')->assertOk();
+
+    $export = json_decode($response->streamedContent(), true, flags: JSON_THROW_ON_ERROR);
+    expect($export['linked_identities'])->toHaveCount(1)
+        ->and($export['linked_identities'][0])->toMatchArray([
+            'public_id' => UserIdentity::query()->where('user_id', $member->id)->sole()->public_id,
+            'issuer' => 'https://idp.example.test',
+            'subject' => 'member-subject',
+            'email_at_link' => $member->email,
+        ])
+        ->and($export['linked_identities'][0])->not->toHaveKeys(['id', 'user_id'])
+        ->and(array_column($export['sso_logouts'], 'sub'))->toBe(['member-subject'])
+        ->and($export['sso_logouts'][0])->not->toHaveKeys(['id', 'replay_key']);
+});
+
+it('erases the SSO identity and the identifiers in its logout records', function (): void {
+    $member = User::factory()->create();
+    ssoIdentityWithLogout($member, 'member-subject');
+    ssoIdentityWithLogout($this->administrator, 'other-subject');
+    $member->delete();
+
+    $this->actingAs($this->administrator)->delete(route('users.force-delete', $member))->assertRedirect();
+
+    $this->assertModelMissing($member);
+    expect(UserIdentity::query()->pluck('subject')->all())->toBe(['other-subject'])
+        ->and(OidcLogoutRevocation::query()->orderBy('id')->get(['sub', 'sid', 'jti'])->toArray())->toBe([
+            ['sub' => null, 'sid' => null, 'jti' => null],
+            ['sub' => 'other-subject', 'sid' => 'other-subject-session', 'jti' => 'other-subject-logout'],
+        ])
+        // The identity, its logout record and the cached logout.
+        ->and(ErasureRequest::query()->sole()->steps['oidc'])->toBe(['status' => 'done', 'changed' => 3]);
 });
 
 it('keeps the active instance administrator when a group is changed', function (string $change): void {

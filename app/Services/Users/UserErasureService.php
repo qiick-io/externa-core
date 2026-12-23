@@ -17,7 +17,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Qiick\Access\Erasure\AccessEraser;
 use Qiick\Access\Principals\Principal;
-use Qiick\Oidc\Models\UserIdentity;
+use Qiick\Oidc\Erasure\OidcEraser;
 use RuntimeException;
 use Throwable;
 
@@ -33,6 +33,7 @@ final readonly class UserErasureService
         private SuperAdminGuardService $continuity,
         private OidcBreakGlassContinuityService $breakGlass,
         private AccessEraser $access,
+        private OidcEraser $oidc,
         private EraseUserContentAction $content,
         private EraseUserActivityAction $activity,
         private UserIdentifierDatesService $identifierDates,
@@ -117,7 +118,13 @@ final readonly class UserErasureService
 
                 return $tokens->delete() + ApiKey::query()->where('owner_id', $subject['userId'])->delete();
             });
-            $this->step($caseId, 'oidc', fn (array $subject): int => UserIdentity::query()->where('user_id', $subject['userId'])->delete());
+            $this->step($caseId, 'oidc', fn (array $subject): int => $this->oidc->erase(
+                (string) $subject['userId'],
+                $subject['userPublicId'],
+                OidcEraser::DELETE,
+                $subject['publicIds'],
+                $subject['identifiers'],
+            )->changed());
             $this->step($caseId, 'content', fn (array $subject): int => $this->content->execute($subject['userId'], $subject['morphClass']));
             $this->step($caseId, 'access', function (array $subject, ErasureRequest $case): int {
                 // This step frees the email and username, so what the person owned is known only now.
