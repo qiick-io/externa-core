@@ -5,6 +5,7 @@ use App\Models\Activity;
 use App\Models\Collection;
 use Database\Seeders\PermissionSeeder;
 use Illuminate\Support\Facades\File;
+use Illuminate\Support\Str;
 
 beforeEach(function (): void {
     $this->seed(PermissionSeeder::class);
@@ -116,8 +117,11 @@ it('logs rotation without embedding the token', function (): void {
 });
 
 it('writes token keys into a temporary .env with --write-env', function (): void {
+    // The repository's own .env would leave a parallel worker that boots meanwhile without an APP_KEY.
+    $directory = storage_path('framework/testing/rotate-webhook-token-'.Str::random(12));
+    File::ensureDirectoryExists($directory);
+    app()->setBasePath($directory);
     $envPath = base_path('.env');
-    $backup = File::exists($envPath) ? File::get($envPath) : null;
 
     try {
         File::put($envPath, "APP_ENV=testing\nAI_WEBHOOK_TOKEN=old-secret\n");
@@ -136,10 +140,6 @@ it('writes token keys into a temporary .env with --write-env', function (): void
             ->and($contents)->toContain('AI_WEBHOOK_TOKEN_PREVIOUS_EXPIRES_AT=')
             ->and($contents)->not->toContain('AI_WEBHOOK_TOKEN=old-secret');
     } finally {
-        if ($backup === null) {
-            File::delete($envPath);
-        } else {
-            File::put($envPath, $backup);
-        }
+        File::deleteDirectory($directory);
     }
 });

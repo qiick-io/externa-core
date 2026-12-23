@@ -30,6 +30,14 @@ use Qiick\Outbound\Ssrf\RemoteUrlGuard;
 use Qiick\Outbound\Testing\FakeHostResolver;
 use Tests\TestCase;
 
+// `externa:upgrade` runs `optimize:clear`, which deletes the compiled package manifests. A parallel worker
+// that boots at that moment gets no package providers (so bcrypt, not Argon2id): each process keeps its own.
+foreach (['APP_PACKAGES_CACHE', 'APP_SERVICES_CACHE'] as $manifestVariable) {
+    $manifestPath = sys_get_temp_dir().'/'.uniqid('externa-tests-'.getmypid().'-', true).'.php';
+    $_ENV[$manifestVariable] = $_SERVER[$manifestVariable] = $manifestPath;
+    register_shutdown_function(static fn (): bool => @unlink($manifestPath));
+}
+
 /** Route the webhook's private HTTP client through the test's HTTP fake. */
 function fakeOutboundWebhookTransport(?HostResolverContract $resolver = null, bool $allowPrivateHosts = false): void
 {
