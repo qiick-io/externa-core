@@ -23,6 +23,7 @@ Version source of truth: `composer.json` `version` (mirrored in `package.json`).
 - **Collections outside a role's grants.** A role with grants on some collections and global collection permissions could read the fields of every other collection, rename it, change its fields and layout, delete or restore it, and overwrite singleton content. The assistant could do the same, copy sample items and import rows. These actions now need the matching grant on that collection, and relation pickers list only readable collections. Roles without any collection grant are unchanged (GHSA-8vmc-7fxx-h8cp).
 - **File names in ZIP downloads.** File and folder names with slashes, control characters, `.` or `..` are refused, and ZIP downloads replace them in names stored earlier. Before, an archive could contain an entry that some unzip tools write outside the target folder.
 - **Email addresses in chat.** Mention suggestions and the direct message directory show and search email addresses only for people who may list users. Others find colleagues by name.
+- **Values of hidden fields.** Item and singleton pages, revisions, item drafts in the activity log, chat titles and "Preview as role" no longer send the values of fields the person may not read. Before, only the form hid them. Lists and exports no longer sort by such a field, and converting a field needs access to its value on every item.
 
 ### Upgrade notes
 

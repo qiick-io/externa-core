@@ -33,6 +33,8 @@ Run the same command if making a file or folder private ends with an error. The 
 
 **Collection grants now cover the collection itself.** Once a role has grants on some collections, its members need the matching grant on a collection to work on its settings: Read to open its fields, Update to change settings, fields, layout and singleton content or to restore it, and Delete to delete it. Before, the global collection permissions were enough for every collection. Roles without any collection grant and super-admins are unchanged. The same holds for API keys: a key whose role has grants on some collections can add fields to a collection it just created only after you grant that collection in **Settings → Roles**.
 
+**Field rules now apply to everything a page sends.** Roles whose field rules hide a field could still find its value in the page source of an item, a singleton or a revision, and in item drafts in the activity log. If such a field held secrets, treat them as disclosed to the members of those roles. Converting a field type is now refused for roles with an item filter or without Read and Update on that field, because it reads and rewrites the value of every item.
+
 Review the activity log for collections or fields that members of such roles changed, created or deleted without a grant.
 
 ## 1.5.14

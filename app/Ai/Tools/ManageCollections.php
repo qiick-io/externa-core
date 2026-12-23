@@ -804,6 +804,12 @@ class ManageCollections implements Approvable, ClassifiesToolActionsContract, To
             return $field;
         }
 
+        $collection = $field->collection;
+
+        if ($collection === null || ! $this->collectionPermissionEnforcer()->canConvertField($this->aiPermissionRequest(), $collection, $field->name)) {
+            return 'Error: This action is unauthorized for the collection.';
+        }
+
         $typeRaw = trim((string) $request->string('type'));
         $toType = $typeRaw !== ''
             ? FieldTypeEnum::tryFrom($typeRaw)

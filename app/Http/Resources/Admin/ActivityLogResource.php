@@ -2,7 +2,10 @@
 
 namespace App\Http\Resources\Admin;
 
+use App\Models\Collection;
+use App\Models\CollectionItem;
 use App\Models\User;
+use App\Services\Api\CollectionPermissionEnforcerService;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
@@ -43,7 +46,7 @@ class ActivityLogResource extends JsonResource
                 'id' => $this->subject_id,
                 'label' => $this->resolveSubjectLabel($this->subject),
             ] : null),
-            'changes' => $this->attribute_changes?->toArray() ?? [],
+            'changes' => $this->readableChanges($request),
             'properties' => [
                 'ip' => $properties['ip'] ?? null,
                 'user_agent' => $properties['user_agent'] ?? null,
@@ -51,6 +54,47 @@ class ActivityLogResource extends JsonResource
                 'meta' => $meta,
             ],
         ];
+    }
+
+    /**
+     * The logged changes, with the draft of a collection item cut to the fields the viewer may read.
+     *
+     * @return array<string, mixed>
+     */
+    private function readableChanges(Request $request): array
+    {
+        $changes = $this->attribute_changes?->toArray() ?? [];
+
+        if (! in_array($this->subject_type, [(new CollectionItem)->getMorphClass(), CollectionItem::class], true)) {
+            return $changes;
+        }
+
+        foreach (['attributes', 'old'] as $side) {
+            if (is_array($changes[$side] ?? null) && isset($changes[$side]['draft_data'])) {
+                $changes[$side]['draft_data'] = $this->readableDraft($request, $changes[$side]['draft_data']);
+            }
+        }
+
+        return $changes;
+    }
+
+    /** @return array<string, mixed>|null null when the viewer may not read the item, or it no longer exists */
+    private function readableDraft(Request $request, mixed $draft): ?array
+    {
+        $draft = is_string($draft) ? json_decode($draft, true) : $draft;
+        $item = CollectionItem::withTrashed()->find($this->subject_id);
+        $collection = $item === null ? null : Collection::withTrashed()->find($item->collection_id);
+
+        if (! is_array($draft) || $item === null || $collection === null) {
+            return null;
+        }
+
+        $permissions = app(CollectionPermissionEnforcerService::class);
+        $rules = $permissions->resolveRules($request, $collection);
+        $isReadable = $rules !== null && $permissions->isCollectionReadable($request, $collection)
+            && ($rules['item_filter'] === null || $permissions->isItemReadable($request, $collection, $item));
+
+        return $isReadable ? $permissions->stripData($request, $collection, $draft) : null;
     }
 
     /**

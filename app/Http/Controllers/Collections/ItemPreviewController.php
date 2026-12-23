@@ -10,6 +10,7 @@ use App\Http\Requests\Collections\PreviewCollectionItemAsRoleRequest;
 use App\Models\Collection;
 use App\Models\CollectionItem;
 use App\Models\User;
+use App\Services\Api\CollectionPermissionEnforcerService;
 use App\Services\Collections\ItemRolePreviewService;
 use App\Services\Collections\LivePreviewAsOfResolverService;
 use App\Services\Collections\LivePreviewUrlBuilderService;
@@ -27,6 +28,7 @@ class ItemPreviewController extends Controller
         private ItemRolePreviewService $itemRolePreviewService,
         private LivePreviewUrlBuilderService $livePreviewUrlBuilder,
         private LivePreviewAsOfResolverService $livePreviewAsOfResolver,
+        private CollectionPermissionEnforcerService $permissionEnforcer,
     ) {}
 
     /**
@@ -48,9 +50,16 @@ class ItemPreviewController extends Controller
 
         $item->loadMissing(['collection.fields', 'fieldValues']);
 
-        return response()->json(
-            $this->itemRolePreviewService->preview($request, $collection, $item, $role),
-        );
+        // Resolved first: the preview turns the request into one of the previewed role.
+        $viewerFields = $this->permissionEnforcer->fieldGrantsForForm($request, $collection);
+        $preview = $this->itemRolePreviewService->preview($request, $collection, $item, $role);
+
+        // A role can see fields the viewer cannot; the preview must not reveal them.
+        if ($viewerFields !== null && is_array($preview['data'])) {
+            $preview['data'] = array_intersect_key($preview['data'], array_filter($viewerFields, static fn (array $flags): bool => $flags['read']));
+        }
+
+        return response()->json($preview);
     }
 
     /**

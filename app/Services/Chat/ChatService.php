@@ -20,6 +20,7 @@ use App\Policies\CollectionPolicy;
 use App\Services\Api\CollectionPermissionEnforcerService;
 use App\Services\Api\CollectionPermissionGuardService;
 use App\Services\Authorization\EffectivePermissionResolverService;
+use App\Services\Authorization\PolicyRequestResolverService;
 use App\Services\Collections\CollectionItemDataAccessorService;
 use App\Services\Collections\CollectionItemValuesAssemblerService;
 use Illuminate\Database\Eloquent\Builder;
@@ -456,7 +457,7 @@ class ChatService
             'collection_icon' => $chat->isItem() ? ($chat->collection?->icon) : null,
             'collection_color' => $chat->isItem() ? ($chat->collection?->color) : null,
             'item_label' => $chat->isItem() && $chat->item instanceof CollectionItem
-                ? $this->itemLabel($chat->item)
+                ? $this->itemLabel($chat->item, $viewer)
                 : null,
             'participants' => $chat->isDirect() ? $this->serializeParticipants($chat) : [],
             'last_message' => $last instanceof CollectionItemChatMessage
@@ -476,16 +477,21 @@ class ChatService
         ];
     }
 
-    public function itemLabel(CollectionItem $item): string
+    /** The item's title or name as far as the viewer may read it, or its number. */
+    public function itemLabel(CollectionItem $item, User $viewer): string
     {
-        $title = $this->itemDataAccessor->getTranslated($item, 'title');
+        $item->loadMissing('collection');
+        $labelFields = array_fill_keys(['title', 'name', 'label', 'heading'], true);
+        $readable = $item->collection === null ? [] : app(CollectionPermissionEnforcerService::class)
+            ->stripData(app(PolicyRequestResolverService::class)->forUser($viewer), $item->collection, $labelFields);
+        $title = isset($readable['title']) ? $this->itemDataAccessor->getTranslated($item, 'title') : null;
         if (is_string($title) && trim($title) !== '') {
             return trim($title);
         }
 
         $assembled = app(CollectionItemValuesAssemblerService::class)->assemble($item);
         foreach (['name', 'label', 'heading'] as $field) {
-            $value = $assembled[$field] ?? null;
+            $value = isset($readable[$field]) ? $assembled[$field] ?? null : null;
             if (is_string($value) && trim($value) !== '') {
                 return trim($value);
             }
@@ -498,7 +504,7 @@ class ChatService
     {
         if ($chat->isItem()) {
             $collection = $chat->collection?->name ?? 'Collection';
-            $item = $chat->item instanceof CollectionItem ? $this->itemLabel($chat->item) : '';
+            $item = $chat->item instanceof CollectionItem ? $this->itemLabel($chat->item, $viewer) : '';
 
             return $item !== '' ? $collection.' · '.$item : $collection;
         }

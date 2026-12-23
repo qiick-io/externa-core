@@ -82,7 +82,7 @@ class CollectionItemListService
                 $hasDraft,
                 $inReview,
             );
-            $sortState = $this->itemQueryService->applySort($sortProbe, $collection, $sort, $direction);
+            $sortState = $this->itemQueryService->applySort($sortProbe, $collection, $sort, $direction, request: $request);
             $kanban = $this->buildKanbanBoard(
                 $request,
                 $collection,
@@ -115,6 +115,7 @@ class CollectionItemListService
                 $collection,
                 $sort,
                 $direction,
+                request: $request,
             );
             $calendar = $this->paginateCalendarMonth(
                 $request,
@@ -147,7 +148,7 @@ class CollectionItemListService
                 $hasDraft,
                 $inReview,
             );
-            $sortState = $this->itemQueryService->applySort($query, $collection, $sort, $direction);
+            $sortState = $this->itemQueryService->applySort($query, $collection, $sort, $direction, request: $request);
 
             $paginator = $query->paginate($perPage)->withQueryString();
             $rows = $this->mapItemRows(
@@ -399,7 +400,7 @@ class CollectionItemListService
             ? [$fieldName => ['_null' => true]]
             : [$fieldName => ['_eq' => $columnValue]];
         $this->itemQueryService->applyFilters($query, $collection, $columnFilter, null, $request);
-        $this->itemQueryService->applySort($query, $collection, $sort, $direction);
+        $this->itemQueryService->applySort($query, $collection, $sort, $direction, request: $request);
 
         $paginator = $query->paginate($perPage, ['*'], 'page', $page);
         $rows = $this->mapItemRows(
@@ -480,7 +481,7 @@ class CollectionItemListService
             $inReview,
         );
         $this->itemQueryService->applyDateFieldRange($query, $field, $from, $to);
-        $this->itemQueryService->applySort($query, $collection, $sort, $direction);
+        $this->itemQueryService->applySort($query, $collection, $sort, $direction, request: $request);
 
         $paginator = $query->paginate($perPage, ['*'], 'page', $page);
         $rows = $this->mapItemRows(
