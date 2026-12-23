@@ -171,7 +171,18 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
      */
     public function markEmailAsVerified(): bool
     {
-        return $this->getConnection()->transaction(function (): bool {
+        return $this->recordEmailVerification(shouldRevokeTotp: false);
+    }
+
+    /** The operator can retire earlier factors after independently confirming the mailbox. */
+    public function markEmailAsVerifiedByOperator(): bool
+    {
+        return $this->recordEmailVerification(shouldRevokeTotp: true);
+    }
+
+    private function recordEmailVerification(bool $shouldRevokeTotp): bool
+    {
+        return $this->getConnection()->transaction(function () use ($shouldRevokeTotp): bool {
             $user = static::query()->whereKey($this->getKey())->lockForUpdate()->first();
 
             if ($user === null || ! $user->is_active || $user->email !== $this->getRawOriginal('email')) {
@@ -182,7 +193,11 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
                 return true;
             }
 
-            app(RevokeUnprovenUserCredentialsAction::class)->execute($user, shouldRevokeApiCredentials: false);
+            app(RevokeUnprovenUserCredentialsAction::class)->execute(
+                $user,
+                shouldRevokeApiCredentials: false,
+                shouldRevokeTotp: $shouldRevokeTotp,
+            );
             $this->setRawAttributes($user->getAttributes(), sync: true);
             $verifiedAt = $this->freshTimestamp();
 

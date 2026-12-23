@@ -257,10 +257,16 @@ class AppServiceProvider extends ServiceProvider
                 throw new LoginRefusedException(LoginRefusalReasonEnum::LocalEmailNotVerified);
             }
 
-            if (! $user->is_password_set_by_email_reset) {
-                app(RevokeUnprovenUserCredentialsAction::class)->execute($user, hasUsablePasswordAfterChange: false);
-                $user->forceFill(['password' => null])->save();
+            $credentials = app(RevokeUnprovenUserCredentialsAction::class);
+
+            if ($user->is_password_set_by_email_reset) {
+                $credentials->revokePasskeysPredatingPasswordRecovery($user);
+
+                return;
             }
+
+            $credentials->execute($user, hasUsablePasswordAfterChange: false);
+            $user->forceFill(['password' => null])->save();
         });
     }
 

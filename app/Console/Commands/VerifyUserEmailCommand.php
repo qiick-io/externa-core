@@ -15,7 +15,7 @@ final class VerifyUserEmailCommand extends Command
         {email : Current account email address}
         {--force : Confirm independently established mailbox ownership without prompting}';
 
-    protected $description = 'Record verified email ownership for an active account after independent confirmation';
+    protected $description = 'Record independently verified email ownership and clear earlier authentication factors';
 
     public function handle(): int
     {
@@ -34,12 +34,12 @@ final class VerifyUserEmailCommand extends Command
             return self::SUCCESS;
         }
 
-        if (! $this->option('force') && ! $this->confirm('Have you independently confirmed control of the current mailbox?')) {
+        if (! $this->option('force') && ! $this->confirm('Have you confirmed control of the current mailbox and approved clearing its earlier factors?')) {
             return self::FAILURE;
         }
 
         try {
-            $isVerified = $user->markEmailAsVerified();
+            $isVerified = $user->markEmailAsVerifiedByOperator();
         } catch (ValidationException $exception) {
             $this->error($exception->getMessage());
 

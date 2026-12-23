@@ -99,7 +99,7 @@ test('mailbox recovery keeps sign-in factors and revokes older access credential
         ->and($user->hasVerifiedEmail())->toBeFalse()
         ->and($user->hasEnabledTwoFactorAuthentication())->toBeTrue()
         ->and($user->canSignInWithPasskey())->toBeFalse()
-        ->and($passkey->fresh())->not->toBeNull()
+        ->and((bool) $passkey->fresh()->getRawOriginal('is_pending_sso_link_revocation'))->toBeTrue()
         ->and($key->fresh()->revoked_at)->not->toBeNull();
 
     // An authenticated request from before recovery has no current session version.

@@ -34,17 +34,36 @@ test('an upgrading super-admin keeps web access without local ownership proof', 
     $this->actingAs($user)->get(route('dashboard'))->assertOk();
 });
 
-test('the operator can confirm ownership for a named active account', function () {
-    $user = User::factory()->unverified()->create();
+test('operator verification clears earlier passkeys, TOTP and recovery codes', function () {
+    $user = User::factory()->unverified()->withTwoFactor()->create();
+    $passkey = $user->passkeys()->create([
+        'name' => 'Earlier key',
+        'credential_id' => 'earlier-operator-recovery-key',
+        'credential' => ['publicKeyCredentialId' => 'earlier-operator-recovery-key'],
+    ]);
 
     $this->artisan('externa:verify-user-email', ['email' => $user->email])
-        ->expectsConfirmation('Have you independently confirmed control of the current mailbox?', 'no')
+        ->expectsConfirmation('Have you confirmed control of the current mailbox and approved clearing its earlier factors?', 'no')
         ->assertFailed();
     expect($user->fresh()->hasVerifiedEmail())->toBeFalse();
 
     $this->artisan('externa:verify-user-email', ['email' => $user->email, '--force' => true])
         ->assertSuccessful();
-    expect($user->fresh()->hasVerifiedEmail())->toBeTrue();
+    expect($user->refresh()->hasVerifiedEmail())->toBeTrue()
+        ->and($user->two_factor_secret)->toBeNull()
+        ->and($user->two_factor_confirmed_at)->toBeNull()
+        ->and($user->two_factor_recovery_codes)->toBeNull()
+        ->and($passkey->fresh())->toBeNull();
+});
+
+test('operator verification keeps factors on an already verified account', function () {
+    $user = User::factory()->withTwoFactor()->create();
+
+    $this->artisan('externa:verify-user-email', ['email' => $user->email, '--force' => true])
+        ->expectsOutput('The current address is already verified.')
+        ->assertSuccessful();
+
+    expect($user->refresh()->hasEnabledTwoFactorAuthentication())->toBeTrue();
 });
 
 test('email can be verified before enrolling a required second factor', function () {
@@ -56,7 +75,8 @@ test('email can be verified before enrolling a required second factor', function
     );
     $user = User::factory()->unverified()->create();
 
-    $this->actingAs($user)->get(route('verification.notice'))->assertOk();
+    $this->actingAs($user)->get(route('dashboard'))->assertRedirect(route('verification.notice'));
+    $this->get(route('verification.notice'))->assertOk();
     $verificationUrl = URL::temporarySignedRoute('verification.verify', now()->addMinutes(10), [
         'id' => $user->id,
         'hash' => sha1($user->email),
