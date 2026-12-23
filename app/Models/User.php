@@ -9,6 +9,7 @@ use App\Services\Api\ApiKeyOwnerLifecycleService;
 use App\Services\Api\UserRelationColumnService;
 use App\Traits\LogsApplicationActivityTrait;
 use App\Traits\NormalisesUserEmailTrait;
+use Carbon\CarbonInterface;
 use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
@@ -21,6 +22,7 @@ use Illuminate\Database\Eloquent\Relations\Pivot;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use Laravel\Ai\Concerns\HasConversations;
 use Laravel\Fortify\Contracts\PasskeyUser;
@@ -43,7 +45,7 @@ use Spatie\Permission\Traits\HasRoles;
     'last_login_ip',
     'password',
 ])]
-#[Hidden(['password', 'two_factor_secret', 'two_factor_recovery_codes', 'remember_token'])]
+#[Hidden(['password', 'two_factor_secret', 'two_factor_recovery_codes', 'remember_token', 'email_set_at', 'username_set_at'])]
 /**
  * Authenticated application user with roles, groups, soft deletes, and AI conversations.
  *
@@ -51,6 +53,8 @@ use Spatie\Permission\Traits\HasRoles;
  * primary key stays bigint and admin/Inertia routes may keep using it (#827).
  *
  * @property string $public_id
+ * @property CarbonInterface|null $email_set_at since when the account has its email
+ * @property CarbonInterface|null $username_set_at since when the account has its username
  */
 class User extends Authenticatable implements PasskeyUser
 {
@@ -103,7 +107,7 @@ class User extends Authenticatable implements PasskeyUser
     public function getActivitylogOptions(): LogOptions
     {
         return $this->applicationActivityLogOptions()
-            ->logExcept(['password', 'two_factor_secret', 'two_factor_recovery_codes', 'remember_token']);
+            ->logExcept(['password', 'two_factor_secret', 'two_factor_recovery_codes', 'remember_token', 'email_set_at', 'username_set_at']);
     }
 
     /**
@@ -137,6 +141,8 @@ class User extends Authenticatable implements PasskeyUser
         return [
             'is_active' => 'boolean',
             'email_verified_at' => 'datetime',
+            'email_set_at' => 'datetime',
+            'username_set_at' => 'datetime',
             'password' => 'hashed',
             'two_factor_confirmed_at' => 'datetime',
             'last_login_at' => 'datetime',
@@ -145,6 +151,18 @@ class User extends Authenticatable implements PasskeyUser
 
     protected static function booted(): void
     {
+        // Saved with the value itself: somebody else may have used the same email or username before.
+        static::saving(function (User $user): void {
+            $changedFields = array_filter(['email', 'username'], static fn (string $field): bool => ! $user->exists || $user->isDirty($field));
+
+            // The 1.6 migrations can still have to add the columns.
+            if ($changedFields !== [] && Schema::hasColumn($user->getTable(), 'username_set_at')) {
+                foreach ($changedFields as $field) {
+                    $user->setAttribute("{$field}_set_at", $user->getAttribute($field) === null ? null : now('UTC'));
+                }
+            }
+        });
+
         static::updating(function (User $user): void {
             if ($user->isDirty('password') || ($user->isDirty('is_active') && ! $user->is_active)) {
                 $user->setRememberToken(Str::random(60));

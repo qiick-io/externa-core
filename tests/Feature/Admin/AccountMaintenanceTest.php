@@ -10,9 +10,12 @@ use App\Models\ErasureRequest;
 use App\Models\User;
 use App\Models\UserGroup;
 use App\Services\Auth\SignInIdentifierService;
+use Carbon\CarbonInterface;
 use Database\Seeders\PermissionSeeder;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Auth\Events\Failed;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 
 beforeEach(function (): void {
     $this->seed([PermissionSeeder::class, RoleSeeder::class]);
@@ -52,7 +55,7 @@ it('erases identifying attributes from the activity history of a deleted account
     $this->assertDatabaseHas('erasure_requests', ['status' => 'completed', 'subject' => null]);
 });
 
-it('clears only the erased account identifier from failed sign-ins', function (): void {
+it('keeps the hashed identifier of failed sign-ins when an account is erased', function (): void {
     $other = User::factory()->create(['email' => 'other@example.test']);
     $member = User::factory()->create([
         'email' => 'member@example.test',
@@ -71,7 +74,7 @@ it('clears only the erased account identifier from failed sign-ins', function ()
     $this->actingAs($this->administrator)->delete(route('users.force-delete', $member))->assertRedirect();
 
     $identifiers = $failedSignIns->orderBy('id')->get()->map(fn (Activity $entry) => $entry->properties?->get('identifier_hash'));
-    expect($identifiers->all())->toBe([null, app(SignInIdentifierService::class)->hash($other->email)]);
+    expect($identifiers->all())->toBe(array_map(app(SignInIdentifierService::class)->hash(...), [$member->email, $other->email]));
 });
 
 it('keeps at least one active instance administrator', function (): void {
@@ -125,6 +128,9 @@ it('leaves failed sign-ins from before the account existed out of the export', f
     $previous->forceDelete();
     $this->travel(1)->days();
     $member = User::factory()->create($account);
+    // An attempt in the second of the creation can be earlier.
+    failSignInWith('Reused@example.test', 'reused-name');
+    $this->travel(1)->seconds();
     $sinceCreation = failSignInWith('Reused@example.test', 'reused-name');
     failSignInWith('someone@example.test', 'someone');
 
@@ -153,6 +159,43 @@ it('leaves failed sign-ins from before the account got its current email or user
     $member->update(['first_name' => 'Renamed']);
 
     expect(exportedFailedSignIns($member))->toBe([$sinceEmail, $sinceUsername, $sinceUsername]);
+});
+
+it('leaves failed sign-ins from before a change out of the export once the entry of the change is purged', function (): void {
+    $member = User::factory()->create();
+    $this->travel(1)->days();
+    failSignInWith('freed@example.test', 'freed-name');
+    $this->travel(1)->days();
+    $member->update(['email' => 'freed@example.test', 'username' => 'freed-name']);
+    $this->travel(1)->days();
+    $sinceChange = failSignInWith('freed@example.test', 'freed-name');
+    DB::table('activity_log')->where('event', '!=', 'failed')->delete();
+
+    expect(exportedFailedSignIns($member))->toBe([$sinceChange, $sinceChange]);
+
+    // Without a date nothing proves whose the attempts are.
+    DB::table('users')->where('id', $member->id)->update(['email_set_at' => null, 'username_set_at' => null]);
+    expect(exportedFailedSignIns($member))->toBe([]);
+});
+
+it('dates the accounts and changes that 1.5 writes', function (): void {
+    $columns = array_diff_key((array) DB::table('users')->find(User::factory()->create()->id), array_flip(['id', 'email_set_at', 'username_set_at']));
+    // PostgreSQL rounds to the second.
+    $isJustNow = fn (?CarbonInterface $setAt): bool => $setAt !== null && $setAt->diffInSeconds(now('UTC'), absolute: true) < 5;
+    $id = DB::table('users')->insertGetId([...$columns, 'public_id' => (string) Str::uuid7(), 'email' => 'released@example.test', 'username' => 'released-name']);
+    $member = User::query()->findOrFail($id);
+    expect($isJustNow($member->email_set_at))->toBeTrue()->and($isJustNow($member->username_set_at))->toBeTrue();
+
+    $aWhileAgo = now('UTC')->subDays(10)->startOfSecond();
+    DB::table('users')->where('id', $id)->update(['email_set_at' => $aWhileAgo, 'username_set_at' => $aWhileAgo]);
+    DB::table('users')->where('id', $id)->update(['first_name' => 'Renamed', 'email' => 'released@example.test']);
+    expect($member->refresh()->email_set_at?->equalTo($aWhileAgo))->toBeTrue()->and($member->username_set_at?->equalTo($aWhileAgo))->toBeTrue();
+
+    DB::table('users')->where('id', $id)->update(['email' => 'freed@example.test']);
+    expect($isJustNow($member->refresh()->email_set_at))->toBeTrue()->and($member->username_set_at?->equalTo($aWhileAgo))->toBeTrue();
+
+    DB::table('users')->where('id', $id)->update(['username' => null]);
+    expect($member->refresh()->username_set_at)->toBeNull();
 });
 
 it('keeps the active instance administrator when a group is changed', function (string $change): void {

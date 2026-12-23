@@ -20,10 +20,14 @@ use App\Services\Authorization\ExternaResourceRegistryService;
 use App\Services\Collections\CollectionItemQueryService;
 use App\Services\Settings\ProjectSettingsService;
 use App\Services\Settings\SettingsRepositoryService;
+use Illuminate\Database\Events\MigrationEnded;
+use Illuminate\Database\Events\MigrationStarted;
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Schema;
@@ -246,8 +250,13 @@ test('upgrading v1.5.12 keeps every activity log entry and adopts the audit sche
     $columns = Schema::getColumnListing('activity_log');
     $before = DB::table('activity_log')->orderBy('id')->get($columns)->toArray();
 
+    $migratedAfter = now('UTC')->startOfSecond();
     expect(Artisan::call('migrate', ['--force' => true]))->toBe(0, Artisan::output());
     useUtcSession();
+    // Nothing proves since when an existing account has its email, so it counts from the upgrade.
+    $emailSetAt = DB::table('users')->where('id', $userId)->value('email_set_at');
+    expect($emailSetAt)->toBeGreaterThanOrEqual($migratedAfter->toDateTimeString())
+        ->and(DB::table('users')->where('id', $userId)->value('username_set_at'))->toBeNull();
     $adoption = require database_path('migrations/2026_12_23_100000_adopt_audit_activity_log_schema.php');
     $adoption->up();
 
@@ -270,6 +279,68 @@ test('upgrading v1.5.12 keeps every activity log entry and adopts the audit sche
         ->and($entries->whereNotNull('causer_id')->every(fn (stdClass $entry): bool => $entry->causer_ref === (string) $entry->causer_id))->toBeTrue()
         ->and($entries->firstWhere('description', 'previous release')->schema_version)->toEqual(0)
         ->and($entries->firstWhere('description', 'this release')->subject_ref)->toBe(Organisation::DEFAULT_ID);
+});
+
+test('the audit and account date migrations let others read and write between their steps', function (): void {
+    $databasePath = null;
+
+    if (DB::getDriverName() === 'sqlite') {
+        // Two connections need a file.
+        $databasePath = tempnam(sys_get_temp_dir(), 'externa-upgrade-');
+        config(['database.connections.'.DB::getDefaultConnection().'.database' => $databasePath]);
+        DB::purge();
+    }
+
+    config(['database.connections.traffic' => config('database.connections.'.DB::getDefaultConnection())]);
+    $isRunning = false;
+
+    try {
+        ReleaseSchema::migrateFresh('v1.5.12');
+        $steps = ['2026_12_23_100000_adopt_audit_activity_log_schema', '2026_12_23_110000_add_identifier_dates_to_users'];
+        $userId = DB::table('users')->insertGetId(['first_name' => 'Editor', 'email' => 'editor@example.test', 'password' => 'unused']);
+        $entry = ['log_name' => 'default', 'description' => 'before', 'causer_type' => User::class, 'causer_id' => $userId, 'created_at' => '2025-08-03 15:00:00', 'updated_at' => '2025-08-03 15:00:00'];
+        DB::table('activity_log')->insert(array_fill(0, 20, $entry));
+
+        $traffic = DB::connection('traffic');
+        match (DB::getDriverName()) {
+            'pgsql' => $traffic->statement("set lock_timeout = '250ms'"),
+            'sqlite' => $traffic->statement('pragma busy_timeout = 250'),
+            default => $traffic->unprepared('set session lock_wait_timeout = 1; set session innodb_lock_wait_timeout = 1'),
+        };
+        $visits = 0;
+        // What a 1.5 process does meanwhile. A lock held past its statement makes this throw.
+        DB::listen(function (QueryExecuted $query) use ($traffic, $entry, $userId, &$visits, &$isRunning): void {
+            if (! $isRunning || $query->connectionName === 'traffic') {
+                return;
+            }
+
+            $traffic->table('activity_log')->max('id');
+            $traffic->table('activity_log')->insert([...$entry, 'description' => 'traffic']);
+            $traffic->table('users')->where('id', $userId)->update(['last_login_ip' => '192.0.2.'.(++$visits % 250)]);
+        });
+        Event::listen(MigrationStarted::class, function (MigrationStarted $event) use ($steps, &$isRunning): void {
+            $isRunning = in_array($event->name, $steps, true);
+        });
+        Event::listen(MigrationEnded::class, function () use (&$isRunning): void {
+            $isRunning = false;
+        });
+        expect(Artisan::call('migrate', ['--force' => true]))->toBe(0, Artisan::output());
+
+        useSharedLockStore();
+        expect(Artisan::call('audit:check'))->toBe(0, Artisan::output())
+            ->and($visits)->toBeGreaterThan(50)
+            ->and(DB::table('activity_log')->where('description', 'traffic')->count())->toBe($visits)
+            ->and(DB::table('activity_log')->whereNull('public_id')->orWhereNull('chain_key')->count())->toBe(0)
+            ->and(DB::table('activity_log')->whereNotNull('causer_id')->whereNull('causer_ref')->count())->toBe(0)
+            ->and(DB::table('users')->where('id', $userId)->value('email_set_at'))->not->toBeNull();
+    } finally {
+        $isRunning = false;
+        DB::purge('traffic');
+
+        if ($databasePath !== null) {
+            unlink($databasePath);
+        }
+    }
 });
 
 test('super-admin group upgrades preserve released permissions and archive competing assignments', function () {

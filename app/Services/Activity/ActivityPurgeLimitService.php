@@ -34,10 +34,12 @@ class ActivityPurgeLimitService
         'mysql' => ['innodb_lock_wait_timeout' => '5', 'lock_wait_timeout' => '5', 'max_execution_time' => '10000'],
         'mariadb' => ['innodb_lock_wait_timeout' => '5', 'lock_wait_timeout' => '5', 'max_statement_time' => '10'],
         'pgsql' => ['lock_timeout' => '5s', 'statement_timeout' => '10s'],
+        // SQLite has one writer and no limit for a running statement.
+        'sqlite' => ['busy_timeout' => '5000'],
     ];
 
-    /** MySQL and MariaDB lock wait and statement timeouts. */
-    private const array TIMEOUT_ERROR_CODES = [1205, 1969, 3024];
+    /** Lock wait and statement timeouts of MySQL and MariaDB, and the busy database of SQLite. */
+    private const array TIMEOUT_ERROR_CODES = ['mysql' => [1205, 1969, 3024], 'mariadb' => [1205, 1969, 3024], 'sqlite' => [5]];
 
     /** PostgreSQL statement and lock timeouts. */
     private const array TIMEOUT_SQL_STATES = ['57014', '55P03'];
@@ -64,7 +66,7 @@ class ActivityPurgeLimitService
 
             return $purge();
         } catch (QueryException $failure) {
-            throw $this->isTimeout($failure)
+            throw $this->isTimeout($connection, $failure)
                 ? new ActivityPurgeStoppedException('The activity log purge stopped: a statement reached its database timeout.', previous: $failure)
                 : $failure;
         } finally {
@@ -125,11 +127,14 @@ class ActivityPurgeLimitService
     /** @return array<string, string> the values to restore */
     private function readSession(Connection $connection): array
     {
-        $isPostgres = $connection->getDriverName() === 'pgsql';
         $settings = [];
 
         foreach (array_keys(self::SESSION_LIMITS[$connection->getDriverName()] ?? []) as $name) {
-            $value = $connection->scalar($isPostgres ? "select current_setting('{$name}')" : "select @@session.{$name}", useReadPdo: false);
+            $value = $connection->scalar(match ($connection->getDriverName()) {
+                'pgsql' => "select current_setting('{$name}')",
+                'sqlite' => "pragma {$name}",
+                default => "select @@session.{$name}",
+            }, useReadPdo: false);
             $settings[$name] = is_scalar($value) ? (string) $value : '0';
         }
 
@@ -152,15 +157,17 @@ class ActivityPurgeLimitService
     private function setSession(Connection $connection, array $settings): void
     {
         foreach ($settings as $name => $value) {
-            $connection->statement($connection->getDriverName() === 'pgsql'
-                ? "set session {$name} = '{$value}'"
-                : "set session {$name} = {$value}");
+            $connection->statement(match ($connection->getDriverName()) {
+                'pgsql' => "set session {$name} = '{$value}'",
+                'sqlite' => "pragma {$name} = {$value}",
+                default => "set session {$name} = {$value}",
+            });
         }
     }
 
-    private function isTimeout(QueryException $failure): bool
+    private function isTimeout(Connection $connection, QueryException $failure): bool
     {
-        return in_array($failure->errorInfo[1] ?? null, self::TIMEOUT_ERROR_CODES, true)
+        return in_array($failure->errorInfo[1] ?? null, self::TIMEOUT_ERROR_CODES[$connection->getDriverName()] ?? [], true)
             || in_array($failure->errorInfo[0] ?? null, self::TIMEOUT_SQL_STATES, true);
     }
 }

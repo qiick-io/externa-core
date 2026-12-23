@@ -29,7 +29,7 @@ Version source of truth: `composer.json` `version` (mirrored in `package.json`).
 
 ### Security
 
-- The personal data export lists the times of failed sign-ins, only since the account got its current email or username, so a person who takes over a freed one does not see earlier attempts on it.
+- The personal data export lists the times of failed sign-ins, only after the account got its current email or username, so a person who takes over a freed one does not see earlier attempts on it. The new columns `users.email_set_at` and `users.username_set_at` record these dates.
 
 - Failed sign-ins store a keyed hash of the typed email or username in the activity log instead of the value.
 

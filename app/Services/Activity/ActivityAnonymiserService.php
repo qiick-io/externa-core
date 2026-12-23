@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Services\Activity;
 
-use App\Services\Auth\SignInIdentifierService;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Carbon;
 use Qiick\Audit\Anonymisation\ActivityAnonymiser;
@@ -19,22 +18,34 @@ use stdClass;
  * Anonymises the entries a person caused or is the subject of, then the entries of other people
  * that name the person in a known field, such as the members added to a group. AuditEraser records
  * both in the hash chain.
+ *
+ * An email or username can have belonged to somebody else before or after, so it counts only while
+ * it was the person's. Failed sign-ins since 1.6 hold a keyed hash of the typed value and stay as they are.
  */
-final class ActivityAnonymiserService implements AuditAnonymiserContract
+final readonly class ActivityAnonymiserService implements AuditAnonymiserContract
 {
     private const array USER_REFERENCE_FIELDS = [
         'user_id', 'user_ids', 'userId', 'userIds', 'owner_id', 'ownerId',
         'created_by_user_id', 'updated_by_user_id', 'requested_by_user_id',
     ];
 
-    private const array USER_ATTRIBUTE_FIELDS = [
-        'email', 'identifier_hash', 'username', 'user_public_id', 'userPublicId',
-    ];
+    private const array USER_PUBLIC_ID_FIELDS = ['user_public_id', 'userPublicId'];
 
+    /** Failed sign-ins before 1.6 hold the typed email or username in `identifier`. */
+    private const array REUSABLE_VALUE_FIELDS = ['email', 'identifier', 'username'];
+
+    /** @param list<array{value: string, since: string}> $ownedValues */
     public function __construct(
-        private readonly ActivityAnonymiser $anonymiser,
-        private readonly SignInIdentifierService $signInIdentifiers,
+        private ActivityAnonymiser $anonymiser,
+        private array $ownedValues = [],
+        private int $lastActivityId = 0,
     ) {}
+
+    /** @param list<array{value: string, since: string}> $ownedValues the person's email and username, with the UTC time each became theirs */
+    public function withOwnedValues(array $ownedValues, int $lastActivityId): self
+    {
+        return new self($this->anonymiser, $ownedValues, $lastActivityId);
+    }
 
     public function anonymise(ErasureSubjectData $subject): AnonymisationReportData
     {
@@ -83,7 +94,7 @@ final class ActivityAnonymiserService implements AuditAnonymiserContract
         $rows = $activityModel->getConnection()->table($activityModel->getTable());
         $anonymised = 0;
         $candidates = (clone $rows)
-            ->select(['id', 'properties', 'attribute_changes'])
+            ->select(['id', 'properties', 'attribute_changes', 'created_at'])
             ->where('is_erasure_record', false)
             ->where(static fn (Builder $free) => $free->whereNull('retain_until')->orWhere('retain_until', '<=', $activityModel->fromDateTime(Carbon::now('UTC'))))
             ->when($organisationId !== null, static fn (Builder $scoped) => $scoped->where('organisation_id', $organisationId));
@@ -116,6 +127,11 @@ final class ActivityAnonymiserService implements AuditAnonymiserContract
     private function mentionUpdates(stdClass $row, ErasureSubjectData $subject): array
     {
         $updates = [];
+        // Times have whole seconds, so an entry of the second itself can be of the previous owner.
+        $ownedValues = $row->id > $this->lastActivityId ? [] : array_column(
+            array_filter($this->ownedValues, static fn (array $owned): bool => $row->created_at > $owned['since']),
+            'value',
+        );
 
         foreach (['properties', 'attribute_changes'] as $column) {
             $values = json_decode((string) $row->{$column}, true);
@@ -124,7 +140,7 @@ final class ActivityAnonymiserService implements AuditAnonymiserContract
                 continue;
             }
 
-            $scrubbed = $this->scrub($values, $subject);
+            $scrubbed = $this->scrub($values, $subject, array_map(self::normalise(...), $ownedValues));
 
             if ($scrubbed !== $values) {
                 $updates[$column] = json_encode($scrubbed, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
@@ -138,13 +154,13 @@ final class ActivityAnonymiserService implements AuditAnonymiserContract
      * Only known structured fields identify accounts. Keep unrelated free text and network data.
      *
      * @param  array<array-key, mixed>  $values
+     * @param  list<string>  $ownedValues
      * @return array<array-key, mixed>
      */
-    private function scrub(array $values, ErasureSubjectData $subject): array
+    private function scrub(array $values, ErasureSubjectData $subject, array $ownedValues): array
     {
         $userId = $subject->refs[0]->id;
         $isUser = static fn (mixed $value): bool => (is_int($value) || is_string($value)) && (string) $value === $userId;
-        $identifiers = array_map(self::normalise(...), $subject->identifiers);
 
         foreach ($values as $key => $value) {
             if (in_array($key, self::USER_REFERENCE_FIELDS, true)) {
@@ -153,16 +169,16 @@ final class ActivityAnonymiserService implements AuditAnonymiserContract
                 } elseif ($isUser($value)) {
                     $values[$key] = null;
                 }
-            } elseif ($key === 'identifier') {
-                // Failed sign-ins before 1.6 stored what was typed. Only the login identifiers are hashed for an
-                // erasure, so another account whose email is this person's display name does not match.
-                if (is_string($value) && in_array($this->signInIdentifiers->hash($value), $identifiers, true)) {
+            } elseif (in_array($key, self::USER_PUBLIC_ID_FIELDS, true)) {
+                if (in_array($value, $subject->identifiers, true)) {
                     $values[$key] = null;
                 }
-            } elseif (in_array($key, self::USER_ATTRIBUTE_FIELDS, true) && is_string($value) && in_array(self::normalise($value), $identifiers, true)) {
-                $values[$key] = null;
+            } elseif (in_array($key, self::REUSABLE_VALUE_FIELDS, true) && is_string($value)) {
+                if (in_array(self::normalise($value), $ownedValues, true)) {
+                    $values[$key] = null;
+                }
             } elseif (is_array($value)) {
-                $values[$key] = $this->scrub($value, $subject);
+                $values[$key] = $this->scrub($value, $subject, $ownedValues);
             }
         }
 

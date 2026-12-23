@@ -3,18 +3,23 @@
 declare(strict_types=1);
 
 use App\Exceptions\IrreversibleMigrationException;
+use Database\Migrations\Support\LockWaitLimit;
 use Database\Migrations\Support\ReleasedAccessDefaults;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\MySqlConnection;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Database\Schema\ColumnDefinition;
+use Illuminate\Database\Schema\IndexDefinition;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 /**
  * Adds the laravel-audit columns and indexes to the existing activity log. No row is removed and no
- * existing column changes. Each step checks what is already there, because MySQL and MariaDB commit
- * every schema change on its own.
+ * existing column changes. Each step checks what is already there and commits on its own.
+ *
+ * On PostgreSQL one step blocks the table: a generated column rewrites it, and laravel-audit needs an
+ * indexed one, which PostgreSQL has only as a stored column. It runs before the backfill and the
+ * indexes, when the rewrite is smallest. The indexes are built concurrently.
  *
  * `subject_ref` and `causer_ref` hold every kind of key as text; the integer columns of 1.5 stay.
  * An earlier release inserts entries without the new columns, during the upgrade or after a
@@ -24,29 +29,14 @@ return new class extends Migration
 {
     private const string TABLE = 'activity_log';
 
-    private const int LOCK_WAIT_SECONDS = 30;
+    /** Each step commits on its own, so no lock lasts longer than one step. A stopped run continues where it was. */
+    public $withinTransaction = false;
 
     private const int BACKFILL_CHUNK = 5000;
 
     public function up(): void
     {
-        $connection = Schema::getConnection();
-
-        if (! $connection instanceof MySqlConnection) {
-            $this->adopt();
-
-            return;
-        }
-
-        // Give up on a busy table instead of queueing every writer behind this change.
-        $lockWaitSeconds = (int) $connection->scalar('select @@session.lock_wait_timeout');
-        $connection->statement('set session lock_wait_timeout = '.self::LOCK_WAIT_SECONDS);
-
-        try {
-            $this->adopt();
-        } finally {
-            $connection->statement('set session lock_wait_timeout = '.$lockWaitSeconds);
-        }
+        LockWaitLimit::run($this->adopt(...));
     }
 
     private function adopt(): void
@@ -94,7 +84,7 @@ return new class extends Migration
             'chain_position' => static fn (Blueprint $table) => $table->unsignedBigInteger('chain_position')->nullable(),
             'previous_created_at' => static fn (Blueprint $table) => $table->dateTime('previous_created_at')->nullable(),
             // A stored column copies the whole table on MySQL and is refused by SQLite. PostgreSQL
-            // before 18 has no virtual ones.
+            // cannot index a virtual one, not even in 18.
             'chain_partition' => static fn (Blueprint $table) => $connection->getDriverName() === 'pgsql'
                 ? $table->string('chain_partition', 64)->nullable()->storedAs("coalesce(chain_key, '')")
                 : $binary($table->string('chain_partition', 64))->virtualAs("coalesce(chain_key, '')"),
@@ -181,10 +171,11 @@ return new class extends Migration
             : "cast({$row}organisation_id as {$text})";
 
         return [
-            'public_id' => $uuid,
             'subject_ref' => "cast({$row}subject_id as {$text})",
             'causer_ref' => "cast({$row}causer_id as {$text})",
             'chain_key' => "lower({$organisation})",
+            // Last: MySQL and MariaDB set one default at a time, and the backfill finds the entries without it.
+            'public_id' => $uuid,
         ];
     }
 
@@ -205,15 +196,26 @@ return new class extends Migration
         }
 
         foreach ($indexes as $name => $columns) {
-            if (! Schema::hasIndex(self::TABLE, $name)) {
-                Schema::table(self::TABLE, static fn (Blueprint $table) => $table->index($columns, $name)->inplace()->lock('none'));
-            }
+            $this->addIndex($name, static fn (Blueprint $table) => $table->index($columns, $name));
         }
 
         foreach (['activity_log_public_id_unique' => ['public_id'], 'activity_log_chain_position_unique' => ['chain_partition', 'chain_position']] as $name => $columns) {
-            if (! Schema::hasIndex(self::TABLE, $name)) {
-                Schema::table(self::TABLE, static fn (Blueprint $table) => $table->unique($columns, $name)->inplace()->lock('none'));
-            }
+            $this->addIndex($name, static fn (Blueprint $table) => $table->unique($columns, $name));
+        }
+    }
+
+    /** @param Closure(Blueprint): IndexDefinition $define */
+    private function addIndex(string $name, Closure $define): void
+    {
+        $isPostgres = DB::getDriverName() === 'pgsql';
+
+        // A concurrent build that was stopped leaves an invalid index with the name.
+        if ($isPostgres && DB::scalar('select not indisvalid from pg_index where indexrelid = to_regclass(?)', [$name], useReadPdo: false) === true) {
+            DB::statement("drop index concurrently {$name}");
+        }
+
+        if (! Schema::hasIndex(self::TABLE, $name)) {
+            Schema::table(self::TABLE, static fn (Blueprint $table) => $isPostgres ? $define($table)->online() : $define($table)->inplace()->lock('none'));
         }
     }
 

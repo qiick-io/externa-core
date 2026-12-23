@@ -29,10 +29,17 @@ Externa now writes the activity log through `qiick/laravel-audit`. `php artisan 
 - **Entries cannot be edited.** `php artisan audit:verify` reports a row changed by hand. Custom code must not update or delete `activity_log` rows, and must use `App\Models\Activity` instead of Spatie's model.
 - **Export.** An activity log export no longer contains its own `activity_exported` entry.
 
+- **Failed sign-ins and account erasure.** Account erasure leaves the keyed hash of new failed sign-ins in place. Entries from before the hash hold the typed email or username itself. Erasure removes it only from entries written while the account is known to have had that email or username, because somebody else may have used it before. Existing accounts count from this upgrade, so **the typed values in entries from before the upgrade stay until the purge deletes them**.
+- **Dates of email and username.** Two new columns, `users.email_set_at` and `users.username_set_at`, record since when each account has its current values. The database sets them, also for 1.5 processes. The personal data export lists failed sign-ins only after these dates. On MySQL and MariaDB the database user needs the right to create triggers (with binary logging also `log_bin_trust_function_creators=1` or an equivalent privilege). Without it the upgrade continues with a warning in the application log, and exports list no failed sign-ins of existing accounts until their email or username changes.
+
 **Before the upgrade**
 
 - **Cache store.** The purge requires a cache store with shared locks. Set `CACHE_STORE` to `redis` or `database`, with the same backend and `CACHE_PREFIX` on every server. With `array`, `null` or an unreachable store, `externa:upgrade` stops before the first migration.
-- **Large logs.** The migration adds 24 columns and 24 indexes and fills four columns of every entry. On PostgreSQL and SQLite the table is locked meanwhile. On MySQL and MariaDB each step waits at most 30 seconds for its lock, then stops; run the upgrade again to continue. The first hourly `audit:seal` then writes to every entry once. Check the free disk space of the database first.
+- **Large logs.** The migration adds 24 columns and 24 indexes and fills four columns of every entry, in short steps that commit on their own. Each step waits at most 30 seconds for its lock on PostgreSQL, MySQL and MariaDB, then stops; run the upgrade again to continue.
+    - **PostgreSQL:** one step rewrites the table for a generated column and blocks reads and writes of the log meanwhile, about 1.4 seconds for 500,000 entries in our rehearsal. The indexes are built concurrently. Without maintenance mode, a process that stays connected can get one `cached plan must not change result type` error.
+    - **MySQL and MariaDB:** reads and writes continue.
+    - **SQLite:** other processes can read, but a write can wait for the whole migration, about 6 seconds for 500,000 entries.
+    - The first hourly `audit:seal` then writes to every entry once. Check the free disk space of the database first.
 
 **Rolling back to 1.5.** The added columns stay and 1.5 works with them: its new entries join the hash chain after the next upgrade. The 1.5 scheduler deletes every entry older than 365 days and AI tool entries after 90 days. It ignores legal holds and the 730 days of the security logs, and `audit:verify` later reports the missing AI entries. If that matters, do not run the 1.5 scheduler.
 

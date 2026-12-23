@@ -17,7 +17,7 @@ return [
 
     // Keys that hold personal data in Externa's entries. Account erasure replaces their values.
     'personal_keys' => [
-        'arguments', 'body_preview', 'identifier', 'identifier_hash', 'input', 'last_login_ip', 'last_used_ip',
+        'arguments', 'body_preview', 'identifier', 'input', 'last_login_ip', 'last_used_ip',
         'oidc_sub', 'phone', 'prompt', 'response', 'result', 'user_public_id',
     ],
 ];

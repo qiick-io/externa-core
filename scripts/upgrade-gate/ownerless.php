@@ -43,7 +43,7 @@ function upgradeWithOwnerlessParity(ConsoleKernel $kernel, string $evidence): in
                 throw new RuntimeException('The frozen ownerless-key input differs from the original importer.');
             }
 
-            $expected = ownerlessGateSnapshot($keyPublicIds);
+            $expected = ownerlessGateSnapshot($keyPublicIds, isFrozen: false);
             writeGateJson($evidence.'/ownerless-original.json', $expected);
         } finally {
             DB::rollBack($level);
@@ -55,7 +55,7 @@ function upgradeWithOwnerlessParity(ConsoleKernel $kernel, string $evidence): in
             return;
         }
 
-        $actual = ownerlessGateSnapshot($keyPublicIds);
+        $actual = ownerlessGateSnapshot($keyPublicIds, isFrozen: true);
         writeGateJson($evidence.'/ownerless-frozen.json', $actual);
         if ($actual !== $expected) {
             throw new RuntimeException('The frozen ownerless-key principal, ceiling grants or audit records differ from the original importer.');
@@ -79,20 +79,29 @@ function upgradeWithOwnerlessParity(ConsoleKernel $kernel, string $evidence): in
 }
 
 /**
- * The frozen import writes the audit properties of its release. laravel-audit adds the actor kind,
- * records the request details only for HTTP requests, and needs another name for the key.
+ * The three intended differences between the audit entries of the two importers, checked before they
+ * are removed: the frozen import records the synthetic console request, and the live one records its
+ * actor kind instead and names the key `key_public_id`. Every other property is compared.
  *
+ * @param  string|null  $keyPublicId  the key an owner import entry must name, null for a grant entry
  * @return array<string, mixed>
  */
-function ownerlessGateProperties(object $entry): array
+function ownerlessGateProperties(object $entry, bool $isFrozen, ?string $keyPublicId = null): array
 {
     $properties = json_decode((string) $entry->properties, true, flags: JSON_THROW_ON_ERROR);
+    $keyNames = $keyPublicId === null ? [] : [$isFrozen ? 'api_key_public_id' : 'key_public_id' => $keyPublicId];
+    $expected = ['ip' => null, 'user_agent' => null, 'actor_kind' => null, 'api_key_public_id' => null, 'key_public_id' => null,
+        ...($isFrozen ? ['ip' => '127.0.0.1', 'user_agent' => 'Symfony'] : ['actor_kind' => 'unattended']), ...$keyNames];
 
-    if (isset($properties['api_key_public_id'])) {
-        $properties['key_public_id'] = $properties['api_key_public_id'];
+    foreach ($expected as $name => $value) {
+        if (array_key_exists($name, $properties) !== ($value !== null) || ($properties[$name] ?? null) !== $value) {
+            throw new RuntimeException(sprintf('The %s ownerless-key import wrote an unexpected audit property %s.', $isFrozen ? 'frozen' : 'live', $name));
+        }
+
+        unset($properties[$name]);
     }
 
-    unset($properties['api_key_public_id'], $properties['ip'], $properties['user_agent'], $properties['actor_kind']);
+    // The JSON column of MySQL and PostgreSQL does not keep the order of the names.
     ksort($properties);
 
     return $properties;
@@ -105,7 +114,7 @@ function ownerlessGateProperties(object $entry): array
  * @param  list<string>  $keyPublicIds
  * @return array<string, mixed>
  */
-function ownerlessGateSnapshot(array $keyPublicIds): array
+function ownerlessGateSnapshot(array $keyPublicIds, bool $isFrozen): array
 {
     $results = ['keys' => [], 'servicePrincipals' => 0, 'ceilingPrincipals' => 0];
     $serviceIds = $ceilingIds = [];
@@ -128,8 +137,8 @@ function ownerlessGateSnapshot(array $keyPublicIds): array
                 ->where('source_slot', $grant->source_slot)->value('highest_applied_revision');
             $audit = DB::table('activity_log')->where('event', 'resource_grant_imported')
                 ->where('properties->grant_public_id', $grant->public_id);
-            $grantAuditRows = $audit->get(['description', 'properties'])->map(function (object $entry) use ($grant): array {
-                $properties = ownerlessGateProperties($entry);
+            $grantAuditRows = $audit->get(['description', 'properties'])->map(function (object $entry) use ($grant, $isFrozen): array {
+                $properties = ownerlessGateProperties($entry, $isFrozen);
                 $properties['grant_public_id'] = ($properties['grant_public_id'] ?? null) === $grant->public_id ? 'this-grant' : null;
 
                 return ['description' => $entry->description, 'properties' => $properties];
@@ -141,9 +150,9 @@ function ownerlessGateSnapshot(array $keyPublicIds): array
         }
 
         $audits = DB::table('activity_log')->where('event', 'api_key_service_owner_imported')
-            ->where(fn ($audit) => $audit->where('properties->api_key_public_id', $key->uuid)->orWhere('properties->key_public_id', $key->uuid));
-        $auditRows = $audits->get(['description', 'properties'])->map(function (object $entry) use ($service, $ceiling): array {
-            $properties = ownerlessGateProperties($entry);
+            ->where($isFrozen ? 'properties->api_key_public_id' : 'properties->key_public_id', $key->uuid);
+        $auditRows = $audits->get(['description', 'properties'])->map(function (object $entry) use ($service, $ceiling, $isFrozen, $key): array {
+            $properties = ownerlessGateProperties($entry, $isFrozen, $key->uuid);
             $properties['service_principal_id'] = ($properties['service_principal_id'] ?? null) === $service->id ? 'this-service' : null;
             $properties['ceiling_principal_id'] = ($properties['ceiling_principal_id'] ?? null) === $ceiling->id ? 'this-ceiling' : null;
 

@@ -11,6 +11,7 @@ use App\Models\User;
 use App\Services\Users\UserErasureService;
 use Database\Seeders\PermissionSeeder;
 use Database\Seeders\RoleSeeder;
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Qiick\Audit\Erasure\AuditEraser;
@@ -72,6 +73,8 @@ it('erases a person from sealed entries without breaking the hash chain', functi
     $colleague = User::factory()->create();
     $key = ApiKey::factory()->create(['owner_id' => $member->id]);
     Activity::query()->toBase()->delete();
+    // Entries of the second in which the account got its email can be of a previous owner.
+    $this->travel(2)->seconds();
     activity('ai')->causedBy($member)->event('ai_prompt')->withProperties(['prompt' => 'My private question'])->log('AI prompt');
     activity()->causedBy($colleague)->event('members_synced')->withProperties(['user_ids' => [$member->id, $colleague->id], 'role_ids' => [$member->id]])->log('Members synced');
     activity()->causedBy($colleague)->performedOn($key)->withProperties(['email' => $colleague->email])->log('Key reviewed');
@@ -87,8 +90,7 @@ it('erases a person from sealed entries without breaking the hash chain', functi
 
     $log = Activity::query()->get()->map(fn (Activity $entry): string => (string) json_encode([$entry->description, $entry->properties, $entry->attribute_changes]))->implode("\n");
     expect($log)->not->toContain('private question')->not->toContain('ember@example.test')->not->toContain('member-name')
-        ->not->toContain((string) $newFailure->properties?->get('identifier_hash'))
-        ->toContain($colleague->email);
+        ->toContain($colleague->email)->toContain((string) $newFailure->properties?->get('identifier_hash'));
     expect(Activity::query()->forEvent('members_synced')->sole()->properties?->only(['user_ids', 'role_ids'])->all())
         ->toEqual(['user_ids' => [$colleague->id], 'role_ids' => [$member->id]]);
     $this->artisan('audit:verify')->assertSuccessful();
@@ -114,6 +116,81 @@ it('erases an entry under legal hold when the hold ends', function (): void {
 
     expect($case->refresh()->status)->toBe('completed')->and($case->subject)->toBeNull()
         ->and((clone $entry)->sole()->properties?->get('email'))->toBe('erased');
+});
+
+it('comes back for an entry whose hold ends while the erasure runs, also after a failed attempt', function (): void {
+    $this->freezeSecond();
+    $member = User::factory()->create(['email' => 'held@example.test']);
+    activity()->causedBy($member)->event('evidence')->withProperties(['email' => $member->email])->log('Evidence');
+    $entry = Activity::query()->forEvent('evidence');
+    (clone $entry)->toBase()->update(['retain_until' => now('UTC')->addMinutes(5)]);
+    $isPending = true;
+    DB::listen(function (QueryExecuted $query) use (&$isPending): void {
+        // The last look at the entries starts after both scans have passed the held one.
+        if ($isPending && preg_match('/^select .properties|^select .id., .properties/', $query->sql) === 1) {
+            $isPending = false;
+            test()->travel(10)->minutes();
+        }
+    });
+
+    $erasure = app(UserErasureService::class);
+    $erasure->erase($member);
+    $case = ErasureRequest::query()->sole();
+    expect($isPending)->toBeFalse()->and($case->status)->toBe('held')
+        ->and((clone $entry)->sole()->properties?->get('email'))->toBe('held@example.test');
+
+    $shouldFail = true;
+    DB::connection()->beforeExecuting(function (string $query) use (&$shouldFail): void {
+        if ($shouldFail && preg_match('/^update .activity_log./', $query) === 1) {
+            throw new RuntimeException('Simulated failure.');
+        }
+    });
+    $erasure->resumeHeld();
+    expect($case->refresh()->status)->toBe('held')->and($case->last_error_code)->toBe('step_failed')->and($case->subject)->not->toBeNull();
+
+    $shouldFail = false;
+    $erasure->resumeHeld();
+    expect($case->refresh()->status)->toBe('completed')
+        ->and((clone $entry)->sole()->properties?->get('email'))->toBe('erased');
+});
+
+it('scrubs an email or username from anonymous entries only while it was the person\'s', function (): void {
+    $this->freezeSecond();
+    $failure = function (string $name): void {
+        previousReleaseLogs("{$name} email", null, ['identifier' => 'Shared@example.test'], 'auth', 'failed');
+        previousReleaseLogs("{$name} username", null, ['identifier' => 'shared-name'], 'auth', 'failed');
+    };
+    $typed = fn (): array => Activity::query()->forEvent('failed')->orderBy('id')->get()
+        ->mapWithKeys(fn (Activity $entry): array => [$entry->description => $entry->properties?->get('identifier')])->all();
+    // Still active, under another address.
+    $previous = User::factory()->create(['email' => 'shared@example.test', 'username' => 'shared-name']);
+    $this->travel(1)->hours();
+    $failure('previous');
+    $previous->update(['email' => 'moved@example.test', 'username' => 'moved-name']);
+    $member = User::factory()->create(['email' => 'shared@example.test', 'username' => 'shared-name']);
+    $failure('same second');
+    $this->travel(1)->hours();
+    $failure('own');
+    $failure('held');
+    Activity::query()->toBase()->where('description', 'like', 'held%')->update(['retain_until' => now('UTC')->addDays(30)]);
+
+    $erasure = app(UserErasureService::class);
+    $erasure->erase($member);
+    User::factory()->create(['email' => 'shared@example.test', 'username' => 'shared-name']);
+    $failure('next');
+    $kept = ['email' => 'Shared@example.test', 'username' => 'shared-name'];
+    $expected = [];
+    foreach (['previous' => true, 'same second' => true, 'own' => false, 'held' => true, 'next' => true] as $name => $isKept) {
+        foreach ($kept as $field => $value) {
+            $expected["{$name} {$field}"] = $isKept ? $value : null;
+        }
+    }
+    expect($typed())->toBe($expected);
+
+    $this->travel(31)->days();
+    $erasure->resumeHeld();
+    expect($typed())->toBe([...$expected, 'held email' => null, 'held username' => null])
+        ->and(ErasureRequest::query()->sole()->status)->toBe('completed');
 });
 
 it('previews an erasure without changing an entry', function (): void {

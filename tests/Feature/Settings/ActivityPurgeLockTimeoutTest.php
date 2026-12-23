@@ -237,3 +237,33 @@ it('drops the session and keeps the error of the purge when neither restoring no
         DB::purge('purge');
     }
 })->skip(fn (): bool => DB::getDriverName() === 'sqlite', 'SQLite has no session limits.');
+
+it('gives up on a busy SQLite database and restores its timeout', function (): void {
+    $path = tempnam(sys_get_temp_dir(), 'externa-purge-');
+    config(['database.connections.purge' => $connectionConfig = [...config('database.connections.sqlite'), 'database' => $path, 'busy_timeout' => 20000], 'database.connections.blocker' => $connectionConfig]);
+    $purgeActivity = new class extends Activity
+    {
+        protected $connection = 'purge';
+
+        protected $table = 'activity_log';
+    };
+    config(['activitylog.activity_model' => $purgeActivity::class]);
+    $connection = DB::connection('purge');
+    $connection->statement('create table activity_log (id integer primary key, description text)');
+    $readLimit = fn (): int => (int) $connection->getPdo()->query('pragma busy_timeout')->fetchColumn();
+    $blocker = DB::connection('blocker');
+    $blocker->unprepared('begin immediate');
+    $startedAt = microtime(true);
+
+    try {
+        expect(fn () => app(ActivityPurgeLimitService::class)->run(fn () => $connection->table('activity_log')->insert(['description' => 'blocked'])))
+            ->toThrow(ActivityPurgeStoppedException::class, 'database timeout')
+            ->and(microtime(true) - $startedAt)->toBeLessThan(10.0)
+            ->and($readLimit())->toBe(20000);
+    } finally {
+        $blocker->unprepared('rollback');
+        DB::purge('purge');
+        DB::purge('blocker');
+        unlink($path);
+    }
+})->skip(fn (): bool => DB::getDriverName() !== 'sqlite', 'Covers SQLite only.');
