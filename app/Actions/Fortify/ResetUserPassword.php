@@ -1,11 +1,16 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Actions\Fortify;
 
+use App\Actions\Auth\ConfirmSsoEmailOwnershipAction;
 use App\Concerns\PasswordValidationRules;
 use App\Models\User;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Password;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\ValidationException;
 use Laravel\Fortify\Contracts\ResetsUserPasswords;
 
 /**
@@ -26,8 +31,8 @@ class ResetUserPassword implements ResetsUserPasswords
             'password' => $this->passwordRules(),
         ])->validate();
 
-        $user->forceFill([
-            'password' => Hash::make($input['password']),
-        ])->save();
+        if (! app(ConfirmSsoEmailOwnershipAction::class)->execute($user, Hash::make($input['password']))) {
+            throw ValidationException::withMessages(['email' => __(Password::INVALID_TOKEN)]);
+        }
     }
 }

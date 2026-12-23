@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use App\Actions\Auth\ConfirmSsoEmailOwnershipAction;
 use App\Actions\DeleteBrowserSessionsAction;
 use App\Services\Api\ApiKeyOwnerLifecycleService;
 use App\Services\Api\UserRelationColumnService;
@@ -26,6 +27,7 @@ use Laravel\Ai\Concerns\HasConversations;
 use Laravel\Fortify\Contracts\PasskeyUser;
 use Laravel\Fortify\PasskeyAuthenticatable;
 use Laravel\Fortify\TwoFactorAuthenticatable;
+use Qiick\Oidc\Models\UserIdentity;
 use Spatie\Activitylog\Support\LogOptions;
 use Spatie\Permission\Traits\HasRoles;
 
@@ -141,6 +143,62 @@ class User extends Authenticatable implements PasskeyUser
             'two_factor_confirmed_at' => 'datetime',
             'last_login_at' => 'datetime',
         ];
+    }
+
+    /**
+     * Commit the address change and removal of its old SSO links together.
+     *
+     * @param  Builder<static>  $query
+     */
+    protected function performUpdate(Builder $query): bool
+    {
+        if (! $this->isDirty('email')) {
+            return parent::performUpdate($query);
+        }
+
+        return $this->getConnection()->transaction(function () use ($query): bool {
+            $this->forceFill(['email_verified_at' => null, 'oidc_sub' => null]);
+
+            $isSaved = parent::performUpdate($query);
+            if ($isSaved) {
+                $this->ssoIdentities()->delete();
+            }
+
+            return $isSaved;
+        });
+    }
+
+    /**
+     * Include both revocations even when the loaded user predates a concurrent link.
+     *
+     * @return array<string, mixed>
+     */
+    protected function getDirtyForUpdate(): array
+    {
+        $dirty = parent::getDirtyForUpdate();
+
+        if (array_key_exists('email', $dirty)) {
+            $dirty['email_verified_at'] = null;
+            $dirty['oidc_sub'] = null;
+        }
+
+        return $dirty;
+    }
+
+    /**
+     * @return HasMany<UserIdentity, $this>
+     */
+    public function ssoIdentities(): HasMany
+    {
+        return $this->hasMany(UserIdentity::class);
+    }
+
+    /**
+     * Fortify calls this after accepting the signed mailbox verification.
+     */
+    public function markEmailAsVerified(): bool
+    {
+        return app(ConfirmSsoEmailOwnershipAction::class)->execute($this);
     }
 
     protected static function booted(): void

@@ -41,6 +41,7 @@ beforeEach(function (): void {
         'user_id' => $this->user->id,
         'issuer' => $this->issuer,
         'subject' => 'sub-1',
+        'email_at_link' => $this->user->email,
     ]);
 });
 
@@ -90,6 +91,7 @@ test('H1 step-up callback refuses a different IdP subject', function (): void {
         'user_id' => $other->id,
         'issuer' => $this->issuer,
         'subject' => 'sub-other',
+        'email_at_link' => $other->email,
     ]);
 
     $this->actingAs($this->user);

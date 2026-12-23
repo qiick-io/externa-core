@@ -4,12 +4,14 @@ declare(strict_types=1);
 
 namespace App\Services\Auth;
 
+use App\Models\User;
 use Illuminate\Http\Request;
 use Qiick\Access\Data\StepUpIdentityData;
 use Qiick\Access\StepUp\StepUpService;
 use Qiick\Oidc\Contracts\ProviderConfigurationRepositoryContract;
 use Qiick\Oidc\Enums\TokenEndpointAuthMethodEnum;
 use Qiick\Oidc\Exceptions\OidcException;
+use Qiick\Oidc\Models\UserIdentity;
 use Qiick\Oidc\Services\DiscoveryService;
 use Qiick\Oidc\Services\IdentityProviderHttpService;
 use Qiick\Oidc\Services\IdTokenValidatorService;
@@ -24,6 +26,7 @@ final readonly class IdentityConfirmationOidcService
         private DiscoveryService $discovery,
         private IdentityProviderHttpService $http,
         private IdTokenValidatorService $tokens,
+        private OidcEmailOwnershipService $emailOwnership,
     ) {}
 
     /** @param array{prompt: string, max_age: int, state: string, nonce: string, code_challenge: string, code_challenge_method: string} $parameters */
@@ -104,6 +107,15 @@ final readonly class IdentityConfirmationOidcService
 
             $nonce = $attempt['nonce'];
             $claims = $this->tokens->validate($response['id_token'], $metadata, $provider, $nonce, $response['access_token']);
+            $linked = UserIdentity::query()->useWritePdo()
+                ->where('issuer', $issuer)
+                ->where('subject', $claims['sub'])
+                ->first();
+            $user = $linked?->user;
+            if ($linked === null || ! $user instanceof User || ! $this->emailOwnership->hasMatchingLink($user, $linked, $claims)) {
+                return null;
+            }
+
             $authenticatedAt = $claims['auth_time'] ?? null;
             $acr = $claims['acr'] ?? null;
             $amr = $claims['amr'] ?? [];

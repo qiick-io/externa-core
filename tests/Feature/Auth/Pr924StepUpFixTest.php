@@ -39,8 +39,8 @@ beforeEach(function (): void {
     ]);
     $this->a = User::factory()->create(['password' => null, 'email' => 'a@example.com']);
     $this->b = User::factory()->create(['password' => null, 'email' => 'b@example.com']);
-    UserIdentity::query()->create(['user_id' => $this->a->id, 'issuer' => STEP_UP_ISS, 'subject' => 'sub-a']);
-    UserIdentity::query()->create(['user_id' => $this->b->id, 'issuer' => STEP_UP_ISS, 'subject' => 'sub-b']);
+    UserIdentity::query()->create(['user_id' => $this->a->id, 'issuer' => STEP_UP_ISS, 'subject' => 'sub-a', 'email_at_link' => $this->a->email]);
+    UserIdentity::query()->create(['user_id' => $this->b->id, 'issuer' => STEP_UP_ISS, 'subject' => 'sub-b', 'email_at_link' => $this->b->email]);
 });
 
 /**

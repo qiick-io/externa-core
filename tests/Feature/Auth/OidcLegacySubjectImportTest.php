@@ -159,7 +159,7 @@ it('signs every imported SSO user in to the same account through the package', f
         $this->travel(1)->minutes();
 
         $authorizationUrl = (string) $this->get(route('oidc.redirect'))->assertRedirect()->headers->get('Location');
-        $this->get($identityProvider->authorize($authorizationUrl, ['sub' => (string) $subject, 'email' => 'nobody@example.com']))
+        $this->get($identityProvider->authorize($authorizationUrl, ['sub' => (string) $subject, 'email' => $user->email, 'email_verified' => true]))
             ->assertRedirect();
 
         $this->assertAuthenticatedAs($user);

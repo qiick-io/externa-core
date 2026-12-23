@@ -83,7 +83,12 @@ function signInThroughSso(TestCase $testCase, FakeIdentityProvider $identityProv
 
 function linkIdentity(User $user, string $subject, string $issuer = FAKE_ISSUER): UserIdentity
 {
-    return UserIdentity::query()->create(['user_id' => $user->id, 'issuer' => $issuer, 'subject' => $subject]);
+    return UserIdentity::query()->create([
+        'user_id' => $user->id,
+        'issuer' => $issuer,
+        'subject' => $subject,
+        'email_at_link' => $user->email,
+    ]);
 }
 
 it('answers 404 on the redirect, callback and back-channel logout routes while SSO is off', function (Closure $arrange) {
@@ -156,7 +161,8 @@ it('signs in a user who only has a legacy oidc_sub and creates an identity row',
 
     signInThroughSso($this, $identityProvider, [
         'sub' => 'sub-legacy-only',
-        'email' => 'nobody@example.com',
+        'email' => 'legacy@example.com',
+        'email_verified' => true,
     ])->assertRedirect();
 
     $this->assertAuthenticatedAs($user);
@@ -223,6 +229,32 @@ it('links an existing user by verified email only with auto-link on', function (
 
     $this->assertAuthenticatedAs($user);
     expect(UserIdentity::query()->sole()->subject)->toBe('sub-new');
+});
+
+it('links the current address only after local mailbox proof', function () {
+    $identityProvider = FakeIdentityProvider::fake(issuer: FAKE_ISSUER, clientId: 'externa-app');
+    enableOidc(['oidc_auto_link' => true]);
+    $user = User::factory()->create();
+    $user->update(['email' => 'new-mailbox@example.com']);
+    $claims = ['sub' => 'new-subject', 'email' => $user->email, 'email_verified' => true];
+
+    signInThroughSso($this, $identityProvider, $claims)->assertRedirect(route('login'));
+    $this->assertGuest();
+
+    expect($user->markEmailAsVerified())->toBeTrue();
+    signInThroughSso($this, $identityProvider, $claims)->assertRedirect();
+    $this->assertAuthenticatedAs($user);
+});
+
+it('refuses a stored SSO link bound to a different local address', function () {
+    $identityProvider = FakeIdentityProvider::fake(issuer: FAKE_ISSUER, clientId: 'externa-app');
+    enableOidc();
+    $user = User::factory()->create();
+    linkIdentity($user, 'stored-subject')->update(['email_at_link' => 'previous@example.com']);
+
+    signInThroughSso($this, $identityProvider, ['sub' => 'stored-subject'])->assertRedirect(route('login'));
+
+    $this->assertGuest();
 });
 
 it('links an account stored before the users standard whatever the case of either email', function () {

@@ -9,10 +9,12 @@ use App\Http\Middleware\RequireRecentAuthenticationMiddleware;
 use App\Models\User;
 use App\Services\Auth\IdentityConfirmationOidcService;
 use App\Services\Auth\LegacyOidcSubjectBridgeService;
+use App\Services\Auth\OidcEmailOwnershipService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\Date;
+use Illuminate\Support\Facades\DB;
 use Laravel\Fortify\Contracts\LoginResponse as LoginResponseContract;
 use Qiick\Access\StepUp\StepUpService;
 use Qiick\Oidc\Contracts\ProviderConfigurationRepositoryContract;
@@ -43,6 +45,7 @@ final class OidcCallbackController extends Controller
         ProviderConfigurationRepositoryContract $configurationRepository,
         AuthorizationCodeFlowService $authorizationCodeFlow,
         LegacyOidcSubjectBridgeService $legacySubjectBridge,
+        OidcEmailOwnershipService $emailOwnership,
         OidcLoginService $oidcLogin,
         LoginResponseContract $loginResponse,
     ): Response {
@@ -56,18 +59,22 @@ final class OidcCallbackController extends Controller
 
         try {
             $identity = $authorizationCodeFlow->handleCallback($request);
-            $legacySubjectBridge->promoteIfNeeded($identity);
 
-            if (is_array($stepUp)) {
-                return $this->completeStepUp($request, $identity, $stepUp, $oidcLogin, $loginResponse);
-            }
-
-            // S2: ordinary login while already signed in must not replace the session user.
-            if ($request->user() instanceof User) {
+            // An ordinary callback must never replace a signed-in session.
+            if (! is_array($stepUp) && $request->user() instanceof User) {
                 return redirect(Config::string('oidc.home', '/'));
             }
 
-            $secondFactorChallenge = $oidcLogin->login($request, $identity);
+            $secondFactorChallenge = DB::transaction(function () use ($request, $identity, $stepUp, $oidcLogin, $loginResponse, $legacySubjectBridge, $emailOwnership): ?Response {
+                $emailOwnership->assertCanAuthenticate($identity);
+                $legacySubjectBridge->promoteIfNeeded($identity);
+
+                if (is_array($stepUp)) {
+                    return $this->completeStepUp($request, $identity, $stepUp, $oidcLogin, $loginResponse);
+                }
+
+                return $oidcLogin->login($request, $identity);
+            });
         } catch (OidcException $exception) {
             return PackageOidcCallbackController::backToLogin($exception);
         }
