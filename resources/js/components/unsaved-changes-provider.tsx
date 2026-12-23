@@ -159,8 +159,9 @@ export function UnsavedChangesProvider({ children }: Props) {
                 return;
             }
 
-            // Allow form submits (POST/PUT/PATCH/DELETE); only guard GET navigations.
-            if (visit.method !== 'get') {
+            // Allow form submits, speculative fetches and deferred props, which keep the page; only
+            // guard GET navigations. Same rule as UnsavedChangesGuard.
+            if (visit.method !== 'get' || visit.prefetch || visit.async) {
                 return;
             }
 

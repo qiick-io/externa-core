@@ -8,8 +8,10 @@ use App\Actions\DeleteBrowserSessionsAction;
 use App\Actions\RevokeUnprovenUserCredentialsAction;
 use App\Services\Api\ApiKeyOwnerLifecycleService;
 use App\Services\Api\UserRelationColumnService;
+use App\Services\Users\UserIdentifierDatesService;
 use App\Traits\LogsApplicationActivityTrait;
 use App\Traits\NormalisesUserEmailTrait;
+use Carbon\CarbonInterface;
 use Database\Factories\UserFactory;
 use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -45,7 +47,7 @@ use Spatie\Permission\Traits\HasRoles;
     'last_login_ip',
     'password',
 ])]
-#[Hidden(['password', 'two_factor_secret', 'two_factor_recovery_codes', 'remember_token', 'email_ownership_verified_at', 'is_email_verification_exempt', 'is_password_set_by_email_reset', 'is_passkey_sign_in_suspended', 'browser_session_version'])]
+#[Hidden(['password', 'two_factor_secret', 'two_factor_recovery_codes', 'remember_token', 'email_ownership_verified_at', 'is_email_verification_exempt', 'is_password_set_by_email_reset', 'is_passkey_sign_in_suspended', 'browser_session_version', 'email_set_at', 'username_set_at'])]
 /**
  * Authenticated application user with roles, groups, soft deletes, and AI conversations.
  *
@@ -53,6 +55,8 @@ use Spatie\Permission\Traits\HasRoles;
  * primary key stays bigint and admin/Inertia routes may keep using it (#827).
  *
  * @property string $public_id
+ * @property CarbonInterface|null $email_set_at since when the account has its email
+ * @property CarbonInterface|null $username_set_at since when the account has its username
  */
 class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
 {
@@ -108,6 +112,7 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
             ->logExcept([
                 'password', 'two_factor_secret', 'two_factor_recovery_codes', 'remember_token',
                 'browser_session_version', 'is_password_set_by_email_reset', 'is_email_verification_exempt', 'email_ownership_verified_at', 'is_passkey_sign_in_suspended',
+                'email_set_at', 'username_set_at',
             ]);
     }
 
@@ -142,6 +147,8 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
         return [
             'is_active' => 'boolean',
             'email_verified_at' => 'datetime',
+            'email_set_at' => 'datetime',
+            'username_set_at' => 'datetime',
             'email_ownership_verified_at' => 'datetime',
             'is_email_verification_exempt' => 'boolean',
             'is_password_set_by_email_reset' => 'boolean',
@@ -222,6 +229,20 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
 
     protected static function booted(): void
     {
+        // Saved with the value itself: somebody else may have used the same email or username before.
+        // Left to the database until it dates every change itself: a date it cannot keep would go stale.
+        static::saving(function (User $user): void {
+            if (! $user->isDirty(['email', 'username']) || ! app(UserIdentifierDatesService::class)->isKept()) {
+                return;
+            }
+
+            foreach (['email', 'username'] as $field) {
+                if (! $user->exists || $user->isDirty($field)) {
+                    $user->setAttribute("{$field}_set_at", $user->getAttribute($field) === null ? null : now('UTC'));
+                }
+            }
+        });
+
         static::updating(function (User $user): void {
             if ($user->isDirty('email')) {
                 $user->email_verified_at = null;

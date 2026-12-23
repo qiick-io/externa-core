@@ -7,13 +7,13 @@ namespace App\Ai\Tools;
 use App\Ai\Concerns\ChecksAiPermissionsTrait;
 use App\Ai\Concerns\LogsAiToolUseTrait;
 use App\Enums\PermissionEnum;
+use App\Models\Activity;
 use App\Models\User;
 use App\Services\Activity\FilterableActivityEventsService;
 use App\Services\Authorization\OrganisationScopeService;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Laravel\Ai\Contracts\Tool;
 use Laravel\Ai\Tools\Request;
-use Spatie\Activitylog\Models\Activity;
 use Stringable;
 
 /**
@@ -163,7 +163,7 @@ class QueryActivityLogs implements Tool
 
         $snippet = [];
 
-        foreach (['tool', 'action', 'failed', 'ip', 'identifier', 'conversation_id'] as $key) {
+        foreach (['tool', 'action', 'failed', 'ip', 'identifier', 'identifier_hash', 'conversation_id'] as $key) {
             if (array_key_exists($key, $properties) && is_scalar($properties[$key])) {
                 $snippet[$key] = $properties[$key];
             }

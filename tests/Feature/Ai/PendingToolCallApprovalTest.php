@@ -6,6 +6,7 @@ use App\Data\Ai\AiToolExecutionResultData;
 use App\Enums\CollectionPermissionActionEnum;
 use App\Enums\PendingToolCallStatusEnum;
 use App\Enums\PermissionEnum;
+use App\Models\Activity;
 use App\Models\Collection;
 use App\Models\PendingToolCall;
 use App\Models\Role;
@@ -16,7 +17,6 @@ use Database\Seeders\PermissionSeeder;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
-use Spatie\Activitylog\Models\Activity;
 
 uses(RefreshDatabase::class);
 

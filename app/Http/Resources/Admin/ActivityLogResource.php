@@ -4,12 +4,12 @@ declare(strict_types=1);
 
 namespace App\Http\Resources\Admin;
 
+use App\Models\Activity;
 use App\Models\User;
 use App\Services\Activity\ActivityLogPublicIdentifierService;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
-use Spatie\Activitylog\Models\Activity;
 
 /**
  * Serialize an activity log entry for the admin audit UI.
@@ -47,7 +47,6 @@ class ActivityLogResource extends JsonResource
         $identifiers = app(ActivityLogPublicIdentifierService::class);
 
         return [
-            // Spatie activity_log has no public_id yet; the Ask AI seed still needs a stable row key.
             'id' => $this->id,
             'event' => $this->event,
             'description' => $this->description,

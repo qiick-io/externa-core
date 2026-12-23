@@ -57,7 +57,7 @@ final readonly class BindHumanApiKeyAction
 
             if ($hasLegacyUnverifiedOwner) {
                 activity('access')->event('api_key_unverified_owner_imported')->withProperties([
-                    'api_key_public_id' => $key->uuid,
+                    'key_public_id' => $key->uuid,
                     'owner_principal_id' => $principal->id,
                     'ceiling_principal_id' => $profile->id,
                 ])->log('Existing API key bound to its unverified owner');

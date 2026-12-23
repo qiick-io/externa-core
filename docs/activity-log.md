@@ -1,0 +1,59 @@
+# Activity log
+
+Externa records sign-ins, content and account changes, settings changes and AI tool calls in the activity log. `qiick/laravel-audit` writes the entries, purges them and links them in a hash chain that shows later changes.
+
+## Retention
+
+**Settings → General → Activity log retention** (`can-manage-project-settings`) sets what the daily purge keeps. Each change is recorded in the activity log with its old and new value.
+
+| Setting | Default | Accepted | Effect |
+| --- | --- | --- | --- |
+| Latest entries kept per log | 10,000 | 0 or more | The newest entries of each log stay even past the maximum age. 0 applies the maximum age to every entry |
+| Maximum age (days) | 365 | 365 to 365,000 | Older entries are deleted |
+| Maximum entries | none | empty, or 1 or more | Above this total, the purge deletes the oldest entries that no other rule protects |
+
+The defaults suit most installs. Set a maximum number of entries only when the database has little space, and raise the maximum age when a policy requires a longer audit trail.
+
+No setting shortens these limits:
+
+- every entry is kept for 365 days;
+- entries in the `auth`, `security`, `access` and `api-keys` logs are kept for 730 days;
+- entries under a legal hold are kept until the hold ends;
+- records of account erasures are never deleted.
+
+The log can therefore stay above the maximum number of entries. The section says so after such a purge.
+
+## The daily purge
+
+The scheduler runs the purge at 03:00 UTC on one server and records its result, which the section shows. One run deletes at most 20,000 entries and starts no new statement after 30 seconds. A statement that waits for a database lock stops after 5 seconds, and so does the entry that records the result. If that entry cannot be written, the application log has the result. The next daily run continues, and the section says so. To delete a large backlog sooner, run `php artisan audit:prune` again. `php artisan audit:prune --dry-run` prints what the saved policy would delete. Both use the settings above.
+
+The purge requires a cache store with shared locks: `CACHE_STORE=redis` or `database`, with the same backend and `CACHE_PREFIX` on every server. With `array` or `null` the purge does not run, the section shows **Not ready**, and `php artisan externa:upgrade` stops.
+
+`php artisan audit:check` verifies the configuration, the cache lock and the activity log table. `externa:upgrade` runs it. The section shows the result of its quick form.
+
+### SQLite
+
+SQLite is for small installs on a single server, and there the time limits are best effort. It has one writer at a time and no time limit for a running statement, so a purge can hold up other writes for as long as one of its deletes, of at most 1,000 entries, runs.
+
+Another process that keeps the database busy can make the scheduled purge exceed its 30 seconds:
+
+- **Before the purge**, the scheduler takes its own lock. With `CACHE_STORE=database` in the same file it waits up to about 130 seconds: two attempts with the default busy timeout of 60 seconds each. If both fail, that day's purge does not run and the section shows no new result.
+- **After the 30 seconds**, releasing the purge lock and recording the result can wait up to 5 seconds each.
+
+Every other wait of the purge ends within the 30 seconds. `CACHE_STORE=redis` avoids the wait before the purge.
+
+## Legal holds
+
+Externa has no screen for legal holds. Set `retain_until` (UTC) on the entries in the database and check the number of changed rows:
+
+```sql
+UPDATE activity_log SET retain_until = '2028-01-01 00:00:00' WHERE public_id IN ('…');
+```
+
+The purge and account erasure leave these entries unchanged until that time. If a deleted account has entries under a hold, its erasure case stays `held` with an encrypted snapshot, and the scheduler tries it again every day, also after a failed attempt, until the holds have ended.
+
+## Hash chain
+
+`audit:seal` runs hourly and links the new entries. `php artisan audit:verify` checks the chain and exits with an error when an entry was changed or removed outside a purge or an erasure. The chain is signed with a key derived from `APP_KEY`. After an `APP_KEY` rotation keep the old key in `APP_PREVIOUS_KEYS` for as long as entries signed with it exist. To use a separate key, set `AUDIT_CHAIN_KEY` before the first run of `audit:seal`.
+
+Do not change rows of `activity_log` by hand, except `retain_until`.

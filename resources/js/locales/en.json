@@ -403,6 +403,30 @@
         }
     },
     "settings": {
+        "activityRetention": {
+            "title": "Activity log retention",
+            "description": "How long Externa keeps activity log entries. The purge runs daily at 03:00 UTC.",
+            "keepLatest": "Latest entries kept per log",
+            "keepLatestHint": "The newest entries of each log stay even past the maximum age. Enter 0 to apply the maximum age to every entry.",
+            "maximumAge": "Maximum age (days)",
+            "maximumAgeHint": "Older entries are deleted. At least {{days}} days.",
+            "maximumEntries": "Maximum entries",
+            "maximumEntriesHint": "Optional. Above this total, the purge deletes the oldest entries that no other rule protects. Leave empty for no limit.",
+            "securityMinimum": "Security minimum",
+            "securityMinimumText": "Entries in the security logs ({{logs}}) are kept for at least {{days}} days, whatever the settings above.",
+            "legalHolds": "Legal holds",
+            "legalHoldsText": "Entries under a legal hold stay until the hold ends. Records of user erasures are never deleted.",
+            "lastPurge": "Last purge",
+            "lastPurgeNone": "No purge recorded yet.",
+            "lastPurgeSucceeded": "{{date}}. Entries deleted: {{deleted}}.",
+            "lastPurgeFailed": "{{date}}. The purge failed. Check the readiness below and the application log.",
+            "lastPurgeRemaining": "The purge reached its limit for one run. The next daily run continues.",
+            "lastPurgeOverLimit": "The log is still above the maximum entries, because the remaining entries are protected.",
+            "readiness": "Readiness",
+            "readinessChecking": "Checking…",
+            "readinessReady": "Ready to purge.",
+            "readinessFailed": "Not ready. The purge cannot run until this is fixed:"
+        },
         "layout": {
             "title": "Settings",
             "description": "Manage your account and settings.",
@@ -909,7 +933,7 @@
             "killSwitchOn": "enabled (default)",
             "killSwitchOff": "disabled",
             "killSwitchHint": "Set AI_TOOLS_WRITE_ENABLED=false in the environment for a read-only assistant and MCP.",
-            "ttlHint": "MCP approvals expire after {{minutes}} minutes. Tool audit rows are retained for {{days}} days.",
+            "ttlHint": "MCP approvals expire after {{minutes}} minutes. Resolved approvals are kept for {{days}} days. Tool entries follow the activity log retention in General settings.",
             "save": "Save",
             "models": {
                 "title": "Models",
@@ -2735,6 +2759,7 @@
             "ai_tool": "AI tool",
             "ai_mutation": "AI mutation",
             "settings_updated": "Settings updated",
+            "activity_purged": "Activity log purged",
             "chat_message": "Chat message",
             "chat_message_deleted": "Chat message deleted",
             "chat_message_edited": "Chat message edited",

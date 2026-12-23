@@ -14,6 +14,7 @@ use Illuminate\Support\Facades\Process;
  * Everything stays on the local disk: the upstream remote is a file path, never the network.
  */
 beforeEach(function () {
+    useSharedLockStore();
     $this->sandboxPath = sys_get_temp_dir().'/externa-upgrade-sync-'.bin2hex(random_bytes(6));
     $this->upstreamPath = $this->sandboxPath.'/upstream';
     $this->installPath = $this->sandboxPath.'/install';

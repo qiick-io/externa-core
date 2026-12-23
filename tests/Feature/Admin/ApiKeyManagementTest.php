@@ -5,6 +5,7 @@ declare(strict_types=1);
 use App\Enums\FilePermissionActionEnum;
 use App\Enums\PermissionEnum;
 use App\Enums\RoleEnum;
+use App\Models\Activity;
 use App\Models\ApiKey;
 use App\Models\Role;
 use App\Models\User;
@@ -13,7 +14,6 @@ use Database\Seeders\RoleSeeder;
 use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
 use Inertia\Testing\AssertableInertia as Assert;
-use Spatie\Activitylog\Models\Activity;
 
 /**
  * Settings → API keys (#781): issuing, rotating and revoking keys. The plain token leaves the

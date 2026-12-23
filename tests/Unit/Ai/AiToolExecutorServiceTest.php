@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Data\Ai\AiToolExecutionResultData;
 use App\Enums\PermissionEnum;
+use App\Models\Activity;
 use App\Models\Collection;
 use App\Models\PendingToolCall;
 use App\Models\User;
@@ -12,7 +13,6 @@ use App\Services\Ai\AiToolExecutorService;
 use App\Services\Ai\AiToolWriteGateService;
 use Database\Seeders\PermissionSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Spatie\Activitylog\Models\Activity;
 
 uses(RefreshDatabase::class);
 

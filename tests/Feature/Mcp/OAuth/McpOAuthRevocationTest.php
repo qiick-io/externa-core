@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Enums\PermissionEnum;
+use App\Models\Activity;
 use App\Models\ApiKey;
 use App\Models\Role;
 use App\Models\User;
@@ -11,7 +12,6 @@ use Database\Seeders\PermissionSeeder;
 use Laravel\Passport\AuthCode;
 use Laravel\Passport\RefreshToken;
 use Laravel\Passport\Token;
-use Spatie\Activitylog\Models\Activity;
 use Tests\Support\McpOAuthTestHelpers as OAuth;
 
 /**
@@ -127,7 +127,7 @@ it('logs the revocation, naming the client', function (): void {
     expect($entry->causer_id)->toBe($this->user->id)
         ->and($entry->subject_id)->toBe($issued['grant']->id)
         ->and($entry->properties->get('name'))->toBe('Claude')
-        ->and($entry->properties->get('oauth_client_id'))->toBe($issued['client_id']);
+        ->and($entry->properties->get('client_id'))->toBe($issued['client_id']);
 });
 
 it('lets a user revoke their own client even after their AI access was taken away', function (): void {

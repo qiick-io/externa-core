@@ -3,13 +3,13 @@
 declare(strict_types=1);
 
 use App\Enums\PermissionEnum;
+use App\Models\Activity;
 use App\Models\ApiKey;
 use App\Models\File;
 use App\Models\Role;
 use App\Models\User;
 use Database\Seeders\PermissionSeeder;
 use Illuminate\Support\Facades\DB;
-use Spatie\Activitylog\Models\Activity;
 
 beforeEach(function () {
     $this->seed(PermissionSeeder::class);
@@ -135,7 +135,7 @@ it('records who exported the activity log with filters and row count', function 
     expect($exportAudit)->not->toBeNull()
         ->and((string) $exportAudit->causer_id)->toBe((string) $admin->id)
         ->and($exportAudit->properties['format'])->toBe('json')
-        ->and($exportAudit->properties['row_count'])->toBeGreaterThan(0)
+        ->and($exportAudit->properties['row_count'])->toBe(1)
         ->and($exportAudit->properties['filters']['event'])->toBe('login');
 });
 
@@ -162,8 +162,8 @@ it('keeps the newest activity rows when the export hits the row cap', function (
         'id',
     );
 
-    // Newest after export: the pre-stream `activity_exported` row is included under the cap.
-    $newestIds = Activity::query()->orderByDesc('id')->limit(10_000)->pluck('id')->all();
+    // The export covers the entries that existed when it was requested, not its own.
+    $newestIds = Activity::query()->where('event', null)->orWhere('event', '!=', 'activity_exported')->orderByDesc('id')->limit(10_000)->pluck('id')->all();
 
     expect($exportedIds)->toHaveCount(10_000)
         ->and($exportedIds)->toBe($newestIds);

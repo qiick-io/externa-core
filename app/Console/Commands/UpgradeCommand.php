@@ -4,16 +4,19 @@ declare(strict_types=1);
 
 namespace App\Console\Commands;
 
+use App\Services\Activity\ActivityRetentionService;
 use App\Services\Api\UserRelationColumnService;
 use App\Services\AppVersionService;
 use App\Services\Mcp\McpOAuthServerService;
 use App\Services\Settings\SettingsScopeRefService;
 use App\Services\Upgrade\UpgradeGitService;
+use App\Services\Users\UserIdentifierDatesService;
 use App\Traits\EnsuresFreshConfigurationForUpgradeTrait;
 use Illuminate\Console\Command;
 use Illuminate\Contracts\Process\ProcessResult;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Redis;
+use Illuminate\Support\Facades\Schema;
 use Symfony\Component\Console\Attribute\AsCommand;
 
 /**
@@ -96,6 +99,13 @@ class UpgradeCommand extends Command
             return $exitCode;
         }
 
+        // Before the first migration, so a failure here leaves the database as it was.
+        if (! app(ActivityRetentionService::class)->hasSharedLock()) {
+            $this->error('No migration was applied. The activity log purge needs a cache store with shared locks: set CACHE_STORE to redis or database and check its connection.');
+
+            return self::FAILURE;
+        }
+
         if (! $this->option('no-migrate')) {
             $code = $this->runMigrateUnderMaintenance();
 
@@ -123,6 +133,12 @@ class UpgradeCommand extends Command
         // optimize:clear leaves Lighthouse's schema file; a stale one hides new GraphQL arguments and fields.
         if (array_key_exists('lighthouse:clear-cache', Artisan::all())) {
             $this->call('lighthouse:clear-cache');
+        }
+
+        $this->keepUserIdentifierDates(app(UserIdentifierDatesService::class));
+
+        if ($this->call('audit:check') !== self::SUCCESS) {
+            return self::FAILURE;
         }
 
         // Signal queue workers after upgrade steps. Do not rebuild config:cache here —
@@ -426,6 +442,17 @@ class UpgradeCommand extends Command
 
         $this->info('Generating Passport OAuth signing keys…');
         $this->call('passport:keys', ['--no-interaction' => true]);
+    }
+
+    /**
+     * Tries again after the migration was refused or interrupted. A warning, not a failure: the export
+     * then leaves the entries out. With --no-migrate the columns and table can still be missing.
+     */
+    private function keepUserIdentifierDates(UserIdentifierDatesService $dates): void
+    {
+        if (Schema::hasTable(UserIdentifierDatesService::INSTALLATIONS_TABLE) && ! $dates->isKept() && ! $dates->install()) {
+            $this->warn(UserIdentifierDatesService::DENIED_MESSAGE);
+        }
     }
 
     /**

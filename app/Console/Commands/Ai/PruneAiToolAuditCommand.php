@@ -8,16 +8,16 @@ use App\Enums\PendingToolCallStatusEnum;
 use App\Models\PendingToolCall;
 use App\Services\Ai\AiToolApprovalService;
 use Illuminate\Console\Command;
-use Spatie\Activitylog\Models\Activity;
 
 /**
- * Expire overdue PendingToolCall rows and prune aged AI tool audit entries.
+ * Expire overdue PendingToolCall rows and prune resolved ones. Their activity log entries follow the
+ * activity log retention (Settings → General).
  */
 class PruneAiToolAuditCommand extends Command
 {
     protected $signature = 'ai:prune-tool-audit';
 
-    protected $description = 'Expire overdue AI tool approvals and prune aged ai_tool audit log rows';
+    protected $description = 'Expire overdue AI tool approvals and prune aged resolved ones';
 
     public function handle(AiToolApprovalService $approvals): int
     {
@@ -25,12 +25,6 @@ class PruneAiToolAuditCommand extends Command
 
         $retentionDays = max(1, (int) config('ai.tools.audit_retention_days', 90));
         $cutoff = now()->subDays($retentionDays);
-
-        $prunedActivities = Activity::query()
-            ->inLog('ai')
-            ->forEvent('ai_tool')
-            ->where('created_at', '<', $cutoff)
-            ->delete();
 
         $prunedPending = PendingToolCall::query()
             ->whereIn('status', [
@@ -43,9 +37,8 @@ class PruneAiToolAuditCommand extends Command
             ->delete();
 
         $this->info(sprintf(
-            'Expired %d pending approval(s); pruned %d ai_tool audit row(s) and %d resolved pending_tool_calls older than %d day(s).',
+            'Expired %d pending approval(s); pruned %d resolved pending_tool_calls older than %d day(s).',
             $expired,
-            $prunedActivities,
             $prunedPending,
             $retentionDays,
         ));

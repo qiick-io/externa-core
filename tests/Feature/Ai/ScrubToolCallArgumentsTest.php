@@ -3,12 +3,12 @@
 declare(strict_types=1);
 
 use App\Ai\Agents\AppAssistant;
+use App\Models\Activity;
 use App\Models\PendingToolCall;
 use App\Models\User;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
-use Spatie\Activitylog\Models\Activity;
 
 const SCRUB_PASSWORD = 'harbour-lantern-copper';
 

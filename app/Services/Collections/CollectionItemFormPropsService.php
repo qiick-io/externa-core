@@ -7,6 +7,7 @@ namespace App\Services\Collections;
 use App\Http\Requests\Collections\PreviewCollectionItemAsRoleRequest;
 use App\Http\Resources\Admin\ActivityLogResource;
 use App\Http\Resources\CollectionItemResource;
+use App\Models\Activity;
 use App\Models\Collection;
 use App\Models\CollectionItem;
 use App\Models\Role;
@@ -16,7 +17,6 @@ use App\Services\Api\UserRelationColumnService;
 use App\Services\Authorization\EffectivePermissionResolverService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
-use Spatie\Activitylog\Models\Activity;
 
 /**
  * Read side of the item editor: the `collections/items/form` page props for a new item

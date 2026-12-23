@@ -1,0 +1,192 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Services\Activity;
+
+use Illuminate\Database\Query\Builder;
+use Illuminate\Support\Carbon;
+use Qiick\Audit\Anonymisation\ActivityAnonymiser;
+use Qiick\Audit\Contracts\AuditAnonymiserContract;
+use Qiick\Audit\Data\AnonymisationReportData;
+use Qiick\Audit\Data\ErasureSubjectData;
+use Qiick\Audit\Erasure\ErasureReport;
+use Qiick\Audit\Models\Activity;
+use stdClass;
+
+/**
+ * Anonymises the entries a person caused or is the subject of, then the entries of other people
+ * that name the person in a known field, such as the members added to a group. AuditEraser records
+ * both in the hash chain.
+ *
+ * An email or username can have belonged to somebody else before or after, so it counts only while
+ * it was the person's. Failed sign-ins since 1.6 hold a keyed hash of the typed value and stay as they are.
+ */
+final readonly class ActivityAnonymiserService implements AuditAnonymiserContract
+{
+    private const array USER_REFERENCE_FIELDS = [
+        'user_id', 'user_ids', 'userId', 'userIds', 'owner_id', 'ownerId',
+        'created_by_user_id', 'updated_by_user_id', 'requested_by_user_id',
+    ];
+
+    private const array USER_PUBLIC_ID_FIELDS = ['user_public_id', 'userPublicId'];
+
+    /** Failed sign-ins before 1.6 hold the typed email or username in `identifier`. */
+    private const array REUSABLE_VALUE_FIELDS = ['email', 'identifier', 'username'];
+
+    /** @param list<array{value: string, since: string}> $ownedValues */
+    public function __construct(
+        private ActivityAnonymiser $anonymiser,
+        private array $ownedValues = [],
+        private int $lastActivityId = 0,
+    ) {}
+
+    /** @param list<array{value: string, since: string}> $ownedValues the person's email and username, with the UTC time each became theirs */
+    public function withOwnedValues(array $ownedValues, int $lastActivityId): self
+    {
+        return new self($this->anonymiser, $ownedValues, $lastActivityId);
+    }
+
+    public function anonymise(ErasureSubjectData $subject): AnonymisationReportData
+    {
+        return $this->anonymiser->anonymise($subject);
+    }
+
+    public function anonymiseForErasure(
+        Activity $activityModel,
+        ErasureSubjectData $subject,
+        array $publicIds,
+        ?string $organisationId,
+        string $mode,
+        bool $isDryRun,
+    ): ErasureReport {
+        $report = $this->anonymiser->anonymiseForErasure($activityModel, $subject, $publicIds, $organisationId, $mode, $isDryRun);
+        $mentions = $this->scrubMentions($activityModel, $subject, $organisationId, $isDryRun);
+
+        return new ErasureReport($report->package, $report->mode, $report->dryRun, [
+            ...$report->stores,
+            'mentions:'.$activityModel->getTable() => ['deleted' => 0, 'anonymised' => $mentions, 'kept' => 0, 'reason' => null],
+        ]);
+    }
+
+    public function ownedRowsForExport(
+        Activity $activityModel,
+        ErasureSubjectData $subject,
+        array $publicIds,
+        ?string $organisationId,
+    ): array {
+        return $this->anonymiser->ownedRowsForExport($activityModel, $subject, $publicIds, $organisationId);
+    }
+
+    /**
+     * Whether an entry still names the person, so an erasure has to come back for it.
+     *
+     * @param  list<string>  $publicIds
+     */
+    public function concerns(stdClass $row, ErasureSubjectData $subject, array $publicIds): bool
+    {
+        return ActivityAnonymiser::rowOwnership($row, $subject, $publicIds, 'subject_ref', 'causer_ref') !== null
+            || $this->mentionUpdates($row, $subject) !== [];
+    }
+
+    private function scrubMentions(Activity $activityModel, ErasureSubjectData $subject, ?string $organisationId, bool $isDryRun): int
+    {
+        $rows = $activityModel->getConnection()->table($activityModel->getTable());
+        $anonymised = 0;
+        $candidates = (clone $rows)
+            ->select(['id', 'properties', 'attribute_changes', 'created_at'])
+            ->where('is_erasure_record', false)
+            ->where(static fn (Builder $free) => $free->whereNull('retain_until')->orWhere('retain_until', '<=', $activityModel->fromDateTime(Carbon::now('UTC'))))
+            ->when($organisationId !== null, static fn (Builder $scoped) => $scoped->where('organisation_id', $organisationId));
+
+        foreach ($candidates->lazyById() as $candidate) {
+            if ($this->mentionUpdates($candidate, $subject) === []) {
+                continue;
+            }
+
+            if (! $isDryRun) {
+                // Read again under a lock: another erasure or a new hold may have changed the entry.
+                $row = (clone $candidates)->where('id', $candidate->id)->lockForUpdate()->first();
+                $updates = $row === null ? [] : $this->mentionUpdates($row, $subject);
+
+                if ($updates === []) {
+                    continue;
+                }
+
+                (clone $rows)->where('id', $candidate->id)
+                    ->update([...$updates, 'anonymised_at' => $activityModel->fromDateTime(Carbon::now('UTC'))]);
+            }
+
+            $anonymised++;
+        }
+
+        return $anonymised;
+    }
+
+    /** @return array<string, string> the changed JSON columns */
+    private function mentionUpdates(stdClass $row, ErasureSubjectData $subject): array
+    {
+        $updates = [];
+        // Times have whole seconds, so an entry of the second itself can be of the previous owner.
+        $ownedValues = $row->id > $this->lastActivityId ? [] : array_column(
+            array_filter($this->ownedValues, static fn (array $owned): bool => $row->created_at > $owned['since']),
+            'value',
+        );
+
+        foreach (['properties', 'attribute_changes'] as $column) {
+            $values = json_decode((string) $row->{$column}, true);
+
+            if (! is_array($values)) {
+                continue;
+            }
+
+            $scrubbed = $this->scrub($values, $subject, array_map(self::normalise(...), $ownedValues));
+
+            if ($scrubbed !== $values) {
+                $updates[$column] = json_encode($scrubbed, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
+            }
+        }
+
+        return $updates;
+    }
+
+    /**
+     * Only known structured fields identify accounts. Keep unrelated free text and network data.
+     *
+     * @param  array<array-key, mixed>  $values
+     * @param  list<string>  $ownedValues
+     * @return array<array-key, mixed>
+     */
+    private function scrub(array $values, ErasureSubjectData $subject, array $ownedValues): array
+    {
+        $userId = $subject->refs[0]->id;
+        $isUser = static fn (mixed $value): bool => (is_int($value) || is_string($value)) && (string) $value === $userId;
+
+        foreach ($values as $key => $value) {
+            if (in_array($key, self::USER_REFERENCE_FIELDS, true)) {
+                if (is_array($value)) {
+                    $values[$key] = array_values(array_filter($value, static fn (mixed $id): bool => ! $isUser($id)));
+                } elseif ($isUser($value)) {
+                    $values[$key] = null;
+                }
+            } elseif (in_array($key, self::USER_PUBLIC_ID_FIELDS, true)) {
+                if (in_array($value, $subject->identifiers, true)) {
+                    $values[$key] = null;
+                }
+            } elseif (in_array($key, self::REUSABLE_VALUE_FIELDS, true) && is_string($value)) {
+                if (in_array(self::normalise($value), $ownedValues, true)) {
+                    $values[$key] = null;
+                }
+            } elseif (is_array($value)) {
+                $values[$key] = $this->scrub($value, $subject, $ownedValues);
+            }
+        }
+
+        return $values;
+    }
+
+    private static function normalise(string $identifier): string
+    {
+        return mb_strtolower(trim($identifier));
+    }
+}

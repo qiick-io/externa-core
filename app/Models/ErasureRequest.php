@@ -12,6 +12,9 @@ final class ErasureRequest extends Model
 {
     use HasUuids;
 
+    /** Everything is erased except activity under legal hold. */
+    public const string STATUS_HELD = 'held';
+
     public $timestamps = false;
 
     protected $hidden = ['subject', 'subject_lookup'];

@@ -38,6 +38,9 @@ export type ProjectSettingsForm = {
     report_issue_url: string | null;
     report_bug_url: string | null;
     report_error_url: string | null;
+    activity_keep_latest: number;
+    activity_retention_days: number;
+    activity_max_rows: number | null;
     webhook_url: string | null;
     webhook_secret_configured: boolean;
     notifier_slack_webhook_url: string | null;
@@ -127,3 +130,20 @@ export type ProjectRoleOption = {
     id: number;
     name: string;
 };
+
+/** The activity log purge as Settings → General shows it (ActivityRetentionService). */
+export type ActivityRetention = {
+    minimumAgeDays: number;
+    securityMinimumAgeDays: number;
+    securityLogNames: string[];
+    lastPurge: {
+        at: string | null;
+        isSuccessful: boolean;
+        deletedRows: number | null;
+        hasRemainingWork: boolean;
+        isOverLimit: boolean;
+    } | null;
+};
+
+/** The result of `audit:check --quick`. */
+export type ActivityRetentionReadiness = { isReady: boolean; message: string };

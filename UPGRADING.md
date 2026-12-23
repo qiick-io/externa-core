@@ -5,6 +5,45 @@ extra warning gets a short section here; the full upgrade steps stay in `CHANGEL
 
 ## 1.6.0 (Unreleased)
 
+### Activity log retention and audit schema
+
+Externa now writes the activity log through `qiick/laravel-audit`. `php artisan externa:upgrade` keeps every existing entry and adds the new columns and indexes. [Activity log](docs/activity-log.md) describes the settings, the purge and legal holds.
+
+**What users and operators will notice**
+
+- **Production does not start with the activity log off or buffered.** Remove `ACTIVITYLOG_ENABLED=false` and `ACTIVITYLOG_BUFFER_ENABLED=true` from the environment before the upgrade.
+- **AI tool entries are kept for at least 365 days instead of 90.** `AI_TOOLS_AUDIT_RETENTION_DAYS` now applies only to resolved approvals.
+- **Account erasure keeps the internal account ID** in the activity log as audit evidence, and replaces personal values with `erased`. 1.5 left these entries unchanged; development builds of 1.6.0 cleared the ID.
+- **Some property names of activity entries changed.** Update reports and scripts that read them. Existing entries keep the old names.
+
+| Entries | Before | From 1.6.0 |
+| --- | --- | --- |
+| AI tool calls | `api_key_id`: internal number of the key that authorised the call | `authorising_key_id`: its public UUID |
+| Every entry written through an API key or OAuth connection | – | `api_key_id`: public UUID of the key of the request |
+| MCP client authorised or revoked, OAuth client blocked (development builds of 1.6.0 only) | `oauth_client_id` | `client_id` |
+| Failed sign-ins | `identifier`: the typed email or username | `identifier_hash`: a keyed hash of it |
+| API key and grant imports (development builds of 1.6.0 only) | `api_key_public_id` | `key_public_id` |
+| Entries written outside an HTTP request | `ip` and `user_agent` | neither |
+
+- **More entries are kept.** The purge keeps the newest 10,000 entries of each log even past 365 days, and the `auth`, `security`, `access` and `api-keys` logs for at least 730 days. To delete by age only, set **Latest entries kept per log** to 0 in **Settings → General → Activity log retention**.
+- **Entries cannot be edited.** `php artisan audit:verify` reports a row changed by hand. Custom code must not update or delete `activity_log` rows, and must use `App\Models\Activity` instead of Spatie's model.
+- **Export.** An activity log export no longer contains its own `activity_exported` entry.
+
+- **Failed sign-ins and account erasure.** Account erasure leaves the keyed hash of new failed sign-ins in place. Entries from before the hash hold the typed email or username itself. Erasure removes it only from entries written while the account is known to have had that email or username, because somebody else may have used it before. Existing accounts count from this upgrade, so **the typed values in entries from before the upgrade stay until the purge deletes them**.
+- **Dates of email and username.** Two new columns, `users.email_set_at` and `users.username_set_at`, record since when each account has its current values. The database sets them, also for 1.5 processes. The personal data export lists failed sign-ins only after these dates. The database user needs the right to create triggers on `users`: the `TRIGGER` privilege on MySQL and MariaDB, with binary logging also `log_bin_trust_function_creators=1`, and on PostgreSQL also `CREATE` on the schema. Without it the upgrade continues with a warning, exports leave out all failed sign-ins, and account erasure leaves all typed values in place. Grant the right and run `php artisan externa:upgrade` again. An interrupted installation is completed in the same way.
+
+**Before the upgrade**
+
+- **Cache store.** The purge requires a cache store with shared locks. Set `CACHE_STORE` to `redis` or `database`, with the same backend and `CACHE_PREFIX` on every server. With `array`, `null` or an unreachable store, `externa:upgrade` stops before the first migration.
+- **Large logs.** The migration adds 24 columns and 24 indexes and fills four columns of every entry, in short steps that commit on their own. Each step waits at most 30 seconds for its lock on PostgreSQL, MySQL and MariaDB, then stops; run the upgrade again to continue.
+    - **PostgreSQL:** one step rewrites the table for a generated column and blocks reads and writes of the log meanwhile, about 1.4 seconds for 500,000 entries in our rehearsal. The indexes are built concurrently. Without maintenance mode, a process that stays connected can get one `cached plan must not change result type` error.
+    - **MySQL and MariaDB:** reads and writes continue.
+    - **SQLite:** other processes can read, but a write can wait for the whole migration, about 6 seconds for 500,000 entries.
+    - The first hourly `audit:seal` then writes to every entry once. Check the free disk space of the database first.
+- **SQLite.** The time limits of the daily purge are best effort. While another process keeps the database busy, the scheduled purge can take up to about 130 seconds longer to start and 10 seconds longer to end than its 30 seconds. See [Activity log](docs/activity-log.md#sqlite).
+
+**Rolling back to 1.5.** The added columns stay and 1.5 works with them: its new entries join the hash chain after the next upgrade. The 1.5 scheduler deletes every entry older than 365 days and AI tool entries after 90 days. It ignores legal holds and the 730 days of the security logs, and `audit:verify` later reports the missing AI entries. If that matters, do not run the 1.5 scheduler.
+
 ### Account deletion and API clients
 
 Deleting your own account is permanent. Instance administrators can resume an interrupted erasure with `php artisan externa:resume-erasure <case>` using the case ID shown by Externa. Shared chat threads and other participants' messages remain available.

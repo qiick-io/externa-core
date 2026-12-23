@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Enums\CollectionPermissionActionEnum;
 use App\Enums\PermissionEnum;
+use App\Models\Activity;
 use App\Models\ApiKey;
 use App\Models\Collection;
 use App\Models\CollectionField;
@@ -18,7 +19,6 @@ use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
-use Spatie\Activitylog\Models\Activity;
 
 /**
  * A 1.5.x key holding only `mcp:read` / `mcp:write` keeps exactly its released access after the

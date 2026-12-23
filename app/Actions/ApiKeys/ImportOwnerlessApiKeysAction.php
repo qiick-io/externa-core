@@ -83,7 +83,7 @@ final readonly class ImportOwnerlessApiKeysAction
                     ]);
 
                     activity('access')->event('api_key_service_owner_imported')->withProperties([
-                        'api_key_public_id' => $key->uuid,
+                        'key_public_id' => $key->uuid,
                         'service_principal_id' => $owner->id,
                         'ceiling_principal_id' => $ceiling->id,
                         'organisation_id' => $organisation,
