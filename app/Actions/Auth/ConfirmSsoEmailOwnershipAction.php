@@ -26,7 +26,7 @@ final class ConfirmSsoEmailOwnershipAction
                 return false;
             }
 
-            app(RevokePreviousEmailFactorsAction::class)->execute($current);
+            app(RevokePreviousEmailFactorsAction::class)->execute($current, isSignedVerification: $passwordHash === null);
             $current->forceFill([
                 'email_verified_at' => $current->email_verified_at ?? $current->freshTimestamp(),
             ]);

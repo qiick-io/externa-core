@@ -471,34 +471,45 @@ it('lets an operator relink in SSO-only mode after mailbox recovery', function (
     $this->assertAuthenticatedAs($user);
 });
 
-it('keeps password break-glass protected by its original TOTP after a mailbox change', function (bool $viaReset) {
+it('clears the previous break-glass TOTP on password recovery for a changed mailbox', function () {
+    config(['session.serialization' => 'json']);
+    enableOidc(['oidc_only' => true]);
+    $user = User::factory()->withTwoFactor()->create();
+    $user->assignRole(RoleEnum::SuperAdmin->value);
+    $user->update(['email' => 'new-breakglass@example.com']);
+
+    $this->post(route('password.update'), [
+        'email' => $user->email,
+        'token' => Password::broker()->createToken($user),
+        'password' => 'new-mailbox-password',
+        'password_confirmation' => 'new-mailbox-password',
+    ])->assertSessionHasNoErrors();
+
+    expect($user->refresh()->two_factor_secret)->toBeNull()
+        ->and($user->two_factor_recovery_codes)->toBeNull()
+        ->and($user->two_factor_confirmed_at)->toBeNull()
+        ->and($user->is_email_change_pending)->toBeFalse();
+
+    $this->artisan('externa:relink-sso', ['email' => $user->email, 'subject' => 'recovered-admin'])->assertSuccessful();
+    expect($user->ssoIdentities()->sole()->subject)->toBe('recovered-admin');
+});
+
+it('keeps password break-glass protected by its original TOTP after signed mailbox verification', function () {
     config(['session.serialization' => 'json']);
     enableOidc(['oidc_only' => true]);
     $user = User::factory()->withTwoFactor()->create();
     $user->assignRole(RoleEnum::SuperAdmin->value);
     $secret = $user->two_factor_secret;
     $user->update(['email' => 'new-breakglass@example.com']);
-    $password = 'password';
-
-    if ($viaReset) {
-        $password = 'new-mailbox-password';
-        $this->post(route('password.update'), [
-            'email' => $user->email,
-            'token' => Password::broker()->createToken($user),
-            'password' => $password,
-            'password_confirmation' => $password,
-        ])->assertSessionHasNoErrors();
-    } else {
-        expect($user->markEmailAsVerified())->toBeTrue();
-    }
+    expect($user->markEmailAsVerified())->toBeTrue();
 
     expect($user->refresh()->two_factor_secret)->toBe($secret)
         ->and($user->is_email_change_pending)->toBeFalse();
-    $this->post(route('login.store'), ['email' => $user->email, 'password' => $password])
+    $this->post(route('login.store'), ['email' => $user->email, 'password' => 'password'])
         ->assertRedirect(route('two-factor.login'));
     expect(session('login.id'))->toBe($user->id);
     $this->assertGuest();
-})->with([true, false]);
+});
 
 it('refuses a stored SSO link bound to a different local address', function () {
     $identityProvider = FakeIdentityProvider::fake(issuer: FAKE_ISSUER, clientId: 'externa-app');

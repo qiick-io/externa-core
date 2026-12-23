@@ -7,7 +7,7 @@ extra warning gets a short section here; the full upgrade steps stay in `CHANGEL
 
 ### SSO recovery after an account email change
 
-A password reset keeps the enrolled factors while the account has no pending email change. Proving a changed address clears stale factors. In SSO-only mode, the last password-capable break-glass super-admin keeps their established TOTP so they can still use password sign-in with a second factor.
+A password reset keeps the enrolled factors while the account has no pending email change. Password recovery for a pending email change clears passkeys, TOTP secrets, and recovery codes, including confirmed and unconfirmed enrollment from before the address changed. In SSO-only mode, the last password-capable break-glass super-admin keeps their established TOTP on signed email verification. After password recovery for a pending change, a deployment administrator can relink the account to SSO.
 
 Relink after proving the mailbox through **Account Settings → Security → Link SSO** while signed in with another factor. A deployment administrator relinks an SSO-only account from the configured provider using `php artisan externa:relink-sso`. See [OIDC administration](docs/oidc.md#relinking-an-account-after-its-email-changes).
 

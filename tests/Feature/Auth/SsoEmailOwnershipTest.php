@@ -142,7 +142,7 @@ test('the user management tool revokes SSO links on an email change', function (
         ->and(UserIdentity::query()->where('user_id', $user->id)->exists())->toBeFalse();
 });
 
-test('mailbox proof removes factors enrolled on either side of an unproved address change', function (bool $viaReset, bool $isAuthenticatorAfterChange) {
+test('mailbox proof removes factors enrolled on either side of an unproved address change', function (bool $viaReset, bool $isAuthenticatorAfterChange, bool $isAuthenticatorConfirmed) {
     config(['session.serialization' => 'json']);
     $this->freezeTime();
     $user = User::factory()->create();
@@ -154,7 +154,7 @@ test('mailbox proof removes factors enrolled on either side of an unproved addre
     $authenticator = [
         'two_factor_secret' => encrypt('pending-totp'),
         'two_factor_recovery_codes' => encrypt('["pending-code"]'),
-        'two_factor_confirmed_at' => now(),
+        'two_factor_confirmed_at' => $isAuthenticatorConfirmed ? now() : null,
     ];
     if (! $isAuthenticatorAfterChange) {
         $user->forceFill($authenticator)->save();
@@ -181,11 +181,19 @@ test('mailbox proof removes factors enrolled on either side of an unproved addre
         expect($user->markEmailAsVerified())->toBeTrue();
     }
 
-    expect($previous->fresh())->toBeNull()
+    expect($user->refresh()->is_email_change_pending)->toBeFalse()
+        ->and($previous->fresh())->toBeNull()
         ->and($pending->fresh())->toBeNull()
         ->and($user->refresh()->two_factor_secret)->toBeNull()
-        ->and($user->two_factor_recovery_codes)->toBeNull();
-})->with([[true, false], [true, true], [false, true]]);
+        ->and($user->two_factor_recovery_codes)->toBeNull()
+        ->and($user->two_factor_confirmed_at)->toBeNull();
+})->with([
+    'reset removes confirmed enrollment before change' => [true, false, true],
+    'reset removes unconfirmed enrollment before change' => [true, false, false],
+    'reset removes confirmed enrollment after change' => [true, true, true],
+    'reset removes unconfirmed enrollment after change' => [true, true, false],
+    'verification removes enrollment after change' => [false, true, true],
+]);
 
 test('a later password reset preserves factors enrolled after mailbox proof', function () {
     $user = User::factory()->create();

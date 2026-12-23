@@ -14,16 +14,16 @@ use Laravel\Fortify\Fortify;
 final class RevokePreviousEmailFactorsAction
 {
     /** The caller holds the user row lock and saves the updated authentication fields. */
-    public function execute(User $user): void
+    public function execute(User $user, bool $isSignedVerification = false): void
     {
         if (! $user->is_email_change_pending) {
             return;
         }
 
         $user->passkeys()->delete();
-        if ($user->is_two_factor_from_previous_email
+        if ($isSignedVerification && $user->is_two_factor_from_previous_email
             && app(OidcBreakGlassContinuityService::class)->isLastPasswordBreakGlassAccount($user)) {
-            // Keep the established authenticator, but discard backup credentials from the transition.
+            // Signed verification can keep the established local fallback. Password recovery clears it.
             $user->forceFill([
                 'two_factor_recovery_codes' => Fortify::currentEncrypter()->encrypt('[]'),
                 'is_two_factor_from_previous_email' => false,
