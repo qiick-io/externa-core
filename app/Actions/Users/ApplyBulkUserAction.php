@@ -6,6 +6,7 @@ namespace App\Actions\Users;
 
 use App\Models\User;
 use App\Services\Auth\OidcBreakGlassContinuityService;
+use App\Services\Authorization\EffectivePermissionResolverService;
 use App\Services\Authorization\OrganisationScopeService;
 use App\Services\Authorization\SuperAdminGuardService;
 use App\Services\Users\UserErasureService;
@@ -16,6 +17,7 @@ final readonly class ApplyBulkUserAction
 {
     public function __construct(
         private OrganisationScopeService $organisations,
+        private EffectivePermissionResolverService $permissions,
         private OidcBreakGlassContinuityService $continuity,
         private SuperAdminGuardService $superAdmins,
         private UserErasureService $erasure,
@@ -40,6 +42,10 @@ final readonly class ApplyBulkUserAction
         }
 
         $this->superAdmins->preserveActiveSuperAdmin(function () use ($viewer, $action, $userIds): void {
+            if ($action === 'restore') {
+                $this->permissions->forget();
+            }
+
             $users = $this->organisations->restrict(User::query(), $viewer)->whereIn('id', $userIds)->orderBy('id')->lockForUpdate();
 
             if ($action !== 'delete') {
