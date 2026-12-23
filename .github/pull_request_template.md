@@ -22,7 +22,7 @@ Closes #
 - [ ] Pint / Larastan / Pest green locally (or CI)
 - [ ] Frontend checks green when JS/TS changed (`npm run lint:check`, `format:check`, `types:check`)
 - [ ] en / it / de i18n parity for user-facing strings
-- [ ] `CHANGELOG.md` updated under `## [Unreleased]` (if user-facing or noteworthy)
+- [ ] Fragment added in `changelog.d/` (if user-facing or noteworthy); `CHANGELOG.md` not edited
 - [ ] Screenshots or recording attached for UI changes
 - [ ] Accessibility checked for UI changes (focus, labels, contrast) — see [CONTRIBUTING → UI contributions](../CONTRIBUTING.md#ui-contributions) / #252
 

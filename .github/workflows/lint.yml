@@ -213,7 +213,7 @@ jobs:
   # The @qiick UI registry copies and the qiick standards pack (agent files,
   # architecture test, kebab-case file names) must match app-ui.
   app-ui-drift:
-    uses: qiick-io/app-ui/.github/workflows/drift-check.yml@cbb1843eb1f50ef5a38e7e7bdf9b8dbec7b48bed # v0.11.0
+    uses: qiick-io/app-ui/.github/workflows/drift-check.yml@94a9bb9d3948f8f07d472854e0a58002745d18cd # app-ui develop after #503
     with:
       standards: true
       registry: true
