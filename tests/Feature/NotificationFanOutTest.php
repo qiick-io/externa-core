@@ -104,9 +104,13 @@ function requestQueryCount(Closure $request): int
 
 test('a message to a large audience is answered before anyone is notified, then reaches everyone once', function (): void {
     ['author' => $author, 'collection' => $collection, 'item' => $item] = fanOutKitchen();
-    $send = fn () => $this->actingAs($author)
-        ->postJson(route('collections.items.chat.store', [$collection, $item]), ['body' => 'hello'])
-        ->assertCreated();
+    $send = function () use ($author, $collection, $item): void {
+        // Touching the chat twice within a second saves nothing: keep the query count comparable.
+        $this->travel(1)->minutes();
+        $this->actingAs($author)
+            ->postJson(route('collections.items.chat.store', [$collection, $item]), ['body' => 'hello'])
+            ->assertCreated();
+    };
 
     $send();
     $queriesWithoutSubscribers = requestQueryCount($send);
