@@ -231,6 +231,20 @@ it('links an existing user by verified email only with auto-link on', function (
     expect(UserIdentity::query()->sole()->subject)->toBe('sub-new');
 });
 
+it('retains administrator-established SSO eligibility from the maintenance release', function () {
+    $identityProvider = FakeIdentityProvider::fake(issuer: FAKE_ISSUER, clientId: 'externa-app');
+    enableOidc(['oidc_auto_link' => true]);
+    $user = User::factory()->unverified()->create(['is_sso_auto_link_allowed' => true]);
+
+    signInThroughSso($this, $identityProvider, [
+        'sub' => 'eligible-subject',
+        'email' => $user->email,
+        'email_verified' => true,
+    ])->assertRedirect();
+
+    $this->assertAuthenticatedAs($user);
+});
+
 it('links the current address only after local mailbox proof', function () {
     $identityProvider = FakeIdentityProvider::fake(issuer: FAKE_ISSUER, clientId: 'externa-app');
     enableOidc(['oidc_auto_link' => true]);

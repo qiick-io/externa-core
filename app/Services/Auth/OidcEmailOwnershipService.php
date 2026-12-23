@@ -41,7 +41,9 @@ final class OidcEmailOwnershipService
         if (is_string($email)) {
             $email = User::normaliseEmail($email);
             $localUser = User::query()->where('email', $email)->lockForUpdate()->first();
-            if ($localUser !== null && User::normaliseEmail($localUser->email) === $email && ! $localUser->hasVerifiedEmail()) {
+            // The maintenance release also recorded administrator-established addresses.
+            if ($localUser !== null && User::normaliseEmail($localUser->email) === $email
+                && ! $localUser->hasVerifiedEmail() && ! $localUser->is_sso_auto_link_allowed) {
                 throw new LoginRefusedException(LoginRefusalReasonEnum::LocalEmailNotVerified);
             }
         }

@@ -71,6 +71,7 @@ class User extends Authenticatable implements PasskeyUser
         'last_name' => null,
         'username' => null,
         'oidc_sub' => null,
+        'is_sso_auto_link_allowed' => false,
         'email_verified_at' => null,
         'phone' => null,
         'locale' => 'en',
@@ -138,6 +139,7 @@ class User extends Authenticatable implements PasskeyUser
     {
         return [
             'is_active' => 'boolean',
+            'is_sso_auto_link_allowed' => 'boolean',
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
             'two_factor_confirmed_at' => 'datetime',
@@ -157,7 +159,11 @@ class User extends Authenticatable implements PasskeyUser
         }
 
         return $this->getConnection()->transaction(function () use ($query): bool {
-            $this->forceFill(['email_verified_at' => null, 'oidc_sub' => null]);
+            $this->forceFill([
+                'email_verified_at' => null,
+                'is_sso_auto_link_allowed' => false,
+                'oidc_sub' => null,
+            ]);
 
             $isSaved = parent::performUpdate($query);
             if ($isSaved) {
@@ -179,6 +185,7 @@ class User extends Authenticatable implements PasskeyUser
 
         if (array_key_exists('email', $dirty)) {
             $dirty['email_verified_at'] = null;
+            $dirty['is_sso_auto_link_allowed'] = false;
             $dirty['oidc_sub'] = null;
         }
 

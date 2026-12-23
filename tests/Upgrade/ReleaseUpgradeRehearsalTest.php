@@ -128,7 +128,8 @@ test('a populated install of the last release upgrades without losing or rewriti
     $authorizationUrl = (string) $this->get(route('oidc.redirect'))->assertRedirect()->headers->get('Location');
     $this->get($identityProvider->authorize($authorizationUrl, [
         'sub' => 'sub-upgrade-alice',
-        'email' => 'nobody@example.com',
+        'email' => $legacyUser->email,
+        'email_verified' => true,
     ]))->assertRedirect();
 
     $this->assertAuthenticatedAs($legacyUser);

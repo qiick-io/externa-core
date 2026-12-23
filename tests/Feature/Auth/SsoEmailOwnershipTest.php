@@ -24,13 +24,17 @@ function linkSsoEmailOwnershipFixture(User $user, string $issuer = 'https://idp.
 }
 
 test('email changes clear the legacy subject and every issuer link', function () {
-    $user = User::factory()->create(['oidc_sub' => 'previous-subject']);
+    $user = User::factory()->create([
+        'oidc_sub' => 'previous-subject',
+        'is_sso_auto_link_allowed' => true,
+    ]);
     linkSsoEmailOwnershipFixture($user);
     linkSsoEmailOwnershipFixture($user, 'https://secondary.example.com');
 
     $user->update(['email' => 'updated@example.com']);
 
     expect($user->refresh()->oidc_sub)->toBeNull()
+        ->and($user->is_sso_auto_link_allowed)->toBeFalse()
         ->and($user->hasVerifiedEmail())->toBeFalse()
         ->and(UserIdentity::query()->where('user_id', $user->id)->exists())->toBeFalse();
 });
