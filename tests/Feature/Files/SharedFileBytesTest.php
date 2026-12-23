@@ -192,3 +192,94 @@ test('a file whose bytes are already missing can still change disk', function ()
     // No empty file stands in for the missing one.
     Storage::disk('private_assets')->assertMissing($broken->storage_path);
 });
+
+/** A private folder, with 'same content' already uploaded next to it by a public file. */
+function publicFileAndPrivateFolder(): array
+{
+    $folder = app(FileService::class)->createFolder('Vault');
+    app(FileService::class)->updateMetadata($folder, ['access' => 'private']);
+
+    return [uploadWithContent('public.txt', 'same content'), $folder->fresh()];
+}
+
+function uploadInChunks(string $content, ?int $parentId, ?Closure $beforeComplete = null): File
+{
+    $service = app(FileService::class);
+    $upload = $service->initChunkUpload('chunked.txt', strlen($content), 1, 'text/plain', $parentId, 'assets');
+    $service->uploadChunk($upload->upload_id, 0, UploadedFile::fake()->createWithContent('chunk', $content));
+    $beforeComplete?->__invoke();
+
+    return $service->completeChunkUpload($upload->upload_id);
+}
+
+/** Only the public file is on the public disk, and it takes the bytes with it when it goes. */
+function assertPrivateCopyIsSeparate(File $public, File $private): void
+{
+    assertFileReadable($private, 'private_assets');
+    assertFileReadable($public, 'assets');
+    expect(Storage::disk('assets')->allFiles())->toBe([$public->storage_path])
+        ->and($private->currentVersion()->sole()->disk)->toBe('private_assets');
+
+    app(FileService::class)->updateMetadata($public->fresh(), ['access' => 'private']);
+    expect(Storage::disk('assets')->allFiles())->toBe([]);
+    assertFileReadable($private, 'private_assets');
+}
+
+test('a private upload never shares the bytes of a public file', function () {
+    [$public, $folder] = publicFileAndPrivateFolder();
+
+    assertPrivateCopyIsSeparate($public, uploadWithContent('private.txt', 'same content', $folder->id));
+});
+
+test('a private chunked upload never shares the bytes of a public file', function () {
+    [$public, $folder] = publicFileAndPrivateFolder();
+
+    assertPrivateCopyIsSeparate($public, uploadInChunks('same content', $folder->id));
+});
+
+test('a chunked upload follows a folder that became private meanwhile', function () {
+    $folder = app(FileService::class)->createFolder('Vault');
+    $file = uploadInChunks('same content', $folder->id, fn () => app(FileService::class)->updateMetadata($folder, ['access' => 'private']));
+
+    assertFileReadable($file, 'private_assets');
+    expect(Storage::disk('assets')->allFiles())->toBe([]);
+});
+
+test('replacing a private file never shares the bytes of a public one', function () {
+    [$public, $folder] = publicFileAndPrivateFolder();
+    $private = uploadWithContent('private.txt', 'other content', $folder->id);
+
+    $replaced = app(FileService::class)->replaceFile($private, UploadedFile::fake()->createWithContent('private.txt', 'same content'));
+
+    assertPrivateCopyIsSeparate($public, $replaced);
+});
+
+test('replacing a private file left on the public disk moves it off that disk', function () {
+    $private = uploadWithContent('private.txt', 'old secret');
+    $private->forceFill(['access' => 'private'])->save();
+
+    $replaced = app(FileService::class)->replaceFile($private, UploadedFile::fake()->createWithContent('private.txt', 'new secret'));
+
+    assertFileReadable($replaced, 'private_assets', 'new secret');
+    expect(Storage::disk('assets')->allFiles())->toBe([]);
+});
+
+test('a public upload does not reuse the bytes of a private file', function () {
+    [, $folder] = publicFileAndPrivateFolder();
+    uploadWithContent('private.txt', 'secret first', $folder->id);
+
+    assertFileReadable(uploadWithContent('public-later.txt', 'secret first'), 'assets', 'secret first');
+});
+
+test('identical private uploads still share their bytes', function () {
+    [, $folder] = publicFileAndPrivateFolder();
+    $first = uploadWithContent('first.txt', 'same content', $folder->id);
+
+    expect(uploadWithContent('second.txt', 'same content', $folder->id)->storage_path)->toBe($first->storage_path);
+});
+
+test('a copy into a private folder leaves the public disk', function () {
+    [$public, $folder] = publicFileAndPrivateFolder();
+
+    assertPrivateCopyIsSeparate($public, app(FileService::class)->copy($public->load('tags'), $folder->id));
+});

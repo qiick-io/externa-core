@@ -17,9 +17,13 @@ Version source of truth: `composer.json` `version` (mirrored in `package.json`).
 - Moving a file to another disk, or making it private or public, no longer breaks other files with identical content in the same way.
 - The old bytes of a deleted or moved file are removed only after the database change is committed. A file whose copy to the new disk fails stays where it was; before, it could end up empty.
 
+### Security
+
+- Files in private folders no longer end up on the public `assets` disk when a public file has the same content, when they are copied from a public folder, or when the folder becomes private during a chunked upload. Uploads now share stored bytes only on the same disk.
+
 ### Upgrade notes
 
-- Deploy the patch and run `php artisan externa:upgrade --force` as usual. There is no schema change. Files that already lost their bytes are not repaired. See [the upgrade guide](UPGRADING.md#1515).
+- Deploy the patch and run `php artisan externa:upgrade --force` as usual. There is no schema change. Then run `php artisan files:migrate-private-disk` to move private files that earlier releases left on the public disk. Files that already lost their bytes are not repaired: check for them first. See [the upgrade guide](UPGRADING.md#1515).
 
 [1.5.15]: https://github.com/qiick-io/externa-core/compare/v1.5.14...v1.5.15
 

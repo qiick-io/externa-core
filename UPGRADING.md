@@ -14,12 +14,22 @@ The patch prevents new losses and does not bring back bytes that are already gon
 ```php
 App\Models\File::withTrashed()->whereNotNull('storage_path')->lazyById()
     ->reject(fn ($file) => Storage::disk($file->disk)->exists($file->storage_path))
-    ->each(fn ($file) => print("{$file->id} {$file->path}\n"));
+    ->each(fn ($file) => print("{$file->id} {$file->path} {$file->disk}:{$file->storage_path}\n"));
 ```
 
-Restore the listed files from a storage backup to the same path, or open each file and replace it with the original.
+Each line ends with the disk and the storage path. Restore the bytes from a storage backup to exactly that place, or open the file and replace it with the original. Do this before you move a listed file or change its visibility, and before the next step, because each of them gives the file a new storage path.
 
-**Private files.** If a public file has the same content as a file you make private, the public file keeps its copy and its link still works. The same applies while such a file is in the trash. To take the content offline, make every copy private or delete it permanently.
+**Move private files off the public disk.** Earlier releases could store a file of a private folder on the public `assets` disk, where anyone with the direct `/storage/assets` link can read it. This happened when a public file with the same content already existed, when a file was copied into a private folder, or when the folder became private during a chunked upload. After the upgrade and any restore, run:
+
+```bash
+php artisan files:migrate-private-disk
+```
+
+It can be run again at any time and does not cover files in the trash: delete those permanently, or restore them and run it again. If a link may have been shared, treat the content as disclosed.
+
+Run the same command if making a file or folder private ends with an error. The visibility is saved before the bytes are copied, so after a failed copy they can stay on `assets`.
+
+**Public copies.** If a public file has the same content as a file you make private, the public file keeps its copy and its link still works. The same applies while such a file is in the trash. To take the content offline, make every copy private or delete it permanently.
 
 ## 1.5.14
 
