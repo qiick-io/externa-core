@@ -9,6 +9,7 @@ use App\Models\File;
 use App\Models\FileUpload;
 use App\Models\FileVersion;
 use App\Services\FileTransformService;
+use Illuminate\Contracts\Filesystem\Filesystem;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
@@ -48,7 +49,8 @@ class FileStorageService
         $versions = FileVersion::query()->where('hash', $hash)->where('disk', $disk);
         (clone $versions)->update(['updated_at' => now()]);
 
-        foreach ($versions->distinct()->pluck('storage_path') as $storagePath) {
+        // Rows without a file only remember bytes to remove, which can be the rest of a failed write.
+        foreach ($versions->whereNotNull('file_id')->distinct()->pluck('storage_path') as $storagePath) {
             if (Storage::disk($disk)->exists($storagePath)) {
                 return $storagePath;
             }
@@ -178,12 +180,8 @@ class FileStorageService
             }
 
             $failed += rescue(function () use ($public, $private, $directory, $isUpload): int {
-                if ($isUpload && FileUpload::query()->where('upload_id', basename($directory))->exists()) {
-                    foreach ($public->files($directory) as $path) {
-                        if (! $private->put($path, (string) $public->get($path))) {
-                            throw new RuntimeException("The unfinished upload {$path} could not be moved to the private disk.");
-                        }
-                    }
+                if ($isUpload) {
+                    $this->keepUnfinishedUpload($public, $private, $directory);
                 }
 
                 if (! $public->deleteDirectory($directory) || $public->allFiles($directory) !== []) {
@@ -195,6 +193,34 @@ class FileStorageService
         }
 
         return $failed;
+    }
+
+    /**
+     * Copy the parts of an upload that can still be completed to the private disk. Waits for a part
+     * that is being uploaded; a part that is already private is the newer one and stays.
+     *
+     * @throws RuntimeException when a part cannot be read or written, before anything is removed
+     */
+    private function keepUnfinishedUpload(Filesystem $public, Filesystem $private, string $directory): void
+    {
+        DB::transaction(function () use ($public, $private, $directory): void {
+            if (FileUpload::query()->where('upload_id', basename($directory))->lockForUpdate()->first() === null) {
+                return;
+            }
+
+            foreach ($public->files($directory) as $path) {
+                if ($private->exists($path)) {
+                    continue;
+                }
+
+                $part = $public->get($path);
+
+                // Renamed when complete: the rest of a failed write must not pass for the part.
+                if ($part === null || ! $private->put("{$path}.incomplete", $part) || ! $private->move("{$path}.incomplete", $path)) {
+                    throw new RuntimeException("The unfinished upload {$path} could not be moved to the private disk.");
+                }
+            }
+        });
     }
 
     /**
@@ -215,7 +241,7 @@ class FileStorageService
             $untracked = [...$untracked, ...array_diff($paths, $known)];
         }
 
-        $untracked = array_values(array_filter($untracked, fn (string $path): bool => ! str_starts_with(basename($path), '.')));
+        $untracked = array_values(array_filter($untracked, fn (string $path): bool => $path !== '.gitignore'));
 
         if ($untracked !== []) {
             Log::warning('Objects on the public file disk that no file or version uses.', ['paths' => $untracked]);

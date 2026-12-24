@@ -11,4 +11,4 @@
 
 ### Upgrade notes
 
-- If you come from a release before 1.5.15, follow [the 1.5.15 section of the upgrade guide](UPGRADING.md#1515): check for files with missing bytes, restore them, then run `php artisan files:migrate-private-disk` until it succeeds. Only installs that serve the local `assets` disk are affected.
+- If you come from a release before 1.5.15, follow [the 1.5.15 section of the upgrade guide](UPGRADING.md#1515). If you keep private files on the local disk, block `/storage/assets` at the web server **before** you deploy, and open it again only after the last step: restore missing bytes, run `php artisan files:migrate-private-disk` until it succeeds, and review the unknown objects it reports.
