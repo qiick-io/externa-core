@@ -8,6 +8,7 @@ use App\Models\File;
 use App\Models\FileUpload;
 use App\Services\Files\FilePrivacyDiskService;
 use App\Services\Files\FilesDiskService;
+use App\Services\Files\FileStorageService;
 use App\Services\Files\FileUploadService;
 use App\Services\Security\PlainTextSanitizerService;
 use App\Services\Settings\Project\ProjectFilesSettingsService;
@@ -31,6 +32,7 @@ class FileChunkUploadService
     public function __construct(
         private readonly FileUploadService $uploads,
         private readonly FilePrivacyDiskService $privacyDisks,
+        private readonly FileStorageService $storage,
         private readonly ProjectFilesSettingsService $filesSettings,
     ) {}
 
@@ -88,10 +90,14 @@ class FileChunkUploadService
             // Parts sent at the same time must not undo each other's progress.
             $fileUpload = FileUpload::query()->lockForUpdate()->findOrFail($fileUpload->id);
 
-            if (! Storage::disk($this->chunkDisk($fileUpload))->put($this->getChunkPath($uploadId, $chunkIndex), $chunk->getContent())) {
-                // Completing reads this disk first: the rest of a failed write must not stay.
-                Storage::disk($this->chunkDisk($fileUpload))->delete($this->getChunkPath($uploadId, $chunkIndex));
+            $disk = $this->chunkDisk($fileUpload);
+            $path = $this->getChunkPath($uploadId, $chunkIndex);
+            // Object stores replace an object at once or not at all; a local write can stop half-way.
+            $isStored = FilesDiskService::isLocalAssetsFamily($disk)
+                ? $this->storage->putWhole(Storage::disk($disk), $path, $chunk->getContent())
+                : Storage::disk($disk)->put($path, $chunk->getContent());
 
+            if (! $isStored) {
                 throw new \RuntimeException("Chunk {$chunkIndex} could not be stored.");
             }
 
