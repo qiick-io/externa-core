@@ -7,6 +7,8 @@
     "You can only grant groups whose roles you hold.": "Puoi assegnare solo gruppi entro i tuoi diritti di accesso.",
     "You can only grant groups within your own access.": "Puoi assegnare solo gruppi entro i tuoi diritti di accesso.",
     "Send the field values as a JSON object in \"data\".": "Invia i valori dei campi come oggetto JSON in \"data\".",
+    "You can only remove permissions you hold.": "Puoi rimuovere solo le autorizzazioni che possiedi.",
+    "You can only remove resource access you hold.": "Puoi rimuovere solo gli accessi alle risorse che possiedi.",
     "You can only grant permissions you hold.": "Puoi concedere solo le autorizzazioni che possiedi.",
     "You can only grant roles you hold.": "Puoi assegnare solo ruoli entro i tuoi diritti di accesso.",
     "You can only grant resource access you hold.": "Puoi concedere solo l’accesso alle risorse di cui disponi.",
@@ -330,5 +332,6 @@
     "Account erasure is incomplete. Resume case :case.": "La cancellazione dell’account è incompleta. Riprendi il caso :case.",
     "The uploaded data does not match the declared size.": "I dati caricati non corrispondono alla dimensione dichiarata.",
     "Too many failed API authentication attempts.": "Troppi tentativi di autenticazione API non riusciti.",
-    "Keep at least one active super-admin.": "Mantieni almeno un super amministratore attivo."
+    "Keep at least one active super-admin.": "Mantieni almeno un super amministratore attivo.",
+    "This name is reserved for the item itself. Choose another one.": "Questo nome è riservato all’elemento stesso. Scegline un altro."
 }

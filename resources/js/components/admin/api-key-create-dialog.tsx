@@ -3,7 +3,7 @@ import { useForm } from '@inertiajs/react';
 import { KeyRound } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Combobox } from '@/components/admin/combobox';
+import { UserMultiSelect } from '@/components/admin/user-multi-select';
 import { ApiKeyEffectiveAccessPreview } from '@/components/api-keys/api-key-effective-access';
 import {
     ApiKeyForm,
@@ -31,6 +31,7 @@ import { Input } from '@/components/ui/input';
 import { useReturnFocus } from '@/hooks/use-return-focus';
 import type { ApiKeyScopeAction } from '@/lib/api-key-scopes';
 import apiKeys from '@/routes/api-keys';
+import type { AdminUserRow } from '@/types/admin';
 
 const FORM_ID = 'api-key-create-form';
 const READER_ROLE = 'reader';
@@ -39,8 +40,10 @@ const SCOPE_ACTIONS: readonly ApiKeyScopeAction[] = ['read', 'write'];
 
 type ApiKeyCreateDialogProps = {
     roles: { id: number; name: string }[];
-    owners: { id: number; name: string; email: string }[];
-    currentUserId: number | null;
+    defaultOwner: Pick<
+        AdminUserRow,
+        'id' | 'first_name' | 'last_name' | 'email'
+    > | null;
     grantableScopes: string[];
     expiryDays: { default: number; maximum: number };
     timeZone: string;
@@ -50,8 +53,7 @@ type ApiKeyCreateDialogProps = {
 /** Issue a key through the shared form and Externa's role, owner and collection perimeter. */
 export function ApiKeyCreateDialog({
     roles,
-    owners,
-    currentUserId,
+    defaultOwner,
     grantableScopes,
     expiryDays,
     timeZone,
@@ -68,8 +70,6 @@ export function ApiKeyCreateDialog({
             maximumDays: expiryDays.maximum,
         }),
     );
-    const defaultOwner =
-        owners.find(({ id }) => id === currentUserId) ?? owners[0];
     // Roles are sorted by name, so the first one is usually "admin". Only the read-only role is
     // safe to preselect; without it the person has to choose.
     const leastPrivilegedRole = roles.find(({ name }) => name === READER_ROLE);
@@ -284,24 +284,28 @@ export function ApiKeyCreateDialog({
                                     <FieldLabel htmlFor="api-key-owner">
                                         {t('settings.apiKeys.owner')}
                                     </FieldLabel>
-                                    <Combobox
+                                    <UserMultiSelect
                                         id="api-key-owner"
-                                        name="owner_id"
-                                        required
-                                        value={form.data.owner_id}
-                                        options={owners.map((owner) => ({
-                                            value: String(owner.id),
-                                            label: t(
-                                                'settings.apiKeys.ownerOption',
-                                                {
-                                                    name: owner.name,
-                                                    email: owner.email,
-                                                },
-                                            ),
-                                        }))}
+                                        multiple={false}
+                                        shouldCloseOnSelect
+                                        fetchUrl={apiKeys.owners.url()}
+                                        placeholder={t('picker.placeholder')}
+                                        aria-label={t('settings.apiKeys.owner')}
+                                        aria-required
+                                        value={
+                                            form.data.owner_id
+                                                ? [Number(form.data.owner_id)]
+                                                : []
+                                        }
+                                        initialUsers={
+                                            defaultOwner ? [defaultOwner] : []
+                                        }
                                         disabled={form.processing}
-                                        onValueChange={(value) =>
-                                            form.setData('owner_id', value)
+                                        onChange={([ownerId]) =>
+                                            form.setData(
+                                                'owner_id',
+                                                ownerId ? String(ownerId) : '',
+                                            )
                                         }
                                         aria-invalid={Boolean(ownerError)}
                                         aria-describedby={

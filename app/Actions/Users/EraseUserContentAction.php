@@ -7,15 +7,20 @@ namespace App\Actions\Users;
 use App\Models\AiChatAttachment;
 use App\Models\CollectionItemChatAttachment;
 use App\Models\CollectionItemChatMessage;
+use App\Models\User;
+use App\Notifications\ItemApprovalNotification;
+use App\Notifications\ItemChatNotification;
 use App\Services\Chat\ChatAttachmentUploadService;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use stdClass;
 
 /** Remove the subject's contributions while preserving shared threads and other authors' content. */
 final readonly class EraseUserContentAction
 {
     public function __construct(private ChatAttachmentUploadService $uploads) {}
 
-    public function execute(int $userId, string $morphClass): int
+    public function execute(int $userId, string $userPublicId, string $morphClass): int
     {
         $messages = CollectionItemChatMessage::withTrashed()->where('user_id', $userId);
         $attachments = CollectionItemChatAttachment::query()->where(fn ($query) => $query
@@ -55,7 +60,39 @@ final readonly class EraseUserContentAction
             ->delete();
         $conversations->delete();
         DB::table('notifications')->where('notifiable_type', $morphClass)->where('notifiable_id', $userId)->delete();
+        $this->deleteNotificationsCausedBy($userId, $userPublicId);
 
         return $messages->forceDelete();
+    }
+
+    /**
+     * Other people's notifications quote the person: the name with the text of a chat message, or
+     * the name with the note of an approval decision.
+     */
+    private function deleteNotificationsCausedBy(int $userId, string $userPublicId): void
+    {
+        $messageIds = CollectionItemChatMessage::withTrashed()->where('user_id', $userId)->pluck('id')->flip();
+        $name = trim((string) User::withTrashed()->find($userId)?->name);
+        // Entries of earlier releases hold the actor only as a name inside the text.
+        $namePattern = $name === '' ? null : '/(?<![\p{L}\p{N}])'.preg_quote($name, '/').'(?![\p{L}\p{N}])/u';
+
+        DB::table('notifications')
+            ->whereIn('type', [ItemChatNotification::class, ItemApprovalNotification::class])
+            ->select(['id', 'type', 'data'])
+            ->chunkById(500, function (Collection $notifications) use ($messageIds, $userPublicId, $namePattern): void {
+                $causedByPerson = $notifications->filter(function (stdClass $notification) use ($messageIds, $userPublicId, $namePattern): bool {
+                    $data = json_decode((string) $notification->data, true);
+
+                    if ($notification->type === ItemChatNotification::class) {
+                        return $messageIds->has($data['message_id'] ?? 0);
+                    }
+
+                    return isset($data['actor_public_id'])
+                        ? $data['actor_public_id'] === $userPublicId
+                        : $namePattern !== null && preg_match($namePattern, (string) ($data['body'] ?? '')) === 1;
+                });
+
+                DB::table('notifications')->whereIn('id', $causedByPerson->pluck('id')->all())->delete();
+            });
     }
 }

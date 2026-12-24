@@ -189,3 +189,22 @@ test('graphql createItem and updateItem return DateTime timestamps', function ()
     expect($updated->json('errors'))->toBeNull()
         ->and($updated->json('data.updateItem.updated_at'))->toMatch('/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/');
 });
+
+test('graphql names a refused request instead of an internal server error', function (string $query, string $message) {
+    config(['app.debug' => false]);
+    graphqlDatesCollection([
+        CollectionPermissionActionEnum::Read,
+        CollectionPermissionActionEnum::Create,
+        CollectionPermissionActionEnum::Update,
+        CollectionPermissionActionEnum::Delete,
+    ]);
+
+    $this->postJson('/api/graphql', ['query' => $query])
+        ->assertOk()
+        ->assertJsonPath('errors.0.message', $message);
+})->with([
+    'unknown item, delete' => ['mutation { deleteItem(collection: "gdates", id: "999") }', 'Not Found'],
+    'unknown item, update' => ['mutation { updateItem(collection: "gdates", id: "999", data: {title: "x"}) { id } }', 'Not Found'],
+    'unknown collection' => ['{ items(collection: "nope") { meta { total } } }', 'Collection not found.'],
+    'unknown field' => ['mutation { createItem(collection: "gdates", data: {nope: "x"}) { id } }', 'Unknown field nope.'],
+]);

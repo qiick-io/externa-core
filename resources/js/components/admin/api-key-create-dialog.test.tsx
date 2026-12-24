@@ -12,6 +12,7 @@ vi.mock('react-i18next', () => ({
 vi.mock('@/routes/api-keys', () => ({
     default: {
         store: { url: () => '/store' },
+        owners: { url: () => '/owners' },
         effectiveAccess: { url: () => '/effective-access' },
     },
 }));
@@ -33,8 +34,12 @@ function renderDialog(roleNames: string[]) {
     render(
         <ApiKeyCreateDialog
             roles={roleNames.map((name, index) => ({ id: index + 1, name }))}
-            owners={[{ id: 1, name: 'Ada', email: 'ada@example.com' }]}
-            currentUserId={1}
+            defaultOwner={{
+                id: 1,
+                first_name: 'Ada',
+                last_name: null,
+                email: 'ada@example.com',
+            }}
             grantableScopes={['collections:read']}
             expiryDays={{ default: 90, maximum: 365 }}
             timeZone="UTC"

@@ -18,6 +18,9 @@ class AiActivityLogger
 {
     private const MAX_TEXT_LENGTH = 4000;
 
+    /** The encoded size of one part of an entry, such as the tool input, in bytes. */
+    private const int MAX_PART_BYTES = 65_536;
+
     /**
      * Log an AI prompt to the activity log. These rows are what the daily prompt cap counts.
      *
@@ -29,10 +32,11 @@ class AiActivityLogger
             ->causedBy($user)
             ->useLog('ai')
             ->event('ai_prompt')
-            ->withProperties(array_merge([
+            ->withProperties(self::bounded([
                 'conversation_id' => $conversationId,
-                'prompt' => self::truncate($prompt),
-            ], $extra))
+                'prompt' => $prompt,
+                ...$extra,
+            ]))
             ->log('AI prompt');
     }
 
@@ -50,12 +54,12 @@ class AiActivityLogger
             ->causedBy($user)
             ->useLog('ai')
             ->event('ai_response')
-            ->withProperties([
+            ->withProperties(self::bounded([
                 'conversation_id' => $conversationId,
-                'response' => self::truncate($response),
+                'response' => $response,
                 'provider' => $provider,
                 'model' => $model,
-            ])
+            ]))
             ->log('AI response');
     }
 
@@ -78,15 +82,16 @@ class AiActivityLogger
             ->causedBy($user)
             ->useLog('ai')
             ->event('ai_tool')
-            ->withProperties(array_merge([
+            ->withProperties(self::bounded([
                 'authorising_key_id' => self::currentApiKeyId(),
                 ...array_filter(['oauth_client_name' => self::currentOAuthClientName()]),
                 'tool' => $tool,
                 'input' => $redacted,
-                'result' => self::truncate($result),
+                'result' => $result,
                 'conversation_id' => $conversationId,
                 'failed' => $failed,
-            ], $extra))
+                ...$extra,
+            ]))
             ->log($failed ? 'AI tool failed' : 'AI tool');
     }
 
@@ -144,7 +149,7 @@ class AiActivityLogger
         $logger = activity()
             ->useLog('ai')
             ->event('ai_tool')
-            ->withProperties(array_merge([
+            ->withProperties(self::bounded([
                 'authorising_key_id' => self::currentApiKeyId(),
                 ...array_filter(['oauth_client_name' => self::currentOAuthClientName()]),
                 'tool' => $tool,
@@ -158,10 +163,11 @@ class AiActivityLogger
                 // key, and an API key cannot approve. The flag keeps it visible in the audit trail.
                 'is_self_approval' => $approver !== null && $actor !== null && $actor->is($approver),
                 'pending_id' => $pendingId,
-                'result' => $result !== null ? self::truncate($result) : null,
+                'result' => $result,
                 'conversation_id' => $conversationId,
                 'failed' => in_array($status, ['denied', 'failed', 'rejected', 'expired'], true),
-            ], $extra));
+                ...$extra,
+            ]));
 
         if ($actor instanceof User) {
             $logger->causedBy($actor);
@@ -185,12 +191,40 @@ class AiActivityLogger
             ->performedOn($subject)
             ->useLog('ai')
             ->event('ai_mutation')
-            ->withProperties(array_merge([
+            ->withProperties(self::bounded([
                 'via' => 'ai',
                 'conversation_id' => $conversationId,
                 'action' => $action,
-            ], $extra))
+                ...$extra,
+            ]))
             ->log('AI mutation: '.$action);
+    }
+
+    /**
+     * Keep an entry small whatever the caller sent: a tool argument can hold megabytes, and MySQL
+     * cannot sort such rows when an account erasure reads the log.
+     *
+     * @param  array<string, mixed>  $properties
+     * @return array<string, mixed>
+     */
+    private static function bounded(array $properties): array
+    {
+        return array_map(function (mixed $value): mixed {
+            if (is_string($value)) {
+                return self::truncate($value);
+            }
+
+            if (! is_array($value)) {
+                return $value;
+            }
+
+            array_walk_recursive($value, function (mixed &$leaf): void {
+                $leaf = is_string($leaf) ? self::truncate($leaf) : $leaf;
+            });
+            $bytes = strlen((string) json_encode($value, JSON_INVALID_UTF8_SUBSTITUTE));
+
+            return $bytes > self::MAX_PART_BYTES ? ['truncated' => true, 'bytes' => $bytes] : $value;
+        }, $properties);
     }
 
     private static function truncate(string $text): string

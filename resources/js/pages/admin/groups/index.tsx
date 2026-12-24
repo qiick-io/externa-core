@@ -303,7 +303,7 @@ export default function AdminGroupsIndex({
                 />
             ),
             cell: ({ row }) => (
-                <span className="inline-flex min-w-0 items-center gap-2">
+                <span className="flex min-w-0 items-center gap-2">
                     <Avatar size="sm" data-test="group-avatar" aria-hidden>
                         <AvatarFallback
                             className={cn(

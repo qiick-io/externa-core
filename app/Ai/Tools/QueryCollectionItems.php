@@ -60,7 +60,7 @@ class QueryCollectionItems implements Tool
             $this->applyAiItemFilter($collection, $query);
             $assembler = app(CollectionItemValuesAssemblerService::class);
             $limit = min(max($request->integer('limit', 25), 1), 100);
-            $rows = $query->latest('id')->limit($limit)->get()->map(
+            $rows = $query->with(['collection.fields', 'fieldValues'])->latest('id')->limit($limit)->get()->map(
                 function (CollectionItem $item) use ($assembler, $collection): array {
                     $data = $this->stripAiItemData($collection, $assembler->assemble($item));
 
@@ -70,7 +70,7 @@ class QueryCollectionItems implements Tool
 
             return json_encode([
                 'collection_id' => $collection->id,
-                'columns' => ['id', ...$collection->fields->pluck('name')->all()],
+                'columns' => ['id', ...$this->readableAiFields($collection)->pluck('name')->all()],
                 'rows' => $rows,
             ], JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE) ?: '{}';
         });
