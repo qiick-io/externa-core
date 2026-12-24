@@ -3,6 +3,7 @@
 use App\Enums\PermissionEnum;
 use App\Models\User;
 use Database\Seeders\PermissionSeeder;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\RateLimiter;
 use Laravel\Fortify\Features;
 
@@ -75,7 +76,7 @@ test('users can logout', function () {
 test('users are rate limited', function () {
     $user = User::factory()->create();
 
-    RateLimiter::increment(md5('login'.implode('|', [$user->email, '127.0.0.1'])), amount: 5);
+    RateLimiter::increment(md5('login'.implode('|', ['user:'.$user->id, '127.0.0.1'])), amount: 5);
 
     $response = $this->post(route('login.store'), [
         'email' => $user->email,
@@ -84,3 +85,15 @@ test('users are rate limited', function () {
 
     $response->assertTooManyRequests();
 });
+
+test('spellings the database matches to one account share its sign-in limit', function () {
+    $user = User::factory()->create(['email' => 'known@example.com']);
+    $attempt = fn (string $email) => $this->post(route('login.store'), ['email' => $email, 'password' => 'wrong-password']);
+
+    // utf8mb4_unicode_ci ignores a zero-width space.
+    foreach (range(1, 5) as $position) {
+        $attempt(substr_replace($user->email, "\u{200B}", $position, 0))->assertRedirect();
+    }
+
+    $attempt($user->email)->assertTooManyRequests();
+})->skip(fn (): bool => DB::getDriverName() !== 'mysql', 'Only the MySQL collation matches these spellings.');

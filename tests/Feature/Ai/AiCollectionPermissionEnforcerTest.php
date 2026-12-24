@@ -169,6 +169,8 @@ test('AI item tools honor item_filter and field deny like HTTP', function () {
         'limit' => 50,
     ])), true);
 
+    expect($queried['columns'] ?? null)->toBe(['id', 'title']);
+
     $queryIds = collect($queried['rows'] ?? [])->pluck('id')->all();
     expect($queryIds)->toContain($published->id)->not->toContain($draft->id);
 

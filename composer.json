@@ -29,7 +29,7 @@
         "azure-oss/storage-blob-laravel": "^2.2",
         "inertiajs/inertia-laravel": "^3.0",
         "laravel/ai": "^1.4.2",
-        "laravel/fortify": "^1.44",
+        "laravel/fortify": "^1.45",
         "laravel/framework": "^13.44.1",
         "laravel/horizon": "^5.51",
         "laravel/mcp": "^1.3",
