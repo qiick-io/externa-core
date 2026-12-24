@@ -579,6 +579,20 @@ class CollectionItemQueryService
         string $driver,
         callable $rowsForField,
     ): void {
+        if (is_array($itemFilter['_and'] ?? null)) {
+            foreach ($itemFilter['_and'] as $candidate) {
+                if (! is_array($candidate)) {
+                    $query->whereRaw('1 = 0');
+
+                    return;
+                }
+
+                $this->applyPermissionGroups($query, $collection, $candidate, $locale, $driver, $rowsForField);
+            }
+
+            return;
+        }
+
         $groups = CollectionPermissionRulesService::itemFilterRuleGroups($itemFilter);
         if (in_array([], $groups, true)) {
             return;

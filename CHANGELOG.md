@@ -26,6 +26,7 @@ Version source of truth: `composer.json` `version` (mirrored in `package.json`).
 - **File names in ZIP downloads.** File and folder names with slashes, control characters, `.` or `..` are refused. ZIP downloads write every name, also one stored earlier, as a relative name that is safe on every system, and number duplicates instead of replacing a file. Before, an archive could contain an entry that some unzip tools write outside the target folder.
 - **Email addresses in chat.** Chat shows and searches email addresses only for people who may list users. For others, a person without a name appears by number. This covers suggestions, the directory, threads, reactions, search, notifications and live updates.
 - **Values of hidden fields.** Item and singleton pages, revisions, item drafts in the activity log, chat titles and "Preview as role" no longer send the values of fields the person may not read. Before, only the form hid them. Sorting, the calendar, similarity search, import matching, item counts in assistant answers and field conversion no longer reveal them indirectly.
+- **Item filters of API keys.** When the role of an API key and the owner of the key both have an item filter, both now apply. Before, only the owner's filter did, so the key could read, change and delete items outside the filter of its own role.
 - **Several roles.** Field and item rules of a person's roles are combined per action, so a role that may only change items no longer widens what the person can read.
 
 ### Upgrade notes

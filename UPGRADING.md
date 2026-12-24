@@ -85,6 +85,8 @@ Before, the global permissions were enough for every collection. Super-admins an
 
 A key whose role may create or change items but not read them now gets an empty `data` in the answer.
 
+**Item filters of API keys.** An item must now pass the item filter of the key's role and that of the key's owner. Before, the owner's filter replaced the key's. Integrations can therefore see fewer items after the upgrade. If a key's filter was meant to keep items away from an integration, treat those items as disclosed to it, and check the activity log for changes to them.
+
 **Several roles.** Field and item rules are now combined per action. A role that may only update a collection no longer widens what another role lets the person read, and the other way round. Check people with several roles if they relied on that.
 
 **Field rules now apply on the server to the pages and answers listed here.** Roles whose field rules hide a field could still find its value in the page source of an item, a singleton or a revision, and in item drafts in the activity log. Sorting, the calendar, similarity search, import matching and field conversion could reveal it indirectly. If such a field held secrets, treat them as disclosed to the members of those roles. For these roles, similarity search now compares text only, and the calendar needs a readable date field. Converting a field type is refused for roles with an item filter or without Read and Update on that field, because it reads and rewrites the value of every item.
