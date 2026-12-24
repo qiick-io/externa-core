@@ -17,8 +17,11 @@ use App\Models\User;
 use App\Services\Ai\AiToolExecutorService;
 use App\Services\Api\ApiKeyEffectiveAccessService;
 use App\Services\Collections\CollectionItemValuesAssemblerService;
+use App\Traits\ValidatesMcpArgumentsTrait;
 use Database\Seeders\PermissionSeeder;
+use Illuminate\Validation\ValidationException;
 use Laravel\Ai\Tools\Request;
+use Laravel\Mcp\Request as McpRequest;
 
 /**
  * AI write tools on by default and the schema tools (#766), read as refusals first: what the
@@ -321,4 +324,71 @@ it('builds a collection with fields over MCP, which the item tools then fill', f
         ->and($item['failed'])->toBeFalse()
         ->and(app(CollectionItemValuesAssemblerService::class)->assemble($storedItem))
         ->toMatchArray(['title' => 'Risotto', 'portions' => 4]);
+});
+
+it('refuses an argument of another type instead of casting it to a record id', function (string $tool, array $arguments, string $argument): void {
+    $collection = Collection::factory()->create();
+    $item = $collection->items()->create([]);
+    $this->role->givePermissionTo(PermissionEnum::CanShowFiles->value);
+    $key = schemaMcpKey($this->owner, $this->role, ['scopes' => [ApiKeyScopeEnum::CollectionsWrite->value, ApiKeyScopeEnum::CollectionsRead->value, ApiKeyScopeEnum::FilesRead->value]]);
+    $arguments = json_decode(strtr(json_encode($arguments, JSON_THROW_ON_ERROR), ['"ITEM"' => $item->id, 'COLLECTION' => $collection->id]), true, flags: JSON_THROW_ON_ERROR);
+
+    $answer = schemaMcpTool($key, $tool, $arguments);
+
+    expect($answer['failed'])->toBeTrue()
+        ->and($answer['text'])->toContain("The {$argument} field must be");
+})->with([
+    'list of ids' => ['get_item', ['item_id' => ['ITEM', 2]], 'item id'],
+    'id with more text' => ['list_items', ['collection_id' => 'COLLECTION OR 1=1'], 'collection id'],
+    'object instead of JSON text' => ['create_item', ['collection_id' => 'COLLECTION', 'data_json' => ['title' => 'x']], 'data json'],
+    'text in a list of ids' => ['reorder_fields', ['collection_id' => 'COLLECTION', 'field_ids' => ['1x']], 'field_ids.0'],
+    'file id' => ['get_file', ['file_id' => [1]], 'file id'],
+]);
+
+it('accepts an id sent as text and an empty optional argument', function (): void {
+    $collection = Collection::factory()->create();
+
+    $answer = schemaMcpTool(schemaMcpKey($this->owner, $this->role), 'create_field', [
+        'collection_id' => (string) $collection->id, 'name' => 'title', 'type' => 'string', 'translatable' => null,
+    ]);
+
+    expect($answer['failed'])->toBeFalse()
+        ->and($collection->fields()->pluck('name')->all())->toBe(['title']);
+});
+
+it('accepts a number where the schema asks for text', function (): void {
+    $answer = schemaMcpTool(schemaMcpKey($this->owner, $this->role), 'create_collection', ['name' => 2026]);
+
+    expect($answer['failed'])->toBeFalse()
+        ->and(Collection::query()->sole()->name)->toBe('2026');
+});
+
+it('leaves schema types it does not know unchecked', function (): void {
+    $tool = new class
+    {
+        use ValidatesMcpArgumentsTrait;
+
+        /** @return array<string, mixed> */
+        public function toArray(): array
+        {
+            return ['inputSchema' => ['properties' => [
+                'ratio' => ['type' => 'number'],
+                'options' => ['type' => 'object'],
+                'either' => ['type' => ['string', 'null']],
+                'pairs' => ['type' => 'array', 'items' => ['type' => 'object']],
+                'untyped' => [],
+                'id' => ['type' => 'integer'],
+            ]]];
+        }
+
+        /** @param  array<string, mixed>  $arguments */
+        public function check(array $arguments): void
+        {
+            $this->validateArgumentTypes(new McpRequest($arguments));
+        }
+    };
+
+    $tool->check(['ratio' => 0.5, 'options' => ['a' => 1], 'either' => 'x', 'pairs' => [['a' => 1]], 'untyped' => [1], 'id' => 3]);
+
+    expect(fn () => $tool->check(['id' => [3]]))->toThrow(ValidationException::class);
 });

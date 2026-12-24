@@ -15,6 +15,7 @@ use App\Http\Middleware\EnsureUserHasPermissionMiddleware;
 use App\Http\Middleware\FenceResourceRollbackMiddleware;
 use App\Http\Middleware\HandleAppearance;
 use App\Http\Middleware\HandleInertiaRequests;
+use App\Http\Middleware\IgnoreArrayQueryParametersMiddleware;
 use App\Http\Middleware\RequireVerifiedEmailForFactorEnrollmentMiddleware;
 use App\Http\Middleware\ResolveApiAccessMiddleware;
 use App\Http\Middleware\SelectMemberOrganisationMiddleware;
@@ -91,6 +92,7 @@ $application = Application::configure(basePath: dirname(__DIR__))
 
         $middleware->api(prepend: [FenceResourceRollbackMiddleware::class]);
         $middleware->web(prepend: [FenceResourceRollbackMiddleware::class], append: [
+            IgnoreArrayQueryParametersMiddleware::class,
             'active-browser-user',
             'auth.session',
             HandleAppearance::class,
@@ -106,6 +108,9 @@ $application = Application::configure(basePath: dirname(__DIR__))
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->dontFlash(['setup_token', 'webhook_secret']);
+
+        // An API client gets JSON errors also when it sends no Accept header.
+        $exceptions->shouldRenderJsonWhen(fn (Request $request): bool => $request->is('api/*') || $request->expectsJson());
 
         $exceptions->renderable(
             fn (NotFoundHttpException $exception, Request $request) => RenderNotFoundResponse::render(

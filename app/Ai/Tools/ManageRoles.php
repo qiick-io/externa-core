@@ -527,6 +527,11 @@ class ManageRoles implements Approvable, ClassifiesToolActionsContract, Tool
             return 'Error: You can only grant permissions you hold.';
         }
 
+        $removedNames = $role->permissions()->whereNotIn('name', $names->all())->pluck('name')->map(strval(...))->all();
+        if (! app(EffectivePermissionResolverService::class)->canGrantPermissions($actor, array_values($removedNames))) {
+            return 'Error: You can only remove permissions you hold.';
+        }
+
         if ($actor === null || ! app(DelegatedResourceAccessService::class)->canAddPermissionsToRole($actor, $role, array_values($addedNames))) {
             return 'Error: '.__('You can only grant resource access you hold.');
         }

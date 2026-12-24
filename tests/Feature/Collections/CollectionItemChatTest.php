@@ -282,6 +282,26 @@ test('add-to-field writes the transferred file id onto an image field', function
         ->and($assembled['hero'])->toBe($fileId);
 });
 
+test('add-to-field does not answer with the value of a field the person cannot read', function () {
+    ['user' => $user, 'collection' => $collection, 'item' => $item] = chatKitchen([PermissionEnum::CanCreateFiles->value]);
+    $hero = CollectionField::factory()->create(['collection_id' => $collection->id, 'name' => 'hero', 'type' => FieldTypeEnum::Files]);
+    $item->fieldValues()->create(['field_id' => $hero->id, 'position' => 0, 'value' => 987654]);
+    $role = $user->roles()->firstOrFail();
+    grantRoleActions($role, $collection, [CollectionPermissionActionEnum::Read, CollectionPermissionActionEnum::Update]);
+    CollectionPermission::query()->where('role_id', $role->id)->get()
+        ->each->update(['rules' => ['fields' => ['hero' => ['read' => false, 'create' => false, 'update' => true]]]]);
+    app(CollectionPermissionGuardService::class)->forget($role->id);
+    $this->actingAs($user->fresh());
+
+    $upload = $this->postJson(route('collections.items.chat.attachments.store', [$collection, $item]), ['file' => UploadedFile::fake()->createWithContent('a.pdf', '%PDF-1.4')])
+        ->assertCreated()->json('attachment');
+    $this->postJson(route('collections.items.chat.store', [$collection, $item]), ['body' => 'file', 'attachment_ids' => [$upload['id']]])->assertCreated();
+    $response = $this->postJson(route('collections.items.chat.attachments.add-to-field', [$collection, $item, $upload['id']]), ['field' => 'hero']);
+
+    expect($response->assertOk()->assertJsonPath('field', 'hero')->assertJsonPath('value', null)->getContent())->not->toContain('987654')
+        ->and(app(CollectionItemValuesAssemblerService::class)->assemble($item->fresh())['hero'])->toHaveCount(2)->toContain(987654);
+});
+
 test('add-to-field appends onto a files field', function () {
     ['user' => $user, 'collection' => $collection, 'item' => $item] = chatKitchen([
         PermissionEnum::CanCreateFiles->value,

@@ -7,6 +7,8 @@ namespace App\Actions\Users;
 use App\Models\Activity;
 use App\Services\Activity\ActivityAnonymiserService;
 use App\Services\Users\UserErasureService;
+use Closure;
+use Illuminate\Database\MySqlConnection;
 use Qiick\Audit\Data\ErasureSubjectData;
 use Qiick\Audit\Data\MorphReferenceData;
 use Qiick\Audit\Erasure\AuditEraser;
@@ -18,6 +20,8 @@ use Qiick\Audit\Erasure\AuditEraser;
  */
 final class EraseUserActivityAction
 {
+    private const int SORT_BUFFER_BYTES = 134_217_728;
+
     public function __construct(private readonly ActivityAnonymiserService $anonymiser) {}
 
     /**
@@ -25,6 +29,37 @@ final class EraseUserActivityAction
      * @return int|null the entries changed, or null while a legal hold keeps some of them
      */
     public function execute(array $subject): ?int
+    {
+        return $this->withLargeSortBuffer(fn (): ?int => $this->erase($subject));
+    }
+
+    /**
+     * MySQL sorts the scanned entries together with their JSON columns and stops with error 1038
+     * when a few of them do not fit in the sort buffer, 256 KB by default. MySQL allocates the
+     * larger buffer only as far as a sort needs it. MariaDB sorts large columns by reference.
+     *
+     * @param  Closure(): (int|null)  $erase
+     */
+    private function withLargeSortBuffer(Closure $erase): ?int
+    {
+        $connection = (new Activity)->getConnection();
+
+        if (! $connection instanceof MySqlConnection || $connection->isMaria()) {
+            return $erase();
+        }
+
+        $previousBytes = (int) $connection->scalar('select @@session.sort_buffer_size', useReadPdo: false);
+        $connection->statement('set session sort_buffer_size = '.max($previousBytes, self::SORT_BUFFER_BYTES));
+
+        try {
+            return $erase();
+        } finally {
+            $connection->statement('set session sort_buffer_size = '.$previousBytes);
+        }
+    }
+
+    /** @param  ErasureSubject  $subject */
+    private function erase(array $subject): ?int
     {
         $anonymiser = $this->anonymiser->withOwnedValues($subject['ownedValues'] ?? [], $subject['lastActivityId'] ?? 0);
         $eraser = new AuditEraser($anonymiser);
@@ -58,7 +93,7 @@ final class EraseUserActivityAction
         );
 
         return Activity::query()->toBase()->where('retain_until', '>', now('UTC'))->where('is_erasure_record', false)
-            ->lazyById()
+            ->lazyById(ActivityAnonymiserService::SCAN_PAGE_SIZE)
             ->contains(fn (\stdClass $entry): bool => $anonymiser->concerns($entry, $person, $publicIds));
     }
 }

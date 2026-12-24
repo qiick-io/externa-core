@@ -106,6 +106,10 @@ final class RolePolicy
             return Response::deny(__('This role cannot be deleted.'));
         }
 
+        if (! $this->permissionResolver->canGrantPermissions($user, array_values($role->permissions()->pluck('name')->map(strval(...))->all()))) {
+            return Response::deny(__('You can only remove permissions you hold.'));
+        }
+
         if ($user !== null && ! $this->canManageResourceGrants($user, $role)) {
             return Response::deny(__('You can only grant resource access you hold.'));
         }
