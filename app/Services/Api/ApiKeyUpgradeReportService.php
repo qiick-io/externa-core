@@ -126,16 +126,16 @@ final class ApiKeyUpgradeReportService
                     continue;
                 }
 
-                $keyRules = $this->collectionPermissions->rulesFor($key->role_id, $collection->id);
-                $ownerRules = $this->collectionPermissions->rulesForUser($key->owner, $collection->id);
+                $keyRules = $this->collectionPermissions->rulesFor($key->role_id, $collection->id, CollectionPermissionActionEnum::Read);
+                $ownerRules = $this->collectionPermissions->rulesForUser($key->owner, $collection->id, CollectionPermissionActionEnum::Read);
                 $keyFilter = $keyRules['item_filter'] ?? null;
                 $ownerFilter = $ownerRules['item_filter'] ?? null;
                 if ($keyFilter === null && $ownerFilter === null) {
                     continue;
                 }
 
-                $legacyOwnerRules = $this->collectionPermissions->rulesForUser($key->owner, $collection->id, isLegacy: true);
-                $legacyKeyRules = $this->collectionPermissions->rulesFor($key->role_id, $collection->id, isLegacy: true);
+                $legacyOwnerRules = $this->collectionPermissions->rulesForUser($key->owner, $collection->id, CollectionPermissionActionEnum::Read, isLegacy: true);
+                $legacyKeyRules = $this->collectionPermissions->rulesFor($key->role_id, $collection->id, CollectionPermissionActionEnum::Read, isLegacy: true);
                 $legacyFilter = $legacyOwnerRules['item_filter'] ?? $legacyKeyRules['item_filter'] ?? null;
                 $lost = $this->itemImpact->rowsLost($collection, $legacyFilter, [$keyFilter, $ownerFilter]);
 
@@ -188,7 +188,7 @@ final class ApiKeyUpgradeReportService
                 if (! $this->permissionEnforcer->allowsCollectionAction($request, $collection, $action)) {
                     yield [...$entry, 'actionLost' => true];
                 } elseif ($action !== CollectionPermissionActionEnum::Delete) {
-                    $filter = $this->permissionEnforcer->credentialWriteFilter($collection, $request);
+                    $filter = $this->permissionEnforcer->credentialWriteFilter($collection, $request, $action);
                     if ($filter !== null) {
                         yield [...$entry, 'filter' => $filter];
                     }

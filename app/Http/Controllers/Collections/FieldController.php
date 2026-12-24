@@ -14,9 +14,11 @@ use App\Http\Requests\Collections\UpdateFieldRequest;
 use App\Models\Collection;
 use App\Models\CollectionField;
 use App\Services\Collections\CollectionFieldStorageShapeService;
+use App\Services\Collections\CollectionItemOptionsService;
 use App\Services\Collections\FieldPacks\FieldPackRegistryService;
 use App\Traits\AssertsFieldBelongsToCollectionTrait;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -32,7 +34,7 @@ class FieldController extends Controller
     /**
      * Render the field builder for a collection.
      */
-    public function index(Collection $collection): Response
+    public function index(Request $request, Collection $collection, CollectionItemOptionsService $collectionItemOptions): Response
     {
         $collection->load(['fields' => fn ($q) => $q->ordered()]);
 
@@ -46,11 +48,10 @@ class FieldController extends Controller
             );
         });
 
-        $relatedCollections = Collection::query()
-            ->active()
-            ->whereKeyNot($collection->id)
-            ->ordered()
-            ->get(['id', 'name', 'slug']);
+        $relatedCollections = array_values(array_filter(
+            $collectionItemOptions->collectionsForSelect($request),
+            static fn (array $related): bool => $related['id'] !== $collection->id,
+        ));
 
         return Inertia::render('collections/collections/fields', [
             'collection' => $collection,

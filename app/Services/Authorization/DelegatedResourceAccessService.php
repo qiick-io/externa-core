@@ -54,19 +54,18 @@ final readonly class DelegatedResourceAccessService
                 return false;
             }
 
-            $authority = $this->collections->rulesForUser($actor, $collectionId);
-            $proposed = $target !== null
-                ? $this->collections->rulesForUser($target, $collectionId)
-                : $this->rules->merge(array_values(array_filter(
-                    array_map(fn (int $roleId): ?array => $this->collections->rulesFor($roleId, $collectionId), $roleIds),
-                )));
+            foreach (array_keys(array_filter($actions)) as $action) {
+                // Per action: broad update rules are no authority to grant broad reading.
+                $grantedAction = CollectionPermissionActionEnum::from($action);
+                $authority = $this->collections->rulesForUser($actor, $collectionId, $grantedAction);
+                $proposed = $target !== null
+                    ? $this->collections->rulesForUser($target, $collectionId, $grantedAction)
+                    : $this->rules->merge(array_values(array_filter(
+                        array_map(fn (int $roleId): ?array => $this->collections->rulesFor($roleId, $collectionId, $grantedAction), $roleIds),
+                    )));
 
-            if ($authority === null || $proposed === null || ! $this->coversRules($authority, $proposed)) {
-                return false;
-            }
-
-            foreach ($actions as $action => $isAllowed) {
-                if ($isAllowed && ! $this->allowsCollectionAction($actor, $actorMatrix, $collectionId, $action)) {
+                if ($authority === null || $proposed === null || ! $this->coversRules($authority, $proposed)
+                    || ! $this->allowsCollectionAction($actor, $actorMatrix, $collectionId, $action)) {
                     return false;
                 }
             }
@@ -106,13 +105,20 @@ final readonly class DelegatedResourceAccessService
                 $bundle = $this->source->bundleForRole($roleId);
                 foreach ($bundle['matrix'] as $collectionId => $roleActions) {
                     $actions[$collectionId] = ($actions[$collectionId] ?? []) + $roleActions;
-                    $rules[$collectionId][] = $this->rules->normalize($bundle['rules'][$collectionId] ?? null);
+                    foreach (array_keys(array_filter($roleActions)) as $action) {
+                        $rules[$collectionId][$action][] = $this->rules->forAction(
+                            $this->rules->normalize($bundle['rules'][$collectionId] ?? null),
+                            CollectionPermissionActionEnum::from($action),
+                        );
+                    }
                 }
             }
 
             $mergedRules = [];
-            foreach ($rules as $collectionId => $sets) {
-                $mergedRules[$collectionId] = $this->rules->merge($sets) ?? $this->rules->normalize(null);
+            foreach ($rules as $collectionId => $setsByAction) {
+                foreach ($setsByAction as $action => $sets) {
+                    $mergedRules[$collectionId][$action] = $this->rules->merge($sets) ?? $this->rules->normalize(null);
+                }
             }
 
             return new EffectiveDelegatedAccessData(
@@ -191,7 +197,7 @@ final readonly class DelegatedResourceAccessService
 
         return in_array($action, $access->unscopedActions, true)
             || ($collectionId !== null && ($access->collectionActions[$collectionId][$action] ?? false)
-                && $this->coversRules($access->collectionRules[$collectionId], $after->collectionRules[$collectionId]));
+                && $this->coversRules($access->collectionRules[$collectionId][$action], $after->collectionRules[$collectionId][$action]));
     }
 
     /**
@@ -231,8 +237,9 @@ final readonly class DelegatedResourceAccessService
 
                 $hasGrant = true;
                 $collection = Collection::query()->find((int) $collectionId);
-                $authority = $this->collections->rulesForUser($actor, (int) $collectionId);
-                $rules = $this->rules->normalize(is_array($proposed['rules'] ?? null) ? $proposed['rules'] : null);
+                $grantedAction = CollectionPermissionActionEnum::from($action);
+                $authority = $this->collections->rulesForUser($actor, (int) $collectionId, $grantedAction);
+                $rules = $this->rules->forAction($this->rules->normalize(is_array($proposed['rules'] ?? null) ? $proposed['rules'] : null), $grantedAction);
                 if ($collection === null || ! $this->organisations->canAccess($actor, $collection->organisation_id)
                     || ! $this->allowsCollectionAction($actor, $actorMatrix, (int) $collectionId, $action)
                     || $authority === null || ! $this->coversRules($authority, $rules)) {

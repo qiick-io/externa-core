@@ -20,6 +20,7 @@ use App\Services\Collections\CollectionPacks\CollectionPackRegistryService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
+use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -136,14 +137,15 @@ class ContentCollectionController extends Controller
 
         $first = $collection->items()->with(['collection' => fn ($q) => $q->with(['fields' => fn ($fq) => $fq->ordered()])])->first();
         if ($first instanceof CollectionItem) {
-            $singletonRawData = $this->collectionItemValuesAssembler->assemble($first);
+            Gate::forUser($request->user())->authorize('view', [$first, $collection]);
+            $singletonRawData = $this->permissionEnforcer->stripData($request, $collection, $this->collectionItemValuesAssembler->assemble($first));
         }
 
         return Inertia::render('collections/collections/show', [
             'collection' => $collection,
             'singletonRawData' => $singletonRawData,
             'singletonUpdatedAt' => $first?->updated_at?->toIso8601String(),
-            'relatedCollections' => $this->collectionItemOptionsService->collectionsForSelect(),
+            'relatedCollections' => $this->collectionItemOptionsService->collectionsForSelect($request),
             'fieldGrants' => $this->permissionEnforcer->fieldGrantsForForm($request, $collection),
         ]);
     }

@@ -34,7 +34,7 @@ beforeEach(function (): void {
 
     $this->filteredRole = Role::factory()->create(['name' => 'item-policy-'.uniqid()]);
     $this->filteredRole->givePermissionTo(PermissionEnum::CanShowCollections->value, PermissionEnum::CanEditCollections->value);
-    foreach ([CollectionPermissionActionEnum::Read, CollectionPermissionActionEnum::Update] as $action) {
+    foreach ([CollectionPermissionActionEnum::Read, CollectionPermissionActionEnum::Update, CollectionPermissionActionEnum::Delete] as $action) {
         CollectionPermission::query()->create([
             'role_id' => $this->filteredRole->id,
             'collection_id' => $this->posts->id,

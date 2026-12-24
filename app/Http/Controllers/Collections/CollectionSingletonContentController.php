@@ -39,7 +39,7 @@ class CollectionSingletonContentController extends Controller
             $incoming = [];
         }
 
-        $wasCreated = $upsertSingletonContent->execute($collection, $incoming);
+        $wasCreated = $upsertSingletonContent->execute($request, $collection, $incoming);
 
         return redirect()->route('collections.show', $collection)
             ->with('success', $wasCreated ? __('Content saved.') : __('Content updated.'));

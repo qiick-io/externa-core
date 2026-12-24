@@ -15,9 +15,7 @@ use App\Services\Uploads\MimeTypeValidatorService;
 use App\Services\Uploads\SafeUploadMimeService;
 use App\Services\Webhooks\OutboundWebhookDispatcherService;
 use Illuminate\Http\UploadedFile;
-use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -29,91 +27,78 @@ class FileUploadService
     public function __construct(
         private readonly FileStorageService $storage,
         private readonly FileTreeService $tree,
+        private readonly FilePrivacyDiskService $privacyDisks,
         private readonly ProjectAppearanceService $appearance,
     ) {}
 
     /**
      * Store an uploaded file, deduplicate by hash when possible, and link a version row.
      *
-     * Side effects: writes the bytes to the disk (deleted again on failure), queues a thumbnail
-     * warm-up for images and dispatches the `file.created` webhook.
+     * Side effects: writes the bytes to the disk (removed when the rows are rolled back), queues a
+     * thumbnail warm-up for images and dispatches the `file.created` webhook.
      *
      * @throws ValidationException When the upload is unreadable or its type is not allowed
      */
     public function uploadFile(UploadedFile $uploadedFile, ?int $parentId = null, ?string $disk = null, ?string $name = null): File
     {
-        $disk = $this->resolveUploadDisk($disk, $parentId);
         $fileName = PlainTextSanitizerService::sanitize($name ?? $uploadedFile->getClientOriginalName()) ?? '';
         $field = $name !== null ? 'name' : 'file';
+        SafeFileNameService::assertAllowed($fileName, $field);
         $absolutePath = $this->absolutePathOfUpload($uploadedFile, $field);
         $sniffed = MimeTypeValidatorService::assertAllowedPath($fileName, $absolutePath, $field);
         $mimeType = SafeUploadMimeService::assertFilePoolAllowed($fileName, $sniffed, $field);
-        $fileHash = $this->hashPathSha256($absolutePath);
-        $size = $uploadedFile->getSize() ?: 0;
-        $storagePath = $this->storage->generateStoragePath($fileName, $disk);
-        $storedPath = null;
 
-        try {
-            $storedPath = Storage::disk($disk)->putFileAs(
-                dirname($storagePath),
-                $uploadedFile,
-                basename($storagePath)
-            );
+        $file = DB::transaction(fn (): File => $this->createFile(
+            $absolutePath,
+            $fileName,
+            $mimeType,
+            $this->hashPathSha256($absolutePath),
+            $uploadedFile->getSize() ?: 0,
+            $parentId,
+            $disk,
+        ));
 
-            [$width, $height, $meta] = $this->extractImageMeta(
-                $disk,
-                $storedPath,
-                $mimeType,
-                $this->imageMetaContent($disk, $storedPath),
-            );
+        $this->dispatchThumbnailWarmup($file);
+        app(OutboundWebhookDispatcherService::class)->dispatchFile('file.created', $file);
 
-            $file = DB::transaction(function () use ($parentId, $disk, $fileName, $mimeType, $size, $width, $height, $meta, $storedPath, $fileHash) {
-                $version = $this->resolveOrCreateVersion($disk, $storedPath, $fileHash, $mimeType, $size, $width, $height, $meta);
+        return $file;
+    }
 
-                $file = File::query()->create([
-                    'parent_id' => $parentId,
-                    'name' => $fileName,
-                    'type' => FileTypeEnum::File,
-                    'path' => '/'.$fileName,
-                    'disk' => $version->disk,
-                    'storage_path' => $version->storage_path,
-                    'mime_type' => $mimeType,
-                    'extension' => pathinfo($fileName, PATHINFO_EXTENSION) ?: null,
-                    'size' => $size,
-                    'width' => $width,
-                    'height' => $height,
-                    'meta' => $meta,
-                    'hash' => $fileHash,
-                ]);
+    /**
+     * Store a local file on the disk that matches the folder's privacy, and create its rows. Runs
+     * in the caller's transaction, which keeps that privacy from changing until it commits.
+     */
+    public function createFile(string $localPath, string $fileName, ?string $mimeType, string $hash, int $size, ?int $parentId, ?string $disk): File
+    {
+        $disk = FilesDiskService::forEffectivePrivacy($this->privacyDisks->lockInheritedPrivacy($parentId), $disk);
+        [$width, $height, $meta] = $this->extractImageMeta($localPath, $mimeType);
 
-                $version->file_id = $file->id;
-                $version->save();
+        $file = File::query()->create([
+            'parent_id' => $parentId,
+            'name' => $fileName,
+            'type' => FileTypeEnum::File,
+            'path' => '/'.$fileName,
+            'disk' => $disk,
+            'storage_path' => $this->storage->store($localPath, $fileName, $hash, $disk),
+            'mime_type' => $mimeType,
+            'extension' => pathinfo($fileName, PATHINFO_EXTENSION) ?: null,
+            'size' => $size,
+            'width' => $width,
+            'height' => $height,
+            'meta' => $meta,
+            'hash' => $hash,
+        ]);
+        $file->current_version_id = $this->createVersion($file)->id;
+        $file->path = $this->tree->calculatePath($file);
+        $file->save();
 
-                $file->current_version_id = $version->id;
-                $file->path = $this->tree->calculatePath($file);
-                $file->save();
-
-                $this->dispatchThumbnailWarmup($file);
-
-                return $file;
-            });
-
-            app(OutboundWebhookDispatcherService::class)->dispatchFile('file.created', $file);
-
-            return $file;
-        } catch (\Throwable $e) {
-            if ($storedPath !== null) {
-                Storage::disk($disk)->delete($storedPath);
-            }
-
-            throw $e;
-        }
+        return $file;
     }
 
     /**
      * Replace file bytes in storage and register a new version row.
      *
-     * Side effects: clears cached transforms, writes the new bytes (deleted again on failure),
+     * Side effects: clears cached transforms, writes the new bytes (removed on failure),
      * queues a thumbnail warm-up for images and dispatches the `file.updated` webhook.
      *
      * @throws \InvalidArgumentException When the target is not a file
@@ -132,84 +117,35 @@ class FileUploadService
         $this->assertBrandingReplacementIsNotSvg($file, $originalName, $mimeType);
         $fileHash = $this->hashPathSha256($absolutePath);
 
-        app(FileTransformService::class)->clearTransforms($file);
+        $replaced = DB::transaction(function () use ($file, $absolutePath, $mimeType, $fileHash, $uploadedFile): File {
+            $file = $this->privacyDisks->lock($file);
+            app(FileTransformService::class)->clearTransforms($file);
+            // The replaced bytes stay as an earlier version: they follow the file's privacy as well.
+            $this->privacyDisks->reconcile($file);
+            $disk = FilesDiskService::forEffectivePrivacy($file->isEffectivelyPrivate(), $file->disk);
+            [$width, $height, $meta] = $this->extractImageMeta($absolutePath, $mimeType);
 
-        $size = $uploadedFile->getSize() ?: 0;
-        $storagePath = $this->storage->generateStoragePath($file->name, $file->disk);
-        $storedPath = null;
+            $file->forceFill([
+                'disk' => $disk,
+                'storage_path' => $this->storage->store($absolutePath, $file->name, $fileHash, $disk),
+                'mime_type' => $mimeType,
+                'extension' => pathinfo($file->name, PATHINFO_EXTENSION) ?: null,
+                'size' => $uploadedFile->getSize() ?: 0,
+                'width' => $width,
+                'height' => $height,
+                'meta' => $meta,
+                'hash' => $fileHash,
+            ]);
+            $file->current_version_id = $this->createVersion($file)->id;
+            $file->save();
 
-        try {
-            $storedPath = Storage::disk($file->disk)->putFileAs(
-                dirname($storagePath),
-                $uploadedFile,
-                basename($storagePath)
-            );
+            return $file->fresh(['tags']);
+        });
 
-            [$width, $height, $meta] = $this->extractImageMeta(
-                $file->disk,
-                $storedPath,
-                $mimeType,
-                $this->imageMetaContent($file->disk, $storedPath),
-            );
+        $this->dispatchThumbnailWarmup($replaced);
+        app(OutboundWebhookDispatcherService::class)->dispatchFile('file.updated', $replaced);
 
-            $replaced = DB::transaction(function () use ($file, $storedPath, $fileHash, $mimeType, $size, $width, $height, $meta) {
-                $version = $this->resolveOrCreateVersion(
-                    $file->disk,
-                    $storedPath,
-                    $fileHash,
-                    $mimeType,
-                    $size,
-                    $width,
-                    $height,
-                    $meta,
-                );
-
-                $version->file_id = $file->id;
-                $version->save();
-
-                $file->storage_path = $version->storage_path;
-                $file->disk = $version->disk;
-                $file->mime_type = $mimeType;
-                $file->extension = pathinfo($file->name, PATHINFO_EXTENSION) ?: null;
-                $file->size = $size;
-                $file->width = $width;
-                $file->height = $height;
-                $file->meta = $meta;
-                $file->hash = $fileHash;
-                $file->current_version_id = $version->id;
-                $file->save();
-
-                $this->dispatchThumbnailWarmup($file);
-
-                return $file->fresh(['tags']);
-            });
-
-            app(OutboundWebhookDispatcherService::class)->dispatchFile('file.updated', $replaced);
-
-            return $replaced;
-        } catch (\Throwable $exception) {
-            if ($storedPath !== null) {
-                Storage::disk($file->disk)->delete($storedPath);
-            }
-
-            throw $exception;
-        }
-    }
-
-    /**
-     * Resolve upload disk from FILES_DISK / caller, then map privacy for local assets.
-     */
-    public function resolveUploadDisk(?string $disk, ?int $parentId): string
-    {
-        $disk ??= FilesDiskService::default();
-
-        $parentPrivate = false;
-        if ($parentId !== null) {
-            $parent = File::query()->find($parentId);
-            $parentPrivate = $parent?->isEffectivelyPrivate() ?? false;
-        }
-
-        return FilesDiskService::forEffectivePrivacy($parentPrivate, $disk);
+        return $replaced;
     }
 
     /**
@@ -247,104 +183,29 @@ class FileUploadService
     }
 
     /**
-     * Image meta payload for extractImageMeta: empty on local disks (uses path);
-     * remote disks still need bytes for getimagesizefromstring.
-     */
-    public function imageMetaContent(string $disk, string $path): string
-    {
-        if ($this->isLocalDisk($disk)) {
-            return '';
-        }
-
-        $contents = Storage::disk($disk)->get($path);
-
-        return is_string($contents) ? $contents : '';
-    }
-
-    /**
      * Width, height and `meta.dimensions` for images; failures are reported, never thrown.
      *
      * @return array{0: ?int, 1: ?int, 2: array<string, mixed>}
      */
-    public function extractImageMeta(string $disk, string $path, ?string $mimeType, string $content): array
+    private function extractImageMeta(string $localPath, ?string $mimeType): array
     {
-        $width = null;
-        $height = null;
-        $meta = [];
-
         if (! $mimeType || ! str_starts_with($mimeType, 'image/')) {
-            return [$width, $height, $meta];
+            return [null, null, []];
         }
 
-        try {
-            if ($this->isLocalDisk($disk)) {
-                $imagePath = Storage::disk($disk)->path($path);
-                if (file_exists($imagePath)) {
-                    $imageInfo = getimagesize($imagePath);
-                }
-            } else {
-                $imageInfo = getimagesizefromstring($content);
-            }
+        $imageInfo = rescue(fn () => getimagesize($localPath), false);
 
-            if (isset($imageInfo) && $imageInfo !== false) {
-                $width = $imageInfo[0];
-                $height = $imageInfo[1];
-                $meta['dimensions'] = ['width' => $width, 'height' => $height];
-            }
-        } catch (\Throwable $exception) {
-            // Ignore image processing failures, but keep them visible.
-            report($exception);
-        }
-
-        return [$width, $height, $meta];
+        return $imageInfo === false
+            ? [null, null, []]
+            : [$imageInfo[0], $imageInfo[1], ['dimensions' => ['width' => $imageInfo[0], 'height' => $imageInfo[1]]]];
     }
 
-    /**
-     * Reuse the version row of identical bytes (same hash, still on disk) or create a new one.
-     *
-     * Side effects: deletes the just-written bytes when an existing version is reused; with
-     * `$moveFromTemp` moves the temp bytes to a final storage path first.
-     *
-     * @param  array<string, mixed>  $meta
-     */
-    public function resolveOrCreateVersion(
-        string $disk,
-        string $storagePath,
-        string $fileHash,
-        ?string $mimeType,
-        int $size,
-        ?int $width,
-        ?int $height,
-        array $meta,
-        bool $moveFromTemp = false,
-        ?string $fileName = null
-    ): FileVersion {
-        $existingVersion = FileVersion::query()->where('hash', $fileHash)->first();
-
-        if ($existingVersion && Storage::disk($existingVersion->disk)->exists($existingVersion->storage_path)) {
-            if (Storage::disk($disk)->exists($storagePath)) {
-                Storage::disk($disk)->delete($storagePath);
-            }
-
-            return $existingVersion;
-        }
-
-        if ($moveFromTemp && $fileName !== null) {
-            $finalStoragePath = $this->storage->generateStoragePath($fileName, $disk);
-            Storage::disk($disk)->move($storagePath, $finalStoragePath);
-            $storagePath = $finalStoragePath;
-        }
-
+    /** Every file has version rows of its own, also when identical uploads share the bytes. */
+    private function createVersion(File $file): FileVersion
+    {
         return FileVersion::query()->create([
-            'file_id' => null,
-            'disk' => $disk,
-            'storage_path' => $storagePath,
-            'hash' => $fileHash,
-            'mime_type' => $mimeType,
-            'size' => $size,
-            'width' => $width,
-            'height' => $height,
-            'meta' => $meta,
+            'file_id' => $file->id,
+            ...$file->only(['disk', 'storage_path', 'hash', 'mime_type', 'size', 'width', 'height', 'meta']),
         ]);
     }
 
@@ -360,11 +221,6 @@ class FileUploadService
         }
 
         WarmFileThumbnailJob::dispatch($file->id);
-    }
-
-    private function isLocalDisk(string $disk): bool
-    {
-        return Config::get("filesystems.disks.{$disk}.driver", '') === 'local';
     }
 
     /**
