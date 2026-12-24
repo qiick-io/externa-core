@@ -53,7 +53,7 @@ export default function ErrorPage({
     }
 
     return (
-        <AppLayout breadcrumbs={[{ title, href: recoveryHref }]}>
+        <AppLayout breadcrumbs={[{ title, href: recoveryHref }]} hasOwnHeading>
             <Head title={title} />
             <PageLayout>{content}</PageLayout>
         </AppLayout>
