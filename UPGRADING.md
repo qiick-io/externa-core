@@ -17,17 +17,27 @@ App\Models\File::withTrashed()->whereNotNull('storage_path')->lazyById()
     ->each(fn ($file) => print("{$file->id} {$file->path} {$file->disk}:{$file->storage_path}\n"));
 ```
 
-Each line ends with the disk and the storage path. Restore the bytes from a storage backup to exactly that place, or open the file and replace it with the original. Do this before you move a listed file or change its visibility, and before the next step, because each of them gives the file a new storage path.
+Each line ends with the disk and the storage path. For each file, restore the bytes from a storage backup under that storage path, or open the file and replace it with the original. **Restore a private file that is listed on `assets` to the private disk instead** (`storage/app/private/assets/<storage path>`), so that nobody can read it during the recovery. The next step finds it there.
 
-**Move private files off the public disk.** Earlier releases could store a file of a private folder on the public `assets` disk, where anyone with the direct `/storage/assets` link can read it. This happened when a public file with the same content already existed, when a file was copied into a private folder, or when the folder became private during a chunked upload. After the upgrade and any restore, run:
+**Then move private files off the public disk.** Earlier releases could keep a private file on the public `assets` disk, where anyone with its direct `/storage/assets` link can read it. This happened when
+
+- a public file with the same content already existed,
+- a file was copied into a private folder, or a private one was duplicated,
+- a folder became private during a chunked upload,
+- a private file had earlier versions from when it was public, or was in the trash when its folder became private, or
+- the copy to the private disk or the removal of the public one failed.
+
+Only installs that serve the local `assets` disk are affected. Files on S3, GCS or Azure stay on their disk whatever their visibility is: their access depends on how you configured the bucket.
 
 ```bash
 php artisan files:migrate-private-disk
 ```
 
-It can be run again at any time and does not cover files in the trash: delete those permanently, or restore them and run it again. If a link may have been shared, treat the content as disclosed.
+The command covers current files, their earlier versions and the trash. It also removes stored bytes that no file or version uses any more, for example earlier versions of files that were permanently deleted. It changes nothing for files whose bytes are missing and reports how many there are.
 
-Run the same command if making a file or folder private ends with an error. The visibility is saved before the bytes are copied, so after a failed copy they can stay on `assets`.
+If it ends with an error, some files may still be public. The log names the disk and the path. Fix the cause, usually permissions or disk space, and run it again until it succeeds. If a link may have been shared, treat the content as disclosed.
+
+**What changes for users.** A copy of a private file or folder is now private, also in a public folder. If the bytes cannot follow a change of visibility or place, nothing changes and the request ends with an error. Bytes that could not be removed afterwards are reported in the log, and the command above removes them.
 
 **Public copies.** If a public file has the same content as a file you make private, the public file keeps its copy and its link still works. The same applies while such a file is in the trash. To take the content offline, make every copy private or delete it permanently.
 

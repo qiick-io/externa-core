@@ -19,11 +19,12 @@ Version source of truth: `composer.json` `version` (mirrored in `package.json`).
 
 ### Security
 
-- Files in private folders no longer end up on the public `assets` disk when a public file has the same content, when they are copied from a public folder, or when the folder becomes private during a chunked upload. Uploads now share stored bytes only on the same disk.
+- Private files no longer end up or stay on the public `assets` disk. Uploads share stored bytes only on the same disk, copies of private files stay private, unfinished chunked uploads never wait on the public disk, and earlier versions and files in the trash follow the visibility of their file or folder.
+- A change of visibility or place and the move of the bytes now succeed or fail together. Public bytes that cannot be removed are reported and removed by the next run of `php artisan files:migrate-private-disk`.
 
 ### Upgrade notes
 
-- Deploy the patch and run `php artisan externa:upgrade --force` as usual. There is no schema change. Then run `php artisan files:migrate-private-disk` to move private files that earlier releases left on the public disk. Files that already lost their bytes are not repaired: check for them first. See [the upgrade guide](UPGRADING.md#1515).
+- Deploy the patch and run `php artisan externa:upgrade --force` as usual. There is no schema change. Then check for files with missing bytes, restore them, and run `php artisan files:migrate-private-disk` to move private files that earlier releases left on the public disk. See [the upgrade guide](UPGRADING.md#1515).
 
 [1.5.15]: https://github.com/qiick-io/externa-core/compare/v1.5.14...v1.5.15
 

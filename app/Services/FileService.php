@@ -162,8 +162,10 @@ class FileService
 
     /**
      * @see FilePrivacyDiskService::migratePrivateFilesToPrivateDisk()
+     *
+     * @return array{moved: int, missing: int, failed: int, obsolete: int}
      */
-    public function migratePrivateFilesToPrivateDisk(): int
+    public function migratePrivateFilesToPrivateDisk(): array
     {
         return $this->privacyDisks->migratePrivateFilesToPrivateDisk();
     }
