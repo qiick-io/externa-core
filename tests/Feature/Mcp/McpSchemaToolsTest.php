@@ -318,3 +318,33 @@ it('builds a collection with fields over MCP, which the item tools then fill', f
         ->and(app(CollectionItemValuesAssemblerService::class)->assemble($storedItem))
         ->toMatchArray(['title' => 'Risotto', 'portions' => 4]);
 });
+
+it('refuses an argument of another type instead of casting it to a record id', function (string $tool, array $arguments, string $argument): void {
+    $collection = Collection::factory()->create();
+    $item = $collection->items()->create([]);
+    $this->role->givePermissionTo(PermissionEnum::CanShowFiles->value);
+    $key = schemaMcpKey($this->owner, $this->role, ['scopes' => [ApiKeyScopeEnum::CollectionsWrite->value, ApiKeyScopeEnum::CollectionsRead->value, ApiKeyScopeEnum::FilesRead->value]]);
+    $arguments = json_decode(strtr(json_encode($arguments, JSON_THROW_ON_ERROR), ['"ITEM"' => $item->id, 'COLLECTION' => $collection->id]), true, flags: JSON_THROW_ON_ERROR);
+
+    $answer = schemaMcpTool($key, $tool, $arguments);
+
+    expect($answer['failed'])->toBeTrue()
+        ->and($answer['text'])->toContain("The {$argument} field must be");
+})->with([
+    'list of ids' => ['get_item', ['item_id' => ['ITEM', 2]], 'item id'],
+    'id with more text' => ['list_items', ['collection_id' => 'COLLECTION OR 1=1'], 'collection id'],
+    'object instead of JSON text' => ['create_item', ['collection_id' => 'COLLECTION', 'data_json' => ['title' => 'x']], 'data json'],
+    'text in a list of ids' => ['reorder_fields', ['collection_id' => 'COLLECTION', 'field_ids' => ['1x']], 'field_ids.0'],
+    'file id' => ['get_file', ['file_id' => [1]], 'file id'],
+]);
+
+it('accepts an id sent as text and an empty optional argument', function (): void {
+    $collection = Collection::factory()->create();
+
+    $answer = schemaMcpTool(schemaMcpKey($this->owner, $this->role), 'create_field', [
+        'collection_id' => (string) $collection->id, 'name' => 'title', 'type' => 'string', 'translatable' => null,
+    ]);
+
+    expect($answer['failed'])->toBeFalse()
+        ->and($collection->fields()->pluck('name')->all())->toBe(['title']);
+});
