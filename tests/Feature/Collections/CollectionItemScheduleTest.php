@@ -2,6 +2,7 @@
 
 use App\Enums\FieldTypeEnum;
 use App\Enums\PermissionEnum;
+use App\Http\Requests\Collections\ScheduleCollectionItemRequest;
 use App\Jobs\DeliverOutboundWebhookJob;
 use App\Models\Collection;
 use App\Models\CollectionField;
@@ -17,8 +18,10 @@ use App\Services\Settings\SettingsRepositoryService;
 use App\Services\Webhooks\OutboundWebhookCatalogService;
 use Database\Seeders\PermissionSeeder;
 use Illuminate\Console\Scheduling\Schedule;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Facades\Validator;
 
 beforeEach(function () {
     $this->seed(PermissionSeeder::class);
@@ -366,3 +369,34 @@ test('schedule definitions prevent overlapping multi-server runs', function () {
             ->and($match['onOneServer'])->toBeTrue();
     }
 });
+
+test('schedule refuses dates a timestamp column cannot hold on mysql and mariadb', function (string $driver, bool $isLimited) {
+    $database = DB::getFacadeRoot();
+    DB::shouldReceive('getDriverName')->andReturn($driver);
+
+    try {
+        $rules = (new ScheduleCollectionItemRequest)->rules();
+    } finally {
+        DB::swap($database);
+    }
+
+    foreach (['publish_at', 'unpublish_at'] as $field) {
+        foreach (['9999-12-31T23:59:59Z', '1969-07-20T20:17:00Z'] as $date) {
+            expect(Validator::make([$field => $date], $rules)->fails())->toBe($isLimited);
+        }
+
+        expect(Validator::make([$field => '2037-12-31T23:59:59Z'], $rules)->passes())->toBeTrue();
+    }
+})->with([['mysql', true], ['mariadb', true], ['pgsql', false], ['sqlite', false]]);
+
+test('schedule keeps a date after 2038 where the database can store it', function () {
+    $this->actingAs(grantCollectionPermissions(User::factory()->create()));
+
+    $collection = Collection::factory()->create(['versioning' => true]);
+    $item = $collection->items()->create(['draft_data' => ['title' => 'wip']]);
+
+    $this->post(route('collections.items.schedule', [$collection, $item]), ['unpublish_at' => '2050-06-01T10:00:00Z'])
+        ->assertSessionHasNoErrors();
+
+    expect($item->refresh()->unpublish_at?->toIso8601String())->toBe('2050-06-01T10:00:00+00:00');
+})->skip(fn (): bool => in_array(DB::getDriverName(), ['mysql', 'mariadb'], true), 'MySQL and MariaDB cannot store this date.');

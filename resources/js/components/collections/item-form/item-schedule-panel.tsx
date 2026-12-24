@@ -1,3 +1,4 @@
+import { usePage } from '@inertiajs/react';
 import { useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { DatePicker } from '@/components/admin/date-picker';
@@ -53,6 +54,7 @@ export function ItemSchedulePanel({
     schedule: ReturnType<typeof useItemSchedule>;
 }) {
     const { t } = useTranslation();
+    const { errors } = usePage().props;
     const fields = useRef<HTMLDivElement>(null);
 
     const save = () => {
@@ -101,6 +103,7 @@ export function ItemSchedulePanel({
                         }
                         disabled={viewingPublished}
                         hasTime
+                        error={errors.publish_at}
                         onChange={(value) =>
                             schedule.setPublishAtLocal(value ?? '')
                         }
@@ -112,6 +115,7 @@ export function ItemSchedulePanel({
                     label={t('collections.itemSchedule.unpublishAt')}
                     value={schedule.unpublishAtLocal || null}
                     hasTime
+                    error={errors.unpublish_at}
                     onChange={(value) =>
                         schedule.setUnpublishAtLocal(value ?? '')
                     }
