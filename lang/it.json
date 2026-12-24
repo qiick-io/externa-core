@@ -328,5 +328,6 @@
     "Account erasure is incomplete. Resume case :case.": "La cancellazione dell’account è incompleta. Riprendi il caso :case.",
     "The uploaded data does not match the declared size.": "I dati caricati non corrispondono alla dimensione dichiarata.",
     "Too many failed API authentication attempts.": "Troppi tentativi di autenticazione API non riusciti.",
-    "Keep at least one active super-admin.": "Mantieni almeno un super amministratore attivo."
+    "Keep at least one active super-admin.": "Mantieni almeno un super amministratore attivo.",
+    "This name is reserved for the item itself. Choose another one.": "Questo nome è riservato all’elemento stesso. Scegline un altro."
 }
