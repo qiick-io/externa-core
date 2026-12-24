@@ -25,7 +25,7 @@ Version source of truth: `composer.json` `version` (mirrored in `package.json`).
 
 ### Upgrade notes
 
-- Deploy the patch and run `php artisan externa:upgrade --force` as usual. There is no schema change. Then check for files with missing bytes, restore them, and run `php artisan files:migrate-private-disk` until it succeeds: it takes private files that earlier releases left on the public disk off it. Follow [the upgrade guide](UPGRADING.md#1515).
+- There is no schema change. If you keep private files on the local disk, block `/storage/assets` at the web server **before** you deploy, and open it again only after the last step: deploy, run `php artisan externa:upgrade --force` as usual, restore missing bytes, run `php artisan files:migrate-private-disk` until it succeeds, and review the unknown objects it reports. Follow [the upgrade guide](UPGRADING.md#1515).
 
 [1.5.15]: https://github.com/qiick-io/externa-core/compare/v1.5.14...v1.5.15
 
