@@ -3,6 +3,25 @@
 Operator notes that do not belong in the Keep a Changelog file. Each release that needs an
 extra warning gets a short section here; the full upgrade steps stay in `CHANGELOG.md`.
 
+## 1.5.16
+
+This patch makes no schema or configuration changes. It updates two PHP packages: when you deploy from source, run `composer install --no-dev` first. From 1.5.15, deploy it, run `php artisan externa:upgrade --force` as usual and restart the queue workers.
+
+**Password reset mails are now queued.** Check three things:
+
+- **A queue worker must be running** (Horizon or `php artisan queue:work`), otherwise no reset mail is sent. With `QUEUE_CONNECTION=sync` the mail is still sent during the request, and the response time can again tell whether an address has an account: use `redis` or `database`.
+- **`APP_URL` must be the public address of the app.** The link in the mail is built from it, no longer from the address of the request.
+- **Delivery errors no longer reach the form.** The job tries three times and then appears among the failed jobs.
+
+The form now gives the same answer for every address: "If an account exists for this email address, we have sent it a password reset link." People who mistype their address no longer see an error.
+
+**Webhooks, Slack and SSO.** Requests to these URLs connect to the address that was checked, so a changed DNS answer can no longer send them to an internal host (DNS rebinding, GHSA-mh7j-m248-pwj5). You do not have to change anything, but note:
+
+- **One address is used per request**, IPv4 first. If a host name has several addresses and the first does not answer, the others are not tried in that request.
+- **Token and user info requests to the SSO provider are now checked each time**, not only when its configuration is read. If your provider has an internal address, `OIDC_ALLOW_PRIVATE_HOSTS=true` must be set, as before. Requests to `OIDC_SERVER_ORIGIN` are not checked, because you set that address yourself.
+
+**MCP clients:** `columns` in the answer of `list_items` lists only the fields the role of the key and its owner may read.
+
 ## 1.5.15
 
 This patch makes no schema, configuration or dependency changes. If you keep private files on the local disk, block the public path **before** you deploy it: the steps below start with that.

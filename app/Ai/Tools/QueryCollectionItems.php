@@ -69,7 +69,7 @@ class QueryCollectionItems implements Tool
 
             return json_encode([
                 'collection_id' => $collection->id,
-                'columns' => ['id', ...$collection->fields->pluck('name')->all()],
+                'columns' => ['id', ...$this->readableAiFields($collection)->pluck('name')->all()],
                 'rows' => $rows,
             ], JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE) ?: '{}';
         });

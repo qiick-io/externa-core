@@ -7,9 +7,15 @@ namespace App\Services\Auth;
 use App\Ai\Support\SafeRemoteUrlValidator;
 use App\Auth\Oidc\GenericOidcProvider;
 use App\Services\Settings\Project\ProjectSecuritySettingsService;
+use Closure;
+use GuzzleHttp\HandlerStack;
+use GuzzleHttp\Promise\PromiseInterface;
+use GuzzleHttp\Psr7\Uri;
+use GuzzleHttp\Psr7\UriComparator;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Laravel\Socialite\Two\AbstractProvider;
+use Psr\Http\Message\RequestInterface;
 use RuntimeException;
 
 /**
@@ -53,16 +59,48 @@ class OidcSocialiteFactoryService
             throw new RuntimeException('OIDC discovery missing required endpoints.');
         }
 
+        $handler = HandlerStack::create();
+        $handler->push($this->pinRequests(...));
+
         return new GenericOidcProvider(
             request(),
             (string) $this->securitySettings->oidcClientId(),
             (string) $this->securitySettings->oidcClientSecret(),
             route('auth.oidc.callback'),
-            [],
+            ['handler' => $handler],
             $authUrl,
             $tokenUrl,
             $userInfoUrl,
         );
+    }
+
+    /**
+     * Guzzle middleware for the token and userinfo requests. Discovery is cached for hours, so
+     * each request, also after a redirect, checks its address again and connects to that one.
+     *
+     * @param  callable(RequestInterface, array<string, mixed>): PromiseInterface  $handler
+     * @return Closure(RequestInterface, array<string, mixed>): PromiseInterface
+     */
+    public function pinRequests(callable $handler): Closure
+    {
+        return function (RequestInterface $request, array $options) use ($handler): PromiseInterface {
+            $serverOrigin = $this->dockerServerOrigin();
+
+            // The operator sets this origin in the environment; it is a container name by design.
+            if ($serverOrigin !== null && ! UriComparator::isCrossOrigin(new Uri($serverOrigin), $request->getUri())) {
+                return $handler($request, $options);
+            }
+
+            $inspected = SafeRemoteUrlValidator::inspectOidcEndpoint((string) $request->getUri());
+
+            if ($inspected['error'] !== null) {
+                throw new RuntimeException('OIDC endpoint is not allowed.');
+            }
+
+            $options['curl'] = SafeRemoteUrlValidator::pinnedCurlOptions($inspected);
+
+            return $handler($request, $options);
+        };
     }
 
     /**
@@ -77,13 +115,17 @@ class OidcSocialiteFactoryService
         /** @var array<string, mixed> $cached */
         $cached = Cache::remember($cacheKey, now()->addHours(6), function () use ($fetchBase): array {
             $discoveryUrl = $fetchBase.'/.well-known/openid-configuration';
-            if ($ssrf = SafeRemoteUrlValidator::validateOidcEndpoint($discoveryUrl)) {
+            $inspected = SafeRemoteUrlValidator::inspectOidcEndpoint($discoveryUrl);
+            if ($inspected['error'] !== null) {
                 throw new RuntimeException('OIDC discovery URL is not allowed.');
             }
 
             $response = Http::timeout(10)
                 ->acceptJson()
-                ->withOptions(['allow_redirects' => false])
+                ->withOptions([
+                    'allow_redirects' => false,
+                    'curl' => SafeRemoteUrlValidator::pinnedCurlOptions($inspected),
+                ])
                 ->get($discoveryUrl);
 
             if (! $response->successful()) {

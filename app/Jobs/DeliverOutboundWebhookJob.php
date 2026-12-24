@@ -50,7 +50,9 @@ class DeliverOutboundWebhookJob implements ShouldQueue
             return;
         }
 
-        if ($ssrf = SafeRemoteUrlValidator::validateOutboundWebhook($url)) {
+        $inspected = SafeRemoteUrlValidator::inspectOutboundWebhook($url);
+
+        if ($ssrf = $inspected['error']) {
             Log::warning('Outbound webhook delivery refused: SSRF guard', [
                 'event_id' => $this->eventId,
                 'type' => $this->type,
@@ -87,6 +89,7 @@ class DeliverOutboundWebhookJob implements ShouldQueue
         $response = Http::timeout(5)
             ->connectTimeout(3)
             ->withoutRedirecting()
+            ->withOptions(['curl' => SafeRemoteUrlValidator::pinnedCurlOptions($inspected)])
             ->withHeaders([
                 'X-Externa-Signature' => $legacySignature,
                 'X-Externa-Signature-V2' => $v2Signature,

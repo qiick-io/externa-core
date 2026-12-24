@@ -9,6 +9,25 @@ Version source of truth: `composer.json` `version` (mirrored in `package.json`).
 
 ## [Unreleased]
 
+## [1.5.16] - 2026-12-24
+
+### Security
+
+- **Requests to configured URLs.** Outbound webhooks, Slack notifications and all server requests to the SSO provider (discovery, token and user info) connect to the address that was checked. Before, the host name was looked up again for the connection, so its owner could send the request to an internal address (DNS rebinding, GHSA-mh7j-m248-pwj5).
+- **Password reset form.** The form answers the same for every email address, with or without an account, and also when a link was requested moments ago. The account lookup and the mail now run in a queued job, so the response time does not differ either. Before, the form told visitors whether an address had an account (GHSA-57j8-9pg6-6q59).
+- **Column names in item queries.** The MCP tool `list_items` and the assistant's item query name only the fields the role may read. Before, `columns` also named hidden fields; their values were never included (GHSA-c8rq-88gj-gv42).
+- **Field names in import errors.** When no column of an import matches, the error names only the fields the person may read. Before, it named every field of the collection (GHSA-c8rq-88gj-gv42).
+- **Sign-in limit.** On MySQL and MariaDB, extra invisible characters in the email address no longer give an attacker a fresh set of sign-in attempts for the same account. The limit now counts per account (`laravel/fortify` 1.45.0, GHSA-j2hx-42rj-gx4f).
+- **Password confirmation** is limited to 6 attempts per minute.
+- Update `spomky-labs/pki-framework` to 1.6.5 (GHSA-p4fv-3wh4-fgcj).
+
+### Upgrade notes
+
+- Password reset mails now need a running queue worker, and their links use `APP_URL`. Deploy the patch, run `php artisan externa:upgrade --force` as usual and restart the queue workers.
+- Webhook, Slack and SSO requests use one checked address per request, IPv4 first. No setting has to change. See [the upgrade guide](UPGRADING.md#1516).
+
+[1.5.16]: https://github.com/qiick-io/externa-core/compare/v1.5.15...v1.5.16
+
 ## [1.5.15] - 2026-12-24
 
 ### Fixed

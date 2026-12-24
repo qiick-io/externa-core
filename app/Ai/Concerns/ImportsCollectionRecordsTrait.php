@@ -188,9 +188,14 @@ trait ImportsCollectionRecordsTrait
         $labelToField = $this->mapLabelsToFields($headerList, $collection);
 
         if ($labelToField === []) {
+            $permissions = app(CollectionPermissionEnforcerService::class);
+            $fieldNames = $collection->fields->pluck('name')->filter(
+                fn (string $name): bool => $enforcedFor === null || $permissions->isFieldReadable($enforcedFor, $collection, $name),
+            );
+
             throw new \RuntimeException(
                 'No columns match the collection fields ('.
-                $collection->fields->pluck('name')->implode(', ').
+                $fieldNames->implode(', ').
                 ')'
             );
         }
