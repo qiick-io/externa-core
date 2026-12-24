@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Actions\Collections;
 
 use App\Data\Collections\CollectionItemWriteData;
+use App\Enums\CollectionPermissionActionEnum;
 use App\Models\Collection;
 use App\Models\CollectionItem;
 use App\Services\Api\CollectionPermissionEnforcerService;
@@ -81,7 +82,7 @@ final class UpdateCollectionItemAction
         }
 
         return DB::transaction(function () use ($write, $collection, $item, $version, $data): CollectionItem {
-            $filter = $this->permissionEnforcer->credentialWriteFilter($collection, $write->request);
+            $filter = $this->permissionEnforcer->credentialWriteFilter($collection, $write->request, CollectionPermissionActionEnum::Update);
 
             if ($filter !== null) {
                 $item = $collection->items()->withTrashed()->whereKey($item->id)->lockForUpdate()->firstOrFail();

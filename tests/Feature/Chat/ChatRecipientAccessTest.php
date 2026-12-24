@@ -130,7 +130,7 @@ test('a user outside the item filter cannot be mentioned on that item thread nor
         ->assertJsonValidationErrors('mentioned_user_ids');
 
     $mentionableIdsOn = fn (CollectionItem $item): array => $this->actingAs($author)
-        ->getJson(route('collections.items.chat.mentions', [$collection, $item]).'?q='.urlencode($filteredUser->email))
+        ->getJson(route('collections.items.chat.mentions', [$collection, $item]).'?q='.urlencode($filteredUser->first_name))
         ->assertOk()
         ->collect('users')
         ->pluck('id')

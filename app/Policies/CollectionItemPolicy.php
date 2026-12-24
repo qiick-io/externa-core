@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Policies;
 
+use App\Enums\CollectionPermissionActionEnum;
 use App\Models\Collection;
 use App\Models\CollectionItem;
 use App\Models\User;
@@ -42,18 +43,18 @@ final class CollectionItemPolicy
 
     public function update(?User $user, CollectionItem $item, Collection $collection): Response
     {
-        return $this->decideWrite($user, $item, $collection);
+        return $this->decideWrite($user, $item, $collection, CollectionPermissionActionEnum::Update);
     }
 
     public function delete(?User $user, CollectionItem $item, Collection $collection): Response
     {
-        return $this->decideWrite($user, $item, $collection);
+        return $this->decideWrite($user, $item, $collection, CollectionPermissionActionEnum::Delete);
     }
 
     /**
      * Mirrors {@see CollectionPermissionEnforcerService::assertItemWritable()} with its exact 403 messages.
      */
-    private function decideWrite(?User $user, CollectionItem $item, Collection $collection): Response
+    private function decideWrite(?User $user, CollectionItem $item, Collection $collection, CollectionPermissionActionEnum $action): Response
     {
         if (! $this->belongsToCollection($item, $collection)) {
             return Response::denyAsNotFound();
@@ -63,6 +64,7 @@ final class CollectionItemPolicy
             $this->requestResolver->forUser($user),
             $collection,
             $item,
+            $action,
         );
 
         return $denialMessage === null ? Response::allow() : Response::deny($denialMessage);
