@@ -64,13 +64,13 @@ class FileTreeService
      */
     public function move(File $file, ?int $targetParentId, ?string $targetDisk = null, ?Carbon $version = null): File
     {
-        if ($targetParentId !== null) {
-            $this->validateNotDescendant($file, $targetParentId);
-        }
-
         $moved = DB::transaction(function () use ($file, $targetParentId, $targetDisk, $version): File {
-            $this->privacyDisks->lockInheritedPrivacy($targetParentId);
             $file = $this->privacyDisks->lock($file);
+            $this->privacyDisks->lockInheritedPrivacy($targetParentId);
+
+            if ($targetParentId !== null) {
+                $this->validateNotDescendant($file, $targetParentId);
+            }
 
             if ($version !== null && $file->updated_at?->getTimestamp() !== $version->getTimestamp()) {
                 throw new HttpResponseException(
@@ -89,7 +89,7 @@ class FileTreeService
                 $this->updateChildrenPaths($file);
             }
 
-            // Saving recomputed the effective access below: the bytes follow it, or nothing changes.
+            // Saving recomputed the effective access of the whole tree: the bytes follow, or nothing changes.
             $this->privacyDisks->reconcile($file, $targetDisk);
 
             return $file->fresh();

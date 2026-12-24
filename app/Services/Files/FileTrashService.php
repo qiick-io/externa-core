@@ -105,6 +105,8 @@ class FileTrashService
     /** Delete the row and give up the bytes of the file and of its earlier versions. */
     private function forceDeleteNode(File $file): void
     {
+        // The caller's row may name bytes the file no longer uses.
+        $file = File::query()->withTrashed()->lockForUpdate()->findOrFail($file->id);
         $versions = FileVersion::query()->where('file_id', $file->id)->get();
         $file->forceDelete();
 

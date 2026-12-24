@@ -6,13 +6,16 @@ use App\Enums\PermissionEnum;
 use App\Models\File;
 use App\Models\FileVersion;
 use App\Models\User;
+use App\Services\Files\FileEffectiveAccessService;
 use App\Services\FileService;
+use App\Services\FileTransformService;
 use App\Services\Webhooks\OutboundWebhookDispatcherService;
 use Database\Seeders\PermissionSeeder;
 use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 
 beforeEach(function () {
@@ -424,7 +427,7 @@ test('public bytes that cannot be removed are remembered and removed later', fun
     $change === 'delete' ? app(FileService::class)->forceDelete($file) : setAccess($file, 'private');
     expect(obsoletePaths())->toBe([$file->storage_path]);
     $working->assertExists($file->storage_path);
-    $this->artisan('files:migrate-private-disk')->expectsOutputToContain('could not be removed')->assertFailed();
+    $this->artisan('files:migrate-private-disk')->expectsOutputToContain('1 item(s) could not be moved or removed')->assertFailed();
 
     Storage::set('assets', $working);
     $this->artisan('files:migrate-private-disk')->assertSuccessful();
@@ -505,4 +508,150 @@ test('the command repairs what an older release left on the public disk', functi
     assertFileReadable($trashed, 'private_assets', 'trashed');
     expect(Storage::disk('assets')->allFiles())->toBe([])
         ->and(Storage::disk('private_assets')->allFiles())->toHaveCount(3);
+});
+
+test('cached images never lie on the public disk, whatever the size, focal point or timing', function () {
+    $image = app(FileService::class)->uploadFile(UploadedFile::fake()->image('photo.jpg', 400, 300), null, 'assets');
+    $stale = $image->fresh();
+    $image = app(FileService::class)->updateMetadata($image, ['focal_point_x' => 0.2, 'focal_point_y' => 0.8]);
+    $transforms = app(FileTransformService::class);
+
+    $paths = [$transforms->ensureThumbnail($image, 77), $transforms->ensureTransform($image, ['fit' => 'cover', 'width' => 90, 'height' => 40])];
+    expect(Storage::disk('assets')->allFiles())->toBe([$image->storage_path]);
+    Storage::disk('private_assets')->assertExists($paths);
+    $this->seed(PermissionSeeder::class);
+    $this->actingAs(grantFilePermissions(User::factory()->create(), [PermissionEnum::CanShowFiles->value]));
+    $this->get(route('files.thumbnail', ['file' => $image, 'size' => 77]))->assertOk();
+
+    // A warm-up that loaded the file before it became private.
+    setAccess($image, 'private');
+    rescue(fn () => $transforms->ensureThumbnail($stale, 55), report: false);
+    expect(Storage::disk('assets')->allFiles())->toBe([]);
+});
+
+test('the command clears images cached on the public disk by older releases', function () {
+    $file = uploadWithContent('public.txt', 'public');
+    Storage::disk('assets')->put(dirname($file->storage_path).'/transforms/unknown-size-or-focal-point.webp', 'image');
+    $working = Storage::disk('assets');
+
+    failingDisk('assets', 'deleteDirectory');
+    $this->artisan('files:migrate-private-disk')->assertFailed();
+
+    Storage::set('assets', $working);
+    $this->artisan('files:migrate-private-disk')->assertSuccessful();
+    expect($working->allFiles())->toBe([$file->storage_path]);
+});
+
+test('the command takes unfinished uploads of older releases off the public disk', function () {
+    $service = app(FileService::class);
+    $upload = $service->initChunkUpload('chunked.txt', 7, 1, 'text/plain', null, 'assets');
+    $service->uploadChunk($upload->upload_id, 0, UploadedFile::fake()->createWithContent('chunk', 'content'));
+    $chunk = "chunks/{$upload->upload_id}/chunk_0";
+    Storage::disk('private_assets')->delete($chunk);
+    Storage::disk('assets')->put($chunk, 'content');
+    // Left by a clean-up that failed after its session was gone.
+    Storage::disk('assets')->put('chunks/without-session/merged', 'orphan');
+
+    $working = Storage::disk('private_assets');
+    failingDisk('private_assets', 'put');
+    $this->artisan('files:migrate-private-disk')->assertFailed();
+    Storage::disk('assets')->assertExists($chunk);
+
+    Storage::set('private_assets', $working);
+    $this->artisan('files:migrate-private-disk')->assertSuccessful();
+    expect(Storage::disk('assets')->allFiles())->toBe([]);
+    assertFileReadable($service->completeChunkUpload($upload->upload_id), 'assets', 'content');
+});
+
+test('bytes of a rolled back upload that cannot be removed are remembered', function () {
+    $working = Storage::disk('assets');
+    failingDisk('assets', 'delete');
+
+    expect(fn () => DB::transaction(function (): void {
+        uploadWithContent('rolled-back.txt', 'content');
+
+        throw new RuntimeException('Rolled back.');
+    }))->toThrow(RuntimeException::class, 'Rolled back.');
+
+    $path = $working->allFiles()[0];
+    expect(File::query()->exists())->toBeFalse()->and(obsoletePaths())->toBe([$path]);
+    Storage::set('assets', $working);
+    $this->artisan('files:migrate-private-disk')->assertSuccessful();
+    expect($working->allFiles())->toBe([])->and(obsoletePaths())->toBe([]);
+});
+
+test('the command reports public objects it does not know, and leaves them', function () {
+    Storage::disk('assets')->put('2026/11/unknown.txt', 'unknown');
+    Log::spy();
+
+    $this->artisan('files:migrate-private-disk')->expectsOutputToContain('1 object(s) on the public disk belong to no file')->assertSuccessful();
+
+    Storage::disk('assets')->assertExists('2026/11/unknown.txt');
+    Log::shouldHaveReceived('warning')->withArgs(fn (string $message, array $context = []): bool => ($context['paths'] ?? []) === ['2026/11/unknown.txt']);
+});
+
+test('a private folder counts at any depth, for the bytes and for the stored access', function () {
+    $root = app(FileService::class)->createFolder('Root');
+    $parentId = $root->id;
+    foreach (range(1, 70) as $level) { // short names: the path column holds 255 characters
+        $parentId = app(FileService::class)->createFolder('f', $parentId)->id;
+    }
+    setAccess($root, 'private');
+
+    $file = uploadWithContent('deep.txt', 'deep secret', $parentId);
+
+    expect($file->fresh()->effective_access)->toBe('private');
+    assertFileReadable($file, 'private_assets', 'deep secret');
+});
+
+test('folders that lead back to themselves count as private', function () {
+    $first = app(FileService::class)->createFolder('First');
+    $second = app(FileService::class)->createFolder('Second', $first->id);
+    DB::table('files')->where('id', $first->id)->update(['parent_id' => $second->id]);
+
+    $file = uploadWithContent('loop.txt', 'secret', $second->id);
+
+    expect($file->fresh()->effective_access)->toBe('private')->and($file->disk)->toBe('private_assets');
+    app(FileEffectiveAccessService::class)->backfillAll();
+    expect($second->fresh()->effective_access)->toBe('private');
+});
+
+test('the command never publishes a file', function () {
+    $folder = app(FileService::class)->createFolder('Vault');
+    setAccess($folder, 'private');
+    $file = uploadWithContent('secret.txt', 'secret', $folder->id);
+    DB::table('files')->where('id', $folder->id)->update(['access' => null]);
+
+    $this->artisan('files:migrate-private-disk')->assertSuccessful();
+
+    assertFileReadable($file, 'private_assets', 'secret');
+    expect($file->fresh()->effective_access)->toBe('private')
+        ->and(Storage::disk('assets')->allFiles())->toBe([]);
+});
+
+test('a copy uses the current row, not the one the caller loaded earlier', function () {
+    $folder = app(FileService::class)->createFolder('Vault');
+    setAccess($folder, 'private');
+    $file = uploadWithContent('report.txt', 'old');
+    $stale = $file->fresh();
+    app(FileService::class)->replaceFile($file, UploadedFile::fake()->createWithContent('report.txt', 'new'));
+    app(FileService::class)->move($file->fresh(), $folder->id);
+
+    $copy = app(FileService::class)->copy($stale);
+
+    expect($copy->parent_id)->toBe($folder->id);
+    assertFileReadable($copy, 'private_assets', 'new');
+
+    // Deleting through the old row gives up the bytes the file really has.
+    app(FileService::class)->forceDelete($copy);
+    app(FileService::class)->forceDelete($stale);
+    expect([...Storage::disk('assets')->allFiles(), ...Storage::disk('private_assets')->allFiles()])->toBe([]);
+});
+
+test('a file without its bytes cannot be copied', function () {
+    $file = uploadWithContent('broken.txt', 'content');
+    Storage::disk('assets')->delete($file->storage_path);
+
+    expect(fn () => app(FileService::class)->copy($file))->toThrow(RuntimeException::class, "({$file->id}) cannot be copied: its bytes are missing");
+    expect(File::query()->count())->toBe(1);
 });

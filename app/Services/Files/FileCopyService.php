@@ -9,6 +9,7 @@ use App\Enums\FileTypeEnum;
 use App\Models\File;
 use App\Models\FileVersion;
 use Illuminate\Support\Facades\DB;
+use RuntimeException;
 
 /**
  * Duplicates file-manager nodes: files get their own bytes and version row, folders are deep-copied,
@@ -30,7 +31,7 @@ class FileCopyService
      */
     public function copy(File $file, ?int $targetParentId = null): File
     {
-        return DB::transaction(fn (): File => $this->copyNode($file, $targetParentId ?? $file->parent_id));
+        return DB::transaction(fn (): File => $this->copyNode($file, $targetParentId));
     }
 
     /**
@@ -50,7 +51,10 @@ class FileCopyService
 
     private function copyNode(File $file, ?int $targetParentId): File
     {
-        $isSourcePrivate = $this->privacyDisks->lock($file)->isEffectivelyPrivate();
+        // Everything comes from the locked row: the caller's may be older than a move or replacement.
+        $file = $this->privacyDisks->lock($file);
+        $targetParentId ??= $file->parent_id;
+        $isSourcePrivate = $file->isEffectivelyPrivate();
         $isTargetPrivate = $this->privacyDisks->lockInheritedPrivacy($targetParentId);
         // A copy is not a decision to publish: it stays private wherever it goes.
         $access = $file->access === FileAccessEnum::Private || ($isSourcePrivate && ! $isTargetPrivate) ? FileAccessEnum::Private : null;
@@ -64,6 +68,10 @@ class FileCopyService
     {
         $copyName = $this->uniqueCopyName($file->name, $targetParentId);
         $newStoragePath = $file->storage_path ? $this->storage->copyTo($file, $disk, $copyName) : null;
+
+        if ($file->storage_path && $newStoragePath === null) {
+            throw new RuntimeException("The file \"{$file->name}\" ({$file->id}) cannot be copied: its bytes are missing from the disk [{$file->disk}].");
+        }
 
         $copy = File::query()->create([
             'parent_id' => $targetParentId,

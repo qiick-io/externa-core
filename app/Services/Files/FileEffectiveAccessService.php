@@ -38,6 +38,8 @@ final class FileEffectiveAccessService
                         return $memo[$id];
                     }
 
+                    // Until it is resolved: a chain that leads back here counts as private.
+                    $memo[$id] = 'private';
                     $row = $byId[$id] ?? null;
                     if ($row === null || ($row['access'] === null && $row['parent_id'] === null)) {
                         return $memo[$id] = $row['access'] ?? 'public';
@@ -67,16 +69,14 @@ final class FileEffectiveAccessService
 
     /**
      * Adds every ancestor of the rows in `$byId` that is not loaded yet, one
-     * `whereIn` query per tree level. Ids that no longer exist resolve as root
-     * rows without an override (public), as before.
+     * `whereIn` query per tree level. Ids that no longer exist resolve as private,
+     * as FileAccessPropagationService::inherited() does.
      *
      * @param  array<int, array{parent_id: int|null, access: string|null, effective_access: string|null}>  $byId
      */
     private function loadMissingAncestors(array &$byId): void
     {
-        $guard = 0;
-
-        while ($guard++ < 64) {
+        while (true) {
             $missing = [];
             foreach ($byId as $row) {
                 if ($row['access'] === null && $row['parent_id'] !== null && ! isset($byId[$row['parent_id']])) {
@@ -94,7 +94,7 @@ final class FileEffectiveAccessService
                     $byId[(int) $row->id] = $this->accessRow($row);
                 }
                 foreach ($ids as $id) {
-                    $byId[$id] ??= ['parent_id' => null, 'access' => null, 'effective_access' => null];
+                    $byId[$id] ??= ['parent_id' => null, 'access' => 'private', 'effective_access' => null];
                 }
             }
         }

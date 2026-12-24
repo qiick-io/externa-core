@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Services\Files;
 
 use App\Enums\FileAccessEnum;
-use App\Enums\FileTypeEnum;
 use App\Models\File;
 use App\Models\FileVersion;
 use Illuminate\Support\Facades\DB;
@@ -21,7 +20,7 @@ class FilePrivacyDiskService
 {
     public function __construct(
         private readonly FileStorageService $storage,
-        private readonly FileEffectiveAccessService $effectiveAccess,
+        private readonly FileAccessPropagationService $access,
     ) {}
 
     /**
@@ -30,27 +29,19 @@ class FilePrivacyDiskService
      */
     public function lockInheritedPrivacy(?int $parentId): bool
     {
-        for ($depth = 0; $parentId !== null && $depth < 64; $depth++) {
-            $folder = File::query()->withTrashed()->without('currentVersion')->sharedLock()->find($parentId);
-
-            if ($folder === null || $folder->access !== null) {
-                return $folder?->access === FileAccessEnum::Private;
-            }
-
-            $parentId = $folder->parent_id;
-        }
-
-        return false;
+        return $this->access->inherited($parentId, shouldLock: true) === FileAccessEnum::Private;
     }
 
     /**
-     * The current row of a file, locked together with the folders its privacy depends on.
+     * The current row of a file, locked together with the folders its privacy depends on. The row
+     * comes first, so the parent is the one it really has.
      */
     public function lock(File $file): File
     {
-        $this->lockInheritedPrivacy($file->parent_id);
+        $locked = File::query()->withTrashed()->lockForUpdate()->findOrFail($file->id);
+        $this->lockInheritedPrivacy($locked->parent_id);
 
-        return File::query()->withTrashed()->lockForUpdate()->findOrFail($file->id);
+        return $locked;
     }
 
     /**
@@ -73,13 +64,7 @@ class FilePrivacyDiskService
             return $result;
         }
 
-        $version = $file->currentVersion()->first();
-
-        if ($version !== null && ($version->file_id !== $file->id || $version->disk !== $file->disk || $version->storage_path !== $file->storage_path)) {
-            $this->ownCurrentVersion($file);
-            $file->save();
-        }
-
+        $this->repairCurrentVersion($file);
         $isPrivate = $file->isEffectivelyPrivate();
         $currentDisk = FilesDiskService::forEffectivePrivacy($isPrivate, $requestedDisk ?? $file->disk);
 
@@ -121,34 +106,62 @@ class FilePrivacyDiskService
     }
 
     /**
-     * Repair every file and version on the local disks, in the trash too, then retry the removal
-     * of obsolete bytes. Safe to run again.
+     * Take everything private off the public disk: files, their earlier versions, the trash,
+     * unfinished uploads, cached images and obsolete bytes. Never publishes anything: a file that
+     * is public but stored privately stays where it is. Safe to run again.
      *
-     * @return array{moved: int, missing: int, failed: int, obsolete: int}
+     * @return array{moved: int, missing: int, failed: int, untracked: int}
      */
     public function migratePrivateFilesToPrivateDisk(): array
     {
-        $this->effectiveAccess->backfillAll();
-        $result = ['moved' => 0, 'missing' => 0, 'failed' => 0, 'obsolete' => 0];
+        $result = ['moved' => 0, 'missing' => 0, 'failed' => 0, 'untracked' => 0];
 
-        File::query()->withTrashed()->without('currentVersion')
-            ->where('type', FileTypeEnum::File)
-            ->where(fn ($files) => $files
-                ->whereIn('disk', FilesDiskService::LOCAL)
-                ->orWhereHas('versions', fn ($versions) => $versions->whereIn('disk', FilesDiskService::LOCAL)))
+        File::query()->withTrashed()->without('currentVersion')->select('id')
             ->chunkById(100, function ($files) use (&$result): void {
                 foreach ($files as $file) {
-                    $counts = rescue(fn (): array => DB::transaction(fn (): array => $this->reconcile($this->lock($file))), ['failed' => 1]);
+                    $counts = rescue(fn (): array => DB::transaction(fn (): array => $this->secure($this->lock($file))), ['failed' => 1]);
 
-                    foreach ($counts as $key => $count) {
-                        $result[$key] += $count;
+                    foreach (['moved', 'missing', 'failed'] as $key) {
+                        $result[$key] += $counts[$key] ?? 0;
                     }
                 }
             });
 
-        $result['obsolete'] = $this->storage->removeObsolete();
+        $result['failed'] += $this->storage->removeObsolete() + $this->storage->clearPublicTemporaryFiles();
+        $result['untracked'] = $this->storage->reportUntrackedPublicFiles();
 
         return $result;
+    }
+
+    /**
+     * @param  File  $file  locked with its folders, so the access is resolved from what they are now
+     * @return array<string, int>
+     */
+    private function secure(File $file): array
+    {
+        if ($this->access->compute($file) !== FileAccessEnum::Private) {
+            if ($file->isFile()) {
+                $this->repairCurrentVersion($file);
+            }
+
+            return [];
+        }
+
+        if ($file->effective_access !== FileAccessEnum::Private->value) {
+            $file->forceFill(['effective_access' => FileAccessEnum::Private->value])->save();
+        }
+
+        return $file->isFolder() ? [] : $this->reconcile($file);
+    }
+
+    private function repairCurrentVersion(File $file): void
+    {
+        $version = $file->currentVersion()->first();
+
+        if ($version !== null && ($version->file_id !== $file->id || $version->disk !== $file->disk || $version->storage_path !== $file->storage_path)) {
+            $this->ownCurrentVersion($file);
+            $file->save();
+        }
     }
 
     /**
