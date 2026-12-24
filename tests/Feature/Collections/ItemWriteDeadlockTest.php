@@ -28,6 +28,8 @@ beforeEach(function (): void {
 });
 
 afterEach(function (): void {
+    // Laravel cannot remove a hook. One that never matched would fail a statement of a later test.
+    (fn () => $this->beforeExecutingCallbacks = [])->call(DB::connection());
     $itemIds = CollectionItem::withTrashed()->pluck('id');
     foreach (['collections_items_values', 'collection_item_revisions'] as $table) {
         DB::table($table)->whereIn('item_id', $itemIds)->delete();
