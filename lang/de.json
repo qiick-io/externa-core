@@ -200,6 +200,7 @@
     "Spatie permission cache flushed.": "Spatie-Berechtigungs-Cache geleert.",
     "Submitted for review.": "Zur Prüfung eingereicht.",
     "Switch to Draft to edit, then Publish.": "Wechseln Sie zum Entwurf zum Bearbeiten, dann Veröffentlichen.",
+    "The regular expression \":pattern\" is not valid.": "Der reguläre Ausdruck „:pattern“ ist ungültig.",
     "System roles cannot be renamed.": "Systemrollen können nicht umbenannt werden.",
     "Telegram test failed: :error": "Telegram-Test fehlgeschlagen: :error",
     "Test Slack notifier queued.": "Slack-Test-Notifier eingereiht.",
