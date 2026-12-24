@@ -5,7 +5,3 @@
 ### Changed
 
 - **Back-channel logout.** Externa reads `logout_token` from the request body only, and answers 400 instead of 500 when it cannot store the logout.
-
-### Upgrade notes
-
-- **MySQL and MariaDB copy the activity log table once.** The migration widens `activity_log.description` to `MEDIUMTEXT` and blocks new entries until the copy ends. Run the upgrade in a quiet period when the table is large.

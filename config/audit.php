@@ -12,10 +12,6 @@ return [
     // routes/console.php schedules the purge instead, to record the result of each run.
     'prune' => ['schedule' => false],
 
-    // Off: the package writes the proof of this expiry without an organisation, and Externa's table requires
-    // one. The daily purge would fail on MySQL and PostgreSQL. ActivityRetentionService sets the other keys.
-    'retention' => ['context_keys' => []],
-
     // The integer subject_id and causer_id columns of 1.5 stay for its queries and for a rollback.
     'columns' => ['subject_id' => 'subject_ref', 'causer_id' => 'causer_ref'],
 

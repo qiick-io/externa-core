@@ -9,7 +9,6 @@ use App\Services\Activity\ActivityAnonymiserService;
 use App\Services\Users\UserErasureService;
 use Closure;
 use Illuminate\Database\MySqlConnection;
-use Qiick\Audit\Audit;
 use Qiick\Audit\Data\ErasureSubjectData;
 use Qiick\Audit\Data\MorphReferenceData;
 use Qiick\Audit\Erasure\AuditEraser;
@@ -89,7 +88,7 @@ final class EraseUserActivityAction
         $publicIds = array_map(strtolower(...), [$subject['userPublicId'], ...$subject['publicIds']]);
         $person = new ErasureSubjectData(
             [new MorphReferenceData($subject['morphClass'], (string) $subject['userId'])],
-            Audit::erasureTombstone(),
+            config()->string('audit.erasure_tombstone'),
             [...$subject['identifiers'], ...$publicIds],
         );
 

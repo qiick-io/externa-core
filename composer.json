@@ -42,7 +42,7 @@
         "nuwave/lighthouse": "^6.69",
         "phpoffice/phpspreadsheet": "^5.9",
         "qiick/laravel-access": "^1.0.0-rc.8",
-        "qiick/laravel-audit": "^1.0.0-rc.10",
+        "qiick/laravel-audit": "^1.0.0-rc.7",
         "qiick/laravel-oidc": "^1.0.0-rc.6",
         "qiick/laravel-outbound": "^1.0.0-rc.4",
         "smalot/pdfparser": "^2.12",

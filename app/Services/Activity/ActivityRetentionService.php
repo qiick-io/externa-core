@@ -44,7 +44,6 @@ final class ActivityRetentionService
             'max_age_days' => $policy['activity_retention_days'],
             'max_rows' => $policy['activity_max_rows'],
             'logs' => [],
-            'context_keys' => config()->array('audit.retention.context_keys'),
         ]]);
     }
 
