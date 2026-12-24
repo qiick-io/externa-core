@@ -135,7 +135,7 @@
     "No draft to discard.": "Kein Entwurf zum Verwerfen.",
     "No local account matches this SSO email. Ask an admin to create your user first.": "Kein lokales Konto entspricht dieser SSO-E-Mail. Bitten Sie einen Admin, zuerst Ihren Benutzer anzulegen.",
     "No stored value for this field.": "No stored value for this field.",
-    "OAuth for MCP is enabled but Passport signing keys are missing. Run `php artisan passport:keys`, or set PASSPORT_PRIVATE_KEY and PASSPORT_PUBLIC_KEY.": "OAuth für MCP ist aktiv, aber die Passport-Signaturschlüssel fehlen. Führen Sie `php artisan passport:keys` aus oder setzen Sie PASSPORT_PRIVATE_KEY und PASSPORT_PUBLIC_KEY.",
+    "OAuth is not available on this server right now. Please contact its administrator.": "OAuth ist auf diesem Server zurzeit nicht verfügbar. Wenden Sie sich an den Administrator.",
     "One or more attachments are invalid.": "Ein oder mehrere Anhänge sind ungültig.",
     "One or more attachments have expired.": "Ein oder mehrere Anhänge sind abgelaufen.",
     "One or more groups are invalid.": "Eine oder mehrere Gruppen sind ungültig.",

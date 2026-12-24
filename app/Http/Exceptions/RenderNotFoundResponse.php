@@ -3,6 +3,7 @@
 namespace App\Http\Exceptions;
 
 use App\Http\Middleware\HandleInertiaRequests;
+use App\Http\Responses\ErrorPageResponse;
 use App\Models\Collection;
 use App\Models\CollectionItem;
 use App\Services\Auth\HomePathService;
@@ -68,10 +69,7 @@ final class RenderNotFoundResponse
 
     private static function shouldUseDefaultResponse(Request $request): bool
     {
-        return $request->is('api/*')
-            || $request->is('graphql')
-            || $request->is('api/graphql')
-            || $request->expectsJson();
+        return ErrorPageResponse::isMachineRequest($request);
     }
 
     private static function redirectForMissingModel(
