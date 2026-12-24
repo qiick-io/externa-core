@@ -20,7 +20,7 @@ class ChatMentionService
 {
     public function __construct(
         private ChatService $chats,
-        private ChatMessageSerializerService $serializer,
+        private ChatUserLabelService $labels,
     ) {}
 
     /**
@@ -108,7 +108,9 @@ class ChatMentionService
      * Mention autocomplete for the thread: matching users, plus readable
      * collections on item chats. Empty when the chat allows no mentions.
      *
-     * @return array{users: list<array{id: int, name: string, email: string}>, collections: list<array{id: int, name: string}>}
+     * Email addresses are matched and returned only for a viewer who may list users.
+     *
+     * @return array{users: list<array{id: int, name: string, email?: string}>, collections: list<array{id: int, name: string}>}
      */
     public function options(Request $request, Chat $chat, string $search): array
     {
@@ -120,16 +122,19 @@ class ChatMentionService
         }
 
         return [
-            'users' => $this->mentionUsers($chat, $search),
+            'users' => $this->mentionUsers($request, $chat, $search),
             'collections' => $chat->isItem() ? $this->mentionCollections($request, $search) : [],
         ];
     }
 
     /**
-     * @return list<array{id: int, name: string, email: string}>
+     * @return list<array{id: int, name: string, email?: string}>
      */
-    private function mentionUsers(Chat $chat, string $q): array
+    private function mentionUsers(Request $request, Chat $chat, string $q): array
     {
+        $viewer = $request->user();
+        $viewer = $viewer instanceof User ? $viewer : null;
+        $canSeeEmails = $this->labels->canSeeEmails($viewer);
         $query = User::query()->where('is_active', true);
 
         if ($chat->isDirect()) {
@@ -138,12 +143,12 @@ class ChatMentionService
         }
 
         $users = $query
-            ->when($q !== '', function ($inner) use ($q): void {
+            ->when($q !== '', function ($inner) use ($q, $canSeeEmails): void {
                 $like = '%'.$q.'%';
-                $inner->where(function ($nested) use ($like): void {
+                $inner->where(function ($nested) use ($like, $canSeeEmails): void {
                     $nested->where('first_name', 'like', $like)
                         ->orWhere('last_name', 'like', $like)
-                        ->orWhere('email', 'like', $like);
+                        ->when($canSeeEmails, fn ($visible) => $visible->orWhere('email', 'like', $like));
                 });
             })
             ->orderBy('first_name')
@@ -156,15 +161,14 @@ class ChatMentionService
             );
         }
 
-        return $users
+        return array_values($users
             ->take(20)
             ->map(fn (User $candidate): array => [
                 'id' => $candidate->id,
-                'name' => $this->serializer->displayName($candidate),
-                'email' => $candidate->email,
+                'name' => $this->labels->label($candidate, $viewer),
+                ...($canSeeEmails ? ['email' => $candidate->email] : []),
             ])
-            ->values()
-            ->all();
+            ->all());
     }
 
     /**

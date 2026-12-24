@@ -46,9 +46,11 @@ class FileZipService
         }
 
         $totalBytes = 0;
+        /** @var array<string, true> $usedNames */
+        $usedNames = [];
 
         foreach ($files as $file) {
-            $totalBytes = $this->addFileToZip($zip, $file, $file->name, $totalBytes, $maxBytes);
+            $totalBytes = $this->addFileToZip($zip, $file, $this->uniqueEntryName($usedNames, '', $file->name), $totalBytes, $maxBytes, $usedNames);
         }
 
         $zip->close();
@@ -89,9 +91,11 @@ class FileZipService
     /**
      * Add a file (or a folder recursively) and return the running byte total.
      *
+     * @param  array<string, true>  $usedNames  Entry names so far, folded for comparison
+     *
      * @throws \RuntimeException When the running total would exceed `$maxBytes`
      */
-    private function addFileToZip(ZipArchive $zip, File $file, string $entryName, int $totalBytes, int $maxBytes): int
+    private function addFileToZip(ZipArchive $zip, File $file, string $entryName, int $totalBytes, int $maxBytes, array &$usedNames): int
     {
         if ($file->isFolder()) {
             $zip->addEmptyDir($entryName);
@@ -100,9 +104,10 @@ class FileZipService
                 $totalBytes = $this->addFileToZip(
                     $zip,
                     $child,
-                    $entryName.'/'.$child->name,
+                    $this->uniqueEntryName($usedNames, $entryName.'/', $child->name),
                     $totalBytes,
                     $maxBytes,
+                    $usedNames,
                 );
             }
 
@@ -126,5 +131,33 @@ class FileZipService
         $zip->addFromString($entryName, $contents);
 
         return $totalBytes + strlen($contents);
+    }
+
+    /**
+     * A second entry of the same name would replace the first, so it gets a number: `report (2).txt`.
+     * Names that differ only in case or Unicode form are the same file on Windows and macOS.
+     *
+     * @param  array<string, true>  $usedNames
+     */
+    private function uniqueEntryName(array &$usedNames, string $parent, string $name): string
+    {
+        $segment = SafeFileNameService::archiveSegment($name);
+        $extension = pathinfo($segment, PATHINFO_EXTENSION);
+        $extension = $extension === '' || $segment === '.'.$extension ? '' : '.'.$extension;
+        $base = $extension === '' ? $segment : substr($segment, 0, -strlen($extension));
+        $candidate = $segment;
+
+        for ($number = 2; isset($usedNames[$this->foldedName($parent.$candidate)]); $number++) {
+            $candidate = "{$base} ({$number}){$extension}";
+        }
+
+        $usedNames[$this->foldedName($parent.$candidate)] = true;
+
+        return $parent.$candidate;
+    }
+
+    private function foldedName(string $name): string
+    {
+        return mb_strtolower(Str::isAscii($name) ? $name : (\Normalizer::normalize($name) ?: $name));
     }
 }

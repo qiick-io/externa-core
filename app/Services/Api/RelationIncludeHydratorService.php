@@ -79,7 +79,7 @@ class RelationIncludeHydratorService
                 continue;
             }
             $item->loadMissing('fieldValues');
-            $data = $this->itemDataAccessor->flattenForLocale($item, $locale, $includeAll);
+            $data = $this->permissionEnforcer->stripData($request, $collection, $this->itemDataAccessor->flattenForLocale($item, $locale, $includeAll));
             $idsByCollection = $this->mergeIdsByCollection(
                 $idsByCollection,
                 $this->collectRelatedIds($data, $relationFields),
@@ -416,12 +416,12 @@ class RelationIncludeHydratorService
         $item->loadMissing('collection.fields');
         $data = $this->itemDataAccessor->flattenForLocale($item, $locale, $includeAll);
 
-        if ($wantsFiles && $item->collection !== null) {
-            $data = $this->fileFieldExpander->expand($data, $item->collection, $access);
-        }
-
         if ($item->collection !== null) {
             $data = $this->permissionEnforcer->stripData($request, $item->collection, $data);
+        }
+
+        if ($wantsFiles && $item->collection !== null) {
+            $data = $this->fileFieldExpander->expand($data, $item->collection, $access);
         }
 
         $payload = [
