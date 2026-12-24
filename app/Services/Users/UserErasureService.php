@@ -13,7 +13,9 @@ use App\Models\User;
 use App\Services\Auth\OidcBreakGlassContinuityService;
 use App\Services\Authorization\SuperAdminGuardService;
 use Illuminate\Contracts\Encryption\DecryptException;
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Qiick\Access\Erasure\AccessEraser;
 use Qiick\Access\Principals\Principal;
@@ -173,6 +175,26 @@ final readonly class UserErasureService
      * @param  callable(ErasureSubject, ErasureRequest): (int|null)  $run  null leaves the step open
      */
     private function step(string $caseId, string $step, callable $run): void
+    {
+        try {
+            $this->runStep($caseId, $step, $run);
+        } catch (Throwable $exception) {
+            // Never the message: a database error can quote the person's data.
+            Log::error('An account erasure step failed.', [
+                'case_id' => $caseId,
+                'step' => $step,
+                'exception' => $exception::class,
+                'sqlstate' => $exception instanceof QueryException ? $exception->getCode() : null,
+            ]);
+
+            throw $exception;
+        }
+    }
+
+    /**
+     * @param  callable(ErasureSubject, ErasureRequest): (int|null)  $run
+     */
+    private function runStep(string $caseId, string $step, callable $run): void
     {
         DB::transaction(function () use ($caseId, $step, $run): void {
             $case = ErasureRequest::query()->lockForUpdate()->findOrFail($caseId);

@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace App\Services\Activity;
 
 use Illuminate\Database\Query\Builder;
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Log;
 use Qiick\Audit\Anonymisation\ActivityAnonymiser;
 use Qiick\Audit\Contracts\AuditAnonymiserContract;
 use Qiick\Audit\Data\AnonymisationReportData;
@@ -24,6 +26,9 @@ use stdClass;
  */
 final readonly class ActivityAnonymiserService implements AuditAnonymiserContract
 {
+    /** Entries read at once: one can hold megabytes of item content. */
+    public const int SCAN_PAGE_SIZE = 100;
+
     private const array USER_REFERENCE_FIELDS = [
         'user_id', 'user_ids', 'userId', 'userIds', 'owner_id', 'ownerId',
         'created_by_user_id', 'updated_by_user_id', 'requested_by_user_id',
@@ -60,8 +65,15 @@ final readonly class ActivityAnonymiserService implements AuditAnonymiserContrac
         string $mode,
         bool $isDryRun,
     ): ErasureReport {
-        $report = $this->anonymiser->anonymiseForErasure($activityModel, $subject, $publicIds, $organisationId, $mode, $isDryRun);
-        $mentions = $this->scrubMentions($activityModel, $subject, $organisationId, $isDryRun);
+        try {
+            $report = $this->anonymiser->anonymiseForErasure($activityModel, $subject, $publicIds, $organisationId, $mode, $isDryRun);
+            $mentions = $this->scrubMentions($activityModel, $subject, $organisationId, $isDryRun);
+        } catch (QueryException $exception) {
+            // AuditEraser replaces the exception, so this is the last place that knows the error code.
+            Log::error('The activity log could not be anonymised.', ['sqlstate' => $exception->getCode(), 'driver_code' => $exception->errorInfo[1] ?? null]);
+
+            throw $exception;
+        }
 
         return new ErasureReport($report->package, $report->mode, $report->dryRun, [
             ...$report->stores,
@@ -99,7 +111,7 @@ final readonly class ActivityAnonymiserService implements AuditAnonymiserContrac
             ->where(static fn (Builder $free) => $free->whereNull('retain_until')->orWhere('retain_until', '<=', $activityModel->fromDateTime(Carbon::now('UTC'))))
             ->when($organisationId !== null, static fn (Builder $scoped) => $scoped->where('organisation_id', $organisationId));
 
-        foreach ($candidates->lazyById() as $candidate) {
+        foreach ($candidates->lazyById(self::SCAN_PAGE_SIZE) as $candidate) {
             if ($this->mentionUpdates($candidate, $subject) === []) {
                 continue;
             }
