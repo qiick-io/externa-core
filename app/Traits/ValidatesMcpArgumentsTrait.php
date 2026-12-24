@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Traits;
 
+use Closure;
 use Illuminate\Validation\ValidationException;
 use Laravel\Mcp\Request;
 
@@ -15,14 +16,6 @@ use Laravel\Mcp\Request;
  */
 trait ValidatesMcpArgumentsTrait
 {
-    /** Laravel rules by JSON Schema type. A number sent as text (`"12"`) still passes. */
-    private const array RULES_BY_SCHEMA_TYPE = [
-        'integer' => 'integer',
-        'string' => 'string',
-        'boolean' => 'boolean',
-        'array' => 'array',
-    ];
-
     /**
      * @throws ValidationException which laravel/mcp returns as a tool error naming the argument
      */
@@ -31,13 +24,29 @@ trait ValidatesMcpArgumentsTrait
         $rules = [];
 
         foreach ((array) ($this->toArray()['inputSchema']['properties'] ?? []) as $name => $property) {
-            $rules[$name] = ['nullable', self::RULES_BY_SCHEMA_TYPE[$property['type']]];
-
-            if (isset($property['items']['type'])) {
-                $rules["{$name}.*"] = [self::RULES_BY_SCHEMA_TYPE[$property['items']['type']]];
-            }
+            $rules[$name] = ['nullable', ...$this->rulesForSchemaType($property['type'] ?? null)];
+            $rules["{$name}.*"] = $this->rulesForSchemaType($property['items']['type'] ?? null);
         }
 
-        $request->validate($rules);
+        $request->validate(array_filter($rules));
+    }
+
+    /**
+     * A number sent as text (`"12"`) passes, and so does a number or a boolean where the schema asks
+     * for text: the tools cast both without losing anything. Types no tool uses today are not checked.
+     *
+     * @return list<string|Closure>
+     */
+    private function rulesForSchemaType(mixed $type): array
+    {
+        return match ($type) {
+            'integer', 'boolean', 'array' => [$type],
+            'string' => [static function (string $attribute, mixed $value, Closure $fail): void {
+                if (! is_scalar($value)) {
+                    $fail('validation.string')->translate();
+                }
+            }],
+            default => [],
+        };
     }
 }

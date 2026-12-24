@@ -17,8 +17,11 @@ use App\Models\User;
 use App\Services\Ai\AiToolExecutorService;
 use App\Services\Api\ApiKeyEffectiveAccessService;
 use App\Services\Collections\CollectionItemValuesAssemblerService;
+use App\Traits\ValidatesMcpArgumentsTrait;
 use Database\Seeders\PermissionSeeder;
+use Illuminate\Validation\ValidationException;
 use Laravel\Ai\Tools\Request;
+use Laravel\Mcp\Request as McpRequest;
 
 /**
  * AI write tools on by default and the schema tools (#766), read as refusals first: what the
@@ -347,4 +350,41 @@ it('accepts an id sent as text and an empty optional argument', function (): voi
 
     expect($answer['failed'])->toBeFalse()
         ->and($collection->fields()->pluck('name')->all())->toBe(['title']);
+});
+
+it('accepts a number where the schema asks for text', function (): void {
+    $answer = schemaMcpTool(schemaMcpKey($this->owner, $this->role), 'create_collection', ['name' => 2026]);
+
+    expect($answer['failed'])->toBeFalse()
+        ->and(Collection::query()->sole()->name)->toBe('2026');
+});
+
+it('leaves schema types it does not know unchecked', function (): void {
+    $tool = new class
+    {
+        use ValidatesMcpArgumentsTrait;
+
+        /** @return array<string, mixed> */
+        public function toArray(): array
+        {
+            return ['inputSchema' => ['properties' => [
+                'ratio' => ['type' => 'number'],
+                'options' => ['type' => 'object'],
+                'either' => ['type' => ['string', 'null']],
+                'pairs' => ['type' => 'array', 'items' => ['type' => 'object']],
+                'untyped' => [],
+                'id' => ['type' => 'integer'],
+            ]]];
+        }
+
+        /** @param  array<string, mixed>  $arguments */
+        public function check(array $arguments): void
+        {
+            $this->validateArgumentTypes(new McpRequest($arguments));
+        }
+    };
+
+    $tool->check(['ratio' => 0.5, 'options' => ['a' => 1], 'either' => 'x', 'pairs' => [['a' => 1]], 'untyped' => [1], 'id' => 3]);
+
+    expect(fn () => $tool->check(['id' => [3]]))->toThrow(ValidationException::class);
 });
