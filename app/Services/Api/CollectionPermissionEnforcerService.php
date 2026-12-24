@@ -435,19 +435,15 @@ class CollectionPermissionEnforcerService
     ): void {
         $denialMessage = $this->itemWriteDenialMessage($request, $collection, $item, $action);
         if ($denialMessage !== null) {
-            abort_if($this->isItemHidden($request, $collection, $item, $action), 404, __('Item not found.'));
+            abort_if($this->isItemHidden($request, $collection, $item), 404, __('Item not found.'));
             abort(403, $denialMessage);
         }
     }
 
-    /**
-     * Whether a refused write must answer like an item that does not exist: the actor may change
-     * items of the collection, but this one is outside the write filter and cannot be read either.
-     */
-    public function isItemHidden(Request $request, Collection $collection, CollectionItem $item, CollectionPermissionActionEnum $action): bool
+    /** Whether a refused write must answer like an item that does not exist, because the actor cannot read the item either. */
+    public function isItemHidden(Request $request, Collection $collection, CollectionItem $item): bool
     {
-        return $this->resolveRules($request, $collection, $action) !== null
-            && ! $this->isItemReadable($request, $collection, $item);
+        return ! $this->isItemReadable($request, $collection, $item);
     }
 
     /**

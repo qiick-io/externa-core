@@ -68,7 +68,7 @@ final class CollectionItemPolicy
             return Response::allow();
         }
 
-        return $this->enforcer->isItemHidden($request, $collection, $item, $action)
+        return $this->enforcer->isItemHidden($request, $collection, $item)
             ? Response::denyAsNotFound()
             : Response::deny($denialMessage);
     }

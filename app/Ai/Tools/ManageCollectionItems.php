@@ -248,11 +248,7 @@ class ManageCollectionItems implements Approvable, ClassifiesToolActionsContract
             return 'Error: Item not found.';
         }
 
-        if ($error = $this->guardAiCollectionAction($collection, CollectionPermissionActionEnum::Update)) {
-            return $error;
-        }
-
-        if ($error = $this->guardAiItemWritable($collection, $item)) {
+        if ($error = $this->guardAiItemAction($collection, $item, CollectionPermissionActionEnum::Update)) {
             return $error;
         }
 
@@ -301,11 +297,7 @@ class ManageCollectionItems implements Approvable, ClassifiesToolActionsContract
             return 'Error: Item not found.';
         }
 
-        if ($error = $this->guardAiCollectionAction($collection, CollectionPermissionActionEnum::Update)) {
-            return $error;
-        }
-
-        if ($error = $this->guardAiItemWritable($collection, $item)) {
+        if ($error = $this->guardAiItemAction($collection, $item, CollectionPermissionActionEnum::Update)) {
             return $error;
         }
 
@@ -340,6 +332,10 @@ class ManageCollectionItems implements Approvable, ClassifiesToolActionsContract
 
         if ($collection === null) {
             return 'Error: Collection not found.';
+        }
+
+        if ($error = $this->guardAiCollectionAction($collection, CollectionPermissionActionEnum::Update)) {
+            return $error;
         }
 
         if (is_string($incoming)) {
@@ -383,6 +379,10 @@ class ManageCollectionItems implements Approvable, ClassifiesToolActionsContract
 
         if ($collection === null) {
             return 'Error: Collection not found.';
+        }
+
+        if ($error = $this->guardAiCollectionAction($collection, CollectionPermissionActionEnum::Delete)) {
+            return $error;
         }
 
         $items = $this->filteredItems($request, $collection);
@@ -478,7 +478,7 @@ class ManageCollectionItems implements Approvable, ClassifiesToolActionsContract
         }
 
         if ($error = $this->guardAiItemWritable($collection, $item)) {
-            return $error;
+            return $error === 'Error: Item not found.' ? 'Error: Trashed item not found.' : $error;
         }
 
         $item->restore();

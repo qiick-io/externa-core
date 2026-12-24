@@ -3,10 +3,13 @@
 declare(strict_types=1);
 
 use App\Ai\Tools\ManageCollectionItems;
+use App\Enums\ApiKeyScopeEnum;
 use App\Enums\FieldTypeEnum;
 use App\Enums\PermissionEnum;
+use App\Models\ApiKey;
 use App\Models\Collection;
 use App\Models\CollectionField;
+use App\Models\CollectionItem;
 use App\Models\Role;
 use App\Models\User;
 use App\Services\Api\CollectionPermissionSyncService;
@@ -88,6 +91,15 @@ it('answers a hidden item like a missing one in the app and the assistant', func
         ->and($this->draft->fresh())->not->toBeNull();
 });
 
+/** @return array{0: Collection, 1: CollectionItem} */
+function hiddenCollectionWithItem(): array
+{
+    $hidden = Collection::query()->create(['name' => 'Hidden', 'slug' => 'hidden', 'is_singleton' => false, 'sort_order' => 2, 'versioning' => true]);
+    CollectionField::factory()->create(['collection_id' => $hidden->id, 'name' => 'salary', 'type' => FieldTypeEnum::String]);
+
+    return [$hidden, $hidden->items()->create([])];
+}
+
 it('does not tell the field names and items of a collection the person cannot reach', function (): void {
     $hidden = Collection::query()->create(['name' => 'Hidden', 'slug' => 'hidden', 'is_singleton' => false, 'sort_order' => 2]);
     CollectionField::factory()->create(['collection_id' => $hidden->id, 'name' => 'salary', 'type' => FieldTypeEnum::String, 'settings' => ['required' => true]]);
@@ -103,3 +115,62 @@ it('does not tell the field names and items of a collection the person cannot re
         $this->postJson(route('collections.items.bulk', $hidden), ['action' => 'delete', 'ids' => [$id]])->assertForbidden();
     }
 });
+
+it('gives the assistant the same answer for items it cannot reach and missing items', function (): void {
+    config()->set('ai.tools.destructive_enabled', true);
+    [$hidden, $item] = hiddenCollectionWithItem();
+    $trashed = $hidden->items()->create([]);
+    $trashed->delete();
+    $user = publishedOnlyEditor($this->publishedOnly);
+    $user->givePermissionTo(PermissionEnum::CanForceDeleteCollections->value);
+    $this->actingAs($user);
+    $tool = fn (array $arguments): string => (string) (new ManageCollectionItems)->handle(new ToolRequest($arguments));
+
+    foreach (['get' => $item, 'update' => $item, 'publish' => $item, 'delete' => $item, 'restore' => $trashed, 'force_delete' => $item] as $action => $existing) {
+        $arguments = ['action' => $action, ...($action === 'update' ? ['data_json' => '{"salary":"1"}'] : [])];
+
+        expect($tool([...$arguments, 'item_id' => $existing->id]))->toContain('not found.')->toBe($tool([...$arguments, 'item_id' => MISSING_ITEM_ID]));
+    }
+
+    expect($item->fresh()->trashed())->toBeFalse()->and($trashed->fresh()->trashed())->toBeTrue();
+});
+
+it('tells the assistant neither the fields nor the existence of a collection it cannot reach', function (): void {
+    config()->set('ai.tools.destructive_enabled', true);
+    [$hidden] = hiddenCollectionWithItem();
+    $this->actingAs(publishedOnlyEditor($this->publishedOnly));
+
+    foreach (['bulk_delete' => [], 'bulk_update' => ['data_json' => '{"salary":"1"}'], 'list' => []] as $action => $extra) {
+        foreach ([[$hidden->id, 'salary'], [$hidden->id, 'nope'], [MISSING_ITEM_ID, 'salary']] as [$collectionId, $field]) {
+            $filter = $action === 'list' ? [] : ['filter_field' => $field, 'filter_value' => 'x'];
+
+            expect((string) (new ManageCollectionItems)->handle(new ToolRequest(['action' => $action, 'collection_id' => $collectionId, ...$filter, ...$extra])))
+                ->toBe('Error: Collection not found.');
+        }
+    }
+});
+
+it('gives MCP clients the same answer for items they cannot reach and missing items', function (string $tool, array $arguments): void {
+    config()->set('ai.mcp.enabled', true);
+    [, $item] = hiddenCollectionWithItem();
+    $user = publishedOnlyEditor($this->publishedOnly);
+    $user->roles->sole()->givePermissionTo(PermissionEnum::CanUseAi->value);
+    $secret = ApiKey::generateSecret();
+    ApiKey::query()->create([
+        'name' => 'MCP', 'key_prefix' => $secret['prefix'], 'key_hash' => $secret['hash'], 'role_id' => $user->roles->sole()->id,
+        'owner_id' => $user->id, 'created_by' => $user->id, 'scopes' => [ApiKeyScopeEnum::CollectionsWrite->value],
+    ]);
+    $answer = fn (int $id): mixed => $this->postJson('/mcp', [
+        'jsonrpc' => '2.0', 'id' => 1, 'method' => 'tools/call',
+        'params' => ['name' => $tool, 'arguments' => ['item_id' => $id, ...$arguments], '_meta' => [
+            'io.modelcontextprotocol/protocolVersion' => '2026-07-28',
+            'io.modelcontextprotocol/clientCapabilities' => new stdClass,
+            'io.modelcontextprotocol/clientInfo' => ['name' => 'test', 'version' => '1'],
+        ]],
+    ], [
+        'Accept' => 'application/json, text/event-stream', 'MCP-Protocol-Version' => '2026-07-28', 'Mcp-Method' => 'tools/call',
+        'Mcp-Name' => $tool, 'Authorization' => 'Bearer '.$secret['plain'],
+    ])->json('result.content.0.text');
+
+    expect($answer($item->id))->toContain('Item not found.')->toBe($answer(MISSING_ITEM_ID));
+})->with([['get_item', []], ['update_item', ['data_json' => '{"salary":"1"}']], ['publish_item', []]]);
