@@ -150,7 +150,7 @@ class SearchSimilarCollectionItems implements Tool
         int $limit,
     ): string {
         // ponytail: scan at most 500 recent items when embeddings off / empty
-        $queryBuilder = $collection->items()->getQuery()->latest('id')->limit(500);
+        $queryBuilder = $collection->items()->getQuery()->with(['collection.fields', 'fieldValues'])->latest('id')->limit(500);
         $this->applyAiItemFilter($collection, $queryBuilder);
 
         $matches = $queryBuilder
