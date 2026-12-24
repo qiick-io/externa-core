@@ -46,7 +46,7 @@ class CollectionItemExportService
             $this->permissionEnforcer->applyItemFilterToQuery($request, $collection, $query);
         }
 
-        $this->itemQueryService->applySort($query, $collection, $sort, $direction);
+        $this->itemQueryService->applySort($query, $collection, $sort, $direction, request: $request);
 
         $totalMatched = (clone $query)->count();
         $items = $query->limit($maxRows)->get();

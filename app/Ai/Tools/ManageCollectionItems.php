@@ -222,8 +222,8 @@ class ManageCollectionItems implements Approvable, ClassifiesToolActionsContract
             'item' => [
                 'id' => $item->id,
                 'collection_id' => $item->collection_id,
-                'data' => $this->stripAiItemData(
-                    $collection,
+                'data' => $this->readableAiItemData(
+                    $collection, $item,
                     app(CollectionItemValuesAssemblerService::class)->assemble($item),
                 ),
             ],
@@ -278,7 +278,7 @@ class ManageCollectionItems implements Approvable, ClassifiesToolActionsContract
             'item' => [
                 'id' => $item->id,
                 'collection_id' => $item->collection_id,
-                'data' => $this->stripAiItemData($collection, $data),
+                'data' => $this->readableAiItemData($collection, $item, $data),
             ],
         ], JSON_PRETTY_PRINT) ?: '{}';
     }
@@ -392,7 +392,7 @@ class ManageCollectionItems implements Approvable, ClassifiesToolActionsContract
 
         $deleted = 0;
         foreach ($items as $item) {
-            if ($this->guardAiItemWritable($collection, $item) !== null) {
+            if ($this->guardAiItemWritable($collection, $item, 'delete') !== null) {
                 continue;
             }
             $this->logAiMutation($item, 'bulk_delete_item');
@@ -447,7 +447,7 @@ class ManageCollectionItems implements Approvable, ClassifiesToolActionsContract
             return 'Error: Item not found.';
         }
 
-        if ($error = $this->guardAiItemWritable($collection, $item)) {
+        if ($error = $this->guardAiItemWritable($collection, $item, 'delete')) {
             return $error;
         }
 
@@ -468,6 +468,16 @@ class ManageCollectionItems implements Approvable, ClassifiesToolActionsContract
 
         if ($item === null) {
             return 'Error: Trashed item not found.';
+        }
+
+        $collection = Collection::withTrashed()->find($item->collection_id);
+
+        if ($collection === null) {
+            return 'Error: Trashed item not found.';
+        }
+
+        if ($error = $this->guardAiItemWritable($collection, $item)) {
+            return $error;
         }
 
         $item->restore();
@@ -491,9 +501,10 @@ class ManageCollectionItems implements Approvable, ClassifiesToolActionsContract
             return 'Error: Item not found.';
         }
 
-        $collection = $item->collection;
+        // The collection can be in the trash too; its grants still apply.
+        $collection = Collection::withTrashed()->find($item->collection_id);
         if ($collection !== null) {
-            if ($error = $this->guardAiItemWritable($collection, $item)) {
+            if ($error = $this->guardAiItemWritable($collection, $item, 'delete')) {
                 return $error;
             }
         }
