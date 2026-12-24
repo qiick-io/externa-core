@@ -718,3 +718,42 @@ test('moving unfinished uploads never loses or replaces a good part', function (
     expect($public->allFiles())->toBe([]);
     assertFileReadable($service->completeChunkUpload($upload->upload_id), 'assets', 'onetwo');
 });
+
+test('sending a part again never damages the good one', function (string $operation, bool $canDelete) {
+    $service = app(FileService::class);
+    $upload = $service->initChunkUpload('chunked.txt', 6, 2, 'text/plain', null, 'assets');
+    $service->uploadChunk($upload->upload_id, 0, UploadedFile::fake()->createWithContent('chunk', 'one'));
+    $part = "chunks/{$upload->upload_id}/chunk_0";
+    $working = Storage::disk('private_assets');
+    $failing = Mockery::mock($working)->makePartial();
+    $failing->shouldReceive($operation)->andReturnUsing(function (string $path) use ($working, $operation): bool {
+        if ($operation === 'put') {
+            $working->put($path, 'o');
+        }
+
+        return false;
+    });
+    if (! $canDelete) {
+        $failing->shouldReceive('delete')->andReturn(false);
+    }
+    Storage::set('private_assets', $failing);
+
+    foreach ([0, 1] as $index) {
+        expect(fn () => $service->uploadChunk($upload->upload_id, $index, UploadedFile::fake()->createWithContent('chunk', 'two')))->toThrow(RuntimeException::class);
+    }
+    expect($working->get($part))->toBe('one')
+        ->and($working->exists("chunks/{$upload->upload_id}/chunk_1"))->toBeFalse()
+        ->and($service->getUploadStatus($upload->upload_id)['uploaded_chunk_indices'])->toBe([0]);
+
+    // The good copy of an older release is still taken, not the rest of the failed write.
+    Storage::disk('assets')->put("chunks/{$upload->upload_id}/chunk_1", 'two');
+    Storage::set('private_assets', $working);
+    $this->artisan('files:migrate-private-disk')->assertSuccessful();
+    expect($working->get("chunks/{$upload->upload_id}/chunk_1"))->toBe('two');
+
+    // Sending a part again replaces it, and nothing is left behind.
+    $service->uploadChunk($upload->upload_id, 1, UploadedFile::fake()->createWithContent('chunk', 'six'));
+    $file = $service->completeChunkUpload($upload->upload_id);
+    assertFileReadable($file, 'assets', 'onesix');
+    expect($working->allFiles())->toBe([]);
+})->with([['put', true], ['put', false], ['move', true]]);
