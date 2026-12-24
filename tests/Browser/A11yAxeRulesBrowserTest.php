@@ -1,7 +1,9 @@
 <?php
 
+use App\Enums\FieldTypeEnum;
 use App\Enums\RoleEnum;
 use App\Models\Collection;
+use App\Models\CollectionField;
 use App\Models\CollectionItem;
 use App\Models\PendingToolCall;
 use App\Models\User;
@@ -64,17 +66,19 @@ function injectBundledAxe($page): void
 }
 
 /**
+ * @param  list<string>  $rules
  * @return list<array{id: string, nodes: list<string>}>
  */
-function axeRuleViolations($page): array
+function axeRuleViolations($page, array $rules = ['color-contrast', 'target-size', 'label-content-name-mismatch', 'scrollable-region-focusable']): array
 {
     $page->wait(0.5);
     injectBundledAxe($page);
+    $values = json_encode($rules, JSON_THROW_ON_ERROR);
 
-    return $page->script(<<<'JS'
+    return $page->script(<<<JS
 (async () => {
     const result = await window.axe.run(document, {
-        runOnly: { type: 'rule', values: ['color-contrast', 'target-size', 'label-content-name-mismatch', 'scrollable-region-focusable'] },
+        runOnly: { type: 'rule', values: {$values} },
     });
     return result.violations.map((violation) => ({
         id: violation.id,
@@ -127,3 +131,47 @@ JS;
 
     expect($desktop->script($state))->toBe([['overflows' => false, 'tabIndex' => null]]);
 });
+
+it('names the page, its controls and its columns', function (string $path): void {
+    $this->collection->update(['versioning' => true]);
+    CollectionField::factory()->for($this->collection)->create(['name' => 'tone', 'type' => FieldTypeEnum::Select, 'settings' => ['options' => [['value' => 'warm', 'label' => 'Warm']]]]);
+    $singleton = Collection::factory()->create(['is_singleton' => true]);
+    $path = strtr($path, [
+        '{collection}' => $this->collection->id,
+        '{item}' => $this->collection->items()->value('id'),
+        '{singleton}' => $singleton->id,
+    ]);
+
+    $page = visit($path)->on()->macbookAir()->assertPresent('#main-content');
+
+    expect(axeRuleViolations($page, ['page-has-heading-one', 'button-name', 'link-name', 'empty-table-header', 'aria-input-field-name']))->toBe([], $path)
+        ->and($page->script('document.querySelectorAll("h1").length'))->toBe(1)
+        ->and($page->script('document.querySelector("header [aria-haspopup=dialog]").getAttribute("aria-label")'))->toBe('Search');
+})->with([
+    '/dashboard',
+    '/users',
+    '/groups',
+    '/collections',
+    '/collections/{collection}/items',
+    '/collections/{collection}/items/{item}',
+    '/collections/{singleton}',
+    '/activity-logs',
+    '/settings/roles',
+    '/settings/roles/create',
+    '/settings/profile',
+    '/settings/api-keys',
+]);
+
+it('truncates a long unbroken name inside its column', function (string $path): void {
+    User::factory()->create(['first_name' => str_repeat('W', 200), 'last_name' => null]);
+    UserGroup::factory()->create(['name' => str_repeat('W', 200)]);
+
+    $page = visit($path)->on()->macbookAir()->assertSee('WWWW');
+
+    expect($page->script(<<<'JS'
+(() => {
+    const cell = [...document.querySelectorAll('td')].find((element) => element.textContent.includes('WWWW'));
+    return [...cell.querySelectorAll('span')].every((element) => element.getBoundingClientRect().right <= cell.getBoundingClientRect().right + 1);
+})()
+JS))->toBeTrue();
+})->with(['/users', '/groups']);

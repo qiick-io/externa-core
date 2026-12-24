@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Actions\Collections;
 
 use App\Data\Collections\CollectionItemWriteData;
+use App\Enums\CollectionPermissionActionEnum;
 use App\Models\Collection;
 use App\Models\CollectionItem;
 use App\Services\Api\CollectionPermissionEnforcerService;
@@ -27,6 +28,9 @@ use RuntimeException;
  */
 final class UpdateCollectionItemAction
 {
+    /** Writes of neighbouring items can still deadlock on MySQL, which then asks to try again. */
+    public const int TRANSACTION_ATTEMPTS = 3;
+
     public function __construct(
         private CollectionItemDataNormalizerService $normalizer,
         private CollectionItemDataRuleBuilderService $ruleBuilder,
@@ -81,10 +85,12 @@ final class UpdateCollectionItemAction
         }
 
         return DB::transaction(function () use ($write, $collection, $item, $version, $data): CollectionItem {
-            $filter = $this->permissionEnforcer->credentialWriteFilter($collection, $write->request);
+            // Writers of one item queue here instead of deadlocking on its value rows. Reading the
+            // item again also lets a retry start from what is stored.
+            $item = $collection->items()->withTrashed()->whereKey($item->id)->lockForUpdate()->firstOrFail();
+            $filter = $this->permissionEnforcer->credentialWriteFilter($collection, $write->request, CollectionPermissionActionEnum::Update);
 
             if ($filter !== null) {
-                $item = $collection->items()->withTrashed()->whereKey($item->id)->lockForUpdate()->firstOrFail();
                 $this->permissionEnforcer->assertCurrentItemMatchesFilter($collection, $item, $filter);
             }
 
@@ -138,7 +144,7 @@ final class UpdateCollectionItemAction
             );
 
             return $item->fresh() ?? $item;
-        });
+        }, attempts: self::TRANSACTION_ATTEMPTS);
     }
 
     /**

@@ -242,6 +242,7 @@
     "The selected :attribute is invalid.": "Das ausgewählte :attribute ist ungültig.",
     "The singleton setting cannot be changed after the collection is created.": "Die Singleton-Einstellung kann nach dem Erstellen der Sammlung nicht geändert werden.",
     "The sort parameter must be a comma-separated string of field names.": "Der sort-Parameter muss eine kommagetrennte Zeichenkette von Feldnamen sein.",
+    "The name cannot contain slashes or control characters, or be \".\" or \"..\".": "Der Name darf keine Schrägstriche oder Steuerzeichen enthalten und nicht \".\" oder \"..\" sein.",
     "The super-admin role cannot be renamed.": "Die Super-Admin-Rolle kann nicht umbenannt werden.",
     "The value has the wrong type for this field.": "Der Wert hat für dieses Feld den falschen Typ.",
     "This account is already linked to a different SSO identity.": "Dieses Konto ist bereits mit einer anderen SSO-Identität verknüpft.",

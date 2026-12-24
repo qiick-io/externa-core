@@ -482,6 +482,7 @@ test('authorized users can complete chunked file uploads', function () {
 });
 
 test('stale file uploads cleanup command removes expired uploads and chunks', function () {
+    Storage::fake('private_assets');
     $user = grantFilePermissions(User::factory()->create(), [
         PermissionEnum::CanShowFiles->value,
         PermissionEnum::CanCreateFiles->value,
@@ -508,13 +509,13 @@ test('stale file uploads cleanup command removes expired uploads and chunks', fu
 
     $fileUpload->update(['expires_at' => now()->subHour()]);
 
-    Storage::disk('assets')->assertExists("chunks/{$uploadId}/chunk_0");
+    Storage::disk('private_assets')->assertExists("chunks/{$uploadId}/chunk_0");
 
     $this->artisan('files:cleanup-uploads')
         ->assertSuccessful();
 
     expect(FileUpload::query()->where('upload_id', $uploadId)->exists())->toBeFalse();
-    Storage::disk('assets')->assertMissing("chunks/{$uploadId}/chunk_0");
+    Storage::disk('private_assets')->assertMissing("chunks/{$uploadId}/chunk_0");
 });
 
 test('collection item can store image file id field', function () {

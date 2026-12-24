@@ -3,6 +3,7 @@
 namespace App\Ai\Tools;
 
 use App\Ai\Concerns\ChecksAiPermissionsTrait;
+use App\Ai\Concerns\EnforcesAiCollectionPermissionsTrait;
 use App\Ai\Concerns\ImportsCollectionRecordsTrait;
 use App\Ai\Concerns\LogsAiToolUseTrait;
 use App\Ai\Support\CmsImport\CmsImportProfiles;
@@ -28,6 +29,7 @@ use Throwable;
 class ImportRemoteJson implements Approvable, Tool
 {
     use ChecksAiPermissionsTrait;
+    use EnforcesAiCollectionPermissionsTrait;
     use ImportsCollectionRecordsTrait;
     use InteractsWithApprovals;
     use LogsAiToolUseTrait;
@@ -188,6 +190,10 @@ class ImportRemoteJson implements Approvable, Tool
                     return 'Error: Collection not found.';
                 }
 
+                if ($collection !== null && ($error = $this->importDenial($collection, $flattened, $upsertKey))) {
+                    return $error;
+                }
+
                 return json_encode([
                     ...$this->previewAssociativeRows($collection, $flattened),
                     // Results are stored and shown like arguments: the URL without its query string.
@@ -205,8 +211,12 @@ class ImportRemoteJson implements Approvable, Tool
 
             [$collection, $collectionCreated] = $resolved;
 
+            if (! $collectionCreated && ($error = $this->importDenial($collection, $flattened, $upsertKey))) {
+                return $error;
+            }
+
             try {
-                $summary = $this->importAssociativeRows($collection, $flattened, $limit, $upsertKey);
+                $summary = $this->importAssociativeRows($collection, $flattened, $limit, $upsertKey, $collectionCreated ? null : $this->aiPermissionRequest());
             } catch (Throwable $exception) {
                 return 'Error: Unable to import JSON ('.$exception->getMessage().').';
             }

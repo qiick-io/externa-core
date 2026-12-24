@@ -279,10 +279,17 @@ export default function AdminActivityLogsIndex({
     };
 
     const columns: ColumnDef<AdminActivityLogRow>[] = [
-        dataTableExpandColumn<AdminActivityLogRow>({
-            expandLabel: t('activityLog.expand'),
-            collapseLabel: t('activityLog.collapse'),
-        }),
+        {
+            ...dataTableExpandColumn<AdminActivityLogRow>({
+                expandLabel: t('activityLog.expand'),
+                collapseLabel: t('activityLog.collapse'),
+            }),
+            header: () => (
+                <span className="sr-only">
+                    {t('activityLog.columns.details')}
+                </span>
+            ),
+        } as ColumnDef<AdminActivityLogRow>,
         {
             id: 'date',
             header: t('activityLog.columns.date'),

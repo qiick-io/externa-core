@@ -7,6 +7,7 @@ namespace App\Http\Middleware;
 use App\Data\Api\ApiAccessData;
 use App\Enums\RoleEnum;
 use App\Exceptions\ApiKeyRejectedException;
+use App\Models\ApiKey;
 use App\Models\Organisation;
 use App\Models\Role;
 use App\Services\Api\ApiAuthenticationThrottleService;
@@ -51,7 +52,10 @@ class ResolveApiAccessMiddleware
         }
 
         try {
-            return $next($request);
+            $response = $next($request);
+            $this->addRateLimitHeaders($response, $access->apiKey);
+
+            return $response;
         } finally {
             if ($requestTeam !== $previousTeam) {
                 $this->teams->switchTo($previousTeam);
@@ -59,6 +63,34 @@ class ResolveApiAccessMiddleware
 
             app()->forgetInstance(ApiAccessData::class);
         }
+    }
+
+    /** The headers describe the limit that runs out first, so a lower cost budget keeps its own. */
+    private function addRateLimitHeaders(Response $response, ?ApiKey $apiKey): void
+    {
+        $limit = $apiKey === null ? 0 : $this->rateLimitFor($apiKey);
+
+        if ($apiKey === null || $limit <= 0) {
+            return;
+        }
+
+        $remaining = RateLimiter::remaining($this->rateKeyFor($apiKey), $limit);
+
+        if ($remaining < (int) $response->headers->get('X-RateLimit-Remaining', (string) PHP_INT_MAX)) {
+            $response->headers->set('X-RateLimit-Limit', (string) $limit);
+            $response->headers->set('X-RateLimit-Remaining', (string) $remaining);
+        }
+    }
+
+    /** Requests per minute; 0 is unlimited. */
+    private function rateLimitFor(ApiKey $apiKey): int
+    {
+        return (int) ($apiKey->rate_limit_per_minute ?? config('api.default_rate_limit_per_minute', 60));
+    }
+
+    private function rateKeyFor(ApiKey $apiKey): string
+    {
+        return 'api-key:'.$apiKey->id;
     }
 
     private function resolvePublic(): ApiAccessData
@@ -88,13 +120,16 @@ class ResolveApiAccessMiddleware
             throw $exception;
         }
 
-        $limit = $apiKey->rate_limit_per_minute
-            ?? (int) config('api.default_rate_limit_per_minute', 60);
+        $limit = $this->rateLimitFor($apiKey);
 
         if ($limit > 0) {
-            $rateKey = 'api-key:'.$apiKey->id;
+            $rateKey = $this->rateKeyFor($apiKey);
             if (RateLimiter::tooManyAttempts($rateKey, $limit)) {
-                abort(429, __('API key rate limit exceeded.'));
+                abort(429, __('API key rate limit exceeded.'), [
+                    'Retry-After' => (string) max(1, RateLimiter::availableIn($rateKey)),
+                    'X-RateLimit-Limit' => (string) $limit,
+                    'X-RateLimit-Remaining' => '0',
+                ]);
             }
             RateLimiter::hit($rateKey, 60);
         }
