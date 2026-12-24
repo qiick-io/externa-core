@@ -11,6 +11,7 @@ import {
     CollectionEditDrawer,
     useCollectionEditDrawer,
 } from '@/components/collections/collection-edit-drawer';
+import { useItemOptimisticLock } from '@/components/collections/item-form/use-item-optimistic-lock';
 import { DynamicItemFields } from '@/components/collections/dynamic-item-fields';
 import { ConfirmDestructiveDialog } from '@/components/confirm-destructive-dialog';
 import { PageLayout } from '@/components/layout/page-layout';
@@ -19,7 +20,10 @@ import { UnsavedChangesToolbar } from '@/components/unsaved-changes-toolbar';
 import { useCollection } from '@/hooks/use-collection';
 import { useRegisterUnsavedChanges } from '@/hooks/use-unsaved-changes';
 import AppLayout from '@/layouts/app-layout';
-import { collectCollectionDataErrorMessages } from '@/lib/collection-data-errors';
+import {
+    collectCollectionDataErrorMessages,
+    getNonFieldErrors,
+} from '@/lib/collection-data-errors';
 import { collectionToFormRow } from '@/types';
 import type { CollectionView } from '@/types/collections';
 
@@ -32,11 +36,13 @@ const COLLECTION_CONTENT_FORM_ID = 'collection-content-form';
 export default function CollectionsShow({
     collection,
     singletonRawData,
+    singletonUpdatedAt = null,
     relatedCollections = [],
     fieldGrants = null,
 }: {
     collection: CollectionView;
     singletonRawData: Record<string, unknown> | null;
+    singletonUpdatedAt?: string | null;
     relatedCollections?: { id: number; name: string; slug: string }[];
     fieldGrants?: Record<
         string,
@@ -52,6 +58,14 @@ export default function CollectionsShow({
     const { t } = useTranslation();
     const collectionForm = useCollectionEditDrawer();
     const [isDirty, setIsDirty] = useState(false);
+    // Keeps the time the edits started from, so the server can refuse to overwrite a newer save.
+    // `isNew` leaves out the presence messages of the item page.
+    const { expectedUpdatedAt } = useItemOptimisticLock({
+        isNew: true,
+        updatedAt: singletonUpdatedAt,
+        isDirty,
+        remoteUpdatedAt: null,
+    });
     const [formKey, setFormKey] = useState(0);
     const [deleteOpen, setDeleteOpen] = useState(false);
     const [deleting, setDeleting] = useState(false);
@@ -161,16 +175,25 @@ export default function CollectionsShow({
                         onChange={() => setIsDirty(true)}
                     >
                         {({ errors }) => {
-                            const dataErrors =
-                                collectCollectionDataErrorMessages(
+                            const messages = [
+                                ...collectCollectionDataErrorMessages(
                                     errors as Record<string, unknown>,
-                                );
+                                ),
+                                ...getNonFieldErrors(
+                                    errors as Record<string, unknown>,
+                                ),
+                            ];
 
                             return (
                                 <>
-                                    {dataErrors.length > 0 && (
+                                    <input
+                                        type="hidden"
+                                        name="expected_updated_at"
+                                        value={expectedUpdatedAt}
+                                    />
+                                    {messages.length > 0 && (
                                         <ul className="list-inside list-disc space-y-1 text-sm text-destructive">
-                                            {dataErrors.map((msg, idx) => (
+                                            {messages.map((msg, idx) => (
                                                 <li key={idx}>{msg}</li>
                                             ))}
                                         </ul>
