@@ -174,6 +174,10 @@ trait EnforcesAiCollectionPermissionsTrait
             return null;
         }
 
+        if ($response->status() === 404) {
+            return 'Error: Item not found.';
+        }
+
         $message = trim((string) $response->message());
 
         return 'Error: '.($message !== '' ? $message : 'This item is outside your permission filter.');

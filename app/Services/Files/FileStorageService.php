@@ -27,6 +27,8 @@ class FileStorageService
      */
     public function generateStoragePath(string $fileName, string $disk): string
     {
+        // The disk refuses every invisible character in a path, also those that a name may contain.
+        $fileName = (string) preg_replace('/\p{C}+/u', '', mb_scrub($fileName, 'UTF-8'));
         $extension = pathinfo($fileName, PATHINFO_EXTENSION);
         $basename = pathinfo($fileName, PATHINFO_FILENAME);
         $uniqueName = $basename.'_'.uniqid().($extension ? '.'.$extension : '');

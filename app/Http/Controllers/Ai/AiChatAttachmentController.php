@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Ai\StoreAiChatAttachmentRequest;
 use App\Models\AiChatAttachment;
 use App\Models\User;
+use App\Services\Files\SafeFileNameService;
 use App\Services\Uploads\ForbiddenUploadExtensionService;
 use App\Services\Uploads\MimeTypeValidatorService;
 use App\Services\Uploads\SafeUploadMimeService;
@@ -40,6 +41,7 @@ class AiChatAttachmentController extends Controller
         $originalName = $uploaded->getClientOriginalName() !== ''
             ? $uploaded->getClientOriginalName()
             : 'attachment.bin';
+        SafeFileNameService::assertAllowed($originalName, 'file');
         ForbiddenUploadExtensionService::assertAllowed($originalName);
         $bytes = $uploaded->getContent();
         $sniffed = MimeTypeValidatorService::assertAllowed($originalName, $bytes);

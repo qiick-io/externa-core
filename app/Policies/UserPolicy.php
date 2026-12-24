@@ -50,10 +50,12 @@ final class UserPolicy
             && $this->permissionResolver->canGrantAccountAccess($user, $targetUser);
     }
 
+    /** Deleting an account takes its access away, so the caller must hold all of it. */
     public function delete(?User $user, User $targetUser): bool
     {
         return $this->hasPermission($user, PermissionEnum::CanDeleteUsers)
-            && $this->canTouch($user, $targetUser);
+            && $this->canTouch($user, $targetUser)
+            && $this->permissionResolver->canGrantAccountAccess($user, $targetUser);
     }
 
     /** Restoring an account returns its access, so the caller must hold all of it. */
@@ -67,7 +69,8 @@ final class UserPolicy
     public function forceDelete(?User $user, User $targetUser): bool
     {
         return $this->hasPermission($user, PermissionEnum::CanForceDeleteUsers)
-            && $this->canTouch($user, $targetUser);
+            && $this->canTouch($user, $targetUser)
+            && $this->permissionResolver->canGrantAccountAccess($user, $targetUser);
     }
 
     private function hasPermission(?User $user, PermissionEnum $permission): bool

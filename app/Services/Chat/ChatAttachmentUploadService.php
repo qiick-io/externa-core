@@ -7,6 +7,7 @@ namespace App\Services\Chat;
 use App\Models\ChatAttachmentUpload;
 use App\Models\CollectionItemChatAttachment;
 use App\Models\User;
+use App\Services\Files\SafeFileNameService;
 use App\Services\FileTransformService;
 use App\Services\Settings\Project\ProjectFilesSettingsService;
 use App\Services\Uploads\ForbiddenUploadExtensionService;
@@ -44,6 +45,7 @@ class ChatAttachmentUploadService
 
         $clientName = $uploaded->getClientOriginalName();
         $originalName = $clientName !== '' ? $clientName : 'attachment.bin';
+        SafeFileNameService::assertAllowed($originalName, 'file');
         $contents = $uploaded->getContent();
         $mimeType = SafeUploadMimeService::assertChatAllowed($originalName, SafeUploadMimeService::sniff($contents), 'file', $contents);
         $extension = SafeUploadMimeService::extensionOf($originalName);
@@ -89,6 +91,8 @@ class ChatAttachmentUploadService
             $totalSize,
             'total_size',
         );
+
+        SafeFileNameService::assertAllowed($fileName, 'file_name');
 
         // Reject forbidden / non-allowlisted names at init (content re-checked on complete).
         $extension = SafeUploadMimeService::extensionOf($fileName);
