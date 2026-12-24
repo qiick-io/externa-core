@@ -8,6 +8,8 @@ use App\Actions\Collections\UpsertSingletonCollectionContentAction;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Collections\UpsertSingletonCollectionItemRequest;
 use App\Models\Collection;
+use App\Models\CollectionItem;
+use App\Services\Collections\CollectionItemFormSaveService;
 use Illuminate\Http\RedirectResponse;
 
 /**
@@ -22,8 +24,15 @@ class CollectionSingletonContentController extends Controller
         UpsertSingletonCollectionItemRequest $request,
         Collection $collection,
         UpsertSingletonCollectionContentAction $upsertSingletonContent,
+        CollectionItemFormSaveService $formSave,
     ): RedirectResponse {
         abort_unless($collection->is_singleton, 404);
+
+        $item = $collection->items()->first();
+
+        if ($item instanceof CollectionItem) {
+            $formSave->assertUnchangedSince($item, $request->validated('expected_updated_at'));
+        }
 
         $incoming = $request->validated('data') ?? [];
         if (! is_array($incoming)) {

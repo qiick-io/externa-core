@@ -44,12 +44,15 @@ class UpsertSingletonCollectionItemRequest extends FormRequest
 
         $creating = $collection->items()->doesntExist();
 
-        return app(CollectionItemDataRuleBuilderService::class)->rules(
-            $collection,
-            $creating,
-            null,
-            is_array($this->input('data')) ? $this->input('data') : [],
-        );
+        return [
+            'expected_updated_at' => ['sometimes', 'nullable', 'date'],
+            ...app(CollectionItemDataRuleBuilderService::class)->rules(
+                $collection,
+                $creating,
+                null,
+                is_array($this->input('data')) ? $this->input('data') : [],
+            ),
+        ];
     }
 
     /**
