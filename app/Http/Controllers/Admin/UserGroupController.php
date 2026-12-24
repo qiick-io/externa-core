@@ -17,6 +17,7 @@ use App\Models\User;
 use App\Models\UserGroup;
 use App\Services\Authorization\OrganisationScopeService;
 use App\Services\Authorization\SuperAdminGuardService;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -42,6 +43,9 @@ class UserGroupController extends Controller
      */
     private const SORTABLE_COLUMNS = ['name', 'created_at', 'updated_at'];
 
+    /** Avatars the list shows per group. The form loads all members through show(). */
+    private const int LISTED_MEMBERS = 3;
+
     /**
      * List user groups with search, trash, sort, and role assignment context.
      * JSON Accept returns a paginated resource for multi-select pickers.
@@ -66,7 +70,10 @@ class UserGroupController extends Controller
         if (! $wantsJson) {
             $query->with([
                 'roles:id,name',
-                'users:id,first_name,last_name,email',
+                'users' => fn (BelongsToMany $members) => $members
+                    ->select(['users.id', 'users.first_name', 'users.last_name', 'users.email'])
+                    ->orderBy('users.id')
+                    ->limit(self::LISTED_MEMBERS),
             ]);
         }
 
@@ -107,6 +114,16 @@ class UserGroupController extends Controller
             ],
             'roles' => $this->organisations->restrict(Role::query(), $viewer)->where('is_assignable', true)->orderBy('name')->get(['id', 'name']),
         ]);
+    }
+
+    /**
+     * One group with all its members, for the edit form.
+     */
+    public function show(UserGroup $group): UserGroupResource
+    {
+        Gate::authorize('update', $group);
+
+        return new UserGroupResource($group->load(['roles:id,name', 'users:id,first_name,last_name,email'])->loadCount(['users', 'roles']));
     }
 
     /**

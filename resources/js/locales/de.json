@@ -3130,6 +3130,7 @@
             "editTitle": "Gruppe bearbeiten",
             "description": "Weisen Sie dieser Gruppe Spatie-Rollen zu, damit Mitglieder die Admin-Berechtigungen und alle an diese Rollen gebundenen Sammlungs-/Datei-ACLs erben. Verwenden Sie bei großen Mitgliederzahlen lieber Gruppen, statt Rollen einzeln pro Benutzer zuzuweisen.",
             "descriptionLabel": "Beschreibung",
+            "membersFailed": "Die Mitglieder konnten nicht geladen werden. Beim Speichern bleiben sie unverändert.",
             "rolesHint": "Mitglieder erben die Spatie-Berechtigungen und Sammlungs-/Dateizugriffsmatrizen dieser Rollen.",
             "users": "Benutzer",
             "create": "Gruppe erstellen",

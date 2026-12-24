@@ -323,3 +323,47 @@ describe('a key never manages keys', function (): void {
         'revoke' => ['DELETE', 'api-keys.destroy'],
     ]);
 });
+
+describe('owner options', function (): void {
+    it('offers a super-admin the active verified accounts, by search and in pages', function (): void {
+        $administrator = User::factory()->create(['first_name' => 'Ada']);
+        $administrator->assignRole(RoleEnum::SuperAdmin->value);
+        $morgan = User::factory()->create(['first_name' => 'Morgan', 'last_name' => 'Owner']);
+        User::factory()->create(['first_name' => 'Morgan', 'is_active' => false]);
+        User::factory()->unverified()->create(['first_name' => 'Morgan']);
+
+        $this->actingAs($administrator)->getJson(route('api-keys.owners', ['search' => 'morgan']))
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0', $morgan->only(['id', 'first_name', 'last_name', 'email']));
+
+        $this->getJson(route('api-keys.owners', ['search' => 'morgan', 'except' => $morgan->id]))->assertJsonCount(0, 'data');
+        $this->getJson(route('api-keys.owners', ['per_page' => 10]))->assertJsonPath('per_page', 10);
+    });
+
+    it('offers a delegated issuer only their own account', function (): void {
+        User::factory()->count(2)->create();
+
+        $this->actingAs($this->manager)->getJson(route('api-keys.owners'))
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.id', $this->manager->id);
+    });
+
+    it('is closed to people who cannot manage keys', function (): void {
+        $viewer = grantAiPermissions(User::factory()->create(), [PermissionEnum::CanShowApiKeys->value]);
+
+        $this->actingAs($viewer)->getJson(route('api-keys.owners'))->assertForbidden();
+    });
+
+    it('sends only the own account with the page', function (): void {
+        $this->withoutVite();
+        $administrator = User::factory()->create();
+        $administrator->assignRole(RoleEnum::SuperAdmin->value);
+
+        $this->actingAs($administrator)->get(route('api-keys.index'))
+            ->assertInertia(fn (Assert $page) => $page
+                ->missing('owners')
+                ->where('defaultOwner.id', $administrator->id));
+    });
+});

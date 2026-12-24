@@ -3130,6 +3130,7 @@
             "editTitle": "Edit group",
             "description": "Attach Spatie roles to this group so members inherit admin permissions and any collection/file ACL tied to those roles. Prefer groups for large memberships instead of assigning roles user-by-user.",
             "descriptionLabel": "Description",
+            "membersFailed": "The members could not be loaded. Saving keeps them as they are.",
             "rolesHint": "Members inherit these roles’ Spatie permissions and collection/file access matrices.",
             "users": "Users",
             "create": "Create group",
