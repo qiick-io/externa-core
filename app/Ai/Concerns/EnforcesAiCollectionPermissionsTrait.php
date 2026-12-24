@@ -3,12 +3,15 @@
 namespace App\Ai\Concerns;
 
 use App\Enums\CollectionPermissionActionEnum;
+use App\Enums\PermissionEnum;
 use App\Models\Collection;
 use App\Models\CollectionField;
 use App\Models\CollectionItem;
+use App\Models\User;
 use App\Policies\CollectionItemPolicy;
 use App\Policies\CollectionPolicy;
 use App\Services\Api\CollectionPermissionEnforcerService;
+use App\Services\Authorization\EffectivePermissionResolverService;
 use Illuminate\Contracts\Auth\Access\Gate as GateContract;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
@@ -139,13 +142,21 @@ trait EnforcesAiCollectionPermissionsTrait
 
     /**
      * The values a write tool answers with: none when the actor may change the item but not read it.
+     * Like the read tools, this needs the global show permission besides any collection grant.
      *
      * @param  array<string, mixed>  $data
      * @return array<string, mixed>
      */
     protected function readableAiItemData(Collection $collection, CollectionItem $item, array $data): array
     {
-        return $this->collectionPermissionEnforcer()->readableItemData($this->aiPermissionRequest(), $collection, $item, $data);
+        $request = $this->aiPermissionRequest();
+        $user = $request->user();
+
+        if (! $user instanceof User || ! app(EffectivePermissionResolverService::class)->hasPermission($user, PermissionEnum::CanShowCollections->value)) {
+            return [];
+        }
+
+        return $this->collectionPermissionEnforcer()->readableItemData($request, $collection, $item, $data);
     }
 
     protected function guardAiItemReadable(Collection $collection, CollectionItem $item): ?string
