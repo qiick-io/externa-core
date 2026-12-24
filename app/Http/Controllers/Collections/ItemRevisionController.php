@@ -58,6 +58,9 @@ class ItemRevisionController extends Controller
         $paginator = $query->paginate($perPage);
 
         $revisions = collect($paginator->items())
+            ->each(function (CollectionItemRevision $revision) use ($request, $collection): void {
+                $revision->data = $this->permissionEnforcer->stripData($request, $collection, $revision->data ?? []);
+            })
             ->map(fn (CollectionItemRevision $revision): array => [
                 'id' => $revision->id,
                 'user' => $revision->user ? [
