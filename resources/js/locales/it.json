@@ -1,5 +1,6 @@
 {
     "common": {
+        "loadingTable": "Caricamento della tabella…",
         "selectedCount_one": "{{count}} selezionato",
         "selectedCount_many": "{{count}} selezionati",
         "selectedCount_other": "{{count}} selezionati",
@@ -56,6 +57,7 @@
         "examplePlaceholder": "es. {{example}}"
     },
     "picker": {
+        "placeholder": "Seleziona…",
         "search": "Cerca…",
         "noResults": "Nessun risultato.",
         "loading": "Caricamento…",
@@ -243,6 +245,7 @@
         "buildCommit": "Build {{id}}: apri il commit"
     },
     "a11y": {
+        "opensInNewTab": "si apre in una nuova scheda",
         "backTo": "Torna a",
         "pageActions": "Azioni della pagina",
         "skipToContent": "Vai al contenuto",
@@ -1196,6 +1199,7 @@
             "error": "Non è stato possibile generare la bozza AI."
         },
         "itemToolbar": {
+            "version": "Versione",
             "previewAs": "Anteprima come…",
             "livePreview": "Live Preview",
             "livePreviewUnsaved": "Anteprima live (non salvata, non viene creato nulla)",
@@ -1446,6 +1450,7 @@
             "incompleteCoordinates": "Inserisci latitudine e longitudine, oppure svuota entrambe."
         },
         "fileField": {
+            "chooseFiles": "Scegli i file",
             "dragAndDrop": "Trascina e rilascia il file qui",
             "uploadFromComputer": "Carica dal computer",
             "chooseFromLibrary": "Scegli dalla libreria",
@@ -1996,7 +2001,7 @@
             "edit": "Modifica",
             "sort": "Ordina",
             "deleteCollection": "Elimina collection",
-            "singletonDescription": "<mono>{{slug}}</mono> · Collection singleton. Valori di questa voce. Definisci tipi e ordine dei campi in <link>Modifica campi</link>."
+            "singletonDescription": "<mono>{{slug}}</mono> · Collection singleton. Valori di questa voce. Definisci tipi e ordine dei campi in <fieldsLink>Modifica campi</fieldsLink>."
         },
         "editCollection": "Modifica collection"
     },
@@ -2777,6 +2782,7 @@
         "collapse": "Comprimi modifiche",
         "logName": "Nome log",
         "columns": {
+            "details": "Dettagli",
             "date": "Data",
             "user": "Utente",
             "action": "Azione",
@@ -3578,7 +3584,18 @@
         "setPassword": "Imposta password",
         "setPasskey": "Usa invece una passkey"
     },
+    "pageLoad": {
+        "retry": "Riprova"
+    },
     "commandPalette": {
+        "description": "Cerca pagine, record e azioni.",
+        "empty": "Nessun risultato.",
+        "placeholder": "Cerca o vai a…",
+        "recent": "Recenti",
+        "searchFailed": "Ricerca non riuscita. Mostro solo i risultati locali.",
+        "searching": "Ricerca in corso…",
+        "title": "Palette dei comandi",
+        "trigger": "Cerca",
         "pages": "Pagine",
         "open": "Apri la palette comandi",
         "groups": {
@@ -3654,6 +3671,7 @@
         "readFailed": "Impossibile leggere la salute. Il resto della dashboard non cambia."
     },
     "stepUp": {
+        "deleteAccountDescription": "Conferma per eliminare definitivamente il tuo account e i suoi dati.",
         "changeEmailDescription": "Conferma per cambiare l’indirizzo email del tuo account.",
         "changePasswordDescription": "Conferma per cambiare la password locale.",
         "removePasskeyDescription": "Conferma per rimuovere questa passkey dal tuo account.",

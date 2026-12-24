@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services;
 
 use App\Models\File;
+use App\Services\Files\FilesDiskService;
 use App\Services\Settings\ProjectSettingsService;
 use Illuminate\Support\Facades\Storage;
 use RuntimeException;
@@ -118,7 +119,7 @@ class FileTransformService
         $preset = $this->normalizePresetInput($preset);
         $preset['focal_x'] = $this->clampFocal($file->focal_point_x);
         $preset['focal_y'] = $this->clampFocal($file->focal_point_y);
-        $disk = Storage::disk($file->disk);
+        $disk = Storage::disk($this->cacheDisk($file));
         $extension = $this->resolveExtension($preset['format']);
 
         $existingPath = $this->cachePath($file, $preset, $extension);
@@ -136,13 +137,15 @@ class FileTransformService
             }
         }
 
-        if (! $disk->exists($file->storage_path)) {
+        $source = Storage::disk($file->disk);
+
+        if (! $source->exists($file->storage_path)) {
             throw new RuntimeException('Source file is missing from storage.');
         }
 
-        $contents = $disk->get($file->storage_path);
+        $contents = $source->get($file->storage_path);
 
-        if ($contents === false || $contents === '') {
+        if ($contents === null || $contents === '') {
             throw new RuntimeException('Unable to read source image.');
         }
 
@@ -154,6 +157,15 @@ class FileTransformService
     }
 
     /**
+     * The disk of a file's cached images. They are only ever streamed after an access check, so
+     * for local files it is always the private one: a change of visibility cannot leave any behind.
+     */
+    public function cacheDisk(File $file): string
+    {
+        return FilesDiskService::forEffectivePrivacy(true, $file->disk);
+    }
+
+    /**
      * Remove cached transform files for the given file across known presets.
      */
     public function clearTransforms(File $file): void
@@ -162,7 +174,7 @@ class FileTransformService
             return;
         }
 
-        $disk = Storage::disk($file->disk);
+        $disk = Storage::disk($this->cacheDisk($file));
         $presets = $this->cleanupPresets();
 
         foreach ($presets as $preset) {

@@ -20,6 +20,7 @@ use App\Models\Collection;
 use App\Models\CollectionItem;
 use App\Models\User;
 use App\Services\Ai\AiToolArgumentAllowlistService;
+use App\Traits\ValidatesMcpArgumentsTrait;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Laravel\Ai\Contracts\Tool as LaravelAiTool;
 use Laravel\Ai\Tools\Request as AiToolRequest;
@@ -39,6 +40,7 @@ trait DelegatesToRegistryMcpToolTrait
 {
     use EnforcesAiCollectionPermissionsTrait;
     use EnforcesAiFileAccessTrait;
+    use ValidatesMcpArgumentsTrait;
 
     /**
      * Registry / AppAssistant tool class basename (e.g. QueryCollectionItems).
@@ -93,6 +95,8 @@ trait DelegatesToRegistryMcpToolTrait
         if (! $this->shouldRegister()) {
             return Response::error('The key cannot use this tool on that resource.');
         }
+
+        $this->validateArgumentTypes($request);
 
         $actor = auth()->user();
         $actor = $actor instanceof Authenticatable ? $actor : null;

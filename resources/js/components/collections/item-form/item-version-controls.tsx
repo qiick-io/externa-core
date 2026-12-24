@@ -164,6 +164,7 @@ export function ItemVersionSelect({
             >
                 <SelectTrigger
                     className="w-auto min-w-0"
+                    aria-label={t('collections.itemToolbar.version')}
                     data-test="content-version-select"
                 >
                     <SelectValue />

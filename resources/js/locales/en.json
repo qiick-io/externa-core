@@ -1,5 +1,6 @@
 {
     "common": {
+        "loadingTable": "Loading table…",
         "selectedCount_one": "{{count}} selected",
         "selectedCount_other": "{{count}} selected",
         "save": "Save",
@@ -54,6 +55,7 @@
         "examplePlaceholder": "e.g. {{example}}"
     },
     "picker": {
+        "placeholder": "Select…",
         "search": "Search…",
         "noResults": "No results.",
         "loading": "Loading…",
@@ -240,6 +242,7 @@
         "buildCommit": "Build {{id}}: open the commit"
     },
     "a11y": {
+        "opensInNewTab": "opens in a new tab",
         "backTo": "Back to",
         "pageActions": "Page actions",
         "skipToContent": "Skip to content",
@@ -1189,6 +1192,7 @@
             "error": "The AI draft could not be generated."
         },
         "itemToolbar": {
+            "version": "Version",
             "previewAs": "Preview as…",
             "livePreview": "Live Preview",
             "livePreviewUnsaved": "Live Preview (unsaved, nothing is created)",
@@ -1431,6 +1435,7 @@
             "incompleteCoordinates": "Enter both latitude and longitude, or clear both."
         },
         "fileField": {
+            "chooseFiles": "Choose files",
             "dragAndDrop": "Drag and drop the file here",
             "uploadFromComputer": "Upload from computer",
             "chooseFromLibrary": "Choose from library",
@@ -1976,7 +1981,7 @@
             "edit": "Edit",
             "sort": "Sort",
             "deleteCollection": "Delete collection",
-            "singletonDescription": "<mono>{{slug}}</mono> · Singleton collection. Values for this entry. Define field types and order under <link>Edit fields</link>."
+            "singletonDescription": "<mono>{{slug}}</mono> · Singleton collection. Values for this entry. Define field types and order under <fieldsLink>Edit fields</fieldsLink>."
         },
         "editCollection": "Edit collection"
     },
@@ -2744,6 +2749,7 @@
         "collapse": "Collapse changes",
         "logName": "Log name",
         "columns": {
+            "details": "Details",
             "date": "Date",
             "user": "User",
             "action": "Action",
@@ -3519,7 +3525,18 @@
         "setPassword": "Set password",
         "setPasskey": "Use a passkey instead"
     },
+    "pageLoad": {
+        "retry": "Try again"
+    },
     "commandPalette": {
+        "description": "Search pages, records and actions.",
+        "empty": "No results.",
+        "placeholder": "Search or jump to…",
+        "recent": "Recent",
+        "searchFailed": "Search failed. Showing local results only.",
+        "searching": "Searching…",
+        "title": "Command palette",
+        "trigger": "Search",
         "pages": "Pages",
         "open": "Open command palette",
         "groups": {
@@ -3594,6 +3611,7 @@
         "readFailed": "Health could not be read. The rest of the dashboard is unchanged."
     },
     "stepUp": {
+        "deleteAccountDescription": "Confirm to delete your account and its data permanently.",
         "changeEmailDescription": "Confirm to change the email address on your account.",
         "changePasswordDescription": "Confirm to change your local password.",
         "removePasskeyDescription": "Confirm to remove this passkey from your account.",

@@ -3,6 +3,7 @@
 namespace App\Ai\Tools;
 
 use App\Ai\Concerns\ChecksAiPermissionsTrait;
+use App\Ai\Concerns\EnforcesAiCollectionPermissionsTrait;
 use App\Ai\Concerns\ImportsCollectionRecordsTrait;
 use App\Ai\Concerns\LogsAiToolUseTrait;
 use App\Enums\PermissionEnum;
@@ -25,6 +26,7 @@ use Throwable;
 class ImportCollectionCsv implements Approvable, Tool
 {
     use ChecksAiPermissionsTrait;
+    use EnforcesAiCollectionPermissionsTrait;
     use ImportsCollectionRecordsTrait;
     use InteractsWithApprovals;
     use LogsAiToolUseTrait;
@@ -145,6 +147,10 @@ class ImportCollectionCsv implements Approvable, Tool
                     return 'Error: Collection not found.';
                 }
 
+                if ($collection !== null && ($error = $this->importDenial($collection, $rows, $upsertKey))) {
+                    return $error;
+                }
+
                 return json_encode(
                     $this->previewAssociativeRows($collection, $rows),
                     JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE,
@@ -159,8 +165,12 @@ class ImportCollectionCsv implements Approvable, Tool
 
             [$collection, $collectionCreated] = $resolved;
 
+            if (! $collectionCreated && ($error = $this->importDenial($collection, $rows, $upsertKey))) {
+                return $error;
+            }
+
             try {
-                $summary = $this->importAssociativeRows($collection, $rows, self::MAX_ROWS, $upsertKey);
+                $summary = $this->importAssociativeRows($collection, $rows, self::MAX_ROWS, $upsertKey, $collectionCreated ? null : $this->aiPermissionRequest());
             } catch (Throwable $exception) {
                 return 'Error: Unable to import the file ('.$exception->getMessage().').';
             }
