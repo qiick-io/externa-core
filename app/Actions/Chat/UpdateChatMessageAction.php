@@ -48,7 +48,7 @@ class UpdateChatMessageAction
 
         $message->load($this->serializer->messageRelations());
         $payload = $this->serializer->serializeMessage($message, $editor);
-        event(new ItemChatMessageUpdatedEvent($chat->id, $payload));
+        event(new ItemChatMessageUpdatedEvent($chat->id, $this->serializer->serializeMessage($message, $editor, isShared: true)));
 
         return $payload;
     }

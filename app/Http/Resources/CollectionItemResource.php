@@ -21,6 +21,21 @@ use Illuminate\Http\Resources\Json\JsonResource;
  */
 class CollectionItemResource extends JsonResource
 {
+    private bool $isWriteResponse = false;
+
+    /**
+     * The answer to a create or update. The caller was checked for the write only, so the values
+     * appear only when the item, as it is now stored, is one the caller may read.
+     *
+     * @return array<string, mixed>
+     */
+    public function toWriteResponse(Request $request): array
+    {
+        $this->isWriteResponse = true;
+
+        return $this->toArray($request);
+    }
+
     /**
      * Transform the item into an API/Inertia array using the resolved locale.
      *
@@ -39,7 +54,18 @@ class CollectionItemResource extends JsonResource
         $resolver->assertRequestedLocaleAllowed($override);
         $locale = $resolver->resolve($override);
 
-        $data = app(CollectionItemDataAccessorService::class)->flattenForLocale($item, $locale, $includeAll);
+        // Decided before anything is expanded, so an included relation cannot reveal the item either.
+        $hasReadableData = ! $this->isWriteResponse || ($item->collection !== null
+            && app(CollectionPermissionEnforcerService::class)->isItemReadable($request, $item->collection, $item));
+        $data = $hasReadableData
+            ? app(CollectionItemDataAccessorService::class)->flattenForLocale($item, $locale, $includeAll)
+            : [];
+
+        // Hidden fields leave before files and relations are looked up for the rest.
+        if ($item->collection !== null) {
+            $data = app(CollectionPermissionEnforcerService::class)
+                ->stripData($request, $item->collection, $data);
+        }
 
         $isPublicV1 = $request->is('api/v1/*');
         $includeParser = app(PublicApiIncludeParserService::class);
@@ -53,7 +79,7 @@ class CollectionItemResource extends JsonResource
             ? $includeParser->has($include, PublicApiIncludeParserService::TOKEN_USERS)
             : true;
 
-        if ($wantsFiles && $item->collection !== null) {
+        if ($hasReadableData && $wantsFiles && $item->collection !== null) {
             $access = $request->attributes->get('apiAccess');
             if (! $access instanceof ApiAccessData) {
                 try {
@@ -66,13 +92,8 @@ class CollectionItemResource extends JsonResource
             $data = app(FileFieldExpanderService::class)->expand($data, $item->collection, $access);
         }
 
-        if ($isPublicV1 && $item->collection !== null && $include !== []) {
+        if ($hasReadableData && $isPublicV1 && $item->collection !== null && $include !== []) {
             $data = app(RelationIncludeHydratorService::class)->hydrate($data, $item->collection, $include, $request);
-        }
-
-        if ($item->collection !== null) {
-            $data = app(CollectionPermissionEnforcerService::class)
-                ->stripData($request, $item->collection, $data);
         }
 
         if ($wantsUsers) {

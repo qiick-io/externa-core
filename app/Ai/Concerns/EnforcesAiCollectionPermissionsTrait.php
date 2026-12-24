@@ -3,12 +3,15 @@
 namespace App\Ai\Concerns;
 
 use App\Enums\CollectionPermissionActionEnum;
+use App\Enums\PermissionEnum;
 use App\Models\Collection;
 use App\Models\CollectionField;
 use App\Models\CollectionItem;
+use App\Models\User;
 use App\Policies\CollectionItemPolicy;
 use App\Policies\CollectionPolicy;
 use App\Services\Api\CollectionPermissionEnforcerService;
+use App\Services\Authorization\EffectivePermissionResolverService;
 use Illuminate\Contracts\Auth\Access\Gate as GateContract;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
@@ -71,6 +74,23 @@ trait EnforcesAiCollectionPermissionsTrait
             : 'Error: This action is unauthorized for the collection.';
     }
 
+    /**
+     * Gate for a change to the collection itself (settings, fields, trash). Every change also
+     * needs Read, because the tool answers with the collection or its fields.
+     *
+     * @param  'viewDefinition'|'updateDefinition'|'deleteDefinition'  $ability
+     */
+    protected function guardAiCollectionDefinition(Collection $collection, string $ability): ?string
+    {
+        $gate = $this->aiCollectionGate();
+
+        if (! $gate->allows('viewDefinition', $collection)) {
+            return 'Error: Collection not found.';
+        }
+
+        return $gate->allows($ability, $collection) ? null : 'Error: This action is unauthorized for the collection.';
+    }
+
     protected function isAiCollectionReadable(Collection $collection): bool
     {
         return $this->guardAiCollectionAction($collection, CollectionPermissionActionEnum::Read) === null;
@@ -120,6 +140,25 @@ trait EnforcesAiCollectionPermissionsTrait
         );
     }
 
+    /**
+     * The values a write tool answers with: none when the actor may change the item but not read it.
+     * Like the read tools, this needs the global show permission besides any collection grant.
+     *
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
+    protected function readableAiItemData(Collection $collection, CollectionItem $item, array $data): array
+    {
+        $request = $this->aiPermissionRequest();
+        $user = $request->user();
+
+        if (! $user instanceof User || ! app(EffectivePermissionResolverService::class)->hasPermission($user, PermissionEnum::CanShowCollections->value)) {
+            return [];
+        }
+
+        return $this->collectionPermissionEnforcer()->readableItemData($request, $collection, $item, $data);
+    }
+
     protected function guardAiItemReadable(Collection $collection, CollectionItem $item): ?string
     {
         return $this->aiCollectionGate()->allows('view', [$item, $collection])
@@ -127,9 +166,10 @@ trait EnforcesAiCollectionPermissionsTrait
             : 'Error: Item not found.';
     }
 
-    protected function guardAiItemWritable(Collection $collection, CollectionItem $item): ?string
+    /** @param  'update'|'delete'  $ability */
+    protected function guardAiItemWritable(Collection $collection, CollectionItem $item, string $ability = 'update'): ?string
     {
-        $response = $this->aiCollectionGate()->inspect('update', [$item, $collection]);
+        $response = $this->aiCollectionGate()->inspect($ability, [$item, $collection]);
         if ($response->allowed()) {
             return null;
         }

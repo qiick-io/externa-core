@@ -29,20 +29,21 @@ class CollectionPermissionGuardService
     }
 
     /**
-     * Normalized rules for a role×collection grant, or null when no grant / unrestricted null rules.
+     * Normalized rules for a role×collection grant, or null when the role has no grant on it.
+     * With an action, only a grant of that action counts.
      *
      * @return array{fields: array<string, array{read: bool, create: bool, update: bool}>, item_filter: array<string, mixed>|null}|null
      */
-    public function rulesFor(int $roleId, int $collectionId): ?array
+    public function rulesFor(int $roleId, int $collectionId, ?CollectionPermissionActionEnum $action = null): ?array
     {
         $bundle = $this->bundleForRole($roleId);
-        if (! isset($bundle['matrix'][$collectionId])) {
+        if (! $this->hasGrant($bundle, $collectionId, $action)) {
             return null;
         }
 
         $raw = $bundle['rules'][$collectionId] ?? null;
 
-        return $this->rulesService->normalize(is_array($raw) ? $raw : null);
+        return $this->rulesService->forAction($this->rulesService->normalize(is_array($raw) ? $raw : null), $action);
     }
 
     /**
@@ -56,12 +57,15 @@ class CollectionPermissionGuardService
     /**
      * Effective rules for an admin user across their roles (OR merge).
      *
+     * With an action, only the roles that grant it take part: a role that may only update must not
+     * widen what another role lets the person read.
+     *
      * Returns null when the user has no collection_permissions grants for the collection
      * (Spatie-only admin access → unrestricted fields/items).
      *
      * @return array{fields: array<string, array{read: bool, create: bool, update: bool}>, item_filter: array<string, mixed>|null}|null
      */
-    public function rulesForUser(?User $user, int $collectionId): ?array
+    public function rulesForUser(?User $user, int $collectionId, ?CollectionPermissionActionEnum $action = null): ?array
     {
         if ($user === null) {
             return null;
@@ -83,13 +87,13 @@ class CollectionPermissionGuardService
             if ($bundle['matrix'] !== []) {
                 $hasAnyCollectionGrant = true;
             }
-            if (! isset($bundle['matrix'][$collectionId])) {
+            if (! $this->hasGrant($bundle, $collectionId, $action)) {
                 continue;
             }
 
             $hasGrant = true;
             $raw = $bundle['rules'][$collectionId] ?? null;
-            $sets[] = $this->rulesService->normalize(is_array($raw) ? $raw : null);
+            $sets[] = $this->rulesService->forAction($this->rulesService->normalize(is_array($raw) ? $raw : null), $action);
         }
 
         if (! $hasGrant) {
@@ -104,6 +108,14 @@ class CollectionPermissionGuardService
         }
 
         return $this->rulesService->merge($sets);
+    }
+
+    /** @param  array{matrix: array<int, array<string, bool>>, rules: array<int, array<string, mixed>|null>}  $bundle */
+    private function hasGrant(array $bundle, int $collectionId, ?CollectionPermissionActionEnum $action): bool
+    {
+        return $action === null
+            ? isset($bundle['matrix'][$collectionId])
+            : (bool) ($bundle['matrix'][$collectionId][$action->value] ?? false);
     }
 
     public function forget(int $roleId): void

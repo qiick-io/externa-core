@@ -4,11 +4,12 @@ declare(strict_types=1);
 
 namespace App\Services\Files;
 
+use App\Enums\FileAccessEnum;
 use App\Enums\FileTypeEnum;
 use App\Models\File;
 use App\Models\FileVersion;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Storage;
+use RuntimeException;
 
 /**
  * Duplicates file-manager nodes: files get their own bytes and version row, folders are deep-copied,
@@ -19,22 +20,18 @@ class FileCopyService
     public function __construct(
         private readonly FileStorageService $storage,
         private readonly FileTreeService $tree,
+        private readonly FilePrivacyDiskService $privacyDisks,
     ) {}
 
     /**
      * Deep-copy a file or folder tree under an optional new parent.
      *
-     * Side effect: copies the stored bytes of every file in the tree.
+     * A copy of something private is private. Side effect: copies the stored bytes of every file
+     * straight to the disk that matches the copy; a failure leaves neither rows nor bytes.
      */
     public function copy(File $file, ?int $targetParentId = null): File
     {
-        return DB::transaction(function () use ($file, $targetParentId) {
-            if ($file->isFolder()) {
-                return $this->copyFolder($file, $targetParentId ?? $file->parent_id);
-            }
-
-            return $this->copyFileRecord($file, $targetParentId ?? $file->parent_id);
-        });
+        return DB::transaction(fn (): File => $this->copyNode($file, $targetParentId));
     }
 
     /**
@@ -52,26 +49,41 @@ class FileCopyService
         return $copied;
     }
 
-    private function copyFileRecord(File $file, ?int $targetParentId): File
+    private function copyNode(File $file, ?int $targetParentId): File
+    {
+        // Everything comes from the locked row: the caller's may be older than a move or replacement.
+        $file = $this->privacyDisks->lock($file);
+        $targetParentId ??= $file->parent_id;
+        $isSourcePrivate = $file->isEffectivelyPrivate();
+        $isTargetPrivate = $this->privacyDisks->lockInheritedPrivacy($targetParentId);
+        // A copy is not a decision to publish: it stays private wherever it goes.
+        $access = $file->access === FileAccessEnum::Private || ($isSourcePrivate && ! $isTargetPrivate) ? FileAccessEnum::Private : null;
+
+        return $file->isFolder()
+            ? $this->copyFolder($file, $targetParentId, $access)
+            : $this->copyFileRecord($file, $targetParentId, $access, FilesDiskService::forEffectivePrivacy($isTargetPrivate || $access !== null, $file->disk));
+    }
+
+    private function copyFileRecord(File $file, ?int $targetParentId, ?FileAccessEnum $access, string $disk): File
     {
         $copyName = $this->uniqueCopyName($file->name, $targetParentId);
-        $newStoragePath = null;
+        $newStoragePath = $file->storage_path ? $this->storage->copyTo($file, $disk, $copyName) : null;
 
-        if ($file->storage_path && Storage::disk($file->disk)->exists($file->storage_path)) {
-            $newStoragePath = $this->storage->generateStoragePath($copyName, $file->disk);
-            Storage::disk($file->disk)->copy($file->storage_path, $newStoragePath);
+        if ($file->storage_path && $newStoragePath === null) {
+            throw new RuntimeException("The file \"{$file->name}\" ({$file->id}) cannot be copied: its bytes are missing from the disk [{$file->disk}].");
         }
 
         $copy = File::query()->create([
             'parent_id' => $targetParentId,
             'type' => FileTypeEnum::File,
+            'access' => $access,
             'name' => $copyName,
             'title' => $file->title,
             'description' => $file->description,
             'location' => $file->location,
             'download_name' => $file->download_name,
             'path' => '/'.$copyName,
-            'disk' => $file->disk,
+            'disk' => $disk,
             'storage_path' => $newStoragePath,
             'mime_type' => $file->mime_type,
             'extension' => $file->extension,
@@ -105,7 +117,7 @@ class FileCopyService
         $copy->path = $this->tree->calculatePath($copy);
         $copy->save();
 
-        $tagNames = $file->tags->map(fn ($tag) => $tag->name)->all();
+        $tagNames = $file->loadMissing('tags')->tags->map(fn ($tag) => $tag->name)->all();
         if ($tagNames !== []) {
             $copy->syncTags($tagNames);
         }
@@ -113,13 +125,14 @@ class FileCopyService
         return $copy->fresh(['tags']);
     }
 
-    private function copyFolder(File $folder, ?int $targetParentId): File
+    private function copyFolder(File $folder, ?int $targetParentId, ?FileAccessEnum $access): File
     {
         $copyName = $this->uniqueCopyName($folder->name, $targetParentId);
 
         $copy = File::query()->create([
             'parent_id' => $targetParentId,
             'type' => FileTypeEnum::Folder,
+            'access' => $access,
             'name' => $copyName,
             'title' => $folder->title,
             'description' => $folder->description,
@@ -131,8 +144,8 @@ class FileCopyService
         $copy->path = $this->tree->calculatePath($copy);
         $copy->save();
 
-        foreach ($folder->children as $child) {
-            $this->copy($child, $copy->id);
+        foreach ($folder->children()->get() as $child) {
+            $this->copyNode($child, $copy->id);
         }
 
         return $copy->fresh(['tags']);

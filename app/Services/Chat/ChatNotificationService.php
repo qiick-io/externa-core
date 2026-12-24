@@ -21,7 +21,7 @@ class ChatNotificationService
     public function __construct(
         private SettingsRepositoryService $settings,
         private ChatUnreadService $unread,
-        private ChatMessageSerializerService $serializer,
+        private ChatUserLabelService $labels,
     ) {}
 
     /**
@@ -52,7 +52,6 @@ class ChatNotificationService
         }
 
         $excerpt = Str::limit(trim(preg_replace('/@\[(?:user|collection):\d+\]/', '', $comment->body) ?? ''), 180);
-        $authorName = $this->serializer->displayName($author);
         $mentionedSet = array_fill_keys($mentionedIds, true);
 
         $recipients = User::query()
@@ -69,7 +68,7 @@ class ChatNotificationService
                 collectionId: $chat->collection_id !== null ? (int) $chat->collection_id : null,
                 itemId: $chat->collection_item_id !== null ? (int) $chat->collection_item_id : null,
                 messageId: (int) $comment->id,
-                authorName: $authorName,
+                authorName: $this->labels->label($author, $recipient),
                 excerpt: $excerpt !== '' ? $excerpt : 'New message',
                 mentioned: isset($mentionedSet[(int) $recipient->id]),
             ));

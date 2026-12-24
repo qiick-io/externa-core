@@ -5,10 +5,9 @@ declare(strict_types=1);
 namespace App\Services\Files;
 
 use App\Models\File;
-use App\Services\FileTransformService;
+use App\Models\FileVersion;
 use App\Services\Webhooks\OutboundWebhookDispatcherService;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Storage;
 
 /**
  * Trash lifecycle of file-manager nodes: soft delete, restore and permanent delete, always for the
@@ -53,8 +52,8 @@ class FileTrashService
     /**
      * Permanently delete a file or folder tree and remove storage bytes.
      *
-     * Side effects: clears cached transforms, deletes the stored bytes and dispatches the
-     * `file.deleted` webhook for every node.
+     * Side effects: clears cached transforms, deletes the stored bytes no other file uses and
+     * dispatches the `file.deleted` webhook for every node.
      */
     public function forceDelete(File $file): void
     {
@@ -63,15 +62,23 @@ class FileTrashService
                 $this->forceDelete($child);
             }
 
-            if ($file->isFile() && $file->storage_path) {
-                app(FileTransformService::class)->clearTransforms($file);
-                Storage::disk($file->disk)->delete($file->storage_path);
-            }
-
-            $file->forceDelete();
+            $this->forceDeleteRow($file);
         });
 
         app(OutboundWebhookDispatcherService::class)->dispatchFile('file.deleted', $file);
+    }
+
+    /** Delete the row and give up the bytes of the file and of its earlier versions. */
+    private function forceDeleteRow(File $file): void
+    {
+        // The caller's row may name bytes the file no longer uses.
+        $file = File::query()->withTrashed()->lockForUpdate()->findOrFail($file->id);
+        $versions = FileVersion::query()->where('file_id', $file->id)->get();
+        $file->forceDelete();
+
+        foreach ([$file, ...$versions] as $old) {
+            app(FileStorageService::class)->releaseBytes($old);
+        }
     }
 
     /**

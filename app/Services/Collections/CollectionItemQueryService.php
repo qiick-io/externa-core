@@ -579,6 +579,20 @@ class CollectionItemQueryService
         string $driver,
         callable $rowsForField,
     ): void {
+        if (is_array($itemFilter['_and'] ?? null)) {
+            foreach ($itemFilter['_and'] as $candidate) {
+                if (! is_array($candidate)) {
+                    $query->whereRaw('1 = 0');
+
+                    return;
+                }
+
+                $this->applyPermissionGroups($query, $collection, $candidate, $locale, $driver, $rowsForField);
+            }
+
+            return;
+        }
+
         $groups = CollectionPermissionRulesService::itemFilterRuleGroups($itemFilter);
         if (in_array([], $groups, true)) {
             return;
@@ -1055,7 +1069,8 @@ class CollectionItemQueryService
 
     /**
      * Apply listing sort. Supports system columns and simple scalar field names
-     * (not nested `parent.child` paths). Defaults to latest id.
+     * (not nested `parent.child` paths). Defaults to latest id, also for a field the
+     * request's actor may not read, because the order would reveal its values.
      *
      * @param  Builder<CollectionItem>  $query
      * @return array{sort: string, direction: string}
@@ -1066,6 +1081,7 @@ class CollectionItemQueryService
         ?string $sort,
         ?string $direction,
         ?string $locale = null,
+        ?Request $request = null,
     ): array {
         $direction = ($direction ?? 'desc') === 'asc' ? 'asc' : 'desc';
         $sort = is_string($sort) ? trim($sort) : '';
@@ -1088,7 +1104,8 @@ class CollectionItemQueryService
         if ($sort !== '' && ! str_contains($sort, '.')) {
             $collection->loadMissing('fields');
             $field = $collection->fields->firstWhere('name', $sort);
-            if ($field instanceof CollectionField && $this->isSortableField($field)) {
+            if ($field instanceof CollectionField && $this->isSortableField($field)
+                && ($request === null || app(CollectionPermissionEnforcerService::class)->isFieldReadable($request, $collection, $field->name))) {
                 $valueSql = $this->valueOrderSql();
                 $sub = CollectionItemValue::query()
                     // raw-sql: reviewed — item filters/sort; operands bound; SQL fragments from driver helpers only

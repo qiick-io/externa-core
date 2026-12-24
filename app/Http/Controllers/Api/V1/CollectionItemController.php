@@ -199,7 +199,7 @@ class CollectionItemController extends Controller
         $item->load(['collection' => fn ($q) => $q->with(['fields' => fn ($fq) => $fq->ordered()])]);
 
         return response()->json([
-            'data' => (new CollectionItemResource($item))->toArray($request),
+            'data' => (new CollectionItemResource($item))->toWriteResponse($request),
         ], 201);
     }
 
@@ -237,7 +237,7 @@ class CollectionItemController extends Controller
         $model->load(['collection' => fn ($q) => $q->with(['fields' => fn ($fq) => $fq->ordered()])]);
 
         return response()->json([
-            'data' => (new CollectionItemResource($model))->toArray($request),
+            'data' => (new CollectionItemResource($model))->toWriteResponse($request),
         ]);
     }
 

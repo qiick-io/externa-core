@@ -9,6 +9,33 @@ Version source of truth: `composer.json` `version` (mirrored in `package.json`).
 
 ## [Unreleased]
 
+## [1.5.15] - 2026-12-24
+
+### Fixed
+
+- Permanently deleting a file no longer breaks other files with identical content. Such uploads share their stored bytes, which now stay until no file or file version uses them.
+- Moving a file to another disk, or making it private or public, no longer breaks other files with identical content in the same way.
+- The old bytes of a deleted or moved file are removed only after the database change is committed. A file whose copy to the new disk fails stays where it was; before, it could end up empty.
+
+### Security
+
+- Private files no longer end up on the public `assets` disk. Uploads share stored bytes only on the same disk, copies of private files stay private, and earlier versions and files in the trash follow the visibility of their file or folder.
+- Parts of unfinished uploads and cached images of files on the local disks are now always stored on the private disk.
+- A change of visibility or place is undone when the bytes cannot be copied. The old public bytes are removed after the change. If that fails, they stay readable by direct link until `php artisan files:migrate-private-disk` removes them.
+- **Collections outside a role's grants.** A role with grants on some collections and global collection permissions could read the fields of every other collection, rename it, change its fields and layout, delete or restore it, and overwrite singleton content. The assistant could do the same, copy sample items, import rows and restore items. These actions now need the matching grant on that collection, and relation pickers list only readable collections. Collection packs and imports that extend an existing collection also need the global edit permission (GHSA-8vmc-7fxx-h8cp).
+- **File names in ZIP downloads.** File and folder names with slashes, control characters, `.` or `..` are refused. ZIP downloads write every name, also one stored earlier, as a relative name that is safe on every system, and number duplicates instead of replacing a file. Before, an archive could contain an entry that some unzip tools write outside the target folder.
+- **Email addresses in chat.** Chat shows and searches email addresses only for people who may list users. For others, a person without a name appears by number. This covers suggestions, the directory, threads, reactions, search, notifications and live updates.
+- **Values of hidden fields.** Item and singleton pages, revisions, item drafts in the activity log, chat titles and "Preview as role" no longer send the values of fields the person may not read. Before, only the form hid them. Sorting, the calendar, similarity search, import matching, item counts in assistant answers and field conversion no longer reveal them indirectly.
+- **Item filters of API keys.** When the role of an API key and the owner of the key both have an item filter, both now apply. Before, only the owner's filter did, so the key could read, change and delete items outside the filter of its own role.
+- **Answers to a write.** The REST API, GraphQL and the assistant return the values of a created or changed item only when the caller may read that item. Before, a caller could change an item it cannot read and receive its values.
+- **Several roles.** Field and item rules of a person's roles are combined per action, so a role that may only change items no longer widens what the person can read.
+
+### Upgrade notes
+
+- There is no schema change. If you keep private files on the local disk, block `/storage/assets` at the web server **before** you deploy, and open it again only after the last step: deploy, run `php artisan externa:upgrade --force` as usual, restore missing bytes, run `php artisan files:migrate-private-disk` until it succeeds, and review the unknown objects it reports. Follow [the upgrade guide](UPGRADING.md#1515).
+
+[1.5.15]: https://github.com/qiick-io/externa-core/compare/v1.5.14...v1.5.15
+
 ## [1.5.14] - 2026-12-23
 
 ### Security

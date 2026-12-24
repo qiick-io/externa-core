@@ -466,6 +466,7 @@ test('manage collections tool rejects invalid field type without throwing', func
 test('manage collection items tool updates and deletes with permission', function () {
     $user = grantAiPermissions(User::factory()->create(), [
         PermissionEnum::CanUseAi->value,
+        PermissionEnum::CanShowCollections->value,
         PermissionEnum::CanEditCollections->value,
         PermissionEnum::CanDeleteCollections->value,
     ]);

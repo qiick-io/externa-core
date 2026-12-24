@@ -6,12 +6,16 @@ use App\Enums\RoleEnum;
 use App\Models\Collection;
 use App\Models\CollectionField;
 use App\Models\CollectionPermission;
+use App\Models\File;
 use App\Models\Role;
 use App\Models\User;
+use App\Services\Api\CollectionPermissionGuardService;
 use App\Services\Collections\CollectionItemDataNormalizerService;
 use App\Services\Collections\CollectionItemValuesWriterService;
 use Database\Seeders\PermissionSeeder;
 use Database\Seeders\RoleSeeder;
+use Illuminate\Database\Events\QueryExecuted;
+use Illuminate\Support\Facades\DB;
 use Spatie\Activitylog\Models\Activity;
 
 beforeEach(function (): void {
@@ -72,6 +76,44 @@ test('preview as role strips unreadable fields and reports readable payload', fu
         ->assertJsonPath('readable', true)
         ->assertJsonPath('data.title', 'Hello')
         ->assertJsonMissingPath('data.secret');
+});
+
+test('preview as role looks up no file of a field the viewer cannot read', function () {
+    $collection = Collection::factory()->create();
+    CollectionField::factory()->for($collection)->create(['name' => 'title', 'type' => FieldTypeEnum::String]);
+    CollectionField::factory()->for($collection)->create(['name' => 'photo', 'type' => FieldTypeEnum::Image]);
+    $item = $collection->items()->create([]);
+    app(CollectionItemValuesWriterService::class)->sync($item, $collection, ['title' => 'Hello', 'photo' => File::factory()->create()->id]);
+
+    [$previewRole, $viewerRole] = [Role::factory()->create(), Role::factory()->create()];
+    foreach ([$previewRole, $viewerRole] as $role) {
+        grantRoleActions($role, $collection, [CollectionPermissionActionEnum::Read]);
+    }
+    CollectionPermission::query()->where('role_id', $viewerRole->id)->sole()
+        ->update(['rules' => ['fields' => ['title' => ['read' => true, 'create' => false, 'update' => false]]]]);
+    app(CollectionPermissionGuardService::class)->forget($viewerRole->id);
+
+    $viewer = User::factory()->create();
+    $viewer->assignRole(RoleEnum::Admin->value, $viewerRole);
+    $superAdmin = User::factory()->create();
+    $superAdmin->assignRole(RoleEnum::SuperAdmin->value);
+
+    $fileLookups = 0;
+    DB::listen(function (QueryExecuted $query) use (&$fileLookups): void {
+        $fileLookups += preg_match('/ from .files. /', $query->sql);
+    });
+    $preview = fn (User $user) => $this->actingAs($user->fresh())->getJson(route('collections.items.preview-as-role', [
+        'collection' => $collection,
+        'item' => $item,
+        'role_id' => $previewRole->id,
+    ]))->assertOk()->assertJsonPath('readable', true)->assertJsonPath('data.title', 'Hello');
+
+    $preview($viewer)->assertJsonMissingPath('data.photo');
+    expect($fileLookups)->toBe(0);
+
+    // The previewed role itself can read the field, so an unrestricted viewer gets it.
+    expect($preview($superAdmin)->json('data'))->toHaveKey('photo')
+        ->and($fileLookups)->toBe(1);
 });
 
 test('preview as public reports unreadable when public lacks collection read', function () {

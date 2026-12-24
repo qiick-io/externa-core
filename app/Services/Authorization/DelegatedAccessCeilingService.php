@@ -121,7 +121,7 @@ final readonly class DelegatedAccessCeilingService
                     continue;
                 }
 
-                if (! ($actorMatrix[$collectionId][$action] ?? false) || ! $this->allowsRules($actor, $roleIds, $collectionId)) {
+                if (! ($actorMatrix[$collectionId][$action] ?? false) || ! $this->allowsRules($actor, $roleIds, $collectionId, CollectionPermissionActionEnum::from($action))) {
                     return false;
                 }
             }
@@ -152,12 +152,12 @@ final readonly class DelegatedAccessCeilingService
     }
 
     /** @param list<int> $roleIds */
-    private function allowsRules(User $actor, array $roleIds, int $collectionId): bool
+    private function allowsRules(User $actor, array $roleIds, int $collectionId, CollectionPermissionActionEnum $action): bool
     {
-        $authority = $this->collections->rulesForUser($actor, $collectionId);
+        $authority = $this->collections->rulesForUser($actor, $collectionId, $action);
         $sets = [];
         foreach ($roleIds as $roleId) {
-            $rules = $this->collections->rulesFor($roleId, $collectionId);
+            $rules = $this->collections->rulesFor($roleId, $collectionId, $action);
             if ($rules !== null) {
                 $sets[] = $rules;
             }

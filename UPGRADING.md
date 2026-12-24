@@ -3,6 +3,98 @@
 Operator notes that do not belong in the Keep a Changelog file. Each release that needs an
 extra warning gets a short section here; the full upgrade steps stay in `CHANGELOG.md`.
 
+## 1.5.15
+
+This patch makes no schema, configuration or dependency changes. If you keep private files on the local disk, block the public path **before** you deploy it: the steps below start with that.
+
+**Until you deploy it, do not permanently delete files, empty the trash, move files to another disk or change who can see them.** When the same content is uploaded more than once, the files share one stored copy. Earlier releases removed that copy as soon as one of the files was permanently deleted or moved between disks, which also happens when a file or its folder becomes private or public. The others then failed to open or download.
+
+The patch prevents new losses and does not bring back bytes that are already gone. Follow these steps in order.
+
+**1. Block the public path, before deploying.** If you have, or ever had, private files on the local disk, block `/storage/assets` at the web server. Keep it blocked until step 5. Direct links of public files do not work during that time.
+
+**2. Deploy.** From 1.5.14, deploy the patch and run `php artisan externa:upgrade --force` as usual. Restart web and queue workers after deploying, because the "Empty trash" job runs in a queue worker.
+
+**3. Find and restore missing bytes.** Run this read-only check in `php artisan tinker`. It covers files, the trash and earlier versions. On a remote disk it makes one request per row:
+
+```php
+foreach ([App\Models\File::withTrashed(), App\Models\FileVersion::whereNotNull('file_id')] as $rows) {
+    $rows->whereNotNull('storage_path')->lazyById()
+        ->reject(fn ($row) => Storage::disk($row->disk)->exists($row->storage_path))
+        ->each(fn ($row) => print(class_basename($row)." {$row->id} file ".($row->file_id ?? $row->id)." {$row->disk}:{$row->storage_path}\n"));
+}
+```
+
+Each line ends with the disk and the storage path. Restore the bytes from a storage backup under that storage path. **Restore a private file that is listed on `assets` to the private disk instead** (`storage/app/private/assets/<storage path>`), so that nobody can read it during the recovery; the next step finds it there. If you have no backup, open the file and replace it with the original. An earlier version without a backup stays lost.
+
+**4. Take private files off the public disk.** Earlier releases could keep a private file on the public `assets` disk, where anyone with its direct `/storage/assets` link can read it. This happened when
+
+- a public file with the same content already existed,
+- a file was copied from a public folder into a private one,
+- a folder became private during a chunked upload,
+- a private file had earlier versions from when it was public, or was in the trash when its folder became private, or
+- the copy to the private disk or the removal of the public one failed.
+
+Copying such a file left the copy on the public disk as well. Cached images of a private file could stay there too, and the parts of a chunked upload were stored there until it ended.
+
+Only installs that serve the local `assets` disk are affected. Files on S3, GCS or Azure stay on their disk whatever their visibility is: their access depends on how you configured the bucket.
+
+Run the command while nobody uploads files:
+
+```bash
+php artisan files:migrate-private-disk
+```
+
+The command moves private files and their earlier versions, also in the trash. It removes cached images, unfinished uploads and stored bytes that no file or version uses any more from the public disk; images are made again when needed, and unfinished uploads can still be completed. It never makes a file public.
+
+- **It succeeds** when nothing it knows to be private or obsolete is left on the public disk, and no unknown object either.
+- **It ends with an error** when something could not be moved or removed, and may still be public. The log names the file or version, the disk and the path. Fix the cause, usually permissions or disk space, and run it again until it succeeds.
+- **It warns about missing bytes** only for private files and versions that are still recorded on the public disk. The check in step 3 covers all of them.
+- **It also ends with an error when it finds unknown objects** on the public disk, for example after a process was killed during an upload. Their paths are in the log. It does not delete them, because they may belong to something else.
+
+**5. Review the unknown objects, then open the public path again.** Look at every path the command logged as unknown. Remove each object that may hold private content, or move it out of `storage/app/public/assets`. If some have to stay public, run the command once more to confirm that you checked them:
+
+```bash
+php artisan files:migrate-private-disk --unknown-reviewed
+```
+
+Open `/storage/assets` again only after this review and a run that succeeds. Success with `--unknown-reviewed` relies on your review: the command cannot tell what those objects contain.
+
+If a link may have been shared, treat the content as disclosed.
+
+**What changes for users.** A copy of a private file or folder is now private, also in a public folder. If the bytes cannot be copied for a change of visibility or place, nothing changes and the request ends with an error. The old public bytes are removed right after the change. If that fails, they stay readable by direct link: the log says so, and the command above removes them. A file whose bytes are missing can no longer be copied.
+
+**Public copies.** If a public file has the same content as a file you make private, the public file keeps its copy and its link still works. The same applies while such a file is in the trash. To take the content offline, make every copy private or delete it permanently.
+
+**Collection grants now cover the collection itself.** Once a role has grants on some collections, its members need the matching grant on a collection as well as the global permission:
+
+- **Read** to open its fields.
+- **Update** to change settings, fields, layout and existing singleton content, or to restore the collection.
+- **Create** to save singleton content for the first time.
+- **Delete** to delete it.
+
+Before, the global permissions were enough for every collection. Super-admins and roles without any collection grant are unchanged. Do not remove the last collection grant of a role to work around this: such a role reaches every collection its global permissions allow.
+
+**Collection packs and assistant imports.** Adding fields to an existing collection now needs the global edit permission plus Read and Update on that collection. Updating items of an existing collection with `upsert_key` needs Create and the global show permission as well. An import that creates its collection needs only the global create permission, with or without `upsert_key`. Both apply also to roles without collection grants, which need only the global permissions. Importing rows into existing fields needs only the global create permission plus Read and Create. An upsert matches only items and key fields the person can read and change; any other row is added as a new item.
+
+**API keys.** Three checks apply to a schema change over MCP:
+
+- The key's scope: `collections:write`, which includes reading, and its collection list if it has one.
+- The grants of the key's role: once the role has any collection grant, it needs Read and Update on the collection. The scope does not replace the Read grant. A key can therefore add fields to a collection it just created only after you grant that collection in **Settings → Roles**. A role without any collection grant works as before.
+- The grants of the key's owner, by the same rule.
+
+The answer to a write now contains only what the caller may read. A key or person that may create or change an item but not read it, because of a missing Read grant or an item filter, gets an empty `data`. The assistant also needs the global show permission of the person to return values. The write itself still succeeds.
+
+**Item filters of API keys.** An item must now pass the item filter of the key's role and that of the key's owner. Before, the owner's filter replaced the key's. Integrations can therefore see fewer items after the upgrade. If a key's filter was meant to keep items away from an integration, treat those items as disclosed to it, and check the activity log for changes to them.
+
+**Several roles.** Field and item rules are now combined per action. A role that may only update a collection no longer widens what another role lets the person read, and the other way round. Check people with several roles if they relied on that.
+
+**Field rules now apply on the server to the pages and answers listed here.** Roles whose field rules hide a field could still find its value in the page source of an item, a singleton or a revision, and in item drafts in the activity log. Sorting, the calendar, similarity search, import matching and field conversion could reveal it indirectly. If such a field held secrets, treat them as disclosed to the members of those roles. For these roles, similarity search now compares text only, and the calendar needs a readable date field. Converting a field type is refused for roles with an item filter or without Read and Update on that field, because it reads and rewrites the value of every item.
+
+**Chat and ZIP downloads.** People without a name appear in chat as `#` and their number, unless the viewer may list users. Names in ZIP downloads are adapted so that every system can extract them, and a second file of the same name gets a number, such as `report (2).txt`.
+
+Review the activity log for collections or fields that members of such roles changed, created or deleted without a grant.
+
 ## 1.5.14
 
 Deploy the patch and run `php artisan externa:upgrade --force` to add credential ownership tracking before resuming web traffic. Restart web and queue workers after deploying.

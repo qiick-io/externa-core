@@ -12,7 +12,6 @@ use App\Services\Webhooks\OutboundWebhookDispatcherService;
 use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Storage;
 
 /**
  * Folder tree of the file manager: create folders, move and rename nodes, keep display paths in sync.
@@ -20,7 +19,6 @@ use Illuminate\Support\Facades\Storage;
 class FileTreeService
 {
     public function __construct(
-        private readonly FileStorageService $storage,
         private readonly FilePrivacyDiskService $privacyDisks,
     ) {}
 
@@ -31,6 +29,7 @@ class FileTreeService
      */
     public function createFolder(string $name, ?int $parentId = null, ?string $disk = null): File
     {
+        SafeFileNameService::assertAllowed($name, 'name');
         $disk ??= FilesDiskService::default();
 
         $file = DB::transaction(function () use ($name, $parentId, $disk) {
@@ -57,96 +56,49 @@ class FileTreeService
     /**
      * Move a file or folder, optionally across disks, with optimistic locking when version is supplied.
      *
-     * Side effects: moves bytes between disks (rolled back on failure), recomputes effective access,
-     * dispatches the `file.updated` webhook and reconciles privacy disks.
+     * Side effects: recomputes effective access, moves the bytes to the requested disk or the one that
+     * matches the new privacy (private files never go to the public one), and dispatches the
+     * `file.updated` webhook.
      *
      * @throws HttpResponseException When optimistic lock fails (409)
      * @throws \InvalidArgumentException When the target is the node itself or one of its descendants
      */
     public function move(File $file, ?int $targetParentId, ?string $targetDisk = null, ?Carbon $version = null): File
     {
-        if ($targetParentId !== null) {
-            $this->validateNotDescendant($file, $targetParentId);
-        }
+        $moved = DB::transaction(function () use ($file, $targetParentId, $targetDisk, $version): File {
+            $file = $this->privacyDisks->lock($file);
+            $this->privacyDisks->lockInheritedPrivacy($targetParentId);
 
-        $oldDisk = $file->disk;
-        $newDisk = $targetDisk ?? $oldDisk;
-        $oldStoragePath = $file->storage_path;
-        $newStoragePath = null;
-        $fileMoved = false;
-
-        try {
-            if ($oldDisk !== $newDisk && $file->isFile() && $file->storage_path) {
-                $newStoragePath = $this->storage->generateStoragePath($file->name, $newDisk);
-                $this->storage->movePhysicalFileBetweenDisks($file, $oldDisk, $newDisk, $oldStoragePath, $newStoragePath);
-                $fileMoved = true;
+            if ($targetParentId !== null) {
+                $this->validateNotDescendant($file, $targetParentId);
             }
 
-            $moved = DB::transaction(function () use ($file, $targetParentId, $newDisk, $newStoragePath, $fileMoved, $version) {
-                if ($version !== null) {
-                    $updated = File::query()
-                        ->where('id', $file->id)
-                        ->where('updated_at', $version)
-                        ->update([
-                            'parent_id' => $targetParentId,
-                            'disk' => $newDisk,
-                            'storage_path' => $fileMoved ? $newStoragePath : $file->storage_path,
-                            'updated_at' => now(),
-                        ]);
-
-                    if ($updated === 0) {
-                        throw new HttpResponseException(
-                            response()->json(['message' => 'File has been modified by another operation. Please refresh and try again.'], 409)
-                        );
-                    }
-
-                    $file = $file->fresh();
-                } else {
-                    $file->parent_id = $targetParentId;
-                    $file->disk = $newDisk;
-                    if ($fileMoved) {
-                        $file->storage_path = $newStoragePath;
-                    }
-                    $file->save();
-                }
-
-                $file->path = $this->calculatePath($file);
-                $file->save();
-
-                if ($file->isFolder()) {
-                    $this->updateChildrenPaths($file);
-                }
-
-                return $file->fresh();
-            });
-
-            // query()->update and path-only saves can skip access/parent dirty checks — force recompute.
-            $this->syncEffectiveAccess($moved);
-
-            app(OutboundWebhookDispatcherService::class)->dispatchFile('file.updated', $moved);
-
-            $moved = $this->privacyDisks->reconcilePrivacyDisk($moved);
-            if ($moved->isFolder()) {
-                $this->privacyDisks->reconcileDescendantPrivacyDisks($moved);
+            if ($version !== null && $file->updated_at?->getTimestamp() !== $version->getTimestamp()) {
+                throw new HttpResponseException(
+                    response()->json(['message' => 'File has been modified by another operation. Please refresh and try again.'], 409)
+                );
             }
 
-            return $moved;
-        } catch (\Throwable $e) {
-            if ($fileMoved && $oldStoragePath && $newStoragePath) {
-                $oldStorage = Storage::disk($oldDisk);
-                $newStorage = Storage::disk($newDisk);
+            $file->parent_id = $targetParentId;
+            if ($targetDisk !== null && $file->isFolder()) {
+                $file->disk = $targetDisk;
+            }
+            $file->path = $this->calculatePath($file);
+            $file->save();
 
-                if ($newStorage->exists($newStoragePath)) {
-                    $contents = $newStorage->get($newStoragePath);
-                    if ($contents !== false) {
-                        $oldStorage->put($oldStoragePath, $contents);
-                        $newStorage->delete($newStoragePath);
-                    }
-                }
+            if ($file->isFolder()) {
+                $this->updateChildrenPaths($file);
             }
 
-            throw $e;
-        }
+            // Saving recomputed the effective access of the whole tree: the bytes follow, or nothing changes.
+            $this->privacyDisks->reconcile($file, $targetDisk);
+
+            return $file->fresh();
+        });
+
+        app(OutboundWebhookDispatcherService::class)->dispatchFile('file.updated', $moved);
+
+        return $moved;
     }
 
     /**
@@ -172,6 +124,7 @@ class FileTreeService
     public function rename(File $file, string $newName): File
     {
         $newName = PlainTextSanitizerService::sanitize($newName) ?? '';
+        SafeFileNameService::assertAllowed($newName, 'name');
         ForbiddenUploadExtensionService::assertAllowed($newName, 'name');
 
         $renamed = DB::transaction(function () use ($file, $newName) {
@@ -226,22 +179,6 @@ class FileTreeService
             if ($child->isFolder()) {
                 $this->updateChildrenPaths($child);
             }
-        }
-    }
-
-    /**
-     * Persist denormalized effective_access for a node (and folder descendants).
-     */
-    private function syncEffectiveAccess(File $file): void
-    {
-        $service = app(FileEffectiveAccessService::class);
-        $service->apply($file);
-        File::query()->whereKey($file->id)->update([
-            'effective_access' => $file->effective_access,
-        ]);
-
-        if ($file->isFolder()) {
-            $service->refreshDescendants($file);
         }
     }
 
