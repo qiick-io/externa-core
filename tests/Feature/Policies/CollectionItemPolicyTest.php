@@ -82,12 +82,12 @@ it('hides an item outside the read filter as not found', function (): void {
         ->and($response->status())->toBe(404);
 });
 
-it('denies writing an item outside the filter with the enforcer message', function (string $ability): void {
+it('answers writing an item outside the filter as not found', function (string $ability): void {
     $response = Gate::forUser($this->filteredUser)->inspect($ability, [$this->draft, $this->posts]);
 
     expect($response->denied())->toBeTrue()
-        ->and($response->status())->toBeNull()
-        ->and($response->message())->toBe('This item is outside your permission filter.');
+        ->and($response->status())->toBe(404)
+        ->and((string) $response->message())->toBe('');
 })->with(['update', 'delete']);
 
 it('fails closed for an ACL user without rules on the collection', function (): void {
@@ -127,6 +127,5 @@ it('applies the API key role filter to items', function (): void {
 
     expect($gate->allows('view', [$this->published, $this->posts]))->toBeTrue()
         ->and($gate->allows('view', [$this->draft, $this->posts]))->toBeFalse()
-        ->and($gate->inspect('update', [$this->draft, $this->posts])->message())
-        ->toBe('This item is outside your permission filter.');
+        ->and($gate->inspect('update', [$this->draft, $this->posts])->status())->toBe(404);
 });

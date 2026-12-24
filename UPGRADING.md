@@ -3,6 +3,24 @@
 Operator notes that do not belong in the Keep a Changelog file. Each release that needs an
 extra warning gets a short section here; the full upgrade steps stay in `CHANGELOG.md`.
 
+## 1.5.17
+
+This patch makes no schema, configuration or dependency changes. From 1.5.16, deploy it, run `php artisan externa:upgrade --force` as usual and restart the queue workers.
+
+**Deleting accounts (GHSA-mg2w-956q-69x8).** A person can delete an account, also permanently, only when they hold every permission and grant of that account. Changing an account already worked this way. If a support role deletes accounts that have more access than the role itself, use a super-admin account for that. A bulk action with one account out of reach changes nothing.
+
+**API clients (GHSA-pvc6-rx6c-2qr3).** `PATCH` and `DELETE` on an item outside the filter of the key, or of public access, answer 404 instead of 403, like `GET` does. In a batch, such an entry has the status 404 and the message "Item not found." An item the caller may read but not change still answers 403.
+
+**File names (GHSA-qhjc-3x6q-p2x8).** Names with invisible formatting characters are refused, for example U+202E and U+200B. The joiners U+200C and U+200D stay allowed, because emoji and several scripts need them. Names stored earlier do not change in the file manager. To find them, run this read-only check in `php artisan tinker` and rename what it prints:
+
+```php
+foreach (App\Models\File::withTrashed()->lazyById() as $file) {
+    if (App\Services\Files\SafeFileNameService::displayName($file->name) !== $file->name) {
+        echo $file->id, ' ', json_encode($file->name), PHP_EOL;
+    }
+}
+```
+
 ## 1.5.16
 
 This patch makes no schema or configuration changes. It updates two PHP packages: when you deploy from source, run `composer install --no-dev` first. From 1.5.15, deploy it, run `php artisan externa:upgrade --force` as usual and restart the queue workers.

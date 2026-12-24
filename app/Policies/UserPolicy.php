@@ -8,7 +8,6 @@ use App\Enums\PermissionEnum;
 use App\Models\User;
 use App\Services\Authorization\DelegatedAccessCeilingService;
 use App\Services\Authorization\EffectivePermissionResolverService;
-use App\Services\Authorization\SuperAdminGuardService;
 
 /**
  * Admin decisions on user accounts.
@@ -23,7 +22,6 @@ final class UserPolicy
 {
     public function __construct(
         private readonly EffectivePermissionResolverService $permissionResolver,
-        private readonly SuperAdminGuardService $superAdminGuard,
     ) {}
 
     public function viewAny(?User $user): bool
@@ -43,10 +41,12 @@ final class UserPolicy
             && app(DelegatedAccessCeilingService::class)->allowsUser($user, $targetUser);
     }
 
+    /** Deleting an account takes its access away, so the caller must hold all of it. */
     public function delete(?User $user, User $targetUser): bool
     {
         return $this->hasPermission($user, PermissionEnum::CanDeleteUsers)
-            && $this->canTouch($user, $targetUser);
+            && $user instanceof User
+            && app(DelegatedAccessCeilingService::class)->allowsUser($user, $targetUser);
     }
 
     /** Restoring an account returns its access, so the caller must hold all of it. */
@@ -60,19 +60,12 @@ final class UserPolicy
     public function forceDelete(?User $user, User $targetUser): bool
     {
         return $this->hasPermission($user, PermissionEnum::CanForceDeleteUsers)
-            && $this->canTouch($user, $targetUser);
+            && $user instanceof User
+            && app(DelegatedAccessCeilingService::class)->allowsUser($user, $targetUser);
     }
 
     private function hasPermission(?User $user, PermissionEnum $permission): bool
     {
         return $user !== null && $this->permissionResolver->hasPermission($user, $permission->value);
-    }
-
-    /**
-     * Super-admin accounts are managed by super-admins only.
-     */
-    private function canTouch(?User $user, User $targetUser): bool
-    {
-        return ! $this->superAdminGuard->isProtectedFrom($user, $targetUser);
     }
 }

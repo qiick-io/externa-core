@@ -12,7 +12,12 @@ use Illuminate\Validation\ValidationException;
  */
 final class SafeFileNameService
 {
-    private const string UNSAFE_CHARACTERS = '/[\/\\\\\x00-\x1F\x7F]/';
+    /**
+     * Slashes, control characters, and invisible characters that make a name read as another one
+     * (U+202E shows "a\u{202E}gnp.txt" as "atxt.png"). The joiners U+200C and U+200D stay allowed:
+     * emoji and several scripts need them.
+     */
+    private const string UNSAFE_CHARACTERS = '/[\/\\\\\p{Cc}]|(?![\x{200C}\x{200D}])\p{Cf}/u';
 
     private const string NOT_PORTABLE_CHARACTERS = '/[\/\\\\\x00-\x1F\x7F:*?"<>|]/';
 
@@ -21,11 +26,21 @@ final class SafeFileNameService
     /** @throws ValidationException */
     public static function assertAllowed(string $name, string $field): void
     {
-        if (preg_match(self::UNSAFE_CHARACTERS, $name) === 1 || in_array(trim($name), ['', '.', '..'], true)) {
+        // A name that is not valid UTF-8 makes the match fail, and is refused as well.
+        if (preg_match(self::UNSAFE_CHARACTERS, $name) !== 0 || in_array(trim($name), ['', '.', '..'], true)) {
             throw ValidationException::withMessages([
-                $field => [__('The name cannot contain slashes or control characters, or be "." or "..".')],
+                $field => [__('The name cannot contain slashes, control characters or invisible formatting characters, or be "." or "..".')],
             ]);
         }
+    }
+
+    /**
+     * A name stored by an earlier release, without slashes, control characters and the invisible
+     * characters that disguise its extension.
+     */
+    public static function displayName(string $name): string
+    {
+        return (string) preg_replace(self::UNSAFE_CHARACTERS, '_', mb_scrub($name, 'UTF-8'));
     }
 
     /**
@@ -34,7 +49,7 @@ final class SafeFileNameService
      */
     public static function archiveSegment(string $name): string
     {
-        $segment = rtrim((string) preg_replace(self::NOT_PORTABLE_CHARACTERS, '_', $name), ' .');
+        $segment = rtrim((string) preg_replace(self::NOT_PORTABLE_CHARACTERS, '_', self::displayName($name)), ' .');
 
         if (trim($segment) === '') {
             return '_';

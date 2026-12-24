@@ -42,11 +42,11 @@ trait AuthorizesGraphqlCollectionTrait
     }
 
     /**
-     * Item inside the actor's write filter via {@see CollectionItemPolicy} (403 with its message).
+     * Item inside the actor's write filter via {@see CollectionItemPolicy} (403 with its message, or 404 when the item cannot be read).
      */
     protected function authorizeItemWrite(string $ability, Collection $collection, CollectionItem $item): void
     {
         $response = Gate::forUser(request()->user())->inspect($ability, [$item, $collection]);
-        abort_unless($response->allowed(), 403, (string) $response->message());
+        abort_unless($response->allowed(), $response->status() ?? 403, (string) $response->message());
     }
 }
