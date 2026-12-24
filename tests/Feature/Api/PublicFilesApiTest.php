@@ -336,6 +336,7 @@ it('cover geometry respects focal point', function (): void {
 });
 
 it('clears transforms when focal point changes', function (): void {
+    Storage::fake('private_assets');
     Queue::fake([WarmFileThumbnailJob::class]);
 
     $canvas = imagecreatetruecolor(400, 300);
@@ -361,14 +362,14 @@ it('clears transforms when focal point changes', function (): void {
 
     $transform = app(FileTransformService::class);
     $path = $transform->ensureThumbnail($file, 64);
-    expect(Storage::disk('assets')->exists($path))->toBeTrue();
+    expect(Storage::disk('private_assets')->exists($path))->toBeTrue();
 
     app(FileService::class)->updateMetadata($file, [
         'focal_point_x' => 0.2,
         'focal_point_y' => 0.8,
     ]);
 
-    expect(Storage::disk('assets')->exists($path))->toBeFalse();
+    expect(Storage::disk('private_assets')->exists($path))->toBeFalse();
 });
 
 it('hides private files from list show content without read_private', function (): void {

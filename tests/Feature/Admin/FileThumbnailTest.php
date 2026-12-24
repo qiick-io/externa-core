@@ -27,6 +27,7 @@ beforeEach(function () {
     $this->seed(PermissionSeeder::class);
     $this->withoutVite();
     Storage::fake('assets');
+    Storage::fake('private_assets');
 });
 
 test('guests cannot request file thumbnails', function () {
@@ -83,7 +84,7 @@ test('image thumbnail endpoint returns a cached image and creates the transform 
     expect($response->headers->get('content-type'))->toContain('image/');
 
     $cachePath = app(FileTransformService::class)->ensureThumbnail($file);
-    Storage::disk('assets')->assertExists($cachePath);
+    Storage::disk('private_assets')->assertExists($cachePath);
 });
 
 test('non-image files cannot request thumbnails', function () {
@@ -184,7 +185,7 @@ test('thumbnail endpoint honors a larger size for grid covers', function () {
     expect($response->headers->get('content-type'))->toContain('image/');
 
     $cachePath = app(FileTransformService::class)->ensureThumbnail($file, 512);
-    Storage::disk('assets')->assertExists($cachePath);
+    Storage::disk('private_assets')->assertExists($cachePath);
 });
 
 test('thumbnail endpoint honors a named transform preset key', function () {
@@ -223,7 +224,7 @@ test('thumbnail endpoint honors a named transform preset key', function () {
     expect($response->headers->get('content-type'))->toContain('image/png');
 
     $cachePath = app(FileTransformService::class)->ensureTransform($file, key: 'card');
-    Storage::disk('assets')->assertExists($cachePath);
+    Storage::disk('private_assets')->assertExists($cachePath);
     expect($cachePath)->toEndWith('.png');
 });
 
@@ -243,13 +244,13 @@ test('replacing an image clears cached thumbnails for the previous storage path'
     $this->get(route('files.thumbnail', $file))->assertOk();
 
     $oldCachePath = app(FileTransformService::class)->ensureThumbnail($file);
-    Storage::disk('assets')->assertExists($oldCachePath);
+    Storage::disk('private_assets')->assertExists($oldCachePath);
 
     $this->postJson(route('files.replace', $file), [
         'file' => UploadedFile::fake()->image('before.png', 400, 300),
     ])->assertOk();
 
-    Storage::disk('assets')->assertMissing($oldCachePath);
+    Storage::disk('private_assets')->assertMissing($oldCachePath);
 });
 
 test('images declaring more pixels than the cap are refused before decoding', function () {

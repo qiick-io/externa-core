@@ -163,7 +163,7 @@ class FileService
     /**
      * @see FilePrivacyDiskService::migratePrivateFilesToPrivateDisk()
      *
-     * @return array{moved: int, missing: int, failed: int, obsolete: int}
+     * @return array{moved: int, missing: int, failed: int, untracked: int}
      */
     public function migratePrivateFilesToPrivateDisk(): array
     {

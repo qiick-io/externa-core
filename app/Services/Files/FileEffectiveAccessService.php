@@ -21,22 +21,33 @@ class FileEffectiveAccessService
      */
     public function compute(File $file): FileAccessEnum
     {
-        $node = $file;
-        $guard = 0;
+        return $file->access ?? $this->inherited($file->parent_id);
+    }
 
-        while ($node !== null && $guard < 64) {
-            if ($node->access instanceof FileAccessEnum) {
-                return $node->access;
+    /**
+     * The access a node without its own gets from the folders above it: the one decision behind the
+     * stored value and the disk of the bytes. In a transaction, `$shouldLock` keeps those folders
+     * as they are until it ends. A chain that cannot be followed to its end counts as private.
+     */
+    public function inherited(?int $parentId, bool $shouldLock = false): FileAccessEnum
+    {
+        $seen = [];
+
+        while ($parentId !== null) {
+            $folder = isset($seen[$parentId]) ? null : File::query()->withTrashed()->without('currentVersion')
+                ->when($shouldLock, fn ($folders) => $folders->sharedLock())
+                ->find($parentId, ['id', 'parent_id', 'access']);
+
+            if ($folder === null) {
+                return FileAccessEnum::Private;
             }
 
-            if ($node->parent_id === null) {
-                break;
+            if ($folder->access !== null) {
+                return $folder->access;
             }
 
-            $node = $node->relationLoaded('parent')
-                ? $node->parent
-                : File::query()->withTrashed()->find($node->parent_id);
-            $guard++;
+            $seen[$parentId] = true;
+            $parentId = $folder->parent_id;
         }
 
         return FileAccessEnum::Public;
@@ -127,6 +138,8 @@ class FileEffectiveAccessService
                         return $memo[$id];
                     }
 
+                    // Until it is resolved: a chain that leads back here counts as private.
+                    $memo[$id] = 'private';
                     $row = $byId[$id] ?? null;
                     if ($row === null || ($row['access'] === null && $row['parent_id'] === null)) {
                         return $memo[$id] = $row['access'] ?? FileAccessEnum::Public->value;
@@ -156,16 +169,14 @@ class FileEffectiveAccessService
 
     /**
      * Adds every ancestor of the rows in `$byId` that is not loaded yet, one
-     * `whereIn` query per tree level. Ids that no longer exist resolve as root
-     * rows without an override (public), as before.
+     * `whereIn` query per tree level. Ids that no longer exist resolve as private,
+     * as inherited() does.
      *
      * @param  array<int, array{parent_id: int|null, access: string|null, effective_access: string|null}>  $byId
      */
     private function loadMissingAncestors(array &$byId): void
     {
-        $guard = 0;
-
-        while ($guard++ < 64) {
+        while (true) {
             $missing = [];
             foreach ($byId as $row) {
                 if ($row['access'] === null && $row['parent_id'] !== null && ! isset($byId[$row['parent_id']])) {
@@ -183,7 +194,7 @@ class FileEffectiveAccessService
                     $byId[(int) $row->id] = $this->accessRow($row);
                 }
                 foreach ($ids as $id) {
-                    $byId[$id] ??= ['parent_id' => null, 'access' => null, 'effective_access' => null];
+                    $byId[$id] ??= ['parent_id' => null, 'access' => 'private', 'effective_access' => null];
                 }
             }
         }
