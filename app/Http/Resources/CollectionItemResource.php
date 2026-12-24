@@ -61,6 +61,12 @@ class CollectionItemResource extends JsonResource
             ? app(CollectionItemDataAccessorService::class)->flattenForLocale($item, $locale, $includeAll)
             : [];
 
+        // Hidden fields leave before files and relations are looked up for the rest.
+        if ($item->collection !== null) {
+            $data = app(CollectionPermissionEnforcerService::class)
+                ->stripData($request, $item->collection, $data);
+        }
+
         $isPublicV1 = $request->is('api/v1/*');
         $includeParser = app(PublicApiIncludeParserService::class);
         $include = $isPublicV1 ? $includeParser->parse($request->query('include')) : [];
@@ -88,11 +94,6 @@ class CollectionItemResource extends JsonResource
 
         if ($hasReadableData && $isPublicV1 && $item->collection !== null && $include !== []) {
             $data = app(RelationIncludeHydratorService::class)->hydrate($data, $item->collection, $include, $request);
-        }
-
-        if ($item->collection !== null) {
-            $data = app(CollectionPermissionEnforcerService::class)
-                ->stripData($request, $item->collection, $data);
         }
 
         if ($wantsUsers) {

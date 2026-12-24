@@ -228,6 +228,17 @@ it('needs the global show and edit permissions for an upsert inside the grants',
         ->and($this->granted->items()->count())->toBe(1);
 })->with(['show' => PermissionEnum::CanShowCollections, 'edit' => PermissionEnum::CanEditCollections]);
 
+it('needs no show permission for an upsert into a collection the import creates', function (): void {
+    $creator = User::factory()->create();
+    $creator->givePermissionTo(PermissionEnum::CanCreateCollections->value);
+    $this->actingAs($creator);
+    $target = ['collection_name' => 'Fresh', 'upsert_key' => 'title'];
+
+    // Nothing is stored yet, so there is nothing to read: a repeated key only updates its own row.
+    expect(definitionCsvImport($creator, "title\nA\nA\n", $target))->toContain('"collection_created": true')->toContain('"created": 1')->toContain('"updated": 1')
+        ->and(definitionCsvImport($creator, "title\nA\n", $target))->toBe('Error: This action is unauthorized for the collection.');
+});
+
 it('refuses a pack whose dependency exists outside the grants', function (): void {
     definitionCollection('seo');
 

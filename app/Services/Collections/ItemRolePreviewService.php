@@ -73,8 +73,8 @@ class ItemRolePreviewService
         $locale = $this->localeResolver->resolve($override);
 
         $data = $this->dataAccessor->flattenForLocale($item, $locale, false);
-        $data = $this->fileFieldExpander->expand($data, $collection, $access);
         $data = $this->enforcer->stripData($request, $collection, $data);
+        $data = $this->fileFieldExpander->expand($data, $collection, $access);
 
         return [
             'readable' => true,

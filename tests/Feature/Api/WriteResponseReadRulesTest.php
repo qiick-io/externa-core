@@ -7,16 +7,24 @@ use App\Enums\ApiKeyScopeEnum;
 use App\Enums\CollectionPermissionActionEnum;
 use App\Enums\FieldTypeEnum;
 use App\Enums\PermissionEnum;
+use App\Enums\RoleEnum;
+use App\Http\Resources\CollectionItemResource;
 use App\Models\Collection;
 use App\Models\CollectionField;
 use App\Models\CollectionItem;
 use App\Models\CollectionPermission;
+use App\Models\File;
 use App\Models\Role;
 use App\Models\User;
 use App\Services\Api\CollectionPermissionGuardService;
+use App\Services\Api\RelationIncludeHydratorService;
+use App\Services\Authorization\EffectivePermissionResolverService;
 use App\Services\Collections\CollectionItemValuesAssemblerService;
 use Database\Seeders\PermissionSeeder;
 use Database\Seeders\RoleSeeder;
+use Illuminate\Database\Events\QueryExecuted;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Laravel\Ai\Tools\Request as ToolRequest;
 
 /*
@@ -44,6 +52,9 @@ beforeEach(function (): void {
     writeResponseRole($this->user, $this->posts, [CollectionPermissionActionEnum::Read], 'published', $readable);
     writeResponseRole($this->user, $this->posts, [CollectionPermissionActionEnum::Create, CollectionPermissionActionEnum::Update], 'draft');
     $this->user->givePermissionTo(PermissionEnum::CanShowCollections->value, PermissionEnum::CanCreateCollections->value, PermissionEnum::CanEditCollections->value);
+    // Roles resolved while the fixture was being built are stale.
+    app(EffectivePermissionResolverService::class)->forget();
+    $this->user = $this->user->fresh();
 });
 
 function writeResponseItem(Collection $collection, string $status): CollectionItem
@@ -128,16 +139,70 @@ it('answers an assistant write without the values of an unreadable item', functi
             ->and(json_decode($result, true)['item']['data'])->toBe([]);
     }
     expect(storedNote($this->draft))->toBe('four');
+
+    // The same person does get the values of an item they may read.
+    writeResponseRole($this->user, $this->posts, [CollectionPermissionActionEnum::Update], null);
+    app(EffectivePermissionResolverService::class)->forget();
+    $this->actingAs($this->user->fresh());
+    $result = (string) (new ManageCollectionItems)->handle(new ToolRequest(['action' => 'update', 'item_id' => $this->published->id, 'data_json' => '{"note": "six"}']));
+    expect(json_decode($result, true)['item']['data'])->toHaveKey('title', STORED_VALUE)->not->toHaveKey('secret');
 });
 
-it('shows no values to an assistant user who may edit but not show collections', function (): void {
+it('shows no values to an assistant user who may edit but not show collections', function (bool $hasCollectionGrants): void {
     $editor = User::factory()->create();
     $editor->givePermissionTo(PermissionEnum::CanEditCollections->value);
+    if ($hasCollectionGrants) {
+        writeResponseRole($editor, $this->posts, [CollectionPermissionActionEnum::Read, CollectionPermissionActionEnum::Update], null);
+    }
+    $update = fn (): array => json_decode((string) (new ManageCollectionItems)->handle(new ToolRequest(['action' => 'update', 'item_id' => $this->draft->id, 'data_json' => '{"note": "five"}'])), true);
+
     $this->actingAs($editor);
+    $result = $update();
+    expect($result)->toMatchArray(['ok' => true])->and($result['item']['id'])->toBe($this->draft->id)->and($result['item']['data'])->toBe([])
+        ->and(storedNote($this->draft))->toBe('five');
 
-    $result = json_decode((string) (new ManageCollectionItems)->handle(new ToolRequest(['action' => 'update', 'item_id' => $this->draft->id, 'data_json' => '{"note": "five"}'])), true);
+    $editor->givePermissionTo(PermissionEnum::CanShowCollections->value);
+    app(EffectivePermissionResolverService::class)->forget();
+    $this->actingAs($editor->fresh());
+    expect($update()['item']['data']['title'])->toBe(STORED_VALUE);
+})->with(['without collection grants' => false, 'with collection grants' => true]);
 
-    expect($result)->toMatchArray(['ok' => true])->and($result['item']['data'])->toBe([])->and(storedNote($this->draft))->toBe('five');
+it('looks up no file or relation of a hidden field', function (): void {
+    $targets = Collection::query()->create(['name' => 'Targets', 'slug' => 'targets', 'is_singleton' => false, 'sort_order' => 2]);
+    $target = $targets->items()->create([]);
+    $file = File::factory()->create();
+    foreach ([['photo', FieldTypeEnum::Image, null, $file->id], ['partner', FieldTypeEnum::ManyToOne, ['related_collection_id' => $targets->id], $target->id]] as [$name, $type, $settings, $value]) {
+        $field = CollectionField::factory()->create(['collection_id' => $this->posts->id, 'name' => $name, 'type' => $type, 'settings' => $settings]);
+        $this->published->fieldValues()->create(['field_id' => $field->id, 'value' => $value]);
+    }
+    $lookups = function (User $user, string $method): array {
+        $request = Request::create('/api/v1/collections/posts/items/1?include=files,partner');
+        $this->actingAs($user);
+        app()->instance('request', $request);
+        $tables = [];
+        $isListening = true;
+        DB::listen(function (QueryExecuted $query) use (&$tables, &$isListening): void {
+            if ($isListening && preg_match('/^select .* from .(files|collections_items). where .*\bin \(/', $query->sql, $match) === 1) {
+                $tables[] = $match[1];
+            }
+        });
+        // A list loads the relations of all its rows up front.
+        app(RelationIncludeHydratorService::class)->prewarm([$this->published->fresh()], $this->posts->fresh(), ['partner'], $request);
+        $data = (new CollectionItemResource($this->published->fresh()))->{$method}($request)['data'];
+        $isListening = false;
+
+        return [array_keys($data), array_values(array_unique($tables))];
+    };
+    $superAdmin = User::factory()->create();
+    $superAdmin->assignRole(RoleEnum::SuperAdmin->value);
+
+    foreach (['toWriteResponse', 'toArray'] as $method) {
+        [$fields, $tables] = $lookups($this->user, $method);
+        expect($fields)->toContain('title')->not->toContain('photo')->not->toContain('partner')->and($tables)->toBe([]);
+
+        [$fields, $tables] = $lookups($superAdmin, $method);
+        expect($fields)->toContain('photo', 'partner')->and($tables)->toEqualCanonicalizing(['files', 'collections_items']);
+    }
 });
 
 it('decides by the item as the write leaves it, and keeps the field rules', function (): void {
