@@ -16,8 +16,8 @@ use App\Http\Resources\Admin\ApiKeyResource;
 use App\Models\ApiKey;
 use App\Models\Role;
 use App\Models\User;
+use App\Services\Api\ApiKeyOwnerOptionsService;
 use App\Services\Authorization\EffectivePermissionResolverService;
-use App\Services\Authorization\OrganisationScopeService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -32,7 +32,7 @@ class ApiKeyController extends Controller
 {
     use ValidatesListPerPageTrait;
 
-    public function index(Request $request, TeamContextContract $teams, EffectivePermissionResolverService $permissions, OrganisationScopeService $organisations): Response
+    public function index(Request $request, TeamContextContract $teams, EffectivePermissionResolverService $permissions, ApiKeyOwnerOptionsService $ownerOptions): Response
     {
         abort_unless(Gate::allows('viewAny', ApiKey::class), 403);
         $actor = $request->user();
@@ -54,22 +54,13 @@ class ApiKeyController extends Controller
             ->orderBy('name')
             ->get(['id', 'name', 'is_system', 'is_assignable']);
 
-        $owners = $organisations->restrict(User::query(), $actor instanceof User ? $actor : null)
-            ->when(! $isInstanceAdmin, fn ($query) => $query->whereKey($actor?->id))
-            ->where('is_active', true)
-            ->whereNotNull('email_verified_at')
-            ->orderBy('first_name')
-            ->orderBy('last_name')
-            ->get(['id', 'first_name', 'last_name', 'email']);
-
         return Inertia::render('settings/api-keys', [
             'apiKeys' => ApiKeyResource::collection($keys),
             'roles' => $roles,
-            'owners' => $owners->map(fn (User $user): array => [
-                'id' => $user->id,
-                'name' => $user->name,
-                'email' => $user->email,
-            ]),
+            // Other owners come from ApiKeyOwnerOptionController, so the page does not carry every account.
+            'defaultOwner' => $actor instanceof User
+                ? $ownerOptions->query($actor)->whereKey($actor->id)->first()?->only(['id', 'first_name', 'last_name', 'email'])
+                : null,
             'currentUserId' => $request->user()?->id,
             'statusCheckedAt' => now()->toIso8601String(),
             'expiryDays' => [

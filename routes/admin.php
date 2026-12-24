@@ -12,6 +12,7 @@ declare(strict_types=1);
 use App\Enums\PermissionEnum;
 use App\Http\Controllers\Admin\ActivityLogController;
 use App\Http\Controllers\Admin\ApiKeyController;
+use App\Http\Controllers\Admin\ApiKeyOwnerOptionController;
 use App\Http\Controllers\Admin\ApiKeyRotationController;
 use App\Http\Controllers\Admin\ApiKeyServicePrincipalReplacementController;
 use App\Http\Controllers\Admin\FileChunkUploadController;
@@ -68,6 +69,10 @@ Route::middleware(['auth', 'verified'])->whereNumber(['apiKey', 'file', 'group']
     Route::get('groups', [UserGroupController::class, 'index'])
         ->middleware('permission:'.PermissionEnum::CanShowGroups->value)
         ->name('groups.index');
+
+    Route::get('groups/{group}', [UserGroupController::class, 'show'])
+        ->middleware('permission:'.PermissionEnum::CanEditGroups->value)
+        ->name('groups.show');
 
     Route::post('groups', [UserGroupController::class, 'store'])
         ->middleware('permission:'.PermissionEnum::CanCreateGroups->value)
@@ -139,6 +144,10 @@ Route::middleware(['auth', 'verified'])->whereNumber(['apiKey', 'file', 'group']
         Route::get('api-keys/effective-access', PreviewApiKeyAccessController::class)
             ->middleware('permission:'.PermissionEnum::CanManageApiKeys->value)
             ->name('api-keys.effective-access');
+
+        Route::get('api-keys/owners', ApiKeyOwnerOptionController::class)
+            ->middleware('permission:'.PermissionEnum::CanManageApiKeys->value)
+            ->name('api-keys.owners');
 
         Route::post('api-keys', [ApiKeyController::class, 'store'])
             ->middleware('permission:'.PermissionEnum::CanManageApiKeys->value)

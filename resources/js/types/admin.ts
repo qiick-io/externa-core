@@ -61,8 +61,8 @@ export type AdminGroupRow = {
     deleted_at: string | null;
     users_count?: number;
     roles: AdminRoleRef[];
+    /** The first few in the list, all of them from `groups.show`. */
     users?: Pick<AdminUserRow, 'id' | 'first_name' | 'last_name' | 'email'>[];
-    user_ids?: number[];
     role_ids?: number[];
     created_at: string;
     updated_at: string;
