@@ -595,7 +595,7 @@ after its own notice.
 
 ## 1.5.16
 
-This patch makes no schema, configuration or dependency changes. From 1.5.15, deploy it, run `php artisan externa:upgrade --force` as usual and restart the queue workers.
+This patch makes no schema or configuration changes. It updates two PHP packages: when you deploy from source, run `composer install --no-dev` first. From 1.5.15, deploy it, run `php artisan externa:upgrade --force` as usual and restart the queue workers.
 
 **Password reset mails are now queued.** Check three things:
 
