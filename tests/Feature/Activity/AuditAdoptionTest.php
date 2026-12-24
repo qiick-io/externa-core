@@ -13,6 +13,7 @@ use Database\Seeders\PermissionSeeder;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Qiick\Audit\Erasure\AuditEraser;
 
@@ -191,6 +192,47 @@ it('scrubs an email or username from anonymous entries only while it was the per
     $erasure->resumeHeld();
     expect($typed())->toBe([...$expected, 'held email' => null, 'held username' => null])
         ->and(ErasureRequest::query()->sole()->status)->toBe('completed');
+});
+
+it('gives MySQL room to sort very large entries while it erases a person', function (): void {
+    $member = User::factory()->create(['email' => 'large@example.test']);
+    previousReleaseLogs('Imported content', User::factory()->create(), ['input' => str_repeat('A', 1_000_000)]);
+    activity()->causedBy($member)->event('evidence')->withProperties(['email' => $member->email])->log('Evidence');
+    $isMySql = DB::getDriverName() === 'mysql';
+    $sortBuffer = fn (): int => $isMySql ? (int) DB::scalar('select @@session.sort_buffer_size') : 0;
+    $before = $sortBuffer();
+    $scans = [];
+    // Whether MySQL sorts, and so fails with error 1038, depends on its table statistics: check the room instead.
+    DB::listen(function (QueryExecuted $query) use (&$scans, $sortBuffer): void {
+        if (preg_match('/^select .*attribute_changes.* from .activity_log. .*order by/', $query->sql) === 1) {
+            $scans[] = $sortBuffer();
+        }
+    });
+
+    app(UserErasureService::class)->erase($member);
+
+    expect(ErasureRequest::query()->sole()->status)->toBe('completed')
+        ->and(Activity::query()->forEvent('evidence')->sole()->properties?->get('email'))->toBe('erased')
+        ->and(count($scans))->toBeGreaterThanOrEqual(2)
+        ->and(min($scans))->toBeGreaterThanOrEqual($isMySql ? 128 * 1024 * 1024 : 0)
+        ->and($sortBuffer())->toBe($before);
+});
+
+it('logs the step and the error code of a failed erasure, never the data', function (): void {
+    $member = User::factory()->create(['email' => 'secret@example.test']);
+    $log = Log::spy();
+    DB::connection()->beforeExecuting(function (string $query): void {
+        if (preg_match('/^delete from .notifications./', $query) === 1) {
+            DB::select('select * from missing_table where email = ?', ['secret@example.test']);
+        }
+    });
+
+    expect(fn () => app(UserErasureService::class)->erase($member))->toThrow(RuntimeException::class);
+
+    $log->shouldHaveReceived('error')->withArgs(fn (string $message, array $context): bool => $context['step'] === 'content'
+        && $context['case_id'] === ErasureRequest::query()->sole()->id
+        && is_string($context['sqlstate']) && strlen($context['sqlstate']) === 5
+        && ! str_contains((string) json_encode($context), 'secret@example.test'))->once();
 });
 
 it('previews an erasure without changing an entry', function (): void {

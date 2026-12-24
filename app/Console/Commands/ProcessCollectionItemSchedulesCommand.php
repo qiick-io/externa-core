@@ -12,6 +12,7 @@ use Carbon\CarbonInterface;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
+use Illuminate\Contracts\Console\Isolatable;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Notification;
 use Throwable;
@@ -20,12 +21,25 @@ use Throwable;
 #[Description('Promote due drafts and soft-delete items past unpublish_at')]
 /**
  * Poll scheduled publish / unpublish timestamps on collection items.
+ *
+ * One run at a time, also when started by hand: a second one would find the same items, and report
+ * those that the first has just published as failed.
  */
-class ProcessCollectionItemSchedulesCommand extends Command
+class ProcessCollectionItemSchedulesCommand extends Command implements Isolatable
 {
+    /** How long the lock of a run that was killed can hold back the next ones. */
+    private const int LOCK_MINUTES = 10;
+
     private const int BATCH_SIZE = 100;
 
     private const int MAX_BATCHES = 50;
+
+    protected $isolated = true;
+
+    public function isolationLockExpiresAt(): CarbonInterface
+    {
+        return now()->addMinutes(self::LOCK_MINUTES);
+    }
 
     public function handle(
         CollectionItemPublisherService $publisher,

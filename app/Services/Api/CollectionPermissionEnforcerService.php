@@ -34,19 +34,24 @@ class CollectionPermissionEnforcerService
     ) {}
 
     /**
+     * The field and item rules for one action, from the roles that grant that action.
+     *
      * @return array{fields: array<string, array{read: bool, create: bool, update: bool}>, item_filter: array<string, mixed>|null}|null
      */
-    public function resolveRules(Request $request, Collection $collection): ?array
-    {
+    public function resolveRules(
+        Request $request,
+        Collection $collection,
+        CollectionPermissionActionEnum $action = CollectionPermissionActionEnum::Read,
+    ): ?array {
         $access = $request->attributes->get('apiAccess');
         if ($access instanceof ApiAccessData) {
-            $keyRules = $this->guard->rulesFor($access->roleId(), (int) $collection->id);
+            $keyRules = $this->guard->rulesFor($access->roleId(), (int) $collection->id, $action);
             if (! $access->hasResourceOwner()) {
                 return $keyRules;
             }
 
             $owner = $access->resourceOwner();
-            $ownerRules = $this->guard->rulesForUser($owner, (int) $collection->id);
+            $ownerRules = $this->guard->rulesForUser($owner, (int) $collection->id, $action);
             if ($keyRules === null || $ownerRules === null) {
                 return null;
             }
@@ -56,7 +61,7 @@ class CollectionPermissionEnforcerService
 
         $user = $request->user();
         if ($user instanceof User) {
-            return $this->guard->rulesForUser($user, (int) $collection->id);
+            return $this->guard->rulesForUser($user, (int) $collection->id, $action);
         }
 
         return null;
@@ -66,16 +71,41 @@ class CollectionPermissionEnforcerService
      * Field ACL map for admin item forms, or null when unrestricted
      * (super-admin / Spatie-only access / empty fields map).
      *
+     * Each flag comes from the roles that grant its action; an action nobody grants is false.
+     *
      * @return array<string, array{read: bool, create: bool, update: bool}>|null
      */
     public function fieldGrantsForForm(Request $request, Collection $collection): ?array
     {
-        $rules = $this->resolveRules($request, $collection);
-        if ($rules === null || ($rules['fields'] ?? []) === []) {
+        $rules = [];
+        $isScoped = $this->isAclScopedActor($request);
+        $isRestricted = $isScoped && $this->resolveRules($request, $collection) === null;
+
+        foreach ([CollectionPermissionActionEnum::Read, CollectionPermissionActionEnum::Create, CollectionPermissionActionEnum::Update] as $action) {
+            $rules[$action->value] = $this->resolveRules($request, $collection, $action);
+            $isRestricted = $isRestricted || ($rules[$action->value]['fields'] ?? []) !== [];
+        }
+
+        if (! $isRestricted) {
             return null;
         }
 
-        return $rules['fields'];
+        $names = $collection->relationLoaded('fields') ? $collection->fields->pluck('name') : $collection->fields()->pluck('name');
+        $isAllowed = fn (string $name, string $operation): bool => $rules[$operation] === null
+            ? ! $isScoped
+            : $this->rulesService->isFieldAllowed($rules[$operation], $name, $operation);
+        $grants = [];
+
+        foreach ($names as $name) {
+            $name = (string) $name;
+            $grants[$name] = [
+                'read' => $isAllowed($name, 'read'),
+                'create' => $isAllowed($name, 'create'),
+                'update' => $isAllowed($name, 'update'),
+            ];
+        }
+
+        return $grants;
     }
 
     /**
@@ -86,10 +116,81 @@ class CollectionPermissionEnforcerService
     {
         $rules = $this->resolveRules($request, $collection);
         if ($rules === null) {
-            return $data;
+            // A role on this collection that does not grant Read shows no values at all.
+            return $this->isAclScopedActor($request) ? [] : $data;
         }
 
         return $this->rulesService->stripUnreadableFields($rules, $data);
+    }
+
+    /**
+     * The values of one item for the answer to a write. A role may change items it cannot read, so
+     * the item is checked as it is now stored, and an unreadable one shows no values.
+     *
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
+    public function readableItemData(Request $request, Collection $collection, CollectionItem $item, array $data): array
+    {
+        return $this->isItemReadable($request, $collection, $item) ? $this->stripData($request, $collection, $data) : [];
+    }
+
+    /** Whether every value of every item is readable, so a result computed over all of them reveals nothing. */
+    public function hasUnrestrictedRead(Request $request, Collection $collection): bool
+    {
+        if ($this->readPerimeter->isEnabled()) {
+            return false;
+        }
+
+        $rules = $this->resolveRules($request, $collection);
+
+        return $rules === null ? ! $this->isAclScopedActor($request) : $rules['fields'] === [] && $rules['item_filter'] === null;
+    }
+
+    /**
+     * Whether the actor may extend an existing collection from an entry point that only checked the
+     * global create permission, such as a collection pack or an import.
+     */
+    public function canExtendCollection(Request $request, Collection $collection): bool
+    {
+        return $this->hasGlobalPermission($request, PermissionEnum::CanEditCollections)
+            && $this->allowsWithinCollectionGrants($request, $collection, CollectionPermissionActionEnum::Read)
+            && $this->allowsWithinCollectionGrants($request, $collection, CollectionPermissionActionEnum::Update);
+    }
+
+    /** Whether the user holds the permission, or for an API key both its owner and its role. */
+    public function hasGlobalPermission(Request $request, PermissionEnum $permission): bool
+    {
+        $access = $request->attributes->get('apiAccess');
+        $user = $access instanceof ApiAccessData ? $access->resourceOwner() : $request->user();
+
+        return $user instanceof User
+            && app(EffectivePermissionResolverService::class)->hasPermission($user, $permission->value)
+            && (! $access instanceof ApiAccessData || $access->role->permissions->contains('name', $permission->value));
+    }
+
+    /** Whether the actor may read the values of this field, by the same rule as {@see stripData()}. */
+    public function isFieldReadable(Request $request, Collection $collection, string $fieldName): bool
+    {
+        return $this->stripData($request, $collection, [$fieldName => true]) !== [];
+    }
+
+    /**
+     * Whether the actor may convert a field. A conversion reads and rewrites the value of every
+     * item, so an item filter or a field rule that hides part of them rules it out.
+     */
+    public function canConvertField(Request $request, Collection $collection, string $fieldName): bool
+    {
+        foreach ([CollectionPermissionActionEnum::Read, CollectionPermissionActionEnum::Update] as $action) {
+            $rules = $this->resolveRules($request, $collection, $action);
+
+            if ($rules === null ? $this->isAclScopedActor($request)
+                : $rules['item_filter'] !== null || ! $this->rulesService->isFieldAllowed($rules, $fieldName, $action->value)) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     public function assertItemReadable(Request $request, Collection $collection, CollectionItem $item): void
@@ -182,6 +283,48 @@ class CollectionPermissionEnforcerService
     }
 
     /**
+     * Whether the actor's collection grants leave room for the action, such as a change to the
+     * collection's settings, fields or layout.
+     *
+     * The caller has already checked the global permission. Once a role holds grants on some
+     * collections, the actor also needs the matching grant on this one; a role without any
+     * collection grant keeps the reach of its global permission. Under an API key both the key's
+     * role and its owner must pass.
+     */
+    public function allowsWithinCollectionGrants(
+        Request $request,
+        Collection $collection,
+        CollectionPermissionActionEnum $action,
+    ): bool {
+        $access = $request->attributes->get('apiAccess');
+        $user = $request->user();
+
+        if ($access instanceof ApiAccessData) {
+            $apiKey = $access->apiKey;
+            $isRoleScoped = $this->guard->matrixForRole($access->roleId()) !== [];
+
+            if ($apiKey === null
+                || ! $apiKey->allowsCollectionSlug((string) $collection->slug)
+                || ! $apiKey->allowsCollectionAction($action)
+                || $this->rollback->deniesCredentialCollection($apiKey, $collection, $action)
+                || ($isRoleScoped && ! $this->guard->allows($access->roleId(), (int) $collection->id, $action))) {
+                return false;
+            }
+
+            $user = $access->resourceOwner();
+        }
+
+        if (! $user instanceof User || ! $this->userHasAnyCollectionGrant($user)) {
+            return $user instanceof User;
+        }
+
+        $isPerimeterOpen = ! $this->readPerimeter->isEnabled()
+            || ($action === CollectionPermissionActionEnum::Read && $this->readPerimeter->allowsCollection($collection));
+
+        return $isPerimeterOpen && $this->userAllowsCollectionAction($user, $collection, $action);
+    }
+
+    /**
      * Soft collection Read check (API role grant or admin user Read / Spatie-only).
      */
     public function isCollectionReadable(Request $request, Collection $collection): bool
@@ -244,8 +387,8 @@ class CollectionPermissionEnforcerService
             && $this->rulesService->isMatchingMergedItem($rules, $collection, $normalizedDraft, $locale);
     }
 
-    /** @return array<string, mixed>|null The effective item filter for the authenticated credential. */
-    public function credentialWriteFilter(Collection $collection, ?Request $request = null): ?array
+    /** @return array<string, mixed>|null The effective item filter of the authenticated credential for this write. */
+    public function credentialWriteFilter(Collection $collection, ?Request $request, CollectionPermissionActionEnum $action): ?array
     {
         $request ??= app()->bound('request') ? request() : null;
 
@@ -259,7 +402,7 @@ class CollectionPermissionEnforcerService
             return null;
         }
 
-        return $this->resolveRules($request, $collection)['item_filter'] ?? null;
+        return $this->resolveRules($request, $collection, $action)['item_filter'] ?? null;
     }
 
     /** @param array<string, mixed> $filter */
@@ -284,9 +427,13 @@ class CollectionPermissionEnforcerService
         );
     }
 
-    public function assertItemWritable(Request $request, Collection $collection, CollectionItem $item): void
-    {
-        $denialMessage = $this->itemWriteDenialMessage($request, $collection, $item);
+    public function assertItemWritable(
+        Request $request,
+        Collection $collection,
+        CollectionItem $item,
+        CollectionPermissionActionEnum $action = CollectionPermissionActionEnum::Update,
+    ): void {
+        $denialMessage = $this->itemWriteDenialMessage($request, $collection, $item, $action);
         if ($denialMessage !== null) {
             abort(403, $denialMessage);
         }
@@ -298,9 +445,13 @@ class CollectionPermissionEnforcerService
      * ACL-scoped actors without rules for the collection fail closed; everyone else must keep
      * the item inside their item_filter.
      */
-    public function itemWriteDenialMessage(Request $request, Collection $collection, CollectionItem $item): ?string
-    {
-        $rules = $this->resolveRules($request, $collection);
+    public function itemWriteDenialMessage(
+        Request $request,
+        Collection $collection,
+        CollectionItem $item,
+        CollectionPermissionActionEnum $action = CollectionPermissionActionEnum::Update,
+    ): ?string {
+        $rules = $this->resolveRules($request, $collection, $action);
         if ($rules === null) {
             return $this->isAclScopedActor($request)
                 ? __('This action is unauthorized for the collection.')
@@ -325,7 +476,7 @@ class CollectionPermissionEnforcerService
      */
     public function assertWritableFields(Request $request, Collection $collection, array $data, string $operation): void
     {
-        $rules = $this->resolveRules($request, $collection);
+        $rules = $this->resolveRules($request, $collection, CollectionPermissionActionEnum::from($operation));
         if ($rules === null) {
             $this->abortIfAclScopedWithoutRules($request);
 

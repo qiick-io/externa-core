@@ -37,6 +37,8 @@ export type PaginatedMultiSelectProps = {
     placeholder?: string;
     disabled?: boolean;
     multiple?: boolean;
+    /** Close the list after a choice; for `multiple={false}` in a form. */
+    shouldCloseOnSelect?: boolean;
     /** Pre-loaded labels for selected IDs (edit mode) */
     initialOptions?: AdminSelectOption[];
     perPage?: number;
@@ -48,6 +50,10 @@ export type PaginatedMultiSelectProps = {
      * back to the placeholder; pass the field label when the picker has no visible label.
      */
     'aria-label'?: string;
+    /** Trigger id, for a `FieldLabel htmlFor`. */
+    id?: string;
+    'aria-invalid'?: boolean;
+    'aria-describedby'?: string;
     /** Semantic required state for create forms (F3); mirrors a native control. */
     'aria-required'?: boolean | 'true' | 'false';
 };
@@ -120,18 +126,24 @@ export function PaginatedMultiSelect({
     placeholder = 'Select…',
     disabled = false,
     multiple = true,
+    shouldCloseOnSelect = false,
     initialOptions = [],
     perPage = 20,
     className,
     showUserDetails = false,
     'aria-label': ariaLabel,
     'aria-required': ariaRequired,
+    'aria-invalid': isInvalid,
+    'aria-describedby': ariaDescribedBy,
+    id,
 }: PaginatedMultiSelectProps) {
     const { t } = useTranslation();
     const [open, setOpen] = useState(false);
     const [search, setSearch] = useState('');
     const [debouncedSearch, setDebouncedSearch] = useState('');
     const [options, setOptions] = useState<AdminSelectOption[]>(initialOptions);
+    // Every option seen so far: a new search must not turn the selected label into its id.
+    const [knownOptions, setKnownOptions] = useState<AdminSelectOption[]>([]);
     const [page, setPage] = useState(1);
     const [hasMore, setHasMore] = useState(true);
     const [loading, setLoading] = useState(false);
@@ -147,7 +159,7 @@ export function PaginatedMultiSelect({
     }, [search]);
 
     const selectedLabels = useMemo(() => {
-        const map = new Map(options.map((o) => [o.id, o]));
+        const map = new Map(knownOptions.map((o) => [o.id, o]));
 
         for (const opt of initialOptions) {
             map.set(opt.id, opt);
@@ -158,7 +170,7 @@ export function PaginatedMultiSelect({
 
             return option ? optionDisplayName(option) : `#${id}`;
         });
-    }, [value, options, initialOptions]);
+    }, [value, knownOptions, initialOptions]);
 
     /**
      * Network half of a page load: callers raise the loading flag first, so the
@@ -201,6 +213,7 @@ export function PaginatedMultiSelect({
                     setOptions((prev) =>
                         reset ? json.data : [...prev, ...json.data],
                     );
+                    setKnownOptions((previous) => [...previous, ...json.data]);
                     setHasMore(json.current_page < json.last_page);
                     setPage(json.current_page);
                 })
@@ -250,6 +263,10 @@ export function PaginatedMultiSelect({
         if (!multiple) {
             onChange?.(value.includes(id) ? [] : [id]);
 
+            if (shouldCloseOnSelect) {
+                setOpen(false);
+            }
+
             return;
         }
 
@@ -282,6 +299,9 @@ export function PaginatedMultiSelect({
                     aria-expanded={open}
                     aria-label={ariaLabel ?? placeholder}
                     aria-required={ariaRequired}
+                    aria-invalid={isInvalid || undefined}
+                    aria-describedby={ariaDescribedBy}
+                    id={id}
                     disabled={disabled}
                     className={cn(
                         'w-full justify-between font-normal focus-visible:ring-offset-0',

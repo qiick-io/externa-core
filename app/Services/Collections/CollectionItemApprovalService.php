@@ -158,6 +158,7 @@ class CollectionItemApprovalService
             itemId: $item->id,
             actorName: $actor->name,
             rejectionNote: null,
+            actorPublicId: $actor->public_id,
         ))->locale(app()->getLocale());
 
         // The transition is saved: an unreachable queue must not turn it into an error page.
@@ -188,6 +189,7 @@ class CollectionItemApprovalService
             itemId: $item->id,
             actorName: $actor->name,
             rejectionNote: $rejectionNote,
+            actorPublicId: $actor->public_id,
         ))->locale(app()->getLocale());
 
         rescue(fn () => $submitter->notify($notification));

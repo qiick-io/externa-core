@@ -57,7 +57,7 @@ class ChatMessageFeedService
                 ->values()
                 ->all(),
             'pinned' => $pinned
-                ->map(fn (CollectionItemChatMessage $message): array => $this->serializer->serializePinned($message))
+                ->map(fn (CollectionItemChatMessage $message): array => $this->serializer->serializePinned($message, $viewer))
                 ->values()
                 ->all(),
             'meta' => [

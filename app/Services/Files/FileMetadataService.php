@@ -32,7 +32,8 @@ class FileMetadataService
     {
         $accessChanged = array_key_exists('access', $attributes);
 
-        $updated = DB::transaction(function () use ($file, $attributes) {
+        $updated = DB::transaction(function () use ($file, $attributes, $accessChanged) {
+            $file = $this->privacyDisks->lock($file);
             $allowed = [
                 'title',
                 'description',
@@ -68,15 +69,13 @@ class FileMetadataService
                 app(FileTransformService::class)->clearTransforms($file);
             }
 
+            // In the same transaction: when the bytes cannot follow, the access does not change.
+            if ($accessChanged) {
+                $this->privacyDisks->reconcile($file);
+            }
+
             return $file->fresh(['tags']);
         });
-
-        if ($accessChanged) {
-            $updated = $this->privacyDisks->reconcilePrivacyDisk($updated);
-            if ($updated->isFolder()) {
-                $this->privacyDisks->reconcileDescendantPrivacyDisks($updated);
-            }
-        }
 
         app(OutboundWebhookDispatcherService::class)->dispatchFile('file.updated', $updated);
 
