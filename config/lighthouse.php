@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\GraphQL\Execution\HttpErrorHandler;
 use App\Http\Middleware\ApiRequestCostMiddleware;
 use App\Http\Middleware\EnforcePublicApiOriginMiddleware;
 use App\Http\Middleware\FenceResourceRollbackMiddleware;
@@ -345,6 +346,7 @@ return [
         AuthenticationErrorHandler::class,
         AuthorizationErrorHandler::class,
         ValidationErrorHandler::class,
+        HttpErrorHandler::class,
         ReportingErrorHandler::class,
     ],
 
