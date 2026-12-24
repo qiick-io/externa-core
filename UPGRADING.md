@@ -9,23 +9,31 @@ From 1.5.14, deploy the patch and run `php artisan externa:upgrade --force` as u
 
 **Until you deploy it, do not permanently delete files, empty the trash, move files to another disk or change who can see them.** When the same content is uploaded more than once, the files share one stored copy. Earlier releases removed that copy as soon as one of the files was permanently deleted or moved between disks, which also happens when a file or its folder becomes private or public. The others then failed to open or download.
 
-The patch prevents new losses and does not bring back bytes that are already gone. To find affected files, run this read-only check in `php artisan tinker`. On a remote disk it makes one request per file:
+The patch prevents new losses and does not bring back bytes that are already gone. Follow these steps in order.
+
+**1. Keep the public path closed until you are done.** If you have private files on the local disk, block `/storage/assets` at the web server until step 3 succeeds. Direct links of public files do not work during that time.
+
+**2. Find and restore missing bytes.** Run this read-only check in `php artisan tinker`. It covers files, the trash and earlier versions. On a remote disk it makes one request per row:
 
 ```php
-App\Models\File::withTrashed()->whereNotNull('storage_path')->lazyById()
-    ->reject(fn ($file) => Storage::disk($file->disk)->exists($file->storage_path))
-    ->each(fn ($file) => print("{$file->id} {$file->path} {$file->disk}:{$file->storage_path}\n"));
+foreach ([App\Models\File::withTrashed(), App\Models\FileVersion::whereNotNull('file_id')] as $rows) {
+    $rows->whereNotNull('storage_path')->lazyById()
+        ->reject(fn ($row) => Storage::disk($row->disk)->exists($row->storage_path))
+        ->each(fn ($row) => print(class_basename($row)." {$row->id} file ".($row->file_id ?? $row->id)." {$row->disk}:{$row->storage_path}\n"));
+}
 ```
 
-Each line ends with the disk and the storage path. For each file, restore the bytes from a storage backup under that storage path, or open the file and replace it with the original. **Restore a private file that is listed on `assets` to the private disk instead** (`storage/app/private/assets/<storage path>`), so that nobody can read it during the recovery. The next step finds it there.
+Each line ends with the disk and the storage path. Restore the bytes from a storage backup under that storage path. **Restore a private file that is listed on `assets` to the private disk instead** (`storage/app/private/assets/<storage path>`), so that nobody can read it during the recovery; the next step finds it there. If you have no backup, open the file and replace it with the original. An earlier version without a backup stays lost.
 
-**Then move private files off the public disk.** Earlier releases could keep a private file on the public `assets` disk, where anyone with its direct `/storage/assets` link can read it. This happened when
+**3. Take private files off the public disk.** Earlier releases could keep a private file on the public `assets` disk, where anyone with its direct `/storage/assets` link can read it. This happened when
 
 - a public file with the same content already existed,
-- a file was copied into a private folder, or a private one was duplicated,
+- a file was copied from a public folder into a private one,
 - a folder became private during a chunked upload,
 - a private file had earlier versions from when it was public, or was in the trash when its folder became private, or
 - the copy to the private disk or the removal of the public one failed.
+
+Copying such a file left the copy on the public disk as well. Cached images of a private file could stay there too, and the parts of a chunked upload were stored there until it ended.
 
 Only installs that serve the local `assets` disk are affected. Files on S3, GCS or Azure stay on their disk whatever their visibility is: their access depends on how you configured the bucket.
 
@@ -33,11 +41,16 @@ Only installs that serve the local `assets` disk are affected. Files on S3, GCS 
 php artisan files:migrate-private-disk
 ```
 
-The command covers current files, their earlier versions and the trash. It also removes stored bytes that no file or version uses any more, for example earlier versions of files that were permanently deleted. It changes nothing for files whose bytes are missing and reports how many there are.
+The command moves private files and their earlier versions, also in the trash. It removes cached images, unfinished uploads and stored bytes that no file or version uses any more from the public disk; images are made again when needed, and unfinished uploads can still be completed. It never makes a file public.
 
-If it ends with an error, some files may still be public. The log names the disk and the path. Fix the cause, usually permissions or disk space, and run it again until it succeeds. If a link may have been shared, treat the content as disclosed.
+- **It succeeds** when nothing it knows to be private or obsolete is left on the public disk.
+- **It ends with an error** when something could not be moved or removed, and may still be public. The log names the file or version, the disk and the path. Fix the cause, usually permissions or disk space, and run it again until it succeeds.
+- **It warns about missing bytes** only for private files and versions that are still recorded on the public disk. The check in step 2 covers all of them.
+- **It warns about unknown objects** on the public disk, for example after a process was killed during an upload. It does not delete them, because they may belong to something else. Check the paths in the log.
 
-**What changes for users.** A copy of a private file or folder is now private, also in a public folder. If the bytes cannot follow a change of visibility or place, nothing changes and the request ends with an error. Bytes that could not be removed afterwards are reported in the log, and the command above removes them.
+If a link may have been shared, treat the content as disclosed.
+
+**What changes for users.** A copy of a private file or folder is now private, also in a public folder. If the bytes cannot be copied for a change of visibility or place, nothing changes and the request ends with an error. The old public bytes are removed right after the change. If that fails, they stay readable by direct link: the log says so, and the command above removes them. A file whose bytes are missing can no longer be copied.
 
 **Public copies.** If a public file has the same content as a file you make private, the public file keeps its copy and its link still works. The same applies while such a file is in the trash. To take the content offline, make every copy private or delete it permanently.
 

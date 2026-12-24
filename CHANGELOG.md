@@ -19,8 +19,9 @@ Version source of truth: `composer.json` `version` (mirrored in `package.json`).
 
 ### Security
 
-- Private files no longer end up or stay on the public `assets` disk. Uploads share stored bytes only on the same disk, copies of private files stay private, unfinished chunked uploads never wait on the public disk, and earlier versions and files in the trash follow the visibility of their file or folder.
-- A change of visibility or place and the move of the bytes now succeed or fail together. Public bytes that cannot be removed are reported and removed by the next run of `php artisan files:migrate-private-disk`.
+- Private files no longer end up on the public `assets` disk. Uploads share stored bytes only on the same disk, copies of private files stay private, and earlier versions and files in the trash follow the visibility of their file or folder.
+- Parts of unfinished uploads and cached images of files on the local disks are now always stored on the private disk.
+- A change of visibility or place is undone when the bytes cannot be copied. The old public bytes are removed after the change. If that fails, they stay readable by direct link until `php artisan files:migrate-private-disk` removes them.
 - **Collections outside a role's grants.** A role with grants on some collections and global collection permissions could read the fields of every other collection, rename it, change its fields and layout, delete or restore it, and overwrite singleton content. The assistant could do the same, copy sample items and import rows. These actions now need the matching grant on that collection, and relation pickers list only readable collections. Roles without any collection grant are unchanged (GHSA-8vmc-7fxx-h8cp).
 - **File names in ZIP downloads.** File and folder names with slashes, control characters, `.` or `..` are refused, and ZIP downloads replace them in names stored earlier. Before, an archive could contain an entry that some unzip tools write outside the target folder.
 - **Email addresses in chat.** Mention suggestions and the direct message directory show and search email addresses only for people who may list users. Others find colleagues by name.
@@ -28,7 +29,7 @@ Version source of truth: `composer.json` `version` (mirrored in `package.json`).
 
 ### Upgrade notes
 
-- Deploy the patch and run `php artisan externa:upgrade --force` as usual. There is no schema change. Then check for files with missing bytes, restore them, and run `php artisan files:migrate-private-disk` to move private files that earlier releases left on the public disk. See [the upgrade guide](UPGRADING.md#1515).
+- Deploy the patch and run `php artisan externa:upgrade --force` as usual. There is no schema change. Then check for files with missing bytes, restore them, and run `php artisan files:migrate-private-disk` until it succeeds: it takes private files that earlier releases left on the public disk off it. Follow [the upgrade guide](UPGRADING.md#1515).
 
 [1.5.15]: https://github.com/qiick-io/externa-core/compare/v1.5.14...v1.5.15
 

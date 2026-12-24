@@ -114,10 +114,9 @@ class FileUploadService
         $mimeType = SafeUploadMimeService::assertFilePoolAllowed($originalName, $sniffed, 'file');
         $fileHash = $this->hashPathSha256($absolutePath);
 
-        app(FileTransformService::class)->clearTransforms($file);
-
         $replaced = DB::transaction(function () use ($file, $absolutePath, $mimeType, $fileHash, $uploadedFile): File {
             $file = $this->privacyDisks->lock($file);
+            app(FileTransformService::class)->clearTransforms($file);
             // The replaced bytes stay as an earlier version: they follow the file's privacy as well.
             $this->privacyDisks->reconcile($file);
             $disk = FilesDiskService::forEffectivePrivacy($file->isEffectivelyPrivate(), $file->disk);

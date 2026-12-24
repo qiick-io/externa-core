@@ -6,9 +6,11 @@ namespace App\Services\Files;
 
 use App\Enums\FileTypeEnum;
 use App\Models\File;
+use App\Models\FileUpload;
 use App\Models\FileVersion;
 use App\Services\FileTransformService;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use RuntimeException;
 
@@ -54,7 +56,7 @@ class FileStorageService
 
         $stream = fopen($localPath, 'rb');
 
-        return $this->write($stream === false ? null : $stream, $disk, $this->generateStoragePath($fileName, $disk));
+        return $this->write($stream === false ? null : $stream, $disk, $this->generateStoragePath($fileName, $disk), $hash, "the upload {$fileName}");
     }
 
     /**
@@ -73,7 +75,9 @@ class FileStorageService
             return $disk !== $source->disk && Storage::disk($disk)->exists($path) ? $path : null;
         }
 
-        return $this->write(Storage::disk($source->disk)->readStream($path), $disk, $this->generateStoragePath($fileName, $disk));
+        $what = ($source instanceof File ? 'file ' : 'file version ').$source->id." from [{$source->disk}] {$path}";
+
+        return $this->write(Storage::disk($source->disk)->readStream($path), $disk, $this->generateStoragePath($fileName, $disk), $source->hash, $what);
     }
 
     /**
@@ -89,16 +93,7 @@ class FileStorageService
 
         $bytes = ['hash' => $old->hash, 'disk' => $old->disk, 'storage_path' => $old->storage_path];
 
-        if (FileVersion::query()->where($bytes)->whereNull('file_id')->doesntExist()) {
-            FileVersion::query()->insert([
-                ...$bytes,
-                'file_id' => null,
-                'mime_type' => $old->mime_type,
-                'size' => $old->size ?? 0,
-                'created_at' => now(),
-                'updated_at' => now(),
-            ]);
-        }
+        $this->remember($bytes, $old->mime_type, $old->size ?? 0);
 
         DB::afterCommit(fn () => rescue(fn () => $this->removeUnused($bytes, $old->mime_type)));
     }
@@ -164,16 +159,107 @@ class FileStorageService
     }
 
     /**
+     * Unfinished uploads and cached images on the public disk, where older releases kept them.
+     * Uploads that can still be completed move to the private disk; images are made again on demand.
+     *
+     * @return int how many directories could not be cleared
+     */
+    public function clearPublicTemporaryFiles(): int
+    {
+        $public = Storage::disk('assets');
+        $private = Storage::disk(FilesDiskService::PRIVATE_ASSETS);
+        $failed = 0;
+
+        foreach ($public->allDirectories() as $directory) {
+            $isUpload = dirname($directory) === 'chunks';
+
+            if (! $isUpload && basename($directory) !== 'transforms') {
+                continue;
+            }
+
+            $failed += rescue(function () use ($public, $private, $directory, $isUpload): int {
+                if ($isUpload && FileUpload::query()->where('upload_id', basename($directory))->exists()) {
+                    foreach ($public->files($directory) as $path) {
+                        if (! $private->put($path, (string) $public->get($path))) {
+                            throw new RuntimeException("The unfinished upload {$path} could not be moved to the private disk.");
+                        }
+                    }
+                }
+
+                if (! $public->deleteDirectory($directory) || $public->allFiles($directory) !== []) {
+                    throw new RuntimeException("The directory {$directory} could not be removed from the public disk.");
+                }
+
+                return 0;
+            }, 1);
+        }
+
+        return $failed;
+    }
+
+    /**
+     * Log the objects on the public disk that no file or version knows, for example after a
+     * process was killed while it wrote them. They may belong to something else: nothing is deleted.
+     *
+     * @return int how many there are
+     */
+    public function reportUntrackedPublicFiles(): int
+    {
+        $untracked = [];
+
+        foreach (array_chunk(Storage::disk('assets')->allFiles(), 500) as $paths) {
+            $known = [
+                ...File::query()->withTrashed()->where('disk', 'assets')->whereIn('storage_path', $paths)->pluck('storage_path'),
+                ...FileVersion::query()->where('disk', 'assets')->whereIn('storage_path', $paths)->pluck('storage_path'),
+            ];
+            $untracked = [...$untracked, ...array_diff($paths, $known)];
+        }
+
+        $untracked = array_values(array_filter($untracked, fn (string $path): bool => ! str_starts_with(basename($path), '.')));
+
+        if ($untracked !== []) {
+            Log::warning('Objects on the public file disk that no file or version uses.', ['paths' => $untracked]);
+        }
+
+        return count($untracked);
+    }
+
+    /**
+     * Keep a version row without a file for bytes to remove, until removeUnused() succeeded.
+     *
+     * @param  array{hash: string|null, disk: string, storage_path: string}  $bytes
+     */
+    private function remember(array $bytes, ?string $mimeType, int $size): void
+    {
+        if (FileVersion::query()->where($bytes)->whereNull('file_id')->doesntExist()) {
+            FileVersion::query()->insert([
+                ...$bytes,
+                'file_id' => null,
+                'mime_type' => $mimeType,
+                'size' => $size,
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+        }
+    }
+
+    /**
      * @param  resource|null  $stream
      */
-    private function write($stream, string $disk, string $path): string
+    private function write($stream, string $disk, string $path, ?string $hash, string $what): string
     {
         // Also covers a partial write, and an outer transaction that rolls back later.
-        DB::afterRollBack(fn () => Storage::disk($disk)->delete($path));
+        DB::afterRollBack(fn () => rescue(function () use ($disk, $path, $hash): void {
+            if (! Storage::disk($disk)->delete($path)) {
+                $this->remember(['hash' => $hash, 'disk' => $disk, 'storage_path' => $path], null, 0);
+
+                throw new RuntimeException("Bytes of a rolled back change could not be removed from the disk [{$disk}]: {$path}. Run files:migrate-private-disk to try again.");
+            }
+        }));
 
         try {
             if ($stream === null || ! Storage::disk($disk)->put($path, $stream)) {
-                throw new RuntimeException("The bytes could not be written to the disk [{$disk}].");
+                throw new RuntimeException("The bytes of {$what} could not be written to the disk [{$disk}].");
             }
         } finally {
             if (is_resource($stream)) {
