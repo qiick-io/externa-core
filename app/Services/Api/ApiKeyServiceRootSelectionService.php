@@ -138,8 +138,8 @@ final readonly class ApiKeyServiceRootSelectionService
             }
 
             $loss = ['keyPublicId' => $key->uuid, 'collectionSlug' => $collection->slug, 'resource' => 'collection-items'];
-            $previousRules = $this->collections->resolveRules($previousRequest, $collection);
-            $proposedRules = $this->collections->resolveRules($proposedRequest, $collection);
+            $previousRules = $this->collections->resolveRules($previousRequest, $collection, $action);
+            $proposedRules = $this->collections->resolveRules($proposedRequest, $collection, $action);
             if ($previousRules === null) {
                 continue;
             }

@@ -15,7 +15,7 @@ final readonly class EffectiveDelegatedAccessData
      * @param  list<string>  $permissions
      * @param  list<string>  $unscopedActions
      * @param  array<int, array<string, bool>>  $collectionActions
-     * @param  array<int, CollectionRules>  $collectionRules
+     * @param  array<int, array<string, CollectionRules>>  $collectionRules  by collection and action
      * @param  list<string>  $fileActions
      */
     public function __construct(
