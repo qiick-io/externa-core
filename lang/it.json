@@ -6,6 +6,8 @@
     "Select your own account as the key owner.": "Seleziona il tuo account come titolare della chiave.",
     "You can only grant groups whose roles you hold.": "Puoi assegnare solo gruppi entro i tuoi diritti di accesso.",
     "You can only grant groups within your own access.": "Puoi assegnare solo gruppi entro i tuoi diritti di accesso.",
+    "You can only remove permissions you hold.": "Puoi rimuovere solo le autorizzazioni che possiedi.",
+    "You can only remove resource access you hold.": "Puoi rimuovere solo gli accessi alle risorse che possiedi.",
     "You can only grant permissions you hold.": "Puoi concedere solo le autorizzazioni che possiedi.",
     "You can only grant roles you hold.": "Puoi assegnare solo ruoli entro i tuoi diritti di accesso.",
     "You can only grant resource access you hold.": "Puoi concedere solo l’accesso alle risorse di cui disponi.",
