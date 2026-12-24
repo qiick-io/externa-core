@@ -246,11 +246,12 @@ class File extends Model
     }
 
     /**
-     * Filename used for downloads, preferring download_name when set.
+     * Filename used for downloads, preferring download_name when set. An earlier release stored
+     * download names with a slash, which a response header cannot carry.
      */
     public function downloadFilename(): string
     {
-        return $this->download_name ?: $this->name;
+        return str_replace(['/', '\\'], '_', $this->download_name ?: $this->name);
     }
 
     /**
