@@ -6,6 +6,7 @@ namespace App\Services\Users;
 
 use App\Models\User;
 use App\Services\Auth\SignInIdentifierService;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Qiick\Oidc\Export\OidcExporter;
@@ -31,6 +32,8 @@ final class PersonalDataExportService
         ]);
         echo '{"profile":'.$this->encode($profile);
         echo ',"linked_identities":'.$this->encode($oidc['user_identities']['rows']);
+        echo ',"roles":'.$this->encode($this->roleNames($user));
+        echo ',"groups":'.$this->encode($this->groupMemberships($user));
         echo ',"sso_logouts":'.$this->encode($oidc['oidc_logout_revocations']['rows']);
 
         $conversations = DB::table(config('ai.conversations.tables.conversations', 'agent_conversations'))
@@ -88,6 +91,33 @@ final class PersonalDataExportService
         }
 
         echo ',"failed_sign_ins":'.$this->encode($failedSignIns).'}';
+    }
+
+    /**
+     * Roles assigned to the person. Read from the table: the relation shows one organisation at a time.
+     *
+     * @return Collection<int, mixed>
+     */
+    private function roleNames(User $user): Collection
+    {
+        $assignments = config()->string('permission.table_names.model_has_roles');
+        $roles = config()->string('permission.table_names.roles');
+
+        return DB::table($assignments)->join($roles, "{$roles}.id", '=', "{$assignments}.role_id")
+            ->where("{$assignments}.model_type", $user->getMorphClass())->where("{$assignments}.model_id", $user->id)
+            ->orderBy("{$roles}.name")->pluck("{$roles}.name");
+    }
+
+    /**
+     * Groups the person belongs to, whose roles they inherit, since when.
+     *
+     * @return Collection<int, stdClass>
+     */
+    private function groupMemberships(User $user): Collection
+    {
+        return DB::table('user_group_user')->join('user_groups', 'user_groups.id', '=', 'user_group_user.user_group_id')
+            ->where('user_group_user.user_id', $user->id)->orderBy('user_groups.name')
+            ->select('user_groups.name', 'user_group_user.created_at')->get();
     }
 
     /**
