@@ -23,7 +23,8 @@ Version source of truth: `composer.json` `version` (mirrored in `package.json`).
 
 ### Upgrade notes
 
-- Password reset mails now need a running queue worker, and their links use `APP_URL`. Deploy the patch, run `php artisan externa:upgrade --force` as usual and restart the queue workers. See [the upgrade guide](UPGRADING.md#1516).
+- Password reset mails now need a running queue worker, and their links use `APP_URL`. Deploy the patch, run `php artisan externa:upgrade --force` as usual and restart the queue workers.
+- Webhook, Slack and SSO requests use one checked address per request, IPv4 first. No setting has to change. See [the upgrade guide](UPGRADING.md#1516).
 
 [1.5.16]: https://github.com/qiick-io/externa-core/compare/v1.5.15...v1.5.16
 

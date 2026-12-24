@@ -15,6 +15,11 @@ This patch makes no schema or configuration changes. It updates two PHP packages
 
 The form now gives the same answer for every address: "If an account exists for this email address, we have sent it a password reset link." People who mistype their address no longer see an error.
 
+**Webhooks, Slack and SSO.** Requests to these URLs connect to the address that was checked, so a changed DNS answer can no longer send them to an internal host (DNS rebinding, GHSA-mh7j-m248-pwj5). You do not have to change anything, but note:
+
+- **One address is used per request**, IPv4 first. If a host name has several addresses and the first does not answer, the others are not tried in that request.
+- **Token and user info requests to the SSO provider are now checked each time**, not only when its configuration is read. If your provider has an internal address, `OIDC_ALLOW_PRIVATE_HOSTS=true` must be set, as before. Requests to `OIDC_SERVER_ORIGIN` are not checked, because you set that address yourself.
+
 **MCP clients:** `columns` in the answer of `list_items` lists only the fields the role of the key and its owner may read.
 
 ## 1.5.15
