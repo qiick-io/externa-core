@@ -16,6 +16,9 @@ class ScheduleCollectionItemRequest extends FormRequest
 {
     use AuthorizesCollectionRouteAccessTrait;
 
+    /** The day before the last one a MySQL TIMESTAMP column can hold, in any session time zone. */
+    private const string LATEST_DATE = '2038-01-18';
+
     /**
      * Item writable by the actor (403 / 404), then the collection must be versioned (422).
      *
@@ -35,8 +38,8 @@ class ScheduleCollectionItemRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'publish_at' => ['nullable', 'date'],
-            'unpublish_at' => ['nullable', 'date'],
+            'publish_at' => ['nullable', 'date', 'after:1970-01-02', 'before:'.self::LATEST_DATE],
+            'unpublish_at' => ['nullable', 'date', 'after:1970-01-02', 'before:'.self::LATEST_DATE],
             'clear' => ['sometimes', 'boolean'],
         ];
     }

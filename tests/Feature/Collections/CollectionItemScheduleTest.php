@@ -366,3 +366,15 @@ test('schedule definitions prevent overlapping multi-server runs', function () {
             ->and($match['onOneServer'])->toBeTrue();
     }
 });
+
+test('schedule refuses dates that a MySQL timestamp cannot hold', function (string $field, string $date) {
+    $this->actingAs(grantCollectionPermissions(User::factory()->create()));
+
+    $collection = Collection::factory()->create(['versioning' => true]);
+    $item = $collection->items()->create(['draft_data' => ['title' => 'wip']]);
+
+    $this->post(route('collections.items.schedule', [$collection, $item]), [$field => $date])
+        ->assertSessionHasErrors($field);
+
+    expect($item->refresh()->getAttribute($field))->toBeNull();
+})->with(['publish_at', 'unpublish_at'])->with(['9999-12-31T23:59:59Z', '1969-07-20T20:17:00Z']);
