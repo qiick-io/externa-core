@@ -89,6 +89,8 @@ class UpdateFieldRequest extends FormRequest
                 'max:64',
                 // Str::slug style (a-z0-9 + hyphens); underscores kept for legacy field keys.
                 'regex:/^[a-z0-9]+(?:[-_][a-z0-9]+)*$/',
+                // A field that already has a reserved name keeps it: its other settings must stay editable.
+                Rule::notIn(array_diff(CollectionField::RESERVED_NAMES, [$field->name])),
                 Rule::unique('collections_fields', 'name')
                     ->where(fn ($q) => $q->where('collection_id', $collection->id))
                     ->ignore($field->id),
@@ -99,6 +101,14 @@ class UpdateFieldRequest extends FormRequest
                 FieldTypeEnum::tryFrom((string) $this->input('type')) ?? $field->type,
             ),
         ];
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public function messages(): array
+    {
+        return ['name.not_in' => __('This name is reserved for the item itself. Choose another one.')];
     }
 
     /**

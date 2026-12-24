@@ -331,5 +331,6 @@
     "Account erasure is incomplete. Resume case :case.": "Die Kontolöschung ist unvollständig. Setzen Sie den Fall :case fort.",
     "The uploaded data does not match the declared size.": "Die hochgeladenen Daten entsprechen nicht der angegebenen Größe.",
     "Too many failed API authentication attempts.": "Zu viele fehlgeschlagene API-Anmeldeversuche.",
-    "Keep at least one active super-admin.": "Mindestens ein aktiver Super-Admin muss erhalten bleiben."
+    "Keep at least one active super-admin.": "Mindestens ein aktiver Super-Admin muss erhalten bleiben.",
+    "This name is reserved for the item itself. Choose another one.": "Dieser Name ist für den Eintrag selbst reserviert. Wählen Sie einen anderen."
 }

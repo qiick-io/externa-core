@@ -222,8 +222,12 @@ describe('refusals', function (): void {
         $collection = Collection::query()->where('slug', 'recipes')->sole();
         $badType = schemaMcpTool($key, 'create_field', ['collection_id' => $collection->id, 'name' => 'title', 'type' => 'no-such-type']);
 
+        $reservedName = schemaMcpTool($key, 'create_field', ['collection_id' => $collection->id, 'name' => 'id', 'type' => 'string']);
+
         expect($duplicate['failed'])->toBeTrue()
             ->and($duplicate['text'])->toContain('Invalid slug')
+            ->and($reservedName['failed'])->toBeTrue()
+            ->and($reservedName['text'])->toContain('This name is reserved')
             ->and($badType['failed'])->toBeTrue()
             ->and($badType['text'])->toContain('Invalid type')
             ->and($collection->fields()->count())->toBe(0);
