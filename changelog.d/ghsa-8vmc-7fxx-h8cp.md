@@ -1,7 +1,20 @@
 ### Security
 
-- **Collections outside a role's grants.** A role with grants on some collections and global collection permissions could read the fields of every other collection, rename it, change its fields and layout, delete or restore it, and overwrite singleton content. The assistant could do the same, copy sample items and import rows. These actions now need the matching grant on that collection, and relation pickers list only readable collections. Roles without any collection grant are unchanged (GHSA-8vmc-7fxx-h8cp).
+- **Collections outside a role's grants.** A role with grants on some collections and global collection permissions could read the fields of every other collection, rename it, change its fields and layout, delete or restore it, and overwrite singleton content. The assistant could do the same, copy sample items, import rows and restore items. These actions now need the matching grant on that collection, and relation pickers list only readable collections. Collection packs and imports that extend an existing collection also need the global edit permission (GHSA-8vmc-7fxx-h8cp).
+- **Several roles.** Field and item rules of a person's roles are combined per action, so a role that may only change items no longer widens what the person can read.
 
 ### Upgrade notes
 
-- Once a role has grants on some collections, its members need Read on a collection to open its fields, Update to change settings, fields, layout and singleton content or to restore it, and Delete to delete it. An API key whose role has such grants can add fields to a collection it just created only after you grant that collection in **Settings → Roles**.
+- **Collection grants now cover the collection itself.** Once a role has grants on some collections, its members need the matching grant on a collection as well as the global permission:
+  - **Read** to open its fields.
+  - **Update** to change settings, fields, layout and existing singleton content, or to restore the collection.
+  - **Create** to save singleton content for the first time.
+  - **Delete** to delete it.
+- Before, the global permissions were enough for every collection. Super-admins and roles without any collection grant are unchanged. Do not remove the last collection grant of a role to work around this: such a role reaches every collection its global permissions allow.
+- **Collection packs and assistant imports.** Adding fields to an existing collection, or updating items with `upsert_key`, now needs the global edit permission plus Read and Update on that collection, also for roles without collection grants. Importing rows into existing fields needs only the global create permission plus Read and Create. An upsert matches only items and key fields the person can read and change; any other row is added as a new item.
+- **API keys.** Three checks apply to a schema change over MCP:
+  - The key's scope: `collections:write`, which includes reading, and its collection list if it has one.
+  - The grants of the key's role: once the role has any collection grant, it needs Read and Update on the collection. The scope does not replace the Read grant. A key can therefore add fields to a collection it just created only after you grant that collection in **Settings → Roles**. A role without any collection grant works as before.
+  - The grants of the key's owner, by the same rule.
+- A key whose role may create or change items but not read them now gets an empty `data` in the answer.
+- **Several roles.** Field and item rules are now combined per action. A role that may only update a collection no longer widens what another role lets the person read, and the other way round. Check people with several roles if they relied on that.

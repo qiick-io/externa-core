@@ -89,7 +89,6 @@ Route::middleware(['auth', 'verified'])
 
         Route::put('collections/{collection}/singleton-content', [CollectionSingletonContentController::class, 'upsertSingletonContent'])
             ->middleware('permission:'.PermissionEnum::CanEditCollections->value)
-            ->can('updateItems', 'collection')
             ->name('collections.singleton-content');
 
         Route::get('collections/{collection}/fields', [FieldController::class, 'index'])

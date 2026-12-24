@@ -5,6 +5,7 @@ declare(strict_types=1);
 use App\Ai\Tools\ExportCollection;
 use App\Ai\Tools\ImportCollectionCsv;
 use App\Ai\Tools\ManageAiSyncSources;
+use App\Ai\Tools\ManageCollectionItems;
 use App\Ai\Tools\ManageCollections;
 use App\Data\Api\ApiAccessData;
 use App\Enums\CollectionPermissionActionEnum;
@@ -13,20 +14,27 @@ use App\Enums\PermissionEnum;
 use App\Enums\RoleEnum;
 use App\Models\AiChatAttachment;
 use App\Models\AiSyncSource;
+use App\Models\ApiKey;
 use App\Models\Collection;
 use App\Models\CollectionField;
 use App\Models\CollectionPermission;
+use App\Models\Organisation;
 use App\Models\Role;
 use App\Models\User;
 use App\Services\Api\CollectionPermissionGuardService;
+use App\Services\Authorization\EffectivePermissionResolverService;
+use App\Services\Authorization\ExternaResourceRegistryService;
 use App\Services\Collections\CollectionItemValuesAssemblerService;
 use Database\Seeders\PermissionSeeder;
 use Database\Seeders\RoleSeeder;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia;
 use Laravel\Ai\Tools\Request as ToolRequest;
+use Qiick\Access\Contracts\PrincipalDirectoryContract;
 
 /*
  * A role with grants on some collections reaches the settings, fields and content of those only,
@@ -136,7 +144,7 @@ it('restores only a granted collection from the trash', function (): void {
 
 it('gates every route on a collection itself', function (): void {
     // These check the collection in the controller or the form request.
-    $checkedElsewhere = ['collections.show'];
+    $checkedElsewhere = ['collections.show', 'collections.singleton-content'];
     $ungated = collect(Route::getRoutes()->getRoutes())
         ->filter(fn ($route): bool => str_starts_with($route->uri(), 'collections/{collection}') && ! str_contains($route->uri(), '/items') && ! str_contains($route->uri(), 'list-columns'))
         ->reject(fn ($route): bool => collect($route->gatherMiddleware())->contains(fn ($middleware): bool => is_string($middleware) && preg_match('/^(can|.*Authorize):\w+,collection$/', $middleware) === 1))
@@ -162,7 +170,12 @@ it('saves singleton content only with a grant and within the field rules', funct
     $this->actingAs($this->user)->putJson($url, ['data' => ['title' => 'Defaced']])->assertForbidden();
     expect($singleton->items()->count())->toBe(0);
 
+    // The Update grant changes content; the first save creates it and needs Create.
     grantRoleActions($this->role, $singleton, [CollectionPermissionActionEnum::Read, CollectionPermissionActionEnum::Update]);
+    $this->putJson($url, ['data' => ['title' => 'Defaced']])->assertForbidden();
+    expect($singleton->items()->count())->toBe(0);
+
+    grantRoleActions($this->role, $singleton, [CollectionPermissionActionEnum::Create]);
     CollectionPermission::query()->where('collection_id', $singleton->id)->get()
         ->each->update(['rules' => ['fields' => ['title' => ['read' => true, 'create' => true, 'update' => true]]]]);
     app(CollectionPermissionGuardService::class)->forget($this->role->id);
@@ -170,6 +183,70 @@ it('saves singleton content only with a grant and within the field rules', funct
     $this->putJson($url, ['data' => ['secret' => 'Defaced']])->assertUnprocessable();
     $this->put($url, ['data' => ['title' => 'Welcome']])->assertRedirect();
     expect(app(CollectionItemValuesAssemblerService::class)->assemble($singleton->items()->sole())['title'])->toBe('Welcome');
+
+    CollectionPermission::query()->where('collection_id', $singleton->id)->where('action', 'update')->delete();
+    app(CollectionPermissionGuardService::class)->forget($this->role->id);
+    $this->putJson($url, ['data' => ['title' => 'Defaced']])->assertForbidden();
+});
+
+it('saves the first singleton content for an editor without collection grants', function (): void {
+    $singleton = definitionCollection('homepage', true);
+    $editor = User::factory()->create();
+    $editor->givePermissionTo(PermissionEnum::CanShowCollections->value, PermissionEnum::CanEditCollections->value);
+
+    foreach (['First', 'Second'] as $title) {
+        $this->actingAs($editor)->put("/collections/{$singleton->id}/singleton-content", ['data' => ['title' => $title]])->assertRedirect()->assertSessionHasNoErrors();
+    }
+
+    expect(app(CollectionItemValuesAssemblerService::class)->assemble($singleton->items()->sole())['title'])->toBe('Second');
+});
+
+it('extends an existing collection only with the global edit permission', function (): void {
+    $creator = User::factory()->create();
+    $creator->givePermissionTo(PermissionEnum::CanShowCollections->value, PermissionEnum::CanCreateCollections->value);
+    $this->actingAs($creator);
+    $target = ['collection_id' => $this->hidden->id];
+
+    $this->postJson('/collections/packs/seo', ['slug' => 'hidden'])->assertForbidden();
+    expect((string) (new ManageCollections)->handle(new ToolRequest(['action' => 'apply_collection_pack', 'pack' => 'seo', 'slug' => 'hidden'])))->toStartWith('Error:')
+        ->and(definitionCsvImport($creator, "title,extra\nA,B\n", $target))->toStartWith('Error: This action is unauthorized')
+        ->and(definitionCsvImport($creator, "title\nA\n", [...$target, 'upsert_key' => 'title']))->toStartWith('Error: This action is unauthorized')
+        ->and($this->hidden->fields()->count())->toBe(1)->and($this->hidden->items()->count())->toBe(0)
+        ->and(definitionCsvImport($creator, "title\nA\n", $target))->toContain('"created": 1');
+
+    $creator->givePermissionTo(PermissionEnum::CanEditCollections->value);
+    app(EffectivePermissionResolverService::class)->forget();
+    expect(definitionCsvImport($creator, "title,extra\nA,B\n", $target))->toContain('"created": 1');
+});
+
+it('refuses a pack whose dependency exists outside the grants', function (): void {
+    definitionCollection('seo');
+
+    $this->actingAs($this->user)->postJson('/collections/packs/articles', ['name' => 'News', 'slug' => 'news'])->assertForbidden();
+    expect(Collection::query()->where('slug', 'news')->exists())->toBeFalse();
+});
+
+it('needs Read before the assistant answers with a schema', function (): void {
+    grantRoleActions($this->role, $this->hidden, [CollectionPermissionActionEnum::Update]);
+    $field = $this->hidden->fields()->sole();
+
+    $result = (string) (new ManageCollections)->handle(tap(new ToolRequest(['action' => 'reorder_fields', 'collection_id' => $this->hidden->id, 'field_ids' => [$field->id]]), fn () => $this->actingAs($this->user)));
+
+    expect($result)->toBe('Error: Collection not found.');
+});
+
+it('restores and deletes items with the assistant only inside the grants', function (): void {
+    config()->set('ai.tools.destructive_enabled', true);
+    $this->role->givePermissionTo(PermissionEnum::CanForceDeleteCollections->value);
+    $this->actingAs($this->user);
+    $item = $this->hidden->items()->create([]);
+    $tool = fn (string $action): string => (string) (new ManageCollectionItems)->handle(new ToolRequest(['action' => $action, 'item_id' => $item->id]));
+
+    expect($tool('delete'))->toStartWith('Error:')->and($item->fresh()->trashed())->toBeFalse();
+    $item->delete();
+    expect($tool('restore'))->toStartWith('Error:')->and($tool('force_delete'))->toStartWith('Error:')->and($item->fresh()->trashed())->toBeTrue();
+    $this->hidden->delete();
+    expect($tool('force_delete'))->toStartWith('Error:')->and($item->fresh())->not->toBeNull();
 });
 
 it('applies the same rule in the assistant collection tool', function (array $arguments): void {
@@ -288,4 +365,54 @@ it('limits an API key by the grants of its role and of its owner', function (): 
 
     grantRoleActions($keyRole, $this->granted, [CollectionPermissionActionEnum::Update]);
     expect($isAllowed($owner))->toBeFalse();
+});
+
+/** An API request of a key with a role that holds the given grants, owned by the user. */
+function definitionKeyAccess(User $owner, Collection $collection, bool $isServiceOwned = false): ApiKey
+{
+    $auth = makeApiKeyForRole(definitionRole());
+    grantRoleActions($auth['role'], $collection, [CollectionPermissionActionEnum::Read, CollectionPermissionActionEnum::Update]);
+    $auth['key']->forceFill(['owner_id' => $owner->id, 'scopes' => ['collections:read', 'collections:write']])->save();
+    if ($isServiceOwned) {
+        $principals = app(PrincipalDirectoryContract::class);
+        $service = $principals->createService('service', Organisation::DEFAULT_ID, 'Schema builder', $principals->forMember($owner, Organisation::DEFAULT_ID));
+        $auth['key']->forceFill(['owner_id' => null, 'owner_principal_id' => $service->id])->save();
+    }
+    $key = $auth['key']->fresh();
+    request()->attributes->set('apiAccess', new ApiAccessData('api_key', $auth['role'], $key));
+
+    return $key;
+}
+
+it('applies a recorded rollback denial to the collection definition', function (): void {
+    $key = definitionKeyAccess($this->user, $this->granted);
+    expect(Gate::forUser(null)->allows('updateDefinition', $this->granted))->toBeTrue();
+
+    DB::table('access_rollback_denials')->insert([
+        'grant_public_id' => (string) Str::uuid7(), 'organisation_id' => $this->granted->fresh()->getRawOriginal('organisation_id'),
+        'source' => ExternaResourceRegistryService::SPATIE_FALLBACK_SOURCE, 'source_public_id' => $key->uuid,
+        'scope_public_id' => $this->granted->fresh()->getRawOriginal('public_id'), 'action_key' => 'update', 'recorded_at' => now(),
+    ]);
+
+    expect(Gate::forUser(null)->allows('updateDefinition', $this->granted->fresh()))->toBeFalse()
+        ->and(Gate::forUser(null)->allows('viewDefinition', $this->granted->fresh()))->toBeTrue();
+});
+
+it('bounds a service key by the grants of the person behind it', function (): void {
+    definitionKeyAccess($this->user, $this->granted, isServiceOwned: true);
+    expect(Gate::forUser(null)->allows('updateDefinition', $this->granted))->toBeTrue();
+
+    definitionKeyAccess($this->user, $this->hidden, isServiceOwned: true);
+    expect(Gate::forUser(null)->allows('updateDefinition', $this->hidden))->toBeFalse();
+});
+
+it('closes definition changes for people with grants while access is read only', function (): void {
+    $gate = fn () => Gate::forUser($this->user);
+    expect($gate()->allows('updateDefinition', $this->granted))->toBeTrue();
+
+    DB::table('access_rollout_state')->where('id', 1)->update(['cutover_epoch' => 7]);
+
+    expect($gate()->allows('updateDefinition', $this->granted))->toBeFalse()
+        ->and($gate()->allows('deleteDefinition', $this->granted))->toBeFalse()
+        ->and($gate()->allows('viewDefinition', $this->hidden))->toBeFalse();
 });

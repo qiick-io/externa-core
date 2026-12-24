@@ -67,3 +67,28 @@ it('writes names stored by earlier releases as one ZIP path segment', function (
 
     expect($entries)->toHaveCount(4)->toContain('.._.._evil/', '.._.._evil/.._.._.._tmp_zipslip.txt', '.._.._evil/.._nested.txt', '.._.._evil/_');
 });
+
+it('keeps every ZIP entry portable and unique', function (): void {
+    Storage::fake('local');
+    $folder = File::factory()->create(['name' => 'C:\\evil', 'type' => FileTypeEnum::Folder, 'storage_path' => null]);
+    $names = ['report.txt', 'Report.TXT', 'a/b.txt', 'a:b.txt', 'C:evil.txt', 'note.txt:stream', 'NUL.txt', 'dots...', 'Übersicht.txt', "U\u{0308}bersicht.txt", '.env', '.env'];
+    foreach ($names as $index => $name) {
+        Storage::disk('local')->put("stored/{$index}", "content {$index}");
+        File::factory()->create(['parent_id' => $folder->id, 'name' => $name, 'disk' => 'local', 'storage_path' => "stored/{$index}", 'size' => 9]);
+    }
+
+    $path = app(FileZipService::class)->buildZipArchive([$folder->id], tempnam(sys_get_temp_dir(), 'zip'));
+    $zip = new ZipArchive;
+    $zip->open($path);
+    $entries = [];
+    for ($index = 1; $index < $zip->numFiles; $index++) {
+        $entries[(string) $zip->getFromIndex($index)] = str_replace('C__evil/', '', (string) $zip->getNameIndex($index));
+    }
+    $zip->close();
+    unlink($path);
+    // Which of two equal names gets the number depends on how the database sorts them.
+    expect(array_map(fn (string $entry): string => mb_strtolower((string) Normalizer::normalize($entry)), array_values($entries)))->toEqualCanonicalizing([
+        'report.txt', 'report (2).txt', 'a_b.txt', 'a_b (2).txt', 'c_evil.txt', 'note.txt_stream', '_nul.txt', 'dots',
+        'übersicht.txt', 'übersicht (2).txt', '.env', '.env (2)',
+    ])->and($entries)->toHaveCount(count($names));
+});

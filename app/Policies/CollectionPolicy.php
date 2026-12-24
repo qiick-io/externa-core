@@ -6,10 +6,12 @@ namespace App\Policies;
 
 use App\Enums\CollectionPermissionActionEnum;
 use App\Models\Collection;
+use App\Models\CollectionItem;
 use App\Models\User;
 use App\Services\Api\CollectionPermissionEnforcerService;
 use App\Services\Authorization\PolicyRequestResolverService;
 use Illuminate\Auth\Access\Response;
+use Illuminate\Support\Facades\Gate;
 
 /**
  * Collection-level actions, on the items and on the definition: role ACL (collection_permissions) for admin users, and role
@@ -43,6 +45,18 @@ final class CollectionPolicy
     public function deleteItems(?User $user, Collection $collection): Response
     {
         return $this->decide($user, $collection, CollectionPermissionActionEnum::Delete);
+    }
+
+    /** Creating a singleton's content needs Create; changing it needs Update and the item inside the filter. */
+    public function saveSingletonContent(?User $user, Collection $collection, ?CollectionItem $item): Response
+    {
+        if ($item === null) {
+            return $this->createItems($user, $collection);
+        }
+
+        $decision = $this->updateItems($user, $collection);
+
+        return $decision->allowed() ? Gate::forUser($user)->inspect('update', [$item, $collection]) : $decision;
     }
 
     /** Read the collection's settings and field definitions. */

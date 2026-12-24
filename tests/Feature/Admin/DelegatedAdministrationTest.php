@@ -160,7 +160,7 @@ it('preserves the account ceiling when delegated role or group changes remove it
     $siteReader->givePermissionTo(PermissionEnum::CanShowCollections->value);
     $scope = Role::factory()->create();
     $collection = Collection::factory()->create();
-    grantRoleActions($scope, $collection, [CollectionPermissionActionEnum::Read]);
+    grantRoleActions($scope, $collection, [CollectionPermissionActionEnum::Read, CollectionPermissionActionEnum::Delete]);
 
     $editor->assignRole($siteReader);
     $group = UserGroup::factory()->create();

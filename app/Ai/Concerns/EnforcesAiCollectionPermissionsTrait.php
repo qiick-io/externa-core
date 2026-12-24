@@ -72,8 +72,8 @@ trait EnforcesAiCollectionPermissionsTrait
     }
 
     /**
-     * Gate for a change to the collection itself (settings, fields, trash). A collection the
-     * actor cannot read stays invisible.
+     * Gate for a change to the collection itself (settings, fields, trash). Every change also
+     * needs Read, because the tool answers with the collection or its fields.
      *
      * @param  'viewDefinition'|'updateDefinition'|'deleteDefinition'  $ability
      */
@@ -81,13 +81,11 @@ trait EnforcesAiCollectionPermissionsTrait
     {
         $gate = $this->aiCollectionGate();
 
-        if ($gate->allows($ability, $collection)) {
-            return null;
+        if (! $gate->allows('viewDefinition', $collection)) {
+            return 'Error: Collection not found.';
         }
 
-        return $gate->allows('viewDefinition', $collection)
-            ? 'Error: This action is unauthorized for the collection.'
-            : 'Error: Collection not found.';
+        return $gate->allows($ability, $collection) ? null : 'Error: This action is unauthorized for the collection.';
     }
 
     protected function isAiCollectionReadable(Collection $collection): bool
@@ -146,9 +144,10 @@ trait EnforcesAiCollectionPermissionsTrait
             : 'Error: Item not found.';
     }
 
-    protected function guardAiItemWritable(Collection $collection, CollectionItem $item): ?string
+    /** @param  'update'|'delete'  $ability */
+    protected function guardAiItemWritable(Collection $collection, CollectionItem $item, string $ability = 'update'): ?string
     {
-        $response = $this->aiCollectionGate()->inspect('update', [$item, $collection]);
+        $response = $this->aiCollectionGate()->inspect($ability, [$item, $collection]);
         if ($response->allowed()) {
             return null;
         }

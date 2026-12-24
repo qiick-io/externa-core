@@ -212,12 +212,14 @@ class ManageCollections implements Approvable, ClassifiesToolActionsContract, To
 
         $collection = Collection::query()
             ->with(['fields' => fn ($query) => $query->ordered()])
-            ->withCount('items')
             ->find($collectionId);
 
         if ($collection === null || ! $this->isAiCollectionReadable($collection)) {
             return 'Error: Collection not found.';
         }
+
+        $readableItems = CollectionItem::query()->where('collection_id', $collection->id);
+        $this->applyAiItemFilter($collection, $readableItems);
 
         return json_encode([
             'id' => $collection->id,
@@ -225,7 +227,7 @@ class ManageCollections implements Approvable, ClassifiesToolActionsContract, To
             'slug' => $collection->slug,
             'url' => route('collections.show', $collection),
             'is_singleton' => $collection->is_singleton,
-            'items_count' => $collection->items_count,
+            'items_count' => $readableItems->count(),
             'fields' => $this->readableAiFields($collection)->map(fn ($field): array => [
                 'id' => $field->id,
                 'name' => $field->name,

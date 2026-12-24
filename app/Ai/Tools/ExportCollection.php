@@ -42,7 +42,6 @@ class ExportCollection implements Tool
 
             $collection = Collection::query()
                 ->with('fields')
-                ->withCount('items')
                 ->find($request->integer('collection_id'));
 
             if ($collection === null || ! $this->isAiCollectionReadable($collection)) {
@@ -71,7 +70,7 @@ class ExportCollection implements Tool
                 'collection_id' => $collection->id,
                 'format' => $format,
                 'rows_exported' => count($payload['rows']),
-                'total_rows' => $collection->items_count,
+                'total_rows' => $payload['total_matched'],
                 'truncated' => $payload['truncated'],
                 'content' => $content,
             ], JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE) ?: '{}';

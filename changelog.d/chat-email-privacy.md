@@ -1,3 +1,3 @@
 ### Security
 
-- **Email addresses in chat.** Mention suggestions and the direct message directory show and search email addresses only for people who may list users. Others find colleagues by name.
+- **Email addresses in chat.** Chat shows and searches email addresses only for people who may list users. For others, a person without a name appears by number. This covers suggestions, the directory, threads, reactions, search, notifications and live updates.
