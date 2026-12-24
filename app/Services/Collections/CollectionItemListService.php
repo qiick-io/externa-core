@@ -66,6 +66,11 @@ class CollectionItemListService
         $sort = is_string($sortParam) ? $sortParam : null;
         $direction = is_string($directionParam) ? $directionParam : null;
 
+        // Without a field the person may read, a board or calendar has nothing to show.
+        if (($listLayout === 'kanban' && $kanbanField === null) || ($listLayout === 'calendar' && $calendarField === null)) {
+            $listLayout = 'table';
+        }
+
         $kanban = null;
         $calendar = null;
         if ($listLayout === 'kanban' && is_string($kanbanField) && $kanbanField !== '') {
@@ -467,7 +472,8 @@ class CollectionItemListService
     ): array {
         $field = $collection->fields->firstWhere('name', $fieldName);
         abort_unless(
-            $field instanceof CollectionField && $field->type === FieldTypeEnum::Date,
+            $field instanceof CollectionField && $field->type === FieldTypeEnum::Date
+                && $this->permissionEnforcer->isFieldReadable($request, $collection, $field->name),
             422,
             'field must be a date field.',
         );
@@ -554,7 +560,8 @@ class CollectionItemListService
             : null;
 
         $candidate = is_string($stored) && $stored !== '' ? $stored : null;
-        $fields = $collection->fields ?? collect();
+        $fields = ($collection->fields ?? collect())
+            ->filter(fn (CollectionField $field): bool => $this->permissionEnforcer->isFieldReadable($request, $collection, $field->name));
 
         if ($candidate !== null) {
             $field = $fields->firstWhere('name', $candidate);
@@ -590,7 +597,8 @@ class CollectionItemListService
             : null;
 
         $candidate = is_string($stored) && $stored !== '' ? $stored : null;
-        $fields = $collection->fields ?? collect();
+        $fields = ($collection->fields ?? collect())
+            ->filter(fn (CollectionField $field): bool => $this->permissionEnforcer->isFieldReadable($request, $collection, $field->name));
 
         if ($candidate !== null) {
             $field = $fields->firstWhere('name', $candidate);

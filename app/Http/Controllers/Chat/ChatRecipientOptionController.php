@@ -9,6 +9,7 @@ use App\Http\Requests\Chat\ListChatDirectoryRequest;
 use App\Models\Chat;
 use App\Models\User;
 use App\Models\UserGroup;
+use App\Services\Chat\ChatUserLabelService;
 use App\Traits\PaginatesChatOptionRowsTrait;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -22,13 +23,15 @@ class ChatRecipientOptionController extends Controller
 {
     use PaginatesChatOptionRowsTrait;
 
+    public function __construct(private readonly ChatUserLabelService $labels) {}
+
     public function users(Request $request): JsonResponse
     {
         $user = $request->user();
         abort_unless($user instanceof User, 401);
         abort_unless(Gate::forUser($user)->allows('createDirect', Chat::class), 403);
 
-        $canSeeEmails = Gate::forUser($user)->allows('viewAny', User::class);
+        $canSeeEmails = $this->labels->canSeeEmails($user);
         $q = trim((string) $request->query('q', ''));
         $rows = User::query()
             ->where('is_active', true)
@@ -48,7 +51,7 @@ class ChatRecipientOptionController extends Controller
         return response()->json([
             'users' => $rows->map(fn (User $row): array => [
                 'id' => $row->id,
-                'name' => trim($row->name) !== '' ? $row->name : ($canSeeEmails ? $row->email : '#'.$row->id),
+                'name' => $this->labels->label($row, $user),
                 ...($canSeeEmails ? ['email' => $row->email] : []),
             ])->all(),
         ]);
@@ -86,7 +89,7 @@ class ChatRecipientOptionController extends Controller
         $page = (int) ($validated['page'] ?? 1);
         $perPage = (int) ($validated['per_page'] ?? 25);
 
-        $canSeeEmails = Gate::forUser($user)->allows('viewAny', User::class);
+        $canSeeEmails = $this->labels->canSeeEmails($user);
         $users = User::query()
             ->where('is_active', true)
             ->whereKeyNot($user->id)
@@ -100,8 +103,8 @@ class ChatRecipientOptionController extends Controller
             })
             ->orderBy('first_name')
             ->get(['id', 'first_name', 'last_name', 'email'])
-            ->map(function (User $row) use ($canSeeEmails): array {
-                $name = trim($row->name) !== '' ? $row->name : ($canSeeEmails ? $row->email : '#'.$row->id);
+            ->map(function (User $row) use ($canSeeEmails, $user): array {
+                $name = $this->labels->label($row, $user);
 
                 return [
                     'type' => 'user',

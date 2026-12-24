@@ -66,9 +66,30 @@ If a link may have been shared, treat the content as disclosed.
 
 **Public copies.** If a public file has the same content as a file you make private, the public file keeps its copy and its link still works. The same applies while such a file is in the trash. To take the content offline, make every copy private or delete it permanently.
 
-**Collection grants now cover the collection itself.** Once a role has grants on some collections, its members need the matching grant on a collection to work on its settings: Read to open its fields, Update to change settings, fields, layout and singleton content or to restore it, and Delete to delete it. Before, the global collection permissions were enough for every collection. Roles without any collection grant and super-admins are unchanged. The same holds for API keys: a key whose role has grants on some collections can add fields to a collection it just created only after you grant that collection in **Settings → Roles**.
+**Collection grants now cover the collection itself.** Once a role has grants on some collections, its members need the matching grant on a collection as well as the global permission:
 
-**Field rules now apply to everything a page sends.** Roles whose field rules hide a field could still find its value in the page source of an item, a singleton or a revision, and in item drafts in the activity log. If such a field held secrets, treat them as disclosed to the members of those roles. Converting a field type is now refused for roles with an item filter or without Read and Update on that field, because it reads and rewrites the value of every item.
+- **Read** to open its fields.
+- **Update** to change settings, fields, layout and existing singleton content, or to restore the collection.
+- **Create** to save singleton content for the first time.
+- **Delete** to delete it.
+
+Before, the global permissions were enough for every collection. Super-admins and roles without any collection grant are unchanged. Do not remove the last collection grant of a role to work around this: such a role reaches every collection its global permissions allow.
+
+**Collection packs and assistant imports.** Adding fields to an existing collection, or updating items with `upsert_key`, now needs the global edit permission plus Read and Update on that collection, also for roles without collection grants. Importing rows into existing fields needs only the global create permission plus Read and Create. An upsert matches only items and key fields the person can read and change; any other row is added as a new item.
+
+**API keys.** Three checks apply to a schema change over MCP:
+
+- The key's scope: `collections:write`, which includes reading, and its collection list if it has one.
+- The grants of the key's role: once the role has any collection grant, it needs Read and Update on the collection. The scope does not replace the Read grant. A key can therefore add fields to a collection it just created only after you grant that collection in **Settings → Roles**. A role without any collection grant works as before.
+- The grants of the key's owner, by the same rule.
+
+A key whose role may create or change items but not read them now gets an empty `data` in the answer.
+
+**Several roles.** Field and item rules are now combined per action. A role that may only update a collection no longer widens what another role lets the person read, and the other way round. Check people with several roles if they relied on that.
+
+**Field rules now apply on the server to the pages and answers listed here.** Roles whose field rules hide a field could still find its value in the page source of an item, a singleton or a revision, and in item drafts in the activity log. Sorting, the calendar, similarity search, import matching and field conversion could reveal it indirectly. If such a field held secrets, treat them as disclosed to the members of those roles. For these roles, similarity search now compares text only, and the calendar needs a readable date field. Converting a field type is refused for roles with an item filter or without Read and Update on that field, because it reads and rewrites the value of every item.
+
+**Chat and ZIP downloads.** People without a name appear in chat as `#` and their number, unless the viewer may list users. Names in ZIP downloads are adapted so that every system can extract them, and a second file of the same name gets a number, such as `report (2).txt`.
 
 Review the activity log for collections or fields that members of such roles changed, created or deleted without a grant.
 

@@ -7,6 +7,7 @@ namespace App\Services\Api;
 use App\Actions\Collections\CreateCollectionItemAction;
 use App\Actions\Collections\UpdateCollectionItemAction;
 use App\Data\Collections\CollectionItemWriteData;
+use App\Enums\CollectionPermissionActionEnum;
 use App\Http\Resources\CollectionItemResource;
 use App\Models\Collection;
 use App\Models\CollectionItem;
@@ -148,7 +149,7 @@ final class BatchCollectionItemsService
                     throw new NotFoundHttpException(__('Item not found.'));
                 }
 
-                $this->permissionEnforcer->assertItemWritable($request, $collection, $model);
+                $this->permissionEnforcer->assertItemWritable($request, $collection, $model, CollectionPermissionActionEnum::Delete);
                 $model->delete();
 
                 $results[] = [

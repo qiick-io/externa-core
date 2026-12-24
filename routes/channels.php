@@ -6,6 +6,7 @@ use App\Models\Collection;
 use App\Models\CollectionItem;
 use App\Models\User;
 use App\Services\Api\CollectionPermissionEnforcerService;
+use App\Services\Chat\ChatUserLabelService;
 use Illuminate\Support\Facades\Broadcast;
 use Illuminate\Support\Facades\Gate;
 
@@ -44,11 +45,9 @@ Broadcast::channel('chat.{chatId}', function ($user, $chatId): array|bool {
         return false;
     }
 
-    $name = trim($user->name);
-
     return [
         'id' => $user->id,
-        'name' => $name !== '' ? $name : $user->email,
+        'name' => app(ChatUserLabelService::class)->label($user, null),
     ];
 });
 
@@ -80,10 +79,8 @@ Broadcast::channel('collection-item.{collectionId}.{itemId}', function ($user, $
         return false;
     }
 
-    $name = trim($user->name);
-
     return [
         'id' => $user->id,
-        'name' => $name !== '' ? $name : $user->email,
+        'name' => app(ChatUserLabelService::class)->label($user, null),
     ];
 });

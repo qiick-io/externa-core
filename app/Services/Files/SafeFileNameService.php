@@ -14,21 +14,32 @@ final class SafeFileNameService
 {
     private const string UNSAFE_CHARACTERS = '/[\/\\\\\x00-\x1F\x7F]/';
 
+    private const string NOT_PORTABLE_CHARACTERS = '/[\/\\\\\x00-\x1F\x7F:*?"<>|]/';
+
+    private const string WINDOWS_DEVICE_NAME = '/^(con|prn|aux|nul|conin\$|conout\$|(com|lpt)([0-9]|\x{00B9}|\x{00B2}|\x{00B3}))\s*(\.|$)/iu';
+
     /** @throws ValidationException */
     public static function assertAllowed(string $name, string $field): void
     {
-        if (self::archiveSegment($name) !== $name) {
+        if (preg_match(self::UNSAFE_CHARACTERS, $name) === 1 || in_array(trim($name), ['', '.', '..'], true)) {
             throw ValidationException::withMessages([
                 $field => [__('The name cannot contain slashes or control characters, or be "." or "..".')],
             ]);
         }
     }
 
-    /** The name as one ZIP path segment; files stored by earlier releases can still have unsafe names. */
+    /**
+     * The name as one ZIP path segment that every system extracts to that name. Windows reads a colon
+     * as a drive or a file stream, drops trailing dots and spaces, and reserves device names.
+     */
     public static function archiveSegment(string $name): string
     {
-        $segment = (string) preg_replace(self::UNSAFE_CHARACTERS, '_', $name);
+        $segment = rtrim((string) preg_replace(self::NOT_PORTABLE_CHARACTERS, '_', $name), ' .');
 
-        return in_array(trim($segment), ['', '.', '..'], true) ? '_' : $segment;
+        if (trim($segment) === '') {
+            return '_';
+        }
+
+        return preg_match(self::WINDOWS_DEVICE_NAME, $segment) === 1 ? '_'.$segment : $segment;
     }
 }

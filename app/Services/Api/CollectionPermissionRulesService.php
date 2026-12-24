@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Api;
 
+use App\Enums\CollectionPermissionActionEnum;
 use App\Models\Collection;
 use App\Services\Collections\CollectionItemQueryService;
 
@@ -168,6 +169,32 @@ class CollectionPermissionRulesService
     }
 
     /**
+     * Keep only the field flag the action uses, so rules resolved for one action say nothing about
+     * another. Deleting has no field flag: only the item filter limits it.
+     *
+     * @param  array{fields: array<string, array{read: bool, create: bool, update: bool}>, item_filter: array<string, mixed>|null}  $normalized
+     * @return array{fields: array<string, array{read: bool, create: bool, update: bool}>, item_filter: array<string, mixed>|null}
+     */
+    public function forAction(array $normalized, ?CollectionPermissionActionEnum $action): array
+    {
+        if ($action === CollectionPermissionActionEnum::Delete) {
+            return ['fields' => [], 'item_filter' => $normalized['item_filter']];
+        }
+
+        if ($action !== null) {
+            foreach ($normalized['fields'] as $name => $flags) {
+                $normalized['fields'][$name] = [
+                    'read' => $flags['read'] && $action === CollectionPermissionActionEnum::Read,
+                    'create' => $flags['create'] && $action === CollectionPermissionActionEnum::Create,
+                    'update' => $flags['update'] && $action === CollectionPermissionActionEnum::Update,
+                ];
+            }
+        }
+
+        return $normalized;
+    }
+
+    /**
      * Merge multiple normalized rule sets (OR across roles — most permissive).
      *
      * @param  list<array{fields: array<string, array{read: bool, create: bool, update: bool}>, item_filter: array<string, mixed>|null}>  $sets
@@ -181,6 +208,7 @@ class CollectionPermissionRulesService
         }
 
         $anyUnrestrictedFields = false;
+        $anyUnrestrictedItems = false;
         $mergedFields = [];
         $filterSets = [];
 
@@ -198,9 +226,9 @@ class CollectionPermissionRulesService
             }
 
             if ($set['item_filter'] === null) {
-                // unrestricted filter wins
-                $filterSets = [];
-                break;
+                $anyUnrestrictedItems = true;
+
+                continue;
             }
 
             $filterSets[] = $set['item_filter'];
@@ -208,7 +236,7 @@ class CollectionPermissionRulesService
 
         // Any role with unrestricted item_filter → no filter
         $itemFilter = null;
-        if ($filterSets !== []) {
+        if (! $anyUnrestrictedItems && $filterSets !== []) {
             // ponytail: OR filters by keeping first non-null as primary AND-set is wrong for multi-role;
             // store as synthetic OR by evaluating any-match at runtime via itemMatchesAny helper instead.
             // For storage we keep the first filter and expose matchesAny separately.

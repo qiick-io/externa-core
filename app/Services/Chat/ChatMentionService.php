@@ -20,7 +20,7 @@ class ChatMentionService
 {
     public function __construct(
         private ChatService $chats,
-        private ChatMessageSerializerService $serializer,
+        private ChatUserLabelService $labels,
     ) {}
 
     /**
@@ -132,7 +132,9 @@ class ChatMentionService
      */
     private function mentionUsers(Request $request, Chat $chat, string $q): array
     {
-        $canSeeEmails = Gate::forUser($request->user())->allows('viewAny', User::class);
+        $viewer = $request->user();
+        $viewer = $viewer instanceof User ? $viewer : null;
+        $canSeeEmails = $this->labels->canSeeEmails($viewer);
         $query = User::query()->where('is_active', true);
 
         if ($chat->isDirect()) {
@@ -163,7 +165,7 @@ class ChatMentionService
             ->take(20)
             ->map(fn (User $candidate): array => [
                 'id' => $candidate->id,
-                'name' => $canSeeEmails || trim($candidate->name) !== '' ? $this->serializer->displayName($candidate) : '#'.$candidate->id,
+                'name' => $this->labels->label($candidate, $viewer),
                 ...($canSeeEmails ? ['email' => $candidate->email] : []),
             ])
             ->all());

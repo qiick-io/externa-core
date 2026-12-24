@@ -3,24 +3,35 @@
 declare(strict_types=1);
 
 use App\Ai\Tools\ExportCollection;
+use App\Ai\Tools\ImportCollectionCsv;
 use App\Ai\Tools\ManageCollectionItems;
 use App\Ai\Tools\ManageCollections;
 use App\Ai\Tools\QueryCollectionItems;
+use App\Ai\Tools\SearchSimilarCollectionItems;
 use App\Enums\CollectionPermissionActionEnum;
 use App\Enums\FieldTypeEnum;
 use App\Enums\PermissionEnum;
 use App\Enums\RoleEnum;
+use App\Models\AiChatAttachment;
 use App\Models\Collection;
 use App\Models\CollectionField;
 use App\Models\CollectionItem;
+use App\Models\CollectionItemEmbedding;
 use App\Models\CollectionPermission;
 use App\Models\Role;
 use App\Models\User;
+use App\Services\Api\CollectionPermissionEnforcerService;
 use App\Services\Api\CollectionPermissionGuardService;
+use App\Services\Api\CollectionPermissionRulesService;
+use App\Services\Authorization\DelegatedAccessCeilingService;
+use App\Services\Authorization\EffectivePermissionResolverService;
+use App\Services\Authorization\PolicyRequestResolverService;
 use App\Services\Chat\ChatService;
 use Database\Seeders\PermissionSeeder;
 use Database\Seeders\RoleSeeder;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Testing\TestResponse;
+use Laravel\Ai\Embeddings;
 use Laravel\Ai\Tools\Request as ToolRequest;
 
 /*
@@ -173,4 +184,138 @@ it('refuses to convert a field whose values are partly hidden', function (): voi
     CollectionPermission::query()->get()->each->update(['rules' => ['item_filter' => ['logic' => 'and', 'rules' => [['field' => 'summary', 'operator' => 'equals', 'value' => 'x']]]]]);
     app(CollectionPermissionGuardService::class)->forget($this->role->id);
     $convert('summary')->assertForbidden();
+});
+
+/** @param  array<string, mixed>  $rules */
+function secondRole(User $user, Collection $collection, CollectionPermissionActionEnum $action, array $rules = []): void
+{
+    $role = Role::factory()->create();
+    grantRoleActions($role, $collection, [$action]);
+    CollectionPermission::query()->where('role_id', $role->id)->get()->each->update(['rules' => $rules]);
+    app(CollectionPermissionGuardService::class)->forget($role->id);
+    $user->assignRole($role);
+}
+
+it('does not widen what one role reads by what another role may change', function (bool $isReaderFirst): void {
+    $item = hiddenTitleItem($this->role);
+    $collection = $item->collection;
+    if (! $isReaderFirst) {
+        $this->user->syncRoles([]);
+    }
+    secondRole($this->user, $collection, CollectionPermissionActionEnum::Update);
+    $this->user->assignRole($this->role);
+    CollectionPermission::query()->where('role_id', $this->role->id)->where('action', '!=', 'read')->delete();
+    app(CollectionPermissionGuardService::class)->forget($this->role->id);
+    app(EffectivePermissionResolverService::class)->forget();
+    $user = $this->user->fresh();
+
+    expectWithoutHiddenValue($this->actingAs($user)->get("/collections/{$collection->id}/items/{$item->id}"));
+    $request = app(PolicyRequestResolverService::class)->forUser($user);
+    $grants = app(CollectionPermissionEnforcerService::class)->fieldGrantsForForm($request, $collection);
+    expect($grants)->toEqual([
+        'title' => ['read' => false, 'create' => false, 'update' => true],
+        'summary' => ['read' => true, 'create' => false, 'update' => true],
+    ]);
+})->with(['reader first' => true, 'editor first' => false]);
+
+it('combines the field and row rules of roles independently', function (bool $isOpenFilterFirst): void {
+    $rules = app(CollectionPermissionRulesService::class);
+    $filter = ['logic' => 'and', 'rules' => [['field' => 'summary', 'operator' => 'equals', 'value' => 'x']]];
+    $flags = ['read' => true, 'create' => false, 'update' => false];
+    $sets = [
+        $rules->normalize(['fields' => ['summary' => $flags]]),
+        $rules->normalize(['fields' => ['title' => $flags], 'item_filter' => $filter]),
+    ];
+
+    expect($rules->merge($isOpenFilterFirst ? $sets : array_reverse($sets)))
+        ->toEqual(['fields' => ['summary' => $flags, 'title' => $flags], 'item_filter' => null]);
+})->with([true, false]);
+
+it('shows no values to a role that may only change items', function (): void {
+    $item = hiddenTitleItem(Role::factory()->create());
+    $writer = Role::factory()->create();
+    grantRoleActions($writer, $item->collection, [CollectionPermissionActionEnum::Update]);
+
+    $response = $this->patchJson("/api/v1/collections/{$item->collection->slug}/items/{$item->id}", ['data' => ['summary' => 'Changed']], ['Authorization' => 'Bearer '.makeApiKeyForRole($writer)['plain']]);
+
+    expect($response->assertOk()->getContent())->not->toContain(HIDDEN_VALUE);
+});
+
+it('offers no calendar on a hidden date field', function (): void {
+    $item = hiddenTitleItem($this->role);
+    $collection = $item->collection;
+    $date = CollectionField::factory()->create(['collection_id' => $collection->id, 'name' => 'deadline', 'type' => FieldTypeEnum::Date]);
+    $item->fieldValues()->create(['field_id' => $date->id, 'value' => '2026-12-24']);
+    $url = "/collections/{$collection->id}/items/calendar-month?field=deadline&from=2026-12-01&to=2026-12-31";
+
+    $this->actingAs($this->user)->getJson($url)->assertUnprocessable();
+    $page = $this->get("/collections/{$collection->id}/items?layout=calendar&calendar_month=2026-12")->assertOk();
+    expect($page->inertiaProps('list_layout'))->toBe('table')->and($page->inertiaProps('calendar'))->toBeNull();
+
+    $superAdmin = User::factory()->create();
+    $superAdmin->assignRole(RoleEnum::SuperAdmin->value);
+    $this->actingAs($superAdmin)->getJson($url)->assertOk()->assertJsonPath('total', 1);
+});
+
+it('searches similar items by text when values are hidden', function (): void {
+    config()->set('ai.embeddings.enabled', true);
+    Embeddings::fake();
+    $item = hiddenTitleItem($this->role);
+    CollectionItemEmbedding::query()->updateOrCreate(['collection_item_id' => $item->id], ['provider' => 'openai', 'model' => 'test', 'vector' => [0.1, 0.2], 'content_hash' => 'x']);
+    $search = fn (string $query): string => (string) (new SearchSimilarCollectionItems)->handle(new ToolRequest(['collection_id' => $item->collection_id, 'query' => $query]));
+    $this->actingAs($this->user);
+
+    expect($search(HIDDEN_VALUE))->toContain('semantic-lite')->not->toContain('"id"')
+        ->and($search('Public summary'))->toContain('semantic-lite')->not->toContain('score')->toContain('"id": '.$item->id);
+});
+
+function hiddenImport(User $user, string $csv, array $arguments): array|string
+{
+    Storage::fake('local');
+    $path = 'ai-chat/'.uniqid().'.csv';
+    Storage::disk('local')->put($path, $csv);
+    $attachment = AiChatAttachment::query()->create([
+        'user_id' => $user->id, 'original_name' => 'rows.csv', 'path' => $path, 'disk' => 'local', 'mime_type' => 'text/csv', 'size' => strlen($csv), 'expires_at' => now()->addHour(),
+    ]);
+    $result = (string) (new ImportCollectionCsv)->handle(new ToolRequest(['attachment_id' => $attachment->id, ...$arguments]));
+
+    return json_decode($result, true) ?? $result;
+}
+
+it('matches import rows only on readable fields and items', function (): void {
+    $item = hiddenTitleItem($this->role);
+    $collection = $item->collection;
+    $this->actingAs($this->user);
+
+    expect(hiddenImport($this->user, "title\n".HIDDEN_VALUE."\n", ['collection_id' => $collection->id, 'upsert_key' => 'title']))->toContain('upsert_key field not found');
+
+    CollectionPermission::query()->get()->each->update(['rules' => ['item_filter' => ['logic' => 'and', 'rules' => [['field' => 'summary', 'operator' => 'equals', 'value' => 'mine']]]]]);
+    app(CollectionPermissionGuardService::class)->forget($this->role->id);
+    expect(hiddenImport($this->user, "title\n".HIDDEN_VALUE."\nNew\n", ['collection_id' => $collection->id, 'upsert_key' => 'title']))
+        ->toMatchArray(['created' => 2, 'updated' => 0, 'skipped' => 0]);
+});
+
+it('counts only readable items in assistant answers', function (): void {
+    $item = hiddenTitleItem($this->role);
+    CollectionPermission::query()->get()->each->update(['rules' => ['item_filter' => ['logic' => 'and', 'rules' => [['field' => 'summary', 'operator' => 'equals', 'value' => 'mine']]]]]);
+    app(CollectionPermissionGuardService::class)->forget($this->role->id);
+    $this->actingAs($this->user);
+
+    expect(json_decode((string) (new ExportCollection)->handle(new ToolRequest(['collection_id' => $item->collection_id, 'format' => 'json'])), true)['total_rows'])->toBe(0)
+        ->and(json_decode((string) (new ManageCollections)->handle(new ToolRequest(['action' => 'get', 'collection_id' => $item->collection_id])), true)['items_count'])->toBe(0);
+});
+
+it('does not let a person grant wider reading than their own through another role', function (): void {
+    $collection = hiddenTitleItem($this->role)->collection;
+    CollectionPermission::query()->where('role_id', $this->role->id)->where('action', '!=', 'read')->delete();
+    app(CollectionPermissionGuardService::class)->forget($this->role->id);
+    secondRole($this->user, $collection, CollectionPermissionActionEnum::Update);
+    $openReader = Role::factory()->create();
+    grantRoleActions($openReader, $collection, [CollectionPermissionActionEnum::Read]);
+    app(EffectivePermissionResolverService::class)->forget();
+    $user = $this->user->fresh();
+    $ceiling = app(DelegatedAccessCeilingService::class);
+
+    expect($ceiling->allowsRole($user, $openReader->id))->toBeFalse()
+        ->and($ceiling->allowsRole($user, $this->role->id))->toBeTrue();
 });

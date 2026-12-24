@@ -9,6 +9,7 @@ use App\Enums\CollectionPermissionActionEnum;
 use App\Enums\FieldTypeEnum;
 use App\Models\Collection;
 use App\Models\CollectionField;
+use App\Models\CollectionItem;
 use App\Models\User;
 use App\Services\Api\CollectionPermissionEnforcerService;
 use App\Services\Authorization\PolicyRequestResolverService;
@@ -71,7 +72,8 @@ trait ImportsCollectionRecordsTrait
 
     /**
      * Why the signed-in user may not import these rows into an existing collection, or null.
-     * New columns change the field definitions, and an upsert changes stored items.
+     * New columns change the field definitions and an upsert changes stored items, so both need the
+     * global edit permission and Update. Rows alone need Read and Create.
      *
      * @param  list<array<string, string>>  $rows
      */
@@ -87,9 +89,11 @@ trait ImportsCollectionRecordsTrait
 
         $headers = array_filter(array_map(trim(...), array_map(strval(...), array_keys(array_merge(...$rows)))));
         $hasNewFields = array_filter($headers, fn (string $header): bool => ! $this->headerMatchesExistingField($header, $collection)) !== [];
-        $isAllowed = $permissions->allowsWithinCollectionGrants($request, $collection, CollectionPermissionActionEnum::Create)
+        // An upsert reads the stored items; without that it would only add duplicates.
+        $isAllowed = ($upsertKey === '' || $permissions->isCollectionReadable($request, $collection))
+            && $permissions->allowsWithinCollectionGrants($request, $collection, CollectionPermissionActionEnum::Create)
             && (($upsertKey === '' && ! $hasNewFields)
-                || $permissions->allowsWithinCollectionGrants($request, $collection, CollectionPermissionActionEnum::Update));
+                || $permissions->canExtendCollection($request, $collection));
 
         return $isAllowed ? null : 'Error: This action is unauthorized for the collection.';
     }
@@ -227,12 +231,27 @@ trait ImportsCollectionRecordsTrait
                 $upsertFieldName = $upsertKey === '' ? null : ($labelToField[$upsertKey] ?? $upsertKey);
                 $existingByUpsertValue = [];
 
-                if ($upsertFieldName !== null && ! $collection->fields->contains('name', $upsertFieldName)) {
+                $permissions = app(CollectionPermissionEnforcerService::class);
+
+                // A key the person cannot read gets the same answer as one that does not exist.
+                if ($upsertFieldName !== null && (! $collection->fields->contains('name', $upsertFieldName)
+                    || ($enforcedFor !== null && ! $permissions->isFieldReadable($enforcedFor, $collection, $upsertFieldName)))) {
                     throw new \RuntimeException("upsert_key field not found: {$upsertKey}");
                 }
 
                 if ($upsertFieldName !== null) {
-                    foreach ($collection->items()->get() as $existingItem) {
+                    $candidates = CollectionItem::query()->where('collection_id', $collection->id);
+
+                    if ($enforcedFor !== null) {
+                        $permissions->constrainReadableItems($enforcedFor, $collection, $candidates);
+                    }
+
+                    foreach ($candidates->get() as $existingItem) {
+                        // An item outside the filters is no match, so its row is created like any other.
+                        if ($enforcedFor !== null && $permissions->itemWriteDenialMessage($enforcedFor, $collection, $existingItem) !== null) {
+                            continue;
+                        }
+
                         $existingValue = $assembler->assemble($existingItem)[$upsertFieldName] ?? null;
 
                         if (is_scalar($existingValue) && (string) $existingValue !== '') {
@@ -276,12 +295,7 @@ trait ImportsCollectionRecordsTrait
                         $isUpdate = $item !== null;
 
                         if ($enforcedFor !== null) {
-                            $permissions = app(CollectionPermissionEnforcerService::class);
                             $permissions->assertWritableFields($enforcedFor, $collection, $data, $isUpdate ? 'update' : 'create');
-
-                            if ($isUpdate) {
-                                $permissions->assertItemWritable($enforcedFor, $collection, $item);
-                            }
                         }
 
                         if ($isUpdate) {
