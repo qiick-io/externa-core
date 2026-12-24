@@ -102,7 +102,7 @@ class SendChatMessageAction
         }
 
         try {
-            event(new ItemChatMessageCreatedEvent($chat->id, $payload));
+            event(new ItemChatMessageCreatedEvent($chat->id, $this->serializer->serializeMessage($message, $user, isShared: true)));
         } catch (Throwable $e) {
             report($e);
         }
