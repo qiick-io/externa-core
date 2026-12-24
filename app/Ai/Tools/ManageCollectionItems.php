@@ -134,6 +134,7 @@ class ManageCollectionItems implements Approvable, ClassifiesToolActionsContract
         $this->applyAiItemFilter($collection, $query);
 
         $items = $query
+            ->with(['collection.fields', 'fieldValues'])
             ->latest('id')
             ->limit($limit)
             ->get()

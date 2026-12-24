@@ -131,7 +131,9 @@ class CollectionItemOptionsService
         int $perPage = 20,
         ?Request $readableBy = null,
     ): LengthAwarePaginator {
+        // The label needs the item's values; without eager loading each row runs three queries.
         $query = CollectionItem::query()
+            ->with(['collection.fields', 'fieldValues'])
             ->where('collection_id', $relatedCollection->id)
             ->latest('id');
 
