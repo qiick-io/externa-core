@@ -10,6 +10,7 @@ use App\Data\Collections\CollectionItemWriteData;
 use App\Enums\CollectionPermissionActionEnum;
 use App\Http\Controllers\Api\V1\Concerns\AuthorizesCollectionAccessTrait;
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Api\V1\WriteCollectionItemRequest;
 use App\Http\Resources\CollectionItemResource;
 use App\Models\CollectionItem;
 use App\Services\Api\CollectionPermissionEnforcerService;
@@ -189,15 +190,12 @@ class CollectionItemController extends Controller
         return response()->json($payload);
     }
 
-    public function store(Request $request, string $slug): JsonResponse
+    public function store(WriteCollectionItemRequest $request, string $slug): JsonResponse
     {
-        $collection = $this->findCollectionBySlug($slug);
-        $this->authorizeCollection($request, $collection, CollectionPermissionActionEnum::Create);
+        $collection = $request->collection();
 
-        $data = $request->input('data', []);
-        if (! is_array($data)) {
-            $data = [];
-        }
+        /** @var array<string, mixed> $data */
+        $data = $request->validated('data');
 
         $item = $this->createCollectionItemAction->execute(new CollectionItemWriteData(
             collection: $collection,
@@ -214,10 +212,9 @@ class CollectionItemController extends Controller
         ], 201);
     }
 
-    public function update(Request $request, string $slug, int $item): JsonResponse
+    public function update(WriteCollectionItemRequest $request, string $slug, int $item): JsonResponse
     {
-        $collection = $this->findCollectionBySlug($slug);
-        $this->authorizeCollection($request, $collection, CollectionPermissionActionEnum::Update);
+        $collection = $request->collection();
 
         $model = CollectionItem::query()
             ->where('collection_id', $collection->id)
@@ -230,10 +227,8 @@ class CollectionItemController extends Controller
 
         Gate::forUser($request->user())->authorize('update', [$model, $collection]);
 
-        $data = $request->input('data', []);
-        if (! is_array($data)) {
-            $data = [];
-        }
+        /** @var array<string, mixed> $data */
+        $data = $request->validated('data');
 
         $model = $this->updateCollectionItemAction->execute(new CollectionItemWriteData(
             collection: $collection,
