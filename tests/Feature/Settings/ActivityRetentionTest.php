@@ -122,6 +122,20 @@ it('applies the saved policy to a purge run by hand', function (): void {
     expect(Activity::query()->where('event', null)->pluck('description')->all())->toBe(['kept']);
 });
 
+it('keeps the properties of an old entry that the policy keeps, and the hash chain valid', function (): void {
+    saveRetention(['activity_keep_latest' => 1, 'activity_retention_days' => 400]);
+    Activity::query()->toBase()->delete();
+    logAged('auth', 'latest of its log', 800);
+    Activity::query()->toBase()->update(['properties' => json_encode(['ip' => '192.0.2.1'])]);
+
+    $this->artisan('audit:prune')->assertSuccessful();
+
+    $kept = Activity::query()->where('description', 'latest of its log')->sole();
+    expect($kept->properties?->all())->toBe(['ip' => '192.0.2.1'])
+        ->and(Activity::query()->where('event', 'anonymised')->exists())->toBeFalse();
+    $this->artisan('audit:verify')->assertSuccessful();
+});
+
 it('previews the deletes of the maximum number of entries', function (): void {
     Activity::query()->toBase()->delete();
     saveRetention(['activity_keep_latest' => 0, 'activity_retention_days' => 1000, 'activity_max_rows' => 1]);
