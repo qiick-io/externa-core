@@ -49,10 +49,11 @@ class FieldConvertCommand extends Command
             return self::SUCCESS;
         }
 
-        $fieldId = (int) $this->argument('field');
-        $field = CollectionField::query()->find($fieldId);
+        $identifier = (string) $this->argument('field');
+        $fieldId = ctype_digit($identifier) ? filter_var(ltrim($identifier, '0') ?: '0', FILTER_VALIDATE_INT) : false;
+        $field = $fieldId === false ? null : CollectionField::query()->find($fieldId);
         if ($field === null) {
-            $this->error("Field #{$fieldId} not found.");
+            $this->error("Field #{$identifier} not found.");
 
             return self::FAILURE;
         }

@@ -28,6 +28,7 @@ use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Password;
 use Illuminate\Support\Facades\URL;
@@ -115,6 +116,7 @@ it('answers 404 on the redirect, callback and back-channel logout routes while S
     $this->postJson('/auth/oidc/backchannel-logout', [
         'logout_token' => $identityProvider->sign($identityProvider->logoutTokenClaims(), ['typ' => 'logout+jwt']),
     ])->assertNotFound();
+    $this->getJson('/auth/oidc/logged-out')->assertNotFound();
     $this->get(route('login'))->assertInertia(fn (AssertableInertia $page) => $page
         ->where('canUseOidc', false)
         ->where('oidcRedirectUrl', null));
@@ -1039,6 +1041,25 @@ it('keeps password login when SSO-only is saved but SSO is disabled', function (
     $this->assertAuthenticatedAs($regular);
 });
 
+it('sets no remember-me cookie on an SSO login, so a back-channel logout ends the session', function () {
+    $identityProvider = FakeIdentityProvider::fake(issuer: FAKE_ISSUER, clientId: 'externa-app');
+    enableOidc();
+    $user = User::factory()->create();
+    linkIdentity($user, 'sub-remember');
+
+    signInThroughSso($this, $identityProvider, ['sub' => 'sub-remember', 'sid' => 'idp-session'])
+        ->assertRedirect()
+        ->assertCookieMissing(Auth::guard('web')->getRecallerName());
+    $this->assertAuthenticatedAs($user);
+
+    $this->post('/auth/oidc/backchannel-logout', [
+        'logout_token' => $identityProvider->sign($identityProvider->logoutTokenClaims(['sub' => 'sub-remember', 'sid' => 'idp-session']), ['typ' => 'logout+jwt']),
+    ])->assertOk();
+
+    $this->get(route('dashboard'))->assertRedirect(route('login'));
+    $this->assertGuest();
+});
+
 it('logs out a local user with a normal redirect', function () {
     $user = User::factory()->create();
 
@@ -1069,6 +1090,29 @@ it('logs out an SSO user to the IdP end-session URL via Inertia location', funct
     expect($location)->toStartWith(FAKE_ISSUER.'/protocol/openid-connect/logout?')
         ->and($location)->toContain('id_token_hint=')
         ->and($location)->toContain('post_logout_redirect_uri=');
+});
+
+it('returns from the IdP logout through the state check to the login page', function () {
+    Log::spy();
+    $identityProvider = FakeIdentityProvider::fake(issuer: FAKE_ISSUER, clientId: 'externa-app');
+    enableOidc();
+    linkIdentity(User::factory()->create(), 'sub-logout-return');
+    signInThroughSso($this, $identityProvider, ['sub' => 'sub-logout-return'])->assertRedirect();
+
+    $response = $this->post(route('logout'));
+    parse_str((string) parse_url((string) $response->headers->get('Location'), PHP_URL_QUERY), $parameters);
+    $stateCookie = $response->getCookie('oidc_logout_state');
+
+    expect($parameters['post_logout_redirect_uri'] ?? null)->toBe(url('/auth/oidc/logged-out'))
+        ->and($parameters['state'] ?? '')->not->toBe('')
+        ->and($stateCookie)->not->toBeNull();
+
+    $this->withCookie('oidc_logout_state', (string) $stateCookie?->getValue())
+        ->get(route('oidc.logged-out', ['state' => $parameters['state']]))
+        ->assertRedirect(route('login'))
+        ->assertCookieExpired('oidc_logout_state');
+
+    Log::shouldNotHaveReceived('warning', fn (string $message): bool => str_contains($message, 'post-logout return'));
 });
 
 it('logs out an SSO user with a plain redirect when the request is not Inertia', function () {

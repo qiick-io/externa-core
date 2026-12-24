@@ -284,6 +284,34 @@ test('upgrading v1.5.12 keeps every activity log entry and adopts the audit sche
         ->and($entries->firstWhere('description', 'this release')->subject_ref)->toBe(Organisation::DEFAULT_ID);
 });
 
+test('upgrading v1.5.14 ends the remember-me cookies of SSO users and changes nothing else about them', function (): void {
+    ReleaseSchema::migrateFresh('v1.5.14');
+    useUtcSession();
+
+    DB::table('settings')->insert([
+        'scope' => 'project', 'group' => 'project', 'key' => 'oidc_issuer', 'value' => json_encode('https://idp.example.test'),
+    ]);
+    $columns = ['first_name', 'email', 'password', 'remember_token', 'oidc_sub', 'updated_at'];
+    $releasedUser = fn (string $name, ?string $subject): array => [
+        'first_name' => $name, 'email' => "{$name}@example.test", 'password' => "hash-{$name}",
+        'remember_token' => "token-{$name}", 'oidc_sub' => $subject, 'updated_at' => '2025-08-03 15:00:00',
+    ];
+    // The import skips a subject with surrounding whitespace, but its user signed in through SSO too.
+    DB::table('users')->insert([$releasedUser('sso', 'sub-1'), $releasedUser('skipped', ' sub-2'), $releasedUser('password', null), $releasedUser('blank', '')]);
+    $before = DB::table('users')->orderBy('id')->get($columns);
+
+    expect(Artisan::call('migrate', ['--force' => true]))->toBe(0, Artisan::output());
+    useUtcSession();
+
+    $expected = $before->map(function (stdClass $user): stdClass {
+        $user->remember_token = in_array($user->first_name, ['sso', 'skipped'], true) ? null : $user->remember_token;
+
+        return $user;
+    });
+    expect(DB::table('users')->orderBy('id')->get($columns)->toArray())->toEqual($expected->toArray())
+        ->and(DB::table('user_identities')->pluck('subject')->all())->toBe(['sub-1']);
+});
+
 test('the audit and account date migrations let others read and write between their steps', function (): void {
     $databasePath = null;
 

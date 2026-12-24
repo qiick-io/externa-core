@@ -110,18 +110,22 @@ Route::middleware(['auth', 'verified'])->whereNumber(['apiKey', 'file', 'group']
             ->name('roles.store');
 
         Route::post('roles/{role}/duplicate', [RoleDuplicateController::class, 'duplicate'])
+            ->whereNumber('role')
             ->middleware('permission:'.PermissionEnum::CanCreateRoles->value)
             ->name('roles.duplicate');
 
         Route::get('roles/{role}/edit', [RoleController::class, 'edit'])
+            ->whereNumber('role')
             ->middleware('permission:'.PermissionEnum::CanEditRoles->value)
             ->name('roles.edit');
 
         Route::put('roles/{role}', [RoleController::class, 'update'])
+            ->whereNumber('role')
             ->middleware('permission:'.PermissionEnum::CanEditRoles->value)
             ->name('roles.update');
 
         Route::delete('roles/{role}', [RoleDeletionController::class, 'destroy'])
+            ->whereNumber('role')
             ->middleware('permission:'.PermissionEnum::CanDeleteRoles->value)
             ->name('roles.destroy');
 
@@ -162,10 +166,12 @@ Route::middleware(['auth', 'verified'])->whereNumber(['apiKey', 'file', 'group']
             ->name('permissions.store');
 
         Route::put('permissions/{permission}', [PermissionController::class, 'update'])
+            ->whereNumber('permission')
             ->middleware('permission:'.PermissionEnum::CanEditPermissions->value)
             ->name('permissions.update');
 
         Route::delete('permissions/{permission}', [PermissionController::class, 'destroy'])
+            ->whereNumber('permission')
             ->middleware('permission:'.PermissionEnum::CanDeletePermissions->value)
             ->name('permissions.destroy');
 
@@ -176,7 +182,7 @@ Route::middleware(['auth', 'verified'])->whereNumber(['apiKey', 'file', 'group']
 
     Route::redirect('roles', '/settings/roles');
     Route::redirect('roles/create', '/settings/roles/create');
-    Route::redirect('roles/{role}/edit', '/settings/roles/{role}/edit');
+    Route::redirect('roles/{role}/edit', '/settings/roles/{role}/edit')->whereNumber('role');
     Route::redirect('api-keys', '/settings/api-keys');
     Route::redirect('permissions', '/settings/permissions');
 
@@ -192,9 +198,11 @@ Route::middleware(['auth', 'verified'])->whereNumber(['apiKey', 'file', 'group']
             ->middleware('permission:'.PermissionEnum::CanShowJobs->value)
             ->name('jobs.index');
         Route::post('jobs/{uuid}/retry', [JobMonitorController::class, 'retry'])
+            ->whereUuid('uuid')
             ->middleware('permission:'.PermissionEnum::CanManageJobs->value)
             ->name('jobs.retry');
         Route::delete('jobs/{uuid}', [JobMonitorController::class, 'destroy'])
+            ->whereUuid('uuid')
             ->middleware('permission:'.PermissionEnum::CanManageJobs->value)
             ->name('jobs.destroy');
 
@@ -202,6 +210,7 @@ Route::middleware(['auth', 'verified'])->whereNumber(['apiKey', 'file', 'group']
             ->middleware('permission:'.PermissionEnum::CanManageApiKeys->value)
             ->name('mcp-oauth-clients.index');
         Route::post('mcp-oauth-clients/{client}/block', [McpOAuthClientController::class, 'blockClient'])
+            ->whereUuid('client')
             ->middleware('permission:'.PermissionEnum::CanManageApiKeys->value)
             ->name('mcp-oauth-clients.block');
         Route::post('mcp-oauth-clients/bulk-block', [McpOAuthClientController::class, 'bulkBlockClients'])
@@ -214,6 +223,7 @@ Route::middleware(['auth', 'verified'])->whereNumber(['apiKey', 'file', 'group']
             ->middleware('permission:'.PermissionEnum::CanManageApiKeys->value)
             ->name('mcp-oauth-clients.block-host');
         Route::delete('mcp-oauth-clients/blocked-hosts/{blockedHost}', [McpOAuthClientController::class, 'unblockHost'])
+            ->whereNumber('blockedHost')
             ->middleware('permission:'.PermissionEnum::CanManageApiKeys->value)
             ->name('mcp-oauth-clients.unblock-host');
 
@@ -221,9 +231,11 @@ Route::middleware(['auth', 'verified'])->whereNumber(['apiKey', 'file', 'group']
             ->middleware('permission:'.PermissionEnum::CanUseAi->value)
             ->name('pending-tool-calls.index');
         Route::post('pending-tool-calls/{pendingToolCall}/approve', [PendingToolCallController::class, 'approve'])
+            ->whereNumber('pendingToolCall')
             ->middleware('permission:'.PermissionEnum::CanUseAi->value)
             ->name('pending-tool-calls.approve');
         Route::post('pending-tool-calls/{pendingToolCall}/reject', [PendingToolCallController::class, 'reject'])
+            ->whereNumber('pendingToolCall')
             ->middleware('permission:'.PermissionEnum::CanUseAi->value)
             ->name('pending-tool-calls.reject');
     });
@@ -242,7 +254,7 @@ Route::middleware(['auth', 'verified'])->whereNumber(['apiKey', 'file', 'group']
             Route::post('import-url', [FileUploadController::class, 'importFromUrl'])->name('import-url');
             Route::post('bulk', [FileOrganizationController::class, 'bulk'])->name('bulk');
             Route::post('download', [FileDownloadController::class, 'downloadMany'])->name('download-many');
-            Route::get('zips/{jobId}', [FileDownloadController::class, 'downloadPreparedZip'])->name('zips.download');
+            Route::get('zips/{jobId}', [FileDownloadController::class, 'downloadPreparedZip'])->whereUuid('jobId')->name('zips.download');
             Route::delete('trash', [FileTrashController::class, 'emptyTrash'])->name('trash.empty');
             Route::patch('{file}', [FileController::class, 'update'])->name('update');
             Route::post('{file}/replace', [FileUploadController::class, 'replace'])->name('replace');
