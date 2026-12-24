@@ -127,7 +127,7 @@ final readonly class UserErasureService
                 $subject['publicIds'],
                 $subject['identifiers'],
             )->changed());
-            $this->step($caseId, 'content', fn (array $subject): int => $this->content->execute($subject['userId'], $subject['morphClass']));
+            $this->step($caseId, 'content', fn (array $subject): int => $this->content->execute($subject['userId'], $subject['userPublicId'], $subject['morphClass']));
             $this->step($caseId, 'access', function (array $subject, ErasureRequest $case): int {
                 // This step frees the email and username, so what the person owned is known only now.
                 $case->subject = [...$subject, ...$this->ownedValues($subject['userId'])];
