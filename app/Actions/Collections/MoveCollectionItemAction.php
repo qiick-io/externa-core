@@ -67,7 +67,7 @@ final class MoveCollectionItemAction
             $lockedItem = $collection->items()->whereKey($item->id)->lockForUpdate()->firstOrFail();
 
             return $this->move($request, $collection, $lockedItem, $incoming, $source, $afterItemId, $beforeItemId, $filter);
-        });
+        }, attempts: UpdateCollectionItemAction::TRANSACTION_ATTEMPTS);
     }
 
     /**
