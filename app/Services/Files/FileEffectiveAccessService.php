@@ -35,7 +35,7 @@ class FileEffectiveAccessService
 
             $node = $node->relationLoaded('parent')
                 ? $node->parent
-                : File::query()->find($node->parent_id);
+                : File::query()->withTrashed()->find($node->parent_id);
             $guard++;
         }
 
@@ -69,7 +69,9 @@ class FileEffectiveAccessService
 
             foreach (array_chunk(array_keys($effectiveByParent), 500) as $parentIds) {
                 // Partial select: skip the default currentVersion eager load, it needs current_version_id.
+                // In the trash too: a restored file must not come back with the access it had before.
                 $children = File::query()
+                    ->withTrashed()
                     ->without('currentVersion')
                     ->whereIn('parent_id', $parentIds)
                     ->get(['id', 'parent_id', 'access', 'type', 'effective_access']);
@@ -106,6 +108,7 @@ class FileEffectiveAccessService
         $changed = 0;
 
         File::query()
+            ->withTrashed()
             ->toBase()
             ->orderBy('id')
             ->select(['id', 'parent_id', 'access', 'effective_access'])

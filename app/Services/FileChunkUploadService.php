@@ -2,11 +2,10 @@
 
 namespace App\Services;
 
-use App\Enums\FileTypeEnum;
 use App\Models\File;
 use App\Models\FileUpload;
 use App\Services\Files\FilePrivacyDiskService;
-use App\Services\Files\FileTreeService;
+use App\Services\Files\FilesDiskService;
 use App\Services\Files\FileUploadService;
 use App\Services\Files\SafeFileNameService;
 use App\Services\Security\PlainTextSanitizerService;
@@ -17,6 +16,7 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\ValidationException;
 
 /**
  * Chunked file upload lifecycle (init / chunk / complete / status / stale cleanup).
@@ -25,7 +25,6 @@ class FileChunkUploadService
 {
     public function __construct(
         private readonly FileUploadService $uploads,
-        private readonly FileTreeService $tree,
         private readonly FilePrivacyDiskService $privacyDisks,
     ) {}
 
@@ -34,8 +33,6 @@ class FileChunkUploadService
      */
     public function initChunkUpload(string $fileName, int $totalSize, int $totalChunks, ?string $mimeType = null, ?int $parentId = null, ?string $disk = null): FileUpload
     {
-        $disk = $this->uploads->resolveUploadDisk($disk, $parentId);
-
         $fileName = PlainTextSanitizerService::sanitize($fileName) ?? '';
         SafeFileNameService::assertAllowed($fileName, 'file_name');
         ForbiddenUploadExtensionService::assertAllowed($fileName, 'file_name');
@@ -51,7 +48,8 @@ class FileChunkUploadService
                 'total_size' => $totalSize,
                 'total_chunks' => $totalChunks,
                 'uploaded_chunks' => 0,
-                'disk' => $disk,
+                // Where the file goes if its folder stays as it is; completion decides again.
+                'disk' => FilesDiskService::forEffectivePrivacy($this->privacyDisks->lockInheritedPrivacy($parentId), $disk),
                 'parent_id' => $parentId,
                 'chunks_info' => [],
                 'expires_at' => $expiresAt,
@@ -81,9 +79,9 @@ class FileChunkUploadService
             throw new \InvalidArgumentException("Invalid chunk index: {$chunkIndex}");
         }
 
-        $storage = Storage::disk($fileUpload->disk);
-        $chunkPath = $this->getChunkPath($uploadId, $chunkIndex);
-        $storage->put($chunkPath, $chunk->getContent());
+        if (! Storage::disk($this->chunkDisk($fileUpload))->put($this->getChunkPath($uploadId, $chunkIndex), $chunk->getContent())) {
+            throw new \RuntimeException("Chunk {$chunkIndex} could not be stored.");
+        }
 
         DB::transaction(function () use ($fileUpload, $chunkIndex) {
             $chunksInfo = $fileUpload->chunks_info ?? [];
@@ -116,8 +114,6 @@ class FileChunkUploadService
             throw new \RuntimeException('Not all chunks have been uploaded.');
         }
 
-        $storage = Storage::disk($fileUpload->disk);
-        $tempFilePath = $this->getTempFilePath($uploadId);
         $localTemp = tempnam(sys_get_temp_dir(), 'externa-chunk-');
         if ($localTemp === false) {
             throw new \RuntimeException('Failed to create temporary merge file.');
@@ -134,13 +130,11 @@ class FileChunkUploadService
             try {
                 for ($i = 0; $i < $fileUpload->total_chunks; $i++) {
                     $chunkPath = $this->getChunkPath($uploadId, $i);
-                    if (! $storage->exists($chunkPath)) {
+                    // Sessions started by an older release kept their chunks on the disk of the file.
+                    $chunkContent = Storage::disk($this->chunkDisk($fileUpload))->get($chunkPath)
+                        ?? Storage::disk($fileUpload->disk)->get($chunkPath);
+                    if ($chunkContent === null) {
                         throw new \RuntimeException("Chunk {$i} is missing.");
-                    }
-
-                    $chunkContent = $storage->get($chunkPath);
-                    if ($chunkContent === false) {
-                        throw new \RuntimeException("Failed to read chunk {$i}.");
                     }
 
                     fwrite($finalFile, $chunkContent);
@@ -151,18 +145,6 @@ class FileChunkUploadService
             }
 
             $fileHash = hash_final($hashContext);
-
-            $readStream = fopen($localTemp, 'rb');
-            if ($readStream === false) {
-                throw new \RuntimeException('Failed to read merged temporary file.');
-            }
-            try {
-                $storage->put($tempFilePath, $readStream);
-            } finally {
-                if (is_resource($readStream)) {
-                    fclose($readStream);
-                }
-            }
 
             // Always re-sniff; client mime_type is a hint only. Magic uses ≤16 bytes.
             $sniffed = MimeTypeValidatorService::assertAllowedPath(
@@ -176,68 +158,30 @@ class FileChunkUploadService
                 'file_name',
             );
 
-            [$width, $height, $meta] = $this->uploads->extractImageMeta(
-                $fileUpload->disk,
-                $tempFilePath,
-                $mimeType,
-                $this->uploads->imageMetaContent($fileUpload->disk, $tempFilePath),
-            );
+            // The session goes in the same transaction: when storing fails, completing can be tried again.
+            $file = DB::transaction(function () use ($fileUpload, $localTemp, $mimeType, $fileHash): File {
+                FileUpload::query()->lockForUpdate()->findOrFail($fileUpload->id)->delete();
 
-            $version = $this->uploads->resolveOrCreateVersion(
-                $fileUpload->disk,
-                $tempFilePath,
-                $fileHash,
-                $mimeType,
-                $fileUpload->total_size,
-                $width,
-                $height,
-                $meta,
-                moveFromTemp: true,
-                fileName: $fileUpload->file_name
-            );
-
-            $file = DB::transaction(function () use ($fileUpload, $fileHash, $width, $height, $meta, $version, $mimeType) {
-                $file = File::query()->create([
-                    'parent_id' => $fileUpload->parent_id,
-                    'name' => $fileUpload->file_name,
-                    'type' => FileTypeEnum::File,
-                    'path' => '/'.$fileUpload->file_name,
-                    'disk' => $version->disk,
-                    'storage_path' => $version->storage_path,
-                    'mime_type' => $mimeType,
-                    'extension' => pathinfo($fileUpload->file_name, PATHINFO_EXTENSION) ?: null,
-                    'size' => $fileUpload->total_size,
-                    'width' => $width,
-                    'height' => $height,
-                    'meta' => $meta,
-                    'hash' => $fileHash,
-                ]);
-
-                $version->file_id = $file->id;
-                $version->save();
-
-                $file->current_version_id = $version->id;
-                $file->path = $this->tree->calculatePath($file);
-                $file->save();
-
-                return $file;
+                return $this->uploads->createFile(
+                    $localTemp,
+                    (string) $fileUpload->file_name,
+                    $mimeType,
+                    $fileHash,
+                    $fileUpload->total_size,
+                    $fileUpload->parent_id,
+                    $fileUpload->disk,
+                );
             });
 
-            $this->cleanupChunks($uploadId, $fileUpload->disk);
-            $fileUpload->delete();
-
-            // The disk was chosen when the upload began: the folder may have changed visibility since.
-            $this->privacyDisks->reconcilePrivacyDisk($file);
+            $this->cleanupChunks($fileUpload);
             $this->uploads->dispatchThumbnailWarmup($file);
 
             return $file;
-        } catch (\Throwable $e) {
-            if ($storage->exists($tempFilePath)) {
-                $storage->delete($tempFilePath);
-            }
-            $this->cleanupChunks($uploadId, $fileUpload->disk);
+        } catch (ValidationException $exception) {
+            // The content itself is refused: another attempt cannot succeed.
+            $this->cleanupChunks($fileUpload);
 
-            throw $e;
+            throw $exception;
         } finally {
             if (is_file($localTemp)) {
                 @unlink($localTemp);
@@ -282,7 +226,7 @@ class FileChunkUploadService
         $cleanedCount = 0;
 
         foreach ($staleUploads as $fileUpload) {
-            $this->cleanupChunks($fileUpload->upload_id, $fileUpload->disk);
+            $this->cleanupChunks($fileUpload);
             $fileUpload->delete();
             $cleanedCount++;
         }
@@ -295,23 +239,21 @@ class FileChunkUploadService
         return "chunks/{$uploadId}/chunk_{$chunkIndex}";
     }
 
-    private function getTempFilePath(string $uploadId): string
+    /** Unfinished uploads have no access of their own yet, so they never wait on the public disk. */
+    private function chunkDisk(FileUpload $fileUpload): string
     {
-        return "chunks/{$uploadId}/merged";
+        return FilesDiskService::forEffectivePrivacy(true, $fileUpload->disk);
     }
 
-    private function cleanupChunks(string $uploadId, string $disk): void
+    private function cleanupChunks(FileUpload $fileUpload): void
     {
-        $storage = Storage::disk($disk);
-        $chunkDir = "chunks/{$uploadId}";
-
-        try {
-            foreach ($storage->allFiles($chunkDir) as $file) {
-                $storage->delete($file);
-            }
-        } catch (\Throwable $exception) {
+        foreach (array_unique([$this->chunkDisk($fileUpload), $fileUpload->disk]) as $disk) {
             // Ignore cleanup errors, but keep them visible in the error tracker.
-            report($exception);
+            rescue(function () use ($fileUpload, $disk): void {
+                if (! Storage::disk($disk)->deleteDirectory("chunks/{$fileUpload->upload_id}")) {
+                    throw new \RuntimeException("The chunks of upload {$fileUpload->id} could not be removed from the disk [{$disk}].");
+                }
+            });
         }
     }
 }

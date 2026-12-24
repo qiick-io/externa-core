@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services\Files;
 
 use App\Models\File;
+use App\Models\FileVersion;
 use App\Services\Webhooks\OutboundWebhookDispatcherService;
 use Illuminate\Support\Facades\DB;
 
@@ -61,11 +62,21 @@ class FileTrashService
                 $this->forceDelete($child);
             }
 
-            $file->forceDelete();
-            app(FileStorageService::class)->releaseBytes($file);
+            $this->forceDeleteRow($file);
         });
 
         app(OutboundWebhookDispatcherService::class)->dispatchFile('file.deleted', $file);
+    }
+
+    /** Delete the row and give up the bytes of the file and of its earlier versions. */
+    private function forceDeleteRow(File $file): void
+    {
+        $versions = FileVersion::query()->where('file_id', $file->id)->get();
+        $file->forceDelete();
+
+        foreach ([$file, ...$versions] as $old) {
+            app(FileStorageService::class)->releaseBytes($old);
+        }
     }
 
     /**

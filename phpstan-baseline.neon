@@ -877,30 +877,6 @@ parameters:
 			path: app/Services/Files/FileMetadataService.php
 
 		-
-			message: '#^Parameter \#1 \$paths of method Illuminate\\Filesystem\\FilesystemAdapter\:\:delete\(\) expects array\|string, string\|false given\.$#'
-			identifier: argument.type
-			count: 2
-			path: app/Services/Files/FileUploadService.php
-
-		-
-			message: '#^Parameter \#2 \$path of method App\\Services\\Files\\FileUploadService\:\:extractImageMeta\(\) expects string, string\|false given\.$#'
-			identifier: argument.type
-			count: 2
-			path: app/Services/Files/FileUploadService.php
-
-		-
-			message: '#^Parameter \#2 \$path of method App\\Services\\Files\\FileUploadService\:\:imageMetaContent\(\) expects string, string\|false given\.$#'
-			identifier: argument.type
-			count: 2
-			path: app/Services/Files/FileUploadService.php
-
-		-
-			message: '#^Parameter \#2 \$storagePath of method App\\Services\\Files\\FileUploadService\:\:resolveOrCreateVersion\(\) expects string, string\|false given\.$#'
-			identifier: argument.type
-			count: 2
-			path: app/Services/Files/FileUploadService.php
-
-		-
 			message: '#^If condition is always false\.$#'
 			identifier: if.alwaysFalse
 			count: 1

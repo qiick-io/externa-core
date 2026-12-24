@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Files;
 
+use App\Enums\FileTypeEnum;
 use App\Models\File;
 use App\Models\FileVersion;
 use App\Services\FileTransformService;
@@ -12,7 +13,9 @@ use Illuminate\Support\Facades\Storage;
 use RuntimeException;
 
 /**
- * Physical bytes of file-manager files: unique storage paths, copies between disks and clean-up.
+ * Physical bytes of file-manager files. New bytes are written inside the transaction that records
+ * them and removed when it rolls back. Old bytes are removed after the commit, once no file or
+ * version uses them; a version row without a file remembers them until that worked.
  */
 class FileStorageService
 {
@@ -29,56 +32,155 @@ class FileStorageService
     }
 
     /**
-     * Copy the bytes to another disk. The old copy stays: once the rows that point to the new one
-     * are committed, releaseBytes() removes it.
+     * Store a local file, or reuse identical bytes already on the same disk.
      *
-     * @return string the path on the new disk; nothing is written there when the bytes were already missing
+     * Only the same disk counts: private content must never point at a public copy. Reusing them
+     * waits for a releaseBytes() of the same bytes, and makes a later one see the new reference.
      *
-     * @throws RuntimeException when the copy fails, so the old copy stays in use
+     * @return string the storage path
+     *
+     * @throws RuntimeException when the bytes cannot be written
      */
-    public function copyToDisk(File $file, string $newDisk): string
+    public function store(string $localPath, string $fileName, string $hash, string $disk): string
     {
-        $oldStorage = Storage::disk($file->disk);
-        $newPath = $this->generateStoragePath($file->name, $newDisk);
+        $versions = FileVersion::query()->where('hash', $hash)->where('disk', $disk);
+        (clone $versions)->update(['updated_at' => now()]);
 
-        if (! $oldStorage->exists($file->storage_path)) {
-            return $newPath;
+        foreach ($versions->distinct()->pluck('storage_path') as $storagePath) {
+            if (Storage::disk($disk)->exists($storagePath)) {
+                return $storagePath;
+            }
         }
 
-        $contents = $oldStorage->get($file->storage_path);
+        $stream = fopen($localPath, 'rb');
 
-        if ($contents === null || ! Storage::disk($newDisk)->put($newPath, $contents)) {
-            throw new RuntimeException("The bytes of file {$file->id} could not be copied to the disk [{$newDisk}].");
-        }
-
-        return $newPath;
+        return $this->write($stream === false ? null : $stream, $disk, $this->generateStoragePath($fileName, $disk));
     }
 
     /**
-     * Remove the bytes and cached transforms a deleted or moved file used, unless another file or
-     * version still uses them: uploads with the same content share them.
+     * Copy stored bytes to a new path, on the same or another disk. The old copy stays.
      *
-     * Runs after the commit, so a rollback keeps the bytes and the other rows are up to date. A
-     * storage error is reported: the change itself is already done.
+     * @return string|null the new path, or null when the bytes are missing. Bytes an operator
+     *                     restored on the target disk under the same path are adopted.
      *
-     * @param  File  $file  the file as it was: its hash, disk and storage path name the bytes
+     * @throws RuntimeException when the copy fails
      */
-    public function releaseBytes(File $file): void
+    public function copyTo(File|FileVersion $source, string $disk, string $fileName): ?string
     {
-        if (! $file->isFile() || ! $file->storage_path) {
+        $path = (string) $source->storage_path;
+
+        if (! Storage::disk($source->disk)->exists($path)) {
+            return $disk !== $source->disk && Storage::disk($disk)->exists($path) ? $path : null;
+        }
+
+        return $this->write(Storage::disk($source->disk)->readStream($path), $disk, $this->generateStoragePath($fileName, $disk));
+    }
+
+    /**
+     * Give up the bytes a deleted or moved row used. Call it in the transaction that changes the
+     * row, with the row as it was: they are removed after the commit unless something still uses
+     * them. A failure is reported, and `files:migrate-private-disk` tries again.
+     */
+    public function releaseBytes(File|FileVersion $old): void
+    {
+        if ($old->storage_path === null || $old->storage_path === '') {
             return;
         }
 
-        DB::afterCommit(fn () => rescue(function () use ($file): void {
-            $sameBytes = ['hash' => $file->hash, 'disk' => $file->disk, 'storage_path' => $file->storage_path];
+        $bytes = ['hash' => $old->hash, 'disk' => $old->disk, 'storage_path' => $old->storage_path];
 
-            if (File::query()->withTrashed()->where($sameBytes)->exists()
-                || FileVersion::query()->where($sameBytes)->whereNotNull('file_id')->exists()) {
+        if (FileVersion::query()->where($bytes)->whereNull('file_id')->doesntExist()) {
+            FileVersion::query()->insert([
+                ...$bytes,
+                'file_id' => null,
+                'mime_type' => $old->mime_type,
+                'size' => $old->size ?? 0,
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+        }
+
+        DB::afterCommit(fn () => rescue(fn () => $this->removeUnused($bytes, $old->mime_type)));
+    }
+
+    /**
+     * Retry the removal of every obsolete object on the local disks.
+     *
+     * @return int how many could not be removed
+     */
+    public function removeObsolete(): int
+    {
+        $failed = 0;
+
+        FileVersion::query()
+            ->whereNull('file_id')
+            ->whereIn('disk', FilesDiskService::LOCAL)
+            ->chunkById(100, function ($versions) use (&$failed): void {
+                foreach ($versions as $version) {
+                    $isDone = rescue(function () use ($version): bool {
+                        $this->removeUnused(['hash' => $version->hash, 'disk' => $version->disk, 'storage_path' => $version->storage_path], $version->mime_type);
+
+                        return true;
+                    }, false);
+                    $failed += $isDone ? 0 : 1;
+                }
+            });
+
+        return $failed;
+    }
+
+    /**
+     * @param  array{hash: string|null, disk: string, storage_path: string}  $bytes
+     *
+     * @throws RuntimeException when the disk refuses; the version row that remembers the bytes stays
+     */
+    private function removeUnused(array $bytes, ?string $mimeType): void
+    {
+        DB::transaction(function () use ($bytes, $mimeType): void {
+            $versions = FileVersion::query()->where($bytes);
+            // Written first, so that store() and this wait for each other on every database.
+            (clone $versions)->update(['updated_at' => now()]);
+
+            $currentVersionIds = File::query()->withTrashed()->without('currentVersion')
+                ->whereIn('current_version_id', (clone $versions)->select('id'))
+                ->pluck('current_version_id');
+            $isUsed = $currentVersionIds->isNotEmpty()
+                || (clone $versions)->whereNotNull('file_id')->exists()
+                || File::query()->withTrashed()->where($bytes)->exists();
+
+            (clone $versions)->whereNull('file_id')->whereNotIn('id', $currentVersionIds)->delete();
+
+            if ($isUsed) {
                 return;
             }
 
+            $file = (new File)->forceFill([...$bytes, 'type' => FileTypeEnum::File, 'mime_type' => $mimeType]);
             app(FileTransformService::class)->clearTransforms($file);
-            Storage::disk($file->disk)->delete($file->storage_path);
-        }));
+
+            if (! Storage::disk($bytes['disk'])->delete($bytes['storage_path'])) {
+                throw new RuntimeException("Obsolete bytes could not be removed from the disk [{$bytes['disk']}]: {$bytes['storage_path']}. Run files:migrate-private-disk to try again.");
+            }
+        });
+    }
+
+    /**
+     * @param  resource|null  $stream
+     */
+    private function write($stream, string $disk, string $path): string
+    {
+        // Also covers a partial write, and an outer transaction that rolls back later.
+        DB::afterRollBack(fn () => Storage::disk($disk)->delete($path));
+
+        try {
+            if ($stream === null || ! Storage::disk($disk)->put($path, $stream)) {
+                throw new RuntimeException("The bytes could not be written to the disk [{$disk}].");
+            }
+        } finally {
+            if (is_resource($stream)) {
+                fclose($stream);
+            }
+        }
+
+        return $path;
     }
 }
