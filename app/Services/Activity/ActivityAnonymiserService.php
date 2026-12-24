@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Activity;
 
+use App\Services\Chat\ChatMentionService;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Carbon;
@@ -38,6 +39,9 @@ final readonly class ActivityAnonymiserService implements AuditAnonymiserContrac
 
     /** Failed sign-ins before 1.6 hold the typed email or username in `identifier`. */
     private const array REUSABLE_VALUE_FIELDS = ['email', 'identifier', 'username'];
+
+    /** The start of a chat message, which can mention the person. */
+    private const string CHAT_PREVIEW_FIELD = 'body_preview';
 
     /** @param list<array{value: string, since: string}> $ownedValues */
     public function __construct(
@@ -163,7 +167,7 @@ final readonly class ActivityAnonymiserService implements AuditAnonymiserContrac
     }
 
     /**
-     * Only known structured fields identify accounts. Keep unrelated free text and network data.
+     * Only known structured fields and mentions identify accounts. Keep unrelated free text and network data.
      *
      * @param  array<array-key, mixed>  $values
      * @param  list<string>  $ownedValues
@@ -189,6 +193,8 @@ final readonly class ActivityAnonymiserService implements AuditAnonymiserContrac
                 if (in_array(self::normalise($value), $ownedValues, true)) {
                     $values[$key] = null;
                 }
+            } elseif ($key === self::CHAT_PREVIEW_FIELD && is_string($value)) {
+                $values[$key] = ChatMentionService::withoutMentionsOf((int) $userId, $value);
             } elseif (is_array($value)) {
                 $values[$key] = $this->scrub($value, $subject, $ownedValues);
             }

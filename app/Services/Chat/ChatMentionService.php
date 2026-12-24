@@ -105,6 +105,16 @@ class ChatMentionService
     }
 
     /**
+     * The text with every mention of one user turned into a mention of nobody (`@[user:0]`), which
+     * the chat shows as a deleted user. Clients of the API also write `@[Name](user:<id>)`. A
+     * preview can end inside a token.
+     */
+    public static function withoutMentionsOf(int $userId, string $text): string
+    {
+        return preg_replace("/@\\[(?:user:{$userId}(?:\\]|\\.\\.\\.$)|[^\\[\\]]*\\]\\(user:{$userId}(?:\\)|\\.\\.\\.$))/", '@[user:0]', $text) ?? $text;
+    }
+
+    /**
      * Mention autocomplete for the thread: matching users, plus readable
      * collections on item chats. Empty when the chat allows no mentions.
      *
