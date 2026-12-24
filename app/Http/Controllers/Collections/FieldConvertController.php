@@ -11,6 +11,7 @@ use App\Http\Requests\Collections\ConvertFieldRequest;
 use App\Jobs\ConvertCollectionFieldJob;
 use App\Models\Collection;
 use App\Models\CollectionField;
+use App\Services\Api\CollectionPermissionEnforcerService;
 use App\Services\Collections\CollectionFieldConvertMatrixService;
 use App\Services\Collections\CollectionFieldConvertService;
 use App\Services\Collections\CollectionFieldStorageShapeService;
@@ -56,8 +57,10 @@ class FieldConvertController extends Controller
         Collection $collection,
         CollectionField $field,
         CollectionFieldConvertService $convert,
+        CollectionPermissionEnforcerService $permissionEnforcer,
     ): JsonResponse|RedirectResponse {
         $this->assertFieldBelongsToCollection($collection, $field);
+        abort_unless($permissionEnforcer->canConvertField($request, $collection, $field->name), 403);
 
         $validated = $request->validated();
         $toType = $validated['type'] instanceof FieldTypeEnum

@@ -67,6 +67,11 @@ class CollectionItemListService
         $sort = is_string($sortParam) ? $sortParam : null;
         $direction = is_string($directionParam) ? $directionParam : null;
 
+        // Without a field the person may read, a board or calendar has nothing to show.
+        if (($listLayout === 'kanban' && $kanbanField === null) || ($listLayout === 'calendar' && $calendarField === null)) {
+            $listLayout = 'table';
+        }
+
         $kanban = null;
         $calendar = null;
         if ($listLayout === 'kanban' && is_string($kanbanField) && $kanbanField !== '') {
@@ -83,7 +88,7 @@ class CollectionItemListService
                 $hasDraft,
                 $inReview,
             );
-            $sortState = $this->itemQueryService->applySort($sortProbe, $collection, $sort, $direction);
+            $sortState = $this->itemQueryService->applySort($sortProbe, $collection, $sort, $direction, request: $request);
             $kanban = $this->buildKanbanBoard(
                 $request,
                 $collection,
@@ -116,6 +121,7 @@ class CollectionItemListService
                 $collection,
                 $sort,
                 $direction,
+                request: $request,
             );
             $calendar = $this->paginateCalendarMonth(
                 $request,
@@ -148,7 +154,7 @@ class CollectionItemListService
                 $hasDraft,
                 $inReview,
             );
-            $sortState = $this->itemQueryService->applySort($query, $collection, $sort, $direction);
+            $sortState = $this->itemQueryService->applySort($query, $collection, $sort, $direction, request: $request);
 
             $paginator = $query->paginate($perPage)->withQueryString();
             $rows = $this->mapItemRows(
@@ -400,7 +406,7 @@ class CollectionItemListService
             ? [$fieldName => ['_null' => true]]
             : [$fieldName => ['_eq' => $columnValue]];
         $this->itemQueryService->applyFilters($query, $collection, $columnFilter, null, $request);
-        $this->itemQueryService->applySort($query, $collection, $sort, $direction);
+        $this->itemQueryService->applySort($query, $collection, $sort, $direction, request: $request);
 
         $paginator = $query->paginate($perPage, ['*'], 'page', $page);
         $rows = $this->mapItemRows(
@@ -467,7 +473,8 @@ class CollectionItemListService
     ): array {
         $field = $collection->fields->firstWhere('name', $fieldName);
         abort_unless(
-            $field instanceof CollectionField && $field->type === FieldTypeEnum::Date,
+            $field instanceof CollectionField && $field->type === FieldTypeEnum::Date
+                && $this->permissionEnforcer->isFieldReadable($request, $collection, $field->name),
             422,
             'field must be a date field.',
         );
@@ -481,7 +488,7 @@ class CollectionItemListService
             $inReview,
         );
         $this->itemQueryService->applyDateFieldRange($query, $field, $from, $to);
-        $this->itemQueryService->applySort($query, $collection, $sort, $direction);
+        $this->itemQueryService->applySort($query, $collection, $sort, $direction, request: $request);
 
         $paginator = $query->paginate($perPage, ['*'], 'page', $page);
         $rows = $this->mapItemRows(
@@ -554,7 +561,8 @@ class CollectionItemListService
             : null;
 
         $candidate = is_string($stored) && $stored !== '' ? $stored : null;
-        $fields = $collection->fields ?? collect();
+        $fields = ($collection->fields ?? collect())
+            ->filter(fn (CollectionField $field): bool => $this->permissionEnforcer->isFieldReadable($request, $collection, $field->name));
 
         if ($candidate !== null) {
             $field = $fields->firstWhere('name', $candidate);
@@ -590,7 +598,8 @@ class CollectionItemListService
             : null;
 
         $candidate = is_string($stored) && $stored !== '' ? $stored : null;
-        $fields = $collection->fields ?? collect();
+        $fields = ($collection->fields ?? collect())
+            ->filter(fn (CollectionField $field): bool => $this->permissionEnforcer->isFieldReadable($request, $collection, $field->name));
 
         if ($candidate !== null) {
             $field = $fields->firstWhere('name', $candidate);

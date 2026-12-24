@@ -68,6 +68,7 @@ use Illuminate\Contracts\Events\Dispatcher;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Events\MigrationsStarted;
+use Illuminate\Foundation\Http\Events\RequestHandled;
 use Illuminate\Http\Client\Factory as HttpFactory;
 use Illuminate\Http\Request;
 use Illuminate\Queue\Console\WorkCommand;
@@ -86,6 +87,7 @@ use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Validation\Rules\Password;
+use Inertia\Inertia;
 use Laravel\Ai\Contracts\ConversationStore;
 use Laravel\Ai\Events\ToolApprovalRequested;
 use Laravel\Ai\Events\ToolApprovalResolved;
@@ -249,6 +251,8 @@ class AppServiceProvider extends ServiceProvider
         $this->registerQueueJobLogContextListeners();
         $this->registerResourceRollbackFence();
         $this->registerSpatieMigrationListener();
+        // Inertia keeps shared props on a singleton: a long-lived worker would show one visitor's props to the next.
+        Event::listen(RequestHandled::class, static fn () => Inertia::flushShared());
         // Default false: parallel Feature tests can briefly unset package config mid-boot.
         if (! config()->boolean('access.resource_grants.enabled', false)) {
             $this->loadMigrationsFrom(base_path('vendor/qiick/laravel-access/database/migrations/resources'));
