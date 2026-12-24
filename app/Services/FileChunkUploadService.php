@@ -79,11 +79,17 @@ class FileChunkUploadService
             throw new \InvalidArgumentException("Invalid chunk index: {$chunkIndex}");
         }
 
-        if (! Storage::disk($this->chunkDisk($fileUpload))->put($this->getChunkPath($uploadId, $chunkIndex), $chunk->getContent())) {
-            throw new \RuntimeException("Chunk {$chunkIndex} could not be stored.");
-        }
+        DB::transaction(function () use ($fileUpload, $uploadId, $chunkIndex, $chunk) {
+            // Parts sent at the same time must not undo each other's progress.
+            $fileUpload = FileUpload::query()->lockForUpdate()->findOrFail($fileUpload->id);
 
-        DB::transaction(function () use ($fileUpload, $chunkIndex) {
+            if (! Storage::disk($this->chunkDisk($fileUpload))->put($this->getChunkPath($uploadId, $chunkIndex), $chunk->getContent())) {
+                // Completing reads this disk first: the rest of a failed write must not stay.
+                Storage::disk($this->chunkDisk($fileUpload))->delete($this->getChunkPath($uploadId, $chunkIndex));
+
+                throw new \RuntimeException("Chunk {$chunkIndex} could not be stored.");
+            }
+
             $chunksInfo = $fileUpload->chunks_info ?? [];
             $chunksInfo[$chunkIndex] = [
                 'uploaded_at' => now()->toIso8601String(),
@@ -132,7 +138,9 @@ class FileChunkUploadService
                     $chunkPath = $this->getChunkPath($uploadId, $i);
                     // Sessions started by an older release kept their chunks on the disk of the file.
                     $chunkContent = Storage::disk($this->chunkDisk($fileUpload))->get($chunkPath)
-                        ?? Storage::disk($fileUpload->disk)->get($chunkPath);
+                        ?? Storage::disk($fileUpload->disk)->get($chunkPath)
+                        // files:migrate-private-disk may have moved it between the two reads.
+                        ?? Storage::disk($this->chunkDisk($fileUpload))->get($chunkPath);
                     if ($chunkContent === null) {
                         throw new \RuntimeException("Chunk {$i} is missing.");
                     }
