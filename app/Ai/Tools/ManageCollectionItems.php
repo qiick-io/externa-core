@@ -222,8 +222,8 @@ class ManageCollectionItems implements Approvable, ClassifiesToolActionsContract
             'item' => [
                 'id' => $item->id,
                 'collection_id' => $item->collection_id,
-                'data' => $this->stripAiItemData(
-                    $collection,
+                'data' => $this->readableAiItemData(
+                    $collection, $item,
                     app(CollectionItemValuesAssemblerService::class)->assemble($item),
                 ),
             ],
@@ -278,7 +278,7 @@ class ManageCollectionItems implements Approvable, ClassifiesToolActionsContract
             'item' => [
                 'id' => $item->id,
                 'collection_id' => $item->collection_id,
-                'data' => $this->stripAiItemData($collection, $data),
+                'data' => $this->readableAiItemData($collection, $item, $data),
             ],
         ], JSON_PRETTY_PRINT) ?: '{}';
     }

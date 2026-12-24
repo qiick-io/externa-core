@@ -59,7 +59,7 @@ final class BatchCollectionItemsService
                 $results[] = [
                     'index' => $index,
                     'ok' => true,
-                    'item' => (new CollectionItemResource($item))->toArray($request),
+                    'item' => (new CollectionItemResource($item))->toWriteResponse($request),
                 ];
                 $succeeded++;
             } catch (Throwable $throwable) {
@@ -112,7 +112,7 @@ final class BatchCollectionItemsService
                 $results[] = [
                     'index' => $index,
                     'ok' => true,
-                    'item' => (new CollectionItemResource($model))->toArray($request),
+                    'item' => (new CollectionItemResource($model))->toWriteResponse($request),
                 ];
                 $succeeded++;
             } catch (Throwable $throwable) {
