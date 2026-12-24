@@ -392,7 +392,7 @@ export default function AdminRoleForm({
     };
 
     return (
-        <AppLayout breadcrumbs={breadcrumbs}>
+        <AppLayout breadcrumbs={breadcrumbs} hasOwnHeading>
             <Head
                 title={
                     isEdit
