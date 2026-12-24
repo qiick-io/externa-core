@@ -2,9 +2,11 @@
 
 declare(strict_types=1);
 
+use App\Actions\Fortify\ResetUserPassword;
 use App\Enums\PermissionEnum;
 use App\Enums\RoleEnum;
 use App\Models\Activity;
+use App\Models\Role;
 use App\Models\User;
 use App\Services\Settings\ProjectSettingsService;
 use App\Services\Settings\SettingsRepositoryService;
@@ -16,6 +18,7 @@ use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rules\Password;
+use Illuminate\Validation\ValidationException;
 
 /*
  * NIST SP 800-63B-4 password policy and the Argon2id rollout.
@@ -116,20 +119,39 @@ it('refuses a wrong password against an Argon2id hash', function () {
     $this->assertGuest();
 });
 
-it('hashes a hash-shaped password from an administrator instead of storing it as given', function () {
+it('refuses a hash-shaped password from an administrator instead of storing it as given', function () {
     $this->seed(PermissionSeeder::class);
     $admin = User::factory()->create();
     $admin->givePermissionTo([PermissionEnum::CanCreateUsers->value, PermissionEnum::CanEditUsers->value]);
     $user = User::factory()->create();
-    $hashShaped = Hash::make('someone else entirely');
+    $stored = $user->password;
 
-    $this->actingAs($admin)->put(route('users.update', $user), ['first_name' => 'Edited', 'password' => $hashShaped]);
+    $this->actingAs($admin)->put(route('users.update', $user), ['first_name' => 'Edited', 'password' => Hash::make('someone else entirely')])
+        ->assertSessionHasErrors('password');
 
-    $stored = $user->refresh()->password;
-    expect($stored)->not->toBe($hashShaped)
-        ->and(Hash::check($hashShaped, $stored))->toBeTrue()
-        ->and(Hash::check('someone else entirely', $stored))->toBeFalse();
+    expect($user->refresh()->password)->toBe($stored);
 });
+
+it('refuses common passwords and the name of the app', function (string $password) {
+    app(SettingsRepositoryService::class)->set(SettingsRepositoryService::SCOPE_PROJECT, 'project', 'app_name', 'Copper Harbour Lanterns');
+    app()->forgetScopedInstances();
+
+    expect(passwordPasses($password))->toBeFalse();
+})->with(['passwordpassword', '123456789012345', 'aaaaaaaaaaaaaaaa', 'Copper-Harbour-Lanterns-2026']);
+
+it('refuses the name and email address of the account the password is for', function (string $password) {
+    $this->seed([PermissionSeeder::class, RoleSeeder::class]);
+    $this->confirmSensitiveRequests();
+    $owner = ['first_name' => 'Marguerite', 'last_name' => 'Vanderbilt', 'email' => 'marguerite.v@example.com'];
+    $admin = User::factory()->create()->assignRole(RoleEnum::SuperAdmin->value);
+    $user = User::factory()->create($owner);
+    $reader = Role::findByName(RoleEnum::Reader->value);
+
+    $this->actingAs($admin)->put(route('users.update', $user), ['password' => $password])->assertSessionHasErrors('password');
+    $this->post(route('users.store'), [...$owner, 'email' => 'MARGUERITE.v@example.com', 'password' => $password, 'role_ids' => [$reader->id]])->assertSessionHasErrors('password');
+    expect(fn () => app(ResetUserPassword::class)->reset($user, ['password' => $password, 'password_confirmation' => $password]))
+        ->toThrow(ValidationException::class);
+})->with(['Marguerite-Vanderbilt-1', 'Marguerite.V@example.com']);
 
 it('refuses a null character instead of failing to hash it', function () {
     $this->seed(PermissionSeeder::class);

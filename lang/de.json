@@ -325,7 +325,6 @@
     "upload files": "Dateien hochladen",
     "edit files": "Dateien bearbeiten",
     "delete files": "Dateien löschen",
-    "Use at least :min characters, up to :max. A few unrelated words make a strong password; you do not need symbols or numbers.": "Verwende mindestens :min Zeichen, höchstens :max. Ein paar Wörter ohne Zusammenhang ergeben ein starkes Passwort; Sonderzeichen oder Ziffern brauchst du nicht.",
     "The selected file is invalid.": "Die ausgewählte Datei ist ungültig.",
     "Select a PNG, JPEG, WebP or ICO image.": "Wähle ein Bild im Format PNG, JPEG, WebP oder ICO aus.",
     "The snapshot for erasure case :case cannot be decrypted.": "Der gespeicherte Stand für den Löschfall :case kann nicht entschlüsselt werden.",
