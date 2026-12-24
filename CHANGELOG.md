@@ -14,13 +14,14 @@ Version source of truth: `composer.json` `version` (mirrored in `package.json`).
 ### Security
 
 - **Deleting accounts.** Deleting an account, alone, in bulk or through the assistant, now needs every permission and grant of that account, as changing it does. Before, a person who may delete users could delete an account with the `admin` role; only super-admins were protected (GHSA-mg2w-956q-69x8).
-- **Hidden items.** Changing or deleting an item outside the caller's permission filter now answers like an item that does not exist: 404 in the REST and GraphQL APIs, batches, the app, MCP and the assistant. Before, the 403 confirmed that the item exists (GHSA-pvc6-rx6c-2qr3).
+- **Hidden items.** Changing or deleting an item outside the caller's permission filter now answers like an item that does not exist: 404 in the REST and GraphQL APIs, batches, the app, MCP and the assistant. Before, the 403 confirmed that the item exists. MCP and the assistant also answer the same for a collection the person cannot reach and one that does not exist (GHSA-pvc6-rx6c-2qr3).
 - **Field names of other collections.** Saving an item checks the access to its collection first. Before, the validation messages told a person without that access which fields the collection has (GHSA-pvc6-rx6c-2qr3).
-- **File names.** File, folder, download and chat attachment names with invisible formatting characters are refused, because such a character can show a file with another extension. Downloads and ZIP archives write `_` for such characters in names stored earlier. Uploading such a name also no longer ends in a server error, and files renamed that way can be moved, copied and made private again (GHSA-qhjc-3x6q-p2x8).
+- **File names.** File, folder, download and chat attachment names with invisible formatting characters are refused, because such a character can show a file with another extension. The extension itself may not contain any invisible character, and the extension of the stored file is checked as well. Downloads and ZIP archives write `_` for such characters in names stored earlier. Uploading such a name also no longer ends in a server error, and files renamed that way can be moved, copied and made private again (GHSA-qhjc-3x6q-p2x8).
 
 ### Upgrade notes
 
 - API clients that read a 403 on `PATCH` or `DELETE` of an item outside their filter now get a 404. See [the upgrade guide](UPGRADING.md#1517).
+- If you run your own web server, make sure that it never runs PHP below `/storage`. The Docker images already prevent this. The upgrade guide has the nginx and Apache settings.
 
 [1.5.17]: https://github.com/qiick-io/externa-core/compare/v1.5.16...v1.5.17
 

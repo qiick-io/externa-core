@@ -59,7 +59,7 @@ trait EnforcesAiCollectionPermissionsTrait
     /**
      * Collection-level gate (role grant, owner ceiling, API key `collection_slugs` / `collections:*` scope).
      *
-     * Read denials answer "not found" so out-of-scope collections stay invisible.
+     * A collection the actor cannot read answers "not found", so out-of-scope collections stay invisible.
      */
     protected function guardAiCollectionAction(
         Collection $collection,
@@ -69,7 +69,7 @@ trait EnforcesAiCollectionPermissionsTrait
             return null;
         }
 
-        return $action === CollectionPermissionActionEnum::Read
+        return $action === CollectionPermissionActionEnum::Read || ! $this->isAiCollectionReadable($collection)
             ? 'Error: Collection not found.'
             : 'Error: This action is unauthorized for the collection.';
     }
@@ -164,6 +164,19 @@ trait EnforcesAiCollectionPermissionsTrait
         return $this->aiCollectionGate()->allows('view', [$item, $collection])
             ? null
             : 'Error: Item not found.';
+    }
+
+    /**
+     * Collection grant and item filter for an action on one item. An item the actor cannot read
+     * answers like a missing one, also when the whole collection is out of reach.
+     */
+    protected function guardAiItemAction(Collection $collection, CollectionItem $item, CollectionPermissionActionEnum $action): ?string
+    {
+        $error = $this->guardAiCollectionAction($collection, $action);
+
+        return $error === null
+            ? $this->guardAiItemWritable($collection, $item, $action === CollectionPermissionActionEnum::Delete ? 'delete' : 'update')
+            : ($this->guardAiItemReadable($collection, $item) ?? $error);
     }
 
     /** @param  'update'|'delete'  $ability */

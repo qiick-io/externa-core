@@ -34,14 +34,14 @@ final class ForbiddenUploadExtensionService
 
     public static function isHardFloor(string $fileName): bool
     {
-        $extension = strtolower(pathinfo($fileName, PATHINFO_EXTENSION));
+        $extension = SafeUploadMimeService::extensionOf($fileName);
 
         return $extension !== '' && in_array($extension, self::HARD_FLOOR, true);
     }
 
     public static function isSvgExtension(string $fileName): bool
     {
-        $extension = strtolower(pathinfo($fileName, PATHINFO_EXTENSION));
+        $extension = SafeUploadMimeService::extensionOf($fileName);
 
         return $extension !== '' && in_array($extension, UploadAllowlistService::SVG_EXTENSIONS, true);
     }

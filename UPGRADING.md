@@ -9,16 +9,42 @@ This patch makes no schema, configuration or dependency changes. From 1.5.16, de
 
 **Deleting accounts (GHSA-mg2w-956q-69x8).** A person can delete an account, also permanently, only when they hold every permission and grant of that account. Changing an account already worked this way. If a support role deletes accounts that have more access than the role itself, use a super-admin account for that. A bulk action with one account out of reach changes nothing.
 
-**API clients (GHSA-pvc6-rx6c-2qr3).** `PATCH` and `DELETE` on an item outside the filter of the key, or of public access, answer 404 instead of 403, like `GET` does. In a batch, such an entry has the status 404 and the message "Item not found." An item the caller may read but not change still answers 403.
+**API clients (GHSA-pvc6-rx6c-2qr3).** `PATCH` and `DELETE` on an item outside the filter of the key, or of public access, answer 404 instead of 403, like `GET` does. In a batch, such an entry has the status 404 and the message "Item not found." An item the caller may read but not change still answers 403. The GraphQL mutations `updateItem` and `deleteItem` change in the same way.
 
-**File names (GHSA-qhjc-3x6q-p2x8).** Names with invisible formatting characters are refused, for example U+202E and U+200B. The joiners U+200C and U+200D stay allowed, because emoji and several scripts need them. Names stored earlier do not change in the file manager. To find them, run this read-only check in `php artisan tinker` and rename what it prints:
+**File names (GHSA-qhjc-3x6q-p2x8).** Names with invisible formatting characters are refused, for example U+202E and U+200B. The joiners U+200C and U+200D stay allowed, because emoji and several scripts need them. The extension itself may not contain any invisible character. Names stored earlier do not change in the file manager. To find them, run this read-only check in `php artisan tinker` and change what it prints:
 
 ```php
 foreach (App\Models\File::withTrashed()->lazyById() as $file) {
-    if (App\Services\Files\SafeFileNameService::displayName($file->name) !== $file->name) {
-        echo $file->id, ' ', json_encode($file->name), PHP_EOL;
+    foreach (array_filter([$file->name, $file->download_name]) as $name) {
+        if (App\Services\Files\SafeFileNameService::displayName($name) !== $name) {
+            echo $file->id, ' ', json_encode($name), PHP_EOL;
+        }
     }
 }
+```
+
+**Web server: uploaded files must never run as code.** Externa refuses uploads such as `.php` and `.html`, and the web server should be the second barrier. The Docker images already do this: their nginx serves `/storage` as static files only, with a `Content-Security-Policy: sandbox` header. If you run your own web server, check that it does the same. A common nginx setup passes every path that ends in `.php` to PHP, also below `/storage`.
+
+For nginx, add this block. The `^~` keeps the `\.php$` location from matching:
+
+```nginx
+location ^~ /storage/ {
+    add_header X-Content-Type-Options "nosniff" always;
+    add_header Content-Security-Policy "sandbox; default-src 'none'; img-src 'self' data:; media-src 'self'; style-src 'none'; script-src 'none'; object-src 'none'; base-uri 'none'" always;
+    try_files $uri =404;
+}
+```
+
+For Apache 2.4, add this to the virtual host (it needs `mod_headers`):
+
+```apache
+<Location "/storage/">
+    Header always set X-Content-Type-Options "nosniff"
+    Header always set Content-Security-Policy "sandbox; default-src 'none'; img-src 'self' data:; media-src 'self'"
+</Location>
+<LocationMatch "(?i)^/storage/.*\.(php[0-9]?|phtml|phar|pht)(/|$)">
+    Require all denied
+</LocationMatch>
 ```
 
 ## 1.5.16

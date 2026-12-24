@@ -96,8 +96,7 @@ it('fails closed for an ACL user without rules on the collection', function (): 
     $gate = Gate::forUser($this->filteredUser);
 
     expect($gate->allows('view', [$page, $pages]))->toBeFalse()
-        ->and($gate->inspect('update', [$page, $pages])->message())
-        ->toBe('This action is unauthorized for the collection.');
+        ->and($gate->inspect('update', [$page, $pages])->status())->toBe(404);
 });
 
 it('answers an item of another collection as not found', function (): void {

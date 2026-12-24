@@ -147,8 +147,7 @@ trait DelegatesToRegistryMcpToolTrait
                 return 'Error: Item not found.';
             }
 
-            return $this->guardAiCollectionAction($collection, CollectionPermissionActionEnum::Update)
-                ?? $this->guardAiItemWritable($collection, $item);
+            return $this->guardAiItemAction($collection, $item, CollectionPermissionActionEnum::Update);
         }
 
         $collection = Collection::query()->find((int) ($arguments['collection_id'] ?? 0));
