@@ -7,11 +7,15 @@ use App\Models\Activity;
 use App\Models\Chat;
 use App\Models\CollectionItemChatMessage;
 use App\Models\ErasureRequest;
+use App\Models\Role;
 use App\Models\User;
 use App\Models\UserGroup;
+use App\Notifications\ItemApprovalNotification;
+use App\Notifications\ItemChatNotification;
 use App\Services\Auth\SignInIdentifierService;
 use Database\Seeders\PermissionSeeder;
 use Database\Seeders\RoleSeeder;
+use Illuminate\Support\Facades\DB;
 use Qiick\Oidc\Data\LogoutTokenData;
 use Qiick\Oidc\Models\OidcLogoutRevocation;
 use Qiick\Oidc\Models\UserIdentity;
@@ -53,6 +57,29 @@ it('erases identifying attributes from the activity history of a deleted account
         ->and($otherEntry->refresh()->description)->toBe('Approval of posts finalised')
         ->and($otherEntry->properties?->get('ip'))->toBe('192.0.2.1');
     $this->assertDatabaseHas('erasure_requests', ['status' => 'completed', 'subject' => null]);
+});
+
+it('deletes notifications of other people that quote an erased account', function (): void {
+    $member = User::factory()->create(['first_name' => 'Ada', 'last_name' => 'Lang']);
+    $colleague = User::factory()->create(['first_name' => 'Ada', 'last_name' => 'Langer']);
+    $thread = Chat::factory()->create();
+    $messageBy = fn (User $author): int => CollectionItemChatMessage::query()->create(['chat_id' => $thread->id, 'user_id' => $author->id, 'body' => 'Call me'])->id;
+    $chat = fn (User $author): ItemChatNotification => new ItemChatNotification($thread->id, null, null, $messageBy($author), $author->name, 'Call me', true);
+    $approval = fn (User $actor, string $collection, bool $isFromEarlierRelease = false): ItemApprovalNotification => new ItemApprovalNotification(
+        'rejected', 1, $collection, 1, $actor->name, 'Too long', $isFromEarlierRelease ? null : $actor->public_id,
+    );
+    foreach ([$member, $colleague] as $actor) {
+        foreach ([$chat($actor), $approval($actor, "Posts by {$member->name}"), $approval($actor, 'Pages', true)] as $notification) {
+            $this->administrator->notifyNow($notification);
+        }
+    }
+    $member->delete();
+
+    $this->actingAs($this->administrator)->delete(route('users.force-delete', $member))->assertRedirect();
+
+    $kept = DB::table('notifications')->pluck('data')->map(fn (string $data): array => json_decode($data, true));
+    expect($kept)->toHaveCount(3)
+        ->and($kept->every(fn (array $data): bool => str_contains($data['title'].$data['body'], $colleague->name)))->toBeTrue();
 });
 
 it('keeps the hashed identifier of failed sign-ins when an account is erased', function (): void {
@@ -100,6 +127,24 @@ it('allows a recently confirmed member to download their own profile and message
     expect($export['profile']['email'])->toBe($member->email)
         ->and($export['profile'])->not->toHaveKey('password')
         ->and(array_column($export['chat_messages'], 'body'))->toBe(['My note']);
+});
+
+it('exports the roles and groups of the member only', function (): void {
+    $member = User::factory()->create();
+    $member->assignRole(Role::factory()->create(['name' => 'translator']));
+    $group = UserGroup::factory()->create(['name' => 'Milan office']);
+    $group->users()->attach([$member->id, $this->administrator->id]);
+    UserGroup::factory()->create(['name' => 'Rome office'])->users()->attach($this->administrator->id);
+
+    $response = $this->actingAs($member)
+        ->withSession(['auth.password_confirmed_at' => now()->unix()])
+        ->get('/settings/profile/export')->assertOk();
+
+    $export = json_decode($response->streamedContent(), true, flags: JSON_THROW_ON_ERROR);
+    expect($export['roles'])->toBe(['translator'])
+        ->and($export['groups'])->toHaveCount(1)
+        ->and($export['groups'][0]['name'])->toBe('Milan office')
+        ->and($export['groups'][0]['created_at'])->not->toBeNull();
 });
 
 /** A linked SSO identity and a logout the identity provider sent for it. */

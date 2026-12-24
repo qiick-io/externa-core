@@ -294,6 +294,14 @@ it('matches import rows only on readable fields and items', function (): void {
         ->toMatchArray(['created' => 2, 'updated' => 0, 'skipped' => 0]);
 });
 
+it('names only readable fields when no import column matches', function (): void {
+    $collection = hiddenTitleItem($this->role)->collection;
+    $this->actingAs($this->user);
+
+    expect(hiddenImport($this->user, "!!!\nvalue\n", ['collection_id' => $collection->id]))
+        ->toContain('No columns match the collection fields (summary)');
+});
+
 it('counts only readable items in assistant answers', function (): void {
     $item = hiddenTitleItem($this->role);
     CollectionPermission::query()->get()->each->update(['rules' => ['item_filter' => ['logic' => 'and', 'rules' => [['field' => 'summary', 'operator' => 'equals', 'value' => 'mine']]]]]);
