@@ -15,6 +15,7 @@ use App\Http\Middleware\EnsureUserHasPermissionMiddleware;
 use App\Http\Middleware\FenceResourceRollbackMiddleware;
 use App\Http\Middleware\HandleAppearance;
 use App\Http\Middleware\HandleInertiaRequests;
+use App\Http\Middleware\IgnoreArrayQueryParametersMiddleware;
 use App\Http\Middleware\RequireVerifiedEmailForFactorEnrollmentMiddleware;
 use App\Http\Middleware\ResolveApiAccessMiddleware;
 use App\Http\Middleware\SelectMemberOrganisationMiddleware;
@@ -91,6 +92,7 @@ $application = Application::configure(basePath: dirname(__DIR__))
 
         $middleware->api(prepend: [FenceResourceRollbackMiddleware::class]);
         $middleware->web(prepend: [FenceResourceRollbackMiddleware::class], append: [
+            IgnoreArrayQueryParametersMiddleware::class,
             'active-browser-user',
             'auth.session',
             HandleAppearance::class,
