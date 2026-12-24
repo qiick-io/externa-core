@@ -3193,6 +3193,7 @@
             "editTitle": "Modifica gruppo",
             "description": "Associa ruoli Spatie a questo gruppo affinché i membri ereditino i permessi di amministrazione e le ACL di collezioni/file legate a quei ruoli. Per gruppi numerosi preferisci i gruppi invece di assegnare i ruoli utente per utente.",
             "descriptionLabel": "Descrizione",
+            "membersFailed": "Impossibile caricare i membri. Il salvataggio li lascia invariati.",
             "rolesHint": "I membri ereditano i permessi Spatie e le matrici di accesso a collezioni/file di questi ruoli.",
             "users": "Utenti",
             "create": "Crea gruppo",

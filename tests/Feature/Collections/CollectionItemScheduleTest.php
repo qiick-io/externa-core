@@ -1,5 +1,6 @@
 <?php
 
+use App\Console\Commands\ProcessCollectionItemSchedulesCommand;
 use App\Enums\FieldTypeEnum;
 use App\Enums\PermissionEnum;
 use App\Http\Requests\Collections\ScheduleCollectionItemRequest;
@@ -17,6 +18,7 @@ use App\Services\Settings\ProjectSettingsService;
 use App\Services\Settings\SettingsRepositoryService;
 use App\Services\Webhooks\OutboundWebhookCatalogService;
 use Database\Seeders\PermissionSeeder;
+use Illuminate\Console\CacheCommandMutex;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
@@ -57,6 +59,25 @@ test('schedule publish promotes draft when due via artisan command', function ()
     expect($item->draft_data)->toBeNull();
     expect($item->publish_at)->toBeNull();
     expect(app(CollectionItemValuesAssemblerService::class)->assemble($item)['title'])->toBe('soon');
+});
+
+test('a second schedule run stops while another one is working', function () {
+    $collection = Collection::factory()->create(['versioning' => true]);
+    $item = $collection->items()->create(['draft_data' => ['title' => 'soon'], 'publish_at' => now()->subMinute()]);
+    $command = app(ProcessCollectionItemSchedulesCommand::class);
+    $mutex = app(CacheCommandMutex::class);
+
+    expect($mutex->create($command))->toBeTrue();
+    $this->artisan('collections:process-schedules')->expectsOutputToContain('already running')->assertSuccessful();
+    expect($item->refresh()->publish_at)->not->toBeNull();
+
+    $mutex->forget($command);
+    $this->artisan('collections:process-schedules')->assertSuccessful();
+    expect($item->refresh()->publish_at)->toBeNull()
+        ->and($item->schedule_error)->toBeNull();
+
+    // The lock is released after a run.
+    expect($mutex->create($command))->toBeTrue();
 });
 
 test('cancel schedule clears publish_at before due', function () {

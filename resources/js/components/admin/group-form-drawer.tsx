@@ -1,6 +1,6 @@
 import { FormValidationFocus } from '@/hooks/use-focus-first-invalid';
 import { useForm } from '@inertiajs/react';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { RoleMultiSelect } from '@/components/admin/role-multi-select';
 import { UserMultiSelect } from '@/components/admin/user-multi-select';
@@ -23,6 +23,7 @@ import {
 } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { useRegisterUnsavedChanges } from '@/hooks/use-unsaved-changes';
+import { requestJson } from '@/lib/http';
 import { STRING_LIMITS } from '@/lib/string-limits';
 import groups from '@/routes/groups';
 import type { AdminGroupRow } from '@/types/admin';
@@ -57,6 +58,11 @@ export function GroupFormDrawer({
 }: GroupFormDrawerProps) {
     const { t } = useTranslation();
     const form = useForm({ ...EMPTY_GROUP_FORM });
+    const [members, setMembers] = useState<{
+        groupId: number;
+        users?: NonNullable<AdminGroupRow['users']>;
+        error?: string;
+    } | null>(null);
 
     useRegisterUnsavedChanges({
         scope: 'drawer',
@@ -79,8 +85,7 @@ export function GroupFormDrawer({
                 name: editing.name,
                 description: editing.description ?? '',
                 role_ids: editing.role_ids ?? editing.roles.map((r) => r.id),
-                user_ids:
-                    editing.user_ids ?? editing.users?.map((u) => u.id) ?? [],
+                user_ids: [] as number[],
             };
             form.setData(payload);
             form.setDefaults({ ...payload });
@@ -92,7 +97,58 @@ export function GroupFormDrawer({
         // oxlint-disable-next-line react-hooks/exhaustive-deps -- reset only when the drawer opens or the edited group changes; Inertia useForm identity changes every render
     }, [editing, open]);
 
+    // The list carries a few members per group, so the form loads all of them. Until then the
+    // picker is disabled and a save leaves the members out, which keeps them as they are.
+    useEffect(() => {
+        if (!open || !editing) {
+            return;
+        }
+
+        const controller = new AbortController();
+
+        requestJson<{ data: AdminGroupRow }>(
+            groups.show.url(editing.id),
+            {
+                headers: { Accept: 'application/json' },
+                signal: controller.signal,
+            },
+            t('groups.form.membersFailed'),
+        )
+            .then(({ data }) => {
+                const users = data.users ?? [];
+                const userIds = users.map((user) => user.id);
+                form.setData('user_ids', userIds);
+                form.setDefaults('user_ids', userIds);
+                setMembers({ groupId: editing.id, users });
+            })
+            .catch((error: unknown) => {
+                if (!controller.signal.aborted) {
+                    setMembers({
+                        groupId: editing.id,
+                        error:
+                            error instanceof Error
+                                ? error.message
+                                : t('groups.form.membersFailed'),
+                    });
+                }
+            });
+
+        return () => {
+            controller.abort();
+            setMembers(null);
+        };
+        // oxlint-disable-next-line react-hooks/exhaustive-deps -- load once per opened group; useForm and t change identity on every render
+    }, [editing, open]);
+
+    const loadedMembers =
+        editing && members?.groupId === editing.id ? members.users : undefined;
+    const areMembersReady = !editing || loadedMembers !== undefined;
+
     const submit = (): void => {
+        form.transform(({ user_ids, ...data }) =>
+            areMembersReady ? { ...data, user_ids } : data,
+        );
+
         const opts = {
             preserveScroll: true,
             onSuccess: () => {
@@ -234,12 +290,17 @@ export function GroupFormDrawer({
                                 onChange={(user_ids) =>
                                     form.setData('user_ids', user_ids)
                                 }
-                                initialUsers={editing?.users}
-                                disabled={readOnly}
+                                initialUsers={loadedMembers}
+                                placeholder={
+                                    areMembersReady || members?.error
+                                        ? undefined
+                                        : t('common.loading')
+                                }
+                                disabled={readOnly || !areMembersReady}
                                 aria-label={t('groups.form.users')}
                             />
                             <FieldError id="group-user-ids-error">
-                                {form.errors.user_ids}
+                                {form.errors.user_ids ?? members?.error}
                             </FieldError>
                         </Field>
                     </FieldGroup>
