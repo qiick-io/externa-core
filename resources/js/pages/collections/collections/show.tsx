@@ -110,7 +110,8 @@ export default function CollectionsShow({
                         values={{ slug: collection.slug }}
                         components={{
                             mono: <span className="font-mono" />,
-                            link: (
+                            // Not `link`: that is a void HTML element, so its text would be dropped.
+                            fieldsLink: (
                                 <Link
                                     className="text-primary underline-offset-4 hover:underline"
                                     href={FieldController.index.url(

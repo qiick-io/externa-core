@@ -3,14 +3,17 @@
 namespace App\Ai\Tools;
 
 use App\Ai\Concerns\ChecksAiPermissionsTrait;
+use App\Ai\Concerns\EnforcesAiCollectionPermissionsTrait;
 use App\Ai\Concerns\LogsAiToolUseTrait;
 use App\Ai\Concerns\RequiresDestructiveApprovalTrait;
 use App\Ai\Support\SafeRemoteUrlValidator;
 use App\Contracts\Ai\ClassifiesToolActionsContract;
+use App\Enums\CollectionPermissionActionEnum;
 use App\Enums\PermissionEnum;
 use App\Models\AiSyncSource;
 use App\Models\Collection;
 use App\Services\Ai\AiToolArgumentAllowlistService;
+use App\Services\Api\CollectionPermissionEnforcerService;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Illuminate\Database\QueryException;
 use Laravel\Ai\Contracts\Approvable;
@@ -24,6 +27,7 @@ use Stringable;
 class ManageAiSyncSources implements Approvable, ClassifiesToolActionsContract, Tool
 {
     use ChecksAiPermissionsTrait;
+    use EnforcesAiCollectionPermissionsTrait;
     use LogsAiToolUseTrait;
     use RequiresDestructiveApprovalTrait;
 
@@ -125,6 +129,15 @@ class ManageAiSyncSources implements Approvable, ClassifiesToolActionsContract, 
 
         if ($collection === null) {
             return 'Error: Collection not found.';
+        }
+
+        // Each run checks the rows again as this user, new fields and upserts included.
+        if (! app(CollectionPermissionEnforcerService::class)->allowsWithinCollectionGrants(
+            $this->aiPermissionRequest(),
+            $collection,
+            CollectionPermissionActionEnum::Create,
+        )) {
+            return 'Error: This action is unauthorized for the collection.';
         }
 
         $source = AiSyncSource::query()->create([

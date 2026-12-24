@@ -139,7 +139,9 @@ test('csv import infers number and boolean fields and dry run writes nothing', f
 test('csv upsert updates an existing item', function () {
     $user = grantAiPermissions(User::factory()->create(), [
         PermissionEnum::CanUseAi->value,
+        PermissionEnum::CanShowCollections->value,
         PermissionEnum::CanCreateCollections->value,
+        PermissionEnum::CanEditCollections->value,
     ]);
     $this->actingAs($user);
 
@@ -170,7 +172,9 @@ test('csv upsert updates an existing item', function () {
 test('remote json dry run writes nothing and upsert updates existing item', function () {
     $user = grantAiPermissions(User::factory()->create(), [
         PermissionEnum::CanUseAi->value,
+        PermissionEnum::CanShowCollections->value,
         PermissionEnum::CanCreateCollections->value,
+        PermissionEnum::CanEditCollections->value,
     ]);
     $this->actingAs($user);
     Http::fake([

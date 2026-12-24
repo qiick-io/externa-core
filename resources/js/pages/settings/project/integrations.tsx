@@ -61,10 +61,6 @@ export default function ProjectIntegrationsSettingsPage({
         <AppLayout breadcrumbs={breadcrumbs}>
             <Head title={t('settings.project.integrationsNav.head')} />
 
-            <h1 className="sr-only">
-                {t('settings.project.integrationsNav.head')}
-            </h1>
-
             <SettingsLayout>
                 <McpOAuthSection {...mcpOAuth} />
                 <Form
