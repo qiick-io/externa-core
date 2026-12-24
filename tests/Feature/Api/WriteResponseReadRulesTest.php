@@ -130,6 +130,16 @@ it('answers an assistant write without the values of an unreadable item', functi
     expect(storedNote($this->draft))->toBe('four');
 });
 
+it('shows no values to an assistant user who may edit but not show collections', function (): void {
+    $editor = User::factory()->create();
+    $editor->givePermissionTo(PermissionEnum::CanEditCollections->value);
+    $this->actingAs($editor);
+
+    $result = json_decode((string) (new ManageCollectionItems)->handle(new ToolRequest(['action' => 'update', 'item_id' => $this->draft->id, 'data_json' => '{"note": "five"}'])), true);
+
+    expect($result)->toMatchArray(['ok' => true])->and($result['item']['data'])->toBe([])->and(storedNote($this->draft))->toBe('five');
+});
+
 it('decides by the item as the write leaves it, and keeps the field rules', function (): void {
     $this->withToken(writeResponseToken($this->user, $this->posts));
 
