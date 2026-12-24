@@ -215,12 +215,28 @@ class FileStorageService
 
                 $part = $public->get($path);
 
-                // Renamed when complete: the rest of a failed write must not pass for the part.
-                if ($part === null || ! $private->put("{$path}.incomplete", $part) || ! $private->move("{$path}.incomplete", $path)) {
+                if ($part === null || ! $this->putWhole($private, $path, $part)) {
                     throw new RuntimeException("The unfinished upload {$path} could not be moved to the private disk.");
                 }
             }
         });
+    }
+
+    /**
+     * Write to a temporary path and rename it when it is complete: a failed write neither damages
+     * what the path already holds nor passes for a good object. For local disks.
+     */
+    public function putWhole(Filesystem $disk, string $path, string $contents): bool
+    {
+        $incomplete = "{$path}.incomplete";
+
+        if ($disk->put($incomplete, $contents) && $disk->move($incomplete, $path)) {
+            return true;
+        }
+
+        $disk->delete($incomplete);
+
+        return false;
     }
 
     /**
