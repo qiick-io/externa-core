@@ -37,6 +37,6 @@ final class CreateItem
 
         $item->load(['collection' => fn ($q) => $q->with(['fields' => fn ($fq) => $fq->ordered()])]);
 
-        return $this->withGraphqlTimestamps((new CollectionItemResource($item))->toArray($request));
+        return $this->withGraphqlTimestamps((new CollectionItemResource($item))->toWriteResponse($request));
     }
 }

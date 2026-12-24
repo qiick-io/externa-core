@@ -325,12 +325,6 @@ parameters:
 			path: app/Http/Controllers/Chat/ChatHubController.php
 
 		-
-			message: '#^Parameter \#1 \$rows of method App\\Http\\Controllers\\Chat\\ChatRecipientOptionController\:\:paginateRows\(\) expects list\<array\<string, mixed\>\>, array\<int, array\{type\: string, id\: int, name\: string, email\: string, first_name\: string, last_name\: string\}\|array\{type\: string, id\: int, name\: string\}\> given\.$#'
-			identifier: argument.type
-			count: 1
-			path: app/Http/Controllers/Chat/ChatRecipientOptionController.php
-
-		-
 			message: '#^Parameter \#2 \$ids of method App\\Actions\\Collections\\ReorderCollectionFieldsAction\:\:execute\(\) expects list\<int\>, array\<int\> given\.$#'
 			identifier: argument.type
 			count: 1
@@ -500,12 +494,6 @@ parameters:
 
 		-
 			message: '#^Method App\\Services\\Chat\\ChatMentionService\:\:mentionCollections\(\) should return list\<array\{id\: int, name\: string\}\> but returns array\<int, array\{id\: int, name\: string\}\>\.$#'
-			identifier: return.type
-			count: 1
-			path: app/Services/Chat/ChatMentionService.php
-
-		-
-			message: '#^Method App\\Services\\Chat\\ChatMentionService\:\:mentionUsers\(\) should return list\<array\{id\: int, name\: string, email\: string\}\> but returns array\<int, array\{id\: int, name\: string, email\: string\}\>\.$#'
 			identifier: return.type
 			count: 1
 			path: app/Services/Chat/ChatMentionService.php
@@ -779,30 +767,6 @@ parameters:
 			identifier: return.type
 			count: 1
 			path: app/Services/Files/FileMetadataService.php
-
-		-
-			message: '#^Parameter \#1 \$paths of method Illuminate\\Filesystem\\FilesystemAdapter\:\:delete\(\) expects array\|string, string\|false given\.$#'
-			identifier: argument.type
-			count: 2
-			path: app/Services/Files/FileUploadService.php
-
-		-
-			message: '#^Parameter \#2 \$path of method App\\Services\\Files\\FileUploadService\:\:extractImageMeta\(\) expects string, string\|false given\.$#'
-			identifier: argument.type
-			count: 2
-			path: app/Services/Files/FileUploadService.php
-
-		-
-			message: '#^Parameter \#2 \$path of method App\\Services\\Files\\FileUploadService\:\:imageMetaContent\(\) expects string, string\|false given\.$#'
-			identifier: argument.type
-			count: 2
-			path: app/Services/Files/FileUploadService.php
-
-		-
-			message: '#^Parameter \#2 \$storagePath of method App\\Services\\Files\\FileUploadService\:\:resolveOrCreateVersion\(\) expects string, string\|false given\.$#'
-			identifier: argument.type
-			count: 2
-			path: app/Services/Files/FileUploadService.php
 
 		-
 			message: '#^If condition is always false\.$#'

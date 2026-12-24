@@ -193,7 +193,7 @@ export type ChatDirectoryRow =
           type: 'user';
           id: number;
           name: string;
-          email: string;
+          email?: string;
           first_name: string;
           last_name: string;
       }
