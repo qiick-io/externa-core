@@ -131,3 +131,6 @@ require __DIR__.'/settings.php';
 require __DIR__.'/collections.php';
 require __DIR__.'/ai.php';
 require __DIR__.'/chat.php';
+
+// RenderNotFoundResponse answers unknown URLs with this route: the web middleware tells it who is signed in.
+Route::get('not-found', fn () => abort(404))->name('not-found');

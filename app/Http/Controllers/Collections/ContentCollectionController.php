@@ -144,6 +144,7 @@ class ContentCollectionController extends Controller
         return Inertia::render('collections/collections/show', [
             'collection' => $collection,
             'singletonRawData' => $singletonRawData,
+            'singletonUpdatedAt' => $first?->updated_at?->toIso8601String(),
             'relatedCollections' => $this->collectionItemOptionsService->collectionsForSelect($request),
             'fieldGrants' => $this->permissionEnforcer->fieldGrantsForForm($request, $collection),
         ]);

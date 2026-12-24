@@ -113,8 +113,6 @@ export default function ProjectFilesSettingsPage({
         <AppLayout breadcrumbs={breadcrumbs}>
             <Head title={t('settings.project.filesNav.head')} />
 
-            <h1 className="sr-only">{t('settings.project.filesNav.head')}</h1>
-
             <SettingsLayout>
                 <Form
                     {...ProjectFilesSettingsController.update.form()}

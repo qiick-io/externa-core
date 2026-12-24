@@ -76,7 +76,7 @@ final class CreateCollectionItemAction
             );
 
             return $item->fresh() ?? $item;
-        });
+        }, attempts: UpdateCollectionItemAction::TRANSACTION_ATTEMPTS);
     }
 
     /**
