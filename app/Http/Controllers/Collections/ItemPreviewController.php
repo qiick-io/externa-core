@@ -52,14 +52,11 @@ class ItemPreviewController extends Controller
 
         // Resolved first: the preview turns the request into one of the previewed role.
         $viewerFields = $this->permissionEnforcer->fieldGrantsForForm($request, $collection);
-        $preview = $this->itemRolePreviewService->preview($request, $collection, $item, $role);
+        $viewerReadableKeys = $viewerFields === null
+            ? null
+            : array_keys(array_filter($viewerFields, static fn (array $flags): bool => $flags['read']));
 
-        // A role can see fields the viewer cannot; the preview must not reveal them.
-        if ($viewerFields !== null && is_array($preview['data'])) {
-            $preview['data'] = array_intersect_key($preview['data'], array_filter($viewerFields, static fn (array $flags): bool => $flags['read']));
-        }
-
-        return response()->json($preview);
+        return response()->json($this->itemRolePreviewService->preview($request, $collection, $item, $role, $viewerReadableKeys));
     }
 
     /**
