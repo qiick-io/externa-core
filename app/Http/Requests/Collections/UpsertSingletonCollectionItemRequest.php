@@ -7,6 +7,7 @@ use App\Http\Requests\Concerns\AuthorizesWithPermissionTrait;
 use App\Models\Collection;
 use App\Services\Collections\CollectionItemDataRuleBuilderService;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Validator;
 
 /**
@@ -17,11 +18,16 @@ class UpsertSingletonCollectionItemRequest extends FormRequest
     use AuthorizesWithPermissionTrait;
 
     /**
-     * Authorization is enforced by collection route middleware.
+     * The global permission, then the grant for creating or changing the content, whichever applies.
      */
     public function authorize(): bool
     {
         $this->authorizePermission(PermissionEnum::CanEditCollections->value);
+
+        /** @var Collection $collection */
+        $collection = $this->route('collection');
+        // Before validation, so its messages reveal nothing; the action checks again under a lock.
+        Gate::forUser($this->user())->authorize('saveSingletonContent', [$collection, $collection->items()->first()]);
 
         return true;
     }
@@ -38,12 +44,15 @@ class UpsertSingletonCollectionItemRequest extends FormRequest
 
         $creating = $collection->items()->doesntExist();
 
-        return app(CollectionItemDataRuleBuilderService::class)->rules(
-            $collection,
-            $creating,
-            null,
-            is_array($this->input('data')) ? $this->input('data') : [],
-        );
+        return [
+            'expected_updated_at' => ['sometimes', 'nullable', 'date'],
+            ...app(CollectionItemDataRuleBuilderService::class)->rules(
+                $collection,
+                $creating,
+                null,
+                is_array($this->input('data')) ? $this->input('data') : [],
+            ),
+        ];
     }
 
     /**

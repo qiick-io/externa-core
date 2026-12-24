@@ -62,8 +62,6 @@ export default function ProjectContentSettingsPage({ project }: Props) {
         <AppLayout breadcrumbs={breadcrumbs}>
             <Head title={t('settings.project.contentNav.head')} />
 
-            <h1 className="sr-only">{t('settings.project.contentNav.head')}</h1>
-
             <SettingsLayout>
                 <Form
                     {...ProjectContentSettingsController.update.form()}

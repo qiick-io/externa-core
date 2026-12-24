@@ -131,7 +131,9 @@ class CollectionItemOptionsService
         int $perPage = 20,
         ?Request $readableBy = null,
     ): LengthAwarePaginator {
+        // The label needs the item's values; without eager loading each row runs three queries.
         $query = CollectionItem::query()
+            ->with(['collection.fields', 'fieldValues'])
             ->where('collection_id', $relatedCollection->id)
             ->latest('id');
 
@@ -312,14 +314,20 @@ class CollectionItemOptionsService
     }
 
     /**
+     * The collections the actor may read.
+     *
      * @return list<array{id: int, name: string, slug: string}>
      */
-    public function collectionsForSelect(): array
+    public function collectionsForSelect(Request $readableBy): array
     {
+        $permissions = app(CollectionPermissionEnforcerService::class);
+
         return Collection::query()
             ->active()
             ->ordered()
             ->get(['id', 'name', 'slug'])
+            ->filter(fn (Collection $collection): bool => $permissions->isCollectionReadable($readableBy, $collection))
+            ->values()
             ->map(fn (Collection $collection): array => [
                 'id' => $collection->id,
                 'name' => $collection->name,
