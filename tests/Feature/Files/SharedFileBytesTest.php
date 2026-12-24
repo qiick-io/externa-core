@@ -4,14 +4,15 @@ declare(strict_types=1);
 
 use App\Enums\PermissionEnum;
 use App\Models\File;
+use App\Models\FileVersion;
 use App\Models\User;
 use App\Services\FileService;
 use App\Services\Webhooks\OutboundWebhookDispatcherService;
 use Database\Seeders\PermissionSeeder;
-use Illuminate\Contracts\Filesystem\Filesystem;
 use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 
 beforeEach(function () {
@@ -22,10 +23,75 @@ beforeEach(function () {
     $this->actingAs(User::factory()->create());
 });
 
+/** Replaces a fake disk by one that refuses the given operation. */
+function failingDisk(string $disk, string $operation): void
+{
+    $failing = Mockery::mock(Storage::disk($disk))->makePartial();
+    $failing->shouldReceive($operation)->andReturn(false);
+    Storage::set($disk, $failing);
+}
+
 function uploadWithContent(string $name, string $content, ?int $parentId = null): File
 {
     return app(FileService::class)->uploadFile(UploadedFile::fake()->createWithContent($name, $content), $parentId, 'assets');
 }
+
+test('permanently deleting one upload keeps the bytes of an identical one', function () {
+    $older = uploadWithContent('older.txt', 'same content');
+    $newer = uploadWithContent('newer.txt', 'same content');
+    expect($newer->storage_path)->toBe($older->storage_path);
+
+    app(FileService::class)->forceDelete($newer);
+    Storage::disk('assets')->assertExists($older->storage_path);
+    expect(Storage::disk('assets')->get($older->storage_path))->toBe('same content');
+
+    app(FileService::class)->forceDelete($older);
+    Storage::disk('assets')->assertMissing($older->storage_path);
+});
+
+test('an identical upload in the trash still counts as a user of the bytes', function () {
+    $trashed = uploadWithContent('trashed.txt', 'same content');
+    $deleted = uploadWithContent('deleted.txt', 'same content');
+    $trashed->delete();
+
+    app(FileService::class)->forceDelete($deleted);
+
+    Storage::disk('assets')->assertExists($trashed->storage_path);
+});
+
+test('an earlier version of another file still counts as a user of the bytes', function () {
+    $deleted = uploadWithContent('deleted.txt', 'same content');
+    $replaced = uploadWithContent('replaced.txt', 'same content');
+    app(FileService::class)->replaceFile($replaced, UploadedFile::fake()->createWithContent('replaced.txt', 'new content'));
+
+    app(FileService::class)->forceDelete($deleted);
+
+    Storage::disk('assets')->assertExists($deleted->storage_path);
+});
+
+test('a folder that holds every user of the bytes removes them', function () {
+    $folder = app(FileService::class)->createFolder('Shared');
+    $first = uploadWithContent('first.txt', 'same content', $folder->id);
+    uploadWithContent('second.txt', 'same content', $folder->id);
+
+    app(FileService::class)->forceDelete($folder);
+
+    expect(File::query()->withTrashed()->exists())->toBeFalse();
+    Storage::disk('assets')->assertMissing($first->storage_path);
+});
+
+test('a rolled back delete keeps the bytes', function () {
+    $file = uploadWithContent('file.txt', 'content');
+
+    expect(fn () => DB::transaction(function () use ($file): void {
+        app(FileService::class)->forceDelete($file);
+
+        throw new RuntimeException('Rolled back.');
+    }))->toThrow(RuntimeException::class);
+
+    expect(File::query()->whereKey($file->id)->exists())->toBeTrue();
+    Storage::disk('assets')->assertExists($file->storage_path);
+});
 
 /** The row, its current version and the disk agree, and the content is readable. */
 function assertFileReadable(File $file, string $disk, string $content = 'same content'): void
@@ -74,9 +140,9 @@ test('an error after a committed move keeps the copy the file now uses', functio
 
 test('a failed copy leaves the file where it was', function () {
     $moving = uploadWithContent('moving.txt', 'same content');
-    Storage::set('s3', Mockery::mock(Filesystem::class, ['put' => false]));
+    failingDisk('s3', 'put');
 
-    expect(fn () => app(FileService::class)->move($moving, null, 's3'))->toThrow(RuntimeException::class, 'could not be copied');
+    expect(fn () => app(FileService::class)->move($moving, null, 's3'))->toThrow(RuntimeException::class, 'could not be written');
 
     assertFileReadable($moving, 'assets');
 });
@@ -123,16 +189,19 @@ test('making a folder private moves every file in it and keeps an identical uplo
     assertFileReadable($outside, 'assets');
 });
 
-test('a file whose bytes are already missing can still change disk', function () {
+test('a file whose bytes are missing keeps its place, and picks up bytes restored on the private disk', function () {
     $broken = uploadWithContent('broken.txt', 'same content');
     Storage::disk('assets')->delete($broken->storage_path);
 
-    app(FileService::class)->updateMetadata($broken, ['access' => 'private']);
+    $updated = app(FileService::class)->updateMetadata($broken, ['access' => 'private']);
+    expect($updated->isEffectivelyPrivate())->toBeTrue()->and($updated->disk)->toBe('assets');
+    expect(Storage::disk('private_assets')->allFiles())->toBe([]);
+    $this->artisan('files:migrate-private-disk')->expectsOutputToContain('bytes are missing')->assertSuccessful();
 
-    $broken->refresh();
-    expect($broken->disk)->toBe('private_assets');
-    // No empty file stands in for the missing one.
-    Storage::disk('private_assets')->assertMissing($broken->storage_path);
+    // The operator restores it under the same path, but never on the public disk.
+    Storage::disk('private_assets')->put($broken->storage_path, 'same content');
+    $this->artisan('files:migrate-private-disk')->assertSuccessful();
+    assertFileReadable($broken, 'private_assets');
 });
 
 /** A private folder, with 'same content' already uploaded next to it by a public file. */
@@ -224,4 +293,216 @@ test('a copy into a private folder leaves the public disk', function () {
     [$public, $folder] = publicFileAndPrivateFolder();
 
     assertPrivateCopyIsSeparate($public, app(FileService::class)->copy($public->load('tags'), $folder->id));
+});
+
+function setAccess(File $file, ?string $access): File
+{
+    return app(FileService::class)->updateMetadata($file->fresh(), ['access' => $access]);
+}
+
+/** @return list<string> what an operator can still find and remove later */
+function obsoletePaths(): array
+{
+    return FileVersion::query()->whereNull('file_id')->pluck('storage_path')->all();
+}
+
+test('a copy of a private file stays private wherever it goes', function () {
+    $folder = app(FileService::class)->createFolder('Vault');
+    setAccess($folder, 'private');
+    $inherited = uploadWithContent('inherited.txt', 'secret one', $folder->id);
+    $explicit = uploadWithContent('explicit.txt', 'secret two');
+    setAccess($explicit, 'private');
+    $public = app(FileService::class)->createFolder('Public');
+
+    foreach ([[$inherited, 'secret one'], [$explicit, 'secret two']] as [$source, $content]) {
+        $copy = app(FileService::class)->copy($source->fresh(), $public->id);
+        expect($copy->access?->value)->toBe('private');
+        assertFileReadable($copy, 'private_assets', $content);
+    }
+
+    expect(Storage::disk('assets')->allFiles())->toBe([]);
+});
+
+test('a deep copy keeps private folders and files private', function () {
+    $root = app(FileService::class)->createFolder('Root');
+    $vault = app(FileService::class)->createFolder('Vault', $root->id);
+    setAccess($vault, 'private');
+    uploadWithContent('open.txt', 'open', $root->id);
+    uploadWithContent('secret.txt', 'secret', $vault->id);
+
+    $copy = app(FileService::class)->copy($root->fresh());
+
+    $files = File::query()->where('path', 'like', $copy->path.'/%')->where('type', 'file')->get()->keyBy(fn (File $file): string => Storage::disk($file->disk)->get($file->storage_path));
+    expect($files['open']->disk)->toBe('assets')->and($files['secret']->disk)->toBe('private_assets')
+        ->and($files['secret']->isEffectivelyPrivate())->toBeTrue();
+
+    // Copying only the vault out of its parent keeps it private as well.
+    expect(app(FileService::class)->copy($vault->fresh(), $root->id)->isEffectivelyPrivate())->toBeTrue();
+});
+
+test('a failed deep copy leaves neither rows nor bytes', function () {
+    $root = app(FileService::class)->createFolder('Root');
+    uploadWithContent('open.txt', 'open', $root->id);
+    $secret = uploadWithContent('secret.txt', 'secret', $root->id);
+    setAccess($secret, 'private');
+    $before = [File::query()->count(), Storage::disk('assets')->allFiles(), Storage::disk('private_assets')->allFiles()];
+    failingDisk('private_assets', 'put');
+
+    expect(fn () => app(FileService::class)->copy($root->fresh()))->toThrow(RuntimeException::class);
+
+    expect([File::query()->count(), Storage::disk('assets')->allFiles(), Storage::disk('private_assets')->allFiles()])->toBe($before);
+});
+
+test('chunks never wait on the public disk, and a failed completion can be tried again', function () {
+    $folder = app(FileService::class)->createFolder('Vault');
+    $service = app(FileService::class);
+    $upload = $service->initChunkUpload('chunked.txt', 6, 1, 'text/plain', $folder->id, 'assets');
+    $service->uploadChunk($upload->upload_id, 0, UploadedFile::fake()->createWithContent('chunk', 'secret'));
+    expect($upload->disk)->toBe('assets')->and(Storage::disk('assets')->allFiles())->toBe([]);
+    setAccess($folder, 'private');
+
+    $working = Storage::disk('private_assets');
+    failingDisk('private_assets', 'put');
+    expect(fn () => $service->completeChunkUpload($upload->upload_id))->toThrow(RuntimeException::class);
+    expect(File::query()->where('name', 'chunked.txt')->exists())->toBeFalse()
+        ->and(Storage::disk('assets')->allFiles())->toBe([])
+        ->and($service->getUploadStatus($upload->upload_id)['uploaded_chunks'])->toBe(1);
+
+    Storage::set('private_assets', $working);
+    $file = $service->completeChunkUpload($upload->upload_id);
+    assertFileReadable($file, 'private_assets', 'secret');
+    expect(Storage::disk('private_assets')->allFiles())->toBe([$file->storage_path])
+        ->and(Storage::disk('assets')->allFiles())->toBe([]);
+});
+
+test('a chunked upload started by an older release can still be completed', function () {
+    $service = app(FileService::class);
+    $upload = $service->initChunkUpload('chunked.txt', 7, 1, 'text/plain', null, 'assets');
+    $service->uploadChunk($upload->upload_id, 0, UploadedFile::fake()->createWithContent('chunk', 'content'));
+    $chunk = "chunks/{$upload->upload_id}/chunk_0";
+    Storage::disk('private_assets')->delete($chunk);
+    Storage::disk('assets')->put($chunk, 'content');
+
+    $file = $service->completeChunkUpload($upload->upload_id);
+
+    assertFileReadable($file, 'assets', 'content');
+    expect(Storage::disk('assets')->allFiles())->toBe([$file->storage_path]);
+});
+
+test('when the private copy fails, the access does not change', function () {
+    $folder = app(FileService::class)->createFolder('Folder');
+    $first = uploadWithContent('first.txt', 'one', $folder->id);
+    uploadWithContent('second.txt', 'two', $folder->id);
+    failingDisk('private_assets', 'put');
+
+    expect(fn () => setAccess($folder, 'private'))->toThrow(RuntimeException::class);
+    expect($folder->fresh()->access)->toBeNull()->and($first->fresh()->isEffectivelyPrivate())->toBeFalse();
+    assertFileReadable($first, 'assets', 'one');
+
+    $vault = app(FileService::class)->createFolder('Vault');
+    setAccess($vault, 'private');
+    expect(fn () => app(FileService::class)->move($first->fresh(), $vault->id))->toThrow(RuntimeException::class);
+    expect($first->fresh()->parent_id)->toBe($folder->id);
+    assertFileReadable($first, 'assets', 'one');
+});
+
+test('a private file never touches the public disk, also when that disk is requested', function () {
+    $file = uploadWithContent('secret.txt', 'secret');
+    setAccess($file, 'private');
+    failingDisk('assets', 'put');
+
+    $moved = app(FileService::class)->move($file->fresh(), null, 'assets');
+
+    assertFileReadable($moved, 'private_assets', 'secret');
+});
+
+test('public bytes that cannot be removed are remembered and removed later', function (string $change) {
+    $file = uploadWithContent('secret.txt', 'secret');
+    $working = Storage::disk('assets');
+    failingDisk('assets', 'delete');
+
+    $change === 'delete' ? app(FileService::class)->forceDelete($file) : setAccess($file, 'private');
+    expect(obsoletePaths())->toBe([$file->storage_path]);
+    $working->assertExists($file->storage_path);
+    $this->artisan('files:migrate-private-disk')->expectsOutputToContain('could not be removed')->assertFailed();
+
+    Storage::set('assets', $working);
+    $this->artisan('files:migrate-private-disk')->assertSuccessful();
+    expect(obsoletePaths())->toBe([])->and($working->allFiles())->toBe([]);
+})->with(['delete', 'make private']);
+
+test('identical uploads have version rows of their own', function () {
+    $staying = uploadWithContent('staying.txt', 'same content');
+    $moving = uploadWithContent('moving.txt', 'same content');
+    expect($moving->storage_path)->toBe($staying->storage_path)
+        ->and($moving->current_version_id)->not->toBe($staying->current_version_id);
+
+    setAccess($moving, 'private');
+
+    foreach ([$staying, $moving] as $file) {
+        $file->refresh();
+        expect($file->currentVersion->only(['file_id', 'disk', 'storage_path']))->toBe(['file_id' => $file->id, 'disk' => $file->disk, 'storage_path' => $file->storage_path]);
+    }
+});
+
+test('a version row shared by an older release is split', function (string $first, string $second) {
+    $files = ['owner' => uploadWithContent('owner.txt', 'same content'), 'other' => uploadWithContent('other.txt', 'same content')];
+    $files['other']->currentVersion()->sole()->delete();
+    $files['other']->forceFill(['current_version_id' => $files['owner']->current_version_id])->save();
+
+    setAccess($files[$first], 'private');
+    assertFileReadable($files[$first], 'private_assets');
+    assertFileReadable($files[$second], 'assets');
+    $this->artisan('files:migrate-private-disk')->assertSuccessful();
+
+    foreach ($files as $file) {
+        $file->refresh();
+        expect($file->currentVersion->only(['file_id', 'disk', 'storage_path']))->toBe(['file_id' => $file->id, 'disk' => $file->disk, 'storage_path' => $file->storage_path]);
+    }
+})->with([['owner', 'other'], ['other', 'owner']]);
+
+test('earlier versions follow the privacy of their file and go with it', function () {
+    $file = uploadWithContent('report.txt', 'first draft');
+    $shared = uploadWithContent('public.txt', 'first draft');
+    app(FileService::class)->replaceFile($file, UploadedFile::fake()->createWithContent('report.txt', 'final'));
+
+    setAccess($file, 'private');
+    expect($file->versions()->pluck('disk')->unique()->all())->toBe(['private_assets'])
+        ->and(Storage::disk('private_assets')->allFiles())->toHaveCount(2);
+    assertFileReadable($shared, 'assets', 'first draft');
+    expect(Storage::disk('assets')->allFiles())->toBe([$shared->storage_path]);
+
+    app(FileService::class)->forceDelete($file->fresh());
+    expect(Storage::disk('private_assets')->allFiles())->toBe([]);
+    assertFileReadable($shared, 'assets', 'first draft');
+});
+
+test('files in the trash follow their folder and come back private', function () {
+    $folder = app(FileService::class)->createFolder('Vault');
+    $file = uploadWithContent('trashed.txt', 'secret', $folder->id);
+    $file->delete();
+
+    setAccess($folder, 'private');
+    assertFileReadable($file, 'private_assets', 'secret');
+    expect(Storage::disk('assets')->allFiles())->toBe([]);
+
+    app(FileService::class)->restore($file->fresh());
+    expect($file->fresh()->isEffectivelyPrivate())->toBeTrue();
+});
+
+test('the command repairs what an older release left on the public disk', function () {
+    $folder = app(FileService::class)->createFolder('Vault');
+    $file = uploadWithContent('current.txt', 'old', $folder->id);
+    app(FileService::class)->replaceFile($file, UploadedFile::fake()->createWithContent('current.txt', 'new'));
+    $trashed = uploadWithContent('trashed.txt', 'trashed', $folder->id);
+    $trashed->delete();
+    DB::table('files')->where('id', $folder->id)->update(['access' => 'private', 'effective_access' => 'private']);
+    expect(Storage::disk('assets')->allFiles())->toHaveCount(3);
+
+    $this->artisan('files:migrate-private-disk')->assertSuccessful();
+
+    assertFileReadable($file, 'private_assets', 'new');
+    assertFileReadable($trashed, 'private_assets', 'trashed');
+    expect(Storage::disk('assets')->allFiles())->toBe([])
+        ->and(Storage::disk('private_assets')->allFiles())->toHaveCount(3);
 });

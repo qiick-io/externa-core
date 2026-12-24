@@ -21,7 +21,6 @@ final class FileEffectiveAccessService
         $changed = 0;
 
         DB::table('files')
-            ->whereNull('deleted_at')
             ->orderBy('id')
             ->select(['id', 'parent_id', 'access', 'effective_access'])
             ->chunkById($chunkSize, function ($rows) use (&$changed): void {

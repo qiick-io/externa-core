@@ -15,6 +15,9 @@ final class FilesDiskService
 {
     public const PRIVATE_ASSETS = 'private_assets';
 
+    /** @var list<string> */
+    public const LOCAL = ['assets', self::PRIVATE_ASSETS];
+
     /**
      * First-class remote file-manager disks (in addition to local assets).
      *

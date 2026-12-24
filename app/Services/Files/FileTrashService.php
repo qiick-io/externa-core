@@ -6,12 +6,10 @@ namespace App\Services\Files;
 
 use App\Models\File;
 use App\Models\FileVersion;
-use App\Services\FileTransformService;
 use App\Services\Webhooks\OutboundWebhookDispatcherService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\SoftDeletingScope;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Storage;
 
 /**
  * Trash lifecycle of file-manager nodes: soft delete, restore and permanent delete, always for the
@@ -104,34 +102,17 @@ class FileTrashService
         });
     }
 
-    /** Bytes go only after the commit: a rolled back row must still find its file. */
+    /** Delete the row and give up the bytes of the file and of its earlier versions. */
     private function forceDeleteNode(File $file): void
     {
+        $versions = FileVersion::query()->where('file_id', $file->id)->get();
         $file->forceDelete();
 
-        DB::afterCommit(function () use ($file): void {
-            // The row is gone: a storage error is reported and must not stop the other files.
-            rescue(fn () => $this->deleteStoredBytes($file));
-            app(OutboundWebhookDispatcherService::class)->dispatchFile('file.deleted', $file);
-        });
-    }
-
-    /** Uploads with the same content share their bytes: the last file that uses them removes them. */
-    private function deleteStoredBytes(File $file): void
-    {
-        if (! $file->isFile() || ! $file->storage_path) {
-            return;
+        foreach ([$file, ...$versions] as $old) {
+            app(FileStorageService::class)->releaseBytes($old);
         }
 
-        $sameBytes = ['hash' => $file->hash, 'disk' => $file->disk, 'storage_path' => $file->storage_path];
-
-        if (File::query()->withTrashed()->where($sameBytes)->exists()
-            || FileVersion::query()->where($sameBytes)->whereNotNull('file_id')->exists()) {
-            return;
-        }
-
-        app(FileTransformService::class)->clearTransforms($file);
-        Storage::disk($file->disk)->delete($file->storage_path);
+        DB::afterCommit(fn () => app(OutboundWebhookDispatcherService::class)->dispatchFile('file.deleted', $file));
     }
 
     /**
