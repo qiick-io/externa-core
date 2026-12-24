@@ -119,6 +119,18 @@ class CollectionPermissionEnforcerService
         return $this->rulesService->stripUnreadableFields($rules, $data);
     }
 
+    /**
+     * The values of one item for the answer to a write. A role may change items it cannot read, so
+     * the item is checked as it is now stored, and an unreadable one shows no values.
+     *
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
+    public function readableItemData(Request $request, Collection $collection, CollectionItem $item, array $data): array
+    {
+        return $this->isItemReadable($request, $collection, $item) ? $this->stripData($request, $collection, $data) : [];
+    }
+
     /** Whether every value of every item is readable, so a result computed over all of them reveals nothing. */
     public function hasUnrestrictedRead(Request $request, Collection $collection): bool
     {
@@ -133,15 +145,20 @@ class CollectionPermissionEnforcerService
      */
     public function canExtendCollection(Request $request, Collection $collection): bool
     {
-        $access = $request->attributes->get('apiAccess');
-        $user = $access instanceof ApiAccessData ? $access->apiKey?->owner : $request->user();
-        $permission = PermissionEnum::CanEditCollections->value;
-
-        return $user instanceof User
-            && app(EffectivePermissionResolverService::class)->hasPermission($user, $permission)
-            && (! $access instanceof ApiAccessData || $access->role->permissions->contains('name', $permission))
+        return $this->hasGlobalPermission($request, PermissionEnum::CanEditCollections)
             && $this->allowsWithinCollectionGrants($request, $collection, CollectionPermissionActionEnum::Read)
             && $this->allowsWithinCollectionGrants($request, $collection, CollectionPermissionActionEnum::Update);
+    }
+
+    /** Whether the user holds the permission, or for an API key both its owner and its role. */
+    public function hasGlobalPermission(Request $request, PermissionEnum $permission): bool
+    {
+        $access = $request->attributes->get('apiAccess');
+        $user = $access instanceof ApiAccessData ? $access->apiKey?->owner : $request->user();
+
+        return $user instanceof User
+            && app(EffectivePermissionResolverService::class)->hasPermission($user, $permission->value)
+            && (! $access instanceof ApiAccessData || $access->role->permissions->contains('name', $permission->value));
     }
 
     /** Whether the actor may read the values of this field, by the same rule as {@see stripData()}. */

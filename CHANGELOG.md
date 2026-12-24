@@ -27,6 +27,7 @@ Version source of truth: `composer.json` `version` (mirrored in `package.json`).
 - **Email addresses in chat.** Chat shows and searches email addresses only for people who may list users. For others, a person without a name appears by number. This covers suggestions, the directory, threads, reactions, search, notifications and live updates.
 - **Values of hidden fields.** Item and singleton pages, revisions, item drafts in the activity log, chat titles and "Preview as role" no longer send the values of fields the person may not read. Before, only the form hid them. Sorting, the calendar, similarity search, import matching, item counts in assistant answers and field conversion no longer reveal them indirectly.
 - **Item filters of API keys.** When the role of an API key and the owner of the key both have an item filter, both now apply. Before, only the owner's filter did, so the key could read, change and delete items outside the filter of its own role.
+- **Answers to a write.** The REST API, GraphQL and the assistant return the values of a created or changed item only when the caller may read that item. Before, a caller could change an item it cannot read and receive its values.
 - **Several roles.** Field and item rules of a person's roles are combined per action, so a role that may only change items no longer widens what the person can read.
 
 ### Upgrade notes

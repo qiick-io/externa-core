@@ -137,6 +137,17 @@ trait EnforcesAiCollectionPermissionsTrait
         );
     }
 
+    /**
+     * The values a write tool answers with: none when the actor may change the item but not read it.
+     *
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
+    protected function readableAiItemData(Collection $collection, CollectionItem $item, array $data): array
+    {
+        return $this->collectionPermissionEnforcer()->readableItemData($this->aiPermissionRequest(), $collection, $item, $data);
+    }
+
     protected function guardAiItemReadable(Collection $collection, CollectionItem $item): ?string
     {
         return $this->aiCollectionGate()->allows('view', [$item, $collection])

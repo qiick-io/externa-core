@@ -213,6 +213,21 @@ it('extends an existing collection only with the global edit permission', functi
     expect(definitionCsvImport($creator, "title,extra\nA,B\n", $target))->toContain('"created": 1');
 });
 
+it('needs the global show and edit permissions for an upsert inside the grants', function (PermissionEnum $missing): void {
+    $target = ['collection_id' => $this->granted->id, 'upsert_key' => 'title'];
+    $csv = "title\nA\n";
+    $this->actingAs($this->user);
+    expect(definitionCsvImport($this->user, $csv, $target))->toContain('"created": 1')
+        ->and(definitionCsvImport($this->user, $csv, $target))->toContain('"updated": 1');
+
+    $this->role->revokePermissionTo($missing->value);
+    app(EffectivePermissionResolverService::class)->forget();
+    $this->actingAs($this->user->fresh());
+
+    expect(definitionCsvImport($this->user, $csv, $target))->toBe('Error: This action is unauthorized for the collection.')
+        ->and($this->granted->items()->count())->toBe(1);
+})->with(['show' => PermissionEnum::CanShowCollections, 'edit' => PermissionEnum::CanEditCollections]);
+
 it('refuses a pack whose dependency exists outside the grants', function (): void {
     definitionCollection('seo');
 

@@ -7,6 +7,7 @@ use App\Actions\Collections\UpdateCollectionItemAction;
 use App\Data\Collections\CollectionItemWriteData;
 use App\Enums\CollectionPermissionActionEnum;
 use App\Enums\FieldTypeEnum;
+use App\Enums\PermissionEnum;
 use App\Models\Collection;
 use App\Models\CollectionField;
 use App\Models\CollectionItem;
@@ -90,7 +91,8 @@ trait ImportsCollectionRecordsTrait
         $headers = array_filter(array_map(trim(...), array_map(strval(...), array_keys(array_merge(...$rows)))));
         $hasNewFields = array_filter($headers, fn (string $header): bool => ! $this->headerMatchesExistingField($header, $collection)) !== [];
         // An upsert reads the stored items; without that it would only add duplicates.
-        $isAllowed = ($upsertKey === '' || $permissions->isCollectionReadable($request, $collection))
+        $isAllowed = ($upsertKey === '' || ($permissions->hasGlobalPermission($request, PermissionEnum::CanShowCollections)
+                && $permissions->isCollectionReadable($request, $collection)))
             && $permissions->allowsWithinCollectionGrants($request, $collection, CollectionPermissionActionEnum::Create)
             && (($upsertKey === '' && ! $hasNewFields)
                 || $permissions->canExtendCollection($request, $collection));

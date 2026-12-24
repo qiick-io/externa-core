@@ -75,7 +75,7 @@ If a link may have been shared, treat the content as disclosed.
 
 Before, the global permissions were enough for every collection. Super-admins and roles without any collection grant are unchanged. Do not remove the last collection grant of a role to work around this: such a role reaches every collection its global permissions allow.
 
-**Collection packs and assistant imports.** Adding fields to an existing collection, or updating items with `upsert_key`, now needs the global edit permission plus Read and Update on that collection, also for roles without collection grants. Importing rows into existing fields needs only the global create permission plus Read and Create. An upsert matches only items and key fields the person can read and change; any other row is added as a new item.
+**Collection packs and assistant imports.** Adding fields to an existing collection now needs the global edit permission plus Read and Update on that collection. Updating items with `upsert_key` needs Create and the global show permission as well. Both apply also to roles without collection grants, which need only the global permissions. Importing rows into existing fields needs only the global create permission plus Read and Create. An upsert matches only items and key fields the person can read and change; any other row is added as a new item.
 
 **API keys.** Three checks apply to a schema change over MCP:
 
@@ -83,7 +83,7 @@ Before, the global permissions were enough for every collection. Super-admins an
 - The grants of the key's role: once the role has any collection grant, it needs Read and Update on the collection. The scope does not replace the Read grant. A key can therefore add fields to a collection it just created only after you grant that collection in **Settings → Roles**. A role without any collection grant works as before.
 - The grants of the key's owner, by the same rule.
 
-A key whose role may create or change items but not read them now gets an empty `data` in the answer.
+The answer to a write now contains only what the caller may read. A key or person that may create or change an item but not read it, because of a missing Read grant or an item filter, gets an empty `data`. The write itself still succeeds.
 
 **Item filters of API keys.** An item must now pass the item filter of the key's role and that of the key's owner. Before, the owner's filter replaced the key's. Integrations can therefore see fewer items after the upgrade. If a key's filter was meant to keep items away from an integration, treat those items as disclosed to it, and check the activity log for changes to them.
 
