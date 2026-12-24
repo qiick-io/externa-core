@@ -14,6 +14,7 @@ use App\Services\Authorization\OrganisationScopeService;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
 
 /**
@@ -52,6 +53,7 @@ class BulkRoleActionRequest extends FormRequest
 
     /**
      * Role ids that may be deleted: not protected, and not still referenced by API keys.
+     * A role beyond the actor's own access refuses the whole request.
      *
      * @return list<int>
      */
@@ -59,6 +61,7 @@ class BulkRoleActionRequest extends FormRequest
     {
         return array_values($this->candidateRoles()
             ->filter(fn (Role $role): bool => ! $this->isProtected($role) && $role->api_keys_count === 0)
+            ->each(fn (Role $role) => Gate::authorize('delete', $role))
             ->map(fn (Role $role): int => (int) $role->id)
             ->all());
     }
