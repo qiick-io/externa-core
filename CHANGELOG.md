@@ -13,6 +13,7 @@ Version source of truth: `composer.json` `version` (mirrored in `package.json`).
 
 ### Security
 
+- **Requests to configured URLs.** Outbound webhooks, Slack notifications and all server requests to the SSO provider (discovery, token and user info) connect to the address that was checked. Before, the host name was looked up again for the connection, so its owner could send the request to an internal address (DNS rebinding, GHSA-mh7j-m248-pwj5).
 - **Password reset form.** The form answers the same for every email address, with or without an account, and also when a link was requested moments ago. The account lookup and the mail now run in a queued job, so the response time does not differ either. Before, the form told visitors whether an address had an account (GHSA-57j8-9pg6-6q59).
 - **Column names in item queries.** The MCP tool `list_items` and the assistant's item query name only the fields the role may read. Before, `columns` also named hidden fields; their values were never included (GHSA-c8rq-88gj-gv42).
 - **Field names in import errors.** When no column of an import matches, the error names only the fields the person may read. Before, it named every field of the collection (GHSA-c8rq-88gj-gv42).

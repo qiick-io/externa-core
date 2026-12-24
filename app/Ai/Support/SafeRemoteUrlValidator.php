@@ -2,6 +2,7 @@
 
 namespace App\Ai\Support;
 
+use Closure;
 use Illuminate\Support\Facades\Log;
 use Symfony\Component\HttpFoundation\IpUtils;
 
@@ -44,6 +45,19 @@ final class SafeRemoteUrlValidator
     private const GENERIC_IP_BLOCKED = 'Error: IP address not allowed (SSRF).';
 
     private const GENERIC_RESOLVE_BLOCKED = 'Error: Host resolves to a disallowed address (SSRF).';
+
+    /** @var (Closure(string): list<string>)|null */
+    private static ?Closure $hostResolver = null;
+
+    /**
+     * Replace the DNS lookup in tests. Pass null to restore it.
+     *
+     * @param  (Closure(string): list<string>)|null  $resolver
+     */
+    public static function resolveUsing(?Closure $resolver): void
+    {
+        self::$hostResolver = $resolver;
+    }
 
     /**
      * Validate that a URL is safe to fetch server-side (SSRF protection).
@@ -151,7 +165,7 @@ final class SafeRemoteUrlValidator
 
         // Feature: Http::fake hosts (e.g. idp.example.com) often have no DNS — skip resolve so
         // feature tests can stub discovery/import without hitting the network.
-        if (app()->runningUnitTests()) {
+        if (self::$hostResolver === null && app()->runningUnitTests()) {
             return ['error' => null, 'url' => $trimmed, 'host' => $host, 'port' => $port, 'ips' => []];
         }
 
@@ -181,7 +195,17 @@ final class SafeRemoteUrlValidator
      */
     public static function validateOutboundWebhook(string $url): ?string
     {
-        return self::validate(
+        return self::inspectOutboundWebhook($url)['error'];
+    }
+
+    /**
+     * Like {@see validateOutboundWebhook()}, with the checked addresses for {@see pinnedCurlOptions()}.
+     *
+     * @return array{error: ?string, url: string, host: ?string, port: ?int, ips: list<string>}
+     */
+    public static function inspectOutboundWebhook(string $url): array
+    {
+        return self::inspect(
             $url,
             allowPrivateHosts: (bool) config('webhooks.allow_private_hosts', false),
             enforceHostAllowlist: false,
@@ -193,11 +217,43 @@ final class SafeRemoteUrlValidator
      */
     public static function validateOidcEndpoint(string $url): ?string
     {
-        return self::validate(
+        return self::inspectOidcEndpoint($url)['error'];
+    }
+
+    /**
+     * Like {@see validateOidcEndpoint()}, with the checked addresses for {@see pinnedCurlOptions()}.
+     *
+     * @return array{error: ?string, url: string, host: ?string, port: ?int, ips: list<string>}
+     */
+    public static function inspectOidcEndpoint(string $url): array
+    {
+        return self::inspect(
             $url,
             allowPrivateHosts: (bool) config('services.oidc.allow_private_hosts', false),
             enforceHostAllowlist: false,
         );
+    }
+
+    /**
+     * Curl options that connect to a checked address, so a DNS answer that changes after the
+     * check is never used. The empty source host applies the pin whatever the URL's host looks like.
+     *
+     * @param  array{port: ?int, ips: list<string>, ...}  $inspected
+     * @return array<int, list<string>>
+     */
+    public static function pinnedCurlOptions(array $inspected): array
+    {
+        $ips = $inspected['ips'];
+
+        if ($ips === []) {
+            return [];
+        }
+
+        // One address is pinned, without fallback: prefer IPv4, which every server can reach.
+        $ipv4 = array_filter($ips, static fn (string $ip): bool => ! str_contains($ip, ':'));
+        $address = $ipv4 === [] ? '['.$ips[0].']' : reset($ipv4);
+
+        return [CURLOPT_CONNECT_TO => [sprintf('::%s:%d', $address, $inspected['port'])]];
     }
 
     /**
@@ -253,6 +309,10 @@ final class SafeRemoteUrlValidator
      */
     private static function resolveHostIps(string $host): array
     {
+        if (self::$hostResolver !== null) {
+            return (self::$hostResolver)($host);
+        }
+
         $ips = [];
 
         $records = @dns_get_record($host, DNS_A + DNS_AAAA);
