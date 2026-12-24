@@ -9,6 +9,19 @@ Version source of truth: `composer.json` `version` (mirrored in `package.json`).
 
 ## [Unreleased]
 
+## [1.5.16] - 2026-12-24
+
+### Security
+
+- **Password reset form.** The form answers the same for every email address, with or without an account, and also when a link was requested moments ago. The account lookup and the mail now run in a queued job, so the response time does not differ either. Before, the form told visitors whether an address had an account (GHSA-57j8-9pg6-6q59).
+- **Column names in item queries.** The MCP tool `list_items` and the assistant's item query name only the fields the role may read. Before, `columns` also named hidden fields; their values were never included (GHSA-c8rq-88gj-gv42).
+
+### Upgrade notes
+
+- Password reset mails now need a running queue worker, and their links use `APP_URL`. Deploy the patch, run `php artisan externa:upgrade --force` as usual and restart the queue workers. See [the upgrade guide](UPGRADING.md#1516).
+
+[1.5.16]: https://github.com/qiick-io/externa-core/compare/v1.5.15...v1.5.16
+
 ## [1.5.15] - 2026-12-24
 
 ### Fixed
