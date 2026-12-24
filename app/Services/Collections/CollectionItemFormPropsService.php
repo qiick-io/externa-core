@@ -45,7 +45,7 @@ class CollectionItemFormPropsService
             'item' => null,
             'rawData' => [],
             'isNew' => true,
-            'relatedCollections' => $this->collectionItemOptionsService->collectionsForSelect(),
+            'relatedCollections' => $this->collectionItemOptionsService->collectionsForSelect($request),
             'fieldGrants' => $this->permissionEnforcer->fieldGrantsForForm($request, $collection),
             'previewRoles' => $this->previewRoles($request),
             'activityLogs' => null,
@@ -74,7 +74,8 @@ class CollectionItemFormPropsService
             'collection.fields',
         ]);
 
-        $rawPublished = $this->collectionItemValuesAssembler->assemble($item);
+        // The page props reach the browser, so hidden fields leave here and not in the form.
+        $rawPublished = $this->permissionEnforcer->stripData($request, $collection, $this->collectionItemValuesAssembler->assemble($item));
         $version = $request->query('version', $collection->versioning ? 'draft' : 'published');
         if (! in_array($version, ['published', 'draft'], true)) {
             $version = 'published';
@@ -83,7 +84,7 @@ class CollectionItemFormPropsService
             $version = 'published';
         }
 
-        $draftData = is_array($item->draft_data) ? $item->draft_data : null;
+        $draftData = is_array($item->draft_data) ? $this->permissionEnforcer->stripData($request, $collection, $item->draft_data) : null;
         $rawData = ($version === 'draft' && $draftData !== null)
             ? $draftData
             : $rawPublished;
@@ -116,7 +117,7 @@ class CollectionItemFormPropsService
             'publishedData' => $rawPublished,
             'contentVersion' => $version,
             'isNew' => false,
-            'relatedCollections' => $this->collectionItemOptionsService->collectionsForSelect(),
+            'relatedCollections' => $this->collectionItemOptionsService->collectionsForSelect($request),
             'fieldGrants' => $this->permissionEnforcer->fieldGrantsForForm($request, $collection),
             'previewRoles' => $this->previewRoles($request),
             'activityLogs' => ActivityLogResource::collection($activityLogs),
