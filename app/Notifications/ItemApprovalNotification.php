@@ -22,6 +22,7 @@ class ItemApprovalNotification extends Notification implements ShouldQueue
         public readonly int $itemId,
         public readonly string $actorName,
         public readonly ?string $rejectionNote = null,
+        public readonly ?string $actorPublicId = null,
     ) {}
 
     /**
@@ -74,6 +75,8 @@ class ItemApprovalNotification extends Notification implements ShouldQueue
             'collection_id' => $this->collectionId,
             'item_id' => $this->itemId,
             'rejection_note' => $this->rejectionNote,
+            // Lets an account erasure find what the person caused. A job queued by an earlier release has none.
+            'actor_public_id' => $this->actorPublicId ?? null,
             'url' => '/collections/'.$this->collectionId.'/items/'.$this->itemId.'?version=draft',
         ];
     }
