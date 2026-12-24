@@ -1,5 +1,6 @@
 {
     "common": {
+        "loadingTable": "Tabelle wird geladen…",
         "selectedCount_one": "{{count}} ausgewählt",
         "selectedCount_other": "{{count}} ausgewählt",
         "save": "Speichern",
@@ -54,6 +55,7 @@
         "examplePlaceholder": "z. B. {{example}}"
     },
     "picker": {
+        "placeholder": "Auswählen…",
         "search": "Suchen…",
         "noResults": "Keine Ergebnisse.",
         "loading": "Wird geladen…",
@@ -240,6 +242,7 @@
         "buildCommit": "Build {{id}}: Commit öffnen"
     },
     "a11y": {
+        "opensInNewTab": "öffnet in einem neuen Tab",
         "backTo": "Zurück zu",
         "pageActions": "Seitenaktionen",
         "skipToContent": "Zum Inhalt springen",
@@ -1189,6 +1192,7 @@
             "error": "Der KI-Entwurf konnte nicht erstellt werden."
         },
         "itemToolbar": {
+            "version": "Version",
             "previewAs": "Vorschau als…",
             "livePreview": "Live Preview",
             "livePreviewUnsaved": "Live-Vorschau (ungespeichert, es wird nichts angelegt)",
@@ -1431,6 +1435,7 @@
             "incompleteCoordinates": "Breiten- und Längengrad eingeben oder beide leeren."
         },
         "fileField": {
+            "chooseFiles": "Dateien auswählen",
             "dragAndDrop": "Datei hierher ziehen und ablegen",
             "uploadFromComputer": "Vom Computer hochladen",
             "chooseFromLibrary": "Aus der Bibliothek wählen",
@@ -1976,7 +1981,7 @@
             "edit": "Bearbeiten",
             "sort": "Sortieren",
             "deleteCollection": "Collection löschen",
-            "singletonDescription": "<mono>{{slug}}</mono> · Singleton-Collection. Werte für diesen Eintrag. Feldtypen und Reihenfolge legst du unter <link>Felder bearbeiten</link> fest."
+            "singletonDescription": "<mono>{{slug}}</mono> · Singleton-Collection. Werte für diesen Eintrag. Feldtypen und Reihenfolge legst du unter <fieldsLink>Felder bearbeiten</fieldsLink> fest."
         },
         "editCollection": "Sammlung bearbeiten"
     },
@@ -2744,6 +2749,7 @@
         "collapse": "Änderungen einklappen",
         "logName": "Protokollname",
         "columns": {
+            "details": "Details",
             "date": "Datum",
             "user": "Benutzer",
             "action": "Aktion",
@@ -3518,7 +3524,18 @@
         "setPassword": "Passwort festlegen",
         "setPasskey": "Stattdessen Passkey verwenden"
     },
+    "pageLoad": {
+        "retry": "Erneut versuchen"
+    },
     "commandPalette": {
+        "description": "Seiten, Datensätze und Aktionen suchen.",
+        "empty": "Keine Ergebnisse.",
+        "placeholder": "Suchen oder springen zu…",
+        "recent": "Zuletzt geöffnet",
+        "searchFailed": "Suche fehlgeschlagen. Nur lokale Ergebnisse werden angezeigt.",
+        "searching": "Suche läuft…",
+        "title": "Befehlspalette",
+        "trigger": "Suchen",
         "pages": "Seiten",
         "open": "Befehlspalette öffnen",
         "groups": {
@@ -3593,6 +3610,7 @@
         "readFailed": "Der Zustand konnte nicht gelesen werden. Der Rest des Dashboards bleibt unverändert."
     },
     "stepUp": {
+        "deleteAccountDescription": "Bestätige, dass dein Konto und seine Daten endgültig gelöscht werden.",
         "changeEmailDescription": "Bestätige die Änderung der E-Mail-Adresse deines Kontos.",
         "changePasswordDescription": "Bestätige die Änderung deines lokalen Passworts.",
         "removePasskeyDescription": "Bestätige, dass dieser Passkey aus deinem Konto entfernt werden soll.",
