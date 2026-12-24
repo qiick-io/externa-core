@@ -23,7 +23,7 @@ final class CreateItem
         $collection = $this->findCollection($args['collection']);
         $this->authorize($collection, CollectionPermissionActionEnum::Create);
 
-        $data = is_array($args['data'] ?? null) ? $args['data'] : [];
+        $data = $this->fieldMap($args['data'] ?? null);
         $request = request();
 
         $item = app(CreateCollectionItemAction::class)->execute(new CollectionItemWriteData(

@@ -35,7 +35,7 @@ final class UpdateItem
         $this->authorizeItemWrite('update', $collection, $item);
         $request = request();
 
-        $data = is_array($args['data'] ?? null) ? $args['data'] : [];
+        $data = $this->fieldMap($args['data'] ?? null);
 
         $item = app(UpdateCollectionItemAction::class)->execute(new CollectionItemWriteData(
             collection: $collection,

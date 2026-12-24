@@ -17,6 +17,17 @@ use Illuminate\Validation\Rules\In;
  */
 class CollectionItemDataRuleBuilderService
 {
+    /** Whether the payload is an object keyed by field name; `{}` and `[]` are both an empty one. */
+    public static function isFieldMap(mixed $data): bool
+    {
+        return is_array($data) && ($data === [] || ! array_is_list($data));
+    }
+
+    public static function fieldMapMessage(): string
+    {
+        return __('Send the field values as a JSON object in "data".');
+    }
+
     public function __construct(
         private FieldValidationRuleEvaluatorService $validationRuleEvaluator,
         private CollectionLocaleResolverService $localeResolver,
