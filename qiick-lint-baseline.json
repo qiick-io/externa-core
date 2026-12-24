@@ -2,7 +2,7 @@
     "eslint/no-restricted-imports": {},
     "eslint/no-restricted-properties": {},
     "eslint/id-length": {
-        "resources/js/components/admin/group-form-drawer.tsx": 5,
+        "resources/js/components/admin/group-form-drawer.tsx": 4,
         "resources/js/components/admin/paginated-multi-select.tsx": 1,
         "resources/js/components/admin/role-multi-select.tsx": 1,
         "resources/js/components/admin/user-form-drawer.tsx": 8,
