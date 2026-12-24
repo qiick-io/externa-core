@@ -53,7 +53,7 @@ export function IdentityConfirmation() {
     function describeAction() {
         switch (reason) {
             case 'profile.destroy':
-                return t('settings.deleteAccount.warningDescription');
+                return t('stepUp.deleteAccountDescription');
             case 'profile.update':
                 return t('stepUp.changeEmailDescription');
             case 'user-password.update':

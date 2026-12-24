@@ -57,7 +57,10 @@ class SearchSimilarCollectionItems implements Tool
             $assembler = app(CollectionItemValuesAssemblerService::class);
             $limit = min(max($request->integer('limit', 10), 1), 50);
 
-            if (config('ai.embeddings.enabled')) {
+            // The vectors cover every field and item, so a score or rank would reveal hidden values.
+            $hasUnrestrictedRead = $this->collectionPermissionEnforcer()->hasUnrestrictedRead($this->aiPermissionRequest(), $collection);
+
+            if (config('ai.embeddings.enabled') && $hasUnrestrictedRead) {
                 $embedded = $this->searchWithEmbeddings($collection, $query, $assembler, $limit);
                 if ($embedded !== null) {
                     return $embedded;
@@ -150,7 +153,7 @@ class SearchSimilarCollectionItems implements Tool
         int $limit,
     ): string {
         // ponytail: scan at most 500 recent items when embeddings off / empty
-        $queryBuilder = $collection->items()->getQuery()->latest('id')->limit(500);
+        $queryBuilder = $collection->items()->getQuery()->with(['collection.fields', 'fieldValues'])->latest('id')->limit(500);
         $this->applyAiItemFilter($collection, $queryBuilder);
 
         $matches = $queryBuilder

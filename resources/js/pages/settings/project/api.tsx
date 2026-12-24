@@ -58,8 +58,6 @@ export default function ProjectApiSettingsPage({ project }: Props) {
         <AppLayout breadcrumbs={breadcrumbs}>
             <Head title={t('settings.project.apiNav.head')} />
 
-            <h1 className="sr-only">{t('settings.project.apiNav.head')}</h1>
-
             <SettingsLayout>
                 <Form
                     {...ProjectApiSettingsController.update.form()}

@@ -3,7 +3,7 @@ import type { ColumnDef } from '@tanstack/react-table';
 import type { TFunction } from 'i18next';
 import { KeyRound, UserRoundCog } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import type { MouseEvent } from 'react';
+import type { ComponentProps, MouseEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ApiKeyCreateDialog } from '@/components/admin/api-key-create-dialog';
 import { ApiKeyServiceReplacementDialog } from '@/components/admin/api-key-service-replacement-dialog';
@@ -126,7 +126,7 @@ function apiKeyProductColumns(t: TFunction): ColumnDef<ApiKeyRow>[] {
 export default function ApiKeysSettings({
     apiKeys: apiKeysProp,
     roles,
-    owners,
+    defaultOwner,
     currentUserId,
     grantableScopes,
     statusCheckedAt,
@@ -134,7 +134,7 @@ export default function ApiKeysSettings({
 }: {
     apiKeys: LaravelPaginated<ApiKeyRow> | Paginated<ApiKeyRow>;
     roles: { id: number; name: string }[];
-    owners: { id: number; name: string; email: string }[];
+    defaultOwner: ComponentProps<typeof ApiKeyCreateDialog>['defaultOwner'];
     currentUserId: number | null;
     grantableScopes: string[];
     statusCheckedAt: string;
@@ -339,8 +339,7 @@ export default function ApiKeysSettings({
             {isCreateOpen && (
                 <ApiKeyCreateDialog
                     roles={roles}
-                    owners={owners}
-                    currentUserId={currentUserId}
+                    defaultOwner={defaultOwner}
                     grantableScopes={grantableScopes}
                     expiryDays={expiryDays}
                     timeZone={timeZone}
@@ -402,7 +401,6 @@ export default function ApiKeysSettings({
             {serviceToReplace && (
                 <ApiKeyServiceReplacementDialog
                     service={serviceToReplace}
-                    owners={owners}
                     onClose={() => setServiceToReplace(null)}
                 />
             )}

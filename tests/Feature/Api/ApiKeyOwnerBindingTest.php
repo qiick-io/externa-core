@@ -123,8 +123,8 @@ it('flags an unverified key owner in the admin list and rejects new keys for tha
 
     $this->get(route('api-keys.index'))->assertOk()
         ->assertInertia(fn (Assert $page) => $page->where('apiKeys.data.0.is_owner_unverified', true)
-            ->where('apiKeys.data.0.owner.id', $unverified->id)
-            ->where('owners', fn ($owners) => ! collect($owners)->pluck('id')->contains($unverified->id)));
+            ->where('apiKeys.data.0.owner.id', $unverified->id));
+    expect($this->getJson(route('api-keys.owners'))->assertOk()->json('data.*.id'))->not->toBeEmpty()->not->toContain($unverified->id);
 
     $this->postJson(route('api-keys.store'), [
         'name' => 'Pending owner',

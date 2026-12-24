@@ -4,7 +4,11 @@ namespace App\Services\Collections;
 
 use App\Enums\FieldTypeEnum;
 use App\Models\Collection;
+use App\Models\User;
+use App\Services\Api\CollectionPermissionEnforcerService;
+use App\Services\Authorization\PolicyRequestResolverService;
 use App\Services\Collections\CollectionPacks\CollectionPackRegistryService;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
 
@@ -64,6 +68,9 @@ final class ApplyCollectionPackService
             $createdCollection = false;
 
             if ($existing instanceof Collection) {
+                // Callers checked only the permission to create; adding fields to an existing collection
+                // needs what the field builder needs, and Read because the result lists its fields.
+                $this->assertCanExtend($existing);
                 $collection = $existing;
             } else {
                 $collection = Collection::query()->create([
@@ -112,6 +119,17 @@ final class ApplyCollectionPackService
                 'dependencies' => $dependencies,
             ];
         });
+    }
+
+    /** @throws AuthorizationException */
+    private function assertCanExtend(Collection $collection): void
+    {
+        $user = auth()->user();
+        $request = app(PolicyRequestResolverService::class)->forUser($user instanceof User ? $user : null);
+
+        if (! app(CollectionPermissionEnforcerService::class)->canExtendCollection($request, $collection)) {
+            throw new AuthorizationException(__('This action is unauthorized for the collection.'));
+        }
     }
 
     /**
