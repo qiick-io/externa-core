@@ -1144,7 +1144,12 @@ export default function AdminRoleForm({
                                                                                                 );
                                                                                             }}
                                                                                         >
-                                                                                            <SelectTrigger className="min-w-28">
+                                                                                            <SelectTrigger
+                                                                                                className="min-w-28"
+                                                                                                aria-label={t(
+                                                                                                    'a11y.filterOperator',
+                                                                                                )}
+                                                                                            >
                                                                                                 <SelectValue />
                                                                                             </SelectTrigger>
                                                                                             <SelectContent>
@@ -1176,6 +1181,9 @@ export default function AdminRoleForm({
                                                                                             'not_empty' ? (
                                                                                             <Input
                                                                                                 className="max-w-40"
+                                                                                                aria-label={t(
+                                                                                                    'a11y.filterValue',
+                                                                                                )}
                                                                                                 value={
                                                                                                     rule.value ??
                                                                                                     ''
