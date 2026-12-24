@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Actions\Collections;
 
 use App\Data\Collections\CollectionItemWriteData;
+use App\Enums\CollectionPermissionActionEnum;
 use App\Models\Collection;
 use App\Models\CollectionItem;
 use App\Services\Api\CollectionPermissionEnforcerService;
@@ -87,7 +88,7 @@ final class UpdateCollectionItemAction
             // Writers of one item queue here instead of deadlocking on its value rows. Reading the
             // item again also lets a retry start from what is stored.
             $item = $collection->items()->withTrashed()->whereKey($item->id)->lockForUpdate()->firstOrFail();
-            $filter = $this->permissionEnforcer->credentialWriteFilter($collection, $write->request);
+            $filter = $this->permissionEnforcer->credentialWriteFilter($collection, $write->request, CollectionPermissionActionEnum::Update);
 
             if ($filter !== null) {
                 $this->permissionEnforcer->assertCurrentItemMatchesFilter($collection, $item, $filter);
