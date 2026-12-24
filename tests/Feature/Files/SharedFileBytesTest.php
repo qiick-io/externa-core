@@ -580,15 +580,17 @@ test('bytes of a rolled back upload that cannot be removed are remembered', func
     expect($working->allFiles())->toBe([])->and(obsoletePaths())->toBe([]);
 });
 
-test('the command reports public objects it does not know, and leaves them', function () {
-    Storage::disk('assets')->put('2026/11/unknown.txt', 'unknown');
+test('the command fails while unknown public objects are not reviewed, and leaves them', function (string $path) {
+    Storage::disk('assets')->put($path, 'unknown');
+    Storage::disk('assets')->put('.gitignore', '*');
     Log::spy();
 
-    $this->artisan('files:migrate-private-disk')->expectsOutputToContain('1 object(s) on the public disk belong to no file')->assertSuccessful();
+    $this->artisan('files:migrate-private-disk')->expectsOutputToContain('1 object(s) on the public disk belong to no file')->assertFailed();
+    $this->artisan('files:migrate-private-disk', ['--unknown-reviewed' => true])->assertSuccessful();
 
-    Storage::disk('assets')->assertExists('2026/11/unknown.txt');
-    Log::shouldHaveReceived('warning')->withArgs(fn (string $message, array $context = []): bool => ($context['paths'] ?? []) === ['2026/11/unknown.txt']);
-});
+    Storage::disk('assets')->assertExists($path);
+    Log::shouldHaveReceived('warning')->withArgs(fn (string $message, array $context = []): bool => ($context['paths'] ?? []) === [$path]);
+})->with(['2026/11/unknown.txt', '2026/11/.hidden_65f.txt']);
 
 test('a private folder counts at any depth, for the bytes and for the stored access', function () {
     $root = app(FileService::class)->createFolder('Root');
@@ -654,4 +656,65 @@ test('a file without its bytes cannot be copied', function () {
 
     expect(fn () => app(FileService::class)->copy($file))->toThrow(RuntimeException::class, "({$file->id}) cannot be copied: its bytes are missing");
     expect(File::query()->count())->toBe(1);
+});
+
+test('the rest of a failed write is never reused for a later upload', function () {
+    $working = Storage::disk('assets');
+    $failing = Mockery::mock($working)->makePartial();
+    $failing->shouldReceive('put')->andReturnUsing(function (string $path) use ($working): bool {
+        $working->put($path, 'same con');
+
+        return false;
+    });
+    $failing->shouldReceive('delete')->andReturn(false);
+    Storage::set('assets', $failing);
+    expect(fn () => uploadWithContent('first.txt', 'same content'))->toThrow(RuntimeException::class);
+    $partial = $working->allFiles()[0];
+    expect(FileVersion::query()->where('storage_path', $partial)->sole()->hash)->toBe(hash('sha256', 'same content'));
+
+    Storage::set('assets', $working);
+    $file = uploadWithContent('second.txt', 'same content');
+
+    expect($file->storage_path)->not->toBe($partial);
+    assertFileReadable($file, 'assets');
+    $this->artisan('files:migrate-private-disk')->assertSuccessful();
+    expect($working->allFiles())->toBe([$file->storage_path]);
+});
+
+test('moving unfinished uploads never loses or replaces a good part', function () {
+    $service = app(FileService::class);
+    $upload = $service->initChunkUpload('chunked.txt', 6, 2, 'text/plain', null, 'assets');
+    $service->uploadChunk($upload->upload_id, 0, UploadedFile::fake()->createWithContent('chunk', 'one'));
+    $service->uploadChunk($upload->upload_id, 1, UploadedFile::fake()->createWithContent('chunk', 'two'));
+    [$first, $second] = ["chunks/{$upload->upload_id}/chunk_0", "chunks/{$upload->upload_id}/chunk_1"];
+    // The first part was sent again after the upgrade, the second is still where the old release put it.
+    Storage::disk('assets')->put($first, 'old');
+    Storage::disk('assets')->put($second, 'two');
+    Storage::disk('private_assets')->delete($second);
+    $public = Storage::disk('assets');
+    $private = Storage::disk('private_assets');
+
+    // Unreadable source.
+    $unreadable = Mockery::mock($public)->makePartial();
+    $unreadable->shouldReceive('get')->andReturn(null);
+    Storage::set('assets', $unreadable);
+    $this->artisan('files:migrate-private-disk')->assertFailed();
+    expect($public->get($second))->toBe('two')->and($private->allFiles())->toBe([$first]);
+
+    // A write that stops half-way.
+    Storage::set('assets', $public);
+    $halfWritten = Mockery::mock($private)->makePartial();
+    $halfWritten->shouldReceive('put')->andReturnUsing(function (string $path) use ($private): bool {
+        $private->put($path, 't');
+
+        return false;
+    });
+    Storage::set('private_assets', $halfWritten);
+    $this->artisan('files:migrate-private-disk')->assertFailed();
+    expect($public->get($second))->toBe('two');
+
+    Storage::set('private_assets', $private);
+    $this->artisan('files:migrate-private-disk')->assertSuccessful();
+    expect($public->allFiles())->toBe([]);
+    assertFileReadable($service->completeChunkUpload($upload->upload_id), 'assets', 'onetwo');
 });

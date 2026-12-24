@@ -595,15 +595,17 @@ after its own notice.
 
 ## 1.5.15
 
-From 1.5.14, deploy the patch and run `php artisan externa:upgrade --force` as usual. Restart web and queue workers after deploying, because the "Empty trash" job runs in a queue worker. This patch makes no schema, configuration or dependency changes.
+This patch makes no schema, configuration or dependency changes. If you keep private files on the local disk, block the public path **before** you deploy it: the steps below start with that.
 
 **Until you deploy it, do not permanently delete files, empty the trash, move files to another disk or change who can see them.** When the same content is uploaded more than once, the files share one stored copy. Earlier releases removed that copy as soon as one of the files was permanently deleted or moved between disks, which also happens when a file or its folder becomes private or public. The others then failed to open or download.
 
 The patch prevents new losses and does not bring back bytes that are already gone. Follow these steps in order.
 
-**1. Keep the public path closed until you are done.** If you have private files on the local disk, block `/storage/assets` at the web server until step 3 succeeds. Direct links of public files do not work during that time.
+**1. Block the public path, before deploying.** If you have, or ever had, private files on the local disk, block `/storage/assets` at the web server. Keep it blocked until step 5. Direct links of public files do not work during that time.
 
-**2. Find and restore missing bytes.** Run this read-only check in `php artisan tinker`. It covers files, the trash and earlier versions. On a remote disk it makes one request per row:
+**2. Deploy.** From 1.5.14, deploy the patch and run `php artisan externa:upgrade --force` as usual. Restart web and queue workers after deploying, because the "Empty trash" job runs in a queue worker.
+
+**3. Find and restore missing bytes.** Run this read-only check in `php artisan tinker`. It covers files, the trash and earlier versions. On a remote disk it makes one request per row:
 
 ```php
 foreach ([App\Models\File::withTrashed(), App\Models\FileVersion::whereNotNull('file_id')] as $rows) {
@@ -615,7 +617,7 @@ foreach ([App\Models\File::withTrashed(), App\Models\FileVersion::whereNotNull('
 
 Each line ends with the disk and the storage path. Restore the bytes from a storage backup under that storage path. **Restore a private file that is listed on `assets` to the private disk instead** (`storage/app/private/assets/<storage path>`), so that nobody can read it during the recovery; the next step finds it there. If you have no backup, open the file and replace it with the original. An earlier version without a backup stays lost.
 
-**3. Take private files off the public disk.** Earlier releases could keep a private file on the public `assets` disk, where anyone with its direct `/storage/assets` link can read it. This happened when
+**4. Take private files off the public disk.** Earlier releases could keep a private file on the public `assets` disk, where anyone with its direct `/storage/assets` link can read it. This happened when
 
 - a public file with the same content already existed,
 - a file was copied from a public folder into a private one,
@@ -627,16 +629,26 @@ Copying such a file left the copy on the public disk as well. Cached images of a
 
 Only installs that serve the local `assets` disk are affected. Files on S3, GCS or Azure stay on their disk whatever their visibility is: their access depends on how you configured the bucket.
 
+Run the command while nobody uploads files:
+
 ```bash
 php artisan files:migrate-private-disk
 ```
 
 The command moves private files and their earlier versions, also in the trash. It removes cached images, unfinished uploads and stored bytes that no file or version uses any more from the public disk; images are made again when needed, and unfinished uploads can still be completed. It never makes a file public.
 
-- **It succeeds** when nothing it knows to be private or obsolete is left on the public disk.
+- **It succeeds** when nothing it knows to be private or obsolete is left on the public disk, and no unknown object either.
 - **It ends with an error** when something could not be moved or removed, and may still be public. The log names the file or version, the disk and the path. Fix the cause, usually permissions or disk space, and run it again until it succeeds.
-- **It warns about missing bytes** only for private files and versions that are still recorded on the public disk. The check in step 2 covers all of them.
-- **It warns about unknown objects** on the public disk, for example after a process was killed during an upload. It does not delete them, because they may belong to something else. Check the paths in the log.
+- **It warns about missing bytes** only for private files and versions that are still recorded on the public disk. The check in step 3 covers all of them.
+- **It also ends with an error when it finds unknown objects** on the public disk, for example after a process was killed during an upload. Their paths are in the log. It does not delete them, because they may belong to something else.
+
+**5. Review the unknown objects, then open the public path again.** Look at every path the command logged as unknown. Remove each object that may hold private content, or move it out of `storage/app/public/assets`. If some have to stay public, run the command once more to confirm that you checked them:
+
+```bash
+php artisan files:migrate-private-disk --unknown-reviewed
+```
+
+Open `/storage/assets` again only after this review and a run that succeeds. Success with `--unknown-reviewed` relies on your review: the command cannot tell what those objects contain.
 
 If a link may have been shared, treat the content as disclosed.
 
