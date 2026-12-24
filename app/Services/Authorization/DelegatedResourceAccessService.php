@@ -15,6 +15,8 @@ use App\Models\User;
 use App\Services\Api\CollectionPermissionGuardService;
 use App\Services\Api\CollectionPermissionRulesService;
 use App\Services\Api\CollectionPermissionSourceService;
+use App\Services\Api\CollectionPermissionSyncService;
+use App\Services\Api\FilePermissionSyncService;
 
 /**
  * Compare the browser ACLs and credential role grants against a delegating user's ceiling.
@@ -242,6 +244,40 @@ final readonly class DelegatedResourceAccessService
         }
 
         return $hasGrant || $actorMatrix === [] || ! $this->hasCoarseCollectionAccess($permissionNames);
+    }
+
+    /**
+     * Saving a role replaces its grants, so a grant the submitted ones change or leave out must be
+     * within the actor's own access.
+     *
+     * @param  array<array-key, mixed>  $submitted
+     */
+    public function canReplaceCollectionGrants(User $actor, Role $role, array $submitted): bool
+    {
+        $actions = CollectionPermissionActionEnum::values();
+        $comparable = fn (mixed $entry): array => [
+            array_map(fn (string $action): bool => is_array($entry) && filter_var($entry[$action] ?? false, FILTER_VALIDATE_BOOLEAN), $actions),
+            $this->rules->normalize(is_array($entry) && is_array($entry['rules'] ?? null) ? $entry['rules'] : null),
+        ];
+        $changed = array_filter(
+            app(CollectionPermissionSyncService::class)->matrixForRole($role),
+            fn (array $current, int $collectionId): bool => $comparable($current) != $comparable($submitted[$collectionId] ?? null),
+            ARRAY_FILTER_USE_BOTH,
+        );
+
+        return $this->canSetCollectionGrants($actor, $changed, []);
+    }
+
+    /** @param array<array-key, mixed> $submitted */
+    public function canReplaceFileGrants(User $actor, Role $role, array $submitted): bool
+    {
+        $removed = array_filter(
+            app(FilePermissionSyncService::class)->grantsForRole($role),
+            fn (bool $isGranted, string $action): bool => $isGranted && ! filter_var($submitted[$action] ?? false, FILTER_VALIDATE_BOOLEAN),
+            ARRAY_FILTER_USE_BOTH,
+        );
+
+        return $this->canSetFileGrants($actor, $removed);
     }
 
     /** @param array<array-key, mixed> $grants */

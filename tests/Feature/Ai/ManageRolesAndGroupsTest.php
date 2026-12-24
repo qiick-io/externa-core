@@ -252,10 +252,9 @@ test('manage roles refuses to rename locked system roles but still updates their
 });
 
 test('manage roles updates the super-admin role permissions without renaming it', function () {
-    $user = grantAiPermissions(User::factory()->create(), [
-        PermissionEnum::CanUseAi->value,
-        PermissionEnum::CanEditRoles->value,
-    ]);
+    // Only a super-admin holds every permission this update takes from the role.
+    $user = User::factory()->create();
+    $user->assignRole(RoleEnum::SuperAdmin->value);
     $this->actingAs($user);
     $superAdminRole = Role::findByName(RoleEnum::SuperAdmin->value);
 
