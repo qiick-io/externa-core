@@ -164,6 +164,9 @@ export default function AdminRoleForm({
     const isEdit = Boolean(role?.id);
     const isSystem = Boolean(role?.is_system);
     const isPublic = role?.name === 'public';
+    const isNameLocked =
+        isSystem ||
+        ['super-admin', 'admin', 'reader', 'public'].includes(role?.name ?? '');
 
     const emptyMatrix = (): Record<string, CollectionActions> => {
         const matrix: Record<string, CollectionActions> = {};
@@ -466,7 +469,7 @@ export default function AdminRoleForm({
                                         form.setData('name', e.target.value)
                                     }
                                     required
-                                    disabled={isSystem}
+                                    disabled={isNameLocked}
                                     aria-invalid={
                                         form.errors.name ? true : undefined
                                     }

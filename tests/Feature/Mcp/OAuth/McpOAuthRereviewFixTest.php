@@ -31,6 +31,8 @@ beforeEach(function (): void {
     $this->seed(PermissionSeeder::class);
     $this->seed(RoleSeeder::class);
     $this->withoutVite();
+    // Client registration opens with the first account of the install.
+    User::factory()->create();
     OAuth::enableOAuth();
 });
 

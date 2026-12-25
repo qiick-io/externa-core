@@ -159,8 +159,8 @@ class ManageRoles implements Approvable, ClassifiesToolActionsContract, Tool
             $name = RoleController::uniqueDuplicateRoleName($source->name);
         }
 
-        if ($name === RoleEnum::SuperAdmin->value) {
-            return 'Error: You cannot create another super-admin role.';
+        if (RoleEnum::isReservedName($name)) {
+            return 'Error: This name is reserved for a built-in role.';
         }
 
         $guard = config('auth.defaults.guard', 'web');
@@ -280,6 +280,10 @@ class ManageRoles implements Approvable, ClassifiesToolActionsContract, Tool
             return $error;
         }
 
+        if ($existing === null && RoleEnum::isReservedName($name)) {
+            return 'Error: This name is reserved for a built-in role.';
+        }
+
         // ponytail: upsert when the model retries create after a partial success
         $role = $existing ?? Role::query()->create([
             'name' => $name,
@@ -334,8 +338,8 @@ class ManageRoles implements Approvable, ClassifiesToolActionsContract, Tool
                 return 'Error: name cannot be empty.';
             }
 
-            if ($name === RoleEnum::SuperAdmin->value && $role->name !== RoleEnum::SuperAdmin->value) {
-                return 'Error: You cannot rename a role to super-admin.';
+            if ($name !== $role->name && RoleEnum::isReservedName($name)) {
+                return 'Error: This name is reserved for a built-in role.';
             }
 
             $guard = $role->guard_name ?: config('auth.defaults.guard', 'web');

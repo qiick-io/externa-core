@@ -12,6 +12,9 @@ use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
+use Qiick\Oidc\Data\ProviderConfigurationData;
+use Qiick\Oidc\Exceptions\OidcException;
+use Qiick\Oidc\Services\DiscoveryService;
 
 /**
  * Validate authentication & security project settings (policy, registration, OIDC).
@@ -83,7 +86,42 @@ class UpdateProjectSecuritySettingsRequest extends FormRequest
                     __('SSO-only mode needs an active super-admin with confirmed two-factor authentication or a passkey.'),
                 );
             }
+
+            if ($validator->errors()->isEmpty()) {
+                $this->validateIssuerAnswers($validator);
+            }
         });
+    }
+
+    /**
+     * Turning SSO-only mode on, or changing its issuer, needs a provider that answers: otherwise
+     * everyone without a break-glass sign-in is locked out at once.
+     */
+    private function validateIssuerAnswers(Validator $validator): void
+    {
+        $issuer = $this->string('oidc_issuer')->trim()->toString();
+
+        // The mode has no effect while SSO is off or incomplete.
+        if (! $this->boolean('oidc_enabled') || $issuer === '') {
+            return;
+        }
+
+        $settings = app(ProjectSettingsService::class)->security();
+
+        // Other settings stay editable during an outage of the provider the mode already runs on.
+        if ($settings->isOidcLoginAvailable() && $settings->isOidcOnlyEnabled() && $settings->oidcIssuer() === $issuer) {
+            return;
+        }
+
+        $configuration = new ProviderConfigurationData($issuer, $this->string('oidc_client_id')->toString(), null, route('oidc.callback'), ['openid']);
+        $discovery = app(DiscoveryService::class);
+
+        try {
+            $discovery->forget($configuration);
+            $discovery->discover($configuration);
+        } catch (OidcException) {
+            $validator->errors()->add('oidc_issuer', __('The identity provider does not answer at this issuer URL. Save SSO without SSO-only mode, check it with “php artisan oidc:check”, then turn SSO-only mode on.'));
+        }
     }
 
     /**
