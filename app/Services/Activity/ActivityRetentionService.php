@@ -39,12 +39,13 @@ final class ActivityRetentionService
     {
         $policy = $this->settings->general()->activityRetention();
 
-        config(['audit.retention' => [
-            'keep_latest' => $policy['activity_keep_latest'],
-            'max_age_days' => $policy['activity_retention_days'],
-            'max_rows' => $policy['activity_max_rows'],
-            'logs' => [],
-        ]]);
+        // One by one: the operator's other retention keys, such as `context_keys`, must stay.
+        config([
+            'audit.retention.keep_latest' => $policy['activity_keep_latest'],
+            'audit.retention.max_age_days' => $policy['activity_retention_days'],
+            'audit.retention.max_rows' => $policy['activity_max_rows'],
+            'audit.retention.logs' => [],
+        ]);
     }
 
     /**

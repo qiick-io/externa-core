@@ -48,6 +48,7 @@ Externa now writes the activity log through `qiick/laravel-audit`. `php artisan 
 | Entries written outside an HTTP request | `ip` and `user_agent` | neither |
 
 - **More entries are kept.** The purge keeps the newest 10,000 entries of each log even past 365 days, and the `auth`, `security`, `access` and `api-keys` logs for at least 730 days. To delete by age only, set **Latest entries kept per log** to 0 in **Settings → General → Activity log retention**.
+- **Old entries lose their visitor details, and this cannot be undone.** Entries that **Latest entries kept per log** keeps lose the IP address, user agent and sign-in identifier once older than both the maximum age and 730 days. The first daily purge after the upgrade (03:00 UTC) already does it. Entries under a legal hold are not touched. To keep the details, set `'retention' => ['context_keys' => []]` in `config/audit.php` in the same deployment. Only a database backup from before that purge brings them back.
 - **Entries cannot be edited.** `php artisan audit:verify` reports a row changed by hand. Custom code must not update or delete `activity_log` rows, and must use `App\Models\Activity` instead of Spatie's model.
 - **Export.** An activity log export no longer contains its own `activity_exported` entry.
 
@@ -98,6 +99,10 @@ Verify your mailbox before enrolling a passkey or an authenticator app. Verifyin
 
 - **Rename `OIDC_ALLOW_PRIVATE_HOSTS` before you upgrade.** Remove the old variable because the OIDC package refuses it. If you need a provider on a private network, set `EXTERNA_OIDC_ALLOW_PRIVATE_HOSTS=true` and rebuild cached configuration. Leave it unset for public HTTPS providers. While the option is on, every provider, including public hosts, can use plain HTTP, which can expose credentials in transit. The Dashboard → Health warning stays visible to instance super-admins. See the [private-network SSO guide](docs/oidc.md). `OIDC_ONLY`, `OIDC_JIT`, `OIDC_SSO_ONLY` and `OIDC_FRONTCHANNEL_LOGOUT` are still refused. Manage SSO switches in **Settings → Authentication & security**.
 - **Token endpoint.** The provider must answer with `token_type: Bearer`.
+- **Turning SSO off signs people out.** Everyone who signed in through SSO is signed out on their next request, including the administrator who turned it off.
+- **Remember me.** If you published `config/oidc.php`, delete the key `remember`. Externa does not start while it is there, and a configuration cache that still holds it has the same effect: run `php artisan config:clear` before you replace the code. If `composer install` or the app already stopped with `oidc.remember was removed`, run `php scripts/clear-config-cache.php`.
+- **Roles from the provider.** When a login has no readable role claim, the roles stay as before and the log has one warning.
+- **Internationalised domains.** An email address such as `anna@müller.example` can now sign in through SSO. A new account stores the ASCII form, `anna@xn--mller-kva.example`.
 - **Webhook, deploy-hook and Slack addresses.** More cloud metadata addresses are always refused, also with `WEBHOOKS_ALLOW_PRIVATE_HOSTS=true`. Without it, special-purpose networks such as the documentation ranges are refused too. Check the saved addresses in **Settings → Integrations**.
 - Rebuild the configuration cache, restart every web and queue process, then run `php artisan access:check`, `php artisan oidc:check` and `php artisan outbound:check`.
 

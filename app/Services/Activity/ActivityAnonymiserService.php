@@ -90,7 +90,7 @@ final readonly class ActivityAnonymiserService implements AuditAnonymiserContrac
         ErasureSubjectData $subject,
         array $publicIds,
         ?string $organisationId,
-    ): array {
+    ): iterable {
         return $this->anonymiser->ownedRowsForExport($activityModel, $subject, $publicIds, $organisationId);
     }
 
@@ -101,7 +101,7 @@ final readonly class ActivityAnonymiserService implements AuditAnonymiserContrac
      */
     public function concerns(stdClass $row, ErasureSubjectData $subject, array $publicIds): bool
     {
-        return ActivityAnonymiser::rowOwnership($row, $subject, $publicIds, 'subject_ref', 'causer_ref') !== null
+        return ActivityAnonymiser::concernsPerson($row, $subject, $publicIds)
             || $this->mentionUpdates($row, $subject) !== [];
     }
 
