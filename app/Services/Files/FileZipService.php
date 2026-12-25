@@ -100,7 +100,7 @@ class FileZipService
         if ($file->isFolder()) {
             $zip->addEmptyDir($entryName);
 
-            foreach ($file->children as $child) {
+            foreach ($file->children()->get() as $child) {
                 $totalBytes = $this->addFileToZip(
                     $zip,
                     $child,

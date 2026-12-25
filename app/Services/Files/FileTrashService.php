@@ -25,7 +25,7 @@ class FileTrashService
     public function softDelete(File $file): void
     {
         DB::transaction(function () use ($file) {
-            foreach ($file->children as $child) {
+            foreach ($file->children()->get() as $child) {
                 $this->softDelete($child);
             }
 

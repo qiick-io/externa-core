@@ -172,7 +172,7 @@ class FileTreeService
      */
     public function updateChildrenPaths(File $folder): void
     {
-        foreach ($folder->children as $child) {
+        foreach ($folder->children()->get() as $child) {
             $child->path = $this->calculatePath($child);
             $child->save();
 
