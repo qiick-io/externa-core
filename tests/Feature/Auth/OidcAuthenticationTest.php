@@ -1297,6 +1297,27 @@ it('refuses to strip the last break-glass admin role while SSO-only is active', 
     expect($breakGlass->fresh()->hasRole(RoleEnum::SuperAdmin->value))->toBeTrue();
 });
 
+it('keeps the last break-glass admin active and in its role although another super-admin exists', function (string $surface) {
+    enableOidc(['oidc_only' => true]);
+    config()->set('ai.tools.destructive_enabled', true);
+    $breakGlass = User::factory()->withTwoFactor()->create()->assignRole(RoleEnum::SuperAdmin->value);
+    // A super-admin too, but without a second factor, so not a break-glass account.
+    $other = User::factory()->create()->assignRole(RoleEnum::SuperAdmin->value);
+    // SSO-only mode lets nobody else confirm the form with a password.
+    $this->actingAs($surface === 'form' ? $breakGlass : $other);
+
+    if ($surface === 'form') {
+        $this->put(route('users.update', $breakGlass), ['is_active' => false])->assertSessionHasErrors('is_active');
+        $this->put(route('users.update', $breakGlass), ['role_ids' => []])->assertSessionHasErrors('role_ids');
+    } else {
+        foreach ([['is_active' => false], ['role_names_json' => '[]']] as $change) {
+            expect((string) (new ManageUsers)->handle(new Request(['action' => 'update', 'user_id' => $breakGlass->id, ...$change])))->toStartWith('Error:');
+        }
+    }
+
+    expect($breakGlass->refresh()->is_active)->toBeTrue()->and($breakGlass->hasRole(RoleEnum::SuperAdmin->value))->toBeTrue();
+})->with(['form', 'assistant']);
+
 it('refuses to delete the last break-glass admin while SSO-only is active', function () {
     enableOidc(['oidc_only' => true]);
     $first = User::factory()->withTwoFactor()->create();
