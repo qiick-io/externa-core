@@ -35,3 +35,29 @@ daily purge of the activity log can exceed its time limit by up to about 140 sec
 
 An installation with any existing account keeps its current sign-in flow. See the
 [deploy runbook](runbooks/deploy.md) for deployment and upgrade steps.
+
+## Web server
+
+Uploaded files must never run as code. Externa refuses uploads such as `.php` and `.html`, and the web server should be the second barrier. The Docker images already do this: their nginx serves `/storage` as static files only, with a `Content-Security-Policy: sandbox` header. If you run your own web server, check that it does the same. A common nginx setup passes every path that ends in `.php` to PHP, also below `/storage`.
+
+For nginx, add this block. The `^~` keeps the `\.php$` location from matching:
+
+```nginx
+location ^~ /storage/ {
+    add_header X-Content-Type-Options "nosniff" always;
+    add_header Content-Security-Policy "sandbox; default-src 'none'; img-src 'self' data:; media-src 'self'; style-src 'none'; script-src 'none'; object-src 'none'; base-uri 'none'" always;
+    try_files $uri =404;
+}
+```
+
+For Apache 2.4, add this to the virtual host (it needs `mod_headers`):
+
+```apache
+<Location "/storage/">
+    Header always set X-Content-Type-Options "nosniff"
+    Header always set Content-Security-Policy "sandbox; default-src 'none'; img-src 'self' data:; media-src 'self'"
+</Location>
+<LocationMatch "(?i)^/storage/.*\.(php[0-9]?|phtml|phar|pht)(/|$)">
+    Require all denied
+</LocationMatch>
+```

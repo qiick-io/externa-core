@@ -34,7 +34,6 @@ use Illuminate\Routing\Middleware\ThrottleRequests;
 use Illuminate\Routing\Middleware\ThrottleRequestsWithRedis;
 use Illuminate\Support\Env;
 use Symfony\Component\HttpFoundation\Response;
-use Symfony\Component\HttpKernel\Exception\HttpException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
 $application = Application::configure(basePath: dirname(__DIR__))
@@ -118,13 +117,13 @@ $application = Application::configure(basePath: dirname(__DIR__))
                 $request,
             ),
         );
-        // A policy's denyAsNotFound() reaches the handler as a plain HttpException(404)
-        // (prepareException runs before these callbacks), so render it like any other 404.
-        $exceptions->renderable(
-            fn (HttpException $exception, Request $request) => $exception->getStatusCode() === 404
-                && $exception->getPrevious() instanceof AuthorizationException
-                    ? RenderNotFoundResponse::render($exception, $request)
-                    : null,
+        // A policy's denyAsNotFound() renders like abort(404): the answer for a hidden record must
+        // not differ from the one for a missing record, not even in its message.
+        $exceptions->map(
+            AuthorizationException::class,
+            fn (AuthorizationException $exception): Throwable => $exception->status() === 404
+                ? new NotFoundHttpException((string) $exception->response()?->message(), $exception)
+                : $exception,
         );
 
         $exceptions->respond(function (Response $response, Throwable $exception, Request $request) {

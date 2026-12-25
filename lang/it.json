@@ -9,6 +9,7 @@
     "Send the field values as a JSON object in \"data\".": "Invia i valori dei campi come oggetto JSON in \"data\".",
     "You can only remove permissions you hold.": "Puoi rimuovere solo le autorizzazioni che possiedi.",
     "You can only remove resource access you hold.": "Puoi rimuovere solo gli accessi alle risorse che possiedi.",
+    "The regular expression \":pattern\" is not valid.": "L’espressione regolare «:pattern» non è valida.",
     "You can only grant permissions you hold.": "Puoi concedere solo le autorizzazioni che possiedi.",
     "You can only grant roles you hold.": "Puoi assegnare solo ruoli entro i tuoi diritti di accesso.",
     "You can only grant resource access you hold.": "Puoi concedere solo l’accesso alle risorse di cui disponi.",
@@ -200,6 +201,8 @@
     "Spatie permission cache flushed.": "Cache permessi Spatie svuotata.",
     "Submitted for review.": "Inviato per la revisione.",
     "Switch to Draft to edit, then Publish.": "Passa a Bozza per modificare, poi Pubblica.",
+    "Built-in roles cannot be renamed.": "I ruoli predefiniti non possono essere rinominati.",
+    "This name is reserved for a built-in role.": "Questo nome è riservato a un ruolo predefinito.",
     "System roles cannot be renamed.": "I ruoli di sistema non possono essere rinominati.",
     "Telegram test failed: :error": "Test Telegram non riuscito: :error",
     "Test Slack notifier queued.": "Test notifier Slack messo in coda.",
@@ -245,7 +248,7 @@
     "The selected :attribute is invalid.": "Il valore selezionato per :attribute non è valido.",
     "The singleton setting cannot be changed after the collection is created.": "L'impostazione singleton non può essere modificata dopo la creazione della collezione.",
     "The sort parameter must be a comma-separated string of field names.": "Il parametro sort deve essere una stringa di nomi campo separati da virgola.",
-    "The name cannot contain slashes or control characters, or be \".\" or \"..\".": "Il nome non può contenere barre o caratteri di controllo, né essere \".\" o \"..\".",
+    "The name cannot contain slashes, control characters or invisible formatting characters, or be \".\" or \"..\".": "Il nome non può contenere barre, caratteri di controllo o caratteri di formattazione invisibili, né essere \".\" o \"..\".",
     "The super-admin role cannot be renamed.": "Il ruolo super-admin non può essere rinominato.",
     "The value has the wrong type for this field.": "Il valore ha un tipo non valido per questo campo.",
     "This account is already linked to a different SSO identity.": "Questo account è già collegato a un'identità SSO diversa.",
@@ -332,5 +335,6 @@
     "The uploaded data does not match the declared size.": "I dati caricati non corrispondono alla dimensione dichiarata.",
     "Too many failed API authentication attempts.": "Troppi tentativi di autenticazione API non riusciti.",
     "Keep at least one active super-admin.": "Mantieni almeno un super amministratore attivo.",
-    "This name is reserved for the item itself. Choose another one.": "Questo nome è riservato all’elemento stesso. Scegline un altro."
+    "This name is reserved for the item itself. Choose another one.": "Questo nome è riservato all’elemento stesso. Scegline un altro.",
+    "The identity provider does not answer at this issuer URL. Save SSO without SSO-only mode, check it with “php artisan oidc:check”, then turn SSO-only mode on.": "L’identity provider non risponde a questo URL dell’issuer. Salva l’SSO senza la modalità solo SSO, verificalo con “php artisan oidc:check”, poi attiva la modalità solo SSO."
 }
