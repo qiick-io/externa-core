@@ -235,7 +235,7 @@ class FileUploadService
             return;
         }
 
-        $extension = strtolower(pathinfo($fileName, PATHINFO_EXTENSION));
+        $extension = SafeUploadMimeService::extensionOf($fileName);
 
         if (in_array($extension, ['svg', 'svgz'], true) || strtolower($mimeType) === 'image/svg+xml') {
             throw ValidationException::withMessages([
