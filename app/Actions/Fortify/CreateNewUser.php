@@ -43,7 +43,7 @@ class CreateNewUser implements CreatesNewUsers
 
         Validator::make($input, [
             ...$this->profileIdentityRules(),
-            'password' => $this->passwordRules(),
+            'password' => $this->passwordRules($input),
         ])->after(function ($validator) use ($input, $securitySettings): void {
             $domains = $securitySettings->allowedDomains();
             if ($domains === []) {

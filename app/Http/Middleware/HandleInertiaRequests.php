@@ -12,7 +12,6 @@ use App\Services\Chat\ChatUnreadService;
 use App\Services\Chat\StandaloneChatService;
 use App\Services\Dashboard\DashboardHealthMetricsService;
 use App\Services\Deploy\DeployHookStatusService;
-use App\Services\Settings\Project\ProjectSecuritySettingsService;
 use App\Services\Settings\ProjectAppearanceService;
 use App\Services\Settings\ProjectSettingsService;
 use App\Services\Settings\UserNotificationPreferencesService;
@@ -20,6 +19,8 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Inertia\Inertia;
 use Inertia\Middleware;
+use Qiick\Access\Enums\PasswordPolicyEnum;
+use Qiick\Access\Passwords\PasswordPolicyService;
 
 /**
  * Share auth, sidebar, locale, and notification props with every Inertia page.
@@ -128,14 +129,8 @@ class HandleInertiaRequests extends Middleware
             'projectAppearance' => $projectAppearance,
             'projectSettings' => $projectSettings->shared(),
             // The hint under every new-password field and its policy minimum (@qiick/password-input).
-            // shortcut: the package's text with Externa's own limits, because the pinned
-            // qiick/laravel-access has no PasswordPolicyService yet; share its guidance()
-            // once Externa adopts the package password policy.
-            'passwordGuidance' => fn (): string => __('Use at least :min characters, up to :max. A few unrelated words make a strong password; you do not need symbols or numbers.', [
-                'min' => ProjectSecuritySettingsService::PASSWORD_MIN_LENGTH,
-                'max' => ProjectSecuritySettingsService::PASSWORD_MAX_LENGTH,
-            ]),
-            'passwordMinLength' => ProjectSecuritySettingsService::PASSWORD_MIN_LENGTH,
+            'passwordGuidance' => fn (): string => app(PasswordPolicyService::class)->guidance(PasswordPolicyEnum::Strong),
+            'passwordMinLength' => PasswordPolicyEnum::Strong->minLength(),
             'deploy' => function () use ($user, $permissionResolver, $projectSettings): array {
                 $canTrigger = $user !== null
                     && $permissionResolver->hasPermission($user, PermissionEnum::DeployTrigger->value);
