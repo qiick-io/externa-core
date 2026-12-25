@@ -250,6 +250,24 @@ test('API key tokens are redacted by their shape, keeping the public prefix', fu
         ->and($logRecord['context']['note'])->toBe('old key '.substr($legacyToken, 0, 12)."{$redacted} still configured");
 });
 
+test('tokens of other qiick products are redacted, keeping the public prefix', function (string $publicPrefix, int $secretLength): void {
+    $token = $publicPrefix.Str::random($secretLength);
+
+    Log::channel('structured')->warning("Request with {$token} failed", ['note' => "header={$token}"]);
+
+    $logRecord = structuredLogRecords($this->structuredLogPath)[0];
+    $redacted = $publicPrefix.RedactSensitiveLogDataProcessor::REDACTED;
+
+    expect((string) file_get_contents($this->structuredLogPath))->not->toContain($token)
+        ->and($logRecord['message'])->toBe("Request with {$redacted} failed")
+        ->and($logRecord['context']['note'])->toBe("header={$redacted}");
+})->with([
+    'Instituta key' => ['ins_live_AbCd1234', 32],
+    'Excubia key' => ['exc_test_AbCd1234', 32],
+    'Signaculum key' => ['sig_live_AbCd1234', 32],
+    'Excubia project token' => ['excubia_', 40],
+]);
+
 test('the default channel output is unchanged', function (): void {
     expect(config('logging.channels.stack.channels'))->not->toContain('structured');
 
