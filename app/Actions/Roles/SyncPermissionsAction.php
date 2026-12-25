@@ -6,6 +6,7 @@ namespace App\Actions\Roles;
 
 use App\Enums\PermissionEnum;
 use App\Enums\RoleEnum;
+use App\Models\Activity;
 use App\Models\Role;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\PermissionRegistrar;
@@ -35,7 +36,7 @@ final class SyncPermissionsAction
 
         $admin = Role::query()->where('name', RoleEnum::Admin->value)->where('guard_name', $guard)->first();
 
-        if ($admin === null) {
+        if ($admin === null || $this->isCreatedByPerson($admin)) {
             return [];
         }
 
@@ -43,5 +44,23 @@ final class SyncPermissionsAction
         $admin->givePermissionTo($createdNames);
 
         return $createdNames;
+    }
+
+    /**
+     * The role named `admin` when a person created it. A role manager could once rename the seeded
+     * role and take its name, and the application would treat the new role as the built-in one.
+     */
+    public function takenAdminRole(): ?Role
+    {
+        $admin = Role::query()->where('name', RoleEnum::Admin->value)
+            ->where('guard_name', (string) config('auth.defaults.guard', 'web'))->first();
+
+        return $admin !== null && $this->isCreatedByPerson($admin) ? $admin : null;
+    }
+
+    /** The seeder creates the built-in roles, and its activity entries have no causer. */
+    private function isCreatedByPerson(Role $role): bool
+    {
+        return Activity::query()->forSubject($role)->where('event', 'created')->whereNotNull('causer_id')->exists();
     }
 }

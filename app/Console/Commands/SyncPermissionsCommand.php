@@ -34,6 +34,16 @@ class SyncPermissionsCommand extends Command
             $this->info(sprintf('Granted %d new permission(s) to %s: %s', count($grantedNames), RoleEnum::Admin->value, implode(', ', $grantedNames)));
         }
 
+        $takenRole = $syncPermissions->takenAdminRole();
+
+        if ($takenRole !== null) {
+            $this->warn(sprintf(
+                'The role named "%s" (ID %d) was created by a person and is not the built-in role. It receives no new permissions. Check who holds it, delete it, and run `php artisan db:seed --class=RoleSeeder` to create the built-in role again.',
+                $takenRole->name,
+                $takenRole->id,
+            ));
+        }
+
         if ($this->option('prune')) {
             $deleted = Permission::query()
                 ->where('guard_name', $guard)
