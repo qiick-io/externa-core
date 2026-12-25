@@ -26,7 +26,7 @@ import {
     TableHeader,
     TableRow,
 } from '@/components/ui/table';
-import { formatBytes } from '@/lib/format';
+import { formatBytes, formatDateTime } from '@/lib/format';
 import activityLogs from '@/routes/activity-logs';
 import files from '@/routes/files';
 
@@ -101,9 +101,9 @@ export function DashboardActivityStorageRow({
                                         </TableCell>
                                         <TableCell className="text-right text-xs text-muted-foreground tabular-nums">
                                             {activity.created_at
-                                                ? new Date(
+                                                ? formatDateTime(
                                                       activity.created_at,
-                                                  ).toLocaleString()
+                                                  )
                                                 : '—'}
                                         </TableCell>
                                     </TableRow>

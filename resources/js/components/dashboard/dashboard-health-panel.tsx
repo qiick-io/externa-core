@@ -22,6 +22,7 @@ import { DashboardBarChart } from '@/components/dashboard/dashboard-bar-chart';
 import type { HealthMetrics } from '@/components/dashboard/dashboard-types';
 import { PermissionEnum } from '@/enums/permission-enum';
 import { useCan } from '@/hooks/use-can';
+import { formatNumber } from '@/lib/format';
 import jobs from '@/routes/jobs';
 
 /**
@@ -74,23 +75,23 @@ export function DashboardHealthPanel({ health }: { health?: HealthMetrics }) {
     const horizonStats: { label: string; value: string; href?: string }[] = [
         {
             label: t('dashboard.healthHorizonPending'),
-            value: horizon.pending.toLocaleString(),
+            value: formatNumber(horizon.pending),
         },
         {
             label: t('dashboard.healthHorizonFailed'),
-            value: horizon.failed.toLocaleString(),
+            value: formatNumber(horizon.failed),
         },
         {
             label: t('dashboard.healthHorizonProcesses'),
-            value: horizon.processes.toLocaleString(),
+            value: formatNumber(horizon.processes),
         },
         {
             label: t('dashboard.healthHorizonThroughput'),
-            value: (horizon.jobs_per_minute ?? 0).toLocaleString(),
+            value: formatNumber(horizon.jobs_per_minute ?? 0),
         },
         {
             label: t('dashboard.healthFailedJobs'),
-            value: health.failed_jobs.toLocaleString(),
+            value: formatNumber(health.failed_jobs),
             href: jobsHref,
         },
     ];
@@ -102,7 +103,7 @@ export function DashboardHealthPanel({ health }: { health?: HealthMetrics }) {
                 <KpiTile
                     className="xl:col-span-4"
                     label={t('dashboard.healthPendingJobs')}
-                    value={health.pending_jobs.toLocaleString()}
+                    value={formatNumber(health.pending_jobs)}
                     secondary={t('dashboard.statFailedJobsHeadline', {
                         count: health.failed_jobs,
                     })}
@@ -119,7 +120,7 @@ export function DashboardHealthPanel({ health }: { health?: HealthMetrics }) {
                         <KpiTile
                             key={row.metric}
                             label={row.metric}
-                            value={row.count.toLocaleString()}
+                            value={formatNumber(row.count)}
                             secondary={pulseContext}
                         />
                     ))}
@@ -283,19 +284,23 @@ export function DashboardHealthPanel({ health }: { health?: HealthMetrics }) {
                                                     {row.name}
                                                 </TableCell>
                                                 <TableCell className="text-right tabular-nums">
-                                                    {row.length.toLocaleString()}
+                                                    {formatNumber(row.length)}
                                                 </TableCell>
                                                 <TableCell className="text-right tabular-nums">
                                                     {t(
                                                         'dashboard.healthWorkloadWaitSeconds',
                                                         {
                                                             seconds:
-                                                                row.wait.toLocaleString(),
+                                                                formatNumber(
+                                                                    row.wait,
+                                                                ),
                                                         },
                                                     )}
                                                 </TableCell>
                                                 <TableCell className="text-right tabular-nums">
-                                                    {row.processes.toLocaleString()}
+                                                    {formatNumber(
+                                                        row.processes,
+                                                    )}
                                                 </TableCell>
                                             </TableRow>
                                         ))}

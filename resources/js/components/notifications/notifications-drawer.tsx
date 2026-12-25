@@ -20,6 +20,7 @@ import {
 } from '@/components/ui/sheet';
 import { Spinner } from '@/components/ui/spinner';
 import { downloadPreparedZipUrl } from '@/lib/files-api';
+import { formatDateTime } from '@/lib/format';
 import {
     fetchNotifications,
     markNotificationsRead,
@@ -259,9 +260,9 @@ export function NotificationsDrawer({
                                             </ItemDescription>
                                         ) : null}
                                         <p className="mt-1 text-xs text-muted-foreground">
-                                            {new Date(
+                                            {formatDateTime(
                                                 notification.created_at,
-                                            ).toLocaleString()}
+                                            )}
                                         </p>
                                     </ItemContent>
                                     <ItemFooter className="flex-wrap justify-start gap-x-3 gap-y-1">
