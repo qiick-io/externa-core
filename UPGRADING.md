@@ -3,6 +3,19 @@
 Operator notes that do not belong in the Keep a Changelog file. Each release that needs an
 extra warning gets a short section here; the full upgrade steps stay in `CHANGELOG.md`.
 
+## 1.5.18
+
+This patch makes no schema, configuration or dependency changes. From 1.5.17, deploy it, run `php artisan externa:upgrade --force` as usual and restart the queue workers.
+
+**CSV exports (GHSA-w464-5xjw-gqcv).** The exports of the activity log and of collection items change in two ways:
+
+- A value that starts with `=`, `+`, `-`, `@`, a tab or a line break, also after spaces, gets an apostrophe in front, so a spreadsheet shows it as text. Plain numbers such as `-5` stay as they are.
+- The files follow RFC 4180: a double quote is always written twice and the backslash has no special meaning. A script that reads them must not set an escape character. In PHP, call `fgetcsv($stream, escape: '')`.
+
+The spreadsheet import of the assistant reads files the same way and removes that apostrophe, so an exported file imports with its original values. A CSV file exported before this version can hold a backslash before a double quote: export it again before you import it.
+
+Files exported before the upgrade stay as they are. Do not open an older activity log export in a spreadsheet; export it again. If a program needs the exact values, use the JSON export.
+
 ## 1.5.17
 
 This patch makes no schema, configuration or dependency changes. From 1.5.16, deploy it, run `php artisan externa:upgrade --force` as usual and restart the queue workers.

@@ -9,6 +9,18 @@ Version source of truth: `composer.json` `version` (mirrored in `package.json`).
 
 ## [Unreleased]
 
+## [1.5.18] - 2026-12-25
+
+### Security
+
+- **CSV exports.** A cell that a spreadsheet would run as a formula starts with an apostrophe in the CSV exports of the activity log and of collection items, also through the assistant. A double quote after a backslash no longer ends its cell early. Before, a failed sign-in, which needs no account, could write a formula into the activity log export through its `User-Agent`, and anyone who can write an item could do so in a collection export. The formula ran when the file was opened in a spreadsheet (GHSA-w464-5xjw-gqcv).
+
+### Upgrade notes
+
+- A script that reads the CSV exports must read them without an escape character (RFC 4180) and expect the apostrophe. The JSON exports do not change. See [the upgrade guide](UPGRADING.md#1518).
+
+[1.5.18]: https://github.com/qiick-io/externa-core/compare/v1.5.17...v1.5.18
+
 ## [1.5.17] - 2026-12-25
 
 ### Security
