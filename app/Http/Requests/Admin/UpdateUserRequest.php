@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Requests\Admin;
 
+use App\Concerns\PasswordValidationRules;
 use App\Http\Requests\Concerns\GuardsSuperAdminGrantsTrait;
 use App\Models\User;
 use App\Services\Auth\OidcBreakGlassContinuityService;
@@ -15,7 +16,6 @@ use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
-use Illuminate\Validation\Rules\Password;
 use Illuminate\Validation\ValidationException;
 use Illuminate\Validation\Validator;
 
@@ -26,6 +26,7 @@ class UpdateUserRequest extends FormRequest
 {
     use GuardsSuperAdminGrantsTrait;
     use NormalisesEmailInputTrait;
+    use PasswordValidationRules;
     use ValidatesUsernameTrait;
 
     /**
@@ -40,11 +41,27 @@ class UpdateUserRequest extends FormRequest
 
         if ($this->filled('password')
             || ($this->has('email') && $this->input('email') !== $targetUser->email)
-            || ($this->has('is_active') && $this->boolean('is_active') !== $targetUser->is_active)) {
+            || ($this->has('is_active') && $this->boolean('is_active') !== $targetUser->is_active)
+            || $this->isChangingAccess($targetUser)) {
             Gate::authorize('updateCredentials', $targetUser);
         }
 
         return true;
+    }
+
+    /** Whether the request adds or removes a role or a group. The form always sends both lists. */
+    private function isChangingAccess(User $targetUser): bool
+    {
+        $isDifferent = function (string $field, array $currentIds): bool {
+            // Validation runs later and refuses anything that is not an ID.
+            $requestedIds = array_filter((array) $this->input($field), is_scalar(...));
+
+            return $this->has($field)
+                && (array_diff($currentIds, $requestedIds) !== [] || array_diff($requestedIds, $currentIds) !== []);
+        };
+
+        return $isDifferent('role_ids', $targetUser->roles()->pluck('roles.id')->all())
+            || $isDifferent('group_ids', $targetUser->groups()->pluck('user_groups.id')->all());
     }
 
     /**
@@ -112,7 +129,7 @@ class UpdateUserRequest extends FormRequest
             'last_name' => ['nullable', 'string', 'max:255'],
             'email' => ['sometimes', 'required', 'string', 'email', 'max:255', Rule::unique('users', 'email')->ignore($user->id)],
             'username' => $this->usernameRules($user->id, $isUsernameChanging, $user->username),
-            'password' => ['nullable', 'string', Password::defaults()],
+            'password' => ['nullable', 'string', $this->passwordRuleFor($user)],
             'is_active' => ['sometimes', 'boolean'],
             'role_ids' => ['sometimes', 'array'],
             'role_ids.*' => ['integer', $organisations->existsInOrganisation('roles', $organisation, $isInstanceAdmin)->where('is_assignable', true)],

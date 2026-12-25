@@ -435,8 +435,15 @@ class CollectionPermissionEnforcerService
     ): void {
         $denialMessage = $this->itemWriteDenialMessage($request, $collection, $item, $action);
         if ($denialMessage !== null) {
+            abort_if($this->isItemHidden($request, $collection, $item), 404, __('Item not found.'));
             abort(403, $denialMessage);
         }
+    }
+
+    /** Whether a refused write must answer like an item that does not exist, because the actor cannot read the item either. */
+    public function isItemHidden(Request $request, Collection $collection, CollectionItem $item): bool
+    {
+        return ! $this->isItemReadable($request, $collection, $item);
     }
 
     /**

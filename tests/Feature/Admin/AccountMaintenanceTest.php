@@ -82,6 +82,39 @@ it('deletes notifications of other people that quote an erased account', functio
         ->and($kept->every(fn (array $data): bool => str_contains($data['title'].$data['body'], $colleague->name)))->toBeTrue();
 });
 
+it('removes mentions of an erased account from messages and activity of other people', function (): void {
+    $member = User::factory()->create(['first_name' => 'Marguerite', 'last_name' => 'Vanderbilt']);
+    $colleague = User::factory()->create();
+    $thread = Chat::factory()->create();
+    $bodies = ["Hi @[user:{$member->id}] and @[user:{$colleague->id}]", "Thanks @[Marguerite Vanderbilt](user:{$member->id})", "See @[user:{$member->id}9]"];
+    $this->travelTo(now()->subDay());
+    foreach ($bodies as $body) {
+        $message = CollectionItemChatMessage::query()->create(['chat_id' => $thread->id, 'user_id' => $this->administrator->id, 'body' => $body]);
+        activity('chat')->causedBy($this->administrator)->performedOn($message)->withProperties(['body_preview' => $body])->log('Chat message sent');
+    }
+    $cutOff = [
+        "Cut off @[user:{$member->id}..." => 'Cut off @[user:0]',
+        'Cut off @[Marguerite Vander...' => 'Cut off @[user:0]',
+        'Cut off @[Marguerite Vanderbilt](us...' => 'Cut off @[user:0]',
+        'Cut off @[Margaret...' => 'Cut off @[Margaret...',
+        'Ends with Marguerite...' => 'Ends with Marguerite...',
+    ];
+    foreach (array_keys($cutOff) as $preview) {
+        activity('chat')->causedBy($this->administrator)->withProperties(['body_preview' => $preview])->log('Chat message sent');
+    }
+    $writtenAt = $message->updated_at;
+    $this->travelBack();
+    $member->delete();
+
+    $this->actingAs($this->administrator)->delete(route('users.force-delete', $member))->assertRedirect();
+
+    $expected = ["Hi @[user:0] and @[user:{$colleague->id}]", 'Thanks @[user:0]', "See @[user:{$member->id}9]"];
+    expect(CollectionItemChatMessage::query()->orderBy('id')->pluck('body')->all())->toBe($expected)
+        ->and(CollectionItemChatMessage::query()->where('updated_at', '>', $writtenAt)->exists())->toBeFalse()
+        ->and(Activity::query()->where('description', 'Chat message sent')->orderBy('id')->get()->map(fn (Activity $entry): mixed => $entry->properties?->get('body_preview'))->all())
+        ->toBe([...$expected, ...array_values($cutOff)]);
+});
+
 it('keeps the hashed identifier of failed sign-ins when an account is erased', function (): void {
     $other = User::factory()->create(['email' => 'other@example.test']);
     $member = User::factory()->create([

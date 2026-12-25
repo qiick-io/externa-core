@@ -8,6 +8,8 @@ use App\Services\Settings\ProjectSettingsService;
 use App\Traits\NormalizesProjectSettingValuesTrait;
 use Closure;
 use Illuminate\Validation\Rules\Password;
+use Qiick\Access\Enums\PasswordPolicyEnum;
+use Qiick\Access\Passwords\PasswordPolicyService;
 
 /**
  * Reads the Authentication & Security project settings: password policy, login
@@ -22,12 +24,6 @@ use Illuminate\Validation\Rules\Password;
 class ProjectSecuritySettingsService
 {
     use NormalizesProjectSettingValuesTrait;
-
-    /** NIST SP 800-63B-4 §3.1.1.2: at least 15 characters when the password can be the only factor. */
-    public const PASSWORD_MIN_LENGTH = 15;
-
-    /** Well above the 64 characters NIST asks verifiers to accept. */
-    public const PASSWORD_MAX_LENGTH = 128;
 
     public function __construct(
         private readonly ProjectSettingsService $projectSettings,
@@ -79,20 +75,24 @@ class ProjectSecuritySettingsService
     }
 
     /**
-     * NIST SP 800-63B-4 §3.1.1.2: a length rule only, with no composition rules,
+     * The fleet password rule: length, common passwords and words of this app or the account,
      * plus the breach check when the operator turns it on.
      */
     public function passwordRule(): Password
     {
-        $rule = Password::min(self::PASSWORD_MIN_LENGTH)
-            ->max(self::PASSWORD_MAX_LENGTH)
-            ->rules([function (string $attribute, mixed $value, Closure $fail): void {
-                if (is_string($value) && str_contains($value, "\0")) {
-                    $fail('validation.password.null_byte')->translate();
-                }
-            }]);
+        $appName = $this->projectSettings->raw()['app_name'] ?? null;
+        $rule = app(PasswordPolicyService::class)->rule(
+            PasswordPolicyEnum::Strong,
+            $this->isBreachCheckEnabled(),
+            contextWords: is_string($appName) && $appName !== '' ? [$appName] : [],
+        );
 
-        return $this->isBreachCheckEnabled() ? $rule->uncompromised() : $rule;
+        // rules() replaces the list, so the rules of the policy are passed again.
+        return $rule->rules([...$rule->appliedRules()['customRules'], function (string $attribute, mixed $value, Closure $fail): void {
+            if (is_string($value) && str_contains($value, "\0")) {
+                $fail('validation.password.null_byte')->translate();
+            }
+        }]);
     }
 
     public function isOidcEnabled(): bool

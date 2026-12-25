@@ -1251,6 +1251,7 @@
             "failedBadge": "Veröffentlichung fehlgeschlagen"
         },
         "itemChat": {
+            "deletedUser": "Gelöschter Benutzer",
             "title": "Chat",
             "notify": "Bei neuen Nachrichten in dieser Collection benachrichtigen",
             "empty": "Noch keine Nachrichten.",
