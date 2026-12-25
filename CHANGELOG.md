@@ -13,11 +13,12 @@ Version source of truth: `composer.json` `version` (mirrored in `package.json`).
 
 ### Security
 
-- **CSV exports.** A cell that a spreadsheet would run as a formula starts with an apostrophe in the CSV exports of the activity log and of collection items, also through the assistant. A double quote after a backslash no longer ends its cell early. Before, a failed sign-in, which needs no account, could write a formula into the activity log export through its `User-Agent`, and anyone who can write an item could do so in a collection export. The formula ran when the file was opened in a spreadsheet (GHSA-w464-5xjw-gqcv).
+- **CSV exports.** The CSV exports of the activity log and of collection items, also through the assistant, put an apostrophe where a spreadsheet would start a formula: at the start of a cell, and after a semicolon, tab or line break inside it, where Excel starts a new cell in languages such as Italian and German. Every cell is quoted, and a double quote after a backslash no longer ends its cell early. Before, a failed sign-in, which needs no account, could write a formula into the activity log export through its `User-Agent`, and anyone who can write an item could do so in a collection export. The formula ran when the file was opened in a spreadsheet (GHSA-w464-5xjw-gqcv).
+- **Tables in the assistant.** The buttons that copy or download a table of an answer are gone, because they wrote the cells to CSV and TSV without this protection. Export the collection instead (GHSA-w464-5xjw-gqcv).
 
 ### Upgrade notes
 
-- A script that reads the CSV exports must read them without an escape character (RFC 4180) and expect the apostrophe. The JSON exports do not change. See [the upgrade guide](UPGRADING.md#1518).
+- A script that reads the CSV exports must read them without an escape character (RFC 4180) and expect the apostrophes. The JSON exports do not change. See [the upgrade guide](UPGRADING.md#1518).
 
 [1.5.18]: https://github.com/qiick-io/externa-core/compare/v1.5.17...v1.5.18
 

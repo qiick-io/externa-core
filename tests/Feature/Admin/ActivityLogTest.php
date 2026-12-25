@@ -412,6 +412,31 @@ test('activity log csv export keeps untrusted text in its cell and runs none of 
         ->and(array_column($rows, 'description'))->toContain("'=1+1");
 });
 
+test('activity log csv export runs no formula in a spreadsheet that splits on semicolons', function () {
+    $actor = grantActivityLogPermissions(User::factory()->create(), [
+        PermissionEnum::CanShowActivityLogs->value,
+    ]);
+    Activity::query()->delete();
+
+    foreach (["x;=cmd|' /C calc'!A0;y", 'x;=1+1;y', ';@SUM(1+1);', 'x; "-1+1'] as $userAgent) {
+        $this->withHeader('User-Agent', $userAgent)->post(route('login'), ['email' => 'nobody@example.test', 'password' => 'wrong']);
+    }
+
+    $body = $this->actingAs($actor)->get(route('activity-logs.export', ['format' => 'csv']))->assertOk()->streamedContent();
+    $stream = fopen('php://memory', 'r+');
+    fwrite($stream, substr($body, 3));
+    rewind($stream);
+    $cells = [];
+
+    // Excel in Italian or German: `;` separates, and a quote counts only at the start of a cell.
+    while (($row = fgetcsv($stream, separator: ';', escape: '')) !== false) {
+        array_push($cells, ...$row);
+    }
+
+    expect(count($cells))->toBeGreaterThan(8)
+        ->and(preg_grep('/^["\s]*[=+\-@]/', $cells))->toBe([]);
+});
+
 test('activity log export pages by id so a row logged between chunks is neither duplicated nor skipped', function (string $format) {
     $actor = grantActivityLogPermissions(User::factory()->create(), [
         PermissionEnum::CanShowActivityLogs->value,
