@@ -56,10 +56,23 @@ trait GuardsSuperAdminGrantsTrait
             $memberIds = array_map(intval(...), (array) $this->input('user_ids', []));
             $currentMemberIds = $group->users()->pluck('users.id')->map(intval(...))->all();
 
+            $removedRoleIds = match (true) {
+                $this->has('user_ids') && array_diff($currentMemberIds, $memberIds) !== [] => $currentRoleIds,
+                $this->has('role_ids') => array_values(array_diff($currentRoleIds, $roleIds)),
+                default => [],
+            };
+
             if (array_diff($memberIds, $currentMemberIds) !== []) {
                 $roleIds = $this->has('role_ids') ? $roleIds : $currentRoleIds;
             } else {
                 $roleIds = array_values(array_diff($roleIds, $currentRoleIds));
+            }
+
+            // Taking access away needs the same authority as granting it.
+            if (! $permissions->canGrantRoles($actor, $removedRoleIds)) {
+                $validator->errors()->add('role_ids', __('You can only take away roles you hold.'));
+
+                return;
             }
         }
 

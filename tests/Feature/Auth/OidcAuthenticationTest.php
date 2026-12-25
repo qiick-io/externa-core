@@ -22,6 +22,7 @@ use Illuminate\Auth\Notifications\VerifyEmail;
 use Illuminate\Console\Scheduling\Event;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Http\Client\Factory as HttpFactory;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Config;
@@ -989,6 +990,7 @@ it('refuses password break-glass for a passkey-only super-admin under SSO-only',
 });
 
 it('refuses to enable SSO-only without an active break-glass super-admin', function () {
+    FakeIdentityProvider::fake(issuer: FAKE_ISSUER, clientId: 'externa-app');
     $user = User::factory()->create()->assignRole(RoleEnum::SuperAdmin->value);
 
     $this->actingAs($user)
@@ -1017,6 +1019,34 @@ it('refuses to enable SSO-only without an active break-glass super-admin', funct
         ->assertSessionHasNoErrors();
 
     expect(app(ProjectSettingsService::class)->security()->isOidcOnlyEnabled())->toBeTrue();
+});
+
+it('turns SSO-only on only while the issuer answers, and stays editable during an outage', function () {
+    FakeIdentityProvider::fake(issuer: FAKE_ISSUER, clientId: 'externa-app');
+    $owner = User::factory()->withTwoFactor()->create()->assignRole(RoleEnum::SuperAdmin->value);
+    $save = fn (array $overrides = []) => $this->actingAs($owner)->put(route('project.security.update'), baseSecurityPayload([
+        'oidc_enabled' => true,
+        'oidc_issuer' => FAKE_ISSUER,
+        'oidc_client_id' => 'externa-app',
+        'oidc_client_secret' => 'plain-secret-value',
+        'oidc_only' => true,
+        ...$overrides,
+    ]));
+
+    foreach (['https://down.example.com', 'http://127.0.0.1:8765'] as $deadIssuer) {
+        $save(['oidc_issuer' => $deadIssuer])->assertSessionHasErrors('oidc_issuer');
+    }
+
+    expect(app(ProjectSettingsService::class)->security()->isOidcOnlyEnabled())->toBeFalse();
+
+    $save()->assertSessionHasNoErrors();
+    expect(app(ProjectSettingsService::class)->security()->isOidcOnlyEnabled())->toBeTrue();
+
+    Http::swap(new HttpFactory);
+    Http::fake(['*' => Http::response(status: 503)]);
+
+    $save(['login_max_attempts' => 7])->assertSessionHasNoErrors();
+    $save(['oidc_issuer' => 'https://other.example.com'])->assertSessionHasErrors('oidc_issuer');
 });
 
 it('keeps password login when SSO-only is saved but SSO is disabled', function () {

@@ -9,10 +9,13 @@ use App\Models\File;
 use App\Models\FileUpload;
 use App\Models\FileVersion;
 use App\Services\FileTransformService;
+use App\Services\Uploads\ForbiddenUploadExtensionService;
+use App\Services\Uploads\UploadAllowlistService;
 use Illuminate\Contracts\Filesystem\Filesystem;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\ValidationException;
 use RuntimeException;
 
 /**
@@ -22,13 +25,25 @@ use RuntimeException;
  */
 class FileStorageService
 {
+    /** Served as plain data by every web server. */
+    private const string NEUTRAL_EXTENSION = 'bin';
+
     /**
      * Unique `Y/m/<basename>_<uniqid>.<ext>` path for new bytes on a disk.
      */
     public function generateStoragePath(string $fileName, string $disk): string
     {
-        $extension = pathinfo($fileName, PATHINFO_EXTENSION);
-        $basename = pathinfo($fileName, PATHINFO_FILENAME);
+        // The disk refuses every invisible character in a path, also those that a name may contain.
+        $visibleName = SafeFileNameService::visibleName($fileName);
+        $extension = pathinfo($visibleName, PATHINFO_EXTENSION);
+        $basename = pathinfo($visibleName, PATHINFO_FILENAME);
+
+        // An earlier release could rename a file to a blocked extension with an invisible character in it.
+        $isDisguised = $extension !== pathinfo($fileName, PATHINFO_EXTENSION);
+        if (ForbiddenUploadExtensionService::isHardFloor($visibleName) || ($isDisguised && ForbiddenUploadExtensionService::isForbidden($visibleName))) {
+            $extension = self::NEUTRAL_EXTENSION;
+        }
+
         $uniqueName = $basename.'_'.uniqid().($extension ? '.'.$extension : '');
 
         return date('Y/m').'/'.$uniqueName;
@@ -43,6 +58,7 @@ class FileStorageService
      * @return string the storage path
      *
      * @throws RuntimeException when the bytes cannot be written
+     * @throws ValidationException when the file would be stored with an extension that is not allowed
      */
     public function store(string $localPath, string $fileName, string $hash, string $disk): string
     {
@@ -56,9 +72,13 @@ class FileStorageService
             }
         }
 
+        $storagePath = $this->generateStoragePath($fileName, $disk);
+        // The callers checked the name. What counts is the extension the web server will see.
+        ForbiddenUploadExtensionService::assertAllowed($storagePath);
+        app(UploadAllowlistService::class)->assertExtensionAllowed($storagePath);
         $stream = fopen($localPath, 'rb');
 
-        return $this->write($stream === false ? null : $stream, $disk, $this->generateStoragePath($fileName, $disk), $hash, "the upload {$fileName}");
+        return $this->write($stream === false ? null : $stream, $disk, $storagePath, $hash, "the upload {$fileName}");
     }
 
     /**

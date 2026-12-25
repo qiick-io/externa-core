@@ -2,7 +2,9 @@
 
 namespace App\Http\Requests\Collections;
 
+use App\Enums\CollectionPermissionActionEnum;
 use App\Enums\PermissionEnum;
+use App\Http\Requests\Concerns\AuthorizesCollectionRouteAccessTrait;
 use App\Http\Requests\Concerns\AuthorizesWithPermissionTrait;
 use App\Models\Collection;
 use App\Services\Collections\CollectionItemDataRuleBuilderService;
@@ -15,14 +17,16 @@ use Illuminate\Validation\Validator;
  */
 class StoreCollectionItemRequest extends FormRequest
 {
+    use AuthorizesCollectionRouteAccessTrait;
     use AuthorizesWithPermissionTrait;
 
     /**
-     * Authorization is enforced by collection route middleware.
+     * The global permission, then the grant on the collection: validation messages name its fields.
      */
     public function authorize(): bool
     {
         $this->authorizePermission(PermissionEnum::CanCreateCollections->value);
+        $this->authorizeCollectionAction(CollectionPermissionActionEnum::Create);
 
         return true;
     }
