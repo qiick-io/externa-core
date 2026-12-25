@@ -108,8 +108,7 @@ $application = Application::configure(basePath: dirname(__DIR__))
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->dontFlash(['setup_token', 'webhook_secret']);
 
-        // An API client gets JSON errors also when it sends no Accept header.
-        $exceptions->shouldRenderJsonWhen(fn (Request $request): bool => $request->is('api/*') || $request->expectsJson());
+        $exceptions->shouldRenderJsonWhen(ErrorPageResponse::isMachineRequest(...));
 
         $exceptions->renderable(
             fn (NotFoundHttpException $exception, Request $request) => RenderNotFoundResponse::render(
