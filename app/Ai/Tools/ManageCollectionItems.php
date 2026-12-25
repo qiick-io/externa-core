@@ -9,7 +9,6 @@ use App\Ai\Concerns\EnforcesAiCollectionPermissionsTrait;
 use App\Ai\Concerns\LogsAiToolUseTrait;
 use App\Ai\Concerns\RequiresDestructiveApprovalTrait;
 use App\Contracts\Ai\ClassifiesToolActionsContract;
-use App\Data\Api\ApiAccessData;
 use App\Data\Collections\CollectionItemWriteData;
 use App\Enums\CollectionPermissionActionEnum;
 use App\Enums\PermissionEnum;
@@ -187,11 +186,10 @@ class ManageCollectionItems implements Approvable, ClassifiesToolActionsContract
             return 'Error: Collection not found.';
         }
 
-        // Under an API key, also checked here and not only before an MCP call is parked: an
-        // approved call runs this method directly, under a key that may have been narrowed
-        // (collection_slugs, scopes) while it waited.
-        if (request()->attributes->get('apiAccess') instanceof ApiAccessData
-            && ($error = $this->guardAiCollectionAction($collection, CollectionPermissionActionEnum::Create))) {
+        // Also checked here and not only before an MCP call is parked: an approved call runs this
+        // method directly, under a key that may have been narrowed (collection_slugs, scopes) while
+        // it waited. A collection out of reach answers like a missing one.
+        if ($error = $this->guardAiCollectionReach($collection, CollectionPermissionActionEnum::Create)) {
             return $error;
         }
 
@@ -247,11 +245,7 @@ class ManageCollectionItems implements Approvable, ClassifiesToolActionsContract
             return 'Error: Item not found.';
         }
 
-        if ($error = $this->guardAiCollectionAction($collection, CollectionPermissionActionEnum::Update)) {
-            return $error;
-        }
-
-        if ($error = $this->guardAiItemWritable($collection, $item)) {
+        if ($error = $this->guardAiItemAction($collection, $item, CollectionPermissionActionEnum::Update)) {
             return $error;
         }
 
@@ -300,11 +294,7 @@ class ManageCollectionItems implements Approvable, ClassifiesToolActionsContract
             return 'Error: Item not found.';
         }
 
-        if ($error = $this->guardAiCollectionAction($collection, CollectionPermissionActionEnum::Update)) {
-            return $error;
-        }
-
-        if ($error = $this->guardAiItemWritable($collection, $item)) {
+        if ($error = $this->guardAiItemAction($collection, $item, CollectionPermissionActionEnum::Update)) {
             return $error;
         }
 
@@ -339,6 +329,10 @@ class ManageCollectionItems implements Approvable, ClassifiesToolActionsContract
 
         if ($collection === null) {
             return 'Error: Collection not found.';
+        }
+
+        if ($error = $this->guardAiCollectionReach($collection, CollectionPermissionActionEnum::Update)) {
+            return $error;
         }
 
         if (is_string($incoming)) {
@@ -382,6 +376,10 @@ class ManageCollectionItems implements Approvable, ClassifiesToolActionsContract
 
         if ($collection === null) {
             return 'Error: Collection not found.';
+        }
+
+        if ($error = $this->guardAiCollectionReach($collection, CollectionPermissionActionEnum::Delete)) {
+            return $error;
         }
 
         $items = $this->filteredItems($request, $collection);
@@ -477,7 +475,7 @@ class ManageCollectionItems implements Approvable, ClassifiesToolActionsContract
         }
 
         if ($error = $this->guardAiItemWritable($collection, $item)) {
-            return $error;
+            return $error === 'Error: Item not found.' ? 'Error: Trashed item not found.' : $error;
         }
 
         $item->restore();

@@ -7,6 +7,7 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\BulkUserActionRequest;
 use App\Models\User;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\Gate;
 
@@ -52,9 +53,9 @@ class UserTrashController extends Controller
         $ids = $request->validated('ids');
 
         match ($action) {
-            'delete' => User::query()->whereIn('id', $ids)->delete(),
-            'restore' => $this->restoreSelectedUsers($ids),
-            'force_delete' => User::query()->onlyTrashed()->whereIn('id', $ids)->forceDelete(),
+            'delete' => $this->authorizedUsers('delete', User::query(), $ids)->delete(),
+            'restore' => $this->authorizedUsers('restore', User::query()->onlyTrashed(), $ids)->restore(),
+            'force_delete' => $this->authorizedUsers('forceDelete', User::query()->onlyTrashed(), $ids)->forceDelete(),
         };
 
         return redirect()
@@ -63,18 +64,20 @@ class UserTrashController extends Controller
     }
 
     /**
-     * Authorize the entire selection before restoring any accounts.
+     * The selected users, once the person may do this to every one of them.
      *
+     * @param  Builder<User>  $users
      * @param  list<int|numeric-string>  $ids
+     * @return Builder<User>
      */
-    private function restoreSelectedUsers(array $ids): void
+    private function authorizedUsers(string $ability, Builder $users, array $ids): Builder
     {
-        $trashedUsers = User::query()->onlyTrashed()->whereIn('id', $ids)->get();
+        $selectedUsers = $users->whereIn('id', $ids)->get();
 
-        foreach ($trashedUsers as $trashedUser) {
-            Gate::authorize('restore', $trashedUser);
+        foreach ($selectedUsers as $selectedUser) {
+            Gate::authorize($ability, $selectedUser);
         }
 
-        User::query()->onlyTrashed()->whereKey($trashedUsers->modelKeys())->restore();
+        return (clone $users)->whereKey($selectedUsers->modelKeys());
     }
 }

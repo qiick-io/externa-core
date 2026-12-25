@@ -378,8 +378,12 @@ class ManageUsers implements Approvable, ClassifiesToolActionsContract, Tool
         $actor = $this->authenticatedUser();
 
         if (Gate::forUser($actor)->inspect($ability, $user)->denied()) {
-            if ($ability === 'restore' && ! app(SuperAdminGuardService::class)->isProtectedFrom($actor, $user)) {
-                return 'Error: You can only restore an account whose access you hold.';
+            if (! app(SuperAdminGuardService::class)->isProtectedFrom($actor, $user)) {
+                return 'Error: You can only '.match ($ability) {
+                    'restore' => 'restore',
+                    'update' => 'change',
+                    default => 'delete',
+                }.' an account whose access you hold.';
             }
 
             return 'Error: Only a super-admin can modify a super-admin account.';

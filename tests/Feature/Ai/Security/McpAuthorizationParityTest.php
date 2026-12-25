@@ -393,7 +393,7 @@ describe('write tools', function (): void {
         $outcome = app(AiToolExecutorService::class)->approveAndExecute($pending, $this->owner);
 
         // The tool runs, and the key's collection scope refuses it: the draft stays unpublished.
-        expect($outcome->result)->toContain('unauthorized for the collection')
+        expect($outcome->result)->toContain('Item not found')
             ->and($this->newsItem->fresh()->draft_data)->not->toBeNull();
     });
 
