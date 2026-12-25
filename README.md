@@ -171,6 +171,8 @@ docker compose -f compose.quick.yaml exec app php artisan externa:setup-link
 
 Build-from-source prod path: `compose.prod.yaml` + `.env.docker.prod.example`. Managed DB/Redis overlay: `compose.prod.managed.yaml`. Multi-arch bake/push: `docker-bake.hcl`, `./scripts/docker-buildx.sh` (CI publishes on `v*` tags).
 
+The daily purge permanently removes the IP address, user agent and sign-in identifier from old activity log entries. To keep them, set `AUDIT_KEEP_VISITOR_DETAILS=true` in `.env` before `up -d` ([Activity log](docs/activity-log.md#visitor-details-of-old-entries)).
+
 The Compose samples enable migrations on first boot. `RUN_SEED` is optional and seeds permissions and roles. The setup wizard also prepares them when it provisions the owner.
 
 Probes: `GET /health/live`, `GET /health/ready` (+ Laravel `/up`). Docs: [Deploy with Docker](https://docs.qiick.io/externa/deploy-with-docker) · [Installation](https://docs.qiick.io/externa/installation) · [Deployment](https://docs.qiick.io/externa/deployment) · [Trusted reverse proxies](UPGRADING.md#reverse-proxy-trust-on-15x-docker-installations).

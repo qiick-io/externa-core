@@ -420,7 +420,7 @@
             "title": "Conservazione del registro attività",
             "description": "Per quanto tempo Externa conserva le voci del registro attività. La pulizia viene eseguita ogni giorno alle 03:00 UTC.",
             "keepLatest": "Ultime voci conservate per registro",
-            "keepLatestHint": "Le voci più recenti di ogni registro restano anche oltre l'età massima. Quando superano sia quell'età sia {{days}} giorni, perdono per sempre l'indirizzo IP, lo user agent e l'identificativo di accesso, salvo un blocco legale. L'operazione non si può annullare. Inserisci 0 per applicare l'età massima a tutte le voci.",
+            "keepLatestHint": "Le voci più recenti di ogni registro restano anche oltre l'età massima. Quando superano sia quell'età sia {{days}} giorni, perdono per sempre l'indirizzo IP, lo user agent e l'identificativo di accesso, salvo un blocco legale o con AUDIT_KEEP_VISITOR_DETAILS=true. L'operazione non si può annullare. Inserisci 0 per applicare l'età massima a tutte le voci.",
             "maximumAge": "Età massima (giorni)",
             "maximumAgeHint": "Le voci più vecchie vengono eliminate. Almeno {{days}} giorni.",
             "maximumEntries": "Numero massimo di voci",
