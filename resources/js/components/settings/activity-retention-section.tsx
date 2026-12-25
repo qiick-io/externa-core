@@ -47,7 +47,9 @@ export function ActivityRetentionSection({
         {
             field: 'activity_keep_latest',
             label: t('settings.activityRetention.keepLatest'),
-            hint: t('settings.activityRetention.keepLatestHint'),
+            hint: t('settings.activityRetention.keepLatestHint', {
+                days: retention.securityMinimumAgeDays,
+            }),
             min: 0,
             max: undefined,
             isRequired: true,

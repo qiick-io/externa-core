@@ -63,13 +63,16 @@ export function SecurityOidcSection({
                             aria-describedby={
                                 errors.oidc_enabled
                                     ? 'oidc-enabled-error'
-                                    : undefined
+                                    : 'oidc-enabled-hint'
                             }
                         />
                         <FieldLabel htmlFor="oidc_enabled">
                             {t('settings.project.oidcEnabled')}
                         </FieldLabel>
                     </div>
+                    <FieldDescription id="oidc-enabled-hint" className="pl-8">
+                        {t('settings.project.oidcEnabledHint')}
+                    </FieldDescription>
                     <FieldError id="oidc-enabled-error">
                         {errors.oidc_enabled}
                     </FieldError>
