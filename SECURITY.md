@@ -23,10 +23,14 @@ Reporting app vulnerabilities is below; dependency audits are separate (#32).
 
 ## Supported versions
 
-| Version | Security fixes |
-| --- | --- |
-| `1.x`, latest minor | Yes, as a patch release of that minor. |
-| `1.x`, older minors | No. Upgrade to the latest `1.x` minor (`php artisan externa:upgrade`). |
+| Version | Security fixes | Supported until |
+| --- | --- | --- |
+| `1.x`, latest minor (`1.5.x` today) | Yes, as a patch release of that minor. | 6 months after the next major version ships |
+| `1.x`, older minors | No. Upgrade to the latest `1.x` minor (`php artisan externa:upgrade`). | Ended when the next minor ships |
+
+One major line supports several Laravel versions for as long as that is easy. Externa 1.x runs on Laravel 13 today, and Laravel 14 is added in a minor release when it ships. When keeping the oldest Laravel version becomes a burden, a new major version requires a newer one. There are never two full lines.
+
+The current major version gets every fix. When the next one ships, the previous major version gets security fixes only, for 6 months and never past the end of [security support](https://laravel.com/docs/releases#support-policy) of the newest Laravel version it supports. The table then gives that end as a calendar date, which is never moved to an earlier day.
 
 ## Reporting a vulnerability
 
@@ -36,6 +40,10 @@ Please **do not** open a public GitHub issue for security bugs.
 2. Include: Externa version (`composer.json`), deploy shape (SQLite/Postgres, reverse proxy), steps to reproduce, and impact.
 
 We aim to acknowledge reports within **72 hours**. Fixes ship as a patch release of the latest minor, announced with a GitHub security advisory and on the [Qiick blog](https://qiick.io/en/blog/tag/security). Please keep the report private until the advisory is published.
+
+## Security updates
+
+A security fix ships free of charge as a separate release: a patch of the latest minor, without new features, with a `Security` entry in the [changelog](CHANGELOG.md). A previous major version that is still supported gets the same fix as a patch. Each fix is published in a GitHub security advisory with a CVE ID, requested before the advisory is published, and announced on the [Qiick blog](https://qiick.io/en/blog/tag/security). To hear of a fix on the day it ships, watch the releases and security advisories of this repository.
 
 ## Threat model (summary)
 

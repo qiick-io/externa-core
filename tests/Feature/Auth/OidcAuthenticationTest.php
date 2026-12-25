@@ -1422,16 +1422,12 @@ it('refuses AI ManageUsers delete of the last break-glass admin while SSO-only i
         ->and($breakGlass->fresh()->trashed())->toBeFalse();
 });
 
-it('prunes logout revocations only while the administrator has SSO switched on', function (): void {
+it('prunes logout revocations also while SSO is switched off, so expired identifiers do not stay', function (): void {
     $prune = collect(app(Schedule::class)->events())
         ->first(fn (Event $event): bool => str_contains((string) $event->command, 'oidc:prune-logout-revocations'));
 
     enableOidc(['oidc_enabled' => false]);
     app()->forgetScopedInstances();
-    app(ProjectSettingsService::class)->forgetRawCache();
-    expect($prune->filtersPass(app()))->toBeFalse();
-
-    enableOidc();
     app(ProjectSettingsService::class)->forgetRawCache();
     expect($prune->filtersPass(app()))->toBeTrue();
 });

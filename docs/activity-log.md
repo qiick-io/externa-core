@@ -23,6 +23,12 @@ No setting shortens these limits:
 
 The log can therefore stay above the maximum number of entries. The section says so after such a purge.
 
+## Visitor details of old entries
+
+**Latest entries kept per log** can keep an entry for years. Once such an entry is older than the maximum age and 730 days, the purge permanently removes its IP address, user agent and sign-in identifier. The entry stays, with its date, event and account. Entries under a legal hold are not changed until the hold ends.
+
+**This cannot be undone.** To keep these details, set `'retention' => ['context_keys' => []]` in `config/audit.php` before the first purge that reaches such entries. The hash chain records each change, so `audit:verify` still passes.
+
 ## The daily purge
 
 The scheduler runs the purge at 03:00 UTC on one server and records its result, which the section shows. One run deletes at most 20,000 entries and starts no new statement after 30 seconds. A statement that waits for a database lock stops after 5 seconds, and so does the entry that records the result. If that entry cannot be written, the application log has the result. The next daily run continues, and the section says so. To delete a large backlog sooner, run `php artisan audit:prune` again. `php artisan audit:prune --dry-run` prints what the saved policy would delete. Both use the settings above.
