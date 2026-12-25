@@ -194,7 +194,7 @@ final readonly class ActivityAnonymiserService implements AuditAnonymiserContrac
                     $values[$key] = null;
                 }
             } elseif ($key === self::CHAT_PREVIEW_FIELD && is_string($value)) {
-                $values[$key] = ChatMentionService::withoutMentionsOf((int) $userId, $value);
+                $values[$key] = ChatMentionService::withoutMentionsOf((int) $userId, $value, $subject->identifiers);
             } elseif (is_array($value)) {
                 $values[$key] = $this->scrub($value, $subject, $ownedValues);
             }

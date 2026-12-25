@@ -107,11 +107,21 @@ class ChatMentionService
     /**
      * The text with every mention of one user turned into a mention of nobody (`@[user:0]`), which
      * the chat shows as a deleted user. Clients of the API also write `@[Name](user:<id>)`. A
-     * preview can end inside a token.
+     * preview can end inside a token; when it ends inside the name, only the names tell whose it is.
+     *
+     * @param  list<string>  $names  Names of the user, for a text that can be cut off
      */
-    public static function withoutMentionsOf(int $userId, string $text): string
+    public static function withoutMentionsOf(int $userId, string $text, array $names = []): string
     {
-        return preg_replace("/@\\[(?:user:{$userId}(?:\\]|\\.\\.\\.$)|[^\\[\\]]*\\]\\(user:{$userId}(?:\\)|\\.\\.\\.$))/", '@[user:0]', $text) ?? $text;
+        $text = preg_replace("/@\\[(?:user:{$userId}(?:\\]|\\.\\.\\.$)|[^\\[\\]]*\\]\\(user:{$userId}(?:\\)|\\.\\.\\.$))/", '@[user:0]', $text) ?? $text;
+
+        return preg_replace_callback(
+            '/@\[([^\[\]]+?)(?:\]\(?[a-z:]*)?\.\.\.$/u',
+            static fn (array $match): string => array_any($names, static fn (string $name): bool => str_starts_with(mb_strtolower($name), mb_strtolower($match[1])))
+                ? '@[user:0]'
+                : $match[0],
+            $text,
+        ) ?? $text;
     }
 
     /**

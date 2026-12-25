@@ -92,7 +92,16 @@ it('removes mentions of an erased account from messages and activity of other pe
         $message = CollectionItemChatMessage::query()->create(['chat_id' => $thread->id, 'user_id' => $this->administrator->id, 'body' => $body]);
         activity('chat')->causedBy($this->administrator)->performedOn($message)->withProperties(['body_preview' => $body])->log('Chat message sent');
     }
-    activity('chat')->causedBy($this->administrator)->withProperties(['body_preview' => "Cut off @[user:{$member->id}..."])->log('Chat message sent');
+    $cutOff = [
+        "Cut off @[user:{$member->id}..." => 'Cut off @[user:0]',
+        'Cut off @[Marguerite Vander...' => 'Cut off @[user:0]',
+        'Cut off @[Marguerite Vanderbilt](us...' => 'Cut off @[user:0]',
+        'Cut off @[Margaret...' => 'Cut off @[Margaret...',
+        'Ends with Marguerite...' => 'Ends with Marguerite...',
+    ];
+    foreach (array_keys($cutOff) as $preview) {
+        activity('chat')->causedBy($this->administrator)->withProperties(['body_preview' => $preview])->log('Chat message sent');
+    }
     $writtenAt = $message->updated_at;
     $this->travelBack();
     $member->delete();
@@ -103,7 +112,7 @@ it('removes mentions of an erased account from messages and activity of other pe
     expect(CollectionItemChatMessage::query()->orderBy('id')->pluck('body')->all())->toBe($expected)
         ->and(CollectionItemChatMessage::query()->where('updated_at', '>', $writtenAt)->exists())->toBeFalse()
         ->and(Activity::query()->where('description', 'Chat message sent')->orderBy('id')->get()->map(fn (Activity $entry): mixed => $entry->properties?->get('body_preview'))->all())
-        ->toBe([...$expected, 'Cut off @[user:0]']);
+        ->toBe([...$expected, ...array_values($cutOff)]);
 });
 
 it('keeps the hashed identifier of failed sign-ins when an account is erased', function (): void {
