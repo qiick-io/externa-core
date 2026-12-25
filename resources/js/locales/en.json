@@ -1251,6 +1251,7 @@
             "failedBadge": "Publish failed"
         },
         "itemChat": {
+            "deletedUser": "Deleted user",
             "title": "Chat",
             "notify": "Notify me of new messages in this collection",
             "empty": "No messages yet.",

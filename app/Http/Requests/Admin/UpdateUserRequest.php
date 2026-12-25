@@ -41,11 +41,27 @@ class UpdateUserRequest extends FormRequest
 
         if ($this->filled('password')
             || ($this->has('email') && $this->input('email') !== $targetUser->email)
-            || ($this->has('is_active') && $this->boolean('is_active') !== $targetUser->is_active)) {
+            || ($this->has('is_active') && $this->boolean('is_active') !== $targetUser->is_active)
+            || $this->isChangingAccess($targetUser)) {
             Gate::authorize('updateCredentials', $targetUser);
         }
 
         return true;
+    }
+
+    /** Whether the request adds or removes a role or a group. The form always sends both lists. */
+    private function isChangingAccess(User $targetUser): bool
+    {
+        $isDifferent = function (string $field, array $currentIds): bool {
+            // Validation runs later and refuses anything that is not an ID.
+            $requestedIds = array_filter((array) $this->input($field), is_scalar(...));
+
+            return $this->has($field)
+                && (array_diff($currentIds, $requestedIds) !== [] || array_diff($requestedIds, $currentIds) !== []);
+        };
+
+        return $isDifferent('role_ids', $targetUser->roles()->pluck('roles.id')->all())
+            || $isDifferent('group_ids', $targetUser->groups()->pluck('user_groups.id')->all());
     }
 
     /**

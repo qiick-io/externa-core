@@ -2,6 +2,7 @@ import { Link } from '@inertiajs/react';
 import type { ReactNode } from 'react';
 import { ChatMention } from '@/components/chat/chat-mention';
 import { formatDateTime } from '@/lib/format';
+import i18n from '@/lib/i18n';
 import type {
     ChatAttachment,
     ChatCollection,
@@ -13,6 +14,9 @@ import type {
  * stored message bodies with `@[user:id]` / `@[collection:id]` tokens, day and time
  * labels, and the composer's emoji grid.
  */
+
+/** Erasing an account turns its mentions into `@[user:0]`. */
+const DELETED_USER_ID = 0;
 
 export const EMOJI_GRID = [
     '😀',
@@ -100,7 +104,11 @@ export function renderMessageBody(
                 <ChatMention
                     key={`${match.index}-${id}`}
                     user={users.get(id)}
-                    fallbackLabel={`@user ${id}`}
+                    fallbackLabel={
+                        id === DELETED_USER_ID
+                            ? `@${i18n.t('collections.itemChat.deletedUser')}`
+                            : `@user ${id}`
+                    }
                 />,
             );
         }
