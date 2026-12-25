@@ -437,7 +437,7 @@ describe('through both doors', function (): void {
 
             // The tool runs, and the key's collection scope refuses it: the draft stays unpublished.
             expect($outcome->isOk())->toBeFalse()
-                ->and($outcome->message)->toContain('unauthorized for the collection')
+                ->and($outcome->message)->toContain('Item not found')
                 ->and($this->newsItem->fresh()->draft_data)->not->toBeNull();
         });
 

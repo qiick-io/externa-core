@@ -164,6 +164,9 @@ export default function AdminRoleForm({
     const isEdit = Boolean(role?.id);
     const isSystem = Boolean(role?.is_system);
     const isPublic = role?.name === 'public';
+    const isNameLocked =
+        isSystem ||
+        ['super-admin', 'admin', 'reader', 'public'].includes(role?.name ?? '');
 
     const emptyMatrix = (): Record<string, CollectionActions> => {
         const matrix: Record<string, CollectionActions> = {};
@@ -466,7 +469,7 @@ export default function AdminRoleForm({
                                         form.setData('name', e.target.value)
                                     }
                                     required
-                                    disabled={isSystem}
+                                    disabled={isNameLocked}
                                     aria-invalid={
                                         form.errors.name ? true : undefined
                                     }
@@ -1144,7 +1147,12 @@ export default function AdminRoleForm({
                                                                                                 );
                                                                                             }}
                                                                                         >
-                                                                                            <SelectTrigger className="min-w-28">
+                                                                                            <SelectTrigger
+                                                                                                className="min-w-28"
+                                                                                                aria-label={t(
+                                                                                                    'a11y.filterOperator',
+                                                                                                )}
+                                                                                            >
                                                                                                 <SelectValue />
                                                                                             </SelectTrigger>
                                                                                             <SelectContent>
@@ -1176,6 +1184,9 @@ export default function AdminRoleForm({
                                                                                             'not_empty' ? (
                                                                                             <Input
                                                                                                 className="max-w-40"
+                                                                                                aria-label={t(
+                                                                                                    'a11y.filterValue',
+                                                                                                )}
                                                                                                 value={
                                                                                                     rule.value ??
                                                                                                     ''

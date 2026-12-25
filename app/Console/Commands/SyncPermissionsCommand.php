@@ -7,6 +7,7 @@ namespace App\Console\Commands;
 use App\Actions\Roles\SyncPermissionsAction;
 use App\Enums\PermissionEnum;
 use App\Enums\RoleEnum;
+use App\Services\Authorization\BuiltInRoleService;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\File;
 use Spatie\Permission\Models\Permission;
@@ -22,7 +23,7 @@ class SyncPermissionsCommand extends Command
     protected $description = 'Sync PermissionEnum cases to the database and generate TypeScript enum';
 
     /** Sync permission cases and regenerate the TypeScript enum. */
-    public function handle(SyncPermissionsAction $syncPermissions): int
+    public function handle(SyncPermissionsAction $syncPermissions, BuiltInRoleService $builtInRoles): int
     {
         $guard = (string) config('auth.defaults.guard', 'web');
         $enumValues = PermissionEnum::values();
@@ -32,6 +33,16 @@ class SyncPermissionsCommand extends Command
 
         if ($grantedNames !== []) {
             $this->info(sprintf('Granted %d new permission(s) to %s: %s', count($grantedNames), RoleEnum::Admin->value, implode(', ', $grantedNames)));
+        }
+
+        $takenRole = $builtInRoles->takenAdminRole();
+
+        if ($takenRole !== null) {
+            $this->warn(sprintf(
+                'The role named "%s" (ID %d) was created by a person and is not the built-in role. It receives no new permissions. Check who holds it, delete it, and run `php artisan db:seed --class=RoleSeeder` to create the built-in role again.',
+                $takenRole->name,
+                $takenRole->id,
+            ));
         }
 
         if ($this->option('prune')) {

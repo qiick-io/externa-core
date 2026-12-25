@@ -3,6 +3,7 @@
 namespace App\Http\Requests\Collections;
 
 use App\Enums\PermissionEnum;
+use App\Http\Requests\Concerns\AuthorizesCollectionRouteAccessTrait;
 use App\Http\Requests\Concerns\AuthorizesWithPermissionTrait;
 use App\Models\Collection;
 use App\Services\Collections\CollectionItemDataRuleBuilderService;
@@ -15,14 +16,16 @@ use Illuminate\Validation\Validator;
  */
 class UpdateCollectionItemRequest extends FormRequest
 {
+    use AuthorizesCollectionRouteAccessTrait;
     use AuthorizesWithPermissionTrait;
 
     /**
-     * Authorization is enforced by collection route middleware.
+     * The global permission, then the grant on the item: validation messages name the fields.
      */
     public function authorize(): bool
     {
         $this->authorizePermission(PermissionEnum::CanEditCollections->value);
+        $this->authorizeItemWrite();
 
         return true;
     }

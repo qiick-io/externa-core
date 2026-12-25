@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Models\OAuthBlockedRedirectHost;
+use App\Models\User;
 use Laravel\Mcp\Facades\Mcp;
 use Laravel\Passport\Client;
 use Laravel\Passport\Passport;
@@ -14,6 +15,8 @@ use Tests\Support\McpOAuthTestHelpers as OAuth;
  * on the wire); registration adds governance the package cannot express.
  */
 beforeEach(function (): void {
+    // Client registration opens with the first account of the install.
+    User::factory()->create();
     OAuth::enableOAuth();
 });
 

@@ -6,8 +6,8 @@ namespace App\Http\Requests\Admin;
 
 use App\Enums\CollectionPermissionActionEnum;
 use App\Enums\FilePermissionActionEnum;
-use App\Enums\RoleEnum;
 use App\Models\Role;
+use App\Rules\UnreservedRoleNameRule;
 use App\Traits\GuardsRolePermissionsTrait;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
@@ -48,8 +48,8 @@ class UpdateRoleRequest extends FormRequest
             Rule::unique('roles', 'name')->where('guard_name', $guard)->where('organisation_id', $role->organisation_id)->ignore($role->id),
         ];
 
-        if ($role->name !== RoleEnum::SuperAdmin->value) {
-            $nameRules[] = Rule::notIn([RoleEnum::SuperAdmin->value]);
+        if ($this->input('name') !== $role->name) {
+            $nameRules[] = new UnreservedRoleNameRule;
         }
 
         return [

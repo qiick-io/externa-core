@@ -24,7 +24,7 @@ class StoreFirstOwnerRequest extends ValidateSetupLinkRequest
             'first_name' => ['required', 'string', 'max:255'],
             'last_name' => ['nullable', 'string', 'max:255'],
             'email' => ['required', 'string', 'email', 'max:255'],
-            'password' => $this->passwordRules(),
+            'password' => $this->passwordRules($this->all()),
         ];
     }
 

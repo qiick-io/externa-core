@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Requests\Admin;
 
+use App\Concerns\PasswordValidationRules;
 use App\Http\Requests\Concerns\GuardsSuperAdminGrantsTrait;
 use App\Models\User;
 use App\Services\Authorization\EffectivePermissionResolverService;
@@ -13,7 +14,6 @@ use App\Traits\ValidatesUsernameTrait;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Facades\Gate;
-use Illuminate\Validation\Rules\Password;
 use Illuminate\Validation\Validator;
 
 /**
@@ -23,6 +23,7 @@ class StoreUserRequest extends FormRequest
 {
     use GuardsSuperAdminGrantsTrait;
     use NormalisesEmailInputTrait;
+    use PasswordValidationRules;
     use ValidatesUsernameTrait;
 
     /**
@@ -53,7 +54,7 @@ class StoreUserRequest extends FormRequest
             'last_name' => ['nullable', 'string', 'max:255'],
             'email' => ['required', 'string', 'email', 'max:255', 'unique:users,email'],
             'username' => $this->usernameRules(),
-            'password' => ['required', 'string', Password::defaults()],
+            'password' => ['required', 'string', $this->passwordRuleFor($this->all())],
             'is_active' => ['sometimes', 'boolean'],
             'role_ids' => ['required', 'array', 'min:1'],
             'role_ids.*' => ['integer', $organisations->existsInOrganisation('roles', $organisation, $isInstanceAdmin)->where('is_assignable', true)],

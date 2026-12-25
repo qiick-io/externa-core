@@ -88,6 +88,67 @@ class CollectionItemDataRuleBuilderService
     }
 
     /**
+     * Validation rules for an update that sends only some fields. Conditions read the merged item.
+     * A field that was not sent and holds a value is not checked again; one that is required and
+     * still empty is reported.
+     *
+     * @param  array<string, mixed>  $sent  The fields of the request
+     * @param  array<string, mixed>  $merged  The item as it would be stored
+     * @return array<string, mixed>
+     */
+    public function rulesForPartialUpdate(Collection $collection, int $itemId, array $sent, array $merged): array
+    {
+        $rules = $this->rules($collection, false, $itemId, $merged);
+
+        foreach ($collection->fields as $field) {
+            if (array_key_exists($field->name, $sent) || ! $this->hasStoredValue($field, $merged[$field->name] ?? null)) {
+                continue;
+            }
+
+            $prefix = 'data.'.$field->name;
+            $rules = array_filter(
+                $rules,
+                static fn (string $key): bool => $key !== $prefix && ! str_starts_with($key, $prefix.'.'),
+                ARRAY_FILTER_USE_KEY,
+            );
+        }
+
+        return $rules;
+    }
+
+    /**
+     * The sent fields as they would be stored. Stored values of a locale that is no longer enabled are left out.
+     *
+     * @param  array<string, mixed>  $sent
+     * @param  array<string, mixed>  $merged
+     * @return array<string, mixed>
+     */
+    public function partialUpdateData(Collection $collection, array $sent, array $merged): array
+    {
+        $data = array_intersect_key($merged, $sent);
+
+        foreach ($collection->fields as $field) {
+            if ($field->translatable && is_array($data[$field->name] ?? null) && is_array($sent[$field->name])) {
+                $data[$field->name] = array_intersect_key(
+                    $data[$field->name],
+                    array_flip($this->allowedLocales()) + $sent[$field->name],
+                );
+            }
+        }
+
+        return $data;
+    }
+
+    private function hasStoredValue(CollectionField $field, mixed $value): bool
+    {
+        if ($field->translatable && is_array($value)) {
+            return array_any($value, fn (mixed $localeValue): bool => $this->hasNonEmptyValue($localeValue));
+        }
+
+        return $this->hasNonEmptyValue($value);
+    }
+
+    /**
      * When a layout-group ancestor is effectively hidden, skip child validation
      * (matches FE group-field-renderer: hidden group drops whole subtree).
      *
