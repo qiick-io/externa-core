@@ -81,6 +81,11 @@ describe('initialsFromName', () => {
     it('takes the first and the last word', () => {
         expect(initialsFromName('Maria Grazia Rossi')).toBe('MR');
     });
+
+    it('keeps emoji and other astral characters whole', () => {
+        expect(initialsFromName('🙂 Smile')).toBe('🙂S');
+        expect(initialsFromName('𝓤𝓷𝓲')).toBe('𝓤𝓷');
+    });
 });
 
 describe('formatUserDisplayName', () => {

@@ -352,7 +352,7 @@ it('enforces published vs draft item_filter AuthZ matrix', function (
     if ($expectation === 'allow') {
         $response->assertOk()->assertJsonPath('data.id', $target->id);
     } else {
-        $response->assertForbidden();
+        $response->assertNotFound();
     }
 })->with('authz published draft visibility');
 

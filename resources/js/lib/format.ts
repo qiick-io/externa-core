@@ -111,10 +111,11 @@ export function initialsFromName(name: string): string {
     }
 
     if (parts.length === 1) {
-        return parts[0]!.slice(0, 2).toUpperCase();
+        return Array.from(parts[0]!).slice(0, 2).join('').toUpperCase();
     }
 
-    return `${parts[0]!.charAt(0)}${parts.at(-1)!.charAt(0)}`.toUpperCase();
+    // Array.from() keeps emoji and other characters of two code units whole.
+    return `${Array.from(parts[0]!)[0]}${Array.from(parts.at(-1)!)[0]}`.toUpperCase();
 }
 
 type DatetimeLocalInput =

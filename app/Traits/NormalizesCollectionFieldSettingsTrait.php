@@ -9,6 +9,8 @@ use App\Models\CollectionField;
 use App\Services\Collections\BlocksFieldSchemaService;
 use App\Services\Collections\CollectionLocaleResolverService;
 use App\Services\Collections\FieldConditionEvaluatorService;
+use App\Services\Collections\FieldValidationRuleEvaluatorService;
+use Closure;
 use Illuminate\Validation\Rule;
 
 /**
@@ -44,7 +46,7 @@ trait NormalizesCollectionFieldSettingsTrait
             'settings.fill_width' => ['sometimes'],
             'settings.start' => ['sometimes', Rule::in(['closed', 'first', 'opened', 'open'])],
             'settings.default_value' => ['sometimes', 'nullable'],
-            'settings.validation_rules' => ['sometimes', 'array'],
+            'settings.validation_rules' => ['sometimes', 'array', $this->validRegexPatternsRule()],
             'settings.validation_rules.*.operator' => [
                 'required_with:settings.validation_rules',
                 Rule::in([
@@ -177,6 +179,20 @@ trait NormalizesCollectionFieldSettingsTrait
         }
 
         return $rules;
+    }
+
+    /** Refuse a regex rule that cannot run: it would refuse every item saved with this field. */
+    private function validRegexPatternsRule(): Closure
+    {
+        return function (string $attribute, mixed $validationRules, Closure $fail): void {
+            foreach (is_array($validationRules) ? $validationRules : [] as $validationRule) {
+                $pattern = data_get($validationRule, 'operator') === 'regex' ? data_get($validationRule, 'value') : null;
+
+                if (is_string($pattern) && $pattern !== '' && app(FieldValidationRuleEvaluatorService::class)->regexPattern($pattern) === null) {
+                    $fail(__('The regular expression ":pattern" is not valid.', ['pattern' => $pattern]));
+                }
+            }
+        };
     }
 
     /**

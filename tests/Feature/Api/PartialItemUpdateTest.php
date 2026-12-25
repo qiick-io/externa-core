@@ -100,3 +100,38 @@ it('rolls back the value sync when an insert fails', function (): void {
         'body' => 'Keep me',
     ]);
 });
+
+it('does not ask for a required field the item already has', function (): void {
+    CollectionField::query()->where('name', 'title')->update(['settings' => ['required' => true]]);
+    $url = "/api/v1/collections/partial/items/{$this->item->id}";
+
+    $this->patchJson($url, ['data' => ['body' => 'New']])->assertOk();
+    $this->patchJson($url, ['data' => ['title' => ['it' => '']]])->assertOk();
+    $this->patchJson('/api/v1/collections/partial/items/batch', ['items' => [['id' => $this->item->id, 'data' => ['body' => 'Batch']]]])->assertOk();
+    $this->postJson('/api/graphql', [
+        'query' => 'mutation ($id: ID!, $data: JSON!) { updateItem(collection: "partial", id: $id, data: $data) { id } }',
+        'variables' => ['id' => $this->item->id, 'data' => ['body' => 'GraphQL']],
+    ])->assertOk()->assertJsonMissingPath('errors');
+
+    expect(partialItemValues($this->item))->toMatchArray(['title' => ['en' => 'Hello'], 'body' => 'GraphQL']);
+});
+
+it('still refuses an update that leaves a required field empty', function (): void {
+    $url = "/api/v1/collections/partial/items/{$this->item->id}";
+    $this->patchJson($url, ['data' => ['body' => null]])->assertOk();
+    CollectionField::query()->where('name', 'body')->update(['settings' => ['required' => true]]);
+
+    $this->patchJson($url, ['data' => ['body' => '']])->assertJsonValidationErrors('data.body');
+    $this->patchJson($url, ['data' => ['title' => ['it' => 'Salve']]])->assertJsonValidationErrors('data.body');
+});
+
+it('reads the stored values for a conditional required field', function (): void {
+    CollectionField::factory()->create([
+        'collection_id' => $this->collection->id, 'name' => 'note', 'type' => FieldTypeEnum::String,
+        'settings' => ['conditions' => ['logic' => 'and', 'required' => true, 'rules' => [['field' => 'body', 'operator' => 'equals', 'value' => 'Keep me']]]],
+    ]);
+    $url = "/api/v1/collections/partial/items/{$this->item->id}";
+
+    $this->patchJson($url, ['data' => ['note' => '']])->assertJsonValidationErrors('data.note');
+    $this->patchJson($url, ['data' => ['note' => 'Because']])->assertOk();
+});

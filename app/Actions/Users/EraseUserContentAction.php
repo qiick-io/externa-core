@@ -11,6 +11,7 @@ use App\Models\User;
 use App\Notifications\ItemApprovalNotification;
 use App\Notifications\ItemChatNotification;
 use App\Services\Chat\ChatAttachmentUploadService;
+use App\Services\Chat\ChatMentionService;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use stdClass;
@@ -42,11 +43,8 @@ final readonly class EraseUserContentAction
                 ->update(['forwarded_from_author_name' => null]);
         });
 
-        foreach (CollectionItemChatMessage::withTrashed()->whereJsonContains('mentioned_user_ids', $userId)->lazyById() as $message) {
-            $message->forceFill(['mentioned_user_ids' => array_values(array_filter(
-                $message->mentioned_user_ids ?? [], fn (mixed $mentioned): bool => (int) $mentioned !== $userId,
-            ))])->save();
-        }
+        // The author did not edit the message, so its date stays.
+        CollectionItemChatMessage::withoutTimestamps(fn () => $this->removeMentions($userId));
 
         foreach (['chat_reads', 'chat_reactions', 'chat_participants'] as $table) {
             DB::table($table)->where('user_id', $userId)->delete();
@@ -63,6 +61,24 @@ final readonly class EraseUserContentAction
         $this->deleteNotificationsCausedBy($userId, $userPublicId);
 
         return $messages->forceDelete();
+    }
+
+    /** Other people's messages keep their text, without the id or name of the mentioned person. */
+    private function removeMentions(int $userId): void
+    {
+        $messages = CollectionItemChatMessage::withTrashed()->where(fn ($query) => $query
+            ->whereJsonContains('mentioned_user_ids', $userId)
+            ->orWhere('body', 'like', "%[user:{$userId}]%")
+            ->orWhere('body', 'like', "%(user:{$userId})%"));
+
+        foreach ($messages->lazyById() as $message) {
+            $message->forceFill([
+                'body' => ChatMentionService::withoutMentionsOf($userId, (string) $message->body),
+                'mentioned_user_ids' => array_values(array_filter(
+                    $message->mentioned_user_ids ?? [], fn (mixed $mentioned): bool => (int) $mentioned !== $userId,
+                )),
+            ])->save();
+        }
     }
 
     /**
