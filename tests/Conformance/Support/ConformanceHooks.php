@@ -31,6 +31,8 @@ namespace Qiick\Standards\Conformance\Support;
  *     apiKeysPublicIdColumn?: string,
  *     principalsTable?: string,
  *     userIdentitiesTable?: string,
+ *     hasPhoneNumbers?: bool,
+ *     hasBrandingUploads?: bool,
  * }
  */
 final class ConformanceHooks
@@ -121,6 +123,25 @@ final class ConformanceHooks
         }
 
         $callback();
+    }
+
+    /**
+     * Call a hook that hands the check something of the product's own (API
+     * payloads, language tags, validation rules) and return what it gave.
+     *
+     * @param non-empty-string $key
+     */
+    public function requireValue(string $key): mixed
+    {
+        $callback = $this->callables[$key] ?? null;
+
+        if (! is_callable($callback)) {
+            throw new \RuntimeException(
+                "Conformance hook \"{$key}\" is required. Implement it in tests/Conformance/hooks.php or declare a divergence for this check.",
+            );
+        }
+
+        return $callback();
     }
 
     /**

@@ -4,7 +4,7 @@
 
 GDPR erasure across qiick packages and products: one eraser of the same shape in every package that holds personal data, and one resumable orchestrator in each product. There is no shared interface package. A formal interface may be added later, but only additively. Binding decision: `knowledge/decisions/2026-11-24-fleet-erasure-and-cimd` (the maintainer, 2026-11-24).
 
-- **Packages:** `final class Qiick\<Package>\Erasure\<Package>Eraser` with `erase(string $userId, string $userPublicId, string $mode, array $publicIds = [], array $identifiers = [], ?string $organisationId = null, bool $dryRun = false): ErasureReport`. It must be idempotent, use one transaction per package, never delete the user row, and put no personal data in reports, events, logs or exception messages. The suite in `tests/Erasure/`, synced once the package sets `"erasure": true`, proves E1–E14.
+- **Packages:** `final class Qiick\<Package>\Erasure\<Package>Eraser` with `erase(string $userId, string $userPublicId, string $mode, array $publicIds = [], array $identifiers = [], ?string $organisationId = null, bool $dryRun = false): ErasureReport`. It must be idempotent, use one transaction per package (or resumable batches, under the conditions of rule 2), never delete the user row, and put no personal data in reports, events, logs or exception messages. The suite in `tests/Erasure/`, synced once the package sets `"erasure": true`, proves E1–E14.
 - **Products:** user deletion goes only through the erasure orchestrator, which writes a resumable `erasure_requests` row first and runs the erasers in the standard order. The fleet conformance check C17 proves it. Nothing else calls an eraser or `PrincipalDirectory::eraseUser()`.
 
 ## The eraser
@@ -74,6 +74,15 @@ Names and logs follow the [fleet conventions](conventions.md): the event ends wi
 
 1. **Idempotent.** A person with no data is normal: zero counts, no exception.
 2. **One transaction per package**, on the package's connection. An eraser joins a transaction that is already open as a savepoint. A failure rolls back the package's writes and is rethrown. Nothing is atomic across packages: the product's resumable request is what makes a partial run safe.
+
+    **Exception: batches with resume.** An eraser may commit in batches when one transaction would be too large, for example because a person can have so many rows that the run holds its locks for long or passes the job timeout, rolls back and starts over on every retry. All of these conditions apply:
+    - **Bounded batches.** Each batch has a fixed maximum size and its own transaction on the package's connection. When it commits, its rows are completely erased. A failure rolls back the current batch only and is rethrown.
+    - **Resume without a cursor.** Erased rows no longer match the person, so calling `erase()` again continues with the rows that are left.
+    - **Caches per batch.** The eraser forgets the cache entries of a batch right after its commit, because an erased row may no longer lead to them (rule 6).
+    - **One event.** Only the run that finishes dispatches `SubjectErasedEvent`. Its report counts every batch of that run. After a failed run, the next report and event count only the rows that were left, and the package's documentation says so.
+    - **Caller's transaction.** Inside a transaction that is already open, the batches are savepoints: a rollback by the caller undoes all of them, forgets no cache entry and dispatches no event. The documentation tells callers to erase a person with many rows outside a transaction, because the caller's transaction keeps every lock until it ends.
+    - **Own tests and a decision record.** The suite below seeds fewer rows than one batch, so it does not see the batches. The package tests with more rows than one batch that a run resumes after a failure in a later batch, that the finishing run dispatches one event, and that a caller's rollback undoes every batch. A decision record in the package says why one transaction is too large.
+
 3. **Dry run** writes nothing, forgets nothing, dispatches nothing, and returns the counts that a real run would return.
 4. **Events.** After commit, a real run dispatches `Qiick\<Package>\Events\SubjectErasedEvent(ErasureReport $report)` and no other package event that carries an identifier. Listeners never write the person's data anywhere, the audit log included.
 5. **Explicit, not cascade.** The eraser handles every personal column itself. Foreign-key cascades stay only as a safety net.

@@ -1,4 +1,3 @@
-/** Source: https://github.com/qiick-io/app-ui/tree/20b3214cfa31fdfe19c1a520bb4e00cf5b26ca76/registry/src/components/step-up-method-choice.tsx (2026-12-22). */
 /**
  * Method rows for the shared step-up dialog. When the server offers more than
  * one method, each eligible method is a radio card with an icon, label and hint.

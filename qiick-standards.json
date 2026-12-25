@@ -1,6 +1,6 @@
 {
-    "$comment": "qiick standards pack: https://github.com/qiick-io/app-ui/tree/2ef7bc11a524012adfd854dc6ac907fba60e2699/standards. Sync: node <app-ui>/scripts/sync-standards.mjs --target .",
-    "ref": "2ef7bc11a524012adfd854dc6ac907fba60e2699",
+    "$comment": "qiick standards pack: https://github.com/qiick-io/app-ui/tree/00a954830ee8582dbccb8657659db59c3218b73f/standards. Sync: node <app-ui>/scripts/sync-standards.mjs --target .",
+    "ref": "00a954830ee8582dbccb8657659db59c3218b73f",
     "uiPreset": "Ottanio",
     "php": true,
     "frontendRoots": [
@@ -9,6 +9,7 @@
     "app": true,
     "oxlint": true,
     "conventions": {
+        "adopted": ["F63"],
         "divergences": {
             "F4": {
                 "reason": "Static request/job state in a few services; clear before 1.6.0 per #853.",

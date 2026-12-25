@@ -13,13 +13,15 @@
  * or `locales/product/en.json`, ...); the file name is the locale.
  *
  * Usage:
- *   node scripts/check-i18n-plurals.mjs [localeRoot ...]   (default: resources/js/locales)
+ *   node scripts/check-i18n-plurals.mjs [--fleet-parity] [localeRoot ...]
  */
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { basename, extname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const COUNT_PLACEHOLDER = /\{\{\s*count\s*(?:,[^}]*)?\}\}/;
+const COUNT_PLACEHOLDER = /\{\{\s*-?\s*count\s*(?:,[^}]*)?\}\}/;
+const INTERPOLATION = /\{\{\s*-?\s*([\w.$-]+)\s*(?:,[^}]*)?\}\}/g;
+const FLEET_LOCALES = ['en', 'it', 'de'];
 const PLURAL_SUFFIX = /_(ordinal_)?(zero|one|two|few|many|other)$/;
 /** i18next resolves `_zero` for count 0 in any language; CLDR does not require it. */
 const OPTIONAL_CATEGORY = 'zero';
@@ -66,7 +68,7 @@ function stringLeaves(node, prefix = []) {
  */
 export function findPluralViolations(resourcesByLocale) {
     const violations = [];
-    /** plural base key => 'cardinal' | 'ordinal' */
+    /** Key prefix (including ordinal infix when present) => category type. */
     const pluralBases = new Map();
     const keysByLocale = new Map();
 
@@ -83,7 +85,7 @@ export function findPluralViolations(resourcesByLocale) {
                 (suffix[2] === 'other' || COUNT_PLACEHOLDER.test(value))
             ) {
                 pluralBases.set(
-                    key.slice(0, suffix.index),
+                    key.slice(0, key.length - suffix[2].length),
                     suffix[1] ? 'ordinal' : 'cardinal',
                 );
             }
@@ -101,20 +103,19 @@ export function findPluralViolations(resourcesByLocale) {
     }
 
     for (const [locale, keys] of keysByLocale) {
-        for (const [base, type] of pluralBases) {
-            const infix = type === 'ordinal' ? '_ordinal_' : '_';
+        for (const [prefix, type] of pluralBases) {
             const missing = pluralCategories(locale, type).filter(
                 (category) =>
                     category !== OPTIONAL_CATEGORY &&
-                    !keys.has(`${base}${infix}${category}`),
+                    !keys.has(`${prefix}${category}`),
             );
 
             if (missing.length > 0) {
                 violations.push({
                     locale,
-                    key: base,
+                    key: prefix.replace(/_(?:ordinal_)?$/, ''),
                     message: `misses the CLDR plural keys ${missing
-                        .map((category) => `${base}${infix}${category}`)
+                        .map((category) => `${prefix}${category}`)
                         .join(', ')}`,
                 });
             }
@@ -126,6 +127,92 @@ export function findPluralViolations(resourcesByLocale) {
             first.key.localeCompare(second.key) ||
             first.locale.localeCompare(second.locale),
     );
+}
+
+function placeholderNames(value) {
+    return [
+        ...new Set([...value.matchAll(INTERPOLATION)].map((match) => match[1])),
+    ]
+        .sort()
+        .join(', ');
+}
+
+/**
+ * Check every fleet locale for a namespace, including placeholders. CLDR
+ * categories such as Italian `many` need only exist where that locale uses them.
+ * @param {Record<string, unknown>} resourcesByLocale
+ */
+export function findLocaleParityViolations(resourcesByLocale) {
+    const violations = [];
+    const leavesByLocale = new Map(
+        FLEET_LOCALES.map((locale) => [
+            locale,
+            new Map(stringLeaves(resourcesByLocale[locale])),
+        ]),
+    );
+    const allKeys = new Set(
+        [...leavesByLocale.values()].flatMap((leaves) => [...leaves.keys()]),
+    );
+
+    for (const [locale, leaves] of leavesByLocale) {
+        if (!Object.hasOwn(resourcesByLocale, locale)) {
+            violations.push({
+                locale,
+                key: '*',
+                message: 'is missing this locale file',
+            });
+
+            continue;
+        }
+
+        for (const key of allKeys) {
+            const suffix = key.match(PLURAL_SUFFIX);
+            const category = suffix?.[2];
+            const otherKey =
+                suffix && `${key.slice(0, key.length - suffix[2].length)}other`;
+            const isPlural = otherKey && allKeys.has(otherKey);
+            const type = suffix?.[1] ? 'ordinal' : 'cardinal';
+            const value = leaves.get(key);
+
+            if (value === undefined) {
+                if (
+                    !isPlural ||
+                    (category !== OPTIONAL_CATEGORY &&
+                        pluralCategories(locale, type).includes(category))
+                ) {
+                    violations.push({
+                        locale,
+                        key,
+                        message: 'is missing this translation',
+                    });
+                }
+
+                continue;
+            }
+
+            const reference = [...leavesByLocale.values()]
+                .find((translations) => translations.has(key))
+                ?.get(key);
+            const expected = placeholderNames(
+                isPlural &&
+                    category !== 'one' &&
+                    category !== 'other' &&
+                    category !== OPTIONAL_CATEGORY
+                    ? (leaves.get(otherKey) ?? reference)
+                    : reference,
+            );
+
+            if (placeholderNames(value) !== expected) {
+                violations.push({
+                    locale,
+                    key,
+                    message: `must use the same placeholders (${expected || 'none'})`,
+                });
+            }
+        }
+    }
+
+    return violations;
 }
 
 /**
@@ -156,9 +243,14 @@ function localeFilesByDirectory(root) {
 /**
  * @param {string} projectRoot
  * @param {string[]} localeRoots
+ * @param {{ shouldCheckFleetParity?: boolean }} options
  * @returns {string[]} one line per violation
  */
-export function checkLocaleRoots(projectRoot, localeRoots) {
+export function checkLocaleRoots(
+    projectRoot,
+    localeRoots,
+    { shouldCheckFleetParity = false } = {},
+) {
     const lines = [];
 
     for (const localeRoot of localeRoots) {
@@ -170,7 +262,13 @@ export function checkLocaleRoots(projectRoot, localeRoots) {
             continue;
         }
 
-        for (const [directory, files] of localeFilesByDirectory(absoluteRoot)) {
+        const localeGroups = localeFilesByDirectory(absoluteRoot);
+
+        if (shouldCheckFleetParity && localeGroups.size === 0) {
+            lines.push(`${localeRoot}: no locale JSON files found`);
+        }
+
+        for (const [directory, files] of localeGroups) {
             const resourcesByLocale = Object.fromEntries(
                 files.map((file) => [
                     basename(file, '.json'),
@@ -178,7 +276,14 @@ export function checkLocaleRoots(projectRoot, localeRoots) {
                 ]),
             );
 
-            for (const violation of findPluralViolations(resourcesByLocale)) {
+            const violations = shouldCheckFleetParity
+                ? [
+                      ...findPluralViolations(resourcesByLocale),
+                      ...findLocaleParityViolations(resourcesByLocale),
+                  ]
+                : findPluralViolations(resourcesByLocale);
+
+            for (const violation of violations) {
                 const file = relative(
                     projectRoot,
                     join(directory, `${violation.locale}.json`),
@@ -195,10 +300,15 @@ if (
     process.argv[1] &&
     resolve(process.argv[1]) === fileURLToPath(import.meta.url)
 ) {
-    const localeRoots = process.argv.slice(2);
+    const argumentsPassed = process.argv.slice(2);
+    const localeRoots = argumentsPassed.filter(
+        (argument) => argument !== '--fleet-parity',
+    );
+    const shouldCheckFleetParity = argumentsPassed.includes('--fleet-parity');
     const lines = checkLocaleRoots(
         process.cwd(),
         localeRoots.length > 0 ? localeRoots : ['resources/js/locales'],
+        { shouldCheckFleetParity },
     );
 
     for (const line of lines) {
@@ -207,7 +317,7 @@ if (
 
     if (lines.length > 0) {
         console.error(
-            `\nPlural problems: ${lines.length}. Counted strings need i18next plural keys with every CLDR category of each locale.`,
+            `\nLocale problems: ${lines.length}. Check translation keys, placeholders and i18next plural forms.`,
         );
         process.exitCode = 1;
     } else {
