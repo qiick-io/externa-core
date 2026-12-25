@@ -90,7 +90,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: needs.changes.outputs.docs_only != 'true'
         with:
-          # The Larastan ratchet compares the baseline with the base branch.
+          # The Larastan ratchet needs the PR base branch or the previous push commit.
           fetch-depth: 0
 
       - name: Setup PHP
@@ -150,15 +150,15 @@ jobs:
 
       - name: Larastan baseline only shrinks
         if: needs.changes.outputs.docs_only != 'true'
-        # A pull request compares with its base branch; a push compares with the commit it replaced
-        # (#858), so a push to main is not judged against develop. A new branch has no previous commit.
         env:
-          PUSH_BEFORE_SHA: ${{ github.event_name == 'push' && github.event.before || '' }}
+          PUSH_BEFORE_SHA: ${{ github.event.before }}
         run: |
-          if [[ -n "$PUSH_BEFORE_SHA" && "$PUSH_BEFORE_SHA" != 0000000000000000000000000000000000000000 ]]; then
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
+            node scripts/qiick-ratchet.mjs phpstan
+          elif git cat-file -e "${PUSH_BEFORE_SHA}^{commit}" 2>/dev/null; then
             node scripts/qiick-ratchet.mjs phpstan --base "$PUSH_BEFORE_SHA"
           else
-            node scripts/qiick-ratchet.mjs phpstan
+            echo "::notice::Skipping Larastan baseline comparison because the previous push commit is unavailable."
           fi
 
       - name: Lint Frontend
