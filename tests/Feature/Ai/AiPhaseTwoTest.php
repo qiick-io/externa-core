@@ -350,7 +350,7 @@ test('collection export query bulk actions and duplicate work', function () {
     ]));
 
     expect($query)->toContain('Three')->not->toContain('"title": "One"')
-        ->and($export)->toContain('status,title')->toContain('published,Three');
+        ->and($export)->toContain('\\"status\\",\\"title\\"')->toContain('\\"published\\",\\"Three\\"');
 
     $bulkUpdate = (string) (new ManageCollectionItems)->handle(new Request([
         'action' => 'bulk_update',
