@@ -18,6 +18,7 @@ use App\Models\CollectionItem;
 use App\Models\File;
 use App\Models\User;
 use App\Services\Collections\CollectionItemDataNormalizerService;
+use App\Services\Collections\CollectionItemExportService;
 use App\Services\Collections\CollectionItemValuesAssemblerService;
 use App\Services\Collections\CollectionItemValuesWriterService;
 use Database\Seeders\PermissionSeeder;
@@ -169,6 +170,58 @@ test('csv upsert updates an existing item', function () {
         ->and(app(CollectionItemValuesAssemblerService::class)->assemble($item->fresh())['title'])->toBe('New');
 });
 
+test('an exported csv holds no formula and imports with its original values', function () {
+    $user = grantAiPermissions(User::factory()->create(), [
+        PermissionEnum::CanUseAi->value,
+        PermissionEnum::CanShowCollections->value,
+        PermissionEnum::CanCreateCollections->value,
+        PermissionEnum::CanEditCollections->value,
+    ]);
+    $this->actingAs($user);
+
+    $collection = Collection::factory()->create();
+    foreach (['sku', 'title'] as $fieldName) {
+        CollectionField::factory()->create([
+            'collection_id' => $collection->id,
+            'name' => $fieldName,
+            'type' => FieldTypeEnum::String,
+            'translatable' => false,
+        ]);
+    }
+    $collection->load('fields');
+    $titles = ['A1' => '=2+cmd|\' /C calc\'!A0', 'A2' => '+39 02 1234', 'A3' => '-5', 'A4' => 'back\\",=1+1,"', 'A5' => "'=typed"];
+    $rows = array_map(fn (string $sku, string $title): array => ['id' => 1, 'sku' => $sku, 'title' => $title], array_keys($titles), $titles);
+
+    $csv = app(CollectionItemExportService::class)->toCsv($collection, $rows);
+    $stream = fopen('php://memory', 'r+');
+    fwrite($stream, $csv);
+    rewind($stream);
+    $exported = [];
+
+    while (($row = fgetcsv($stream, escape: '')) !== false) {
+        expect($row)->toHaveCount(3);
+        $exported[$row[1]] = $row[2];
+    }
+
+    expect($exported)->toBe([
+        'sku' => 'title',
+        ...$titles,
+        'A1' => "'".$titles['A1'],
+        'A2' => "'".$titles['A2'],
+        'A5' => "''=typed",
+    ]);
+
+    (new ImportCollectionCsv)->handle(new Request([
+        'attachment_id' => phaseTwoAttachment($user, 'export.csv', $csv, 'text/csv')->id,
+        'collection_id' => $collection->id,
+    ]));
+
+    $assembler = app(CollectionItemValuesAssemblerService::class);
+
+    expect($collection->items()->orderBy('id')->get()->map(fn (CollectionItem $item): string => $assembler->assemble($item)['title'])->all())
+        ->toBe(array_values($titles));
+});
+
 test('remote json dry run writes nothing and upsert updates existing item', function () {
     $user = grantAiPermissions(User::factory()->create(), [
         PermissionEnum::CanUseAi->value,
@@ -297,7 +350,7 @@ test('collection export query bulk actions and duplicate work', function () {
     ]));
 
     expect($query)->toContain('Three')->not->toContain('"title": "One"')
-        ->and($export)->toContain('status,title')->toContain('published,Three');
+        ->and($export)->toContain('\\"status\\",\\"title\\"')->toContain('\\"published\\",\\"Three\\"');
 
     $bulkUpdate = (string) (new ManageCollectionItems)->handle(new Request([
         'action' => 'bulk_update',
