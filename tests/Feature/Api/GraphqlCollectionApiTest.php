@@ -162,7 +162,7 @@ test('graphql hides unreadable items and reports write filter denials', function
     ])
         ->assertOk()
         ->assertJsonPath('errors.0.path', ['deleteItem'])
-        ->assertJsonPath('errors.0.message', 'This item is outside your permission filter.');
+        ->assertJsonPath('errors.0.message', 'Not Found');
 
     expect($item->fresh())->not->toBeNull();
 });

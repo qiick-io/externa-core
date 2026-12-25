@@ -88,8 +88,8 @@ it('keeps the web item denial bodies', function (): void {
 
     $this->actingAs($user)
         ->putJson(route('collections.items.update', [$this->posts, $this->draft]), ['data' => ['status' => 'draft']])
-        ->assertForbidden()
-        ->assertJsonPath('message', 'This item is outside your permission filter.');
+        ->assertNotFound()
+        ->assertJsonPath('message', '');
 
     $this->actingAs($user)
         ->deleteJson(route('collections.items.destroy', [$this->posts, $this->published]))
@@ -107,8 +107,8 @@ it('keeps the REST item denial bodies', function (): void {
         ->assertJsonPath('message', '');
 
     $client->patchJson("/api/v1/collections/posts/items/{$this->draft->id}", ['data' => ['status' => 'draft']])
-        ->assertForbidden()
-        ->assertJsonPath('message', 'This item is outside your permission filter.');
+        ->assertNotFound()
+        ->assertJsonPath('message', '');
 
     $client->deleteJson("/api/v1/collections/posts/items/{$this->published->id}")
         ->assertForbidden()

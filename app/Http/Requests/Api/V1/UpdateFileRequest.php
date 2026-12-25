@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Requests\Api\V1;
 
 use App\Models\File;
+use App\Rules\SafeDownloadNameRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Facades\Gate;
 
@@ -38,7 +39,7 @@ class UpdateFileRequest extends FormRequest
     }
 
     /**
-     * @return array<string, list<string>>
+     * @return array<string, list<string|SafeDownloadNameRule>>
      */
     public function rules(): array
     {
@@ -46,7 +47,7 @@ class UpdateFileRequest extends FormRequest
             'title' => ['sometimes', 'nullable', 'string', 'max:255'],
             'description' => ['sometimes', 'nullable', 'string', 'max:5000'],
             'location' => ['sometimes', 'nullable', 'string', 'max:255'],
-            'download_name' => ['sometimes', 'nullable', 'string', 'max:255'],
+            'download_name' => ['sometimes', 'nullable', 'string', 'max:255', new SafeDownloadNameRule],
             'focal_point_x' => ['sometimes', 'nullable', 'numeric', 'between:0,1'],
             'focal_point_y' => ['sometimes', 'nullable', 'numeric', 'between:0,1'],
             'name' => ['sometimes', 'string', 'max:255'],
