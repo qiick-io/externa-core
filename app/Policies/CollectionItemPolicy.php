@@ -52,7 +52,8 @@ final class CollectionItemPolicy
     }
 
     /**
-     * Mirrors {@see CollectionPermissionEnforcerService::assertItemWritable()} with its exact 403 messages.
+     * Mirrors {@see CollectionPermissionEnforcerService::assertItemWritable()} with its exact 403
+     * messages. An item the actor cannot read either is answered as not found.
      */
     private function decideWrite(?User $user, CollectionItem $item, Collection $collection, CollectionPermissionActionEnum $action): Response
     {
@@ -60,14 +61,16 @@ final class CollectionItemPolicy
             return Response::denyAsNotFound();
         }
 
-        $denialMessage = $this->enforcer->itemWriteDenialMessage(
-            $this->requestResolver->forUser($user),
-            $collection,
-            $item,
-            $action,
-        );
+        $request = $this->requestResolver->forUser($user);
+        $denialMessage = $this->enforcer->itemWriteDenialMessage($request, $collection, $item, $action);
 
-        return $denialMessage === null ? Response::allow() : Response::deny($denialMessage);
+        if ($denialMessage === null) {
+            return Response::allow();
+        }
+
+        return $this->enforcer->isItemHidden($request, $collection, $item)
+            ? Response::denyAsNotFound()
+            : Response::deny($denialMessage);
     }
 
     private function belongsToCollection(CollectionItem $item, Collection $collection): bool

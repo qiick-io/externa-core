@@ -2,6 +2,7 @@
 
 namespace App\Ai\Concerns;
 
+use App\Data\Api\ApiAccessData;
 use App\Enums\CollectionPermissionActionEnum;
 use App\Enums\PermissionEnum;
 use App\Models\Collection;
@@ -59,7 +60,7 @@ trait EnforcesAiCollectionPermissionsTrait
     /**
      * Collection-level gate (role grant, owner ceiling, API key `collection_slugs` / `collections:*` scope).
      *
-     * Read denials answer "not found" so out-of-scope collections stay invisible.
+     * A collection the actor cannot read answers "not found", so out-of-scope collections stay invisible.
      */
     protected function guardAiCollectionAction(
         Collection $collection,
@@ -69,7 +70,7 @@ trait EnforcesAiCollectionPermissionsTrait
             return null;
         }
 
-        return $action === CollectionPermissionActionEnum::Read
+        return $action === CollectionPermissionActionEnum::Read || ! $this->isAiCollectionReadable($collection)
             ? 'Error: Collection not found.'
             : 'Error: This action is unauthorized for the collection.';
     }
@@ -166,12 +167,45 @@ trait EnforcesAiCollectionPermissionsTrait
             : 'Error: Item not found.';
     }
 
+    /**
+     * Like {@see guardAiCollectionAction()}, but a person without any collection grant keeps the reach
+     * of the global permission the tool has already checked.
+     */
+    protected function guardAiCollectionReach(Collection $collection, CollectionPermissionActionEnum $action): ?string
+    {
+        $request = $this->aiPermissionRequest();
+
+        if (! $request->attributes->get('apiAccess') instanceof ApiAccessData
+            && $this->collectionPermissionEnforcer()->allowsWithinCollectionGrants($request, $collection, $action)) {
+            return null;
+        }
+
+        return $this->guardAiCollectionAction($collection, $action);
+    }
+
+    /**
+     * Collection grant and item filter for an action on one item. An item the actor cannot read
+     * answers like a missing one, also when the whole collection is out of reach.
+     */
+    protected function guardAiItemAction(Collection $collection, CollectionItem $item, CollectionPermissionActionEnum $action): ?string
+    {
+        $error = $this->guardAiCollectionAction($collection, $action);
+
+        return $error === null
+            ? $this->guardAiItemWritable($collection, $item, $action === CollectionPermissionActionEnum::Delete ? 'delete' : 'update')
+            : ($this->guardAiItemReadable($collection, $item) ?? $error);
+    }
+
     /** @param  'update'|'delete'  $ability */
     protected function guardAiItemWritable(Collection $collection, CollectionItem $item, string $ability = 'update'): ?string
     {
         $response = $this->aiCollectionGate()->inspect($ability, [$item, $collection]);
         if ($response->allowed()) {
             return null;
+        }
+
+        if ($response->status() === 404) {
+            return 'Error: Item not found.';
         }
 
         $message = trim((string) $response->message());
