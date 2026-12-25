@@ -128,8 +128,7 @@ it('refuses restoring a trashed item outside the write filter', function (): voi
 
     $this->actingAs($editor)
         ->postJson(route('collections.items.restore', [$this->posts, $draft]))
-        ->assertForbidden()
-        ->assertJsonPath('message', 'This item is outside your permission filter.');
+        ->assertNotFound();
 
     $this->actingAs($editor)
         ->post(route('collections.items.restore', [$this->posts, $published]))
@@ -156,8 +155,8 @@ it('refuses a bulk restore when one item is outside the write filter', function 
             'action' => 'restore',
             'ids' => [$draft->id, $published->id],
         ])
-        ->assertForbidden()
-        ->assertJsonPath('message', 'This item is outside your permission filter.');
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors('ids.0');
 
     expect($draft->fresh()->trashed())->toBeTrue()
         ->and($published->fresh()->trashed())->toBeTrue();
