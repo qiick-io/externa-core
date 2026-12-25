@@ -9,6 +9,7 @@
     "Send the field values as a JSON object in \"data\".": "Invia i valori dei campi come oggetto JSON in \"data\".",
     "You can only remove permissions you hold.": "Puoi rimuovere solo le autorizzazioni che possiedi.",
     "You can only remove resource access you hold.": "Puoi rimuovere solo gli accessi alle risorse che possiedi.",
+    "The regular expression \":pattern\" is not valid.": "L’espressione regolare «:pattern» non è valida.",
     "You can only grant permissions you hold.": "Puoi concedere solo le autorizzazioni che possiedi.",
     "You can only grant roles you hold.": "Puoi assegnare solo ruoli entro i tuoi diritti di accesso.",
     "You can only grant resource access you hold.": "Puoi concedere solo l’accesso alle risorse di cui disponi.",
