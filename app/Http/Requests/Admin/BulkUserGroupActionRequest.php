@@ -78,14 +78,17 @@ class BulkUserGroupActionRequest extends FormRequest
 
                 return;
             }
-            if ($this->input('action') === 'restore') {
-                $groups = UserGroup::onlyTrashed()->whereKey((array) $this->input('ids'))->with('roles')->get();
-                $permissions = app(EffectivePermissionResolverService::class);
-                foreach ($groups as $group) {
-                    if (! $permissions->canGrantRoles($this->user(), $group->roles->pluck('id')->map(intval(...))->all())) {
-                        $validator->errors()->add('ids', __('You can only grant groups within your own access.'));
-                        break;
-                    }
+
+            $isRestore = $this->input('action') === 'restore';
+            $groups = UserGroup::withTrashed()->whereKey((array) $this->input('ids'))->with('roles')->get();
+            $permissions = app(EffectivePermissionResolverService::class);
+
+            foreach ($groups as $group) {
+                if (! $permissions->canGrantRoles($this->user(), $group->roles->pluck('id')->map(intval(...))->all())) {
+                    $validator->errors()->add('ids', $isRestore
+                        ? __('You can only grant groups within your own access.')
+                        : __('You can only delete groups within your own access.'));
+                    break;
                 }
             }
         }];
