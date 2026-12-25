@@ -112,6 +112,24 @@ it('purges with the saved policy, the security minimum and legal holds, and show
         ->where('activityRetention.lastPurge.isOverLimit', false));
 });
 
+it('removes the visitor details of old kept entries unless the operator keeps them', function (?array $contextKeys, array $remaining): void {
+    if ($contextKeys !== null) {
+        config(['audit.retention.context_keys' => $contextKeys]);
+    }
+    logAged('auth', 'kept as one of the latest', 731);
+    DB::table('activity_log')->where('description', 'kept as one of the latest')->update(['properties' => json_encode([
+        'ip' => '203.0.113.9', 'user_agent' => 'Firefox', 'identifier' => 'reader@example.test', 'guard' => 'web',
+    ])]);
+
+    app(PruneActivityLogAction::class)->execute();
+
+    $properties = DB::table('activity_log')->where('description', 'kept as one of the latest')->value('properties');
+    expect(array_keys(json_decode((string) $properties, true)))->toEqualCanonicalizing($remaining);
+})->with([
+    'by default' => [null, ['guard']],
+    'with an empty list' => [[], ['ip', 'user_agent', 'identifier', 'guard']],
+]);
+
 it('applies the saved policy to a purge run by hand', function (): void {
     saveRetention(['activity_keep_latest' => 0, 'activity_retention_days' => 400]);
     logAged('default', 'expired', 401);
