@@ -333,5 +333,6 @@
     "The uploaded data does not match the declared size.": "Die hochgeladenen Daten entsprechen nicht der angegebenen Größe.",
     "Too many failed API authentication attempts.": "Zu viele fehlgeschlagene API-Anmeldeversuche.",
     "Keep at least one active super-admin.": "Mindestens ein aktiver Super-Admin muss erhalten bleiben.",
-    "This name is reserved for the item itself. Choose another one.": "Dieser Name ist für den Eintrag selbst reserviert. Wählen Sie einen anderen."
+    "This name is reserved for the item itself. Choose another one.": "Dieser Name ist für den Eintrag selbst reserviert. Wählen Sie einen anderen.",
+    "The identity provider does not answer at this issuer URL. Save SSO without SSO-only mode, check it with “php artisan oidc:check”, then turn SSO-only mode on.": "Der Identitätsanbieter antwortet unter dieser Issuer-URL nicht. Speichern Sie SSO ohne den Nur-SSO-Modus, prüfen Sie es mit „php artisan oidc:check“ und schalten Sie dann den Nur-SSO-Modus ein."
 }
