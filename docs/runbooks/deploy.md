@@ -26,6 +26,8 @@ catch-all trust, including `/0` CIDRs. The Docker app runs this check on startup
 upgrade checklist](../../UPGRADING.md#reverse-proxy-trust-on-15x-docker-installations)
 for how to check the published app port.
 
+Externa does not force `https` on the links it generates, also in production: the Docker quick start runs in production mode at `http://localhost:8080`, and forced `https` links would break it. This is a permanent exception to the fleet rule F25 (`qiick-standards.json`). For a public installation, set `APP_URL` to the `https://` address and `TRUSTED_PROXIES` as above: requests get `https` links through the trusted proxy, and mails and jobs from the queue get them from `APP_URL`.
+
 For a first deployment with an empty users table, run `php artisan externa:setup-link` after
 migrating, then open the printed link in the browser. See [First-run setup](../installation.md).
 

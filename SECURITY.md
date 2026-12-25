@@ -23,10 +23,12 @@ Reporting app vulnerabilities is below; dependency audits are separate (#32).
 
 ## Supported versions
 
-| Version | Security fixes |
-| --- | --- |
-| `1.x`, latest minor | Yes, as a patch release of that minor. |
-| `1.x`, older minors | No. Upgrade to the latest `1.x` minor (`php artisan externa:upgrade`). |
+| Version | Security fixes | Supported until |
+| --- | --- | --- |
+| `1.x`, latest minor | Yes, as a patch release of that minor. | 2028-03-17 |
+| `1.x`, older minors | No. Upgrade to the latest `1.x` minor (`php artisan externa:upgrade`). | Ended when the next minor ships |
+
+1.x runs on Laravel 13, whose security fixes end on 2028-03-17. After that day Externa could not fix a flaw in the framework under it, so 1.x ends on the same day instead of after the usual five years. The date is never moved to an earlier day (Cyber Resilience Act, Art. 13(8)). A later major version on a newer Laravel gets its own date.
 
 ## Reporting a vulnerability
 
