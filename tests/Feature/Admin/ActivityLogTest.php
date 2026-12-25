@@ -381,6 +381,62 @@ test('authorized users can export activity logs as csv and json with filters', f
         ->and($decoded[0]['causer_id'])->toBe($actor->id);
 });
 
+test('activity log csv export keeps untrusted text in its cell and runs none of it', function () {
+    $actor = grantActivityLogPermissions(User::factory()->create(), [
+        PermissionEnum::CanShowActivityLogs->value,
+    ]);
+    Activity::query()->delete();
+    $userAgent = 'Mozilla",=2+cmd|\' /C calc\'!A0,"';
+
+    // Anyone can write this row: a failed sign-in, without an account.
+    $this->withHeader('User-Agent', $userAgent)->post(route('login'), ['email' => 'nobody@example.test', 'password' => 'wrong']);
+    activity()->causedBy($actor)->event('created')->log('=1+1');
+
+    $body = $this->actingAs($actor)->get(route('activity-logs.export', ['format' => 'csv']))->assertOk()->streamedContent();
+    $stream = fopen('php://memory', 'r+');
+    fwrite($stream, substr($body, 3));
+    rewind($stream);
+    $headers = fgetcsv($stream, escape: '');
+    $rows = [];
+
+    // Read as a spreadsheet does: RFC 4180 has no escape character.
+    while (($row = fgetcsv($stream, escape: '')) !== false) {
+        expect($row)->toHaveCount(count($headers))
+            ->and(preg_grep('/^[=+\-@\t\r\n]/', $row))->toBe([]);
+        $rows[] = array_combine($headers, $row);
+    }
+
+    $userAgents = array_map(fn (array $row): ?string => json_decode($row['properties'], true)['user_agent'] ?? null, $rows);
+
+    expect($userAgents)->toContain($userAgent)
+        ->and(array_column($rows, 'description'))->toContain("'=1+1");
+});
+
+test('activity log csv export runs no formula in a spreadsheet that splits on semicolons', function () {
+    $actor = grantActivityLogPermissions(User::factory()->create(), [
+        PermissionEnum::CanShowActivityLogs->value,
+    ]);
+    Activity::query()->delete();
+
+    foreach (["x;=cmd|' /C calc'!A0;y", 'x;=1+1;y', ';@SUM(1+1);', 'x; "-1+1'] as $userAgent) {
+        $this->withHeader('User-Agent', $userAgent)->post(route('login'), ['email' => 'nobody@example.test', 'password' => 'wrong']);
+    }
+
+    $body = $this->actingAs($actor)->get(route('activity-logs.export', ['format' => 'csv']))->assertOk()->streamedContent();
+    $stream = fopen('php://memory', 'r+');
+    fwrite($stream, substr($body, 3));
+    rewind($stream);
+    $cells = [];
+
+    // Excel in Italian or German: `;` separates, and a quote counts only at the start of a cell.
+    while (($row = fgetcsv($stream, separator: ';', escape: '')) !== false) {
+        array_push($cells, ...$row);
+    }
+
+    expect(count($cells))->toBeGreaterThan(8)
+        ->and(preg_grep('/^["\s]*[=+\-@]/', $cells))->toBe([]);
+});
+
 test('activity log export pages by id so a row logged between chunks is neither duplicated nor skipped', function (string $format) {
     $actor = grantActivityLogPermissions(User::factory()->create(), [
         PermissionEnum::CanShowActivityLogs->value,
@@ -419,7 +475,7 @@ test('activity log export pages by id so a row logged between chunks is neither 
     $exportedIds = $format === 'json'
         ? array_column(json_decode($body, true), 'id')
         : array_map(
-            fn (string $line): int => (int) str_getcsv($line, escape: '\\')[0],
+            fn (string $line): int => (int) str_getcsv($line, escape: '')[0],
             array_slice(array_filter(explode("\n", $body)), 1),
         );
 

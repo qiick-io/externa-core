@@ -10,6 +10,7 @@ use App\Http\Requests\Concerns\ValidatesSearchQueryTrait;
 use App\Http\Resources\Admin\ActivityLogResource;
 use App\Models\User;
 use App\Services\Activity\FilterableActivityEventsService;
+use App\Services\Exports\SafeCsvService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -117,7 +118,7 @@ class ActivityLogController extends Controller
 
             // UTF-8 BOM for Excel
             fwrite($out, "\xEF\xBB\xBF");
-            fputcsv($out, [
+            SafeCsvService::writeRow($out, [
                 'id',
                 'created_at',
                 'log_name',
@@ -133,7 +134,7 @@ class ActivityLogController extends Controller
             foreach ($query->lazyByIdDesc() as $activity) {
                 /** @var Activity $activity */
                 $row = $this->exportRow($activity);
-                fputcsv($out, [
+                SafeCsvService::writeRow($out, [
                     $row['id'],
                     $row['created_at'],
                     $row['log_name'],

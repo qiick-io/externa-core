@@ -10,6 +10,7 @@ use App\Enums\PermissionEnum;
 use App\Jobs\ImportCollectionJob;
 use App\Models\AiChatAttachment;
 use App\Models\Collection;
+use App\Services\Exports\SafeCsvService;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Laravel\Ai\Approvals\Approval;
 use Laravel\Ai\Concerns\InteractsWithApprovals;
@@ -231,7 +232,7 @@ class ImportCollectionCsv implements Approvable, Tool
         }
 
         try {
-            $headerRow = fgetcsv($handle, null, ',', '"', '\\');
+            $headerRow = fgetcsv($handle, escape: '');
 
             if ($headerRow === false || $headerRow === [null] || $headerRow === []) {
                 throw new \RuntimeException('CSV is empty or has no headers');
@@ -239,7 +240,7 @@ class ImportCollectionCsv implements Approvable, Tool
 
             $matrix = [$headerRow];
 
-            while (($row = fgetcsv($handle, null, ',', '"', '\\')) !== false) {
+            while (($row = fgetcsv($handle, escape: '')) !== false) {
                 if (count($matrix) > self::MAX_ROWS) {
                     break;
                 }
@@ -259,7 +260,7 @@ class ImportCollectionCsv implements Approvable, Tool
      */
     private function rowsFromMatrix(array $matrix): array
     {
-        $headers = array_map(fn (mixed $header): string => trim((string) $header), array_shift($matrix) ?? []);
+        $headers = array_map(fn (mixed $header): string => trim(SafeCsvService::restore((string) $header)), array_shift($matrix) ?? []);
 
         if ($headers === [] || array_filter($headers) === []) {
             throw new \RuntimeException('File is empty or has no headers');
@@ -272,7 +273,7 @@ class ImportCollectionCsv implements Approvable, Tool
 
             foreach ($headers as $columnIndex => $header) {
                 if ($header !== '') {
-                    $row[$header] = trim((string) ($matrixRow[$columnIndex] ?? ''));
+                    $row[$header] = trim(SafeCsvService::restore((string) ($matrixRow[$columnIndex] ?? '')));
                 }
             }
 
