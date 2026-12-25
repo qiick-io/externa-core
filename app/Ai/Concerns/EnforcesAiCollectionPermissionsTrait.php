@@ -2,6 +2,7 @@
 
 namespace App\Ai\Concerns;
 
+use App\Data\Api\ApiAccessData;
 use App\Enums\CollectionPermissionActionEnum;
 use App\Enums\PermissionEnum;
 use App\Models\Collection;
@@ -164,6 +165,22 @@ trait EnforcesAiCollectionPermissionsTrait
         return $this->aiCollectionGate()->allows('view', [$item, $collection])
             ? null
             : 'Error: Item not found.';
+    }
+
+    /**
+     * Like {@see guardAiCollectionAction()}, but a person without any collection grant keeps the reach
+     * of the global permission the tool has already checked.
+     */
+    protected function guardAiCollectionReach(Collection $collection, CollectionPermissionActionEnum $action): ?string
+    {
+        $request = $this->aiPermissionRequest();
+
+        if (! $request->attributes->get('apiAccess') instanceof ApiAccessData
+            && $this->collectionPermissionEnforcer()->allowsWithinCollectionGrants($request, $collection, $action)) {
+            return null;
+        }
+
+        return $this->guardAiCollectionAction($collection, $action);
     }
 
     /**

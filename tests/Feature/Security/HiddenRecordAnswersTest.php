@@ -140,15 +140,24 @@ it('tells the assistant neither the fields nor the existence of a collection it 
     [$hidden] = hiddenCollectionWithItem();
     $this->actingAs(publishedOnlyEditor($this->publishedOnly));
 
-    foreach (['bulk_delete' => [], 'bulk_update' => ['data_json' => '{"salary":"1"}'], 'list' => []] as $action => $extra) {
+    foreach (['create' => ['data_json' => '{"salary":"1"}'], 'bulk_delete' => [], 'bulk_update' => ['data_json' => '{"salary":"1"}'], 'list' => []] as $action => $extra) {
         foreach ([[$hidden->id, 'salary'], [$hidden->id, 'nope'], [MISSING_ITEM_ID, 'salary']] as [$collectionId, $field]) {
-            $filter = $action === 'list' ? [] : ['filter_field' => $field, 'filter_value' => 'x'];
+            $filter = in_array($action, ['list', 'create'], true) ? [] : ['filter_field' => $field, 'filter_value' => 'x'];
 
             expect((string) (new ManageCollectionItems)->handle(new ToolRequest(['action' => $action, 'collection_id' => $collectionId, ...$filter, ...$extra])))
                 ->toBe('Error: Collection not found.');
         }
     }
 });
+
+it('keeps the bulk actions of a person with only the global permission', function (PermissionEnum $permission, string $action): void {
+    config()->set('ai.tools.destructive_enabled', true);
+    $this->actingAs(grantAiPermissions(User::factory()->create(), [$permission->value]));
+
+    expect((string) (new ManageCollectionItems)->handle(new ToolRequest([
+        'action' => $action, 'collection_id' => $this->posts->id, 'filter_field' => 'status', 'filter_value' => 'draft', 'data_json' => '{"status":"new"}',
+    ])))->toMatch('/"(deleted|updated)": 1/');
+})->with([[PermissionEnum::CanDeleteCollections, 'bulk_delete'], [PermissionEnum::CanEditCollections, 'bulk_update']]);
 
 it('gives MCP clients the same answer for items they cannot reach and missing items', function (string $tool, array $arguments): void {
     config()->set('ai.mcp.enabled', true);
