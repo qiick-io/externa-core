@@ -66,7 +66,7 @@ test('control step-up with own subject stamps, keeps the same user and returns i
     $this->get(route('sessions.index'))->assertOk();
 });
 
-test('shared confirmation continues a passwordless administrators browser session', function (array $methods, string $tokenType, bool $isAllowed): void {
+test('shared confirmation continues a passwordless administrators browser session', function (array $methods, string $tokenType, string $subject, bool $isAllowed): void {
     $this->idp->modifyTokenResponseUsing(fn (array $response): array => [...$response, 'token_type' => $tokenType]);
     $this->a->assignRole(RoleEnum::SuperAdmin->value);
     $this->actingAs($this->a)->withSession([Auth::guard('web')->getName() => $this->a->id]);
@@ -78,7 +78,7 @@ test('shared confirmation continues a passwordless administrators browser sessio
         'context' => $challenge->json('context'),
         'method' => 'identity_provider',
     ])->assertOk()->assertJsonPath('methods', ['identity_provider']);
-    $this->get($this->idp->authorize($attempt->json('redirect'), ['sub' => 'sub-a', 'amr' => $methods]))->assertOk();
+    $this->get($this->idp->authorize($attempt->json('redirect'), ['sub' => $subject, 'amr' => $methods]))->assertOk();
     $result = $this->postJson(route('identity-confirmation.result'), ['attempt' => $attempt->json('attempt')]);
     if ($isAllowed) {
         $result->assertOk()->assertJsonPath('method', 'identity_provider');
@@ -87,7 +87,12 @@ test('shared confirmation continues a passwordless administrators browser sessio
     }
 
     $this->getJson(route('activity-logs.export'))->assertStatus($isAllowed ? 200 : 423);
-})->with([[['mfa'], 'bearer', true], [['pwd'], 'Bearer', false], [['mfa'], 'DPoP', false]]);
+})->with([
+    'strong sign-in' => [['mfa'], 'bearer', 'sub-a', true],
+    'password only' => [['pwd'], 'Bearer', 'sub-a', false],
+    'another token type' => [['mfa'], 'DPoP', 'sub-a', false],
+    'the linked account of another user' => [['mfa'], 'Bearer', 'sub-b', false],
+]);
 
 test('control step-up with another linked subject is refused, no switch, no stamp', function (): void {
     $this->actingAs($this->a);

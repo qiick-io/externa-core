@@ -57,15 +57,19 @@ final readonly class IdentityConfirmationOidcService
             return null;
         }
 
+        $linked = UserIdentity::query()->useWritePdo()
+            ->where('user_id', $request->user('web')?->getAuthIdentifier())
+            ->where('issuer', $issuer)
+            ->first();
+        $user = $linked?->user()->useWritePdo()->first();
+        if ($linked === null || ! $user instanceof User) {
+            return null;
+        }
+
         try {
             $nonce = $attempt['nonce'];
-            $identity = $this->stepUp->authenticate($request, $issuer, $code, $verifier, $nonce);
-            $linked = UserIdentity::query()->useWritePdo()
-                ->where('issuer', $issuer)
-                ->where('subject', $identity->subject)
-                ->first();
-            $user = $linked?->user()->useWritePdo()->first();
-            if ($linked === null || ! $user instanceof User || ! $this->emailOwnership->hasMatchingLink($user, $linked, $identity->claims)) {
+            $identity = $this->stepUp->authenticate($request, $issuer, $linked->subject, $code, $verifier, $nonce);
+            if (! $this->emailOwnership->hasMatchingLink($user, $linked, $identity->claims)) {
                 return null;
             }
 
