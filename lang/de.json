@@ -5,6 +5,7 @@
     "Select scopes you can grant.": "Wählen Sie Berechtigungsbereiche, die Sie vergeben dürfen.",
     "Select your own account as the key owner.": "Wählen Sie Ihr eigenes Konto als Inhaber des Schlüssels.",
     "You can only grant groups whose roles you hold.": "Sie können nur Gruppen innerhalb Ihrer eigenen Zugriffsrechte zuweisen.",
+    "You can only delete groups within your own access.": "Sie können nur Gruppen innerhalb Ihrer eigenen Zugriffsrechte löschen.",
     "You can only grant groups within your own access.": "Sie können nur Gruppen innerhalb Ihrer eigenen Zugriffsrechte zuweisen.",
     "Send the field values as a JSON object in \"data\".": "Senden Sie die Feldwerte als JSON-Objekt in \"data\".",
     "You can only remove permissions you hold.": "Sie können nur Berechtigungen entziehen, die Sie selbst haben.",

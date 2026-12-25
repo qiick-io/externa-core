@@ -355,15 +355,15 @@ class ManageGroups implements Approvable, ClassifiesToolActionsContract, Tool
     }
 
     /**
-     * Groups that grant super-admin are managed by super-admins only (UserGroupPolicy).
-     *
-     * Runs after requirePermission() has checked the ability's permission, so a denial
-     * here is the super-admin protection.
+     * Groups that grant super-admin are managed by super-admins only, and deleting or restoring a
+     * group needs the access it grants (UserGroupPolicy). Runs after requirePermission().
      */
     private function superAdminGroupError(string $ability, UserGroup $group): ?string
     {
         if (Gate::forUser($this->authenticatedUser())->inspect($ability, $group)->denied()) {
-            return 'Error: Only a super-admin can change a group that grants super-admin.';
+            return app(SuperAdminGuardService::class)->hasSuperAdminGroup([$group->id])
+                ? 'Error: Only a super-admin can change a group that grants super-admin.'
+                : 'Error: You can only do this to a group within your own access.';
         }
 
         return null;

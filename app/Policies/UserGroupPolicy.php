@@ -44,28 +44,36 @@ final class UserGroupPolicy
             && $this->canTouch($user, $group);
     }
 
+    /** Deleting a group takes its roles from the members, so the caller must be able to grant them. */
     public function delete(?User $user, UserGroup $group): bool
     {
         return $this->hasPermission($user, PermissionEnum::CanDeleteGroups)
-            && $this->canTouch($user, $group);
+            && $this->canTouch($user, $group)
+            && $this->canGrantGroup($user, $group);
     }
 
     public function restore(?User $user, UserGroup $group): bool
     {
         return $this->hasPermission($user, PermissionEnum::CanRestoreGroups)
             && $this->canTouch($user, $group)
-            && $this->permissionResolver->canGrantRoles($user, $group->roles()->pluck('roles.id')->map(intval(...))->all());
+            && $this->canGrantGroup($user, $group);
     }
 
     public function forceDelete(?User $user, UserGroup $group): bool
     {
         return $this->hasPermission($user, PermissionEnum::CanForceDeleteGroups)
-            && $this->canTouch($user, $group);
+            && $this->canTouch($user, $group)
+            && $this->canGrantGroup($user, $group);
     }
 
     private function hasPermission(?User $user, PermissionEnum $permission): bool
     {
         return $user !== null && $this->permissionResolver->hasPermission($user, $permission->value);
+    }
+
+    private function canGrantGroup(?User $user, UserGroup $group): bool
+    {
+        return $this->permissionResolver->canGrantRoles($user, $group->roles()->pluck('roles.id')->map(intval(...))->all());
     }
 
     /**
