@@ -8,6 +8,7 @@ use App\Enums\RoleEnum;
 use App\Models\Role;
 use App\Models\User;
 use App\Models\UserGroup;
+use App\Services\Auth\OidcBreakGlassContinuityService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Validation\ValidationException;
 use Qiick\Access\SuperAdminGuard;
@@ -24,9 +25,17 @@ class SuperAdminGuardService
 {
     public function __construct(private EffectivePermissionResolverService $permissionResolver) {}
 
-    /** @param callable(): mixed $change */
+    /**
+     * Every account, role and group change that can cost a super-admin runs through here. In SSO-only
+     * mode it must also leave a break-glass account. That is checked again under the locks of this
+     * transaction: two requests can each have seen the other's account as the one that remains.
+     *
+     * @param  callable(): mixed  $change
+     */
     public function preserveActiveSuperAdmin(callable $change, string $errorField = 'is_active'): void
     {
+        $change = fn () => app(OidcBreakGlassContinuityService::class)->preserveBreakGlassAccount($change, $errorField);
+
         if (app(SuperAdminGuard::class)->wouldLeaveNoActiveSuperAdmin($change)) {
             throw ValidationException::withMessages([$errorField => __('Keep at least one active super-admin.')]);
         }
