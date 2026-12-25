@@ -36,7 +36,11 @@ final readonly class OidcSecondFactorChallengeService implements SecondFactorCha
             || ($user instanceof User && $user->hasEnabledTwoFactorAuthentication());
     }
 
-    public function challenge(Request $request, Model&Authenticatable $user, bool $shouldRemember): ?Response
+    /**
+     * laravel-oidc 1.0.0-rc.8 removes `$shouldRemember` from the contract. With a default, this
+     * signature fits both versions. Remove the parameter with the update to rc.8.
+     */
+    public function challenge(Request $request, Model&Authenticatable $user, bool $shouldRemember = false): ?Response
     {
         return (new FortifySecondFactorChallengeService(isRequiredByDefault: true))->challenge($request, $user, $shouldRemember);
     }
