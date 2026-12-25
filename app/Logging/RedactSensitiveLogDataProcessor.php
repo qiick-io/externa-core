@@ -44,10 +44,11 @@ final class RedactSensitiveLogDataProcessor implements ProcessorInterface
     ];
 
     /**
-     * Current (`ext_<env>_<id>` + secret) and legacy (`ek_` + 40) API key tokens; group 1 is the
-     * public prefix that is kept.
+     * API key tokens of every qiick product (`ext`, `exc`, `ins`, `sig` + `_<env>_<id>` + secret), because
+     * a connected product's key can end up in a message here too, then legacy Externa keys (`ek_` + 40)
+     * and Excubia project tokens (`excubia_` + 40). The group that matches is the public prefix that is kept.
      */
-    private const string API_KEY_TOKEN_PATTERN = '/\b(ext_(?:live|test)_[A-Za-z0-9]{8})[A-Za-z0-9]{32,}\b|\b(ek_[A-Za-z0-9]{9})[A-Za-z0-9]{31}\b/';
+    private const string API_KEY_TOKEN_PATTERN = '/\b(?|((?:ext|exc|ins|sig)_(?:live|test)_[A-Za-z0-9]{8})[A-Za-z0-9]{32,}|(ek_[A-Za-z0-9]{9})[A-Za-z0-9]{31}|(excubia_)[A-Za-z0-9]{40})\b/';
 
     /** Compact JWS/JWT (header.payload.signature). */
     private const string JWT_PATTERN = '/\beyJ[A-Za-z0-9_-]+\.eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\b/';
@@ -97,7 +98,7 @@ final class RedactSensitiveLogDataProcessor implements ProcessorInterface
     {
         $withApiKeys = (string) preg_replace_callback(
             self::API_KEY_TOKEN_PATTERN,
-            static fn (array $tokenParts): string => ($tokenParts[1] !== '' ? $tokenParts[1] : $tokenParts[2]).self::REDACTED,
+            static fn (array $tokenParts): string => $tokenParts[1].self::REDACTED,
             $text,
         );
 
