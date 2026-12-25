@@ -415,7 +415,7 @@
             "title": "Activity log retention",
             "description": "How long Externa keeps activity log entries. The purge runs daily at 03:00 UTC.",
             "keepLatest": "Latest entries kept per log",
-            "keepLatestHint": "The newest entries of each log stay even past the maximum age. Once older than both that age and {{days}} days, they permanently lose the IP address, user agent and sign-in identifier, unless under a legal hold. This cannot be undone. Enter 0 to apply the maximum age to every entry.",
+            "keepLatestHint": "The newest entries of each log stay even past the maximum age. Once older than both that age and {{days}} days, they permanently lose the IP address, user agent and sign-in identifier, unless under a legal hold or with AUDIT_KEEP_VISITOR_DETAILS=true. This cannot be undone. Enter 0 to apply the maximum age to every entry.",
             "maximumAge": "Maximum age (days)",
             "maximumAgeHint": "Older entries are deleted. At least {{days}} days.",
             "maximumEntries": "Maximum entries",
