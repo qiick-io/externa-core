@@ -7,6 +7,8 @@ Commands in order, and what success looks like after each one (fleet convention 
 Upgrading to 1.6.0 goes through 1.5.11 or a later 1.5 patch: deploy it, restart every web and queue process, check `php artisan config:show hashing` (`driver` bcrypt, `rehash_on_login` false; it reads bcrypt and Argon2id hashes and never rewrites one), and deploy 1.6.0 only after every older process has stopped. See [UPGRADING.md](../../UPGRADING.md#password-policy-and-argon2id).
 
 1. Back up first (`backup.md`): the database and `.env`.
+
+   The daily activity log purge (03:00 UTC) permanently removes the IP address, user agent and sign-in identifier from kept entries older than both the maximum age and 730 days. To keep them, set `AUDIT_KEEP_VISITOR_DETAILS=true` in the environment before the deployment. Older versions ignore it, so you can set it early. [Activity log](../activity-log.md#visitor-details-of-old-entries)
 2. Put the new release in place (`git checkout vX.Y.Z` or the new image) and install its dependencies (`composer install --no-dev --optimize-autoloader`).
 3. Run the upgrade command: `php artisan externa:upgrade --force` (migrations, package checks, queue restart). Success is a **zero exit status** (product output varies, for example "Automated subset done"). The upgrade **clears** any on-disk config cache, runs against this release's files, then restarts the queue — it does **not** run `config:cache`.
 4. Rebuild the configuration cache in the **deploy pipeline** (not in upgrade), only when the cache build will select the same dotenv files as production boots:

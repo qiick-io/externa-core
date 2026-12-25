@@ -12,6 +12,9 @@ return [
     // routes/console.php schedules the purge instead, to record the result of each run.
     'prune' => ['schedule' => false],
 
+    // An empty list keeps the IP address, user agent and sign-in identifier of old entries, which the purge removes for good.
+    'retention' => filter_var(env('AUDIT_KEEP_VISITOR_DETAILS', false), FILTER_VALIDATE_BOOL) ? ['context_keys' => []] : [],
+
     // The integer subject_id and causer_id columns of 1.5 stay for its queries and for a rollback.
     'columns' => ['subject_id' => 'subject_ref', 'causer_id' => 'causer_ref'],
 

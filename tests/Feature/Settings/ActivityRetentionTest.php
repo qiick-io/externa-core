@@ -15,6 +15,7 @@ use Database\Seeders\RoleSeeder;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Foundation\Testing\WithConsoleEvents;
+use Illuminate\Support\Env;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -112,9 +113,15 @@ it('purges with the saved policy, the security minimum and legal holds, and show
         ->where('activityRetention.lastPurge.isOverLimit', false));
 });
 
-it('removes the visitor details of old kept entries unless the operator keeps them', function (?array $contextKeys, array $remaining): void {
-    if ($contextKeys !== null) {
-        config(['audit.retention.context_keys' => $contextKeys]);
+it('removes the visitor details of old kept entries unless the operator keeps them', function (?string $keepsDetails, array $remaining): void {
+    $environment = Env::getRepository();
+    // A developer's own .env may set the variable.
+    $keepsDetails === null ? $environment->clear('AUDIT_KEEP_VISITOR_DETAILS') : $environment->set('AUDIT_KEEP_VISITOR_DETAILS', $keepsDetails);
+
+    try {
+        config(['audit.retention' => (require config_path('audit.php'))['retention']]);
+    } finally {
+        $environment->clear('AUDIT_KEEP_VISITOR_DETAILS');
     }
     logAged('auth', 'kept as one of the latest', 731);
     DB::table('activity_log')->where('description', 'kept as one of the latest')->update(['properties' => json_encode([
@@ -127,7 +134,8 @@ it('removes the visitor details of old kept entries unless the operator keeps th
     expect(array_keys(json_decode((string) $properties, true)))->toEqualCanonicalizing($remaining);
 })->with([
     'by default' => [null, ['guard']],
-    'with an empty list' => [[], ['ip', 'user_agent', 'identifier', 'guard']],
+    'when false' => ['false', ['guard']],
+    'when true' => ['true', ['ip', 'user_agent', 'identifier', 'guard']],
 ]);
 
 it('applies the saved policy to a purge run by hand', function (): void {

@@ -25,9 +25,9 @@ The log can therefore stay above the maximum number of entries. The section says
 
 ## Visitor details of old entries
 
-**Latest entries kept per log** can keep an entry for years. Once such an entry is older than the maximum age and 730 days, the purge permanently removes its IP address, user agent and sign-in identifier. The entry stays, with its date, event and account. Entries under a legal hold are not changed until the hold ends.
+**Latest entries kept per log** can keep an entry for years. Once such an entry is older than the maximum age and 730 days, the purge permanently removes its IP address, user agent and sign-in identifier. The entry stays, with its date, event and account. Entries under a legal hold are not changed until the hold ends. The hash chain records each change, so `audit:verify` still passes.
 
-**This cannot be undone.** To keep these details, set `'retention' => ['context_keys' => []]` in `config/audit.php` before the first purge that reaches such entries. The hash chain records each change, so `audit:verify` still passes.
+**This cannot be undone.** To keep these details, set `AUDIT_KEEP_VISITOR_DETAILS=true` in the environment before the first purge that reaches such entries. With Docker Compose, add it to `.env` and run `docker compose up -d` with your Compose file: a plain `restart` does not read `.env` again. Elsewhere, run `php artisan config:cache` again if you cache the configuration. You then store personal data for longer: check that your privacy notice allows it.
 
 ## The daily purge
 
