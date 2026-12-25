@@ -21,7 +21,7 @@ beforeEach(function (): void {
     $this->confirmSensitiveRequests();
     config()->set('ai.tools.destructive_enabled', true);
     $this->actingAs(grantAiPermissions(User::factory()->create(), [
-        PermissionEnum::CanShowGroups->value, PermissionEnum::CanDeleteGroups->value, PermissionEnum::CanForceDeleteGroups->value,
+        PermissionEnum::CanShowGroups->value, PermissionEnum::CanEditGroups->value, PermissionEnum::CanDeleteGroups->value, PermissionEnum::CanForceDeleteGroups->value,
     ]));
     $this->admins = UserGroup::query()->create(['name' => 'Admins']);
     $this->admins->roles()->sync([Role::findByName(RoleEnum::Admin->value)->id]);
@@ -44,6 +44,21 @@ it('refuses to permanently delete a group with more access', function (): void {
     (new ManageGroups)->handle(new ToolRequest(['action' => 'force_delete', 'group_id' => $this->admins->id]));
 
     expect(UserGroup::withTrashed()->find($this->admins->id))->not->toBeNull();
+});
+
+it('refuses to empty a group with more access instead of deleting it', function (): void {
+    $member = User::factory()->create();
+    $this->admins->users()->attach($member);
+    $tool = fn (array $change): string => (string) (new ManageGroups)->handle(new ToolRequest(['action' => 'update', 'group_id' => $this->admins->id, ...$change]));
+
+    $this->putJson(route('groups.update', $this->admins), ['name' => 'Admins', 'role_ids' => []])->assertJsonValidationErrors('role_ids');
+    $this->putJson(route('groups.update', $this->admins), ['name' => 'Admins', 'user_ids' => []])->assertJsonValidationErrors('role_ids');
+    expect($tool(['role_names_json' => '[]']))->toContain('take away roles you hold')
+        ->and($tool(['user_ids_json' => '[]']))->toContain('take away roles you hold');
+
+    $this->putJson(route('groups.update', $this->admins), ['name' => 'Renamed', 'role_ids' => $this->admins->roles->modelKeys(), 'user_ids' => [$member->id]])->assertRedirect();
+
+    expect($this->admins->refresh()->name)->toBe('Renamed')->and($this->admins->users()->count())->toBe(1)->and($this->admins->roles()->count())->toBe(1);
 });
 
 it('still deletes groups within the own access', function (): void {

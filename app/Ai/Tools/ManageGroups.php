@@ -424,6 +424,10 @@ class ManageGroups implements Approvable, ClassifiesToolActionsContract, Tool
             return 'Error: You can only grant groups whose roles you hold.';
         }
 
+        if ($group->users()->whereNotIn('users.id', $ids)->exists() && ! $this->canTakeAway($group->roles()->pluck('roles.id')->all())) {
+            return 'Error: You can only take away roles you hold.';
+        }
+
         $group->users()->sync($ids->all());
 
         return null;
@@ -461,9 +465,19 @@ class ManageGroups implements Approvable, ClassifiesToolActionsContract, Tool
             return 'Error: You can only grant roles you hold.';
         }
 
+        if (! $this->canTakeAway($group->roles()->whereNotIn('roles.id', $roles->modelKeys())->pluck('roles.id')->all())) {
+            return 'Error: You can only take away roles you hold.';
+        }
+
         $group->roles()->sync($roles->modelKeys());
 
         return null;
+    }
+
+    /** @param array<array-key, mixed> $roleIds */
+    private function canTakeAway(array $roleIds): bool
+    {
+        return app(EffectivePermissionResolverService::class)->canGrantRoles($this->authenticatedUser(), array_map(intval(...), $roleIds));
     }
 
     /** @return Builder<UserGroup> */
