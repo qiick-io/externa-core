@@ -21,18 +21,18 @@ import type { FilterBarView } from '@/components/admin/filter-bar-views';
 import { PageEmptyState } from '@/components/admin/page-empty-state';
 import { RemovableBadge } from '@/components/removable-badge';
 import { Button } from '@/components/ui/button';
+import { cn } from '@/lib/utils';
 import {
     activeFilters,
     defaultFilterValues,
     filterBarOverflowCount,
-} from '@/lib/filter-bar';
+} from '../../lib/filter-bar';
 import type {
     FilterDefinition,
     FilterValue,
     FilterValues,
     OptionLabels,
-} from '@/lib/filter-bar';
-import { cn } from '@/lib/utils';
+} from '../../lib/filter-bar';
 
 export type {
     FilterBarTimePreset,
@@ -88,7 +88,7 @@ export type FilterBarProps = {
     onClearSelection?: () => void;
     /** The actions on the selected rows, the most used first and destructive ones last. */
     bulkActions?: FilterBarBulkAction[];
-    /** The product's AI control for the selection ("Ask AI"), before the actions. Nothing else goes here. */
+    /** The product's AI control for the selection ("Ask AI"), before the actions. Nothing else goes here (F63). */
     bulkAiAction?: ReactNode;
     className?: string;
 };
@@ -297,7 +297,15 @@ export function FilterBar({
         controls.push('viewMenu');
     }
 
+    const [announcement, setAnnouncement] = useState('');
     const hasSelection = selectedCount > 0;
+    const selectedText = t('dataTable.selectedRows', { count: selectedCount });
+
+    // The count takes over the live region: an older message must not be read again after it.
+    if (hasSelection && announcement !== '') {
+        setAnnouncement('');
+    }
+
     const overflowCount = useOverflowCount(
         barRef,
         controls,
@@ -333,7 +341,6 @@ export function FilterBar({
     const canClearAll =
         active.length > 0 || search !== '' || isTimeRangeChanged;
     // Read by screen readers after a clear: the chips vanish and the menu closes silently.
-    const [announcement, setAnnouncement] = useState('');
     const clearAll = (): void => {
         if (onClearAll) {
             onClearAll();
@@ -419,12 +426,11 @@ export function FilterBar({
                             type="button"
                             variant="ghost"
                             className="mr-auto shrink-0"
+                            aria-label={`${selectedText}, ${t('picker.clearSelection')}`}
                             onClick={onClearSelection}
                         >
                             <X className="size-4" aria-hidden="true" />
-                            {t('common.selectedCount', {
-                                count: selectedCount,
-                            })}
+                            {selectedText}
                         </Button>
                         <div className="flex min-w-0 flex-1 flex-nowrap items-center gap-2 overflow-x-auto">
                             {bulkAiAction}
@@ -499,7 +505,7 @@ export function FilterBar({
                 )}
             </div>
             <div role="status" className="sr-only">
-                {announcement}
+                {hasSelection ? selectedText : announcement}
             </div>
             {active.length > 0 && !hasSelection ? (
                 <div
