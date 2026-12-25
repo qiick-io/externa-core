@@ -69,8 +69,8 @@ final class RolePolicy
     }
 
     /**
-     * The super-admin role keeps its name (the name is what grants everything), and
-     * locked system roles cannot be renamed. Updates that keep the name (no name, or
+     * Built-in roles keep their name (the application finds them by it, and grants the admin
+     * role new permissions), and locked system roles cannot be renamed. Updates that keep the name (no name, or
      * the same one) stay allowed, so their permissions and matrices remain editable.
      *
      * @param  mixed  $requestedName  The requested new name, or null when the update does not rename.
@@ -90,6 +90,10 @@ final class RolePolicy
 
         if ($role->isLockedSystemRole() && $isRename) {
             return Response::deny(__('System roles cannot be renamed.'));
+        }
+
+        if ($isRename && RoleEnum::tryFrom($role->name) !== null) {
+            return Response::deny(__('Built-in roles cannot be renamed.'));
         }
 
         return Response::allow();
