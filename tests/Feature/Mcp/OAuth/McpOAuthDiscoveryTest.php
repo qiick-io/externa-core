@@ -6,6 +6,7 @@ use App\Models\OAuthBlockedRedirectHost;
 use App\Models\User;
 use Laravel\Mcp\Facades\Mcp;
 use Laravel\Passport\Client;
+use Laravel\Passport\Passport;
 use Tests\Support\McpOAuthTestHelpers as OAuth;
 
 /**
@@ -139,4 +140,27 @@ it('refuses registration for a blocked redirect host', function (): void {
         'client_name' => 'Claude',
         'redirect_uris' => [OAuth::REDIRECT_URI],
     ])->assertStatus(400)->assertJsonPath('error', 'invalid_redirect_uri');
+});
+
+it('answers OAuth and MCP clients in JSON when they send no Accept header', function (): void {
+    $this->post('/mcp')->assertUnauthorized()->assertJsonPath('message', 'MCP authentication required.');
+
+    foreach (range(1, 11) as $attempt) {
+        $registration = $this->post('/oauth/register');
+    }
+
+    $registration->assertTooManyRequests()->assertJsonStructure(['message']);
+});
+
+it('does not tell visitors how the server signs tokens', function (): void {
+    config()->set('passport.private_key');
+    config()->set('passport.public_key');
+    $keyPath = Passport::$keyPath;
+    Passport::loadKeysFrom(sys_get_temp_dir().'/no-passport-keys');
+    $answer = $this->get('/.well-known/oauth-authorization-server');
+    Passport::$keyPath = $keyPath;
+
+    $answer->assertStatus(503)->assertJsonPath('error', 'temporarily_unavailable');
+
+    expect($answer->getContent())->not->toContain('passport')->not->toContain('PASSPORT');
 });
