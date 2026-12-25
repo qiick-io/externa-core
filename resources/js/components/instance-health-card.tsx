@@ -55,7 +55,6 @@ export type InstanceHealthSnapshot = {
     database: InstanceHealthReachability;
     cache: InstanceHealthReachability;
     disk: InstanceHealthDisk;
-    isPrivateOidcHostAllowed: boolean;
     version: string;
     buildId: string | null;
     /** Public Excubia URL when this instance is connected; omit otherwise. */
@@ -131,15 +130,6 @@ export function InstanceHealthCard({
                             detail={diskDetail(health.disk, t)}
                             status={health.disk.status}
                         />
-                        {health.isPrivateOidcHostAllowed ? (
-                            <HealthRow
-                                label={t('instanceHealth.privateOidcHost')}
-                                detail={t(
-                                    'instanceHealth.privateOidcHostWarning',
-                                )}
-                                status="warning"
-                            />
-                        ) : null}
                         <HealthRow
                             label={t('instanceHealth.version')}
                             detail={versionDetail(health, t)}

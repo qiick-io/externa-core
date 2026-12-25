@@ -4,16 +4,27 @@ declare(strict_types=1);
 
 namespace Qiick\Standards\Conformance\Support;
 
+use DOMDocument;
+use DOMElement;
+use DOMXPath;
 use Illuminate\Auth\GenericUser;
 use Illuminate\Contracts\Auth\Access\Authorizable;
+use Illuminate\Contracts\Http\Kernel;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Auth\Access\Authorizable as AuthorizableTrait;
+use Illuminate\Http\Request;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Routing\Route as HttpRoute;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
+use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
  * Executes one fleet conformance check against the product's migrated database
@@ -101,8 +112,125 @@ final class ConformanceRunner
             'C77' => $this->c77AccessPolicySuperAdminAuthority(),
             'C78' => $this->c78UserEmailCaseInsensitive(),
             'C79' => $this->c79UserDateColumns(),
+            'C80' => $this->c80ApiInstantsAreRfc3339(),
+            'C81' => $this->c81LanguageTagsAreBcp47(),
+            'C82' => $this->c82TimeZoneRulesFollowIana(),
+            'C83' => $this->c83PhoneNumberRulesFollowE164(),
+            'C84' => $this->c84McpOAuthConnectTestExists(),
+            'C85' => $this->c85BrandingImagesAreRaster(),
+            'C86' => $this->c86TransactionalMailLogo(),
             default => throw new \RuntimeException("No runner for {$check['id']}."),
         };
+    }
+
+    private function c85BrandingImagesAreRaster(): void
+    {
+        $validators = [];
+        $requestFields = [
+            \App\Http\Requests\Settings\UpdateAppearanceSettingsRequest::class => ['project_logo', 'project_logo_dark', 'public_favicon'],
+            \App\Http\Requests\Organisations\UpdateOrganisationBrandingRequest::class => ['logo', 'logo_dark'],
+            \App\Http\Requests\StoreProjectRequest::class => ['logo'],
+        ];
+
+        foreach ($requestFields as $requestClass => $fields) {
+            if (! class_exists($requestClass)) {
+                continue;
+            }
+
+            $rules = (new $requestClass)->rules();
+
+            foreach ($fields as $field) {
+                if (isset($rules[$field])) {
+                    $validators["{$requestClass}::{$field}"] = static fn (UploadedFile $upload): bool => Validator::make(
+                        [$field => $upload], [$field => $rules[$field]],
+                    )->passes();
+                }
+
+                if (isset($rules[$field.'_id']) && ! $this->hooks->hasCallable('brandingImageValidators')) {
+                    throw new \RuntimeException('Provide brandingImageValidators for branding selected from the file library.');
+                }
+            }
+        }
+
+        if ($this->hooks->hasCallable('brandingImageValidators')) {
+            $additionalValidators = $this->hooks->requireValue('brandingImageValidators');
+
+            if (! is_array($additionalValidators) || $additionalValidators === [] || count(array_filter($additionalValidators, 'is_callable')) !== count($additionalValidators)) {
+                throw new \RuntimeException('brandingImageValidators must provide named validation callables.');
+            }
+
+            $validators += $additionalValidators;
+        }
+
+        if ($validators === []) {
+            if ($this->hooks->boolean('hasBrandingUploads')) {
+                throw new \RuntimeException('Provide brandingImageValidators for the declared branding upload paths.');
+            }
+
+            throw new ConformanceCheckNotApplicableException('C85 applies to products that accept branding uploads.');
+        }
+
+        $png = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jR5sAAAAASUVORK5CYII=', true);
+        $svg = '<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"/>';
+        // A one-image ICO wraps the PNG in a directory entry with its byte length and offset.
+        $ico = pack('vvvCCCCvvVV', 0, 1, 1, 1, 1, 0, 0, 1, 32, strlen($png), 22).$png;
+        $fixtures = [
+            'PNG' => ['brand.png', $png, true],
+            'SVG' => ['brand.svg', $svg, false],
+            'SVG with PNG extension' => ['brand.png', $svg, false],
+            'XML SVG with PNG extension' => ['brand.png', "\xEF\xBB\xBF".'<?xml version="1.0"?>'.$svg, false],
+            'HTML with PNG extension' => ['brand.png', '<!doctype html><title>Brand</title>', false],
+            'compressed SVG' => ['brand.svgz', gzencode($svg), false],
+            'compressed SVG with PNG extension' => ['brand.png', gzencode($svg), false],
+            'GIF' => ['brand.gif', base64_decode('R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7', true), false],
+            'PNG with SVG extension' => ['brand.svg', $png, false],
+            'ICO favicon' => ['brand.ico', $ico, true],
+        ];
+
+        foreach ($fixtures as $fixture => [$filename, $bytes, $shouldPass]) {
+            $temporaryFile = tmpfile();
+
+            if ($temporaryFile === false) {
+                throw new \RuntimeException('Could not create the branding image fixture.');
+            }
+
+            try {
+                fwrite($temporaryFile, $bytes);
+                $path = stream_get_meta_data($temporaryFile)['uri'];
+
+                foreach ($validators as $field => $validate) {
+                    if ($fixture === 'ICO favicon' && ! in_array(Str::afterLast($field, '::'), ['public_favicon', 'public_favicon_id'], true)) {
+                        continue;
+                    }
+
+                    $upload = new UploadedFile($path, $filename, 'image/png', null, true);
+
+                    if ($validate($upload) !== $shouldPass) {
+                        $expected = $shouldPass ? 'accept' : 'reject';
+
+                        throw new \RuntimeException("{$field} must {$expected} the {$fixture} fixture.");
+                    }
+                }
+            } finally {
+                fclose($temporaryFile);
+            }
+        }
+    }
+
+    private function c84McpOAuthConnectTestExists(): void
+    {
+        $hasMcp = collect(Route::getRoutes()->getRoutes())
+            ->contains(static fn (HttpRoute $route): bool => $route->uri() === 'mcp' && in_array('POST', $route->methods(), true));
+
+        if (! $hasMcp) {
+            throw new ConformanceCheckNotApplicableException('C84 applies to products that expose POST /mcp.');
+        }
+
+        $test = 'tests/BrowserMcp/McpOAuthConnectBrowserTest.php';
+
+        if (! is_file($this->basePath.'/'.$test)) {
+            throw new \RuntimeException("POST /mcp requires {$test} in a required CI job.");
+        }
     }
 
     private function c76ForeignKeysIndexed(): void
@@ -280,6 +408,146 @@ final class ConformanceRunner
         }
     }
 
+    /**
+     * F53 / RFC 3339 §5.6: every instant in the product's API output is a UTC
+     * `date-time`. Checked: every `*_at` key, and every other string that starts
+     * like a date and a time (`2026-12-12 09:30`, the shape Laravel's default
+     * `Y-m-d H:i:s` leaks). Date-only strings (`2026-12-12`) are full-date fields
+     * and stay as they are; epoch claims and HTTP-date headers are protocol
+     * formats outside JSON bodies.
+     */
+    private function c80ApiInstantsAreRfc3339(): void
+    {
+        $payloads = $this->hooks->requireValue('apiTimestampPayloads');
+
+        if (! is_array($payloads) || $payloads === []) {
+            throw new \RuntimeException('The apiTimestampPayloads hook must return a non-empty list of decoded API JSON payloads.');
+        }
+
+        $checkedInstantCount = 0;
+        $invalidInstantsByPath = [];
+
+        $inspect = function (mixed $node, string $path) use (&$inspect, &$checkedInstantCount, &$invalidInstantsByPath): void {
+            if (! is_array($node)) {
+                return;
+            }
+
+            foreach ($node as $key => $value) {
+                $childPath = $path.'.'.$key;
+                $isInstantKey = is_string($key) && str_ends_with($key, '_at');
+                $isDateTimeLike = is_string($value) && preg_match('/^\d{4}-\d{2}-\d{2}[T ]\d{2}:/', $value) === 1;
+
+                if (is_array($value)) {
+                    $inspect($value, $childPath);
+
+                    continue;
+                }
+
+                if ($value === null || (! $isInstantKey && ! $isDateTimeLike)) {
+                    continue;
+                }
+
+                $checkedInstantCount++;
+
+                if (! is_string($value) || ! FormatContract::isRfc3339UtcInstant($value)) {
+                    $invalidInstantsByPath[$childPath] = $value;
+                }
+            }
+        };
+
+        $inspect($payloads, '$');
+
+        if ($invalidInstantsByPath !== []) {
+            throw new \RuntimeException(
+                'API instants must be RFC 3339 date-time in UTC (Z or +00:00): '.json_encode($invalidInstantsByPath, JSON_UNESCAPED_SLASHES),
+            );
+        }
+
+        if ($checkedInstantCount === 0) {
+            throw new \RuntimeException('The apiTimestampPayloads hook returned no instant to check; return API payloads that contain *_at fields.');
+        }
+    }
+
+    /**
+     * F53 / BCP 47 (RFC 5646 §2.1): every language tag the product offers in locale
+     * settings and emits in `Content-Language` is a well-formed tag in canonical case.
+     */
+    private function c81LanguageTagsAreBcp47(): void
+    {
+        $languageTags = $this->hooks->requireValue('publicLanguageTags');
+
+        if (! is_array($languageTags) || $languageTags === []) {
+            throw new \RuntimeException('The publicLanguageTags hook must return the non-empty list of language tags the product offers and emits.');
+        }
+
+        $invalidLanguageTags = array_values(array_filter(
+            $languageTags,
+            static fn (mixed $languageTag): bool => ! is_string($languageTag) || ! FormatContract::isBcp47LanguageTag($languageTag),
+        ));
+
+        if ($invalidLanguageTags !== []) {
+            throw new \RuntimeException('Language tags must be BCP 47 language[-Script][-REGION] in canonical case: '.json_encode($invalidLanguageTags));
+        }
+    }
+
+    /**
+     * F53 / IANA tz database: the product's time zone rules accept every zone
+     * of the shared fixture and refuse offsets, abbreviations and unknown names.
+     */
+    private function c82TimeZoneRulesFollowIana(): void
+    {
+        $this->assertRulesMatchFixtures(
+            'timeZoneRules',
+            FormatContract::VALID_TIME_ZONES,
+            FormatContract::INVALID_TIME_ZONES,
+        );
+    }
+
+    /**
+     * F53 / ITU-T E.164: a product that stores phone numbers (`hasPhoneNumbers`)
+     * accepts only `+` and up to 15 digits at its validation boundary.
+     */
+    private function c83PhoneNumberRulesFollowE164(): void
+    {
+        if (! $this->hooks->boolean('hasPhoneNumbers', false)) {
+            throw new ConformanceCheckNotApplicableException('C83 applies to products that store phone numbers (conformance.hasPhoneNumbers).');
+        }
+
+        $this->assertRulesMatchFixtures(
+            'phoneNumberRules',
+            FormatContract::VALID_PHONE_NUMBERS,
+            FormatContract::INVALID_PHONE_NUMBERS,
+        );
+    }
+
+    /**
+     * Run the product's own validation rules, returned by a hook, over the shared
+     * fixtures: every valid value passes and every invalid one fails.
+     *
+     * @param non-empty-string $hookName
+     * @param list<string> $validValues
+     * @param list<string> $invalidValues
+     */
+    private function assertRulesMatchFixtures(string $hookName, array $validValues, array $invalidValues): void
+    {
+        $rules = $this->hooks->requireValue($hookName);
+
+        if (! is_array($rules) && ! is_string($rules)) {
+            throw new \RuntimeException("The {$hookName} hook must return the validation rules of the product's field.");
+        }
+
+        $passes = static fn (string $value): bool => Validator::make(['value' => $value], ['value' => $rules])->passes();
+        $refusedValidValues = array_values(array_filter($validValues, static fn (string $value): bool => ! $passes($value)));
+        $acceptedInvalidValues = array_values(array_filter($invalidValues, $passes));
+
+        if ($refusedValidValues !== [] || $acceptedInvalidValues !== []) {
+            throw new \RuntimeException(
+                "The {$hookName} rules disagree with the shared fixtures. Refused valid: "
+                .json_encode($refusedValidValues).'; accepted invalid: '.json_encode($acceptedInvalidValues),
+            );
+        }
+    }
+
     private function c2NoUserOrganisationId(): void
     {
         $this->schema->assertColumnMissing('users', 'organisation_id');
@@ -402,20 +670,29 @@ final class ConformanceRunner
         // Real fixture user: inserting user_id=1 without a row aborts PostgreSQL's transaction.
         $userId = $this->insertFixtureUser();
 
-        // Probe: case-sensitive uniqueness should allow Issuer/X and issuer/x as two rows.
-        $probeIssuerA = 'ConformanceIssuer/Case';
-        $probeIssuerB = 'conformanceissuer/case';
+        // Case-sensitive uniqueness should allow issuer spellings that differ only by case.
+        $probeIssuers = ['ConformanceIssuer/Case', 'conformanceissuer/case'];
         $probeSubject = 'conformance-subject-'.bin2hex(random_bytes(4));
+        $hasIdentityPublicId = $this->schema->hasColumn($table, 'public_id');
+        $timestamp = now();
 
         try {
-            $this->schema->statement(
-                "INSERT INTO {$table} (user_id, issuer, subject, created_at, updated_at) VALUES (?, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)",
-                [$userId, $probeIssuerA, $probeSubject],
-            );
-            $this->schema->statement(
-                "INSERT INTO {$table} (user_id, issuer, subject, created_at, updated_at) VALUES (?, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)",
-                [$userId, $probeIssuerB, $probeSubject],
-            );
+            foreach ($probeIssuers as $probeIssuer) {
+                $identityAttributes = [
+                    'user_id' => $userId,
+                    'issuer' => $probeIssuer,
+                    'subject' => $probeSubject,
+                    'created_at' => $timestamp,
+                    'updated_at' => $timestamp,
+                ];
+
+                // The shared OIDC migration requires a distinct public UUID for each identity.
+                if ($hasIdentityPublicId) {
+                    $identityAttributes['public_id'] = (string) Str::uuid();
+                }
+
+                $this->schema->connection()->table($table)->insert($identityAttributes);
+            }
         } catch (\Throwable $exception) {
             throw new \RuntimeException(
                 'user_identities UNIQUE(issuer, subject) must be case-sensitive: '.$exception->getMessage(),
@@ -1730,5 +2007,298 @@ final class ConformanceRunner
         }
 
         return false;
+    }
+
+    /**
+     * Transactional mail headers must show a public HTTPS PNG or JPEG rooted in APP_URL.
+     * A Laravel product sends mail even when mail.php was never published.
+     */
+    private function c86TransactionalMailLogo(): void
+    {
+        $html = $this->transactionalMailHtml();
+
+        if ($html === null) {
+            throw new ConformanceCheckNotApplicableException('C86 applies to products that send mail.');
+        }
+
+        $this->assertTransactionalMailLogo($html);
+    }
+
+    /**
+     * Rendered HTML of one real product mail, or null when this app is not a Laravel sender.
+     * A sender without the hook fails: a synthetic MailMessage would not exercise a custom mailable.
+     */
+    private function transactionalMailHtml(): ?string
+    {
+        if ($this->hooks->hasCallable('transactionalMailHtml')) {
+            $html = $this->hooks->requireValue('transactionalMailHtml');
+
+            if (! is_string($html) || $html === '') {
+                throw new \RuntimeException('The transactionalMailHtml hook must return the rendered HTML of a transactional mail.');
+            }
+
+            return $html;
+        }
+
+        if (! $this->hasTransactionalMail()) {
+            return null;
+        }
+
+        throw new \RuntimeException('C86 needs the transactionalMailHtml hook to render a real product mail.');
+    }
+
+    /**
+     * Laravel loads the framework mail config without a published mail.php,
+     * so the artisan file is enough to treat the app as a mail sender.
+     */
+    private function hasTransactionalMail(): bool
+    {
+        return is_file($this->basePath.'/artisan');
+    }
+
+    /**
+     * Header logo rules from the mail standard: the image in the header, a real alt
+     * attribute, an absolute HTTPS URL rooted in APP_URL, and PNG or JPEG bytes.
+     */
+    private function assertTransactionalMailLogo(string $html): void
+    {
+        $logo = $this->headerLogoImage($html);
+        $source = $logo->getAttribute('src');
+        $altText = $logo->hasAttribute('alt') ? $logo->getAttribute('alt') : null;
+
+        if ($source === '') {
+            throw new \RuntimeException('The transactional mail header <img> must have a src.');
+        }
+
+        if ($altText === null || trim($altText) === '') {
+            throw new \RuntimeException('The transactional mail header <img> must have alt text.');
+        }
+
+        $lowerSource = strtolower($source);
+
+        if (str_starts_with($lowerSource, 'data:') || str_contains($lowerSource, '.svg')) {
+            throw new \RuntimeException('The transactional mail header logo must not be SVG or a data URI.');
+        }
+
+        if (! str_starts_with($source, 'https://')) {
+            throw new \RuntimeException('The transactional mail header logo must be an absolute HTTPS URL.');
+        }
+
+        $publicOrigin = $this->publicHttpsAppUrl();
+
+        if ($source !== $publicOrigin && ! str_starts_with($source, $publicOrigin.'/')) {
+            throw new \RuntimeException("The transactional mail header logo must be rooted in APP_URL ({$publicOrigin}).");
+        }
+
+        $this->assertLogoRasterBytes($this->resolvedLogoBytes($source, $publicOrigin));
+    }
+
+    /**
+     * The logo is the header image of the outermost layout table, preferring one whose class list includes logo.
+     */
+    private function headerLogoImage(string $html): DOMElement
+    {
+        $previous = libxml_use_internal_errors(true);
+        $document = new DOMDocument;
+        $document->loadHTML('<?xml encoding="UTF-8">'.$html);
+        libxml_clear_errors();
+        libxml_use_internal_errors($previous);
+
+        $xpath = new DOMXPath($document);
+        $layoutTables = $xpath->query('(//table[contains(concat(" ", normalize-space(@class), " "), " content ")])[1]');
+
+        if ($layoutTables === false || $layoutTables->length === 0) {
+            throw new \RuntimeException('Transactional mail must include a header <img>.');
+        }
+
+        $layoutTable = $layoutTables->item(0);
+
+        if (! $layoutTable instanceof DOMElement) {
+            throw new \RuntimeException('Transactional mail must include a header <img>.');
+        }
+
+        $headers = $xpath->query('./tr/td[contains(concat(" ", normalize-space(@class), " "), " header ")] | ./tbody/tr/td[contains(concat(" ", normalize-space(@class), " "), " header ")]', $layoutTable);
+
+        if ($headers === false || $headers->length === 0) {
+            throw new \RuntimeException('Transactional mail must include a header <img>.');
+        }
+
+        $header = $headers->item(0);
+
+        if (! $header instanceof DOMElement) {
+            throw new \RuntimeException('Transactional mail must include a header <img>.');
+        }
+
+        $images = $xpath->query('.//img', $header);
+
+        if ($images === false || $images->length === 0) {
+            throw new \RuntimeException('Transactional mail must include a header <img>.');
+        }
+
+        $logo = $images->item(0);
+
+        foreach ($images as $image) {
+            if ($image instanceof DOMElement && in_array('logo', preg_split('/\s+/', $image->getAttribute('class')) ?: [], true)) {
+                $logo = $image;
+                break;
+            }
+        }
+
+        if (! $logo instanceof DOMElement) {
+            throw new \RuntimeException('Transactional mail must include a header <img>.');
+        }
+
+        return $logo;
+    }
+
+    /**
+     * Logo bytes from the public file for that path, or from a cookie-free in-process GET.
+     */
+    private function resolvedLogoBytes(string $source, string $publicOrigin): string
+    {
+        $logoPath = parse_url($source, PHP_URL_PATH);
+
+        if (! is_string($logoPath) || $logoPath === '') {
+            throw new \RuntimeException('The transactional mail header logo must resolve to a PNG or JPEG.');
+        }
+
+        $originPath = parse_url($publicOrigin, PHP_URL_PATH);
+        $requestPath = $logoPath;
+
+        if (is_string($originPath) && $originPath !== '' && $originPath !== '/') {
+            $prefix = rtrim($originPath, '/');
+
+            if ($requestPath === $prefix) {
+                $requestPath = '/';
+            } elseif (str_starts_with($requestPath, $prefix.'/')) {
+                $requestPath = substr($requestPath, strlen($prefix));
+            }
+        }
+
+        $publicFile = $this->basePath.'/public'.$requestPath;
+
+        if (is_file($publicFile)) {
+            $bytes = file_get_contents($publicFile);
+
+            if (! is_string($bytes) || $bytes === '') {
+                throw new \RuntimeException('The transactional mail header logo must resolve to a PNG or JPEG.');
+            }
+
+            return $bytes;
+        }
+
+        $kernel = app(Kernel::class);
+        $request = Request::create($this->inProcessLogoUrl($source, $publicOrigin), 'GET');
+        $request->headers->remove('Cookie');
+        $response = $kernel->handle($request);
+        $kernel->terminate($request, $response);
+
+        if ($response->getStatusCode() !== 200) {
+            throw new \RuntimeException('The transactional mail header logo must resolve to a PNG or JPEG.');
+        }
+
+        return $this->responseLogoBytes($response);
+    }
+
+    /**
+     * Branding routes stream the file, and a BinaryFileResponse has no in-memory body.
+     */
+    private function responseLogoBytes(SymfonyResponse $response): string
+    {
+        $bytes = $response->getContent();
+
+        if ((! is_string($bytes) || $bytes === '') && $response instanceof BinaryFileResponse) {
+            $bytes = file_get_contents($response->getFile()->getPathname());
+        }
+
+        if ((! is_string($bytes) || $bytes === '') && $response instanceof StreamedResponse) {
+            ob_start();
+            $response->sendContent();
+            $bytes = ob_get_clean();
+        }
+
+        if (! is_string($bytes) || $bytes === '') {
+            throw new \RuntimeException('The transactional mail header logo must resolve to a PNG or JPEG.');
+        }
+
+        return $bytes;
+    }
+
+    /**
+     * In-process GET of the advertised HTTPS URL. The mount prefix is stripped for routing
+     * while scheme, host and port stay the origin mail clients request.
+     */
+    private function inProcessLogoUrl(string $source, string $publicOrigin): string
+    {
+        $scheme = parse_url($source, PHP_URL_SCHEME);
+        $host = parse_url($source, PHP_URL_HOST);
+        $port = parse_url($source, PHP_URL_PORT);
+        $path = parse_url($source, PHP_URL_PATH);
+        $query = parse_url($source, PHP_URL_QUERY);
+
+        if (! is_string($scheme) || ! is_string($host) || ! is_string($path) || $path === '') {
+            throw new \RuntimeException('The transactional mail header logo must resolve to a PNG or JPEG.');
+        }
+
+        $originPath = parse_url($publicOrigin, PHP_URL_PATH);
+
+        if (is_string($originPath) && $originPath !== '' && $originPath !== '/') {
+            $prefix = rtrim($originPath, '/');
+
+            if ($path === $prefix) {
+                $path = '/';
+            } elseif (str_starts_with($path, $prefix.'/')) {
+                $path = substr($path, strlen($prefix));
+            }
+        }
+
+        $authority = $host.(is_int($port) ? ':'.$port : '');
+        $querySuffix = is_string($query) && $query !== '' ? '?'.$query : '';
+
+        return $scheme.'://'.$authority.$path.$querySuffix;
+    }
+
+    /**
+     * PNG or JPEG that fully decodes. GD can still open a JPEG that lost its end marker.
+     */
+    private function assertLogoRasterBytes(string $bytes): void
+    {
+        $imageInfo = @getimagesizefromstring($bytes);
+
+        if ($imageInfo === false || ! in_array($imageInfo[2], [IMAGETYPE_PNG, IMAGETYPE_JPEG], true)) {
+            throw new \RuntimeException('The transactional mail header logo must be PNG or JPEG.');
+        }
+
+        $hasCompleteMarker = $imageInfo[2] === IMAGETYPE_JPEG
+            ? str_ends_with($bytes, "\xFF\xD9")
+            : str_ends_with($bytes, "\x00\x00\x00\x00IEND\xAE\x42\x60\x82");
+
+        if (! $hasCompleteMarker) {
+            throw new \RuntimeException('The transactional mail header logo must be PNG or JPEG.');
+        }
+
+        $decoded = @imagecreatefromstring($bytes);
+
+        if ($decoded === false || imagesx($decoded) !== $imageInfo[0] || imagesy($decoded) !== $imageInfo[1]) {
+            throw new \RuntimeException('The transactional mail header logo must be PNG or JPEG.');
+        }
+    }
+
+    /**
+     * Public HTTPS origin of APP_URL, including a path prefix when APP_URL has one.
+     */
+    private function publicHttpsAppUrl(): string
+    {
+        $appUrl = rtrim((string) config('app.url'), '/');
+
+        if (str_starts_with($appUrl, 'http://')) {
+            return 'https://'.substr($appUrl, 7);
+        }
+
+        if (! str_starts_with($appUrl, 'https://')) {
+            return 'https://'.$appUrl;
+        }
+
+        return $appUrl;
     }
 }

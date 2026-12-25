@@ -242,6 +242,7 @@
         "buildCommit": "Build {{id}}: open the commit"
     },
     "a11y": {
+        "scrollableContent": "Scrollable content",
         "opensInNewTab": "opens in a new tab",
         "backTo": "Back to",
         "pageActions": "Page actions",

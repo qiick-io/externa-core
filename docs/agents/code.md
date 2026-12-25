@@ -4,15 +4,13 @@
 
 Every file follows classic craftsmanship, including files nobody reads line by line: self-explanatory names, English documentation of _why_ and of domain invariants, clean structure with breathing room, and no duplication.
 
-## Simplest thing that works
+## Smallest complete change
 
-Stop at the first rung that holds: YAGNI, standard library, platform, installed dependency, one line, then the minimum code.
-
-- No unrequested abstractions, dependencies or boilerplate. A new Composer or npm dependency needs the maintainer's OK.
-- Deletion over addition. Boring over clever. Fewest files possible.
-- Mark an intentional shortcut with a `ponytail:` comment that names the ceiling and the upgrade path.
-- Never lazy about trust-boundary validation, data-loss prevention, security, accessibility, or anything explicitly requested.
-- Non-trivial logic leaves one runnable check behind (a test).
+- Read the task and the code it touches. List every place the change must reach: callers, tests, fixtures, config. That scope excludes extra features.
+- Take the first option that fully works: does it need to exist; already in this codebase; standard library or platform; an installed dependency; otherwise the minimum code. No abstraction, option, wrapper or “for later” code.
+- Be lazy about the solution, never about completeness. Finish every caller, test and fixture the change breaks. Never cut trust-boundary validation, data-loss prevention, security or accessibility.
+- Non-trivial logic leaves one small test. A known shortcut gets a comment: `shortcut: <limit>, <when to upgrade>`.
+- Keep output short: read only needed file parts, run proportionate tests and report results in a few lines. Do not paste whole files or logs.
 
 ## Current sources, not memory
 

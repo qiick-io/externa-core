@@ -54,6 +54,18 @@
                 "object": "navigator",
                 "property": "clipboard",
                 "message": "Use copyTextToClipboard() / readTextFromClipboard() from @/lib/clipboard (fallback for non-secure contexts)."
+            },
+            {
+                "property": "toLocaleString",
+                "message": "Use @qiick/format or an explicit Intl formatter (F53 / docs/theme.md)."
+            },
+            {
+                "property": "toLocaleDateString",
+                "message": "Use @qiick/format or an explicit Intl formatter (F53 / docs/theme.md)."
+            },
+            {
+                "property": "toLocaleTimeString",
+                "message": "Use @qiick/format or an explicit Intl formatter (F53 / docs/theme.md)."
             }
         ],
         "id-length": [

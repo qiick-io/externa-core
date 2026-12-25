@@ -245,6 +245,7 @@
         "buildCommit": "Build {{id}}: apri il commit"
     },
     "a11y": {
+        "scrollableContent": "Contenuto scorrevole",
         "opensInNewTab": "si apre in una nuova scheda",
         "backTo": "Torna a",
         "pageActions": "Azioni della pagina",

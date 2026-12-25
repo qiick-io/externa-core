@@ -21,7 +21,10 @@ type DashboardProps = DashboardOverviewMetrics & {
     health?: HealthMetrics;
     /** The tab, from the URL: `/dashboard` or `/dashboard/{view}`. */
     view: DashboardView;
-    instanceHealth?: InstanceHealthSnapshot | null;
+    /** The private host warning is Externa's own: the shared card does not have it. */
+    instanceHealth?:
+        | (InstanceHealthSnapshot & { isPrivateOidcHostAllowed: boolean })
+        | null;
 };
 
 /**
