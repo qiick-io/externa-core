@@ -7,6 +7,7 @@ namespace App\Console\Commands;
 use App\Actions\Roles\SyncPermissionsAction;
 use App\Enums\PermissionEnum;
 use App\Enums\RoleEnum;
+use App\Services\Authorization\BuiltInRoleService;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\File;
 use Spatie\Permission\Models\Permission;
@@ -22,7 +23,7 @@ class SyncPermissionsCommand extends Command
     protected $description = 'Sync PermissionEnum cases to the database and generate TypeScript enum';
 
     /** Sync permission cases and regenerate the TypeScript enum. */
-    public function handle(SyncPermissionsAction $syncPermissions): int
+    public function handle(SyncPermissionsAction $syncPermissions, BuiltInRoleService $builtInRoles): int
     {
         $guard = (string) config('auth.defaults.guard', 'web');
         $enumValues = PermissionEnum::values();
@@ -34,7 +35,7 @@ class SyncPermissionsCommand extends Command
             $this->info(sprintf('Granted %d new permission(s) to %s: %s', count($grantedNames), RoleEnum::Admin->value, implode(', ', $grantedNames)));
         }
 
-        $takenRole = $syncPermissions->takenAdminRole();
+        $takenRole = $builtInRoles->takenAdminRole();
 
         if ($takenRole !== null) {
             $this->warn(sprintf(
