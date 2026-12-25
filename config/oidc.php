@@ -25,12 +25,6 @@ return [
     'home' => '/',
 
     /*
-     * No remember-me cookie for SSO logins: a session it restores has no SSO identity, so a
-     * back-channel logout could not end it.
-     */
-    'remember' => false,
-
-    /*
      * Algorithms accepted for the signed id_token (asymmetric only). Wider than the package
      * default (RS256 alone) so IdPs that sign with PS256 / ES256 / ES384 keep working.
      */
