@@ -1,4 +1,5 @@
 import { SearchX, X } from 'lucide-react';
+import type { LucideIcon } from 'lucide-react';
 import { useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type {
     KeyboardEvent,
@@ -20,24 +21,36 @@ import type { FilterBarView } from '@/components/admin/filter-bar-views';
 import { PageEmptyState } from '@/components/admin/page-empty-state';
 import { RemovableBadge } from '@/components/removable-badge';
 import { Button } from '@/components/ui/button';
+import { cn } from '@/lib/utils';
 import {
     activeFilters,
     defaultFilterValues,
     filterBarOverflowCount,
-} from '@/lib/filter-bar';
+} from '../../lib/filter-bar';
 import type {
     FilterDefinition,
     FilterValue,
     FilterValues,
     OptionLabels,
-} from '@/lib/filter-bar';
-import { cn } from '@/lib/utils';
+} from '../../lib/filter-bar';
 
 export type {
     FilterBarTimePreset,
     FilterBarTimeRange,
 } from '@/components/admin/filter-bar-fields';
 export type { FilterBarView } from '@/components/admin/filter-bar-views';
+
+/** One action on the selected rows. Data, not markup, so every selection bar looks the same. */
+export type FilterBarBulkAction = {
+    /** Unique in the bar; `data-test` is `bulk-<id>`. */
+    id: string;
+    label: string;
+    icon: LucideIcon;
+    onSelect: () => void;
+    /** Deletes, or cannot be undone. Rejecting or ignoring an item is not destructive. */
+    isDestructive?: boolean;
+    isDisabled?: boolean;
+};
 
 export type FilterBarProps = {
     /** The product's saved views: a dropdown right after the search, with counts. */
@@ -73,7 +86,10 @@ export type FilterBarProps = {
     isDisabled?: boolean;
     selectedCount?: number;
     onClearSelection?: () => void;
-    bulkActions?: ReactNode;
+    /** The actions on the selected rows, the most used first and destructive ones last. */
+    bulkActions?: FilterBarBulkAction[];
+    /** The product's AI control for the selection ("Ask AI"), before the actions. Nothing else goes here (F63). */
+    bulkAiAction?: ReactNode;
     className?: string;
 };
 
@@ -258,7 +274,8 @@ export function FilterBar({
     isDisabled = false,
     selectedCount = 0,
     onClearSelection,
-    bulkActions,
+    bulkActions = [],
+    bulkAiAction,
     className,
 }: FilterBarProps) {
     const { t } = useTranslation();
@@ -280,7 +297,15 @@ export function FilterBar({
         controls.push('viewMenu');
     }
 
+    const [announcement, setAnnouncement] = useState('');
     const hasSelection = selectedCount > 0;
+    const selectedText = t('dataTable.selectedRows', { count: selectedCount });
+
+    // The count takes over the live region: an older message must not be read again after it.
+    if (hasSelection && announcement !== '') {
+        setAnnouncement('');
+    }
+
     const overflowCount = useOverflowCount(
         barRef,
         controls,
@@ -316,7 +341,6 @@ export function FilterBar({
     const canClearAll =
         active.length > 0 || search !== '' || isTimeRangeChanged;
     // Read by screen readers after a clear: the chips vanish and the menu closes silently.
-    const [announcement, setAnnouncement] = useState('');
     const clearAll = (): void => {
         if (onClearAll) {
             onClearAll();
@@ -402,18 +426,44 @@ export function FilterBar({
                             type="button"
                             variant="ghost"
                             className="mr-auto shrink-0"
+                            aria-label={`${selectedText}, ${t('picker.clearSelection')}`}
                             onClick={onClearSelection}
                         >
                             <X className="size-4" aria-hidden="true" />
-                            {t('common.selectedCount', {
-                                count: selectedCount,
-                            })}
+                            {selectedText}
                         </Button>
-                        {bulkActions ? (
-                            <div className="flex min-w-0 flex-1 flex-nowrap items-center gap-2 overflow-x-auto">
-                                {bulkActions}
-                            </div>
-                        ) : null}
+                        <div className="flex min-w-0 flex-1 flex-nowrap items-center gap-2 overflow-x-auto">
+                            {bulkAiAction}
+                            {bulkActions.map(
+                                ({
+                                    id,
+                                    label,
+                                    icon: Icon,
+                                    onSelect,
+                                    isDestructive = false,
+                                    isDisabled: isActionDisabled = false,
+                                }) => (
+                                    <Button
+                                        key={id}
+                                        type="button"
+                                        variant={
+                                            isDestructive
+                                                ? 'destructive-outline'
+                                                : 'outline'
+                                        }
+                                        disabled={isActionDisabled}
+                                        data-test={`bulk-${id}`}
+                                        onClick={onSelect}
+                                    >
+                                        <Icon
+                                            className="size-4"
+                                            aria-hidden="true"
+                                        />
+                                        {label}
+                                    </Button>
+                                ),
+                            )}
+                        </div>
                     </>
                 ) : (
                     <>
@@ -455,7 +505,7 @@ export function FilterBar({
                 )}
             </div>
             <div role="status" className="sr-only">
-                {announcement}
+                {hasSelection ? selectedText : announcement}
             </div>
             {active.length > 0 && !hasSelection ? (
                 <div
