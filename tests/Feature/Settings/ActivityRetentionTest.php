@@ -115,9 +115,8 @@ it('purges with the saved policy, the security minimum and legal holds, and show
 
 it('removes the visitor details of old kept entries unless the operator keeps them', function (?string $keepsDetails, array $remaining): void {
     $environment = Env::getRepository();
-    if ($keepsDetails !== null) {
-        $environment->set('AUDIT_KEEP_VISITOR_DETAILS', $keepsDetails);
-    }
+    // A developer's own .env may set the variable.
+    $keepsDetails === null ? $environment->clear('AUDIT_KEEP_VISITOR_DETAILS') : $environment->set('AUDIT_KEEP_VISITOR_DETAILS', $keepsDetails);
 
     try {
         config(['audit.retention' => (require config_path('audit.php'))['retention']]);
