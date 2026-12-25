@@ -576,7 +576,14 @@ class ManageUsers implements Approvable, ClassifiesToolActionsContract, Tool
             $roles->pluck('id')->all(),
         ));
 
-        $addedRoleIds = array_values(array_diff($roleIds, $user->roles()->pluck('roles.id')->all()));
+        $currentRoleIds = $user->roles()->pluck('roles.id')->all();
+        $addedRoleIds = array_values(array_diff($roleIds, $currentRoleIds));
+        $isChangingRoles = $addedRoleIds !== [] || array_diff($currentRoleIds, $roleIds) !== [];
+
+        if ($isChangingRoles && ! $user->wasRecentlyCreated && Gate::forUser($this->authenticatedUser())->denies('updateCredentials', $user)) {
+            return 'Error: You cannot change the roles of this account.';
+        }
+
         if (! app(EffectivePermissionResolverService::class)->canGrantRoles($this->authenticatedUser(), $addedRoleIds)) {
             return 'Error: You can only grant roles you hold.';
         }

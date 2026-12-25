@@ -43,7 +43,7 @@ final class UserPolicy
             && $this->canTouch($user, $targetUser);
     }
 
-    /** Management of credentials is limited by the target's current effective access. */
+    /** Changing credentials, roles, groups or the active state is limited by the target's current effective access. */
     public function updateCredentials(?User $user, User $targetUser): bool
     {
         return $this->update($user, $targetUser)
