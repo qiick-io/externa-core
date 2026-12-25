@@ -5,6 +5,17 @@ extra warning gets a short section here; the full upgrade steps stay in `CHANGEL
 
 ## 1.6.0 (Unreleased)
 
+### CSV exports (GHSA-w464-5xjw-gqcv)
+
+The exports of the activity log and of collection items change in two ways, as in 1.5.18:
+
+- A value that starts with `=`, `+`, `-`, `@`, a tab or a line break, also after spaces, gets an apostrophe in front, so a spreadsheet shows it as text. Plain numbers such as `-5` stay as they are.
+- The files follow RFC 4180: a double quote is always written twice and the backslash has no special meaning. A script that reads them must not set an escape character. In PHP, call `fgetcsv($stream, escape: '')`.
+
+The spreadsheet import of the assistant reads files the same way and removes that apostrophe, so an exported file imports with its original values. A CSV file exported before this version can hold a backslash before a double quote: export it again before you import it.
+
+Do not open an older activity log export in a spreadsheet; export it again. If a program needs the exact values, use the JSON export.
+
 ### SSO recovery after an account email change
 
 A password reset keeps the enrolled factors while the account has no pending email change. Password recovery for a pending email change clears passkeys, TOTP secrets, and recovery codes, including confirmed and unconfirmed enrollment from before the address changed. In SSO-only mode, the last password-capable break-glass super-admin keeps their established TOTP on signed email verification. After password recovery for a pending change, a deployment administrator can relink the account to SSO.
