@@ -7,6 +7,7 @@ namespace App\Models;
 use App\Enums\FileAccessEnum;
 use App\Enums\FileTypeEnum;
 use App\Services\Files\FileAccessPropagationService;
+use App\Services\Files\SafeFileNameService;
 use App\Traits\LogsApplicationActivityTrait;
 use Carbon\CarbonImmutable;
 use Database\Factories\FileFactory;
@@ -246,11 +247,11 @@ class File extends Model
     }
 
     /**
-     * Filename used for downloads, preferring download_name when set.
+     * Filename used for downloads, preferring download_name when set, safe for a response header.
      */
     public function downloadFilename(): string
     {
-        return $this->download_name ?: $this->name;
+        return SafeFileNameService::displayName($this->download_name ?: $this->name);
     }
 
     /**

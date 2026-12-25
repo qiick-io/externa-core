@@ -72,8 +72,8 @@ it('reads, changes and deletes only such items', function (string $name, bool $i
     $this->withToken($this->token);
 
     $this->getJson($url)->assertStatus($isAllowed ? 200 : 404);
-    $this->patchJson($url, ['data' => ['region' => 'eu']])->assertStatus($isAllowed ? 200 : 403);
-    $this->deleteJson($url)->assertStatus($isAllowed ? 204 : 403);
+    $this->patchJson($url, ['data' => ['region' => 'eu']])->assertStatus($isAllowed ? 200 : 404);
+    $this->deleteJson($url)->assertStatus($isAllowed ? 204 : 404);
     expect($this->items[$name]->fresh()->trashed())->toBe($isAllowed);
 })->with([
     ['both', true], ['both, second role', true], ['key only', false], ['owner only', false], ['owner only, second role', false], ['neither', false],

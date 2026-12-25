@@ -10,6 +10,7 @@ use App\Models\CollectionItemChatAttachment;
 use App\Models\CollectionItemChatMessage;
 use App\Models\User;
 use App\Policies\CollectionItemChatAttachmentPolicy;
+use App\Services\Files\SafeFileNameService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Storage;
@@ -63,7 +64,7 @@ class ChatAttachmentAccessService
         return UserContentResponse::fromDisk(
             Storage::disk($attachment->disk),
             $attachment->path,
-            (string) $attachment->original_name,
+            SafeFileNameService::displayName((string) $attachment->original_name),
             $attachment->mime_type,
         );
     }
@@ -85,7 +86,7 @@ class ChatAttachmentAccessService
         return UserContentResponse::fromDisk(
             Storage::disk($attachment->disk),
             $attachment->preview_path,
-            'preview-'.$attachment->original_name,
+            'preview-'.SafeFileNameService::displayName((string) $attachment->original_name),
             $mime,
         );
     }

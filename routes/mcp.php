@@ -34,6 +34,7 @@ use App\Http\Middleware\AddMcpAuthenticateChallengeMiddleware;
 use App\Http\Middleware\AuthenticateMcpRequestMiddleware;
 use App\Http\Middleware\EnsureMcpEnabledMiddleware;
 use App\Http\Middleware\EnsureMcpOAuthEnabledMiddleware;
+use App\Http\Middleware\EnsureSetupIsCompleteMiddleware;
 use App\Http\Middleware\FenceResourceRollbackMiddleware;
 use App\Http\Middleware\ValidateMcpOAuthAuthorizationRequestMiddleware;
 use App\Http\Middleware\ValidateMcpOAuthTokenRequestMiddleware;
@@ -112,7 +113,7 @@ Route::middleware([EnsureMcpOAuthEnabledMiddleware::class, FenceResourceRollback
         ->where('path', '.*')->name('mcp.oauth.authorization-server.nested');
 
     Route::post('oauth/register', RegisterMcpClientController::class)
-        ->middleware('throttle:mcp-oauth-register')
+        ->middleware(['throttle:mcp-oauth-register', EnsureSetupIsCompleteMiddleware::class])
         ->name('mcp.oauth.register');
 
     Route::post('oauth/token', [AccessTokenController::class, 'issueToken'])
