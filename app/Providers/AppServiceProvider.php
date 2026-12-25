@@ -118,8 +118,8 @@ use Qiick\Oidc\Contracts\UserProvisioningContract;
 use Qiick\Oidc\Enums\LoginRefusalReasonEnum;
 use Qiick\Oidc\Exceptions\LoginRefusedException;
 use Qiick\Oidc\Models\UserIdentity;
-use Qiick\Oidc\Services\IdentitySessionService;
 use Qiick\Oidc\Services\SsoOnlyModeService;
+use Qiick\Oidc\Services\StepUpAuthenticationService;
 use Qiick\Oidc\Services\UserLinkingService;
 use Qiick\Outbound\Contracts\HostResolverContract;
 use Qiick\Outbound\Http\PinnedHttpClient;
@@ -493,7 +493,7 @@ class AppServiceProvider extends ServiceProvider
 
         $session = request()->session();
 
-        if (app(IdentitySessionService::class)->current($session) === null) {
+        if (! app(StepUpAuthenticationService::class)->isSsoSession($session)) {
             return;
         }
 
