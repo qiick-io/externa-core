@@ -231,10 +231,9 @@ class CollectionItemListService
             ->when($hasDraft, fn ($query) => $query->whereNotNull('draft_data'))
             ->when($inReview, fn ($query) => $query->where('approval_status', 'in_review'))
             ->where('collection_id', $collection->id)
+            ->with(app(UserRelationColumnService::class)->eagerLoads('userCreated', 'userUpdated'))
             ->with([
                 'fieldValues',
-                'userCreated:'.app(UserRelationColumnService::class)->selectList(),
-                'userUpdated:'.app(UserRelationColumnService::class)->selectList(),
                 'collection' => fn ($q) => $q->with(['fields' => fn ($fq) => $fq->ordered()]),
             ]);
         $this->itemQueryService->applyFilters($query, $collection, $stringFilters, null, $request);

@@ -100,10 +100,8 @@ class CollectionItemController extends Controller
 
             $query = CollectionItem::query()
                 ->where('collection_id', $collection->id)
+                ->with(app(UserRelationColumnService::class)->eagerLoads('userCreated', 'userUpdated'))
                 ->with([
-
-                    'userCreated:'.app(UserRelationColumnService::class)->selectList(),
-                    'userUpdated:'.app(UserRelationColumnService::class)->selectList(),
                     'collection' => fn ($q) => $q->with(['fields' => fn ($fq) => $fq->ordered()]),
                 ]);
             $perimeter = app(CollectionReadPerimeterService::class);
@@ -168,10 +166,8 @@ class CollectionItemController extends Controller
             $model = CollectionItem::query()
                 ->where('collection_id', $collection->id)
                 ->whereKey($item)
+                ->with(app(UserRelationColumnService::class)->eagerLoads('userCreated', 'userUpdated'))
                 ->with([
-
-                    'userCreated:'.app(UserRelationColumnService::class)->selectList(),
-                    'userUpdated:'.app(UserRelationColumnService::class)->selectList(),
                     'collection' => fn ($q) => $q->with(['fields' => fn ($fq) => $fq->ordered()]),
                 ])
                 ->first();

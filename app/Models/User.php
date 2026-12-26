@@ -9,6 +9,7 @@ use App\Actions\DeleteBrowserSessionsAction;
 use App\Services\Api\ApiKeyOwnerLifecycleService;
 use App\Services\Api\UserRelationColumnService;
 use App\Services\Auth\OidcEmailOwnershipService;
+use App\Services\Authorization\OrganisationScopeService;
 use App\Services\Users\UserIdentifierDatesService;
 use App\Traits\LogsApplicationActivityTrait;
 use App\Traits\NormalisesUserEmailTrait;
@@ -32,6 +33,7 @@ use Laravel\Ai\Concerns\HasConversations;
 use Laravel\Fortify\Contracts\PasskeyUser;
 use Laravel\Fortify\PasskeyAuthenticatable;
 use Laravel\Fortify\TwoFactorAuthenticatable;
+use Qiick\Access\Contracts\TeamContextContract;
 use Qiick\Oidc\Models\UserIdentity;
 use Spatie\Activitylog\Support\LogOptions;
 use Spatie\Permission\Traits\HasRoles;
@@ -50,7 +52,7 @@ use Spatie\Permission\Traits\HasRoles;
     'last_login_ip',
     'password',
 ])]
-#[Hidden(['password', 'two_factor_secret', 'two_factor_recovery_codes', 'remember_token', 'email_change_version', 'is_email_change_pending', 'is_two_factor_from_previous_email', 'email_ownership_verified_at', 'is_email_verification_exempt', 'is_password_set_by_email_reset', 'is_passkey_sign_in_suspended', 'browser_session_version', 'email_set_at', 'username_set_at'])]
+#[Hidden(['password', 'two_factor_secret', 'two_factor_recovery_codes', 'remember_token', 'email_change_version', 'is_email_change_pending', 'is_two_factor_from_previous_email', 'email_ownership_verified_at', 'is_email_verification_exempt', 'is_password_set_by_email_reset', 'is_passkey_sign_in_suspended', 'browser_session_version', 'email_set_at', 'username_set_at', 'organisations'])]
 /**
  * Authenticated application user with roles, groups, soft deletes, and AI conversations.
  *
@@ -142,6 +144,31 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
         }
 
         return parent::performInsert($query);
+    }
+
+    /**
+     * A new user joins the current organisation, before any "created" listener asks for it.
+     *
+     * @param  Builder<static>  $query
+     * @param  array<string, mixed>  $attributes
+     */
+    protected function insertAndSetId(Builder $query, $attributes): bool
+    {
+        return $this->getConnection()->transaction(function () use ($query, $attributes): bool {
+            $isRefreshed = parent::insertAndSetId($query, $attributes);
+
+            if (app(UserRelationColumnService::class)->hasMembershipTable()) {
+                $this->organisations()->attach(app(TeamContextContract::class)->currentId() ?? Organisation::DEFAULT_ID);
+            }
+
+            return $isRefreshed;
+        });
+    }
+
+    /** @return BelongsToMany<Organisation, $this> */
+    public function organisations(): BelongsToMany
+    {
+        return $this->belongsToMany(Organisation::class)->withTimestamps()->orderByPivot('id');
     }
 
     /**
@@ -263,6 +290,11 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
 
     protected static function booted(): void
     {
+        // The membership row goes with the user, and the "deleted" log entry still needs its organisation.
+        static::deleting(static function (User $user): void {
+            app(OrganisationScopeService::class)->organisation($user);
+        });
+
         // Saved with the value itself: somebody else may have used the same email or username before.
         // Left to the database until it dates every change itself: a date it cannot keep would go stale.
         static::saving(function (User $user): void {

@@ -57,10 +57,9 @@ function fanOutAudience(User $author, int $count): array
     $rows = User::factory()->count($count)->make()->map(fn (User $user): array => [
         ...$user->getAttributes(),
         'public_id' => (string) Str::uuid7(),
-        'organisation_id' => Organisation::DEFAULT_ID,
     ]);
     $rows->chunk(200)->each(fn ($chunk) => DB::table('users')->insert($chunk->all()));
-    $ids = User::query()->where('id', '>', $firstId)->pluck('id')->all();
+    $ids = User::query()->where('id', '>', $firstId)->orderBy('id')->pluck('id')->all();
 
     $role = (array) DB::table('model_has_roles')->where('model_id', $author->id)->first();
     foreach (array_chunk($ids, 200) as $chunk) {
@@ -236,8 +235,8 @@ test('reviewers are notified in batches by the queue, in the submitter language 
 test('the fan-out resolves roles in the organisation it was dispatched from', function (): void {
     $organisation = Organisation::query()->forceCreate(['name' => 'Second']);
     app(TeamContextContract::class)->switchTo($organisation->id);
-    $actor = grantCollectionPermissions(User::factory()->create(['organisation_id' => $organisation->id]));
-    $reviewer = grantCollectionPermissions(User::factory()->create(['organisation_id' => $organisation->id]));
+    $actor = grantCollectionPermissions(User::factory()->create());
+    $reviewer = grantCollectionPermissions(User::factory()->create());
 
     NotifyItemReviewersJob::dispatch(new ItemApprovalNotification('submitted', 1, 'Posts', 1, 'Ada'), $actor->id);
     workFanOutQueue();

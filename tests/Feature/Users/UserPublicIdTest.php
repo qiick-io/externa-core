@@ -113,10 +113,10 @@ test('eager loads tolerate a missing public_id column during the deploy window',
     });
     $columns->forgetPublicIdColumnCache();
 
-    $select = $columns->selectList();
+    $select = $columns->selectColumns();
     expect($select)->not->toContain('public_id');
 
-    $loaded = User::query()->select(explode(',', $select))->findOrFail($user->id);
+    $loaded = User::query()->select($select)->findOrFail($user->id);
     expect(app(MiniUserMapperService::class)->toArray($loaded, new Request))
         ->toMatchArray(['id' => $user->id, 'public_id' => '']);
 
