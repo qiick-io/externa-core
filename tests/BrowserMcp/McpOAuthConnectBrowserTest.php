@@ -34,7 +34,7 @@ it('connects a self-registered client and lists tools as the first owner', funct
     // Copy that baseline so each variant starts before the first owner exists.
     $installed = database_path('mcp-connect-baseline.sqlite');
     expect(is_file($installed))->toBeTrue('Copy the SQLite database from a fresh install and upgrade to database/mcp-connect-baseline.sqlite.');
-    $database = tempnam(database_path(), 'mcp-connect-');
+    $database = tempnam(database_path(), 'mcp-connect.sqlite-');
     expect($database)->toBeString();
 
     try {
@@ -143,7 +143,8 @@ it('connects a self-registered client and lists tools as the first owner', funct
 
         // Return to the app origin so the browser can issue cookie-free HTTP client requests.
         $browser->goto($origin.MCP_CONNECT_CALLBACK);
-        // Pest shares a container across the app and loopback callback origins.
+        // A PHP-FPM server builds these again for each request. Pest keeps one application for the whole
+        // test, where state left by the consent request could hide a fault in the token exchange.
         app()->forgetInstance(AuthorizationServer::class);
         app()->forgetInstance(ResourceServer::class);
         $token = mcpClientRequest($browser, $discovery['token_endpoint'], [
