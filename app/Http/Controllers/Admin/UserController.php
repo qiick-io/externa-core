@@ -125,17 +125,17 @@ class UserController extends Controller
         $actor = $request->user();
         abort_unless($actor instanceof User, 403);
 
-        $user = User::query()->forceCreate([
+        $organisation = $this->organisations->organisation($actor);
+        $user = $this->organisations->runInOrganisation($organisation, fn (): User => User::query()->forceCreate([
             'first_name' => $data['first_name'],
             'last_name' => $data['last_name'] ?? null,
             'email' => $data['email'],
             'username' => $data['username'] ?? null,
             'password' => Hash::make($data['password']),
             'is_active' => $data['is_active'] ?? true,
-            'organisation_id' => $this->organisations->organisation($actor),
-        ]);
+        ]));
 
-        $this->organisations->runInOrganisation($this->organisations->organisation($user), fn () => $this->syncRolesAndGroups($user, $data));
+        $this->organisations->runInOrganisation($organisation, fn () => $this->syncRolesAndGroups($user, $data));
         app(SendProvisionedUserVerificationAction::class)->execute($user);
 
         return redirect()
