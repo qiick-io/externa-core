@@ -42,6 +42,17 @@ it('passes the package check on the adopted table', function (): void {
     $this->artisan('audit:check')->assertSuccessful();
 });
 
+it('redacts numeric verification codes while keeping a public API key reference', function (): void {
+    $publicId = (string) Str::uuid();
+    $entry = activity('access')->withProperties([
+        'verification_code' => 123456,
+        'key_public_id' => $publicId,
+    ])->log('Key reviewed')->refresh();
+
+    expect($entry->properties->get('verification_code'))->toBe('[redacted]')
+        ->and($entry->properties->get('key_public_id'))->toBe($publicId);
+});
+
 it('completes the entries of an earlier release, which then join the hash chain', function (): void {
     $causer = User::factory()->create();
     Activity::query()->toBase()->delete();
@@ -202,9 +213,10 @@ it('gives MySQL room to sort very large entries while it erases a person', funct
     $sortBuffer = fn (): int => $isMySql ? (int) DB::scalar('select @@session.sort_buffer_size') : 0;
     $before = $sortBuffer();
     $scans = [];
-    // Whether MySQL sorts, and so fails with error 1038, depends on its table statistics: check the room instead.
+    // The package sorts candidate IDs before loading JSON. Externa's mention scan still sorts entries.
+    // Whether MySQL sorts in either query depends on table statistics: check the room instead.
     DB::listen(function (QueryExecuted $query) use (&$scans, $sortBuffer): void {
-        if (preg_match('/^select .*attribute_changes.* from .activity_log. .*order by/', $query->sql) === 1) {
+        if (preg_match('/^select .* from .activity_log. .*order by/', $query->sql) === 1) {
             $scans[] = $sortBuffer();
         }
     });
