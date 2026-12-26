@@ -17,6 +17,7 @@ import {
     activateLinkedTabOnSpace,
     connectedAppsTabFromUrl,
 } from '@/lib/connected-apps-tab';
+import { formatDateTime } from '@/lib/format';
 import connectedAppsRoutes from '@/routes/connected-apps';
 import { edit as editProfile } from '@/routes/profile';
 import type { BreadcrumbItem } from '@/types';
@@ -120,7 +121,7 @@ export default function ConnectedApps({
             },
             cell: ({ row }) =>
                 row.original.lastUsedAt
-                    ? new Date(row.original.lastUsedAt).toLocaleString()
+                    ? formatDateTime(row.original.lastUsedAt)
                     : t('connectedApps.neverUsed'),
         },
         {
