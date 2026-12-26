@@ -1,6 +1,6 @@
 {
-    "$comment": "qiick standards pack: https://github.com/qiick-io/app-ui/tree/2e9b540a0da62d29bdea5e0a9ff0f78d949a02e2/standards. Sync: node <app-ui>/scripts/sync-standards.mjs --target .",
-    "ref": "2e9b540a0da62d29bdea5e0a9ff0f78d949a02e2",
+    "$comment": "qiick standards pack: https://github.com/qiick-io/app-ui/tree/c70d60a50dc3a8af78715ba41aec065e11d435da/standards. Sync: node <app-ui>/scripts/sync-standards.mjs --target .",
+    "ref": "c70d60a50dc3a8af78715ba41aec065e11d435da",
     "uiPreset": "Ottanio",
     "php": true,
     "frontendRoots": ["resources/js"],
@@ -77,11 +77,6 @@
         }
     },
     "divergences": {
-        "C2": {
-            "reason": "The unreleased 1.6 migrations give users an organisation_id for the default organisation of the installation. The fleet schema keeps membership in its own table; the column must be decided before 1.6.0.",
-            "decision": "https://github.com/qiick-io/externa-core/pull/894",
-            "review_by": "2027-03-01"
-        },
         "C3": {
             "reason": "Released 1.x: users.oidc_sub is read next to user_identities for one release and dropped only in the next major version. The rest of the check is not proved while this exception stands.",
             "decision": "https://github.com/qiick-io/externa-core/issues/827",
@@ -105,11 +100,6 @@
         },
         "C15": {
             "reason": "Released 1.x: settings.scope_id is a bigint and cannot hold the empty value that the check inserts. Same step as C14.",
-            "decision": "https://github.com/qiick-io/externa-core/issues/827",
-            "review_by": "2027-03-01"
-        },
-        "C17": {
-            "reason": "Erasure hard-deletes the user and anonymises the activity log, but it also deletes the API keys of the person. The fleet schema keeps revoked keys as evidence.",
             "decision": "https://github.com/qiick-io/externa-core/issues/827",
             "review_by": "2027-03-01"
         },
@@ -151,11 +141,6 @@
         "C79": {
             "reason": "Released 1.x: users.email_verified_at, two_factor_confirmed_at, created_at, updated_at and deleted_at stay MySQL/MariaDB TIMESTAMP. An in-place MODIFY to DATETIME reads values through the session time zone and collapses DST-overlap instants in a non-UTC session; the fix is a UTC-pinned additive backfill in a later release.",
             "decision": "knowledge/decisions/2026-11-24-fleet-conventions",
-            "review_by": "2027-03-01"
-        },
-        "C84": {
-            "reason": "The end-to-end MCP connection test does not exist yet. The rule asks for a client with a metadata document, which Externa's own MCP sign-in does not accept.",
-            "decision": "knowledge/rules/api-auth/mcp-connect-e2e",
             "review_by": "2027-03-01"
         },
         "roles-page": "Externa roles administration stays on the existing admin Roles screens and Access settings links; the shared roles-page item is not adopted yet (#922).",

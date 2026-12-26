@@ -17,7 +17,7 @@ use App\Models\Role;
 use App\Models\User;
 use App\Models\UserGroup;
 use App\Services\Authorization\EffectivePermissionResolverService;
-use App\Services\Settings\ProjectSettingsService;
+use App\Services\Users\UserErasureService;
 use Database\Seeders\CreateSuperAdminSeeder;
 use Database\Seeders\PermissionSeeder;
 use Database\Seeders\RoleSeeder;
@@ -40,6 +40,7 @@ use Laravel\Fortify\Fortify;
 use Qiick\Access\Contracts\TeamContextContract;
 use Qiick\Outbound\Ssrf\RemoteUrlGuard;
 use Qiick\Outbound\Testing\FakeHostResolver;
+use Qiick\Outbound\Webhooks\WebhookSecret;
 use Symfony\Component\HttpFoundation\Response;
 
 $assert = static function (bool $isTrue, string $message): void {
@@ -269,21 +270,92 @@ return [
         $assert($isGranted(), 'Switching back must restore the permission.');
     },
 
+    // C30: the role counts for the whole instance, whatever organisation is selected, and its
+    // assignment names an organisation: a NULL team would make it global by accident.
     'assertSuperAdmin' => static function () use ($seedRoles, $assert): void {
         $seedRoles();
+        $teams = app(TeamContextContract::class);
         $superAdmin = User::factory()->create();
         $superAdmin->assignRole(RoleEnum::SuperAdmin->value);
-        $assert(app(EffectivePermissionResolverService::class)->isSuperAdmin($superAdmin), 'The super-admin must resolve without joining an organisation.');
+        $otherOrganisation = (new Organisation)->forceFill(['name' => 'Conformance']);
+        $otherOrganisation->save();
+        $isSuperAdmin = static function () use ($superAdmin): bool {
+            $resolver = app(EffectivePermissionResolverService::class);
+            $resolver->forget($superAdmin);
+
+            return $resolver->isSuperAdmin($superAdmin->fresh());
+        };
+        $initialTeam = $teams->currentId();
+
+        try {
+            foreach ([$otherOrganisation->id, null] as $team) {
+                $teams->switchTo($team);
+                $assert($isSuperAdmin(), 'The super-admin must resolve in '.($team === null ? 'no organisation.' : 'an organisation without a role there.'));
+            }
+        } finally {
+            $teams->switchTo($initialTeam);
+        }
+
+        $assignments = DB::table('model_has_roles')->where('model_id', $superAdmin->id)->where('model_type', $superAdmin->getMorphClass());
+        $assert($assignments->pluck('organisation_id')->all() === [Organisation::DEFAULT_ID], 'The super-admin role must not be a null-team assignment.');
+
+        $assignments->delete();
+        $assert(! $isSuperAdmin(), 'Without the role, nobody is super-admin.');
     },
 
-    'assertEncryptedCasts' => static function () use ($assert): void {
-        $user = User::factory()->create();
-        app(EnableTwoFactorAuthentication::class)($user);
-        $stored = (string) DB::table('users')->where('id', $user->id)->value('two_factor_secret');
-        $assert(is_string(Fortify::currentEncrypter()->decrypt($stored)), 'The TOTP secret must be encrypted at rest.');
+    // C17: the person leaves, the evidence stays. The user row is hard-deleted, so its email is free again.
+    'assertErasure' => static function () use ($seedRoles, $sendRequest, $assert): void {
+        $seedRoles();
+        User::factory()->create()->assignRole(RoleEnum::SuperAdmin->value);
+        $identity = ['email' => 'erase-me@example.test', 'username' => 'erase-me-conformance', 'last_login_ip' => '203.0.113.77'];
+        $person = User::factory()->create([...$identity, 'first_name' => 'Conformatrix', 'last_name' => 'Erasable']);
+        $role = Role::factory()->create();
+        $person->assignRole($role);
+        // As in production, the person's own requests write the entries about the key.
+        test()->actingAs($person);
+        ['key' => $apiKey, 'token' => $token, 'grant' => $grant] = issueKeyAndOAuthGrant($person, $role, 'Conformatrix Erasable laptop');
+        $assert($sendRequest('/api/v1/collections', $token)->getStatusCode() === 200, 'The key must work before the erasure.');
+        $entry = activity()->causedBy($person)->performedOn($apiKey)->withProperties(['email' => $person->email])->log('Key used');
 
-        $ciphertext = ProjectSettingsService::encryptWebhookSecret('conformance-secret');
-        $assert(! str_contains($ciphertext, 'conformance-secret') && Crypt::decryptString($ciphertext) === 'conformance-secret', 'Webhook secrets must be encrypted at rest.');
+        app(UserErasureService::class)->erase($person);
+
+        $assert(User::withTrashed()->whereKey($person->id)->doesntExist(), 'The user row must be gone.');
+        $assert($sendRequest('/api/v1/collections', $token)->getStatusCode() === 401, 'The token of the kept key must be refused.');
+        $assert(Activity::query()->whereKey($entry->id)->exists(), 'Activity must be anonymised, not deleted.');
+
+        foreach ([$apiKey, $grant] as $credential) {
+            $assert($credential->fresh()?->revoked_at !== null, 'API keys and OAuth grants must stay as evidence, revoked.');
+        }
+
+        foreach ([...$identity, 'name' => 'Conformatrix Erasable', 'key UUID' => $apiKey->uuid, 'grant UUID' => $grant->uuid] as $field => $value) {
+            $holders = tablesHolding($value);
+            $assert($holders === [], "The {$field} of the erased person is still stored in ".implode(', ', $holders).'.');
+        }
+
+        User::factory()->create(['email' => $identity['email'], 'username' => $identity['username']]);
+    },
+
+    // C32: secrets as the settings pages store them, read from the database without the application's casts.
+    'assertEncryptedCasts' => static function () use ($seedRoles, $assert): void {
+        $seedRoles();
+        $administrator = User::factory()->create();
+        $administrator->assignRole(RoleEnum::SuperAdmin->value);
+        app(EnableTwoFactorAuthentication::class)($administrator);
+        $storedTotp = (string) DB::table('users')->where('id', $administrator->id)->value('two_factor_secret');
+        $assert(is_string(Fortify::currentEncrypter()->decrypt($storedTotp)), 'The TOTP secret must be encrypted at rest.');
+
+        fakeOutboundWebhookTransport();
+        $webhookSecret = WebhookSecret::generate()->serialized();
+        test()->confirmSensitiveRequests();
+        $session = test()->actingAs($administrator);
+        $session->put(route('project.security.update'), baseSecurityPayload(['oidc_client_secret' => 'conformance-idp-secret']))->assertSessionHasNoErrors();
+        $session->put(route('project.integrations.update'), baseIntegrationsPayload(['webhook_url' => 'https://example.com/hook', 'webhook_secret' => $webhookSecret]))->assertSessionHasNoErrors();
+
+        foreach (['oidc_client_secret' => 'conformance-idp-secret', 'webhook_secret' => $webhookSecret] as $key => $plain) {
+            $stored = (string) DB::table('settings')->where('group', 'project')->where('key', $key)->value('value');
+            $assert($stored !== '' && ! str_contains($stored, $plain), "{$key} must not be stored as plain text.");
+            $assert(Crypt::decryptString((string) json_decode($stored)) === $plain, "{$key} must be stored encrypted.");
+        }
 
         $encrypter = app(Encrypter::class);
         $previousKey = random_bytes(32);

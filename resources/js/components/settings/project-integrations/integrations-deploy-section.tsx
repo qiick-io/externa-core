@@ -19,6 +19,7 @@ import type {
 } from '@/components/settings/project-integrations/integrations-form-state';
 import { PermissionEnum } from '@/enums/permission-enum';
 import { useCan } from '@/hooks/use-can';
+import { formatDateTime } from '@/lib/format';
 import { deploy as deployRoute } from '@/routes/project/integrations';
 import type { DeployLastRun } from '@/types';
 
@@ -277,7 +278,7 @@ export function IntegrationsDeploySection({
                                 {deployLastRun.hook_name}
                             </span>{' '}
                             <span className="text-muted-foreground">
-                                · {new Date(deployLastRun.at).toLocaleString()}
+                                · {formatDateTime(deployLastRun.at)}
                             </span>
                         </p>
                         <p className="font-mono text-xs text-muted-foreground">

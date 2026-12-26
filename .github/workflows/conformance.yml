@@ -21,7 +21,7 @@ concurrency:
 
 jobs:
   conformance:
-    uses: qiick-io/app-ui/.github/workflows/conformance.yml@2e9b540a0da62d29bdea5e0a9ff0f78d949a02e2 # app-ui #519
+    uses: qiick-io/app-ui/.github/workflows/conformance.yml@c70d60a50dc3a8af78715ba41aec065e11d435da # app-ui develop after #519
     with:
       # .env.example caches in Redis, which this workflow does not start; the migrations clear caches.
       build-command: npm ci && npm run build && echo CACHE_STORE=array >> "$GITHUB_ENV"

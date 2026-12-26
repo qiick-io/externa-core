@@ -15,6 +15,7 @@ import {
     TableHeader,
     TableRow,
 } from '@/components/ui/table';
+import { formatNumber } from '@/lib/format';
 
 /**
  * One-series bar chart on the shadcn ChartContainer: theme-coloured bars and the chart
@@ -102,7 +103,7 @@ export function DashboardBarChart({
                             const countRaw = row.count;
                             const countText =
                                 typeof countRaw === 'number'
-                                    ? countRaw.toLocaleString()
+                                    ? formatNumber(countRaw)
                                     : typeof countRaw === 'string'
                                       ? countRaw
                                       : '';

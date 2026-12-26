@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace App\Services\Activity;
 
+use App\Models\ApiKey;
 use App\Services\Chat\ChatMentionService;
+use App\Services\Users\UserErasureService;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Carbon;
@@ -24,6 +26,11 @@ use stdClass;
  *
  * An email or username can have belonged to somebody else before or after, so it counts only while
  * it was the person's. Failed sign-ins since 1.6 hold a keyed hash of the typed value and stay as they are.
+ *
+ * An API key of the person gets its new UUID in every entry, so the entries still lead to the
+ * revoked key. Its prefix, name and addresses get the tombstone.
+ *
+ * @phpstan-import-type ErasedApiKey from UserErasureService
  */
 final readonly class ActivityAnonymiserService implements AuditAnonymiserContract
 {
@@ -43,17 +50,27 @@ final readonly class ActivityAnonymiserService implements AuditAnonymiserContrac
     /** The start of a chat message, which can mention the person. */
     private const string CHAT_PREVIEW_FIELD = 'body_preview';
 
-    /** @param list<array{value: string, since: string}> $ownedValues */
+    /** What the entries about an API key itself hold on its owner. */
+    private const array API_KEY_FIELDS = ['name', 'ip_allowlist', 'last_used_ip'];
+
+    /**
+     * @param  list<array{value: string, since: string}>  $ownedValues
+     * @param  list<ErasedApiKey>  $apiKeys
+     */
     public function __construct(
         private ActivityAnonymiser $anonymiser,
         private array $ownedValues = [],
         private int $lastActivityId = 0,
+        private array $apiKeys = [],
     ) {}
 
-    /** @param list<array{value: string, since: string}> $ownedValues the person's email and username, with the UTC time each became theirs */
-    public function withOwnedValues(array $ownedValues, int $lastActivityId): self
+    /**
+     * @param  list<array{value: string, since: string}>  $ownedValues  the person's email and username, with the UTC time each became theirs
+     * @param  list<ErasedApiKey>  $apiKeys
+     */
+    public function forPerson(array $ownedValues, int $lastActivityId, array $apiKeys): self
     {
-        return new self($this->anonymiser, $ownedValues, $lastActivityId);
+        return new self($this->anonymiser, $ownedValues, $lastActivityId, $apiKeys);
     }
 
     public function anonymise(ErasureSubjectData $subject): AnonymisationReportData
@@ -110,7 +127,7 @@ final readonly class ActivityAnonymiserService implements AuditAnonymiserContrac
         $rows = $activityModel->getConnection()->table($activityModel->getTable());
         $anonymised = 0;
         $candidates = (clone $rows)
-            ->select(['id', 'properties', 'attribute_changes', 'created_at'])
+            ->select(['id', 'properties', 'attribute_changes', 'created_at', 'subject_type', 'subject_id', 'subject_ref'])
             ->where('is_erasure_record', false)
             ->where(static fn (Builder $free) => $free->whereNull('retain_until')->orWhere('retain_until', '<=', $activityModel->fromDateTime(Carbon::now('UTC'))))
             ->when($organisationId !== null, static fn (Builder $scoped) => $scoped->where('organisation_id', $organisationId));
@@ -149,6 +166,9 @@ final readonly class ActivityAnonymiserService implements AuditAnonymiserContrac
             'value',
         );
 
+        $isAboutApiKey = $row->subject_type === (new ApiKey)->getMorphClass()
+            && in_array((int) ($row->subject_ref ?? $row->subject_id), array_column($this->apiKeys, 'id'), true);
+
         foreach (['properties', 'attribute_changes'] as $column) {
             $values = json_decode((string) $row->{$column}, true);
 
@@ -157,6 +177,7 @@ final readonly class ActivityAnonymiserService implements AuditAnonymiserContrac
             }
 
             $scrubbed = $this->scrub($values, $subject, array_map(self::normalise(...), $ownedValues));
+            $scrubbed = $this->scrubApiKeys($scrubbed, $subject->tombstone, $isAboutApiKey);
 
             if ($scrubbed !== $values) {
                 $updates[$column] = json_encode($scrubbed, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
@@ -197,6 +218,27 @@ final readonly class ActivityAnonymiserService implements AuditAnonymiserContrac
                 $values[$key] = ChatMentionService::withoutMentionsOf((int) $userId, $value, $subject->identifiers);
             } elseif (is_array($value)) {
                 $values[$key] = $this->scrub($value, $subject, $ownedValues);
+            }
+        }
+
+        return $values;
+    }
+
+    /**
+     * @param  array<array-key, mixed>  $values
+     * @return array<array-key, mixed>
+     */
+    private function scrubApiKeys(array $values, string $tombstone, bool $isAboutApiKey): array
+    {
+        $replacements = array_column($this->apiKeys, 'newUuid', 'uuid') + array_fill_keys(array_column($this->apiKeys, 'prefix'), $tombstone);
+
+        foreach ($values as $key => $value) {
+            if ($isAboutApiKey && $value !== null && in_array($key, self::API_KEY_FIELDS, true)) {
+                $values[$key] = $tombstone;
+            } elseif (is_string($value)) {
+                $values[$key] = $replacements[$value] ?? $value;
+            } elseif (is_array($value)) {
+                $values[$key] = $this->scrubApiKeys($value, $tombstone, $isAboutApiKey);
             }
         }
 

@@ -48,6 +48,13 @@ describe('format helpers', () => {
         expect(formatted.length).toBeGreaterThan(0);
         expect(formatted).toMatch(/2026|15/);
     });
+
+    it('writes the date and the time when no options are given', () => {
+        expect(
+            formatDateTime(new Date(2026, 0, 15, 9, 5, 7), undefined, 'de'),
+        ).toBe('15.1.2026, 09:05:07');
+        expect(formatDateTime('not a date')).toBe('');
+    });
 });
 
 describe('formatBytes', () => {
