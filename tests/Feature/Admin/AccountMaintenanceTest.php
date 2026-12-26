@@ -12,6 +12,7 @@ use App\Models\ErasureRequest;
 use App\Models\Role;
 use App\Models\User;
 use App\Models\UserGroup;
+use App\Notifications\ApiKeyExpiringNotification;
 use App\Notifications\ItemApprovalNotification;
 use App\Notifications\ItemChatNotification;
 use App\Services\Auth\SignInIdentifierService;
@@ -101,6 +102,10 @@ it('leaves no old identifier of an issued key or OAuth grant after an erasure', 
     app(RevokeApiKeyAction::class)->execute($key, $this->administrator);
     app(RevokeApiKeyAction::class)->execute($otherKey, $this->administrator);
     activity('access')->causedBy($this->administrator)->withProperties(['key_public_id' => $key->uuid])->log('Key imported');
+    // The expiry notice goes to the person who issued the key.
+    foreach ([$key, $otherKey] as $expiring) {
+        $this->administrator->notifyNow(new ApiKeyExpiringNotification($expiring), ['database']);
+    }
     $oldTexts = [$key->uuid, $grant->uuid, 'Work laptop', '192.0.2.1'];
     expect($key->ceiling_principal_id)->not->toBeNull()->and($grant->ceiling_principal_id)->not->toBeNull()
         ->and(tablesHolding($key->uuid))->toContain('api_keys', 'principals', 'activity_log');
@@ -118,7 +123,7 @@ it('leaves no old identifier of an issued key or OAuth grant after an erasure', 
             ->and(tablesHolding($erased->fresh()->uuid))->toContain('principals', 'activity_log');
     }
 
-    expect(tablesHolding('Partner site'))->toContain('api_keys', 'activity_log')
+    expect(tablesHolding('Partner site'))->toContain('api_keys', 'activity_log', 'notifications')
         ->and(tablesHolding($otherKey->uuid))->toContain('api_keys', 'activity_log')
         ->and($key->fresh()->ceiling_principal_id)->toBe($previousCeiling);
     $this->travel(10)->minutes();

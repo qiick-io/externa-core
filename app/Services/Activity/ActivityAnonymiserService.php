@@ -27,8 +27,9 @@ use stdClass;
  * An email or username can have belonged to somebody else before or after, so it counts only while
  * it was the person's. Failed sign-ins since 1.6 hold a keyed hash of the typed value and stay as they are.
  *
- * An API key of the person gets its new UUID in every entry, so the entries still lead to the
- * revoked key. Its prefix, name and addresses get the tombstone.
+ * An API key of the person gets its new UUID in the entries about the key, so they still lead to the
+ * revoked key. Its prefix, name and addresses get the tombstone, and so does the key reference of
+ * the entries written through it.
  *
  * @phpstan-import-type ErasedApiKey from UserErasureService
  */
