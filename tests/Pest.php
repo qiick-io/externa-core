@@ -546,10 +546,10 @@ function actAsBrowserUserForConfirmation(TestCase $test, User $user): void
 }
 
 /** Complete the real identity confirmation dialog for a browser fixture. */
-function confirmBrowserIdentity(Page $page): void
+function confirmBrowserIdentity(Page $page, string $password = 'password'): void
 {
     $credentials = 'form:has(input[autocomplete="current-password"])';
-    $page->locator($credentials.' input[autocomplete="current-password"]')->fill('password');
+    $page->locator($credentials.' input[autocomplete="current-password"]')->fill($password);
     $page->locator($credentials.' button[type="submit"]')->click();
     $page->locator($credentials)->waitFor(['state' => 'hidden']);
 }

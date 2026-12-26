@@ -19,3 +19,11 @@ Nine of them close before Externa 1.6.0. Each one is a pull request of its own t
 | F26 | Externa does not require `qiick/excubia-core`.                                                                                                                                                                        | It does not close. The package is optional for Externa, by the maintainer's decision of 2026-11-16: monitoring an installation is the choice of its owner. Renew it at each review.                                            |
 
 The order is from the smallest to the largest. If an item is not closed on 2027-03-01, the maintainer decides again; the date does not move by itself.
+
+## MCP connection test (C84)
+
+`tests/BrowserMcp/McpOAuthConnectBrowserTest.php` runs in the required `browser` check on every pull request with code. It follows the fleet decision of 2026-12-21 with one difference:
+
+- **Client.** The decision asks for a client that is identified by a metadata document (CIMD). Externa does not support that yet, so the test client registers itself (DCR). When Externa adopts `qiick/laravel-mcp-oauth`, change the test to a CIMD client and delete this section.
+
+C84 passes, so `qiick-standards.json` has no exception for it.
