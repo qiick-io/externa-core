@@ -9,7 +9,6 @@ use App\Services\Settings\SettingsRepositoryService;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Schema;
 use Symfony\Component\Console\Output\OutputInterface;
 
 /** Commits the one-time conversion of custom webhook rows only after the strict deploy check passes. */
@@ -20,14 +19,6 @@ final class ReencryptLegacyOutboundAction
     private const string MARKER_KEY = 'outbound_legacy_encryption_converted';
 
     private const string LEGACY_CONFIG_KEY = 'outbound.encryption.should_accept_legacy';
-
-    public function __construct(private readonly SettingsRepositoryService $settings) {}
-
-    public function hasCompleted(): bool
-    {
-        return Schema::hasTable('settings')
-            && $this->settings->get(SettingsRepositoryService::SCOPE_PROJECT, self::MARKER_GROUP, self::MARKER_KEY, isPrimaryRead: true) === true;
-    }
 
     public function execute(OutputInterface $output): int
     {

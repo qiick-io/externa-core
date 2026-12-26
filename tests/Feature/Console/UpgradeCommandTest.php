@@ -2,7 +2,6 @@
 
 declare(strict_types=1);
 
-use App\Actions\Upgrade\ReencryptLegacyOutboundAction;
 use App\Console\Commands\UpgradeCommand;
 use Illuminate\Contracts\Process\ProcessResult;
 use Illuminate\Process\PendingProcess;
@@ -18,7 +17,7 @@ use Symfony\Component\Console\Output\BufferedOutput;
  * per-process array cache so `externa:upgrade` tests cannot 503 siblings.
  */
 beforeEach(function (): void {
-    useSharedLockStore();
+    useDatabaseCacheStore();
     config([
         'app.maintenance.driver' => 'cache',
         'app.maintenance.store' => 'array',
@@ -67,9 +66,20 @@ it('runs migrate and permissions sync with --force on production', function () {
         ->assertSuccessful();
 });
 
+it('keeps the app down when an ordinary upgrade finds legacy Outbound rows before conversion', function (): void {
+    $endpoint = createLegacyOutboundEndpoint();
+    $legacyHeaders = $endpoint->getRawOriginal('headers');
+
+    $this->artisan(UpgradeCommand::class, ['--force' => true, '--no-permissions' => true])
+        ->expectsOutputToContain('holds rows in a legacy encryption format, which are refused')
+        ->assertFailed();
+
+    expect(app()->isDownForMaintenance())->toBeTrue()
+        ->and($endpoint->refresh()->getRawOriginal('headers'))->toBe($legacyHeaders);
+});
+
 it('converts custom Outbound rows once and refuses a later legacy row on upgrade', function (): void {
-    config(['cache.default' => 'database']);
-    app()->forgetInstance('cache.store');
+    config(['app.maintenance.store' => 'database']);
     $endpoint = createLegacyOutboundEndpoint();
     $legacyHeaders = $endpoint->getRawOriginal('headers');
 
@@ -113,8 +123,7 @@ it('converts custom Outbound rows once and refuses a later legacy row on upgrade
 });
 
 it('rolls back Outbound rows and the completion marker if the deploy check fails', function (): void {
-    config(['cache.default' => 'database']);
-    app()->forgetInstance('cache.store');
+    config(['app.maintenance.store' => 'database']);
     $endpoint = createLegacyOutboundEndpoint();
     $legacyHeaders = $endpoint->getRawOriginal('headers');
     config(['outbound.webhooks.scope_column' => 'missing_upgrade_scope']);
@@ -129,8 +138,18 @@ it('rolls back Outbound rows and the completion marker if the deploy check fails
         ->expectsOutputToContain('missing_upgrade_scope')->assertFailed();
 
     expect($endpoint->refresh()->getRawOriginal('headers'))->toBe($legacyHeaders)
-        ->and(app(ReencryptLegacyOutboundAction::class)->hasCompleted())->toBeFalse()
         ->and(config('outbound.encryption.should_accept_legacy'))->toBeFalse()
+        ->and(app()->isDownForMaintenance())->toBeTrue();
+
+    config(['outbound.webhooks.scope_column' => null]);
+    $this->artisan(UpgradeCommand::class, [
+        '--force' => true,
+        '--no-migrate' => true,
+        '--no-permissions' => true,
+        '--reencrypt-legacy-outbound' => true,
+    ])->assertSuccessful();
+
+    expect($endpoint->refresh()->getRawOriginal('headers'))->not->toBe($legacyHeaders)
         ->and(app()->isDownForMaintenance())->toBeTrue();
 });
 

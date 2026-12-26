@@ -115,11 +115,8 @@ class UpgradeCommand extends Command
             return self::FAILURE;
         }
 
-        $outboundUpgrade = app(ReencryptLegacyOutboundAction::class);
-        $hasConvertedLegacyOutbound = $outboundUpgrade->hasCompleted();
-
         if (! $this->option('no-migrate')) {
-            $code = $this->runMigrateUnderMaintenance($shouldReencryptLegacyOutbound || $hasConvertedLegacyOutbound);
+            $code = $this->runMigrateUnderMaintenance();
 
             if ($code !== self::SUCCESS) {
                 return $code;
@@ -141,7 +138,9 @@ class UpgradeCommand extends Command
         }
 
         $this->info('Clearing caches…');
-        $this->call('optimize:clear');
+        // The default cache can share the maintenance store, even under a different store name.
+        $hasCachedMaintenance = config('app.maintenance.driver') === 'cache' && app()->isDownForMaintenance();
+        $this->call('optimize:clear', $hasCachedMaintenance ? ['--except' => 'cache'] : []);
         // optimize:clear leaves Lighthouse's schema file; a stale one hides new GraphQL arguments and fields.
         if (array_key_exists('lighthouse:clear-cache', Artisan::all())) {
             $this->call('lighthouse:clear-cache');
@@ -153,17 +152,16 @@ class UpgradeCommand extends Command
             return self::FAILURE;
         }
 
-        if ($shouldReencryptLegacyOutbound) {
-            $exitCode = $outboundUpgrade->execute($this->output);
-            if ($exitCode !== self::SUCCESS) {
-                return $exitCode;
-            }
-        } elseif ($hasConvertedLegacyOutbound && $this->call('outbound:check') !== self::SUCCESS) {
-            return self::FAILURE;
+        $exitCode = $shouldReencryptLegacyOutbound
+            ? app(ReencryptLegacyOutboundAction::class)->execute($this->output)
+            : $this->call('outbound:check');
+        if ($exitCode !== self::SUCCESS) {
+            return $exitCode;
         }
 
-        if (! $this->option('no-migrate') && $hasConvertedLegacyOutbound && ! $shouldReencryptLegacyOutbound) {
-            $this->bringApplicationUp();
+        if (! $this->option('no-migrate') && ! $shouldReencryptLegacyOutbound) {
+            $this->info('Bringing the application back up…');
+            $this->call('up');
         }
 
         // Signal queue workers after upgrade steps. Do not rebuild config:cache here —
@@ -483,14 +481,16 @@ class UpgradeCommand extends Command
 
     /**
      * Maintenance around migrate: queue restart before (stop old workers) and after, Horizon
-     * terminate when Redis is up. Keep custom Outbound installs down until their checks pass.
+     * terminate when Redis is up. The app stays down until the upgrade checks pass.
      *
      * @return self::SUCCESS|self::FAILURE
      */
-    private function runMigrateUnderMaintenance(bool $shouldKeepMaintenance): int
+    private function runMigrateUnderMaintenance(): int
     {
         $this->info('Putting the application into maintenance mode…');
-        $this->call('down', ['--retry' => 60]);
+        if ($this->call('down', ['--retry' => 60]) !== self::SUCCESS) {
+            return self::FAILURE;
+        }
 
         $this->info('Restarting queue workers (before migrate)…');
         $this->call('queue:restart');
@@ -530,17 +530,7 @@ class UpgradeCommand extends Command
             }
         }
 
-        if (! $shouldKeepMaintenance) {
-            $this->bringApplicationUp();
-        }
-
         return self::SUCCESS;
-    }
-
-    private function bringApplicationUp(): void
-    {
-        $this->info('Bringing the application back up…');
-        $this->call('up');
     }
 
     /**
