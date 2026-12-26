@@ -1,6 +1,6 @@
 {
-    "$comment": "qiick standards pack: https://github.com/qiick-io/app-ui/tree/00a954830ee8582dbccb8657659db59c3218b73f/standards. Sync: node <app-ui>/scripts/sync-standards.mjs --target .",
-    "ref": "00a954830ee8582dbccb8657659db59c3218b73f",
+    "$comment": "qiick standards pack: https://github.com/qiick-io/app-ui/tree/c70d60a50dc3a8af78715ba41aec065e11d435da/standards. Sync: node <app-ui>/scripts/sync-standards.mjs --target .",
+    "ref": "c70d60a50dc3a8af78715ba41aec065e11d435da",
     "uiPreset": "Ottanio",
     "php": true,
     "frontendRoots": ["resources/js"],
@@ -77,6 +77,67 @@
         }
     },
     "divergences": {
+        "C3": {
+            "reason": "Released 1.x: users.oidc_sub is read next to user_identities for one release and dropped only in the next major version. The rest of the check is not proved while this exception stands.",
+            "decision": "https://github.com/qiick-io/externa-core/issues/827",
+            "review_by": "2027-03-01"
+        },
+        "C11": {
+            "reason": "Released 1.x: api_keys.expires_at and previous_key_valid_until are TIMESTAMP on MySQL and MariaDB. The move to dateTime is step 5 of the 1.6 programme.",
+            "decision": "https://github.com/qiick-io/externa-core/issues/827",
+            "review_by": "2027-03-01",
+            "engines": ["mysql"]
+        },
+        "C12": {
+            "reason": "Released 1.x: activity_log.subject_id and causer_id stay bigint. The string references are in subject_ref and causer_ref, written next to them.",
+            "decision": "https://github.com/qiick-io/externa-core/issues/827",
+            "review_by": "2027-03-01"
+        },
+        "C14": {
+            "reason": "Released 1.x: settings.scope_id is a nullable bigint. The move to a string with an empty value for the instance is step 4 of the 1.6 programme.",
+            "decision": "https://github.com/qiick-io/externa-core/issues/827",
+            "review_by": "2027-03-01"
+        },
+        "C15": {
+            "reason": "Released 1.x: settings.scope_id is a bigint and cannot hold the empty value that the check inserts. Same step as C14.",
+            "decision": "https://github.com/qiick-io/externa-core/issues/827",
+            "review_by": "2027-03-01"
+        },
+        "C20": {
+            "reason": "Externa keeps its released error format: Laravel's JSON message and errors, without the fleet error code.",
+            "decision": "knowledge/rules/api-contracts/machine-error-format",
+            "review_by": "2027-03-01"
+        },
+        "C21": {
+            "reason": "The v1 API answers in the default language and sends no Content-Language. Accept-Language selects the content locale only.",
+            "decision": "knowledge/decisions/2026-11-20-fleet-contracts",
+            "review_by": "2027-03-01"
+        },
+        "C22": {
+            "reason": "Released v1 lists have data and meta, without links.",
+            "decision": "knowledge/decisions/2026-11-20-core-hardening",
+            "review_by": "2027-03-01"
+        },
+        "C25": {
+            "reason": "The v1 API has no Idempotency-Key support.",
+            "decision": "knowledge/decisions/2026-11-20-fleet-contracts",
+            "review_by": "2027-03-01"
+        },
+        "C26": {
+            "reason": "Externa keeps OpenAPI 3.0.3 until its next major version.",
+            "decision": "knowledge/rules/api-contracts/externa-openapi-version",
+            "review_by": "2027-03-01"
+        },
+        "C27": {
+            "reason": "Webhooks send the Standard Webhooks headers, but the released body stays {id, type, created_at, data} during the transition.",
+            "decision": "docs/adr/0004-outbound-webhooks-standard-webhooks.md",
+            "review_by": "2027-03-01"
+        },
+        "C31": {
+            "reason": "The v1 API returns integer and UUID identifiers. The integers are deprecated and leave with v2.",
+            "decision": "docs/adr/0002-public-identifiers-v1-dual-v2-uuid.md",
+            "review_by": "2027-03-01"
+        },
         "C79": {
             "reason": "Released 1.x: users.email_verified_at, two_factor_confirmed_at, created_at, updated_at and deleted_at stay MySQL/MariaDB TIMESTAMP. An in-place MODIFY to DATETIME reads values through the session time zone and collapses DST-overlap instants in a non-UTC session; the fix is a UTC-pinned additive backfill in a later release.",
             "decision": "knowledge/decisions/2026-11-24-fleet-conventions",
@@ -127,7 +188,9 @@
         "confirm-destructive-dialog"
     ],
     "conformance": {
-        "hasBrandingUploads": true
+        "hasBrandingUploads": true,
+        "usesSpatieTeams": true,
+        "apiKeysPublicIdColumn": "uuid"
     },
     "settingsUi": {
         "apiKeys": [
@@ -137,7 +200,7 @@
         "absentPages": {},
         "productDivergences": {
             "cms-domain": {
-                "reason": "CMS holds Externa-only Content, Files & Media and API. API keys live under Account; MCP OAuth clients are an admin tab on Account \u2192 Connected apps.",
+                "reason": "CMS holds Externa-only Content, Files & Media and API. API keys live under Account; MCP OAuth clients are an admin tab on Account → Connected apps.",
                 "decision": "https://github.com/qiick-io/externa-core/issues/917",
                 "review_by": "2027-03-01"
             },
