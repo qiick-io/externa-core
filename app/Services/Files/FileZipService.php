@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services\Files;
 
 use App\Models\File;
+use Illuminate\Support\Facades\File as Filesystem;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use ZipArchive;
@@ -39,9 +40,9 @@ class FileZipService
         $zipPath = $destinationPath ?? storage_path('app/tmp/files-'.Str::uuid().'.zip');
         $maxBytes ??= (int) config('files.zip_max_bytes', 104_857_600);
 
-        // mkdir() fails when another export creates the folder or its parent first.
+        // makeDirectory() fails when another export creates the folder or its parent first.
         $directory = dirname($zipPath);
-        retry(self::DIRECTORY_ATTEMPTS, static fn (): bool => is_dir($directory) || mkdir($directory, 0755, true));
+        retry(self::DIRECTORY_ATTEMPTS, static fn (): bool => Filesystem::isDirectory($directory) || Filesystem::makeDirectory($directory, 0755, true));
 
         $zip = new ZipArchive;
         if ($zip->open($zipPath, ZipArchive::CREATE | ZipArchive::OVERWRITE) !== true) {
