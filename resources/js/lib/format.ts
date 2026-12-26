@@ -53,6 +53,15 @@ export function speechRecognitionLang(language = i18n.language): string {
     }
 }
 
+const DEFAULT_DATE_TIME_FIELDS = {
+    year: 'numeric',
+    month: 'numeric',
+    day: 'numeric',
+    hour: 'numeric',
+    minute: 'numeric',
+    second: 'numeric',
+} as const;
+
 /**
  * Locale-aware date/time formatting using the active i18n language.
  */
@@ -67,7 +76,10 @@ export function formatDateTime(
         return '';
     }
 
-    return date.toLocaleString(appLocale(language), options);
+    return new Intl.DateTimeFormat(
+        appLocale(language),
+        options ?? DEFAULT_DATE_TIME_FIELDS,
+    ).format(date);
 }
 
 /**
@@ -78,7 +90,7 @@ export function formatNumber(
     options?: Intl.NumberFormatOptions,
     language = i18n.language,
 ): string {
-    return value.toLocaleString(appLocale(language), options);
+    return new Intl.NumberFormat(appLocale(language), options).format(value);
 }
 
 /**

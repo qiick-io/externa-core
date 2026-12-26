@@ -2,7 +2,7 @@ import { useTranslation } from 'react-i18next';
 import { KpiTile } from '@/components/charts/kpi-tile';
 import { PermissionEnum } from '@/enums/permission-enum';
 import { useCan } from '@/hooks/use-can';
-import { formatBytes } from '@/lib/format';
+import { formatBytes, formatNumber } from '@/lib/format';
 import files from '@/routes/files';
 import { DashboardActivityStorageRow } from '@/components/dashboard/dashboard-activity-storage-row';
 import { DashboardAuditRow } from '@/components/dashboard/dashboard-audit-row';
@@ -40,7 +40,7 @@ export function DashboardOverviewPanel({
             <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
                 <KpiTile
                     label={t('dashboard.files')}
-                    value={fileStats.files_count.toLocaleString()}
+                    value={formatNumber(fileStats.files_count)}
                     secondary={t('dashboard.statFilesHeadline', {
                         count: fileStats.folders_count,
                     })}
@@ -53,12 +53,12 @@ export function DashboardOverviewPanel({
                 />
                 <KpiTile
                     label={t('dashboard.statUploadsInProgress')}
-                    value={uploadHealth.in_progress_count.toLocaleString()}
+                    value={formatNumber(uploadHealth.in_progress_count)}
                     secondary={t('dashboard.statInProgressContext')}
                 />
                 <KpiTile
                     label={t('dashboard.statStaleUploads')}
-                    value={uploadHealth.stale_count.toLocaleString()}
+                    value={formatNumber(uploadHealth.stale_count)}
                     secondary={t('dashboard.statStaleContext')}
                 />
             </section>
