@@ -45,14 +45,16 @@ it('refuses production without --force', function () {
         ->assertFailed();
 });
 
-it('stops before the first migration when the cache store has no shared locks', function (): void {
-    config(['cache.default' => 'array']);
+it('refuses unsupported cache stores before migrating or entering maintenance', function (string $store): void {
+    config(['cache.default' => $store]);
 
     $this->artisan(UpgradeCommand::class, ['--force' => true])
-        ->expectsOutputToContain('No migration was applied. The activity log purge needs a cache store with shared locks')
+        ->expectsOutputToContain('No migration was applied. Outbound requires a database or Redis cache.')
         ->doesntExpectOutputToContain('Running migrate')
         ->assertFailed();
-});
+
+    expect(app()->isDownForMaintenance())->toBeFalse();
+})->with(['file', 'array']);
 
 it('runs migrate and permissions sync with --force on production', function () {
     $this->app['env'] = 'production';

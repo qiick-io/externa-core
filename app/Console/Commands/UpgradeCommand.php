@@ -13,9 +13,12 @@ use App\Services\Settings\SettingsScopeRefService;
 use App\Services\Upgrade\UpgradeGitService;
 use App\Services\Users\UserIdentifierDatesService;
 use App\Traits\EnsuresFreshConfigurationForUpgradeTrait;
+use Illuminate\Cache\DatabaseStore;
+use Illuminate\Cache\RedisStore;
 use Illuminate\Console\Command;
 use Illuminate\Contracts\Process\ProcessResult;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Redis;
 use Illuminate\Support\Facades\Schema;
 use Symfony\Component\Console\Attribute\AsCommand;
@@ -109,6 +112,13 @@ class UpgradeCommand extends Command
         }
 
         // Before the first migration, so a failure here leaves the database as it was.
+        $cacheStore = Cache::getStore();
+        if (! $cacheStore instanceof DatabaseStore && ! $cacheStore instanceof RedisStore) {
+            $this->error('No migration was applied. Outbound requires a database or Redis cache. Set CACHE_STORE to database or redis before upgrading.');
+
+            return self::FAILURE;
+        }
+
         if (! app(ActivityRetentionService::class)->hasSharedLock()) {
             $this->error('No migration was applied. The activity log purge needs a cache store with shared locks: set CACHE_STORE to redis or database and check its connection.');
 

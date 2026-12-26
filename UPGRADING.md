@@ -97,7 +97,9 @@ Existing HTTP receiver URLs still work in 1.6.x and produce a deprecation warnin
 
 Externa 1.6.0 uses `qiick/laravel-outbound` 1.0.0-rc.6. It requires PHP 8.4 or newer for web, CLI and queue workers, accepts visible ASCII webhook IDs without spaces or dots, and uses the receiver's `Retry-After` when scheduling eligible retries. Externa's existing event IDs satisfy the ASCII requirement. Externa explicitly controls HTTPS policy and the private-host opt-in (`WEBHOOKS_HTTPS_ONLY`, `WEBHOOKS_ALLOW_PRIVATE_HOSTS`) and retains its own HKDF conversion for legacy text and hex secrets.
 
-Externa stores its webhook secrets in project settings and sends deliveries through its own queue job. Every `externa:upgrade` runs `outbound:check`. Set `CACHE_STORE=database` or `CACHE_STORE=redis` before upgrading so the package can verify webhook replay protection. If you use `APP_MAINTENANCE_DRIVER=cache`, the upgrade skips the general cache flush while the app is down to preserve its maintenance flag.
+Externa stores its webhook secrets in project settings and sends deliveries through its own queue job. Every `externa:upgrade` requires a database or Redis cache for the Outbound replay-protection check. On 1.5.x installations with `CACHE_STORE=file` or a custom cache store that uses the file driver, switch to `CACHE_STORE=database` or `CACHE_STORE=redis` in your deployment configuration before upgrading. The 1.5.x installer’s minimal stack uses the database store, and the shipped Compose configurations use Redis.
+
+If you use `APP_MAINTENANCE_DRIVER=cache`, the upgrade preserves its maintenance flag by skipping the general cache flush. Run `php artisan cache:clear` after the app is back up.
 
 If your custom integration has rows in the package's webhook tables from rc.5 or earlier, convert them once during the rc.6 upgrade:
 
