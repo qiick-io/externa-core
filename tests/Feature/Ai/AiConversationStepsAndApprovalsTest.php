@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 use App\Ai\Agents\AppAssistant;
 use App\Ai\Tools\ImportCollectionCsv;
 use App\Ai\Tools\ImportRemoteJson;
@@ -15,8 +17,10 @@ use App\Enums\FileTypeEnum;
 use App\Enums\PermissionEnum;
 use App\Models\File;
 use App\Models\User;
+use App\Models\UserGroup;
 use Database\Seeders\PermissionSeeder;
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
@@ -351,6 +355,63 @@ test('paused turn the user moved past no longer offers approval', function () {
         'approvals' => [['id' => 'call_old', 'approved' => true]],
     ])->assertUnprocessable();
 });
+
+test('a user or group change needs browser identity confirmation before approval', function (bool $isUserChange, bool $isApproved): void {
+    $tool = $isUserChange ? 'ManageUsers' : 'ManageGroups';
+    config(['ai.tools.write_enabled' => true, 'ai.tools.write_allow' => [$tool]]);
+
+    $actor = grantAiPermissions(User::factory()->create(), [
+        PermissionEnum::CanUseAi->value,
+        ...($isUserChange
+            ? [PermissionEnum::CanShowUsers->value, PermissionEnum::CanEditUsers->value]
+            : [PermissionEnum::CanShowGroups->value, PermissionEnum::CanEditGroups->value]),
+    ]);
+    $target = $isUserChange ? User::factory()->create() : UserGroup::factory()->create();
+    $nameField = $isUserChange ? 'first_name' : 'name';
+    $targetField = $isUserChange ? 'user_id' : 'group_id';
+    $originalName = $target->getAttribute($nameField);
+
+    AppAssistant::fake([
+        new ToolCall('call_update', $tool, ['action' => 'update', $targetField => $target->id, $nameField => 'Updated']),
+        'Done.',
+    ]);
+
+    $this->actingAs($actor)->withSession([Auth::guard('web')->getName() => $actor->id]);
+    expect($this->post(route('ai.chat'), ['message' => 'Update the name.'])->assertOk()->streamedContent())
+        ->toContain('tool_approval_request');
+
+    $payload = [
+        'conversation_id' => Conversation::query()->sole()->id,
+        'approvals' => [['id' => 'call_update', 'approved' => true]],
+    ];
+    $challenge = $this->postJson(route('ai.chat'), $payload)
+        ->assertStatus(423)
+        ->assertJsonPath('code', 'identity_confirmation_required');
+    expect($target->refresh()->getAttribute($nameField))->toBe($originalName);
+
+    if ($isApproved) {
+        $cookie = $challenge->getCookie(config()->string('session.cookie'), false);
+        $this->withCredentials()->withUnencryptedCookie($cookie->getName(), $cookie->getValue());
+        $attempt = $this->postJson(route('access.step-up.begin'), [
+            'context' => $challenge->json('context'),
+            'method' => 'password',
+        ])->assertOk()->json('attempt');
+        $proof = $this->postJson(route('access.step-up.verify'), [
+            'attempt' => $attempt,
+            'password' => 'password',
+        ])->assertOk()->json('proof');
+        $this->withHeader('X-Identity-Confirmation', $proof);
+    }
+
+    $payload['approvals'][0]['approved'] = $isApproved;
+    expect($this->postJson(route('ai.chat'), $payload)->assertOk()->streamedContent())->toContain('data: [DONE]');
+    expect($target->refresh()->getAttribute($nameField))->toBe($isApproved ? 'Updated' : $originalName);
+})->with([
+    'confirm a user change' => [true, true],
+    'refuse a user change' => [true, false],
+    'confirm a group change' => [false, true],
+    'refuse a group change' => [false, false],
+]);
 
 test('approval resume is rejected for foreign conversations', function () {
     $owner = grantAiPermissions(User::factory()->create(), [PermissionEnum::CanUseAi->value]);

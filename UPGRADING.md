@@ -5,6 +5,10 @@ extra warning gets a short section here; the full upgrade steps stay in `CHANGEL
 
 ## 1.6.0 (Unreleased)
 
+### Assistant approval for user and group changes
+
+If you enabled destructive assistant tools, confirm your identity when you approve a user or group change in chat. You can still reject the proposed change from the conversation.
+
 ### CSV exports (GHSA-w464-5xjw-gqcv)
 
 The exports of the activity log and of collection items change in three ways, as in 1.5.18:

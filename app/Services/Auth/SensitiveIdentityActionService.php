@@ -9,6 +9,9 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Str;
+use Laravel\Ai\Approvals\PendingApproval;
+use Laravel\Ai\Models\ConversationMessage;
+use Laravel\Ai\Tools\Request as ToolRequest;
 use Qiick\Access\Data\StepUpActionData;
 use Qiick\Access\Enums\StepUpRequirementEnum;
 use Qiick\Access\StepUp\StepUpService;
@@ -16,6 +19,14 @@ use Qiick\Access\StepUp\StepUpService;
 /** Defines the protected routes and binds a one-time proof to the submitted action. */
 final class SensitiveIdentityActionService
 {
+    public const string ASSISTANT_APPROVAL_ROUTE = 'ai.chat';
+
+    public const string CONFIRMED_ASSISTANT_CALLS = 'identity_confirmation.assistant_calls';
+
+    private const array ASSISTANT_TOOLS = ['ManageUsers', 'ManageGroups'];
+
+    private const string ASSISTANT_ACTION = 'identity_confirmation.assistant_action';
+
     /** @var list<string> */
     public const array PROTECTED = [
         'activity-logs.export',
@@ -51,6 +62,12 @@ final class SensitiveIdentityActionService
 
         $route = $request->route();
         $name = $route?->getName();
+        if ($name === self::ASSISTANT_APPROVAL_ROUTE) {
+            $action = $request->attributes->get(self::ASSISTANT_ACTION);
+
+            return $action instanceof StepUpActionData ? $action : null;
+        }
+
         if ($name === null || ! in_array($name, self::PROTECTED, true)) {
             return null;
         }
@@ -72,6 +89,58 @@ final class SensitiveIdentityActionService
             requirement: $isCredentialChange ? StepUpRequirementEnum::StrongOrPasswordOnly : StepUpRequirementEnum::Recent,
             requiresSingleUse: ! $request->isMethodSafe(),
         );
+    }
+
+    /**
+     * Bind the proof to the saved pause, the submitted decisions and the acting user.
+     *
+     * @param  array<string, bool>  $decisions
+     * @return array<string, array{tool: string, arguments: array<mixed>}>
+     */
+    public function prepareAssistantApproval(Request $request, User $user, ConversationMessage $paused, array $decisions, string $pausedTurn): array
+    {
+        $protectedCalls = [];
+        $isCredentialChange = false;
+
+        foreach ($paused->tool_calls as $call) {
+            if (! is_array($call) || ! PendingApproval::isPending($call)) {
+                continue;
+            }
+
+            $id = (string) ($call['id'] ?? '');
+            $tool = (string) ($call['name'] ?? '');
+            if (! ($decisions[$id] ?? false) || ! in_array($tool, self::ASSISTANT_TOOLS, true)) {
+                continue;
+            }
+
+            $arguments = is_array($call['arguments'] ?? null) ? $call['arguments'] : [];
+            $protectedCalls[$id] = ['tool' => $tool, 'arguments' => $arguments];
+            $isCredentialChange = $isCredentialChange || ($tool === 'ManageUsers'
+                && ($arguments['action'] ?? null) === 'update' && filled($arguments['email'] ?? null));
+        }
+
+        if ($protectedCalls !== []) {
+            $request->attributes->set(self::ASSISTANT_ACTION, new StepUpActionData(
+                purpose: self::ASSISTANT_APPROVAL_ROUTE,
+                fingerprint: hash_hmac('sha256', serialize([$user->id, $paused->getAttribute('conversation_id'), $pausedTurn, $decisions]), Crypt::getKey()),
+                requirement: $isCredentialChange ? StepUpRequirementEnum::StrongOrPasswordOnly : StepUpRequirementEnum::Recent,
+                requiresSingleUse: true,
+            ));
+        }
+
+        return $protectedCalls;
+    }
+
+    /** Refuse a different call if the assistant loads a newer pause while resuming. */
+    public function canExecuteAssistantToolCall(Request $request, string $tool, ToolRequest $call): bool
+    {
+        if (! $request->routeIs(self::ASSISTANT_APPROVAL_ROUTE) || ! in_array($tool, self::ASSISTANT_TOOLS, true)) {
+            return true;
+        }
+
+        $confirmedCalls = $request->attributes->get(self::CONFIRMED_ASSISTANT_CALLS, []);
+
+        return ($confirmedCalls[$call->toolCallId()] ?? null) === ['tool' => $tool, 'arguments' => $call->all()];
     }
 
     public function remember(Request $request, User $user, StepUpActionData $action): string
