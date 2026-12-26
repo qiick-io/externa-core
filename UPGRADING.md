@@ -46,14 +46,14 @@ Externa now writes the activity log through `qiick/laravel-audit`. `php artisan 
 - **Account erasure keeps the internal account ID** in the activity log as audit evidence, and replaces personal values with `erased`. 1.5 left these entries unchanged; development builds of 1.6.0 cleared the ID.
 - **Some property names of activity entries changed.** Update reports and scripts that read them. Existing entries keep the old names.
 
-| Entries                                                                                   | Before                                                            | From 1.6.0                                          |
-| ----------------------------------------------------------------------------------------- | ----------------------------------------------------------------- | --------------------------------------------------- |
-| AI tool calls                                                                             | `api_key_id`: internal number of the key that authorised the call | `authorising_key_id`: its public UUID               |
-| Every entry written through an API key or OAuth connection                                | –                                                                 | `api_key_id`: public UUID of the key of the request |
-| MCP client authorised or revoked, OAuth client blocked (development builds of 1.6.0 only) | `oauth_client_id`                                                 | `client_id`                                         |
-| Failed sign-ins                                                                           | `identifier`: the typed email or username                         | `identifier_hash`: a keyed hash of it               |
-| API key and grant imports (development builds of 1.6.0 only)                              | `api_key_public_id`                                               | `key_public_id`                                     |
-| Entries written outside an HTTP request                                                   | `ip` and `user_agent`                                             | neither                                             |
+| Entries | Before | From 1.6.0 |
+| --- | --- | --- |
+| AI tool calls | `api_key_id`: internal number of the key that authorised the call | `authorising_key_id`: its public UUID |
+| Every entry written through an API key or OAuth connection | – | `api_key_id`: public UUID of the key of the request |
+| MCP client authorised or revoked, OAuth client blocked (development builds of 1.6.0 only) | `oauth_client_id` | `client_id` |
+| Failed sign-ins | `identifier`: the typed email or username | `identifier_hash`: a keyed hash of it |
+| API key and grant imports (development builds of 1.6.0 only) | `api_key_public_id` | `key_public_id` |
+| Entries written outside an HTTP request | `ip` and `user_agent` | neither |
 
 - **More entries are kept.** The purge keeps the newest 10,000 entries of each log even past 365 days, and the `auth`, `security`, `access` and `api-keys` logs for at least 730 days. To delete by age only, set **Latest entries kept per log** to 0 in **Settings → General → Activity log retention**.
 - **Old entries lose their visitor details, and this cannot be undone.** Entries that **Latest entries kept per log** keeps lose the IP address, user agent and sign-in identifier once older than both the maximum age and 730 days. The first daily purge after the upgrade (03:00 UTC) already does it. Entries under a legal hold are not touched. To keep the details, set `AUDIT_KEEP_VISITOR_DETAILS=true` in the environment before you upgrade (with Docker, in the `.env` of the Compose file). Only a database backup from before that purge brings them back.
@@ -273,6 +273,7 @@ off. The fleet drift check wants registration removed from Fortify; Externa
 documents a temporary `fortify-registration` divergence and removes public
 registration in favour of invitations in **2.0** (review by 2027-06-01).
 
+
 ### Reverse proxy trust on 1.5.x Docker installations
 
 The 1.5.x production examples suggested `TRUSTED_PROXIES=*`. If clients can
@@ -347,11 +348,11 @@ before the secret, a distinct `403` would tell any caller whether the token's
 public prefix exists. 1.6 therefore answers such a request exactly like an
 unknown key:
 
-| Surface                                        | 1.5.x                                                 | 1.6                                                                                                                                    |
-| ---------------------------------------------- | ----------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
-| REST and GraphQL                               | `403`, `error: ip_not_allowed`, no `WWW-Authenticate` | `401`, `{"message": "The API key is not valid.", "error": "invalid_token"}`, `WWW-Authenticate: Bearer error="invalid_token"`          |
-| MCP                                            | `403`, `error: ip_not_allowed`                        | `401`, same body, `WWW-Authenticate: Bearer realm="mcp", error="invalid_token"` (plus `resource_metadata` when remote MCP OAuth is on) |
-| Public API origin gate, token without `Origin` | `403 ip_not_allowed`                                  | `403 "Origin required or API key."`, as for an unknown key                                                                             |
+| Surface | 1.5.x | 1.6 |
+| --- | --- | --- |
+| REST and GraphQL | `403`, `error: ip_not_allowed`, no `WWW-Authenticate` | `401`, `{"message": "The API key is not valid.", "error": "invalid_token"}`, `WWW-Authenticate: Bearer error="invalid_token"` |
+| MCP | `403`, `error: ip_not_allowed` | `401`, same body, `WWW-Authenticate: Bearer realm="mcp", error="invalid_token"` (plus `resource_metadata` when remote MCP OAuth is on) |
+| Public API origin gate, token without `Origin` | `403 ip_not_allowed` | `403 "Origin required or API key."`, as for an unknown key |
 
 A request from an allowed address is unaffected. The allowlist check on a grant
 reached through a verified OAuth access token is unchanged.

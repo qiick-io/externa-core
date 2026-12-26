@@ -8,8 +8,7 @@ Upgrading to 1.6.0 goes through 1.5.11 or a later 1.5 patch: deploy it, restart 
 
 1. Back up first (`backup.md`): the database and `.env`.
 
-    The daily activity log purge (03:00 UTC) permanently removes the IP address, user agent and sign-in identifier from kept entries older than both the maximum age and 730 days. To keep them, set `AUDIT_KEEP_VISITOR_DETAILS=true` in the environment before the deployment. Older versions ignore it, so you can set it early. [Activity log](../activity-log.md#visitor-details-of-old-entries)
-
+   The daily activity log purge (03:00 UTC) permanently removes the IP address, user agent and sign-in identifier from kept entries older than both the maximum age and 730 days. To keep them, set `AUDIT_KEEP_VISITOR_DETAILS=true` in the environment before the deployment. Older versions ignore it, so you can set it early. [Activity log](../activity-log.md#visitor-details-of-old-entries)
 2. Stop serving requests: run `php artisan down`, or stop the web server and the queue workers. With Docker, stop the old app and worker containers. A new release can need its new tables from the first request ([1.6.0 does](../../UPGRADING.md#migrate-before-160-serves-requests)); step 4 ends maintenance mode.
 3. Put the new release in place (`git checkout vX.Y.Z` or the new image) and install its dependencies (`composer install --no-dev --optimize-autoloader`).
 4. Run the upgrade command: `php artisan externa:upgrade --force` (migrations, package checks, queue restart). Success is a **zero exit status** (product output varies, for example "Automated subset done"). The upgrade **clears** any on-disk config cache, runs against this release's files, then restarts the queue — it does **not** run `config:cache`.
