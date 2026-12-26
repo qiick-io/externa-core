@@ -1,6 +1,7 @@
 import { formRequestHeaders, jsonRequestHeaders } from '@/lib/csrf';
 import { assertOk, parseError } from '@/lib/http';
 import i18n from '@/lib/i18n';
+import { identityFetch } from '@/lib/identity-confirmation';
 import { normalizePaginated } from '@/lib/pagination';
 import type { LaravelPaginated } from '@/lib/pagination';
 import type { Paginated } from '@/types/admin';
@@ -391,7 +392,7 @@ export async function streamAiChat(
     let response: Response;
 
     try {
-        response = await fetch('/ai/chat', {
+        response = await identityFetch('/ai/chat', {
             method: 'POST',
             headers: {
                 ...jsonRequestHeaders(),
@@ -410,6 +411,15 @@ export async function streamAiChat(
             }),
         });
     } catch (error) {
+        if (
+            approvals.length > 0 &&
+            isAbortError(error) &&
+            !handlers.signal?.aborted
+        ) {
+            // Closing the identity dialog leaves the paused turn available to decide again.
+            throw error;
+        }
+
         if (isAbortError(error) || handlers.signal?.aborted) {
             /* ponytail: intentional abort — skip onDone so callers do not navigate/reload */
             return;
