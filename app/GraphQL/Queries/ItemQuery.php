@@ -55,9 +55,8 @@ final class ItemQuery
             $item = CollectionItem::query()
                 ->where('collection_id', $collection->id)
                 ->whereKey($args['id'])
+                ->with(app(UserRelationColumnService::class)->eagerLoads('userCreated', 'userUpdated'))
                 ->with([
-                    'userCreated:'.app(UserRelationColumnService::class)->selectList(),
-                    'userUpdated:'.app(UserRelationColumnService::class)->selectList(),
                     'collection' => fn ($q) => $q->with(['fields' => fn ($fq) => $fq->ordered()]),
                 ])
                 ->first();

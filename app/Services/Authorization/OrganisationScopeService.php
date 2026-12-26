@@ -7,9 +7,11 @@ namespace App\Services\Authorization;
 use App\Models\Activity;
 use App\Models\Organisation;
 use App\Models\User;
+use App\Services\Api\UserRelationColumnService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
+use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Exists;
 use Qiick\Access\Contracts\TeamContextContract;
@@ -20,12 +22,45 @@ final class OrganisationScopeService implements OrganisationResolverContract
 {
     public function __construct(private readonly EffectivePermissionResolverService $permissions) {}
 
-    /** A pre-expansion model belongs to the single installation boundary. */
+    /**
+     * A user without a membership belongs to the default organisation: an older release can still
+     * create users while the upgrade runs.
+     *
+     * shortcut: one organisation per user, until members can switch between organisations.
+     */
     public function organisation(User $user): string
     {
-        $stored = $user->getAttributes()['organisation_id'] ?? null;
+        if (! app(UserRelationColumnService::class)->hasMembershipTable()) {
+            return Organisation::DEFAULT_ID;
+        }
 
-        return is_string($stored) ? $stored : Organisation::DEFAULT_ID;
+        $user->loadMissing('organisations');
+
+        return $user->organisations->first()->id ?? Organisation::DEFAULT_ID;
+    }
+
+    /**
+     * Limit a query on the users table to one organisation, with the same default as organisation().
+     *
+     * @param  Builder<User>|QueryBuilder  $users
+     */
+    public function whereMember(Builder|QueryBuilder $users, string $organisation): void
+    {
+        $users->where(function (Builder|QueryBuilder $boundary) use ($organisation): void {
+            $boundary->whereExists(fn (QueryBuilder $membership) => $membership->from('organisation_user')
+                ->whereColumn('organisation_user.user_id', 'users.id')
+                ->where('organisation_user.organisation_id', $organisation));
+
+            if ($organisation === Organisation::DEFAULT_ID) {
+                $boundary->orWhereNotExists(fn (QueryBuilder $membership) => $membership->from('organisation_user')
+                    ->whereColumn('organisation_user.user_id', 'users.id'));
+            }
+        });
+    }
+
+    public function userExistsInOrganisation(string $organisation): Exists
+    {
+        return Rule::exists('users', 'id')->where(fn (QueryBuilder $users) => $this->whereMember($users, $organisation));
     }
 
     public function canAccess(?User $viewer, ?string $organisation): bool
@@ -77,13 +112,24 @@ final class OrganisationScopeService implements OrganisationResolverContract
      */
     public function restrict(Builder $records, ?User $viewer): Builder
     {
-        $column = $records->getModel()->qualifyColumn('organisation_id');
+        $model = $records->getModel();
+        $column = $model->qualifyColumn('organisation_id');
 
         if ($viewer === null) {
-            return $records->whereNull($column)->whereNotNull($column);
+            return $records->whereKey([]);
         }
 
-        return $this->permissions->isSuperAdmin($viewer) ? $records : $records->where($column, $this->organisation($viewer));
+        if ($this->permissions->isSuperAdmin($viewer)) {
+            return $records;
+        }
+
+        if ($model instanceof User) {
+            $this->whereMember($records->getQuery(), $this->organisation($viewer));
+
+            return $records;
+        }
+
+        return $records->where($column, $this->organisation($viewer));
     }
 
     /** @return Builder<Activity> */
@@ -100,9 +146,13 @@ final class OrganisationScopeService implements OrganisationResolverContract
     /** The subject decides where a cross-organisation administrator's write is recorded. */
     public function resolve(?Model $subject, ?Model $causer): string
     {
-        return $subject?->getAttributes()['organisation_id']
-            ?? $causer?->getAttributes()['organisation_id']
-            ?? app(TeamContextContract::class)->currentId()
-            ?? Organisation::DEFAULT_ID;
+        return $this->recordOrganisation($subject)
+            ?? $this->recordOrganisation($causer)
+            ?? (string) (app(TeamContextContract::class)->currentId() ?? Organisation::DEFAULT_ID);
+    }
+
+    private function recordOrganisation(?Model $record): ?string
+    {
+        return $record instanceof User ? $this->organisation($record) : ($record?->getAttributes()['organisation_id'] ?? null);
     }
 }

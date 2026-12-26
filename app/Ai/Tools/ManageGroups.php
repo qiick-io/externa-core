@@ -410,7 +410,7 @@ class ManageGroups implements Approvable, ClassifiesToolActionsContract, Tool
             return 'Error: user_ids_json must contain only integer user ids.';
         }
 
-        $found = User::query()->when($group->organisation_id !== null, fn (Builder $users) => $users->where('organisation_id', $group->organisation_id))->whereIn('id', $ids->all())->pluck('id');
+        $found = User::query()->when($group->organisation_id !== null, fn (Builder $users) => app(OrganisationScopeService::class)->whereMember($users, $group->organisation_id))->whereIn('id', $ids->all())->pluck('id');
 
         if ($found->count() !== $ids->count()) {
             return 'Error: One or more user ids are invalid.';
