@@ -10,7 +10,11 @@ namespace Qiick\Standards\Conformance\Support;
  * A product may skip a check only with:
  * `{ "C12": { "reason": "...", "decision": "knowledge/decisions/...", "review_by": "YYYY-MM-DD" } }`
  *
- * Registry-item divergences stay string reasons and are ignored here.
+ * An optional `"engines": ["mysql"]` limits the exception to the engines that need it
+ * (`mysql` covers MariaDB); the check runs as usual on the others.
+ *
+ * Registry-item divergences stay string reasons, and other checks read objects such as
+ * `fortify-registration`. Only `C` ids belong to this suite; the rest is ignored here.
  */
 final class DivergenceGate
 {
@@ -27,7 +31,7 @@ final class DivergenceGate
     /**
      * @param list<string> $knownCheckIds
      */
-    public static function fromBasePath(string $basePath, array $knownCheckIds, ?\DateTimeImmutable $today = null): self
+    public static function fromBasePath(string $basePath, array $knownCheckIds, ?\DateTimeImmutable $today = null, ?string $driver = null): self
     {
         $path = $basePath.'/qiick-standards.json';
         $divergences = [];
@@ -37,8 +41,7 @@ final class DivergenceGate
             $decoded = json_decode((string) file_get_contents($path), true, 512, JSON_THROW_ON_ERROR);
 
             foreach ($decoded['divergences'] ?? [] as $key => $value) {
-                if (! is_array($value)) {
-                    // Registry coverage keeps string reasons; skip those here.
+                if (! is_array($value) || preg_match('/^C\d+$/', (string) $key) !== 1) {
                     continue;
                 }
 
@@ -56,6 +59,16 @@ final class DivergenceGate
 
                 if (! is_string($reviewBy) || ! preg_match('/^\d{4}-\d{2}-\d{2}$/', $reviewBy)) {
                     throw new \RuntimeException("Divergence \"{$key}\" needs review_by as YYYY-MM-DD.");
+                }
+
+                $engines = $value['engines'] ?? null;
+
+                if ($engines !== null && (! is_array($engines) || $engines === [] || array_diff($engines, ['mysql', 'pgsql']) !== [])) {
+                    throw new \RuntimeException("Divergence \"{$key}\" engines must list mysql, pgsql or both.");
+                }
+
+                if ($engines !== null && $driver !== null && ! in_array($driver === 'mariadb' ? 'mysql' : $driver, $engines, true)) {
+                    continue;
                 }
 
                 $divergences[$key] = [

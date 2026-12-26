@@ -8,6 +8,7 @@ use App\Models\AiChatAttachment;
 use App\Models\CollectionItemChatAttachment;
 use App\Models\CollectionItemChatMessage;
 use App\Models\User;
+use App\Notifications\ApiKeyExpiringNotification;
 use App\Notifications\ItemApprovalNotification;
 use App\Notifications\ItemChatNotification;
 use App\Services\Chat\ChatAttachmentUploadService;
@@ -21,7 +22,8 @@ final readonly class EraseUserContentAction
 {
     public function __construct(private ChatAttachmentUploadService $uploads) {}
 
-    public function execute(int $userId, string $userPublicId, string $morphClass): int
+    /** @param  list<int>  $apiKeyIds */
+    public function execute(int $userId, string $userPublicId, string $morphClass, array $apiKeyIds): int
     {
         $messages = CollectionItemChatMessage::withTrashed()->where('user_id', $userId);
         $attachments = CollectionItemChatAttachment::query()->where(fn ($query) => $query
@@ -58,7 +60,7 @@ final readonly class EraseUserContentAction
             ->delete();
         $conversations->delete();
         DB::table('notifications')->where('notifiable_type', $morphClass)->where('notifiable_id', $userId)->delete();
-        $this->deleteNotificationsCausedBy($userId, $userPublicId);
+        $this->deleteNotificationsCausedBy($userId, $userPublicId, $apiKeyIds);
 
         return $messages->forceDelete();
     }
@@ -83,9 +85,12 @@ final readonly class EraseUserContentAction
 
     /**
      * Other people's notifications quote the person: the name with the text of a chat message, or
-     * the name with the note of an approval decision.
+     * the name with the note of an approval decision. The expiry notice of a key goes to the person
+     * who issued it, with the name and prefix of the key.
+     *
+     * @param  list<int>  $apiKeyIds
      */
-    private function deleteNotificationsCausedBy(int $userId, string $userPublicId): void
+    private function deleteNotificationsCausedBy(int $userId, string $userPublicId, array $apiKeyIds): void
     {
         $messageIds = CollectionItemChatMessage::withTrashed()->where('user_id', $userId)->pluck('id')->flip();
         $name = trim((string) User::withTrashed()->find($userId)?->name);
@@ -93,14 +98,18 @@ final readonly class EraseUserContentAction
         $namePattern = $name === '' ? null : '/(?<![\p{L}\p{N}])'.preg_quote($name, '/').'(?![\p{L}\p{N}])/u';
 
         DB::table('notifications')
-            ->whereIn('type', [ItemChatNotification::class, ItemApprovalNotification::class])
+            ->whereIn('type', [ItemChatNotification::class, ItemApprovalNotification::class, ApiKeyExpiringNotification::class])
             ->select(['id', 'type', 'data'])
-            ->chunkById(500, function (Collection $notifications) use ($messageIds, $userPublicId, $namePattern): void {
-                $causedByPerson = $notifications->filter(function (stdClass $notification) use ($messageIds, $userPublicId, $namePattern): bool {
+            ->chunkById(500, function (Collection $notifications) use ($messageIds, $userPublicId, $apiKeyIds, $namePattern): void {
+                $causedByPerson = $notifications->filter(function (stdClass $notification) use ($messageIds, $userPublicId, $apiKeyIds, $namePattern): bool {
                     $data = json_decode((string) $notification->data, true);
 
                     if ($notification->type === ItemChatNotification::class) {
                         return $messageIds->has($data['message_id'] ?? 0);
+                    }
+
+                    if ($notification->type === ApiKeyExpiringNotification::class) {
+                        return in_array($data['api_key_id'] ?? null, $apiKeyIds, true);
                     }
 
                     return isset($data['actor_public_id'])

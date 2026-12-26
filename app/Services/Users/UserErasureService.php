@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services\Users;
 
 use App\Actions\Users\EraseUserActivityAction;
+use App\Actions\Users\EraseUserApiKeysAction;
 use App\Actions\Users\EraseUserContentAction;
 use App\Models\Activity;
 use App\Models\ApiKey;
@@ -27,7 +28,8 @@ use Throwable;
  * Persist each account erasure step so an interrupted request can resume by case ID. A case stays
  * `held` while a legal hold keeps some of the person's activity; the scheduler resumes it daily.
  *
- * @phpstan-type ErasureSubject array{userId: int, userPublicId: string, morphClass: string, publicIds: list<string>, identifiers: list<string>, ownedValues?: list<array{value: string, since: string}>, lastActivityId?: int}
+ * @phpstan-type ErasedApiKey array{id: int, uuid: string, newUuid: string, prefix: string}
+ * @phpstan-type ErasureSubject array{userId: int, userPublicId: string, morphClass: string, publicIds: list<string>, identifiers: list<string>, apiKeys?: list<ErasedApiKey>, ownedValues?: list<array{value: string, since: string}>, lastActivityId?: int}
  */
 final readonly class UserErasureService
 {
@@ -36,6 +38,7 @@ final readonly class UserErasureService
         private OidcBreakGlassContinuityService $breakGlass,
         private AccessEraser $access,
         private OidcEraser $oidc,
+        private EraseUserApiKeysAction $apiKeys,
         private EraseUserContentAction $content,
         private EraseUserActivityAction $activity,
         private UserIdentifierDatesService $identifierDates,
@@ -112,13 +115,16 @@ final readonly class UserErasureService
             ->increment('attempts', extra: ['status' => $isHeld ? ErasureRequest::STATUS_HELD : 'running', 'last_error_code' => null]);
 
         try {
-            $this->step($caseId, 'credentials', function (array $subject): int {
+            $this->step($caseId, 'credentials', function (array $subject, ErasureRequest $case): int {
+                $apiKeys = $this->apiKeys->execute($subject['userId']);
+                // The audit step needs the old identifiers to find them in the activity log.
+                $case->subject = [...$subject, 'apiKeys' => $apiKeys];
                 $tokens = DB::table('oauth_access_tokens')->where('user_id', $subject['userId']);
                 DB::table('oauth_refresh_tokens')->whereIn('access_token_id', (clone $tokens)->select('id'))->delete();
                 DB::table('oauth_auth_codes')->where('user_id', $subject['userId'])->delete();
                 DB::table('password_reset_tokens')->where('email', $subject['identifiers'][0])->delete();
 
-                return $tokens->delete() + ApiKey::query()->where('owner_id', $subject['userId'])->delete();
+                return $tokens->delete() + count($apiKeys);
             });
             $this->step($caseId, 'oidc', fn (array $subject): int => $this->oidc->erase(
                 (string) $subject['userId'],
@@ -127,7 +133,9 @@ final readonly class UserErasureService
                 $subject['publicIds'],
                 $subject['identifiers'],
             )->changed());
-            $this->step($caseId, 'content', fn (array $subject): int => $this->content->execute($subject['userId'], $subject['userPublicId'], $subject['morphClass']));
+            $this->step($caseId, 'content', fn (array $subject): int => $this->content->execute(
+                $subject['userId'], $subject['userPublicId'], $subject['morphClass'], array_column($subject['apiKeys'] ?? [], 'id'),
+            ));
             $this->step($caseId, 'access', function (array $subject, ErasureRequest $case): int {
                 // This step frees the email and username, so what the person owned is known only now.
                 $case->subject = [...$subject, ...$this->ownedValues($subject['userId'])];
