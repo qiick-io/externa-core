@@ -21,6 +21,7 @@ import {
     TableRow,
 } from '@/components/ui/table';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
+import { formatDateTime } from '@/lib/format';
 import type { AdminActivityLogRow, Paginated } from '@/types';
 
 /**
@@ -58,7 +59,7 @@ export function ItemActivityPanel({
                         </dt>
                         <dd>
                             {item.created_at
-                                ? new Date(item.created_at).toLocaleString()
+                                ? formatDateTime(item.created_at)
                                 : '—'}
                         </dd>
                     </div>
@@ -68,7 +69,7 @@ export function ItemActivityPanel({
                         </dt>
                         <dd>
                             {item.updated_at
-                                ? new Date(item.updated_at).toLocaleString()
+                                ? formatDateTime(item.updated_at)
                                 : '—'}
                         </dd>
                     </div>
@@ -118,9 +119,7 @@ export function ItemActivityPanel({
                                 <TableRow key={row.id}>
                                     <TableCell className="text-sm whitespace-nowrap tabular-nums">
                                         {row.created_at
-                                            ? new Date(
-                                                  row.created_at,
-                                              ).toLocaleString()
+                                            ? formatDateTime(row.created_at)
                                             : '—'}
                                     </TableCell>
                                     <TableCell>

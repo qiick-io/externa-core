@@ -26,6 +26,7 @@ import {
     TableHeader,
     TableRow,
 } from '@/components/ui/table';
+import { formatNumber } from '@/lib/format';
 
 /**
  * Overview insights row: items per collection, activity over the last seven days and the
@@ -83,7 +84,7 @@ export function DashboardInsightsSection({
                                             />
                                         </TableCell>
                                         <TableCell className="text-right tabular-nums">
-                                            {row.items_count.toLocaleString()}
+                                            {formatNumber(row.items_count)}
                                         </TableCell>
                                     </TableRow>
                                 ))}
