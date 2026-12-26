@@ -13,6 +13,7 @@ use App\Models\CollectionPermission;
 use App\Models\Organisation;
 use App\Models\User;
 use App\Services\Authorization\EffectivePermissionResolverService;
+use App\Services\Authorization\OrganisationScopeService;
 use Illuminate\Database\Eloquent\Collection as ModelCollection;
 
 /** Finds the key-role permissions that depended on the released Spatie-only owner fallback. */
@@ -33,7 +34,7 @@ final readonly class LegacyApiKeyCollectionGrantsService
         }
 
         $organisation = $key->getRawOriginal('organisation_id') ?? Organisation::DEFAULT_ID;
-        if ($organisation !== ($owner->getRawOriginal('organisation_id') ?? Organisation::DEFAULT_ID)
+        if ($organisation !== app(OrganisationScopeService::class)->organisation($owner)
             || $organisation !== ($key->role->getRawOriginal('organisation_id') ?? Organisation::DEFAULT_ID)) {
             return new ModelCollection;
         }

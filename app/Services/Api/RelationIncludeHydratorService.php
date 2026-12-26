@@ -249,12 +249,10 @@ class RelationIncludeHydratorService
         $collections = $missingByCollection === [] ? [] : Collection::query()->whereKey(array_keys($missingByCollection))->get();
         $locale = $this->resolveLocale($request);
         foreach ($collections as $relatedCollection) {
-            $userSelect = $this->userRelationColumns->selectList();
             $query = CollectionItem::query()
                 ->whereIn('id', array_keys($missingByCollection[$relatedCollection->id]))
+                ->with($this->userRelationColumns->eagerLoads('userCreated', 'userUpdated'))
                 ->with([
-                    'userCreated:'.$userSelect,
-                    'userUpdated:'.$userSelect,
                     'collection' => fn ($q) => $q->with(['fields' => fn ($fq) => $fq->ordered()]),
                 ]);
             if (! $this->readPerimeter->isEnabled()) {

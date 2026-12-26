@@ -215,15 +215,15 @@ class ManageUsers implements Approvable, ClassifiesToolActionsContract, Tool
 
         $user = null;
         $roleError = $this->committedUnlessError(function () use (&$user, $request, $firstName, $email, $username, $actor): ?string {
-            $user = User::query()->forceCreate([
+            $organisations = app(OrganisationScopeService::class);
+            $user = $organisations->runInOrganisation($organisations->organisation($actor), fn (): User => User::query()->forceCreate([
                 'first_name' => $firstName,
                 'last_name' => trim((string) $request->string('last_name')) ?: null,
                 'email' => $email,
                 'username' => $username,
                 'password' => null,
                 'is_active' => $request->has('is_active') ? $request->boolean('is_active') : true,
-                'organisation_id' => app(OrganisationScopeService::class)->organisation($actor),
-            ]);
+            ]));
 
             return $this->syncRoles($user, $request);
         });

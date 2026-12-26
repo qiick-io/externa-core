@@ -66,11 +66,9 @@ class CollectionItemFormPropsService
     public function editProps(Request $request, Collection $collection, CollectionItem $item, int $activityPerPage): array
     {
         $collection->load(['fields' => fn ($q) => $q->ordered()]);
-        $userSelect = app(UserRelationColumnService::class)->selectList();
         $item->load([
             'fieldValues',
-            'userCreated:'.$userSelect,
-            'userUpdated:'.$userSelect,
+            ...app(UserRelationColumnService::class)->eagerLoads('userCreated', 'userUpdated'),
             'collection.fields',
         ]);
 

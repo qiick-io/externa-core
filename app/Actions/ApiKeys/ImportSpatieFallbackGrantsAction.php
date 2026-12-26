@@ -148,7 +148,7 @@ final readonly class ImportSpatieFallbackGrantsAction
         $organisation = $key->organisation_id ?? ReleasedAccessDefaults::ORGANISATION_ID;
 
         if ($authority['isSuperAdmin'] || ! in_array('can-show-collections', $authority['permissionNames'], true)
-            || $organisation !== ($owner->organisation_id ?? ReleasedAccessDefaults::ORGANISATION_ID)
+            || $organisation !== (DB::table('organisation_user')->where('user_id', $owner->id)->value('organisation_id') ?? ReleasedAccessDefaults::ORGANISATION_ID)
             || $organisation !== ($role->organisation_id ?? ReleasedAccessDefaults::ORGANISATION_ID)
             || DB::table('collection_permissions')->whereIn('role_id', $authority['roleIds'])->where('allowed', true)->exists()) {
             return collect();

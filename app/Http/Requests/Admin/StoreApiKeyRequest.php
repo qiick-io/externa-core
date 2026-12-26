@@ -72,7 +72,7 @@ class StoreApiKeyRequest extends FormRequest
             'owner_id' => [
                 'nullable',
                 'integer',
-                $organisations->existsInOrganisation('users', $organisation)->where(fn ($query) => $query
+                $organisations->userExistsInOrganisation($organisation)->where(fn ($query) => $query
                     ->where('is_active', true)
                     ->whereNotNull('email_verified_at')
                     ->whereNull('deleted_at')),
