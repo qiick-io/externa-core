@@ -137,6 +137,9 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
+        // A published or cached package setting cannot enable legacy reads outside the one-time upgrade.
+        config(['outbound.encryption.should_accept_legacy' => false]);
+
         $this->app->extend(WorkCommand::class, fn (): WorkCommand => new ResilientQueueWorkCommand(
             $this->app->make('queue.worker'), $this->app->make('cache.store'),
         ));

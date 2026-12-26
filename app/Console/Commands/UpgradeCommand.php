@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Console\Commands;
 
+use App\Actions\Upgrade\ReencryptLegacyOutboundAction;
 use App\Services\Activity\ActivityRetentionService;
 use App\Services\Api\UserRelationColumnService;
 use App\Services\AppVersionService;
@@ -12,9 +13,12 @@ use App\Services\Settings\SettingsScopeRefService;
 use App\Services\Upgrade\UpgradeGitService;
 use App\Services\Users\UserIdentifierDatesService;
 use App\Traits\EnsuresFreshConfigurationForUpgradeTrait;
+use Illuminate\Cache\DatabaseStore;
+use Illuminate\Cache\RedisStore;
 use Illuminate\Console\Command;
 use Illuminate\Contracts\Process\ProcessResult;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Redis;
 use Illuminate\Support\Facades\Schema;
 use Symfony\Component\Console\Attribute\AsCommand;
@@ -43,6 +47,7 @@ class UpgradeCommand extends Command
         {--no-migrate : Skip php artisan migrate --force}
         {--no-permissions : Skip permissions:sync}
         {--prune-permissions : Pass --prune to permissions:sync}
+        {--reencrypt-legacy-outbound : Re-encrypt custom Outbound rows once while in maintenance mode}
         {--sync-upstream= : Opt-in: fetch official upstream and merge a release tag (e.g. v1.0.0). WARNING: may overwrite customized files}
         {--dry-run : With --sync-upstream: list files that would change; do not merge or migrate}
         {--yes : Skip confirmation when applying --sync-upstream}';
@@ -99,7 +104,21 @@ class UpgradeCommand extends Command
             return $exitCode;
         }
 
+        $shouldReencryptLegacyOutbound = (bool) $this->option('reencrypt-legacy-outbound');
+        if ($shouldReencryptLegacyOutbound && ! app()->isDownForMaintenance()) {
+            $this->error('Stop web traffic and workers and put the application into maintenance mode before re-encrypting legacy Outbound rows.');
+
+            return self::FAILURE;
+        }
+
         // Before the first migration, so a failure here leaves the database as it was.
+        $cacheStore = Cache::getStore();
+        if (! $cacheStore instanceof DatabaseStore && ! $cacheStore instanceof RedisStore) {
+            $this->error('No migration was applied. Outbound requires a database or Redis cache. Set CACHE_STORE to database or redis before upgrading.');
+
+            return self::FAILURE;
+        }
+
         if (! app(ActivityRetentionService::class)->hasSharedLock()) {
             $this->error('No migration was applied. The activity log purge needs a cache store with shared locks: set CACHE_STORE to redis or database and check its connection.');
 
@@ -129,7 +148,9 @@ class UpgradeCommand extends Command
         }
 
         $this->info('Clearing caches…');
-        $this->call('optimize:clear');
+        // The default cache can share the maintenance store, even under a different store name.
+        $hasCachedMaintenance = config('app.maintenance.driver') === 'cache' && app()->isDownForMaintenance();
+        $this->call('optimize:clear', $hasCachedMaintenance ? ['--except' => 'cache'] : []);
         // optimize:clear leaves Lighthouse's schema file; a stale one hides new GraphQL arguments and fields.
         if (array_key_exists('lighthouse:clear-cache', Artisan::all())) {
             $this->call('lighthouse:clear-cache');
@@ -139,6 +160,18 @@ class UpgradeCommand extends Command
 
         if ($this->call('audit:check') !== self::SUCCESS) {
             return self::FAILURE;
+        }
+
+        $exitCode = $shouldReencryptLegacyOutbound
+            ? app(ReencryptLegacyOutboundAction::class)->execute($this->output)
+            : $this->call('outbound:check');
+        if ($exitCode !== self::SUCCESS) {
+            return $exitCode;
+        }
+
+        if (! $this->option('no-migrate') && ! $shouldReencryptLegacyOutbound) {
+            $this->info('Bringing the application back up…');
+            $this->call('up');
         }
 
         // Signal queue workers after upgrade steps. Do not rebuild config:cache here —
@@ -172,6 +205,7 @@ class UpgradeCommand extends Command
             'no-migrate',
             'no-permissions',
             'prune-permissions',
+            'reencrypt-legacy-outbound',
             'yes',
         ];
     }
@@ -457,14 +491,16 @@ class UpgradeCommand extends Command
 
     /**
      * Maintenance around migrate: queue restart before (stop old workers) and after, Horizon
-     * terminate when Redis is up, then `up`. On migrate failure the app stays DOWN.
+     * terminate when Redis is up. The app stays down until the upgrade checks pass.
      *
      * @return self::SUCCESS|self::FAILURE
      */
     private function runMigrateUnderMaintenance(): int
     {
         $this->info('Putting the application into maintenance mode…');
-        $this->call('down', ['--retry' => 60]);
+        if ($this->call('down', ['--retry' => 60]) !== self::SUCCESS) {
+            return self::FAILURE;
+        }
 
         $this->info('Restarting queue workers (before migrate)…');
         $this->call('queue:restart');
@@ -503,9 +539,6 @@ class UpgradeCommand extends Command
                 $this->warn('horizon:terminate skipped: '.$horizonException->getMessage());
             }
         }
-
-        $this->info('Bringing the application back up…');
-        $this->call('up');
 
         return self::SUCCESS;
     }

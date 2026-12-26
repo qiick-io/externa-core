@@ -160,6 +160,13 @@ function useSharedLockStore(): void
     config(['cache.default' => 'file', 'cache.stores.file.path' => $directory, 'cache.stores.file.lock_path' => $directory]);
 }
 
+/** Outbound's deploy check needs a store with atomic, owner-checked lock release. */
+function useDatabaseCacheStore(): void
+{
+    config(['cache.default' => 'database']);
+    app()->forgetInstance('cache.store');
+}
+
 function publicRole(): Role
 {
     return Role::query()->where('name', RoleEnum::Public->value)->firstOrFail();
