@@ -177,6 +177,15 @@ class InstallCommand extends Command
         $username = text('DB_USERNAME', default: 'root', required: true);
         $password = text('DB_PASSWORD', default: '');
 
+        // Migrate and seed read the booted config, which still has the values from before these answers (#796).
+        config([
+            'database.connections.'.$db.'.host' => $host,
+            'database.connections.'.$db.'.port' => $port,
+            'database.connections.'.$db.'.database' => $database,
+            'database.connections.'.$db.'.username' => $username,
+            'database.connections.'.$db.'.password' => $password,
+        ]);
+
         $env = $this->setEnv($env, 'DB_HOST', $host);
         $env = $this->setEnv($env, 'DB_PORT', $port);
         $env = $this->setEnv($env, 'DB_DATABASE', $database);

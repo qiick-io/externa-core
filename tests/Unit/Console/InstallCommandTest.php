@@ -10,9 +10,11 @@ declare(strict_types=1);
 use App\Console\Commands\InstallCommand;
 use Illuminate\Contracts\Console\Kernel;
 use Illuminate\Encryption\Encrypter;
+use Illuminate\Process\PendingProcess;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use Illuminate\Testing\PendingCommand;
@@ -156,6 +158,43 @@ it('is safely re-runnable with --force', function () {
     }
 });
 
+it('migrates and seeds the database the operator names', function (string $driver, string $port): void {
+    [$envPath, $envBackup, $sqlite, $sqliteBackup, $originalDefault] = beginInstallFixtures();
+    $originalConnection = config('database.connections.'.$driver);
+    Process::fake();
+
+    try {
+        expectInstallQuestions(shouldSeed: true, database: $driver)
+            ->expectsQuestion('DB_HOST', 'db.internal')
+            ->expectsQuestion('DB_PORT', $port)
+            ->expectsQuestion('DB_DATABASE', 'chosen_database')
+            ->expectsQuestion('DB_USERNAME', 'chosen_user')
+            ->expectsQuestion('DB_PASSWORD', 'chosen password')
+            ->assertSuccessful();
+
+        foreach (['migrate', 'db:seed'] as $artisanCommand) {
+            Process::assertRan(fn (PendingProcess $process): bool => in_array($artisanCommand, (array) $process->command, true)
+                && array_intersect_key($process->environment, array_flip(['DB_CONNECTION', 'DB_HOST', 'DB_PORT', 'DB_DATABASE', 'DB_USERNAME', 'DB_PASSWORD'])) === [
+                    'DB_CONNECTION' => $driver,
+                    'DB_HOST' => 'db.internal',
+                    'DB_PORT' => $port,
+                    'DB_DATABASE' => 'chosen_database',
+                    'DB_USERNAME' => 'chosen_user',
+                    'DB_PASSWORD' => 'chosen password',
+                ]);
+        }
+
+        expect(File::get($envPath))->toMatch('/^DB_DATABASE=chosen_database$/m');
+    } finally {
+        config(['database.connections.'.$driver => $originalConnection]);
+        restoreInstallFixtures($envPath, $envBackup, $sqlite, $sqliteBackup, $originalDefault);
+    }
+})->with([
+    'MySQL' => ['mysql', '3306'],
+    'MariaDB' => ['mariadb', '3306'],
+    'PostgreSQL' => ['pgsql', '5432'],
+]);
+
 /**
  * @return array{0: string, 1: string|null, 2: string, 3: string|null, 4: string}
  */
@@ -185,7 +224,7 @@ function beginInstallFixtures(): array
     ];
 }
 
-function expectInstallQuestions(bool $shouldSeed = false): PendingCommand
+function expectInstallQuestions(bool $shouldSeed = false, string $database = 'sqlite'): PendingCommand
 {
     $databaseOptions = [
         'sqlite' => 'SQLite (local default)',
@@ -206,7 +245,7 @@ function expectInstallQuestions(bool $shouldSeed = false): PendingCommand
     ])
         ->expectsQuestion('APP_NAME', 'Externa')
         ->expectsQuestion('APP_URL', 'http://localhost')
-        ->expectsChoice('Database', 'sqlite', $databaseOptions)
+        ->expectsChoice('Database', $database, $databaseOptions)
         ->expectsChoice('Queue / broadcast profile', 'minimal', $stackOptions);
 
     if ($shouldSeed) {
