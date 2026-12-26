@@ -5,9 +5,9 @@ extra warning gets a short section here; the full upgrade steps stay in `CHANGEL
 
 ## 1.6.0 (Unreleased)
 
-### Assistant approval for user and group changes
+### Assistant approval for user, group and role changes
 
-If you enabled destructive assistant tools, confirm your identity when you approve a user or group change in chat. You can still reject the proposed change from the conversation.
+If you enabled destructive assistant tools, confirm your identity when you approve a user, group or role change in chat. You can still reject the proposed change from the conversation.
 
 ### CSV exports (GHSA-w464-5xjw-gqcv)
 

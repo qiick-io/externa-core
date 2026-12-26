@@ -16,6 +16,7 @@ use App\Ai\Tools\RollbackLastAiTurn;
 use App\Enums\FileTypeEnum;
 use App\Enums\PermissionEnum;
 use App\Models\File;
+use App\Models\Role;
 use App\Models\User;
 use App\Models\UserGroup;
 use Database\Seeders\PermissionSeeder;
@@ -356,19 +357,15 @@ test('paused turn the user moved past no longer offers approval', function () {
     ])->assertUnprocessable();
 });
 
-test('a user or group change needs browser identity confirmation before approval', function (bool $isUserChange, bool $isApproved): void {
-    $tool = $isUserChange ? 'ManageUsers' : 'ManageGroups';
+test('a security tool change needs browser identity confirmation before approval', function (string $tool, bool $isApproved): void {
     config(['ai.tools.write_enabled' => true, 'ai.tools.write_allow' => [$tool]]);
 
-    $actor = grantAiPermissions(User::factory()->create(), [
-        PermissionEnum::CanUseAi->value,
-        ...($isUserChange
-            ? [PermissionEnum::CanShowUsers->value, PermissionEnum::CanEditUsers->value]
-            : [PermissionEnum::CanShowGroups->value, PermissionEnum::CanEditGroups->value]),
-    ]);
-    $target = $isUserChange ? User::factory()->create() : UserGroup::factory()->create();
-    $nameField = $isUserChange ? 'first_name' : 'name';
-    $targetField = $isUserChange ? 'user_id' : 'group_id';
+    [$target, $targetField, $nameField, $permission] = match ($tool) {
+        'ManageUsers' => [User::factory()->create(), 'user_id', 'first_name', PermissionEnum::CanEditUsers],
+        'ManageGroups' => [UserGroup::factory()->create(), 'group_id', 'name', PermissionEnum::CanEditGroups],
+        'ManageRoles' => [Role::factory()->create(), 'role_id', 'name', PermissionEnum::CanEditRoles],
+    };
+    $actor = grantAiPermissions(User::factory()->create(), [PermissionEnum::CanUseAi->value, $permission->value]);
     $originalName = $target->getAttribute($nameField);
 
     AppAssistant::fake([
@@ -407,10 +404,12 @@ test('a user or group change needs browser identity confirmation before approval
     expect($this->postJson(route('ai.chat'), $payload)->assertOk()->streamedContent())->toContain('data: [DONE]');
     expect($target->refresh()->getAttribute($nameField))->toBe($isApproved ? 'Updated' : $originalName);
 })->with([
-    'confirm a user change' => [true, true],
-    'refuse a user change' => [true, false],
-    'confirm a group change' => [false, true],
-    'refuse a group change' => [false, false],
+    'confirm a user change' => ['ManageUsers', true],
+    'refuse a user change' => ['ManageUsers', false],
+    'confirm a group change' => ['ManageGroups', true],
+    'refuse a group change' => ['ManageGroups', false],
+    'confirm a role change' => ['ManageRoles', true],
+    'refuse a role change' => ['ManageRoles', false],
 ]);
 
 test('approval resume is rejected for foreign conversations', function () {

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services\Auth;
 
 use App\Models\User;
+use App\Services\Ai\AiToolRegistryService;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Crypt;
@@ -22,8 +23,6 @@ final class SensitiveIdentityActionService
     public const string ASSISTANT_APPROVAL_ROUTE = 'ai.chat';
 
     public const string CONFIRMED_ASSISTANT_CALLS = 'identity_confirmation.assistant_calls';
-
-    private const array ASSISTANT_TOOLS = ['ManageUsers', 'ManageGroups'];
 
     private const string ASSISTANT_ACTION = 'identity_confirmation.assistant_action';
 
@@ -109,7 +108,7 @@ final class SensitiveIdentityActionService
 
             $id = (string) ($call['id'] ?? '');
             $tool = (string) ($call['name'] ?? '');
-            if (! ($decisions[$id] ?? false) || ! in_array($tool, self::ASSISTANT_TOOLS, true)) {
+            if (! ($decisions[$id] ?? false) || ! in_array($tool, AiToolRegistryService::SECURITY_TOOL_NAMES, true)) {
                 continue;
             }
 
@@ -134,7 +133,7 @@ final class SensitiveIdentityActionService
     /** Refuse a different call if the assistant loads a newer pause while resuming. */
     public function canExecuteAssistantToolCall(Request $request, string $tool, ToolRequest $call): bool
     {
-        if (! $request->routeIs(self::ASSISTANT_APPROVAL_ROUTE) || ! in_array($tool, self::ASSISTANT_TOOLS, true)) {
+        if (! $request->routeIs(self::ASSISTANT_APPROVAL_ROUTE) || ! in_array($tool, AiToolRegistryService::SECURITY_TOOL_NAMES, true)) {
             return true;
         }
 
