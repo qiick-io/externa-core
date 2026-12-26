@@ -1,6 +1,10 @@
 <?php
 
+use App\Actions\ApiKeys\CreateApiKeyAction;
+use App\Actions\Mcp\GrantMcpClientAccessAction;
 use App\Data\Api\ApiAccessData;
+use App\Data\Api\ApiKeyData;
+use App\Data\Mcp\McpClientGrantData;
 use App\Enums\ApiKeyScopeEnum;
 use App\Enums\CollectionPermissionActionEnum;
 use App\Enums\FilePermissionActionEnum;
@@ -16,13 +20,16 @@ use App\Models\Role;
 use App\Models\User;
 use App\Services\Api\CollectionPermissionGuardService;
 use App\Services\Api\FilePermissionGuardService;
+use App\Services\Authorization\EffectivePermissionResolverService;
 use App\Services\Settings\ProjectSettingsService;
 use App\Services\Webhooks\OutboundWebhookTransportService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
+use Laravel\Passport\ClientRepository;
 use Pest\Browser\Playwright\Page;
 use Qiick\Outbound\Contracts\HostResolverContract;
 use Qiick\Outbound\Http\PinnedHttpClient;
@@ -552,4 +559,33 @@ function confirmBrowserIdentity(Page $page): void
     $page->locator($credentials.' input[autocomplete="current-password"]')->fill('password');
     $page->locator($credentials.' button[type="submit"]')->click();
     $page->locator($credentials)->waitFor(['state' => 'hidden']);
+}
+
+/**
+ * An API key and an OAuth grant of the person, issued the way the app issues them.
+ *
+ * @return array{key: ApiKey, token: string, grant: ApiKey}
+ */
+function issueKeyAndOAuthGrant(User $owner, Role $role, string $keyName): array
+{
+    $role->givePermissionTo(array_column(ApiKeyScopeEnum::CollectionsRead->requiredCreatorPermissions(), 'value'));
+    app(EffectivePermissionResolverService::class)->forget($owner);
+    $issued = app(CreateApiKeyAction::class)->execute(new ApiKeyData(
+        $keyName, $role->id, $owner->id, $owner, null, [ApiKeyScopeEnum::CollectionsRead], ['127.0.0.1', '192.0.2.1'], null, now()->addMonth()->toImmutable(),
+    ));
+    $client = app(ClientRepository::class)->createAuthorizationCodeGrantClient('Connector', ['https://client.example.test/callback'], false);
+    $grant = app(GrantMcpClientAccessAction::class)->execute(
+        new McpClientGrantData($owner, $client, 'https://client.example.test/callback', $role->id, [ApiKeyScopeEnum::CollectionsRead], null),
+    );
+
+    return ['key' => $issued->apiKey->refresh(), 'token' => $issued->plainTextKey, 'grant' => $grant->refresh()];
+}
+
+/** @return list<string> the tables with a row that holds the text */
+function tablesHolding(string $text): array
+{
+    return array_values(array_filter(
+        Schema::getTableListing(Schema::getCurrentSchemaListing(), schemaQualified: false),
+        fn (string $table): bool => str_contains((string) json_encode(DB::table($table)->get(), JSON_INVALID_UTF8_SUBSTITUTE | JSON_UNESCAPED_SLASHES), $text),
+    ));
 }
