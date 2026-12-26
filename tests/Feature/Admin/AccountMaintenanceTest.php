@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Actions\ApiKeys\RevokeApiKeyAction;
 use App\Enums\RoleEnum;
 use App\Models\Activity;
 use App\Models\ApiKey;
@@ -85,6 +86,60 @@ it('keeps the API keys of an erased account as revoked records without personal 
         ->and($otherKey->fresh()->makeVisible('key_hash')->toArray())->toEqual([...$otherBefore, 'created_by' => null]);
 
     $this->withoutVite()->actingAs($this->administrator)->get(route('api-keys.index'))->assertOk();
+});
+
+it('leaves no old identifier of an issued key or OAuth grant after an erasure', function (): void {
+    useSharedLockStore();
+    $member = User::factory()->create(['first_name' => 'Ada', 'last_name' => 'Lang']);
+    $role = Role::factory()->create();
+    $member->assignRole($role);
+    ['key' => $key, 'token' => $token, 'grant' => $grant] = issueKeyAndOAuthGrant($member, $role, 'Work laptop');
+    $otherKey = ApiKey::factory()->create(['name' => 'Partner site']);
+    $previousCeiling = $key->ceiling_principal_id;
+    $this->withToken($token)->getJson('/api/v1/collections')->assertOk();
+    // Entries of the administrator: the person neither caused them nor is their subject.
+    app(RevokeApiKeyAction::class)->execute($key, $this->administrator);
+    app(RevokeApiKeyAction::class)->execute($otherKey, $this->administrator);
+    activity('access')->causedBy($this->administrator)->withProperties(['key_public_id' => $key->uuid])->log('Key imported');
+    $oldTexts = [$key->uuid, $grant->uuid, 'Work laptop', '192.0.2.1'];
+    expect($key->ceiling_principal_id)->not->toBeNull()->and($grant->ceiling_principal_id)->not->toBeNull()
+        ->and(tablesHolding($key->uuid))->toContain('api_keys', 'principals', 'activity_log');
+
+    app(UserErasureService::class)->erase($member);
+
+    foreach ($oldTexts as $text) {
+        expect(tablesHolding($text))->toBe([], $text);
+    }
+
+    foreach ([$key, $grant] as $erased) {
+        // The prefix stays on the revoked row only.
+        expect(tablesHolding($erased->key_prefix))->toBe(['api_keys'])
+            ->and($erased->fresh()->revoked_at)->not->toBeNull()
+            ->and(tablesHolding($erased->fresh()->uuid))->toContain('principals', 'activity_log');
+    }
+
+    expect(tablesHolding('Partner site'))->toContain('api_keys', 'activity_log')
+        ->and(tablesHolding($otherKey->uuid))->toContain('api_keys', 'activity_log')
+        ->and($key->fresh()->ceiling_principal_id)->toBe($previousCeiling);
+    $this->travel(10)->minutes();
+    $this->artisan('audit:seal')->assertSuccessful();
+    $this->artisan('audit:verify')->assertSuccessful();
+});
+
+it('scrubs an entry about a key of an erased account once its legal hold ends', function (): void {
+    $member = User::factory()->create();
+    $key = ApiKey::factory()->create(['owner_id' => $member->id, 'name' => 'Work laptop']);
+    Activity::query()->toBase()->delete();
+    app(RevokeApiKeyAction::class)->execute($key, $this->administrator);
+    Activity::query()->toBase()->update(['retain_until' => now('UTC')->addDay()]);
+
+    app(UserErasureService::class)->erase($member);
+    expect(ErasureRequest::query()->sole()->status)->toBe('held')->and(tablesHolding('Work laptop'))->toBe(['activity_log']);
+
+    $this->travel(2)->days();
+    app(UserErasureService::class)->resumeHeld();
+    expect(ErasureRequest::query()->sole()->status)->toBe('completed')
+        ->and(tablesHolding('Work laptop'))->toBe([])->and(tablesHolding($key->key_prefix))->toBe(['api_keys']);
 });
 
 it('deletes notifications of other people that quote an erased account', function (): void {
