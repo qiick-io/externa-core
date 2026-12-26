@@ -97,7 +97,16 @@ Existing HTTP receiver URLs still work in 1.6.x and produce a deprecation warnin
 
 Externa 1.6.0 uses `qiick/laravel-outbound` 1.0.0-rc.6. It requires PHP 8.4 or newer for web, CLI and queue workers, accepts visible ASCII webhook IDs without spaces or dots, and uses the receiver's `Retry-After` when scheduling eligible retries. Externa's existing event IDs satisfy the ASCII requirement. Externa explicitly controls HTTPS policy and the private-host opt-in (`WEBHOOKS_HTTPS_ONLY`, `WEBHOOKS_ALLOW_PRIVATE_HOSTS`) and retains its own HKDF conversion for legacy text and hex secrets.
 
-Externa stores its webhook secrets in project settings and sends deliveries through its own queue job. A standard Externa upgrade needs only the usual `externa:upgrade` and worker restart. If custom code has written to the package's webhook tables, back up the database and retain `APP_KEY`, stop web traffic and workers, and deploy. Clear any cached configuration, then run `OUTBOUND_ACCEPT_LEGACY_ENCRYPTION=true php artisan outbound:reencrypt --dry-run` followed by `OUTBOUND_ACCEPT_LEGACY_ENCRYPTION=true php artisan outbound:reencrypt`. Set the variable only on these commands. Run `php artisan outbound:check` after re-encryption succeeds and before restarting workers. See the [package upgrade notes](https://github.com/qiick-io/laravel-outbound/blob/v1.0.0-rc.6/UPGRADING.md#to-100-rc6) and [GHSA-rhg7-5ff2-679h](https://github.com/qiick-io/laravel-outbound/security/advisories/GHSA-rhg7-5ff2-679h).
+Externa stores its webhook secrets in project settings and sends deliveries through its own queue job. A standard Externa upgrade uses `externa:upgrade` and a worker restart.
+
+If your custom integration has rows in the package's webhook tables from rc.5 or earlier, convert them once during the rc.6 upgrade:
+
+1. Stop web traffic and all queue, scheduler and delivery workers. Back up the database and keep `APP_KEY` available for restores.
+2. Deploy the new code and dependencies with workers still stopped. Configure a database or Redis cache for `outbound:check`. Run `php artisan down`, then `php artisan externa:upgrade --force --reencrypt-legacy-outbound`. Leave `OUTBOUND_ACCEPT_LEGACY_ENCRYPTION` unset.
+3. Wait for a zero exit status. Externa commits the conversion and its completion marker together only when `outbound:check` passes with legacy reads disabled. If conversion or verification fails, the transaction restores the previous rows. Fix the reported problem while the app stays down, then retry. For suspected tampering, follow the package's procedure for replacing affected configuration and deliveries.
+4. Rebuild the deployment caches, run `php artisan up` and restart the workers. Use the ordinary `externa:upgrade` on future deploys. After the first successful conversion, later upgrades refuse legacy rows even if the option is supplied again.
+
+After a successful conversion, rolling back to rc.5 or earlier requires restoring the pre-conversion database backup and its `APP_KEY` before starting old code or workers. See the [package upgrade notes](https://github.com/qiick-io/laravel-outbound/blob/v1.0.0-rc.6/UPGRADING.md#to-100-rc6) and [GHSA-rhg7-5ff2-679h](https://github.com/qiick-io/laravel-outbound/security/advisories/GHSA-rhg7-5ff2-679h).
 
 ### Email verification
 
@@ -116,7 +125,7 @@ Verify your mailbox before enrolling a passkey or an authenticator app. Verifyin
 - **Roles from the provider.** When a login has no readable role claim, the roles stay as before and the log has one warning.
 - **Internationalised domains.** An email address such as `anna@müller.example` can now sign in through SSO. A new account stores the ASCII form, `anna@xn--mller-kva.example`.
 - **Webhook, deploy-hook and Slack addresses.** More cloud metadata addresses are always refused, also with `WEBHOOKS_ALLOW_PRIVATE_HOSTS=true`. Without it, special-purpose networks such as the documentation ranges are refused too. Check the saved addresses in **Settings → Integrations**.
-- Rebuild the configuration cache and run `php artisan access:check`, `php artisan oidc:check` and `php artisan outbound:check`, then restart every web and queue process. Custom integrations with data in the outbound package's webhook tables must follow the re-encryption steps above before `outbound:check`.
+- Rebuild the configuration cache and run `php artisan access:check`, `php artisan oidc:check` and `php artisan outbound:check`, then restart every web and queue process. Custom integrations with legacy package rows must first use the one-time upgrade option above.
 
 ### Delegated administration
 

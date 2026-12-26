@@ -2,11 +2,16 @@
 
 declare(strict_types=1);
 
+use App\Actions\Upgrade\ReencryptLegacyOutboundAction;
 use App\Console\Commands\UpgradeCommand;
 use Illuminate\Contracts\Process\ProcessResult;
 use Illuminate\Process\PendingProcess;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Crypt;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Process;
+use Qiick\Outbound\Models\WebhookEndpoint;
+use Symfony\Component\Console\Output\BufferedOutput;
 
 /**
  * Parallel Pest workers share `storage/framework/down`. Keep maintenance in the
@@ -61,6 +66,82 @@ it('runs migrate and permissions sync with --force on production', function () {
         ->expectsOutputToContain('Automated subset done')
         ->assertSuccessful();
 });
+
+it('converts custom Outbound rows once and refuses a later legacy row on upgrade', function (): void {
+    config(['cache.default' => 'database']);
+    app()->forgetInstance('cache.store');
+    $endpoint = createLegacyOutboundEndpoint();
+    $legacyHeaders = $endpoint->getRawOriginal('headers');
+
+    $this->artisan(UpgradeCommand::class, [
+        '--force' => true,
+        '--reencrypt-legacy-outbound' => true,
+    ])->expectsOutputToContain('put the application into maintenance mode')->assertFailed();
+
+    $this->artisan('down')->assertSuccessful();
+    $output = new BufferedOutput;
+    $exitCode = Artisan::call(UpgradeCommand::class, [
+        '--force' => true,
+        '--no-permissions' => true,
+        '--reencrypt-legacy-outbound' => true,
+    ], $output);
+    expect($exitCode)->toBe(0, $output->fetch());
+
+    expect($endpoint->refresh()->getRawOriginal('headers'))->not->toBe($legacyHeaders)
+        ->and($endpoint->headers)->toBe(['X-Example' => 'saved'])
+        ->and(config('outbound.encryption.should_accept_legacy'))->toBeFalse()
+        ->and(app()->isDownForMaintenance())->toBeTrue();
+
+    $this->artisan('up')->assertSuccessful();
+    DB::table($endpoint->getTable())->where('id', $endpoint->id)->update(['headers' => $legacyHeaders]);
+
+    $this->artisan(UpgradeCommand::class, ['--force' => true, '--no-permissions' => true])
+        ->expectsOutputToContain('holds rows in a legacy encryption format, which are refused')
+        ->assertFailed();
+
+    expect(app()->isDownForMaintenance())->toBeTrue();
+
+    $this->artisan(UpgradeCommand::class, [
+        '--force' => true,
+        '--no-migrate' => true,
+        '--no-permissions' => true,
+        '--reencrypt-legacy-outbound' => true,
+    ])->expectsOutputToContain('holds rows in a legacy encryption format, which are refused')->assertFailed();
+
+    expect($endpoint->refresh()->getRawOriginal('headers'))->toBe($legacyHeaders)
+        ->and(config('outbound.encryption.should_accept_legacy'))->toBeFalse();
+});
+
+it('rolls back Outbound rows and the completion marker if the deploy check fails', function (): void {
+    config(['cache.default' => 'database']);
+    app()->forgetInstance('cache.store');
+    $endpoint = createLegacyOutboundEndpoint();
+    $legacyHeaders = $endpoint->getRawOriginal('headers');
+    config(['outbound.webhooks.scope_column' => 'missing_upgrade_scope']);
+
+    $this->artisan('down')->assertSuccessful();
+    $this->artisan(UpgradeCommand::class, [
+        '--force' => true,
+        '--no-migrate' => true,
+        '--no-permissions' => true,
+        '--reencrypt-legacy-outbound' => true,
+    ])->expectsOutputToContain('Re-encrypted 1 rows of webhook_endpoints.headers.')
+        ->expectsOutputToContain('missing_upgrade_scope')->assertFailed();
+
+    expect($endpoint->refresh()->getRawOriginal('headers'))->toBe($legacyHeaders)
+        ->and(app(ReencryptLegacyOutboundAction::class)->hasCompleted())->toBeFalse()
+        ->and(config('outbound.encryption.should_accept_legacy'))->toBeFalse()
+        ->and(app()->isDownForMaintenance())->toBeTrue();
+});
+
+function createLegacyOutboundEndpoint(): WebhookEndpoint
+{
+    $endpoint = WebhookEndpoint::query()->create(['url' => 'https://example.test/webhooks']);
+    $legacyHeaders = Crypt::encryptString(json_encode(['X-Example' => 'saved'], JSON_THROW_ON_ERROR));
+    DB::table($endpoint->getTable())->where('id', $endpoint->id)->update(['headers' => $legacyHeaders]);
+
+    return $endpoint->refresh();
+}
 
 it('clears the cached GraphQL schema so new arguments and fields are served', function () {
     $schemaCachePath = config('lighthouse.schema_cache.path');

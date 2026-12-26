@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Console\Commands;
 
+use App\Actions\Upgrade\ReencryptLegacyOutboundAction;
 use App\Services\Activity\ActivityRetentionService;
 use App\Services\Api\UserRelationColumnService;
 use App\Services\AppVersionService;
@@ -43,6 +44,7 @@ class UpgradeCommand extends Command
         {--no-migrate : Skip php artisan migrate --force}
         {--no-permissions : Skip permissions:sync}
         {--prune-permissions : Pass --prune to permissions:sync}
+        {--reencrypt-legacy-outbound : Re-encrypt custom Outbound rows once while in maintenance mode}
         {--sync-upstream= : Opt-in: fetch official upstream and merge a release tag (e.g. v1.0.0). WARNING: may overwrite customized files}
         {--dry-run : With --sync-upstream: list files that would change; do not merge or migrate}
         {--yes : Skip confirmation when applying --sync-upstream}';
@@ -99,6 +101,13 @@ class UpgradeCommand extends Command
             return $exitCode;
         }
 
+        $shouldReencryptLegacyOutbound = (bool) $this->option('reencrypt-legacy-outbound');
+        if ($shouldReencryptLegacyOutbound && ! app()->isDownForMaintenance()) {
+            $this->error('Stop web traffic and workers and put the application into maintenance mode before re-encrypting legacy Outbound rows.');
+
+            return self::FAILURE;
+        }
+
         // Before the first migration, so a failure here leaves the database as it was.
         if (! app(ActivityRetentionService::class)->hasSharedLock()) {
             $this->error('No migration was applied. The activity log purge needs a cache store with shared locks: set CACHE_STORE to redis or database and check its connection.');
@@ -106,8 +115,11 @@ class UpgradeCommand extends Command
             return self::FAILURE;
         }
 
+        $outboundUpgrade = app(ReencryptLegacyOutboundAction::class);
+        $hasConvertedLegacyOutbound = $outboundUpgrade->hasCompleted();
+
         if (! $this->option('no-migrate')) {
-            $code = $this->runMigrateUnderMaintenance();
+            $code = $this->runMigrateUnderMaintenance($shouldReencryptLegacyOutbound || $hasConvertedLegacyOutbound);
 
             if ($code !== self::SUCCESS) {
                 return $code;
@@ -141,6 +153,19 @@ class UpgradeCommand extends Command
             return self::FAILURE;
         }
 
+        if ($shouldReencryptLegacyOutbound) {
+            $exitCode = $outboundUpgrade->execute($this->output);
+            if ($exitCode !== self::SUCCESS) {
+                return $exitCode;
+            }
+        } elseif ($hasConvertedLegacyOutbound && $this->call('outbound:check') !== self::SUCCESS) {
+            return self::FAILURE;
+        }
+
+        if (! $this->option('no-migrate') && $hasConvertedLegacyOutbound && ! $shouldReencryptLegacyOutbound) {
+            $this->bringApplicationUp();
+        }
+
         // Signal queue workers after upgrade steps. Do not rebuild config:cache here —
         // the deploy pipeline's optimize / config:cache step owns that (F35).
         $this->call('queue:restart');
@@ -172,6 +197,7 @@ class UpgradeCommand extends Command
             'no-migrate',
             'no-permissions',
             'prune-permissions',
+            'reencrypt-legacy-outbound',
             'yes',
         ];
     }
@@ -457,11 +483,11 @@ class UpgradeCommand extends Command
 
     /**
      * Maintenance around migrate: queue restart before (stop old workers) and after, Horizon
-     * terminate when Redis is up, then `up`. On migrate failure the app stays DOWN.
+     * terminate when Redis is up. Keep custom Outbound installs down until their checks pass.
      *
      * @return self::SUCCESS|self::FAILURE
      */
-    private function runMigrateUnderMaintenance(): int
+    private function runMigrateUnderMaintenance(bool $shouldKeepMaintenance): int
     {
         $this->info('Putting the application into maintenance mode…');
         $this->call('down', ['--retry' => 60]);
@@ -504,10 +530,17 @@ class UpgradeCommand extends Command
             }
         }
 
-        $this->info('Bringing the application back up…');
-        $this->call('up');
+        if (! $shouldKeepMaintenance) {
+            $this->bringApplicationUp();
+        }
 
         return self::SUCCESS;
+    }
+
+    private function bringApplicationUp(): void
+    {
+        $this->info('Bringing the application back up…');
+        $this->call('up');
     }
 
     /**
