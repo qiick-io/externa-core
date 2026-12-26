@@ -2,8 +2,76 @@
 
 declare(strict_types=1);
 
+use App\Concerns\ProfileValidationRules;
+use App\Enums\CollectionPermissionActionEnum;
+use App\Enums\PermissionEnum;
+use App\Enums\RoleEnum;
+use App\Enums\StructuredLogContextKeyEnum;
+use App\Enums\ThemePresetEnum;
+use App\Http\Requests\Settings\UpdateAppearanceSettingsRequest;
+use App\Models\Activity;
+use App\Models\CollectionItem;
+use App\Models\File;
+use App\Models\Organisation;
+use App\Models\Role;
 use App\Models\User;
+use App\Models\UserGroup;
+use App\Services\Authorization\EffectivePermissionResolverService;
+use App\Services\Users\UserErasureService;
+use Database\Seeders\CreateSuperAdminSeeder;
+use Database\Seeders\PermissionSeeder;
+use Database\Seeders\RoleSeeder;
 use Illuminate\Auth\Notifications\ResetPassword;
+use Illuminate\Contracts\Encryption\Encrypter;
+use Illuminate\Contracts\Http\Kernel as HttpKernel;
+use Illuminate\Database\QueryException;
+use Illuminate\Encryption\Encrypter as FrameworkEncrypter;
+use Illuminate\Http\Request;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Context;
+use Illuminate\Support\Facades\Crypt;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Validator;
+use Illuminate\Support\Str;
+use Laravel\Fortify\Actions\EnableTwoFactorAuthentication;
+use Laravel\Fortify\Fortify;
+use Qiick\Access\Contracts\TeamContextContract;
+use Qiick\Outbound\Ssrf\RemoteUrlGuard;
+use Qiick\Outbound\Testing\FakeHostResolver;
+use Qiick\Outbound\Webhooks\WebhookSecret;
+use Symfony\Component\HttpFoundation\Response;
+
+$assert = static function (bool $isTrue, string $message): void {
+    if (! $isTrue) {
+        throw new RuntimeException($message);
+    }
+};
+
+$seedRoles = static function (): void {
+    Artisan::call('db:seed', ['--class' => PermissionSeeder::class, '--force' => true]);
+    Artisan::call('db:seed', ['--class' => RoleSeeder::class, '--force' => true]);
+};
+
+$sendRequest = static function (string $uri, ?string $token = null, string $method = 'GET', array $payload = [], array $headers = []): Response {
+    $request = Request::create($uri, $method, $payload);
+    $request->headers->add(['Accept' => 'application/json', ...($token === null ? [] : ['Authorization' => "Bearer {$token}"]), ...$headers]);
+
+    return app(HttpKernel::class)->handle($request);
+};
+
+$itemList = static function () use ($seedRoles, $sendRequest, $assert): Response {
+    $seedRoles();
+    $collection = makePostsCollection();
+    CollectionItem::factory()->create(['collection_id' => $collection->id]);
+    ['role' => $role, 'plain' => $token] = makeApiKeyForRole();
+    grantRoleActions($role, $collection, [CollectionPermissionActionEnum::Read]);
+    $response = $sendRequest('/api/v1/collections/posts/items', $token);
+    $assert($response->getStatusCode() === 200, 'The item list did not answer 200: '.$response->getContent());
+
+    return $response;
+};
 
 /**
  * Product-owned behaviour hooks for the fleet conformance suite.
@@ -34,20 +102,20 @@ return [
         $validators = [];
 
         foreach (['project_logo_id', 'project_logo_dark_id', 'public_favicon_id'] as $field) {
-            $validators[$field] = static function (\Illuminate\Http\UploadedFile $upload) use ($field): bool {
+            $validators[$field] = static function (UploadedFile $upload) use ($field): bool {
                 $filename = $upload->getClientOriginalName();
-                $file = \App\Models\File::factory()->create([
+                $file = File::factory()->create([
                     'name' => $filename,
                     'storage_path' => $filename,
                     'extension' => $upload->getClientOriginalExtension(),
                     'mime_type' => $upload->getMimeType(),
                 ]);
-                $request = \App\Http\Requests\Settings\UpdateAppearanceSettingsRequest::create('/', 'PUT', [
-                    'theme_preset' => \App\Enums\ThemePresetEnum::default()->value,
+                $request = UpdateAppearanceSettingsRequest::create('/', 'PUT', [
+                    'theme_preset' => ThemePresetEnum::default()->value,
                     'default_appearance' => 'system',
                     $field => $file->id,
                 ]);
-                $validator = \Illuminate\Support\Facades\Validator::make($request->all(), $request->rules());
+                $validator = Validator::make($request->all(), $request->rules());
                 $request->withValidator($validator);
 
                 return $validator->passes();
@@ -56,33 +124,270 @@ return [
 
         return $validators;
     },
-    // C3 needs one users row. It uses the factory of conformance.userModel; without
-    // one, return a created user (or its key) here:
-    // 'fixtureUser' => fn () => \App\Models\User::query()->create([...]),
-    // 'assertSoftDeletedGroupGrantsNothing' => function (): void { ... },
-    // 'assertGlobalRoleGuard' => function (): void { ... },
-    // 'assertApiKeyActivityUuid' => function (): void { ... },
-    // 'assertErasure' => function (): void { ... },
-    // 'assertInitialAdminSeeder' => function (): void { ... },
-    // 'assertErrorContract' => function (): void { ... },
-    // 'assertContentLanguage' => function (): void { ... },
-    // 'assertPaginationShape' => function (): void { ... },
-    // 'assertThrottleHeaders' => function (): void { ... },
-    // 'assertRequestId' => function (): void { ... },
-    // 'assertIdempotency' => function (): void { ... },
-    // 'assertWebhooks' => function (): void { ... },
-    // 'assertSsrfGuard' => function (): void { ... },
-    // 'assertTeamSwitch' => function (): void { ... },
-    // 'assertSuperAdmin' => function (): void { ... },
-    // 'assertApiResourcesHideBigints' => function (): void { ... },
-    // 'assertEncryptedCasts' => function (): void { ... },
-    // C71 — receive $probe, exercise detach/clear, then $probe->pass():
-    // 'assertRoleDetachClearsResolver' => function ($probe): void { ... },
-    // 'assertApiActorDeniedSuperAdmin' => function ($probe): void { ... },
-    // C73:
-    // 'assertExpiredMembershipGrantsNothing' => function ($probe): void { ... },
-    // C74:
-    // 'assertAccessActivityUuidOnly' => function ($probe): void { ... },
-    // C77 — return the actual policy decisions for the same user, ability and subject:
-    // 'policySuperAdminDecisions' => function (): array { ... return ['web' => $isWebAllowed, 'api' => $isApiAllowed]; },
+
+    // C7: the real resolver, before and after the group is deleted.
+    'assertSoftDeletedGroupGrantsNothing' => static function () use ($seedRoles, $assert): void {
+        $seedRoles();
+        $role = Role::factory()->create(['name' => 'conformance-group-role']);
+        $role->syncPermissions([PermissionEnum::CanShowUsers->value]);
+        $member = User::factory()->create();
+        $group = UserGroup::factory()->create();
+        $group->roles()->attach($role);
+        $member->groups()->attach($group);
+        $isGranted = static function () use ($member): bool {
+            $resolver = app(EffectivePermissionResolverService::class);
+            $resolver->forget($member);
+
+            return $resolver->hasPermission($member->fresh(), PermissionEnum::CanShowUsers->value);
+        };
+
+        $assert($isGranted(), 'The group role must grant its permission before the group is deleted.');
+        $group->delete();
+        $assert(! $isGranted(), 'A soft-deleted group still grants its permissions.');
+    },
+
+    // C8: a second sync must not use the NULL-team hole of the unique index.
+    'assertGlobalRoleGuard' => static function () use ($seedRoles, $assert): void {
+        $seedRoles();
+        $seedRoles();
+        $duplicates = Role::query()->whereNull('organisation_id')->get(['name', 'guard_name'])
+            ->duplicates(fn (Role $role): string => $role->guard_name.':'.$role->name);
+        $assert($duplicates->isEmpty(), 'Global roles were duplicated: '.$duplicates->implode(', '));
+
+        try {
+            DB::transaction(fn () => DB::table('roles')->insert([
+                'name' => RoleEnum::Admin->value, 'guard_name' => 'web', 'created_at' => now(), 'updated_at' => now(),
+            ]));
+        } catch (QueryException) {
+            return;
+        }
+
+        throw new RuntimeException('The database accepted a second global role with the same name.');
+    },
+
+    'assertInitialAdminSeeder' => static function () use ($seedRoles, $assert): void {
+        $seedRoles();
+        $seed = static function (string $password, string $environment): void {
+            $previousEnvironment = app()->environment();
+            config(['super_admin.email' => 'conformance-admin@example.test', 'super_admin.password' => $password]);
+            app()->detectEnvironment(static fn (): string => $environment);
+
+            try {
+                Artisan::call('db:seed', ['--class' => CreateSuperAdminSeeder::class, '--force' => true]);
+            } finally {
+                app()->detectEnvironment(static fn (): string => $previousEnvironment);
+            }
+        };
+        $admin = static fn (): ?User => User::query()->where('email', 'conformance-admin@example.test')->first();
+
+        $seed('password', 'production');
+        $assert($admin() === null, 'The known default password created an admin in production.');
+        $seed('harbour-lantern-copper', 'production');
+        $assert($admin()?->hasRole(RoleEnum::SuperAdmin->value) === true, 'A strong explicit password must create the super-admin.');
+        $seed('another-strong-passphrase', 'production');
+        $assert(Hash::check('harbour-lantern-copper', (string) $admin()?->password), 'A second run changed an existing admin.');
+    },
+
+    // C13: the audit entry of a write made with an API key.
+    'assertApiKeyActivityUuid' => static function () use ($seedRoles, $sendRequest, $assert): void {
+        $seedRoles();
+        $collection = makePostsCollection();
+        ['role' => $role, 'plain' => $token, 'key' => $apiKey] = makeApiKeyForRole();
+        grantRoleActions($role, $collection, [CollectionPermissionActionEnum::Read, CollectionPermissionActionEnum::Create]);
+
+        $response = $sendRequest('/api/v1/collections/posts/items', $token, 'POST', ['data' => []]);
+        $assert($response->getStatusCode() === 201, 'The API key write failed: '.$response->getContent());
+
+        $recorded = Activity::query()->latest('id')->firstOrFail()->properties?->get('api_key_id');
+        $assert($recorded === $apiKey->uuid, 'properties.api_key_id must be the public UUID of the key; got '.json_encode($recorded));
+    },
+
+    'assertPaginationShape' => static function () use ($itemList, $assert): void {
+        $keys = array_keys(json_decode((string) $itemList()->getContent(), true, 512, JSON_THROW_ON_ERROR));
+        $assert($keys === ['data', 'links', 'meta'], 'Lists must have exactly data, links and meta; got '.implode(', ', $keys));
+    },
+
+    'assertThrottleHeaders' => static function () use ($seedRoles, $sendRequest, $assert): void {
+        $seedRoles();
+        ['plain' => $token, 'key' => $apiKey] = makeApiKeyForRole();
+        $apiKey->forceFill(['rate_limit_per_minute' => 1])->save();
+
+        $allowed = $sendRequest('/api/v1/collections', $token);
+        $refused = $sendRequest('/api/v1/collections', $token);
+        $assert($allowed->headers->get('X-RateLimit-Limit') === '1', 'Allowed responses must carry X-RateLimit-Limit.');
+        $assert($refused->getStatusCode() === 429, 'The second request must be refused.');
+
+        foreach (['X-RateLimit-Limit', 'X-RateLimit-Remaining', 'Retry-After'] as $header) {
+            $assert(is_numeric($refused->headers->get($header)), "A 429 must carry {$header}.");
+        }
+    },
+
+    'assertRequestId' => static function () use ($sendRequest, $assert): void {
+        $send = static fn (?string $requestId): ?string => $sendRequest(
+            '/api/v1/conformance-missing', headers: $requestId === null ? [] : ['X-Request-Id' => $requestId],
+        )->headers->get('X-Request-Id');
+
+        $assert(Str::isUuid($send(null)), 'A response without an inbound id must carry a generated one.');
+        $assert($send('conformance-request-1') === 'conformance-request-1', 'A valid inbound id must be kept.');
+        $assert(Context::getHidden(StructuredLogContextKeyEnum::RequestId->value) === 'conformance-request-1', 'The id must reach the log context.');
+        $assert(Str::isUuid($send('forged "id"')), 'An invalid inbound id must be replaced.');
+    },
+
+    // C28: the guard with a fixed DNS answer, so the check needs no network.
+    'assertSsrfGuard' => static function () use ($assert): void {
+        $guard = new RemoteUrlGuard(new FakeHostResolver(['example.com' => ['93.184.216.34'], 'metadata.example' => ['169.254.169.254']]));
+
+        foreach (['http://169.254.169.254/latest/meta-data/', 'http://2852039166/', 'http://0x7f.1/', 'https://metadata.example/'] as $url) {
+            $assert(! $guard->tryAuthorize($url)['ok'], "The guard must refuse {$url}.");
+        }
+
+        $authorised = $guard->tryAuthorize('https://example.com/hooks');
+        $assert($authorised['ok'], 'The guard must allow a public HTTPS address.');
+        $assert($authorised['destination']->curlConnectToEntry !== '', 'The guard must pin the checked address.');
+    },
+
+    // C29: a role of the default organisation must not count in another one.
+    'assertTeamSwitch' => static function () use ($seedRoles, $assert): void {
+        $seedRoles();
+        $teams = app(TeamContextContract::class);
+        $resolver = app(EffectivePermissionResolverService::class);
+        $user = User::factory()->create();
+        $user->assignRole(RoleEnum::Admin->value);
+        $isGranted = static fn (): bool => $resolver->hasPermission($user, PermissionEnum::CanShowUsers->value);
+        $initialTeam = $teams->currentId();
+        $otherOrganisation = (new Organisation)->forceFill(['name' => 'Conformance']);
+        $otherOrganisation->save();
+
+        $assert($isGranted(), 'The role must grant its permission in its own organisation.');
+
+        try {
+            $teams->switchTo($otherOrganisation->id);
+            $assert(! $isGranted(), 'A role of one organisation leaked into another.');
+        } finally {
+            $teams->switchTo($initialTeam);
+        }
+
+        $assert($isGranted(), 'Switching back must restore the permission.');
+    },
+
+    // C30: the role counts for the whole instance, whatever organisation is selected, and its
+    // assignment names an organisation: a NULL team would make it global by accident.
+    'assertSuperAdmin' => static function () use ($seedRoles, $assert): void {
+        $seedRoles();
+        $teams = app(TeamContextContract::class);
+        $superAdmin = User::factory()->create();
+        $superAdmin->assignRole(RoleEnum::SuperAdmin->value);
+        $otherOrganisation = (new Organisation)->forceFill(['name' => 'Conformance']);
+        $otherOrganisation->save();
+        $isSuperAdmin = static function () use ($superAdmin): bool {
+            $resolver = app(EffectivePermissionResolverService::class);
+            $resolver->forget($superAdmin);
+
+            return $resolver->isSuperAdmin($superAdmin->fresh());
+        };
+        $initialTeam = $teams->currentId();
+
+        try {
+            foreach ([$otherOrganisation->id, null] as $team) {
+                $teams->switchTo($team);
+                $assert($isSuperAdmin(), 'The super-admin must resolve in '.($team === null ? 'no organisation.' : 'an organisation without a role there.'));
+            }
+        } finally {
+            $teams->switchTo($initialTeam);
+        }
+
+        $assignments = DB::table('model_has_roles')->where('model_id', $superAdmin->id)->where('model_type', $superAdmin->getMorphClass());
+        $assert($assignments->pluck('organisation_id')->all() === [Organisation::DEFAULT_ID], 'The super-admin role must not be a null-team assignment.');
+
+        $assignments->delete();
+        $assert(! $isSuperAdmin(), 'Without the role, nobody is super-admin.');
+    },
+
+    // C17: the person leaves, the evidence stays. The user row is hard-deleted, so its email is free again.
+    'assertErasure' => static function () use ($seedRoles, $sendRequest, $assert): void {
+        $seedRoles();
+        User::factory()->create()->assignRole(RoleEnum::SuperAdmin->value);
+        $identity = ['email' => 'erase-me@example.test', 'username' => 'erase-me-conformance', 'last_login_ip' => '203.0.113.77'];
+        $person = User::factory()->create([...$identity, 'first_name' => 'Conformatrix', 'last_name' => 'Erasable']);
+        $role = Role::factory()->create();
+        $person->assignRole($role);
+        // As in production, the person's own requests write the entries about the key.
+        test()->actingAs($person);
+        ['key' => $apiKey, 'token' => $token, 'grant' => $grant] = issueKeyAndOAuthGrant($person, $role, 'Conformatrix Erasable laptop');
+        $assert($sendRequest('/api/v1/collections', $token)->getStatusCode() === 200, 'The key must work before the erasure.');
+        $entry = activity()->causedBy($person)->performedOn($apiKey)->withProperties(['email' => $person->email])->log('Key used');
+
+        app(UserErasureService::class)->erase($person);
+
+        $assert(User::withTrashed()->whereKey($person->id)->doesntExist(), 'The user row must be gone.');
+        $assert($sendRequest('/api/v1/collections', $token)->getStatusCode() === 401, 'The token of the kept key must be refused.');
+        $assert(Activity::query()->whereKey($entry->id)->exists(), 'Activity must be anonymised, not deleted.');
+
+        foreach ([$apiKey, $grant] as $credential) {
+            $assert($credential->fresh()?->revoked_at !== null, 'API keys and OAuth grants must stay as evidence, revoked.');
+        }
+
+        foreach ([...$identity, 'name' => 'Conformatrix Erasable', 'key UUID' => $apiKey->uuid, 'grant UUID' => $grant->uuid] as $field => $value) {
+            $holders = tablesHolding($value);
+            $assert($holders === [], "The {$field} of the erased person is still stored in ".implode(', ', $holders).'.');
+        }
+
+        User::factory()->create(['email' => $identity['email'], 'username' => $identity['username']]);
+    },
+
+    // C32: secrets as the settings pages store them, read from the database without the application's casts.
+    'assertEncryptedCasts' => static function () use ($seedRoles, $assert): void {
+        $seedRoles();
+        $administrator = User::factory()->create();
+        $administrator->assignRole(RoleEnum::SuperAdmin->value);
+        app(EnableTwoFactorAuthentication::class)($administrator);
+        $storedTotp = (string) DB::table('users')->where('id', $administrator->id)->value('two_factor_secret');
+        $assert(is_string(Fortify::currentEncrypter()->decrypt($storedTotp)), 'The TOTP secret must be encrypted at rest.');
+
+        fakeOutboundWebhookTransport();
+        $webhookSecret = WebhookSecret::generate()->serialized();
+        test()->confirmSensitiveRequests();
+        $session = test()->actingAs($administrator);
+        $session->put(route('project.security.update'), baseSecurityPayload(['oidc_client_secret' => 'conformance-idp-secret']))->assertSessionHasNoErrors();
+        $session->put(route('project.integrations.update'), baseIntegrationsPayload(['webhook_url' => 'https://example.com/hook', 'webhook_secret' => $webhookSecret]))->assertSessionHasNoErrors();
+
+        foreach (['oidc_client_secret' => 'conformance-idp-secret', 'webhook_secret' => $webhookSecret] as $key => $plain) {
+            $stored = (string) DB::table('settings')->where('group', 'project')->where('key', $key)->value('value');
+            $assert($stored !== '' && ! str_contains($stored, $plain), "{$key} must not be stored as plain text.");
+            $assert(Crypt::decryptString((string) json_decode($stored)) === $plain, "{$key} must be stored encrypted.");
+        }
+
+        $encrypter = app(Encrypter::class);
+        $previousKey = random_bytes(32);
+        $oldPayload = (new FrameworkEncrypter($previousKey, strtolower((string) config('app.cipher'))))->encrypt('rotated');
+        $encrypter->previousKeys([$previousKey]);
+
+        try {
+            $assert(Crypt::decrypt($oldPayload) === 'rotated', 'APP_PREVIOUS_KEYS must decrypt older values.');
+        } finally {
+            $encrypter->previousKeys([]);
+        }
+    },
+
+    // C80: a list and a record, as an API client reads them.
+    'apiTimestampPayloads' => static fn (): array => [json_decode((string) $itemList()->getContent(), true, 512, JSON_THROW_ON_ERROR)],
+
+    // C81: the locales of the language switcher.
+    'publicLanguageTags' => static fn (): array => [
+        ...array_keys((array) config('i18n.available_locales')),
+        (string) config('app.locale'),
+        (string) config('app.fallback_locale'),
+    ],
+
+    // C82: the rule of the profile form.
+    'timeZoneRules' => static fn (): mixed => (new class
+    {
+        use ProfileValidationRules;
+
+        /** @return array<string, mixed> */
+        public function exposedProfileRules(): array
+        {
+            return $this->profileRules();
+        }
+    })->exposedProfileRules()['timezone'],
 ];

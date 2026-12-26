@@ -107,11 +107,9 @@ class CollectionItemResource extends JsonResource
         }
 
         // public_id fields always leave the database; load them even when MiniUser is omitted.
-        // loadMissing: list/show already eager-load with selectList() (includes deleted_at).
-        $userSelect = app(UserRelationColumnService::class)->selectList();
+        // loadMissing: list/show already eager-load with eagerLoads() (includes deleted_at).
         $item->loadMissing([
-            'userCreated:'.$userSelect,
-            'userUpdated:'.$userSelect,
+            ...app(UserRelationColumnService::class)->eagerLoads('userCreated', 'userUpdated'),
         ]);
 
         return [
