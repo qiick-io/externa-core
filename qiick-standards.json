@@ -77,11 +77,6 @@
         }
     },
     "divergences": {
-        "C2": {
-            "reason": "The unreleased 1.6 migrations give users an organisation_id for the default organisation of the installation. The fleet schema keeps membership in its own table; the column must be decided before 1.6.0.",
-            "decision": "https://github.com/qiick-io/externa-core/pull/894",
-            "review_by": "2027-03-01"
-        },
         "C3": {
             "reason": "Released 1.x: users.oidc_sub is read next to user_identities for one release and dropped only in the next major version. The rest of the check is not proved while this exception stands.",
             "decision": "https://github.com/qiick-io/externa-core/issues/827",
@@ -105,11 +100,6 @@
         },
         "C15": {
             "reason": "Released 1.x: settings.scope_id is a bigint and cannot hold the empty value that the check inserts. Same step as C14.",
-            "decision": "https://github.com/qiick-io/externa-core/issues/827",
-            "review_by": "2027-03-01"
-        },
-        "C17": {
-            "reason": "Erasure hard-deletes the user and anonymises the activity log, but it also deletes the API keys of the person. The fleet schema keeps revoked keys as evidence.",
             "decision": "https://github.com/qiick-io/externa-core/issues/827",
             "review_by": "2027-03-01"
         },
@@ -149,23 +139,18 @@
             "review_by": "2027-03-01"
         },
         "C74": {
-            "reason": "Released 1.x: the activity entries for roles, groups, members and permissions list numeric ids. The change to UUIDs must also cover the entries that are already stored.",
+            "reason": "Released 1.x: activity entries list numeric ids in properties.user_ids, role_ids, group_ids and permission_ids. The activity log step of the 1.6 programme covers subject_id, causer_id and api_key_id only; these lists need the same change there, for new and stored entries.",
             "decision": "https://github.com/qiick-io/externa-core/issues/827",
             "review_by": "2027-03-01"
         },
         "C75": {
-            "reason": "Released 1.x had the role tables before the access package, so forward migrations of 1.6 add its columns to them. roles.organisation_key is a generated column: its unique index also refuses a second global role with the same name (C8).",
-            "decision": "https://github.com/qiick-io/externa-core/pull/894",
+            "reason": "Released 1.x had the role tables before the access package, so step 6 of the 1.6 programme alters them in forward migrations. roles.organisation_key is a generated column: its unique index also refuses a second global role with the same name (C8).",
+            "decision": "https://github.com/qiick-io/externa-core/issues/827",
             "review_by": "2027-03-01"
         },
         "C79": {
             "reason": "Released 1.x: users.email_verified_at, two_factor_confirmed_at, created_at, updated_at and deleted_at stay MySQL/MariaDB TIMESTAMP. An in-place MODIFY to DATETIME reads values through the session time zone and collapses DST-overlap instants in a non-UTC session; the fix is a UTC-pinned additive backfill in a later release.",
             "decision": "knowledge/decisions/2026-11-24-fleet-conventions",
-            "review_by": "2027-03-01"
-        },
-        "C84": {
-            "reason": "The end-to-end MCP connection test does not exist yet. The rule asks for a client with a metadata document, which Externa's own MCP sign-in does not accept.",
-            "decision": "knowledge/rules/api-auth/mcp-connect-e2e",
             "review_by": "2027-03-01"
         },
         "roles-page": "Externa roles administration stays on the existing admin Roles screens and Access settings links; the shared roles-page item is not adopted yet (#922).",

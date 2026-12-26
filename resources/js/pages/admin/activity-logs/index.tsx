@@ -32,6 +32,7 @@ import type {
     FilterRangeValue,
     FilterValues,
 } from '@/lib/filter-bar';
+import { formatDateTime } from '@/lib/format';
 import { downloadWithIdentity } from '@/lib/identity-confirmation';
 import { listPerPageQuery, normalizePaginated } from '@/lib/pagination';
 import type { LaravelPaginated } from '@/lib/pagination';
@@ -259,8 +260,7 @@ export default function AdminActivityLogsIndex({
         visitFilters(filterValuesToParams(filterDefinitions, next));
     };
 
-    const formatDate = (value: string): string =>
-        new Date(value).toLocaleString();
+    const formatDate = (value: string): string => formatDateTime(value);
 
     const renderChanges = (row: AdminActivityLogRow): string => {
         const hasChanges = row.changes && Object.keys(row.changes).length > 0;

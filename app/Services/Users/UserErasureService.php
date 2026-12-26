@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services\Users;
 
 use App\Actions\Users\EraseUserActivityAction;
+use App\Actions\Users\EraseUserApiKeysAction;
 use App\Actions\Users\EraseUserContentAction;
 use App\Models\Activity;
 use App\Models\ApiKey;
@@ -36,6 +37,7 @@ final readonly class UserErasureService
         private OidcBreakGlassContinuityService $breakGlass,
         private AccessEraser $access,
         private OidcEraser $oidc,
+        private EraseUserApiKeysAction $apiKeys,
         private EraseUserContentAction $content,
         private EraseUserActivityAction $activity,
         private UserIdentifierDatesService $identifierDates,
@@ -118,7 +120,7 @@ final readonly class UserErasureService
                 DB::table('oauth_auth_codes')->where('user_id', $subject['userId'])->delete();
                 DB::table('password_reset_tokens')->where('email', $subject['identifiers'][0])->delete();
 
-                return $tokens->delete() + ApiKey::query()->where('owner_id', $subject['userId'])->delete();
+                return $tokens->delete() + $this->apiKeys->execute($subject['userId']);
             });
             $this->step($caseId, 'oidc', fn (array $subject): int => $this->oidc->erase(
                 (string) $subject['userId'],

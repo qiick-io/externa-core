@@ -18,7 +18,7 @@ import {
     TableHeader,
     TableRow,
 } from '@/components/ui/table';
-import { formatBytes } from '@/lib/format';
+import { formatBytes, formatDateTime, formatNumber } from '@/lib/format';
 import { DashboardTableSkeleton } from '@/components/dashboard/dashboard-table-skeleton';
 import type {
     DiskFileStatsItem,
@@ -92,9 +92,9 @@ export function DashboardAuditRow({
                                             </TableCell>
                                             <TableCell className="text-right text-xs text-muted-foreground tabular-nums">
                                                 {event.created_at
-                                                    ? new Date(
+                                                    ? formatDateTime(
                                                           event.created_at,
-                                                      ).toLocaleString()
+                                                      )
                                                     : '—'}
                                             </TableCell>
                                         </TableRow>
@@ -152,7 +152,9 @@ export function DashboardAuditRow({
                                                     {user.label}
                                                 </TableCell>
                                                 <TableCell className="text-right tabular-nums">
-                                                    {user.activity_count.toLocaleString()}
+                                                    {formatNumber(
+                                                        user.activity_count,
+                                                    )}
                                                 </TableCell>
                                             </TableRow>
                                         ))}
@@ -213,9 +215,13 @@ export function DashboardAuditRow({
                                                     />
                                                 </TableCell>
                                                 <TableCell className="text-right text-xs text-muted-foreground tabular-nums">
-                                                    {upload.uploaded_chunks.toLocaleString()}
+                                                    {formatNumber(
+                                                        upload.uploaded_chunks,
+                                                    )}
                                                     /
-                                                    {upload.total_chunks.toLocaleString()}
+                                                    {formatNumber(
+                                                        upload.total_chunks,
+                                                    )}
                                                 </TableCell>
                                             </TableRow>
                                         ))}
@@ -280,7 +286,7 @@ export function DashboardAuditRow({
                                                 {row.disk}
                                             </TableCell>
                                             <TableCell className="text-right tabular-nums">
-                                                {row.files_count.toLocaleString()}
+                                                {formatNumber(row.files_count)}
                                             </TableCell>
                                             <TableCell className="text-right tabular-nums">
                                                 {formatBytes(

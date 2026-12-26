@@ -43,6 +43,7 @@ import {
     TooltipTrigger,
 } from '@/components/ui/tooltip';
 import { createSortableList } from '@/lib/create-sortable-list';
+import { formatDateTime } from '@/lib/format';
 import { buildItemListQuery, itemRowTitle } from '@/lib/item-list-views';
 import { currentPathWithQuery, withReturnParam } from '@/lib/safe-return-url';
 import { cn } from '@/lib/utils';
@@ -642,12 +643,16 @@ export function ItemsCalendar({
 
     const titleLabel = useMemo(() => {
         if (view === 'day') {
-            return parseDayKey(focusDay).toLocaleDateString(i18n.language, {
-                weekday: 'long',
-                month: 'long',
-                day: 'numeric',
-                year: 'numeric',
-            });
+            return formatDateTime(
+                parseDayKey(focusDay),
+                {
+                    weekday: 'long',
+                    month: 'long',
+                    day: 'numeric',
+                    year: 'numeric',
+                },
+                i18n.language,
+            );
         }
 
         if (view === 'week') {
@@ -657,16 +662,20 @@ export function ItemsCalendar({
             const sameMonth = start.getMonth() === end.getMonth();
 
             if (sameMonth) {
-                return `${start.toLocaleDateString(i18n.language, { month: 'long', day: 'numeric' })} – ${end.getDate()}, ${end.getFullYear()}`;
+                return `${formatDateTime(start, { month: 'long', day: 'numeric' }, i18n.language)} – ${end.getDate()}, ${end.getFullYear()}`;
             }
 
-            return `${start.toLocaleDateString(i18n.language, { month: 'short', day: 'numeric' })} – ${end.toLocaleDateString(i18n.language, { month: 'short', day: 'numeric', year: 'numeric' })}`;
+            return `${formatDateTime(start, { month: 'short', day: 'numeric' }, i18n.language)} – ${formatDateTime(end, { month: 'short', day: 'numeric', year: 'numeric' }, i18n.language)}`;
         }
 
-        return parseMonthKey(cursor).toLocaleDateString(i18n.language, {
-            month: 'long',
-            year: 'numeric',
-        });
+        return formatDateTime(
+            parseMonthKey(cursor),
+            {
+                month: 'long',
+                year: 'numeric',
+            },
+            i18n.language,
+        );
     }, [view, focusDay, cursor, i18n.language]);
 
     const weekdayLabels = useMemo(() => {
@@ -676,7 +685,7 @@ export function ItemsCalendar({
             const day = new Date(sunday);
             day.setDate(sunday.getDate() + index);
 
-            return day.toLocaleDateString(i18n.language, { weekday: 'short' });
+            return formatDateTime(day, { weekday: 'short' }, i18n.language);
         });
     }, [i18n.language]);
 
@@ -824,9 +833,13 @@ export function ItemsCalendar({
         persistMove(itemId, nextDay);
         announce(
             t('a11y.movedToDate', {
-                date: parseDayKey(nextDay).toLocaleDateString(i18n.language, {
-                    dateStyle: 'long',
-                }),
+                date: formatDateTime(
+                    parseDayKey(nextDay),
+                    {
+                        dateStyle: 'long',
+                    },
+                    i18n.language,
+                ),
             }),
         );
     };
@@ -1162,13 +1175,14 @@ export function ItemsCalendar({
                                     'bg-muted text-foreground',
                             )}
                         >
-                            {parseDayKey(focusDay).toLocaleDateString(
-                                i18n.language,
+                            {formatDateTime(
+                                parseDayKey(focusDay),
                                 {
                                     weekday: 'long',
                                     month: 'long',
                                     day: 'numeric',
                                 },
+                                i18n.language,
                             )}
                         </div>
                         <div
@@ -1214,15 +1228,14 @@ export function ItemsCalendar({
                                             dateTime={day}
                                             className="w-28 shrink-0 text-xs text-muted-foreground tabular-nums"
                                         >
-                                            {parseDayKey(
-                                                day,
-                                            ).toLocaleDateString(
-                                                i18n.language,
+                                            {formatDateTime(
+                                                parseDayKey(day),
                                                 {
                                                     weekday: 'short',
                                                     month: 'short',
                                                     day: 'numeric',
                                                 },
+                                                i18n.language,
                                             )}
                                         </time>
                                         <Link

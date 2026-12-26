@@ -12,6 +12,7 @@ import {
     ItemTitle,
 } from '@/components/ui/item';
 import type { ChatSummary } from '@/lib/chat-hub-api';
+import { formatDateTime } from '@/lib/format';
 import { formatChatUnread } from '@/lib/format-chat-unread';
 import { cn } from '@/lib/utils';
 
@@ -41,17 +42,25 @@ function formatThreadTime(iso: string | null, locale: string): string {
         date.getDate() === now.getDate();
 
     if (sameDay) {
-        return date.toLocaleTimeString(locale, {
-            hour: '2-digit',
-            minute: '2-digit',
-            hour12: false,
-        });
+        return formatDateTime(
+            date,
+            {
+                hour: '2-digit',
+                minute: '2-digit',
+                hour12: false,
+            },
+            locale,
+        );
     }
 
-    return date.toLocaleDateString(locale, {
-        day: 'numeric',
-        month: 'short',
-    });
+    return formatDateTime(
+        date,
+        {
+            day: 'numeric',
+            month: 'short',
+        },
+        locale,
+    );
 }
 
 /**

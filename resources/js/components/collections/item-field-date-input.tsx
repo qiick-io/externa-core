@@ -17,6 +17,7 @@ import {
 } from '@/components/ui/popover';
 import { fieldControlHeight } from '@/lib/field-control-chrome';
 import { parsePickerTime } from '@/lib/collection-field-types/parsers';
+import { formatDateTime } from '@/lib/format';
 import { cn } from '@/lib/utils';
 
 type DateMode = 'date' | 'time' | 'datetime';
@@ -102,7 +103,7 @@ function formatDisplay(
     includeSeconds: boolean,
 ): string {
     if (mode === 'date') {
-        return date.toLocaleDateString(undefined, {
+        return formatDateTime(date, {
             day: '2-digit',
             month: '2-digit',
             year: 'numeric',
@@ -110,7 +111,7 @@ function formatDisplay(
     }
 
     if (mode === 'time') {
-        return date.toLocaleTimeString(undefined, {
+        return formatDateTime(date, {
             hour: '2-digit',
             minute: '2-digit',
             second: includeSeconds ? '2-digit' : undefined,
@@ -118,7 +119,7 @@ function formatDisplay(
         });
     }
 
-    return date.toLocaleString(undefined, {
+    return formatDateTime(date, {
         day: '2-digit',
         month: '2-digit',
         year: 'numeric',

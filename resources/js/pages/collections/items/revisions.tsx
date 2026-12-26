@@ -29,6 +29,7 @@ import { PermissionEnum } from '@/enums/permission-enum';
 import { useCan } from '@/hooks/use-can';
 import AppLayout from '@/layouts/app-layout';
 import { jsonRequestHeaders } from '@/lib/csrf';
+import { formatDateTime } from '@/lib/format';
 import collections from '@/routes/collections';
 import type { BreadcrumbItem } from '@/types';
 
@@ -377,9 +378,9 @@ export default function ItemRevisions({
                                                         </ItemTitle>
                                                         <ItemDescription>
                                                             {revision.created_at
-                                                                ? new Date(
+                                                                ? formatDateTime(
                                                                       revision.created_at,
-                                                                  ).toLocaleString()
+                                                                  )
                                                                 : '—'}{' '}
                                                             ·{' '}
                                                             {revision.user
