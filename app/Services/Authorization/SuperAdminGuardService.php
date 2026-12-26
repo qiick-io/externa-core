@@ -9,6 +9,7 @@ use App\Models\Role;
 use App\Models\User;
 use App\Models\UserGroup;
 use App\Services\Auth\OidcBreakGlassContinuityService;
+use App\Services\RecordIdParserService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Validation\ValidationException;
 use Qiick\Access\SuperAdminGuard;
@@ -20,6 +21,8 @@ use Qiick\Access\SuperAdminGuard;
  * granting super-admin (directly or through a group), or editing / deleting an
  * existing super-admin, requires the acting user to be a super-admin. Without
  * this guard any user manager could promote themselves past `Gate::before`.
+ *
+ * A list with an unreadable id counts as one that touches super-admin access.
  */
 class SuperAdminGuardService
 {
@@ -65,8 +68,10 @@ class SuperAdminGuardService
      */
     public function hasSuperAdminRole(array $roleIds): bool
     {
-        return Role::query()
-            ->whereIn('id', $this->integerIds($roleIds))
+        $ids = $this->integerIds($roleIds);
+
+        return $ids === null || Role::query()
+            ->whereIn('id', $ids)
             ->where('name', RoleEnum::SuperAdmin->value)
             ->exists();
     }
@@ -88,8 +93,10 @@ class SuperAdminGuardService
      */
     public function hasSuperAdminGroup(array $groupIds): bool
     {
-        return UserGroup::withTrashed()
-            ->whereIn('id', $this->integerIds($groupIds))
+        $ids = $this->integerIds($groupIds);
+
+        return $ids === null || UserGroup::withTrashed()
+            ->whereIn('id', $ids)
             ->whereHas('roles', fn (Builder $roleQuery) => $roleQuery->where('name', RoleEnum::SuperAdmin->value))
             ->exists();
     }
@@ -103,8 +110,10 @@ class SuperAdminGuardService
     {
         $isSuperAdminRole = fn (Builder $roleQuery) => $roleQuery->where('name', RoleEnum::SuperAdmin->value);
 
-        return User::withTrashed()
-            ->whereIn('id', $this->integerIds($userIds))
+        $ids = $this->integerIds($userIds);
+
+        return $ids === null || User::withTrashed()
+            ->whereIn('id', $ids)
             ->where(fn (Builder $userQuery) => $userQuery
                 ->whereHas('roles', $isSuperAdminRole)
                 ->orWhereHas('groups.roles', $isSuperAdminRole))
@@ -113,10 +122,12 @@ class SuperAdminGuardService
 
     /**
      * @param  array<int, mixed>  $ids
-     * @return list<int>
+     * @return list<int>|null null when an ID is unreadable
      */
-    private function integerIds(array $ids): array
+    private function integerIds(array $ids): ?array
     {
-        return array_values(array_map('intval', array_filter($ids, 'is_numeric')));
+        $readableIds = array_values(array_filter(array_map(RecordIdParserService::parse(...), $ids)));
+
+        return count($readableIds) === count($ids) ? $readableIds : null;
     }
 }

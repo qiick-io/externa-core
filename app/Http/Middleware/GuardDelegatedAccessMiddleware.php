@@ -10,6 +10,7 @@ use App\Models\User;
 use App\Models\UserGroup;
 use App\Services\Authorization\AffectedAccessAccountsService;
 use App\Services\Authorization\DelegatedAccessMutationService;
+use App\Services\RecordIdParserService;
 use Closure;
 use Illuminate\Http\Request;
 use Spatie\Permission\Models\Permission;
@@ -72,7 +73,7 @@ final readonly class GuardDelegatedAccessMiddleware
     /** @return list<int> */
     private function ids(Request $request, string $field): array
     {
-        return array_values(array_map(intval(...), array_filter($request->array($field), 'is_numeric')));
+        return RecordIdParserService::parseList($request->array($field), $field);
     }
 
     /** @return list<int> */
