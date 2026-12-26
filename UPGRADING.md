@@ -5,6 +5,14 @@ extra warning gets a short section here; the full upgrade steps stay in `CHANGEL
 
 ## 1.6.0 (Unreleased)
 
+### Migrate before 1.6.0 serves requests
+
+1.6.0 needs its new tables from the first request. If it runs on the 1.5 database, signed-in pages answer with a server error and new accounts cannot be created until the migrations have run. Nothing is lost.
+
+- **Server without Docker.** Run `php artisan down`, or stop the web server and the queue workers, before you replace the code. Then install the dependencies and run `php artisan externa:upgrade --force`. It migrates and ends maintenance mode. If you stopped the services, start them after it.
+- **Docker.** Migrate before you send traffic to the new containers. Stop the old app and worker containers, run `php artisan externa:upgrade --force` once in a container of the new image, then start the app and the workers. A container migrates when it starts only if `RUN_MIGRATIONS=true`, and workers in other containers do not always wait for it.
+- **Rolling deployment.** Run the 1.6.0 migrations before the first 1.6.0 process receives requests or jobs.
+
 ### CSV exports (GHSA-w464-5xjw-gqcv)
 
 The exports of the activity log and of collection items change in three ways, as in 1.5.18:
