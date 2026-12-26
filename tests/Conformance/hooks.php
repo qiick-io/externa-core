@@ -2,7 +2,10 @@
 
 declare(strict_types=1);
 
+use App\Actions\Roles\SyncRolePermissionsAction;
+use App\Actions\Users\UpdateUserGroupAction;
 use App\Concerns\ProfileValidationRules;
+use App\Data\Api\ApiAccessData;
 use App\Enums\CollectionPermissionActionEnum;
 use App\Enums\PermissionEnum;
 use App\Enums\RoleEnum;
@@ -29,9 +32,11 @@ use Illuminate\Encryption\Encrypter as FrameworkEncrypter;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Context;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
@@ -41,6 +46,8 @@ use Qiick\Access\Contracts\TeamContextContract;
 use Qiick\Outbound\Ssrf\RemoteUrlGuard;
 use Qiick\Outbound\Testing\FakeHostResolver;
 use Qiick\Outbound\Webhooks\WebhookSecret;
+use Qiick\Standards\Conformance\Support\ConformanceBehaviourProbe;
+use Spatie\Permission\Models\Permission;
 use Symfony\Component\HttpFoundation\Response;
 
 $assert = static function (bool $isTrue, string $message): void {
@@ -301,6 +308,131 @@ return [
 
         $assignments->delete();
         $assert(! $isSuperAdmin(), 'Without the role, nobody is super-admin.');
+    },
+
+    // C71: detaching a role must reach the resolver without a manual forget().
+    'assertRoleDetachClearsResolver' => static function (ConformanceBehaviourProbe $probe) use ($seedRoles, $assert): void {
+        $seedRoles();
+        $user = User::factory()->create();
+        $user->assignRole(RoleEnum::Admin->value);
+        $isGranted = static fn (): bool => app(EffectivePermissionResolverService::class)->hasPermission($user, PermissionEnum::CanShowUsers->value);
+
+        $assert($isGranted(), 'The role must grant its permission before it is detached.');
+        $user->removeRole(RoleEnum::Admin->value);
+        $assert(! $isGranted(), 'A detached role still grants its permission.');
+        $probe->pass();
+    },
+
+    // C71: a key of a super-admin has the access of its own role only.
+    'assertApiActorDeniedSuperAdmin' => static function (ConformanceBehaviourProbe $probe) use ($seedRoles, $sendRequest, $assert): void {
+        $seedRoles();
+        $superAdmin = User::factory()->create();
+        $superAdmin->assignRole(RoleEnum::SuperAdmin->value);
+        $collection = makePostsCollection();
+        ['role' => $role, 'plain' => $token, 'key' => $apiKey] = makeApiKeyForRole();
+        $apiKey->forceFill(['owner_id' => $superAdmin->id])->save();
+        $status = static fn (): int => $sendRequest('/api/v1/collections/posts/items', $token)->getStatusCode();
+
+        $assert($status() === 403, 'A key without grants read a collection with the authority of its super-admin owner.');
+        grantRoleActions($role, $collection, [CollectionPermissionActionEnum::Read]);
+        $assert($status() === 200, 'The key must read the collection once its own role allows it.');
+        $probe->pass();
+    },
+
+    // C73: a normal role, and super-admin through an instance group, before and after the membership expires.
+    'assertExpiredMembershipGrantsNothing' => static function (ConformanceBehaviourProbe $probe) use ($seedRoles, $assert): void {
+        $seedRoles();
+        $resolver = app(EffectivePermissionResolverService::class);
+
+        foreach ([RoleEnum::Admin, RoleEnum::SuperAdmin] as $role) {
+            $isSuperAdminRole = $role === RoleEnum::SuperAdmin;
+            $group = UserGroup::factory()->create();
+
+            if ($isSuperAdminRole) {
+                DB::table('user_groups')->where('id', $group->id)->update(['is_instance' => true, 'organisation_id' => null]);
+                $group->refresh();
+            }
+
+            $group->roles()->attach(Role::findByName($role->value));
+            $member = User::factory()->create();
+            $member->groups()->attach($group, ['expires_at' => now()->addHour()]);
+            $grants = static function () use ($resolver, $member): array {
+                $resolver->forget($member);
+
+                return [$resolver->hasPermission($member, PermissionEnum::CanShowUsers->value), $resolver->isSuperAdmin($member)];
+            };
+
+            $assert($grants() === [true, $isSuperAdminRole], "A current membership must grant {$role->value}.");
+            DB::table('user_group_user')->where('user_id', $member->id)->update(['expires_at' => now()->subMinute()]);
+            $assert($grants() === [false, false], "An expired membership still grants {$role->value}.");
+        }
+
+        $probe->pass();
+    },
+
+    // C74: declared as a divergence. The probe stays, so C37 reports the declaration as stale once every list holds UUIDs.
+    'assertAccessActivityUuidOnly' => static function (ConformanceBehaviourProbe $probe) use ($seedRoles, $assert): void {
+        $seedRoles();
+        $superAdmin = User::factory()->create();
+        $superAdmin->assignRole(RoleEnum::SuperAdmin->value);
+        $member = User::factory()->create();
+        $group = UserGroup::factory()->create();
+        $role = Role::factory()->create();
+        $permissionId = (int) Permission::findByName(PermissionEnum::CanShowUsers->value)->id;
+
+        app(SyncRolePermissionsAction::class)->execute($role, [$permissionId]);
+        app(UpdateUserGroupAction::class)->execute($group, $group->name, null, [$member->id], [$role->id]);
+        test()->confirmSensitiveRequests();
+        test()->actingAs($superAdmin)->put(route('users.update', $member), [
+            'first_name' => $member->first_name, 'email' => $member->email, 'role_ids' => [$role->id], 'group_ids' => [$group->id],
+        ])->assertSessionHasNoErrors()->assertRedirect(route('users.index'));
+        Auth::forgetGuards();
+
+        $numericLists = [];
+
+        foreach ([
+            [$role, 'permissions_synced', 'permission_ids'],
+            [$group, 'members_synced', 'user_ids'],
+            [$group, 'roles_synced', 'role_ids'],
+            [$member, 'roles_synced', 'role_ids'],
+            [$member, 'groups_synced', 'group_ids'],
+        ] as [$subject, $event, $key]) {
+            $ids = Activity::query()->forSubject($subject)->where('event', $event)->sole()->properties?->get($key);
+            $list = class_basename($subject)." {$event} {$key}";
+            $assert(is_array($ids) && $ids !== [], "The activity entry has no ids: {$list}.");
+
+            if ($ids !== array_filter($ids, Str::isUuid(...))) {
+                $numericLists[] = $list;
+            }
+        }
+
+        $assert($numericLists === [], 'Activity entries carry numeric ids: '.implode(', ', $numericLists).'.');
+        $probe->pass();
+    },
+
+    // C77: the collection policy grants super-admins on the web; the same user behind an API key gets the key's role.
+    'policySuperAdminDecisions' => static function () use ($seedRoles): array {
+        $seedRoles();
+        $superAdmin = User::factory()->create();
+        $superAdmin->assignRole(RoleEnum::SuperAdmin->value);
+        $collection = makePostsCollection();
+        ['role' => $role, 'key' => $apiKey] = makeApiKeyForRole();
+        $apiKey->forceFill(['owner_id' => $superAdmin->id])->save();
+        $isAllowed = static fn (): bool => Gate::forUser($superAdmin)->allows('viewItems', $collection);
+        $request = request();
+        $previousUserResolver = $request->getUserResolver();
+
+        try {
+            // The policy reads the actor from the request, so the request must carry this user both times.
+            $request->setUserResolver(static fn (): User => $superAdmin);
+            $isWebAllowed = $isAllowed();
+            $request->attributes->set('apiAccess', new ApiAccessData('api_key', $role, $apiKey->load('owner')));
+
+            return ['web' => $isWebAllowed, 'api' => $isAllowed()];
+        } finally {
+            $request->attributes->remove('apiAccess');
+            $request->setUserResolver($previousUserResolver);
+        }
     },
 
     // C17: the person leaves, the evidence stays. The user row is hard-deleted, so its email is free again.
