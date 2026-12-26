@@ -43,7 +43,9 @@ namespace {
 
         $path = app(FileZipService::class)->buildZipArchive([], $this->zipRoot.'/1/export.zip');
 
-        expect($path)->toBe($this->zipRoot.'/1/export.zip')
+        // Null proves that the service called the mkdir() above, so the race really ran.
+        expect(FileZipDirectoryRaceFixture::$beforeMkdir)->toBeNull()
+            ->and($path)->toBe($this->zipRoot.'/1/export.zip')
             ->and(is_dir(dirname($path)))->toBeTrue();
     });
 
