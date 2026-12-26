@@ -71,6 +71,12 @@ Externa now writes the activity log through `qiick/laravel-audit`. `php artisan 
 
 **Rolling back to 1.5.** The added columns stay and 1.5 works with them: its new entries join the hash chain after the next upgrade. The 1.5 scheduler deletes every entry older than 365 days and AI tool entries after 90 days. It ignores legal holds and the 730 days of the security logs, and `audit:verify` later reports the missing AI entries. If that matters, do not run the 1.5 scheduler.
 
+### Audit erasures from earlier builds
+
+`qiick/laravel-audit` 1.0.0-rc.12 redacts more secret field names in new activity entries. Existing entries keep their stored values. Rotate any credentials you find in old entries.
+
+If you erased people with an earlier audit build, use the [audit upgrade query](https://github.com/qiick-io/laravel-audit/blob/v1.0.0-rc.12/UPGRADING.md#find-erased-entries-that-php-cannot-decode) to find erased rows that still contain JSON PHP cannot decode. For each match from a completed account erasure, repeat the audit erasure with the original identifiers. Matches from retention pruning alone need no action. Externa's account erasure already supplies the person's API key UUIDs to `AuditEraser`, so the package's separate batched API key replay applies only to custom callers of `ActivityAnonymiser::anonymiseBatch()`.
+
 ### Account deletion and API clients
 
 Deleting your own account is permanent. Instance administrators can resume an interrupted erasure with `php artisan externa:resume-erasure <case>` using the case ID shown by Externa. Shared chat threads and other participants' messages remain available.
@@ -89,7 +95,9 @@ Retry intervals now extend over about 76 hours for new deliveries. Externa pause
 
 Existing HTTP receiver URLs still work in 1.6.x and produce a deprecation warning in the application log. Move receivers to HTTPS before a later major release makes it mandatory. Set `WEBHOOKS_HTTPS_ONLY=true` to enforce HTTPS when you are ready.
 
-Externa 1.6.0 uses `qiick/laravel-outbound` 1.0.0-rc.4. It requires PHP 8.4 or newer for web, CLI and queue workers, accepts visible ASCII webhook IDs without spaces or dots, and uses the receiver's `Retry-After` when scheduling eligible retries. Externa's existing event IDs satisfy the ASCII requirement. Externa explicitly controls HTTPS policy and the private-host opt-in (`WEBHOOKS_HTTPS_ONLY`, `WEBHOOKS_ALLOW_PRIVATE_HOSTS`) and retains its own HKDF conversion for legacy text and hex secrets. See the [outbound 1.0 upgrade notes](https://github.com/qiick-io/laravel-outbound/blob/v1.0.0-rc.4/UPGRADING.md#to-100-rc4).
+Externa 1.6.0 uses `qiick/laravel-outbound` 1.0.0-rc.6. It requires PHP 8.4 or newer for web, CLI and queue workers, accepts visible ASCII webhook IDs without spaces or dots, and uses the receiver's `Retry-After` when scheduling eligible retries. Externa's existing event IDs satisfy the ASCII requirement. Externa explicitly controls HTTPS policy and the private-host opt-in (`WEBHOOKS_HTTPS_ONLY`, `WEBHOOKS_ALLOW_PRIVATE_HOSTS`) and retains its own HKDF conversion for legacy text and hex secrets.
+
+Externa stores its webhook secrets in project settings and sends deliveries through its own queue job. A standard Externa upgrade needs only the usual `externa:upgrade` and worker restart. If custom code has written to the package's webhook tables, back up the database and retain `APP_KEY`, stop web traffic and workers, and deploy. Clear any cached configuration, then run `OUTBOUND_ACCEPT_LEGACY_ENCRYPTION=true php artisan outbound:reencrypt --dry-run` followed by `OUTBOUND_ACCEPT_LEGACY_ENCRYPTION=true php artisan outbound:reencrypt`. Set the variable only on these commands. Run `php artisan outbound:check` after re-encryption succeeds and before restarting workers. See the [package upgrade notes](https://github.com/qiick-io/laravel-outbound/blob/v1.0.0-rc.6/UPGRADING.md#to-100-rc6) and [GHSA-rhg7-5ff2-679h](https://github.com/qiick-io/laravel-outbound/security/advisories/GHSA-rhg7-5ff2-679h).
 
 ### Email verification
 
@@ -108,7 +116,7 @@ Verify your mailbox before enrolling a passkey or an authenticator app. Verifyin
 - **Roles from the provider.** When a login has no readable role claim, the roles stay as before and the log has one warning.
 - **Internationalised domains.** An email address such as `anna@müller.example` can now sign in through SSO. A new account stores the ASCII form, `anna@xn--mller-kva.example`.
 - **Webhook, deploy-hook and Slack addresses.** More cloud metadata addresses are always refused, also with `WEBHOOKS_ALLOW_PRIVATE_HOSTS=true`. Without it, special-purpose networks such as the documentation ranges are refused too. Check the saved addresses in **Settings → Integrations**.
-- Rebuild the configuration cache, restart every web and queue process, then run `php artisan access:check`, `php artisan oidc:check` and `php artisan outbound:check`.
+- Rebuild the configuration cache and run `php artisan access:check`, `php artisan oidc:check` and `php artisan outbound:check`, then restart every web and queue process. Custom integrations with data in the outbound package's webhook tables must follow the re-encryption steps above before `outbound:check`.
 
 ### Delegated administration
 
