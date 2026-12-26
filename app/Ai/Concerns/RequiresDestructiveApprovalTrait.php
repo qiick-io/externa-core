@@ -7,6 +7,7 @@ namespace App\Ai\Concerns;
 use App\Contracts\Ai\ClassifiesToolActionsContract;
 use App\Enums\AiToolKindEnum;
 use App\Services\Ai\AiToolWriteGateService;
+use App\Services\Auth\SensitiveIdentityActionService;
 use Laravel\Ai\Approvals\Approval;
 use Laravel\Ai\Concerns\InteractsWithApprovals;
 use Laravel\Ai\Tools\Request;
@@ -113,6 +114,10 @@ trait RequiresDestructiveApprovalTrait
                 class_basename($this),
                 $action,
             );
+        }
+
+        if ($isMutatingAction && ! app(SensitiveIdentityActionService::class)->canExecuteAssistantToolCall(request(), class_basename($this), $request)) {
+            return 'Error: This tool call requires identity confirmation. Nothing was changed.';
         }
 
         return null;
