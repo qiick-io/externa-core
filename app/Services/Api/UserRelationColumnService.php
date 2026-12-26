@@ -22,8 +22,6 @@ final class UserRelationColumnService
 {
     private ?bool $hasPublicIdColumn = null;
 
-    private ?bool $hasMembershipTable = null;
-
     /**
      * @return list<string>
      */
@@ -50,19 +48,10 @@ final class UserRelationColumnService
 
         foreach ($relations as $relation) {
             $loads[] = $relation.':'.implode(',', $this->selectColumns());
-
-            if ($this->hasMembershipTable()) {
-                $loads[] = $relation.'.organisations';
-            }
+            $loads[] = $relation.'.organisations';
         }
 
         return $loads;
-    }
-
-    /** Whether `organisation_user` exists: new code can serve requests before the upgrade migrates. */
-    public function hasMembershipTable(): bool
-    {
-        return $this->hasMembershipTable ??= Schema::hasTable('organisation_user');
     }
 
     /**
@@ -81,6 +70,5 @@ final class UserRelationColumnService
     public function forgetPublicIdColumnCache(): void
     {
         $this->hasPublicIdColumn = null;
-        $this->hasMembershipTable = null;
     }
 }

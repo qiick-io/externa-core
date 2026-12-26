@@ -20,10 +20,12 @@ use App\Services\Users\UserErasureService;
 use Database\Seeders\PermissionSeeder;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Mail;
 use Qiick\Oidc\Data\LogoutTokenData;
 use Qiick\Oidc\Models\OidcLogoutRevocation;
 use Qiick\Oidc\Models\UserIdentity;
 use Qiick\Oidc\Services\SessionRevocationService;
+use Symfony\Component\Mailer\SentMessage;
 
 beforeEach(function (): void {
     $this->seed([PermissionSeeder::class, RoleSeeder::class]);
@@ -98,14 +100,14 @@ it('leaves no old identifier of an issued key or OAuth grant after an erasure', 
     $otherKey = ApiKey::factory()->create(['name' => 'Partner site']);
     $previousCeiling = $key->ceiling_principal_id;
     $this->withToken($token)->getJson('/api/v1/collections')->assertOk();
-    // Entries of the administrator: the person neither caused them nor is their subject.
-    app(RevokeApiKeyAction::class)->execute($key, $this->administrator);
-    app(RevokeApiKeyAction::class)->execute($otherKey, $this->administrator);
-    activity('access')->causedBy($this->administrator)->withProperties(['key_public_id' => $key->uuid])->log('Key imported');
     // The expiry notice goes to the person who issued the key.
     foreach ([$key, $otherKey] as $expiring) {
         $this->administrator->notifyNow(new ApiKeyExpiringNotification($expiring), ['database']);
     }
+    // Entries of the administrator: the person neither caused them nor is their subject.
+    app(RevokeApiKeyAction::class)->execute($key, $this->administrator);
+    app(RevokeApiKeyAction::class)->execute($otherKey, $this->administrator);
+    activity('access')->causedBy($this->administrator)->withProperties(['key_public_id' => $key->uuid])->log('Key imported');
     $oldTexts = [$key->uuid, $grant->uuid, 'Work laptop', '192.0.2.1'];
     expect($key->ceiling_principal_id)->not->toBeNull()->and($grant->ceiling_principal_id)->not->toBeNull()
         ->and(tablesHolding($key->uuid))->toContain('api_keys', 'principals', 'activity_log');
@@ -129,6 +131,24 @@ it('leaves no old identifier of an issued key or OAuth grant after an erasure', 
     $this->travel(10)->minutes();
     $this->artisan('audit:seal')->assertSuccessful();
     $this->artisan('audit:verify')->assertSuccessful();
+});
+
+it('drops the expiry notice of an erased key that is still in the queue', function (): void {
+    config(['queue.default' => 'database', 'mail.default' => 'array']);
+    $member = User::factory()->create();
+    $issued = ['created_by' => $this->administrator->id, 'expires_at' => now()->addDays(7)->addHour()];
+    $key = ApiKey::factory()->create(['owner_id' => $member->id, 'name' => 'Work laptop', ...$issued]);
+    ApiKey::factory()->create(['owner_id' => $this->administrator->id, 'name' => 'Partner site', ...$issued]);
+    $this->artisan('api-keys:notify-expiring')->assertSuccessful();
+
+    app(UserErasureService::class)->erase($member);
+    $this->artisan('queue:work', ['connection' => 'database', '--sleep' => 0, '--stop-when-empty' => true, '--memory' => 0]);
+
+    $mailed = Mail::mailer('array')->getSymfonyTransport()->messages()->map(fn (SentMessage $message): string => $message->toString())->implode('');
+    expect($mailed)->toContain('Partner site')->not->toContain('Work laptop', 'erased', $key->key_prefix)
+        ->and(tablesHolding('Partner site'))->toContain('notifications')
+        ->and(tablesHolding($key->key_prefix))->toBe(['api_keys'])
+        ->and(DB::table('jobs')->count())->toBe(0);
 });
 
 it('scrubs an entry about a key of an erased account once its legal hold ends', function (): void {
