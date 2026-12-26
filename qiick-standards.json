@@ -1,6 +1,6 @@
 {
-    "$comment": "qiick standards pack: https://github.com/qiick-io/app-ui/tree/00a954830ee8582dbccb8657659db59c3218b73f/standards. Sync: node <app-ui>/scripts/sync-standards.mjs --target .",
-    "ref": "00a954830ee8582dbccb8657659db59c3218b73f",
+    "$comment": "qiick standards pack: https://github.com/qiick-io/app-ui/tree/c70d60a50dc3a8af78715ba41aec065e11d435da/standards. Sync: node <app-ui>/scripts/sync-standards.mjs --target .",
+    "ref": "c70d60a50dc3a8af78715ba41aec065e11d435da",
     "uiPreset": "Ottanio",
     "php": true,
     "frontendRoots": ["resources/js"],
@@ -10,44 +10,44 @@
         "adopted": ["F63"],
         "divergences": {
             "F4": {
-                "reason": "Static request/job state in a few services; clear before 1.6.0 per #853.",
+                "reason": "Static request/job state in a few services; plan in docs/convention-exceptions.md (#853).",
                 "decision": "https://github.com/qiick-io/externa-core/issues/853",
-                "review_by": "2026-12-31"
+                "review_by": "2027-03-01"
             },
             "F6": {
-                "reason": "Commands outside externa:<verb> and some deletes lack --dry-run; clear before 1.6.0 per #853.",
+                "reason": "Commands outside externa:<verb> and some deletes lack --dry-run; plan in docs/convention-exceptions.md (#853).",
                 "decision": "https://github.com/qiick-io/externa-core/issues/853",
-                "review_by": "2026-12-31"
+                "review_by": "2027-03-01"
             },
             "F8": {
-                "reason": "Legacy migrations use metadata/timestamp(); expand-only fix before 1.6.0 per #853.",
+                "reason": "Released migrations use metadata/timestamp() and never change; plan in docs/convention-exceptions.md (#853).",
                 "decision": "https://github.com/qiick-io/externa-core/issues/853",
-                "review_by": "2026-12-31"
+                "review_by": "2027-03-01"
             },
             "F9": {
-                "reason": "Retention commands need chunking, dry-run, onOneServer; clear before 1.6.0 per #853.",
+                "reason": "Retention commands need chunking, dry-run, onOneServer; plan in docs/convention-exceptions.md (#853).",
                 "decision": "https://github.com/qiick-io/externa-core/issues/853",
-                "review_by": "2026-12-31"
+                "review_by": "2027-03-01"
             },
             "F10": {
-                "reason": "Structured log context still carries personal keys in places; clear before 1.6.0 per #853.",
+                "reason": "Structured log context still carries personal keys in places; plan in docs/convention-exceptions.md (#853).",
                 "decision": "https://github.com/qiick-io/externa-core/issues/853",
-                "review_by": "2026-12-31"
+                "review_by": "2027-03-01"
             },
             "F20": {
-                "reason": "Secrets runbook template does not list every .env.example secret yet; clear before 1.6.0 per #853.",
+                "reason": "Secrets runbook template does not list every .env.example secret yet; plan in docs/convention-exceptions.md (#853).",
                 "decision": "https://github.com/qiick-io/externa-core/issues/853",
-                "review_by": "2026-12-31"
+                "review_by": "2027-03-01"
             },
             "F22": {
-                "reason": "Backup runbook has no recorded restore drill since the stable release; clear before 1.6.0 per #853.",
+                "reason": "Backup runbook has no recorded restore drill since the stable release; plan in docs/convention-exceptions.md (#853).",
                 "decision": "https://github.com/qiick-io/externa-core/issues/853",
-                "review_by": "2026-12-31"
+                "review_by": "2027-03-01"
             },
             "F23": {
-                "reason": "No tag-push workflow calls signed-tag.yml yet; clear before 1.6.0 per #853.",
+                "reason": "No tag-push workflow calls signed-tag.yml yet; plan in docs/convention-exceptions.md (#853).",
                 "decision": "https://github.com/qiick-io/externa-core/issues/853",
-                "review_by": "2026-12-31"
+                "review_by": "2027-03-01"
             },
             "F25": {
                 "reason": "Permanent exception for URL::forceHttps(app()->isProduction()): the Docker quick start runs with APP_ENV=production on http://localhost:8080, and forced https links would break it. Behind a TLS proxy, APP_URL and TRUSTED_PROXIES give https URLs. The review date is the end of Laravel 13 security support; the checker needs one. The other F25 calls are in place.",
@@ -55,19 +55,19 @@
                 "review_by": "2028-03-17"
             },
             "F26": {
-                "reason": "Excubia observability (package, excubia.json, scheduled check) not adopted yet; clear before 1.6.0 per #853.",
-                "decision": "https://github.com/qiick-io/externa-core/issues/853",
-                "review_by": "2026-12-31"
+                "reason": "Standing exception: qiick/excubia-core is optional for Externa and never a default dependency. Monitoring an installation is the choice of its owner. See docs/convention-exceptions.md.",
+                "decision": "knowledge/decisions/2026-11-16-own-repo-installs-and-cloud-dogfood",
+                "review_by": "2027-03-01"
             },
             "F28": {
-                "reason": "Shared ui-quality.yml not wired yet; clear before 1.6.0 per #853.",
+                "reason": "Shared ui-quality.yml not wired yet; plan in docs/convention-exceptions.md (#853).",
                 "decision": "https://github.com/qiick-io/externa-core/issues/853",
-                "review_by": "2026-12-31"
+                "review_by": "2027-03-01"
             },
             "F34": {
                 "reason": "docs/asvs.md is still the blank ASVS 5.0 L2 template; fill before 1.6.0 per #853.",
                 "decision": "https://github.com/qiick-io/externa-core/issues/853",
-                "review_by": "2026-12-31"
+                "review_by": "2027-03-01"
             },
             "F49": {
                 "reason": "Many screens still import the table primitive directly; migrate to @qiick/data-table in a dedicated PR after the settings-map pin. F49 is newly enforced for products with a conventions object.",

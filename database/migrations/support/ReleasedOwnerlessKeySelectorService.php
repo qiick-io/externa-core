@@ -36,9 +36,6 @@ final class ReleasedOwnerlessKeySelectorService
     public function usersInOrganisation(string $organisation): Builder
     {
         $users = DB::table('users')->whereNull('deleted_at')->where('is_active', true)->whereNotNull('email_verified_at');
-        if (Schema::hasColumn('users', 'organisation_id')) {
-            return $users->where('organisation_id', $organisation);
-        }
 
         return $organisation === ReleasedAccessDefaults::ORGANISATION_ID ? $users : $users->whereIn('id', []);
     }

@@ -26,7 +26,7 @@ concurrency:
 # Gate policy (#381 / #255):
 # - Required check NAMES stay: ci (8.4), ci (8.5), ci-mysql, ci-mariadb, ci-pgsql, browser
 #   (stubs report success when the heavy work is skipped so branch protection stays green).
-# - pull_request → develop (code): Pest on PHP 8.4 only; other PHP/DB stub; browser runs axe smoke.
+# - pull_request → develop (code): Pest on PHP 8.4 only; other PHP/DB stub; browser runs axe smoke and the MCP connect test.
 # - pull_request → develop that changes a toolchain / stack file (package.json, lockfiles, composer.json,
 #   vite / vitest / tsconfig, qiick-standards.json, this file), a migration under database/migrations/,
 #   app/Console/Commands/UpgradeCommand.php or scripts/e2e/install-upgrade.sh: full matrix + full browser suite (#669, #789).
@@ -638,7 +638,7 @@ jobs:
           DB_PASSWORD: password
 
   # Required check name `browser` (#381). Docs-only → stub.
-  # lite (PR → develop code): axe smoke only (#255). full: entire Browser suite.
+  # lite (PR → develop code): MCP connect test and axe smoke (#255). full: MCP connect test and entire Browser suite.
   browser:
     needs: [changes, assets]
     if: always()
@@ -689,18 +689,24 @@ jobs:
       - name: Install Dependencies
         if: needs.changes.outputs.mode != 'docs'
         run: composer install --no-interaction --prefer-dist --optimize-autoloader
-      - name: Copy Environment File
+      - name: Install and upgrade on an empty SQLite database
         if: needs.changes.outputs.mode != 'docs'
-        run: cp .env.example .env
-      - name: Generate Application Key
-        if: needs.changes.outputs.mode != 'docs'
-        run: php artisan key:generate
+        run: |
+          test ! -e database/database.sqlite
+          cp .env.example .env
+          php artisan externa:install --force --no-interaction --no-npm --no-owner
+          grep -qx 'DB_CONNECTION=sqlite' .env
+          APP_ENV=production php artisan externa:upgrade --force --no-interaction
+          cp database/database.sqlite database/mcp-connect-baseline.sqlite
       - name: Download built assets
         if: needs.changes.outputs.mode != 'docs'
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: vite-build
           path: public/build
+      - name: MCP OAuth connect end to end
+        if: needs.changes.outputs.mode != 'docs'
+        run: ./vendor/bin/pest tests/BrowserMcp/McpOAuthConnectBrowserTest.php
       - name: Axe smoke (PR → develop)
         if: needs.changes.outputs.mode == 'lite'
         run: ./vendor/bin/pest tests/Browser/A11ySmokeBrowserTest.php

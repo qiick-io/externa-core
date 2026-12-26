@@ -13,7 +13,6 @@ use App\Enums\StructuredLogContextKeyEnum;
 use App\Enums\ThemePresetEnum;
 use App\Http\Requests\Settings\UpdateAppearanceSettingsRequest;
 use App\Models\Activity;
-use App\Models\ApiKey;
 use App\Models\CollectionItem;
 use App\Models\File;
 use App\Models\Organisation;
@@ -442,27 +441,27 @@ return [
         User::factory()->create()->assignRole(RoleEnum::SuperAdmin->value);
         $identity = ['email' => 'erase-me@example.test', 'username' => 'erase-me-conformance', 'last_login_ip' => '203.0.113.77'];
         $person = User::factory()->create([...$identity, 'first_name' => 'Conformatrix', 'last_name' => 'Erasable']);
-        ['plain' => $token, 'key' => $apiKey] = makeApiKeyForRole();
-        $assert($sendRequest('/api/v1/collections', $token)->getStatusCode() === 200, 'The key must work before the erasure.');
+        $role = Role::factory()->create();
+        $person->assignRole($role);
         // As in production, the person's own requests write the entries about the key.
         test()->actingAs($person);
-        $apiKey->forceFill(['owner_id' => $person->id, 'created_by' => $person->id, 'name' => 'Conformatrix Erasable laptop'])->save();
-        // The app records the last use without an activity entry.
-        $apiKey->forceFill(['last_used_ip' => $identity['last_login_ip']])->saveQuietly();
+        ['key' => $apiKey, 'token' => $token, 'grant' => $grant] = issueKeyAndOAuthGrant($person, $role, 'Conformatrix Erasable laptop');
+        $assert($sendRequest('/api/v1/collections', $token)->getStatusCode() === 200, 'The key must work before the erasure.');
         $entry = activity()->causedBy($person)->performedOn($apiKey)->withProperties(['email' => $person->email])->log('Key used');
 
         app(UserErasureService::class)->erase($person);
 
         $assert(User::withTrashed()->whereKey($person->id)->doesntExist(), 'The user row must be gone.');
-        $keptKey = ApiKey::query()->find($apiKey->id);
-        $assert($keptKey?->revoked_at !== null, 'The API key must stay as evidence, revoked.');
         $assert($sendRequest('/api/v1/collections', $token)->getStatusCode() === 401, 'The token of the kept key must be refused.');
         $assert(Activity::query()->whereKey($entry->id)->exists(), 'Activity must be anonymised, not deleted.');
 
-        $stored = json_encode([DB::table('api_keys')->get(), DB::table('activity_log')->get()], JSON_THROW_ON_ERROR);
+        foreach ([$apiKey, $grant] as $credential) {
+            $assert($credential->fresh()?->revoked_at !== null, 'API keys and OAuth grants must stay as evidence, revoked.');
+        }
 
-        foreach ([...$identity, 'name' => 'Conformatrix Erasable'] as $field => $value) {
-            $assert(! str_contains($stored, $value), "The {$field} of the erased person is still stored.");
+        foreach ([...$identity, 'name' => 'Conformatrix Erasable', 'key UUID' => $apiKey->uuid, 'grant UUID' => $grant->uuid] as $field => $value) {
+            $holders = tablesHolding($value);
+            $assert($holders === [], "The {$field} of the erased person is still stored in ".implode(', ', $holders).'.');
         }
 
         User::factory()->create(['email' => $identity['email'], 'username' => $identity['username']]);

@@ -61,7 +61,7 @@ final class EraseUserActivityAction
     /** @param  ErasureSubject  $subject */
     private function erase(array $subject): ?int
     {
-        $anonymiser = $this->anonymiser->withOwnedValues($subject['ownedValues'] ?? [], $subject['lastActivityId'] ?? 0);
+        $anonymiser = $this->anonymiser->forPerson($subject['ownedValues'] ?? [], $subject['lastActivityId'] ?? 0, $subject['apiKeys'] ?? []);
         $eraser = new AuditEraser($anonymiser);
         // Looked up before and after, so a hold that ends or starts in between is not forgotten.
         $hadHeldEntries = $this->hasHeldEntries($anonymiser, $subject);

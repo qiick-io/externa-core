@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services\Files;
 
 use App\Models\File;
+use Illuminate\Support\Facades\File as Filesystem;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use ZipArchive;
@@ -15,6 +16,9 @@ use ZipArchive;
  */
 class FileZipService
 {
+    /** One try for each folder below `storage/app` that another export can create first, and a last one. */
+    private const int DIRECTORY_ATTEMPTS = 3;
+
     /**
      * Absolute path where a user's async zip job should be written.
      */
@@ -36,9 +40,9 @@ class FileZipService
         $zipPath = $destinationPath ?? storage_path('app/tmp/files-'.Str::uuid().'.zip');
         $maxBytes ??= (int) config('files.zip_max_bytes', 104_857_600);
 
-        if (! is_dir(dirname($zipPath))) {
-            mkdir(dirname($zipPath), 0755, true);
-        }
+        // makeDirectory() fails when another export creates the folder or its parent first.
+        $directory = dirname($zipPath);
+        retry(self::DIRECTORY_ATTEMPTS, static fn (): bool => Filesystem::isDirectory($directory) || Filesystem::makeDirectory($directory, 0755, true));
 
         $zip = new ZipArchive;
         if ($zip->open($zipPath, ZipArchive::CREATE | ZipArchive::OVERWRITE) !== true) {

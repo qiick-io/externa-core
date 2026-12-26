@@ -22,7 +22,7 @@ final class UserRelationColumnService
 {
     private ?bool $hasPublicIdColumn = null;
 
-    private ?bool $hasOrganisationColumn = null;
+    private ?bool $hasMembershipTable = null;
 
     /**
      * @return list<string>
@@ -36,19 +36,33 @@ final class UserRelationColumnService
             array_splice($columns, 1, 0, ['public_id']);
         }
 
-        if ($this->hasOrganisationColumn ??= Schema::hasColumn('users', 'organisation_id')) {
-            $columns[] = 'organisation_id';
-        }
-
         return $columns;
     }
 
     /**
-     * Comma-separated select for BelongsTo `with()` / `loadMissing()` constraints.
+     * Eager loads for the user relations of API payloads, with the organisation MiniUser checks.
+     *
+     * @return list<string>
      */
-    public function selectList(): string
+    public function eagerLoads(string ...$relations): array
     {
-        return implode(',', $this->selectColumns());
+        $loads = [];
+
+        foreach ($relations as $relation) {
+            $loads[] = $relation.':'.implode(',', $this->selectColumns());
+
+            if ($this->hasMembershipTable()) {
+                $loads[] = $relation.'.organisations';
+            }
+        }
+
+        return $loads;
+    }
+
+    /** Whether `organisation_user` exists: new code can serve requests before the upgrade migrates. */
+    public function hasMembershipTable(): bool
+    {
+        return $this->hasMembershipTable ??= Schema::hasTable('organisation_user');
     }
 
     /**
@@ -67,6 +81,6 @@ final class UserRelationColumnService
     public function forgetPublicIdColumnCache(): void
     {
         $this->hasPublicIdColumn = null;
-        $this->hasOrganisationColumn = null;
+        $this->hasMembershipTable = null;
     }
 }

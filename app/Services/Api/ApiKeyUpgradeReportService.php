@@ -277,8 +277,8 @@ final class ApiKeyUpgradeReportService
     public function usersInOrganisation(string $organisation): Builder
     {
         $users = User::query();
-        if (Schema::hasColumn('users', 'organisation_id')) {
-            $users->where('organisation_id', $organisation);
+        if (Schema::hasTable('organisation_user')) {
+            app(OrganisationScopeService::class)->whereMember($users, $organisation);
         } elseif ($organisation !== Organisation::DEFAULT_ID) {
             $users->whereKey([]);
         }
