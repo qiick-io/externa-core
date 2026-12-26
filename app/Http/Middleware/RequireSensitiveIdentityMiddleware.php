@@ -38,8 +38,8 @@ final readonly class RequireSensitiveIdentityMiddleware
         $proof = $request->header('X-Identity-Confirmation');
         if ($action->needsProof() && is_string($proof) && preg_match('/\A[a-f0-9]{64}\z/D', $proof) === 1) {
             try {
-                if (in_array($action->purpose, ['users.force-delete', 'users.bulk-actions', 'profile.destroy', 'pending-tool-calls.approve'], true)) {
-                    // Erasure commits resumable steps independently and can remove files in those steps.
+                if (in_array($action->purpose, ['users.force-delete', 'users.bulk-actions', 'profile.destroy', 'pending-tool-calls.approve', SensitiveIdentityActionService::ASSISTANT_APPROVAL_ROUTE], true)) {
+                    // Erasure commits resumable steps independently. An assistant streams its writes after the response starts.
                     $this->protection->consume($request, $proof, static fn (): null => null);
                 } else {
                     return $this->runWithConfirmation($request, $proof, $next);

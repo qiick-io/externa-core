@@ -10,12 +10,14 @@ use App\Ai\Support\AiPendingApprovals;
 use App\Ai\Support\AiToolTurnSummary;
 use App\Http\Controllers\Controller;
 use App\Http\Middleware\LimitConcurrentAiStreamsMiddleware;
+use App\Http\Middleware\RequireSensitiveIdentityMiddleware;
 use App\Http\Requests\Ai\SendAiChatMessageRequest;
 use App\Models\AiChatAttachment;
 use App\Models\User;
 use App\Services\Ai\AiChatApprovalArgumentsService;
 use App\Services\Ai\AiConversationContextService;
 use App\Services\Ai\AiToolArgumentAllowlistService;
+use App\Services\Auth\SensitiveIdentityActionService;
 use Illuminate\Support\Collection as SupportCollection;
 use Illuminate\Support\Facades\Gate;
 use Laravel\Ai\Approvals\Decisions;
@@ -67,9 +69,7 @@ class AiChatController extends Controller
         }
 
         if ($isResume) {
-            return $this->streamResponse(
-                $this->resumeStream($user, (string) $conversationId, $validated['approvals']),
-            );
+            return $this->resume($request, $user, (string) $conversationId, $validated['approvals']);
         }
 
         $attachments = $this->resolveAttachments($user, $validated['attachment_ids'] ?? []);
@@ -150,13 +150,13 @@ class AiChatController extends Controller
      *
      * @param  list<array{id: string, approved: bool}>  $approvals
      */
-    private function resumeStream(User $user, string $conversationId, array $approvals): StreamableAgentResponse
+    private function resume(SendAiChatMessageRequest $request, User $user, string $conversationId, array $approvals): Response
     {
         $paused = ConversationMessage::query()
             ->where('conversation_id', $conversationId)
             ->orderByDesc('created_at')
             ->orderByDesc('id')
-            ->first(['id', 'role', 'steps', 'status']);
+            ->first(['id', 'conversation_id', 'role', 'steps', 'status']);
 
         $pendingIds = $paused === null
             ? []
@@ -169,17 +169,35 @@ class AiChatController extends Controller
         }
 
         abort_if(
-            $pendingIds === [] || array_diff(array_keys($decisions), $pendingIds) !== [],
+            $paused === null || $pendingIds === [] || array_key_exists('*', $decisions) || array_diff(array_keys($decisions), $pendingIds) !== [],
             Response::HTTP_UNPROCESSABLE_ENTITY,
             'No pending tool approval matches this request.',
         );
 
+        // The SDK continues the same message row, so the pause is the row plus its steps.
+        $pausedTurn = $paused->id.'|'.hash('sha256', (string) json_encode($paused->steps));
+        $protectedCalls = app(SensitiveIdentityActionService::class)->prepareAssistantApproval($request, $user, $paused, $decisions, $pausedTurn);
+        $resume = fn (): Response => $this->streamResponse($this->resumeStream($user, $conversationId, $decisions, $pausedTurn));
+
+        if ($protectedCalls === []) {
+            return $resume();
+        }
+
+        return app(RequireSensitiveIdentityMiddleware::class)->handle($request, function () use ($protectedCalls, $resume): Response {
+            request()->attributes->set(SensitiveIdentityActionService::CONFIRMED_ASSISTANT_CALLS, $protectedCalls);
+
+            return $resume();
+        });
+    }
+
+    /** @param array<string, bool> $decisions */
+    private function resumeStream(User $user, string $conversationId, array $decisions, string $pausedTurn): StreamableAgentResponse
+    {
         // One decision per paused turn, approve or reject: a second request for the same pause
         // records nothing and runs nothing. The pause whose kept arguments it may use is fixed now.
         $approvalArguments = app(AiChatApprovalArgumentsService::class);
         abort_unless(
-            // A resume continues the same message row, so the pause is the row plus its steps.
-            $approvalArguments->claimDecision($user->id, $conversationId, $paused?->id.'|'.hash('sha256', (string) json_encode($paused?->steps))),
+            $approvalArguments->claimDecision($user->id, $conversationId, $pausedTurn),
             Response::HTTP_CONFLICT,
             'These tool approvals are already being decided.',
         );
