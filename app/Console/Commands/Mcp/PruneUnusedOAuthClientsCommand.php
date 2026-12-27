@@ -33,11 +33,13 @@ class PruneUnusedOAuthClientsCommand extends Command
     {
         $retentionHours = $oauthServer->unusedClientRetentionHours();
         $cutoff = now()->subHours($retentionHours);
-        // A subquery, not a snapshot: each statement rechecks the grants, so a client
+        // A correlated anti-join (F9, never NOT IN), run again by every statement: a client
         // authorised while the run is going is never deleted.
         $unused = fn () => Client::query()
             ->where('created_at', '<', $cutoff)
-            ->whereNotIn('id', ApiKey::query()->whereNotNull('oauth_client_id')->select('oauth_client_id'));
+            ->whereNotExists(fn ($grants) => $grants->selectRaw('1')
+                ->from((new ApiKey)->getTable())
+                ->whereColumn('oauth_client_id', (new Client)->getTable().'.id'));
         $query = $unused();
 
         $count = (clone $query)->count();

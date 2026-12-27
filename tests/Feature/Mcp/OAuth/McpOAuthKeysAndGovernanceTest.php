@@ -215,3 +215,16 @@ it('keeps a client that is authorised while the prune runs', function (): void {
     expect($isGranted)->toBeTrue()
         ->and(Client::query()->whereKey($client->getKey())->exists())->toBeTrue();
 });
+
+it('finds unused OAuth clients with an anti-join, never NOT IN', function (): void {
+    OAuth::enableOAuth();
+    Client::factory()->asPublic()->create(['name' => 'Unused', 'redirect_uris' => [OAuth::REDIRECT_URI], 'created_at' => now()->subHours(25)]);
+    DB::enableQueryLog();
+
+    $this->artisan('mcp:prune-unused-oauth-clients')->assertSuccessful();
+
+    $clientQueries = collect(DB::getQueryLog())->pluck('query')->filter(fn (string $sql): bool => str_contains($sql, 'oauth_clients'));
+
+    expect($clientQueries->filter(fn (string $sql): bool => str_contains($sql, 'not exists')))->not->toBeEmpty()
+        ->and($clientQueries->filter(fn (string $sql): bool => str_contains(strtolower($sql), 'not in')))->toBeEmpty();
+});
