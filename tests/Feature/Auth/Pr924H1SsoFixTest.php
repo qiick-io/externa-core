@@ -14,6 +14,7 @@ use App\Services\Settings\SettingsRepositoryService;
 use Database\Seeders\PermissionSeeder;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Support\Facades\Crypt;
+use Illuminate\Support\Facades\DB;
 use Laravel\Fortify\Features;
 use Qiick\Access\StepUp\StepUpStateService;
 use Qiick\Access\StepUp\StepUpStoreService;
@@ -87,7 +88,11 @@ test('H1 after the timeout step-up reaches the IdP and callback restores session
     expect($query['prompt'] ?? null)->toBe('login')
         ->and($query['max_age'] ?? null)->toBe('0');
 
-    $this->get($this->idp->authorize($authorizationUrl, ['sub' => 'sub-1']))->assertRedirect();
+    DB::transaction(function () use ($authorizationUrl, $readFailures, $lockoutFailures): void {
+        $this->get($this->idp->authorize($authorizationUrl, ['sub' => 'sub-1']))->assertRedirect();
+        expect($readFailures())->toBe($lockoutFailures);
+    });
+
     $this->assertAuthenticatedAs($this->user);
     expect(session(RequireRecentAuthenticationMiddleware::SSO_AUTHENTICATED_AT_SESSION_KEY))->toBeInt()
         ->and(session(OidcStepUpController::SESSION_KEY))->toBeNull();

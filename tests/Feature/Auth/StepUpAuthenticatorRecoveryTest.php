@@ -3,8 +3,10 @@
 declare(strict_types=1);
 
 use App\Models\User;
-use Illuminate\Support\Facades\Auth;
+use Laravel\Passkeys\Actions\VerifyPasskey;
 use Laravel\Passkeys\Events\PasskeyVerified;
+use Laravel\Passkeys\Passkey;
+use ParagonIE\ConstantTime\Base64UrlSafe;
 use PragmaRX\Google2FA\Google2FA;
 use Qiick\Access\StepUp\StepUpStateService;
 use Qiick\Access\StepUp\StepUpStoreService;
@@ -86,9 +88,10 @@ it('restores just the verified passkey when sign-in completes', function (): voi
     $user = User::factory()->create();
     $passkey = $user->passkeys()->create([
         'name' => 'Laptop',
-        'credential_id' => 'laptop-key',
+        'credential_id' => Base64UrlSafe::encodeUnpadded('laptop-key'),
         'credential' => ['transports' => ['internal']],
     ]);
+    $passkey->setRelation('user', $user);
     $verifiedCounter = 'factor:passkey:'.hash('sha256', $passkey->credential_id);
     $otherCounter = 'factor:passkey:'.hash('sha256', 'other-key');
     $state = app(StepUpStoreService::class);
@@ -99,12 +102,28 @@ it('restores just the verified passkey when sign-in completes', function (): voi
         $state->put($verifiedCounter, STEP_UP_LOCKOUT_FAILURES);
         $state->put($otherCounter, STEP_UP_LOCKOUT_FAILURES);
     });
-    request()->setRouteResolver(fn () => app('router')->getRoutes()->getByName('passkey.login'));
-    request()->setLaravelSession(app('session.store'));
+    $this->mock(VerifyPasskey::class)->shouldReceive('__invoke')->once()
+        ->andReturnUsing(function () use ($user, $passkey, $readFailures): Passkey {
+            PasskeyVerified::dispatch($user, $passkey);
+            expect($readFailures())->toBe([STEP_UP_LOCKOUT_FAILURES, STEP_UP_LOCKOUT_FAILURES]);
 
-    PasskeyVerified::dispatch($user, $passkey);
-    expect($readFailures())->toBe([STEP_UP_LOCKOUT_FAILURES, STEP_UP_LOCKOUT_FAILURES]);
-
-    Auth::guard('web')->login($user);
+            return $passkey;
+        });
+    $challenge = $this->getJson(route('passkey.login-options'))->assertOk()->json('options.challenge');
+    $this->postJson(route('passkey.login'), ['credential' => [
+        'id' => $passkey->credential_id,
+        'rawId' => $passkey->credential_id,
+        'type' => 'public-key',
+        'response' => [
+            'clientDataJSON' => Base64UrlSafe::encodeUnpadded(json_encode([
+                'type' => 'webauthn.get',
+                'challenge' => $challenge,
+                'origin' => config('app.url'),
+            ], JSON_THROW_ON_ERROR)),
+            'authenticatorData' => Base64UrlSafe::encodeUnpadded(str_repeat("\0", 37)),
+            'signature' => Base64UrlSafe::encodeUnpadded('fixture-signature'),
+        ],
+    ]])->assertOk();
+    $this->assertAuthenticatedAs($user);
     expect($readFailures())->toBe([null, STEP_UP_LOCKOUT_FAILURES]);
 });
