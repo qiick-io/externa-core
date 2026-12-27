@@ -14,7 +14,10 @@ use App\Services\Settings\SettingsRepositoryService;
 use Database\Seeders\PermissionSeeder;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Support\Facades\Crypt;
+use Illuminate\Support\Facades\DB;
 use Laravel\Fortify\Features;
+use Qiick\Access\StepUp\StepUpStateService;
+use Qiick\Access\StepUp\StepUpStoreService;
 use Qiick\Oidc\Models\UserIdentity;
 use Qiick\Oidc\Testing\FakeIdentityProvider;
 
@@ -59,8 +62,15 @@ test('control oidc callback stamps sso key only, sessions opens, two-factor stay
 });
 
 test('H1 after the timeout step-up reaches the IdP and callback restores sessions', function (): void {
+    $lockoutFailures = 100;
+    $store = app(StepUpStoreService::class);
+    $userId = (string) $this->user->id;
+    $readFailures = fn (): mixed => $store->write($userId, fn (StepUpStateService $state): mixed => $state->get('factor:identity_provider'));
+    $store->write($userId, fn (StepUpStateService $state) => $state->put('factor:identity_provider', $lockoutFailures));
+
     $url = (string) $this->get(route('oidc.redirect'))->headers->get('Location');
     $this->get($this->idp->authorize($url, ['sub' => 'sub-1']));
+    expect($readFailures())->toBe($lockoutFailures);
     $this->travel(4)->hours();
 
     $this->get(route('sessions.index'))->assertRedirect(route('oidc.step-up'));
@@ -78,11 +88,16 @@ test('H1 after the timeout step-up reaches the IdP and callback restores session
     expect($query['prompt'] ?? null)->toBe('login')
         ->and($query['max_age'] ?? null)->toBe('0');
 
-    $this->get($this->idp->authorize($authorizationUrl, ['sub' => 'sub-1']))->assertRedirect();
+    DB::transaction(function () use ($authorizationUrl, $readFailures, $lockoutFailures): void {
+        $this->get($this->idp->authorize($authorizationUrl, ['sub' => 'sub-1']))->assertRedirect();
+        expect($readFailures())->toBe($lockoutFailures);
+    });
+
     $this->assertAuthenticatedAs($this->user);
     expect(session(RequireRecentAuthenticationMiddleware::SSO_AUTHENTICATED_AT_SESSION_KEY))->toBeInt()
         ->and(session(OidcStepUpController::SESSION_KEY))->toBeNull();
     $this->get(route('sessions.index'))->assertOk();
+    expect($readFailures())->toBeNull();
 });
 
 test('H1 step-up callback refuses a different IdP subject', function (): void {
@@ -113,10 +128,17 @@ test('sso in-app two-factor completion stamps the sso recency key', function ():
     ]);
 
     $this->user->forceFill([
+        'password' => 'password',
         'two_factor_secret' => encrypt('test-secret'),
         'two_factor_recovery_codes' => encrypt(json_encode(['recovery-code-1'])),
         'two_factor_confirmed_at' => now(),
     ])->save();
+    $lockoutFailures = 100;
+    $store = app(StepUpStoreService::class);
+    $store->write((string) $this->user->id, function (StepUpStateService $state) use ($lockoutFailures): void {
+        $state->put('factor:password', $lockoutFailures);
+        $state->put('factor:recovery_code', $lockoutFailures);
+    });
 
     $url = (string) $this->get(route('oidc.redirect'))->headers->get('Location');
     $this->get($this->idp->authorize($url, ['sub' => 'sub-1']))
@@ -132,6 +154,10 @@ test('sso in-app two-factor completion stamps the sso recency key', function ():
     $this->assertAuthenticatedAs($this->user);
     expect(session(RequireRecentAuthenticationMiddleware::SSO_AUTHENTICATED_AT_SESSION_KEY))->toBeInt()
         ->and(session('auth.password_confirmed_at'))->toBeNull();
+    $failures = $store->write((string) $this->user->id, fn (StepUpStateService $state): array => [
+        $state->get('factor:password'), $state->get('factor:recovery_code'),
+    ]);
+    expect($failures)->toBe([$lockoutFailures, null]);
 });
 
 test('password login two-factor completion does not stamp the sso recency key', function (): void {
