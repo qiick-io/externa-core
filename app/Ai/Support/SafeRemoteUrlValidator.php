@@ -88,10 +88,8 @@ final class SafeRemoteUrlValidator
 
     private const string GENERIC_RESOLVE_BLOCKED = 'Error: Host resolves to a disallowed address (SSRF).';
 
-    /**
-     * @var (Closure(string): list<mixed>)|null
-     */
-    private static ?Closure $hostResolver = null;
+    /** Container key of the test resolver: the sandbox of each Octane request starts without it. */
+    private const string HOST_RESOLVER_BINDING = 'externa.safe-remote-url.host-resolver';
 
     /**
      * Inject a host resolver for tests (DNS rebinding, pin assertions). Pass null to clear.
@@ -100,7 +98,21 @@ final class SafeRemoteUrlValidator
      */
     public static function resolveUsing(?Closure $resolver): void
     {
-        self::$hostResolver = $resolver;
+        if ($resolver === null) {
+            app()->forgetInstance(self::HOST_RESOLVER_BINDING);
+
+            return;
+        }
+
+        app()->instance(self::HOST_RESOLVER_BINDING, $resolver);
+    }
+
+    /**
+     * @return (Closure(string): list<mixed>)|null
+     */
+    private static function hostResolver(): ?Closure
+    {
+        return app()->bound(self::HOST_RESOLVER_BINDING) ? app(self::HOST_RESOLVER_BINDING) : null;
     }
 
     /**
@@ -271,7 +283,7 @@ final class SafeRemoteUrlValidator
         // Feature: Http::fake hosts (e.g. idp.example.com) often have no DNS. When a test did
         // not inject a resolver and the name does not resolve, pin a public placeholder so
         // CURLOPT_CONNECT_TO is still set; production refuses unresolved names.
-        if ($resolvedIps === [] && app()->runningUnitTests() && self::$hostResolver === null) {
+        if ($resolvedIps === [] && app()->runningUnitTests() && self::hostResolver() === null) {
             return self::authorizedTo($trimmed, $host, $port, ['93.184.216.34']);
         }
 
@@ -570,7 +582,7 @@ final class SafeRemoteUrlValidator
      */
     private static function resolveHostIps(string $host): array
     {
-        $resolver = self::$hostResolver ?? static function (string $name): array {
+        $resolver = self::hostResolver() ?? static function (string $name): array {
             $addresses = [];
 
             foreach (@dns_get_record($name, DNS_A | DNS_AAAA) ?: [] as $record) {

@@ -9,11 +9,6 @@
     "conventions": {
         "adopted": ["F63"],
         "divergences": {
-            "F4": {
-                "reason": "Static request/job state in a few services; plan in docs/convention-exceptions.md (#853).",
-                "decision": "https://github.com/qiick-io/externa-core/issues/853",
-                "review_by": "2027-03-01"
-            },
             "F6": {
                 "reason": "Commands outside externa:<verb> and some deletes lack --dry-run; plan in docs/convention-exceptions.md (#853).",
                 "decision": "https://github.com/qiick-io/externa-core/issues/853",
