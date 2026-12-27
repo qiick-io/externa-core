@@ -37,7 +37,7 @@ Every Externa Artisan command is now named `externa:<verb>`. The released names 
 | `ai:run-sync-sources` | `externa:run-ai-sync-sources` |
 | `permissions:sync` | `externa:sync-permissions` |
 
-These commands that delete data have a new `--dry-run` option, which counts what a run would remove and changes nothing: `externa:prune-ai-tool-audit`, `externa:cleanup-ai-chat-attachments`, `externa:cleanup-chat-attachments`, `externa:cleanup-expired-file-zips`, `externa:cleanup-stale-file-uploads` and `externa:prune-collection-item-revisions`.
+These commands that delete data have a new `--dry-run` option, which counts what a run would remove and changes nothing: `externa:prune-ai-tool-audit`, `externa:cleanup-ai-chat-attachments`, `externa:cleanup-chat-attachments`, `externa:cleanup-expired-file-zips`, `externa:cleanup-stale-file-uploads`, `externa:prune-collection-item-revisions`, `externa:process-collection-item-schedules` and `externa:sync-permissions` (with `--prune`, it also counts the stale permissions).
 
 ### Assistant approval for user, group and role changes
 

@@ -67,7 +67,7 @@ it('keeps paging revisions when another process deletes one of a batch', functio
         DB::table('collection_item_revisions')->where('item_id', $item->id)->orderBy('id')->limit(1)->delete();
     });
 
-    $this->artisan('collections:prune-revisions')->assertSuccessful();
+    $this->artisan('externa:prune-collection-item-revisions')->assertSuccessful();
 
     expect($isRaced)->toBeTrue()
         ->and(CollectionItemRevision::query()->where('item_id', $item->id)->count())->toBe(0);

@@ -17,7 +17,7 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Notification;
 use Throwable;
 
-#[Signature('externa:process-collection-item-schedules', aliases: ['collections:process-schedules'])]
+#[Signature('externa:process-collection-item-schedules {--dry-run : Count the due publishes and unpublishes without running them}', aliases: ['collections:process-schedules'])]
 #[Description('Promote due drafts and soft-delete items past unpublish_at')]
 /**
  * Poll scheduled publish / unpublish timestamps on collection items.
@@ -46,6 +46,15 @@ class ProcessCollectionItemSchedulesCommand extends Command implements Isolatabl
         OutboundWebhookDispatcherService $webhooks,
     ): int {
         $now = now();
+
+        if ($this->option('dry-run')) {
+            $duePublishes = CollectionItem::query()->whereNotNull('publish_at')->where('publish_at', '<=', $now)->whereNotNull('draft_data')->count();
+            $dueUnpublishes = CollectionItem::query()->whereNotNull('unpublish_at')->where('unpublish_at', '<=', $now)->count();
+            $this->info(sprintf('%d item(s) would be published, %d unpublished.', $duePublishes, $dueUnpublishes));
+
+            return self::SUCCESS;
+        }
+
         $published = 0;
         $unpublished = 0;
 

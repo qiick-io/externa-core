@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Enums\PendingToolCallStatusEnum;
+use App\Enums\PermissionEnum;
 use App\Models\AiChatAttachment;
 use App\Models\Collection;
 use App\Models\CollectionItemChatAttachment;
@@ -10,8 +11,10 @@ use App\Models\CollectionItemRevision;
 use App\Models\FileUpload;
 use App\Models\PendingToolCall;
 use App\Models\User;
+use Database\Seeders\PermissionSeeder;
 use Illuminate\Contracts\Console\Kernel;
 use Illuminate\Support\Facades\Storage;
+use Spatie\Permission\Models\Permission;
 
 /*
  * F6: every command is `externa:<verb>`; the released names stay as aliases until 2.0, and
@@ -142,4 +145,34 @@ it('counts revisions past both limits on a dry run as the prune deletes them', f
     $this->artisan('externa:prune-collection-item-revisions')
         ->expectsOutputToContain('Pruned 3 collection item revision(s).')
         ->assertSuccessful();
+});
+
+it('counts due publishes and unpublishes on a dry run and runs none', function (): void {
+    $collection = Collection::factory()->create(['versioning' => true]);
+    $toPublish = $collection->items()->create(['draft_data' => ['title' => 'soon'], 'publish_at' => now()->subMinute()]);
+    $toUnpublish = $collection->items()->create(['unpublish_at' => now()->subMinute()]);
+
+    $this->artisan('externa:process-collection-item-schedules --dry-run')
+        ->expectsOutputToContain('1 item(s) would be published, 1 unpublished.')
+        ->assertSuccessful();
+
+    expect($toPublish->refresh()->publish_at)->not->toBeNull()
+        ->and($toUnpublish->refresh()->trashed())->toBeFalse();
+});
+
+it('counts permissions to create and prune on a dry run and changes none', function (): void {
+    $this->seed(PermissionSeeder::class);
+    Permission::query()->create(['name' => 'stale.permission', 'guard_name' => 'web']);
+    Permission::query()->where('name', PermissionEnum::cases()[0]->value)->delete();
+    $enumFile = resource_path('js/enums/permission-enum.ts');
+    $enumBefore = file_get_contents($enumFile);
+
+    $this->artisan('externa:sync-permissions --prune --dry-run')
+        ->expectsOutputToContain('1 permission(s) would be created.')
+        ->expectsOutputToContain('1 stale permission(s) would be pruned.')
+        ->assertSuccessful();
+
+    expect(Permission::query()->where('name', 'stale.permission')->exists())->toBeTrue()
+        ->and(Permission::query()->where('name', PermissionEnum::cases()[0]->value)->exists())->toBeFalse()
+        ->and(file_get_contents($enumFile))->toBe($enumBefore);
 });

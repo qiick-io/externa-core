@@ -210,7 +210,7 @@ it('keeps a client that is authorised while the prune runs', function (): void {
         ]);
     });
 
-    $this->artisan('mcp:prune-unused-oauth-clients')->expectsOutputToContain('Deleted 0 unused OAuth client(s).')->assertSuccessful();
+    $this->artisan('externa:prune-unused-oauth-clients')->expectsOutputToContain('Deleted 0 unused OAuth client(s).')->assertSuccessful();
 
     expect($isGranted)->toBeTrue()
         ->and(Client::query()->whereKey($client->getKey())->exists())->toBeTrue();

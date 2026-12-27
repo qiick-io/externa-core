@@ -1,6 +1,6 @@
 ### Added
 
-- **Dry runs.** `externa:prune-ai-tool-audit`, `externa:cleanup-ai-chat-attachments`, `externa:cleanup-chat-attachments`, `externa:cleanup-expired-file-zips`, `externa:cleanup-stale-file-uploads` and `externa:prune-collection-item-revisions` accept `--dry-run`, which counts what a run would remove and changes nothing (#853).
+- **Dry runs.** `externa:prune-ai-tool-audit`, `externa:cleanup-ai-chat-attachments`, `externa:cleanup-chat-attachments`, `externa:cleanup-expired-file-zips`, `externa:cleanup-stale-file-uploads`, `externa:prune-collection-item-revisions`, `externa:process-collection-item-schedules` and `externa:sync-permissions` accept `--dry-run`, which counts what a run would remove and changes nothing (#853).
 
 ### Deprecated
 

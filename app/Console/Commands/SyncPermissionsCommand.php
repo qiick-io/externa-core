@@ -18,7 +18,9 @@ use Spatie\Permission\PermissionRegistrar;
  */
 class SyncPermissionsCommand extends Command
 {
-    protected $signature = 'externa:sync-permissions {--prune : Remove permissions that are no longer defined in PermissionEnum}';
+    protected $signature = 'externa:sync-permissions
+                            {--prune : Remove permissions that are no longer defined in PermissionEnum}
+                            {--dry-run : Count the permissions to create and, with --prune, to remove, and change nothing}';
 
     /** The released name, kept until 2.0 so cron entries and scripts keep working. */
     protected $aliases = ['permissions:sync'];
@@ -30,6 +32,18 @@ class SyncPermissionsCommand extends Command
     {
         $guard = (string) config('auth.defaults.guard', 'web');
         $enumValues = PermissionEnum::values();
+
+        if ($this->option('dry-run')) {
+            $existing = Permission::query()->where('guard_name', $guard)->pluck('name')->all();
+            $this->info(sprintf('%d permission(s) would be created.', count(array_diff($enumValues, $existing))));
+
+            if ($this->option('prune')) {
+                $this->info(sprintf('%d stale permission(s) would be pruned.', count(array_diff($existing, $enumValues))));
+            }
+
+            return self::SUCCESS;
+        }
+
         $grantedNames = $syncPermissions->execute();
 
         $this->info(sprintf('Synced %d permissions.', count($enumValues)));
