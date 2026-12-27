@@ -7,6 +7,7 @@ use App\Models\Collection;
 use App\Models\CollectionItemRevision;
 use App\Models\PendingToolCall;
 use Illuminate\Console\Scheduling\Schedule;
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Support\Facades\DB;
 
 /*
@@ -39,6 +40,37 @@ it('prunes a revision backlog larger than one delete batch', function (): void {
 
     expect(CollectionItemRevision::query()->where('item_id', $item->id)->orderBy('id')->pluck('data')->pluck('title')->all())
         ->toBe(['r'.(RETENTION_BACKLOG_ROWS - 1), 'r'.RETENTION_BACKLOG_ROWS]);
+});
+
+it('keeps paging revisions when another process deletes one of a batch', function (): void {
+    $collection = Collection::factory()->create(['revision_retention_count' => null, 'revision_retention_days' => 1]);
+    $item = $collection->items()->create([]);
+    $rows = [];
+
+    for ($index = 0; $index < RETENTION_BACKLOG_ROWS + 1; $index++) {
+        $rows[] = ['item_id' => $item->id, 'data' => json_encode(['title' => "r{$index}"]), 'created_at' => now()->subDays(10)];
+    }
+
+    foreach (array_chunk($rows, 200) as $chunk) {
+        DB::table('collection_item_revisions')->insert($chunk);
+    }
+
+    $isRaced = false;
+
+    // Another process deletes one selected revision between the select and the delete of the first batch.
+    DB::listen(function (QueryExecuted $query) use ($item, &$isRaced): void {
+        if ($isRaced || ! str_starts_with($query->sql, 'select') || ! str_contains($query->sql, 'collection_item_revisions') || ! str_contains($query->sql, 'limit')) {
+            return;
+        }
+
+        $isRaced = true;
+        DB::table('collection_item_revisions')->where('item_id', $item->id)->orderBy('id')->limit(1)->delete();
+    });
+
+    $this->artisan('collections:prune-revisions')->assertSuccessful();
+
+    expect($isRaced)->toBeTrue()
+        ->and(CollectionItemRevision::query()->where('item_id', $item->id)->count())->toBe(0);
 });
 
 it('prunes a resolved tool call backlog larger than one delete batch', function (): void {

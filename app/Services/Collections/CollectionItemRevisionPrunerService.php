@@ -145,9 +145,9 @@ class CollectionItemRevisionPrunerService
 
         do {
             $ids = $query()->limit(self::DELETE_BATCH_SIZE)->pluck('id');
-            $batchDeleted = $ids->isEmpty() ? 0 : CollectionItemRevision::query()->whereKey($ids)->delete();
-            $deleted += $batchDeleted;
-        } while ($batchDeleted === self::DELETE_BATCH_SIZE);
+            $deleted += $ids->isEmpty() ? 0 : CollectionItemRevision::query()->whereKey($ids)->delete();
+            // Page on the rows selected, not deleted: a concurrent delete must not end the loop early.
+        } while ($ids->count() === self::DELETE_BATCH_SIZE);
 
         return $deleted;
     }

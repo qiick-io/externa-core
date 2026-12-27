@@ -33,14 +33,12 @@ class PruneUnusedOAuthClientsCommand extends Command
     {
         $retentionHours = $oauthServer->unusedClientRetentionHours();
         $cutoff = now()->subHours($retentionHours);
-        $authorizedClientIds = ApiKey::query()
-            ->whereNotNull('oauth_client_id')
-            ->distinct()
-            ->pluck('oauth_client_id');
-
-        $query = Client::query()
+        // A subquery, not a snapshot: each statement rechecks the grants, so a client
+        // authorised while the run is going is never deleted.
+        $unused = fn () => Client::query()
             ->where('created_at', '<', $cutoff)
-            ->whereNotIn('id', $authorizedClientIds);
+            ->whereNotIn('id', ApiKey::query()->whereNotNull('oauth_client_id')->select('oauth_client_id'));
+        $query = $unused();
 
         $count = (clone $query)->count();
 
@@ -56,8 +54,8 @@ class PruneUnusedOAuthClientsCommand extends Command
 
         $deleted = 0;
 
-        $query->select('id')->chunkById(self::DELETE_BATCH_SIZE, function ($clients) use (&$deleted): void {
-            $deleted += Client::query()->whereKey($clients->modelKeys())->delete();
+        $query->select('id')->chunkById(self::DELETE_BATCH_SIZE, function ($clients) use ($unused, &$deleted): void {
+            $deleted += $unused()->whereKey($clients->modelKeys())->delete();
         });
 
         $this->info(sprintf('Deleted %d unused OAuth client(s).', $deleted));
