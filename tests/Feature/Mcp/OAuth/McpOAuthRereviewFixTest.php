@@ -128,6 +128,53 @@ it('stores a blocked Unicode host as ASCII and matches the punycode form', funct
     ])->assertStatus(400)->assertJsonPath('error', 'invalid_redirect_uri');
 });
 
+it('refuses redirect URIs that hide a blocked host behind another spelling', function (string $redirectUri): void {
+    foreach (['evil.com', '1.2.3.4', '2001:db8::1'] as $host) {
+        OAuthBlockedRedirectHost::query()->create(['host' => $host]);
+    }
+
+    expect(app(McpOAuthRedirectUriService::class)->clientHasBlockedRedirectHost(
+        new Client(['redirect_uris' => [$redirectUri]]),
+    ))->toBeTrue();
+})->with([
+    'https:///evil.com/cb',
+    'https:/evil.com/cb',
+    'https:evil.com/cb',
+    'https://evil.com\\@good.com/cb',
+    'https://[2001:0db8:0:0::1]/cb',
+    'https://[::ffff:1.2.3.4]/cb',
+    'https://[::ffff:102:304]/cb',
+    'https://16909060/cb',
+    'https://0x1020304/cb',
+    'https://01.02.03.04/cb',
+    'https://1.2.772/cb',
+]);
+
+it('refuses to register a redirect URI whose host browsers read differently', function (string $redirectUri): void {
+    expect(app(McpOAuthRedirectUriService::class)->isAcceptableForRegistration($redirectUri))->toBeFalse();
+})->with([
+    'https:///evil.com/cb',
+    'https:evil.com/cb',
+    'https://evil.com\\@good.com/cb',
+    'https://16909060/cb',
+    'https://01.02.03.04/cb',
+]);
+
+it('keeps accepting ordinary redirect URIs', function (string $redirectUri): void {
+    $service = app(McpOAuthRedirectUriService::class);
+
+    expect($service->isAcceptableForRegistration($redirectUri))->toBeTrue()
+        ->and($service->clientHasBlockedRedirectHost(new Client(['redirect_uris' => [$redirectUri]])))->toBeFalse();
+})->with([
+    'https://claude.ai/api/mcp/auth_callback',
+    'https://1.2.3.4:8443/cb',
+    'http://127.0.0.1:33418/cb',
+    'http://[::1]:33418/cb',
+    'http://localhost:6274/oauth/callback',
+    'cursor://anysphere.cursor-deeplink/mcp/auth',
+    'com.example.app:/callback',
+]);
+
 it('preserves the requested loopback port through consent and code exchange', function (string $registeredUri, string $redirectUri): void {
     $role = Role::query()->create([
         'name' => 'mcp-loopback',
