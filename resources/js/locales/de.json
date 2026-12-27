@@ -947,7 +947,7 @@
             "save": "Speichern",
             "models": {
                 "title": "Modelle",
-                "description": "Die Modelle dieser Installation, gesetzt in der Umgebung (config/ai.php). Modelle außerhalb des Katalogs, etwa LOCAL_AI_MODEL, bleiben erlaubt und gelten als nicht verifiziert. php artisan ai:models zeigt dieselbe Liste.",
+                "description": "Die Modelle dieser Installation, gesetzt in der Umgebung (config/ai.php). Modelle außerhalb des Katalogs, etwa LOCAL_AI_MODEL, bleiben erlaubt und gelten als nicht verifiziert. php artisan externa:list-ai-models zeigt dieselbe Liste.",
                 "catalogTitle": "Modellkatalog",
                 "catalogDescription": "Ausgewählte Modelle je Anbieter. Bevorzuge ein empfohlenes Modell: kleine Modelle melden mitunter Werkzeugaufrufe, die nie ausgeführt wurden.",
                 "deprecatedWarning": "Veraltetes KI-Modell in Verwendung: {{models}}. Wechsle zu einem empfohlenen Modell.",

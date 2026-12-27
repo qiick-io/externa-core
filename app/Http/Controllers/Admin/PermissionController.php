@@ -101,7 +101,7 @@ class PermissionController extends Controller
     {
         $this->authorizePermission(PermissionEnum::CanEditPermissions->value);
 
-        Artisan::call('permissions:sync', [
+        Artisan::call('externa:sync-permissions', [
             '--prune' => $request->boolean('prune'),
         ]);
 

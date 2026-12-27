@@ -45,14 +45,14 @@ class UpgradeCommand extends Command
     protected $signature = 'externa:upgrade
         {--force : Allow production APP_ENV and/or a dirty git working tree}
         {--no-migrate : Skip php artisan migrate --force}
-        {--no-permissions : Skip permissions:sync}
-        {--prune-permissions : Pass --prune to permissions:sync}
+        {--no-permissions : Skip externa:sync-permissions}
+        {--prune-permissions : Pass --prune to externa:sync-permissions}
         {--reencrypt-legacy-outbound : Re-encrypt custom Outbound rows once while in maintenance mode}
         {--sync-upstream= : Opt-in: fetch official upstream and merge a release tag (e.g. v1.0.0). WARNING: may overwrite customized files}
         {--dry-run : With --sync-upstream: list files that would change; do not merge or migrate}
         {--yes : Skip confirmation when applying --sync-upstream}';
 
-    protected $description = 'Run post-fetch upgrade steps (migrate, permissions:sync, cache clear, queue restart); optional opt-in --sync-upstream';
+    protected $description = 'Run post-fetch upgrade steps (migrate, externa:sync-permissions, cache clear, queue restart); optional opt-in --sync-upstream';
 
     public function handle(): int
     {
@@ -136,12 +136,12 @@ class UpgradeCommand extends Command
         $this->ensurePassportKeys();
 
         if (! $this->option('no-permissions')) {
-            $this->info('Running permissions:sync…');
+            $this->info('Running externa:sync-permissions…');
             $args = [];
             if ($this->option('prune-permissions')) {
                 $args['--prune'] = true;
             }
-            $code = $this->call('permissions:sync', $args);
+            $code = $this->call('externa:sync-permissions', $args);
             if ($code !== self::SUCCESS) {
                 return $code;
             }

@@ -255,7 +255,7 @@ test('both collection and project null means no prune', function () {
     expect(CollectionItemRevision::query()->where('item_id', $item->id)->count())->toBe(3);
 });
 
-test('collections:prune-revisions artisan command prunes limited collections', function () {
+test('externa:prune-collection-item-revisions artisan command prunes limited collections', function () {
     $user = User::factory()->create();
 
     $limited = Collection::factory()->create([
@@ -283,7 +283,7 @@ test('collections:prune-revisions artisan command prunes limited collections', f
         now()->toDateTimeString(),
     ]);
 
-    $this->artisan('collections:prune-revisions')
+    $this->artisan('externa:prune-collection-item-revisions')
         ->expectsOutputToContain('Pruned 2 collection item revision(s).')
         ->assertSuccessful();
 

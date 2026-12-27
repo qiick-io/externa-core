@@ -172,7 +172,7 @@ it('prunes unused OAuth clients older than the retention window', function (): v
         'scopes' => ['collections:read'],
     ]);
 
-    $this->artisan('mcp:prune-unused-oauth-clients')->assertSuccessful();
+    $this->artisan('externa:prune-unused-oauth-clients')->assertSuccessful();
 
     expect(Client::query()->whereKey($unused->getKey())->exists())->toBeFalse()
         ->and(Client::query()->whereKey($kept->getKey())->exists())->toBeTrue()

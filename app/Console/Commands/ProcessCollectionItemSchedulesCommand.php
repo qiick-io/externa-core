@@ -17,7 +17,7 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Notification;
 use Throwable;
 
-#[Signature('collections:process-schedules')]
+#[Signature('externa:process-collection-item-schedules', aliases: ['collections:process-schedules'])]
 #[Description('Promote due drafts and soft-delete items past unpublish_at')]
 /**
  * Poll scheduled publish / unpublish timestamps on collection items.

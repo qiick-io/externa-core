@@ -14,10 +14,10 @@ use Illuminate\Support\Str;
 use RuntimeException;
 use Throwable;
 
-#[Signature('chat:export-direct
+#[Signature('externa:export-direct-chats
     {--user= : Only the chats of this user (id, public id or email)}
     {--all : Every direct and group chat of the install}
-    {--path= : Output file (default: storage/app/private/chat-exports/<timestamp>.json)}')]
+    {--path= : Output file (default: storage/app/private/chat-exports/<timestamp>.json)}', aliases: ['chat:export-direct'])]
 #[Description('Export standalone direct and group chats to JSON before they are removed in 2.0')]
 /**
  * Keep standalone direct and group chat data before 2.0 removes the feature (deprecated in 1.6).

@@ -67,9 +67,9 @@ class CollectionItemRevisionPrunerService
     }
 
     /**
-     * Prune the revisions of every item in one collection.
+     * Prune the revisions of every item in one collection. A dry run only counts them.
      */
-    public function pruneCollection(Collection $collection): int
+    public function pruneCollection(Collection $collection, bool $isDryRun = false): int
     {
         [$count, $days] = $this->effectiveLimits($collection);
 
@@ -82,9 +82,11 @@ class CollectionItemRevisionPrunerService
         CollectionItem::query()
             ->where('collection_id', $collection->id)
             ->select(['id'])
-            ->chunkById(self::ITEM_BATCH_SIZE, function ($items) use ($count, $days, &$deleted): void {
+            ->chunkById(self::ITEM_BATCH_SIZE, function ($items) use ($count, $days, $isDryRun, &$deleted): void {
                 foreach ($items as $item) {
-                    $deleted += $this->pruneItemWithLimits((int) $item->id, $count, $days);
+                    $deleted += $isDryRun
+                        ? $this->countPrunable((int) $item->id, $count, $days)
+                        : $this->pruneItemWithLimits((int) $item->id, $count, $days);
                 }
             });
 
@@ -132,6 +134,23 @@ class CollectionItemRevisionPrunerService
         }
 
         return $deleted;
+    }
+
+    /**
+     * How many revisions pruneItemWithLimits() would delete: all but the newest $count that are inside the age limit.
+     */
+    private function countPrunable(int $itemId, ?int $count, ?int $days): int
+    {
+        $revisions = CollectionItemRevision::query()->where('item_id', $itemId);
+        $total = (clone $revisions)->count();
+        $kept = (clone $revisions)->when($days !== null, fn ($query) => $query->where('created_at', '>=', now()->subDays($days)));
+
+        if ($count !== null && $count > 0) {
+            $kept = $kept->orderByDesc('created_at')->orderByDesc('id')->limit($count);
+        }
+
+        // pluck, not count(): an aggregate ignores the limit.
+        return $total - $kept->pluck('id')->count();
     }
 
     /**

@@ -202,7 +202,7 @@ test('the 1.6 migration keeps standalone chats on only for installs that already
     expect($storedValues())->toBe([false]);
 });
 
-test('chat:export-direct writes every direct chat of a user, deleted messages included, and no item thread', function (string $identifierField) {
+test('externa:export-direct-chats writes every direct chat of a user, deleted messages included, and no item thread', function (string $identifierField) {
     ['user' => $user, 'peer' => $peer, 'chat' => $chat] = standaloneChatPair();
     CollectionItemChatMessage::factory()->create([
         'chat_id' => $chat->id,
@@ -215,7 +215,7 @@ test('chat:export-direct writes every direct chat of a user, deleted messages in
 
     $outputPath = storage_path('framework/testing/chat-export-'.uniqid().'.json');
 
-    $this->artisan('chat:export-direct', ['--user' => (string) $peer->getAttribute($identifierField), '--path' => $outputPath])->assertSuccessful();
+    $this->artisan('externa:export-direct-chats', ['--user' => (string) $peer->getAttribute($identifierField), '--path' => $outputPath])->assertSuccessful();
 
     $export = json_decode(File::get($outputPath), true, flags: JSON_THROW_ON_ERROR);
     File::delete($outputPath);
@@ -226,7 +226,7 @@ test('chat:export-direct writes every direct chat of a user, deleted messages in
         ->and($export['chats'][0]['messages'][1]['deleted_at'])->not->toBeNull()
         ->and(array_column(array_column($export['chats'][0]['participants'], 'user'), 'email'))->toEqualCanonicalizing([$user->email, $peer->email]);
 
-    $this->artisan('chat:export-direct', ['--all' => true, '--path' => $outputPath])->assertSuccessful();
+    $this->artisan('externa:export-direct-chats', ['--all' => true, '--path' => $outputPath])->assertSuccessful();
 
     $export = json_decode(File::get($outputPath), true, flags: JSON_THROW_ON_ERROR);
     File::delete($outputPath);
@@ -234,33 +234,33 @@ test('chat:export-direct writes every direct chat of a user, deleted messages in
     expect(array_column($export['chats'], 'id'))->toEqualCanonicalizing([$chat->id, $strangerChat->id]);
 })->with(['email', 'id', 'public_id']);
 
-test('chat:export-direct needs exactly one scope and a known user', function () {
-    $this->artisan('chat:export-direct')->assertFailed();
-    $this->artisan('chat:export-direct', ['--all' => true, '--user' => '1'])->assertFailed();
-    $this->artisan('chat:export-direct', ['--user' => 'nobody@example.com'])->assertFailed();
+test('externa:export-direct-chats needs exactly one scope and a known user', function () {
+    $this->artisan('externa:export-direct-chats')->assertFailed();
+    $this->artisan('externa:export-direct-chats', ['--all' => true, '--user' => '1'])->assertFailed();
+    $this->artisan('externa:export-direct-chats', ['--user' => 'nobody@example.com'])->assertFailed();
 });
 
-test('chat:export-direct rejects malformed public IDs without querying users', function (): void {
+test('externa:export-direct-chats rejects malformed public IDs without querying users', function (): void {
     $this->expectsDatabaseQueryCount(0);
 
-    $this->artisan('chat:export-direct', ['--user' => 'invalid-id'])
+    $this->artisan('externa:export-direct-chats', ['--user' => 'invalid-id'])
         ->expectsOutput('No user matches "invalid-id".')
         ->assertFailed();
 });
 
-test('chat:export-direct writes an owner-only file, never overwrites one and leaves no temporary file', function () {
+test('externa:export-direct-chats writes an owner-only file, never overwrites one and leaves no temporary file', function () {
     standaloneChatPair();
     $exportDirectory = storage_path('framework/testing/chat-export-'.uniqid());
     $outputPath = $exportDirectory.'/export.json';
 
-    $this->artisan('chat:export-direct', ['--all' => true, '--path' => $outputPath])->assertSuccessful();
+    $this->artisan('externa:export-direct-chats', ['--all' => true, '--path' => $outputPath])->assertSuccessful();
 
     expect(fileperms($outputPath) & 0777)->toBe(0600)
         ->and(fileperms($exportDirectory) & 0777)->toBe(0700);
 
     $firstExport = File::get($outputPath);
 
-    $this->artisan('chat:export-direct', ['--all' => true, '--path' => $outputPath])->assertFailed();
+    $this->artisan('externa:export-direct-chats', ['--all' => true, '--path' => $outputPath])->assertFailed();
 
     expect(File::get($outputPath))->toBe($firstExport)
         ->and(File::files($exportDirectory))->toHaveCount(1);

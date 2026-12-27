@@ -17,7 +17,7 @@ use Qiick\Oidc\Testing\FakeIdentityProvider;
 
 /*
  * The upgrade of SSO users onto qiick/laravel-oidc (#827): `users.oidc_sub` into `user_identities`
- * through the 2026_11_20 migration, which runs `oidc:import-legacy-subjects`. Runs on every CI
+ * through the 2026_11_20 migration, which runs `externa:import-legacy-oidc-subjects`. Runs on every CI
  * database. Also covers the install-upgrade rehearsal path operators take.
  */
 
@@ -95,7 +95,7 @@ it('reports what it would import without writing', function () {
     $users = seedLegacySsoInstall($this->issuer, $this->otherIssuer);
     $before = identityRows();
 
-    $exitCode = Artisan::call('oidc:import-legacy-subjects', ['--issuer' => $this->issuer, '--dry-run' => true]);
+    $exitCode = Artisan::call('externa:import-legacy-oidc-subjects', ['--issuer' => $this->issuer, '--dry-run' => true]);
     $expectedImports = $users['lowerCase'] === null ? 3 : 4;
 
     expect($exitCode)->toBe(1)
@@ -130,7 +130,7 @@ it('imports every legacy SSO user once, relinks nothing and changes nothing on a
     runLegacySubjectMigration();
     expect(identityRows())->toBe($afterFirstRun);
 
-    expect(Artisan::call('oidc:import-legacy-subjects', ['--issuer' => $this->issuer]))->toBe(1)
+    expect(Artisan::call('externa:import-legacy-oidc-subjects', ['--issuer' => $this->issuer]))->toBe(1)
         ->and(Artisan::output())->toContain('Imported 0 identities')
         ->and(identityRows())->toBe($afterFirstRun);
 });
@@ -184,13 +184,13 @@ it('persists the import issuer only after a successful non-dry artisan run with 
         'oidc_issuer' => 'https://settings-should-not-be-used.example.com',
     ]);
 
-    expect(Artisan::call('oidc:import-legacy-subjects'))->toBe(1)
+    expect(Artisan::call('externa:import-legacy-oidc-subjects'))->toBe(1)
         ->and(app(OidcLegacyImportIssuerService::class)->issuer())->toBeNull();
 
-    Artisan::call('oidc:import-legacy-subjects', ['--issuer' => $this->issuer, '--dry-run' => true]);
+    Artisan::call('externa:import-legacy-oidc-subjects', ['--issuer' => $this->issuer, '--dry-run' => true]);
     expect(app(OidcLegacyImportIssuerService::class)->issuer())->toBeNull();
 
-    expect(Artisan::call('oidc:import-legacy-subjects', ['--issuer' => $this->issuer]))->toBe(0)
+    expect(Artisan::call('externa:import-legacy-oidc-subjects', ['--issuer' => $this->issuer]))->toBe(0)
         ->and(app(OidcLegacyImportIssuerService::class)->issuer())->toBe($this->issuer);
 
     // A failed re-import under a different issuer must not retarget the bridge.
@@ -201,7 +201,7 @@ it('persists the import issuer only after a successful non-dry artisan run with 
         'subject' => 'sub-taken',
     ]);
 
-    expect(Artisan::call('oidc:import-legacy-subjects', ['--issuer' => 'https://new-idp.example.com']))->toBe(1)
+    expect(Artisan::call('externa:import-legacy-oidc-subjects', ['--issuer' => 'https://new-idp.example.com']))->toBe(1)
         ->and(app(OidcLegacyImportIssuerService::class)->issuer())->toBe($this->issuer);
 });
 

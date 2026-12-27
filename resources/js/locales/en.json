@@ -947,7 +947,7 @@
             "save": "Save",
             "models": {
                 "title": "Models",
-                "description": "The models this install uses, set in the environment (config/ai.php). Models outside the catalog, such as LOCAL_AI_MODEL, stay allowed and show as unverified. Run php artisan ai:models for the same list.",
+                "description": "The models this install uses, set in the environment (config/ai.php). Models outside the catalog, such as LOCAL_AI_MODEL, stay allowed and show as unverified. Run php artisan externa:list-ai-models for the same list.",
                 "catalogTitle": "Model catalog",
                 "catalogDescription": "Curated models per provider. Prefer a recommended model: small models may report tool calls that never ran.",
                 "deprecatedWarning": "Deprecated AI model in use: {{models}}. Switch to a recommended model.",

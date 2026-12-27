@@ -7,7 +7,7 @@ use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
 
-#[Signature('ai:cleanup-attachments')]
+#[Signature('externa:cleanup-ai-chat-attachments {--dry-run : Count what would be removed without removing it}', aliases: ['ai:cleanup-attachments'])]
 #[Description('Remove expired AI chat attachments and their temporary files')]
 /**
  * Artisan command that purges expired AI chat attachments from storage.
@@ -15,16 +15,19 @@ use Illuminate\Console\Command;
 class CleanupAiChatAttachmentsCommand extends Command
 {
     /**
-     * Execute the command.
-     */
-    /**
      * Delete expired attachment records and their storage files.
      */
     public function handle(): int
     {
-        $expired = AiChatAttachment::query()
-            ->where('expires_at', '<', now())
-            ->get();
+        $expiredQuery = AiChatAttachment::query()->where('expires_at', '<', now());
+
+        if ($this->option('dry-run')) {
+            $this->info(sprintf('%d expired AI chat attachment(s) would be cleaned up.', $expiredQuery->count()));
+
+            return self::SUCCESS;
+        }
+
+        $expired = $expiredQuery->get();
 
         $cleanedCount = 0;
 

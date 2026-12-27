@@ -34,7 +34,7 @@ it('prunes a revision backlog larger than one delete batch', function (): void {
         DB::table('collection_item_revisions')->insert($chunk);
     }
 
-    $this->artisan('collections:prune-revisions')
+    $this->artisan('externa:prune-collection-item-revisions')
         ->expectsOutputToContain('Pruned '.(RETENTION_BACKLOG_ROWS - 1).' collection item revision(s).')
         ->assertSuccessful();
 
@@ -91,7 +91,7 @@ it('prunes a resolved tool call backlog larger than one delete batch', function 
     $fresh = PendingToolCall::factory()->create(['status' => PendingToolCallStatusEnum::Executed]);
     PendingToolCall::query()->whereKeyNot($fresh->id)->update(['updated_at' => now()->subYear()]);
 
-    $this->artisan('ai:prune-tool-audit')
+    $this->artisan('externa:prune-ai-tool-audit')
         ->expectsOutputToContain('pruned '.(RETENTION_BACKLOG_ROWS + 1).' resolved')
         ->assertSuccessful();
 
@@ -105,4 +105,4 @@ it('schedules every retention command on one server without overlapping', functi
     expect($event)->not->toBeNull()
         ->and($event->onOneServer)->toBeTrue()
         ->and($event->withoutOverlapping)->toBeTrue();
-})->with(['ai:prune-tool-audit', 'collections:prune-revisions', 'mcp:prune-unused-oauth-clients']);
+})->with(['externa:prune-ai-tool-audit', 'externa:prune-collection-item-revisions', 'externa:prune-unused-oauth-clients']);

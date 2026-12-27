@@ -105,7 +105,7 @@ class FileStorageService
     /**
      * Give up the bytes a deleted or moved row used. Call it in the transaction that changes the
      * row, with the row as it was: they are removed after the commit unless something still uses
-     * them. A failure is reported, and `files:migrate-private-disk` tries again.
+     * them. A failure is reported, and `externa:migrate-private-files-disk` tries again.
      */
     public function releaseBytes(File|FileVersion $old): void
     {
@@ -175,7 +175,7 @@ class FileStorageService
             app(FileTransformService::class)->clearTransforms($file);
 
             if (! Storage::disk($bytes['disk'])->delete($bytes['storage_path'])) {
-                throw new RuntimeException("Obsolete bytes could not be removed from the disk [{$bytes['disk']}]: {$bytes['storage_path']}. Run files:migrate-private-disk to try again.");
+                throw new RuntimeException("Obsolete bytes could not be removed from the disk [{$bytes['disk']}]: {$bytes['storage_path']}. Run externa:migrate-private-files-disk to try again.");
             }
         });
     }
@@ -315,7 +315,7 @@ class FileStorageService
             if (! Storage::disk($disk)->delete($path)) {
                 $this->remember(['hash' => $hash, 'disk' => $disk, 'storage_path' => $path], null, 0);
 
-                throw new RuntimeException("Bytes of a rolled back change could not be removed from the disk [{$disk}]: {$path}. Run files:migrate-private-disk to try again.");
+                throw new RuntimeException("Bytes of a rolled back change could not be removed from the disk [{$disk}]: {$path}. Run externa:migrate-private-files-disk to try again.");
             }
         }));
 
