@@ -1,6 +1,7 @@
 <?php
 
 use App\Ai\Support\SafeRemoteUrlValidator;
+use Illuminate\Support\Facades\Log;
 
 it('blocks CGNAT and Alibaba metadata', function (): void {
     // Alibaba's metadata address is on the explicit metadata denylist (stays blocked
@@ -54,4 +55,19 @@ it('webhook private-host opt-in still blocks metadata hostname', function (): vo
 
     expect(SafeRemoteUrlValidator::validateOutboundWebhook('http://metadata/'))
         ->toBe('Error: Host not allowed (SSRF).');
+});
+
+it('logs a blocked address without the personal data key ip', function (): void {
+    Log::spy();
+    SafeRemoteUrlValidator::resolveUsing(static fn (): array => ['10.0.0.5']);
+
+    try {
+        SafeRemoteUrlValidator::validate('https://internal.example/feed');
+    } finally {
+        SafeRemoteUrlValidator::resolveUsing(null);
+    }
+
+    Log::shouldHaveReceived('warning')->once()->withArgs(
+        fn (string $message, array $context): bool => $context['resolved_address'] === '10.0.0.5' && ! array_key_exists('ip', $context),
+    );
 });
