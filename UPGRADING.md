@@ -154,6 +154,12 @@ The package's own delivery workers and outbound calls with a total deadline now 
 
 `config/permission.php` must keep `teams` as a boolean. Run `php artisan access:check` and `php artisan outbound:check` after the upgrade. See the [access](https://github.com/qiick-io/laravel-access/blob/v1.0.0-rc.10/UPGRADING.md#from-100-rc9-to-100-rc10) and [outbound](https://github.com/qiick-io/laravel-outbound/blob/v1.0.0-rc.7/UPGRADING.md#to-100-rc7) upgrade notes.
 
+### Audit chain evidence (GHSA-c6mc-4387-6jgj)
+
+Externa 1.6.0 uses `qiick/laravel-audit` 1.0.0-rc.15. `externa:upgrade` runs one additive migration: it adds `retention_digest` to `activity_log`, creates `audit_chain_evidence` and signs the retention date of existing sealed entries without changing their hashes. Its backfill runs in one transaction, so a failed run leaves nothing behind. If the backfill committed but the upgrade stopped before recording the migration, the next upgrade checks the existing evidence like `audit:verify` and completes without changes. If that check fails, the migration stops: run `php artisan audit:verify --json` and investigate before you upgrade again. Stop the scheduler and queue workers during the upgrade, keep the `APP_KEY` (or `AUDIT_CHAIN_KEY`) that signed retained entries available, and add `audit_chain_evidence` to backups.
+
+Afterwards run `php artisan audit:check --quick`, `php artisan audit:seal` and `php artisan audit:verify --json`. Legal holds now go through `Audit::placeLegalHold()`: a `retain_until` written with SQL fails verification. Review historical gaps and breaks as described in [Activity log](docs/activity-log.md#hash-chain). The daily purge deletes from healthy chains and records a failed run that names the chains it skipped.
+
 ### Email verification
 
 Existing accounts keep access through their current sign-in methods, even if mail delivery is unavailable. Historical email timestamps and administrator provisioning do not establish ownership for automatic SSO linking. Existing links remain valid. Newly created accounts must verify their mailbox before using Externa. Configure transactional email before opening registration.
