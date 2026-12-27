@@ -15,6 +15,8 @@ use Database\Seeders\PermissionSeeder;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Support\Facades\Crypt;
 use Laravel\Fortify\Features;
+use Qiick\Access\StepUp\StepUpStateService;
+use Qiick\Access\StepUp\StepUpStoreService;
 use Qiick\Oidc\Models\UserIdentity;
 use Qiick\Oidc\Testing\FakeIdentityProvider;
 
@@ -113,10 +115,17 @@ test('sso in-app two-factor completion stamps the sso recency key', function ():
     ]);
 
     $this->user->forceFill([
+        'password' => 'password',
         'two_factor_secret' => encrypt('test-secret'),
         'two_factor_recovery_codes' => encrypt(json_encode(['recovery-code-1'])),
         'two_factor_confirmed_at' => now(),
     ])->save();
+    $lockoutFailures = 100;
+    $store = app(StepUpStoreService::class);
+    $store->write((string) $this->user->id, function (StepUpStateService $state) use ($lockoutFailures): void {
+        $state->put('factor:password', $lockoutFailures);
+        $state->put('factor:recovery_code', $lockoutFailures);
+    });
 
     $url = (string) $this->get(route('oidc.redirect'))->headers->get('Location');
     $this->get($this->idp->authorize($url, ['sub' => 'sub-1']))
@@ -132,6 +141,10 @@ test('sso in-app two-factor completion stamps the sso recency key', function ():
     $this->assertAuthenticatedAs($this->user);
     expect(session(RequireRecentAuthenticationMiddleware::SSO_AUTHENTICATED_AT_SESSION_KEY))->toBeInt()
         ->and(session('auth.password_confirmed_at'))->toBeNull();
+    $failures = $store->write((string) $this->user->id, fn (StepUpStateService $state): array => [
+        $state->get('factor:password'), $state->get('factor:recovery_code'),
+    ]);
+    expect($failures)->toBe([$lockoutFailures, null]);
 });
 
 test('password login two-factor completion does not stamp the sso recency key', function (): void {
