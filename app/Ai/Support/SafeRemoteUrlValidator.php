@@ -598,7 +598,7 @@ final class SafeRemoteUrlValidator
         Log::warning('SafeRemoteUrlValidator blocked URL', [
             'reason' => $reason,
             'host' => $host,
-            'ip' => $ip,
+            'resolved_address' => $ip,
             'url_host' => parse_url($url, PHP_URL_HOST),
         ]);
     }
