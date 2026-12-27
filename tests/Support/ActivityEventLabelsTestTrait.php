@@ -60,7 +60,8 @@ trait ActivityEventLabelsTestTrait
             return;
         }
 
-        $catalogues = File::glob(resource_path('js/locales/*.json'));
+        // Some Feature tests switch the application base path to a scratch directory.
+        $catalogues = File::glob(dirname(__DIR__, 2).'/resources/js/locales/*.json');
         $missingLabels = [];
 
         expect($catalogues)->not->toBeEmpty();
