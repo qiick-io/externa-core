@@ -44,7 +44,18 @@ it('keeps the test host resolver in the container', function (): void {
 
     SafeRemoteUrlValidator::resolveUsing(null);
 
-    expect(app()->bound('externa.safe-remote-url.host-resolver'))->toBeFalse();
+    expect(app('externa.safe-remote-url.host-resolver'))->toBeNull();
+});
+
+it('drops the test host resolver when the queue worker resets scoped state', function (): void {
+    SafeRemoteUrlValidator::resolveUsing(static fn (): array => ['10.0.0.5']);
+
+    // What the queue worker and Octane do before the next job or request.
+    app()->forgetScopedInstances();
+
+    expect(app('externa.safe-remote-url.host-resolver'))->toBeNull();
+
+    SafeRemoteUrlValidator::resolveUsing(null);
 });
 
 it('resolves one app version service per worker', function (): void {

@@ -88,7 +88,7 @@ final class SafeRemoteUrlValidator
 
     private const string GENERIC_RESOLVE_BLOCKED = 'Error: Host resolves to a disallowed address (SSRF).';
 
-    /** Container key of the test resolver: the sandbox of each Octane request starts without it. */
+    /** Scoped container key of the test resolver: Octane and the queue worker drop it between units of work. */
     private const string HOST_RESOLVER_BINDING = 'externa.safe-remote-url.host-resolver';
 
     /**
@@ -104,6 +104,8 @@ final class SafeRemoteUrlValidator
             return;
         }
 
+        // Registered scoped first, so forgetScopedInstances() clears the instance and resolves null again.
+        app()->scoped(self::HOST_RESOLVER_BINDING, static fn (): ?Closure => null);
         app()->instance(self::HOST_RESOLVER_BINDING, $resolver);
     }
 
