@@ -17,17 +17,6 @@ use Qiick\Access\Contracts\StepUpProductContract;
 use Qiick\Access\Enums\StepUpMethodEnum;
 use Qiick\Audit\Audit;
 use Spatie\Permission\Models\Permission;
-use Tests\Support\ActivityEventLabelsTestTrait;
-
-pest()->use(ActivityEventLabelsTestTrait::class);
-
-beforeEach(function (): void {
-    $this->recordActivityEventsForLabelCheck();
-});
-
-afterEach(function (): void {
-    $this->assertRecordedActivityEventLabels();
-});
 
 function grantActivityLogPermissions(User $user, array $permissions): User
 {

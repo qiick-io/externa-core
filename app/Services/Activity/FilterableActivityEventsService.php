@@ -52,6 +52,7 @@ final class FilterableActivityEventsService
         'api_key_spatie_fallback_imported',
         'api_key_spatie_fallback_revoked',
         'api_key_unverified_owner_imported',
+        'legacy_mcp_only_marked',
         'begin.authenticator_locked',
         'begin.caller_denied',
         'begin.context_denied',

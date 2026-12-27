@@ -2803,6 +2803,7 @@
             "api_key_spatie_fallback_imported": "Bisheriger API-Schlüsselzugriff importiert",
             "api_key_spatie_fallback_revoked": "Bisheriger API-Schlüsselzugriff widerrufen",
             "api_key_unverified_owner_imported": "API-Schlüssel mit ungeprüftem Inhaber importiert",
+            "legacy_mcp_only_marked": "Älterer API-Schlüssel für ausschließlichen MCP-Zugriff markiert",
             "begin": {
                 "authenticator_locked": "Identitätsbestätigung wegen gesperrtem Authentifikator nicht gestartet",
                 "caller_denied": "Anfrage zum Start der Identitätsbestätigung abgelehnt",

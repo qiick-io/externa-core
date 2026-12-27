@@ -2803,6 +2803,7 @@
             "api_key_spatie_fallback_imported": "Legacy API key access imported",
             "api_key_spatie_fallback_revoked": "Legacy API key access revoked",
             "api_key_unverified_owner_imported": "API key imported with an unverified owner",
+            "legacy_mcp_only_marked": "Legacy MCP-only API key marked",
             "begin": {
                 "authenticator_locked": "Identity confirmation could not start because the authenticator is locked",
                 "caller_denied": "Request to start identity confirmation denied",

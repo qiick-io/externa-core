@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import { createInstance } from 'i18next';
 import { activityEventLabel } from '../resources/js/lib/activity-event-label.ts';
 
-test('activity labels translate known events and humanize and log unknown codes once', async (context) => {
+await test('activity labels translate known events and humanize and log unknown codes once', async (context) => {
     const warn = context.mock.method(console, 'warn', () => {});
     const translation = JSON.parse(
         readFileSync(

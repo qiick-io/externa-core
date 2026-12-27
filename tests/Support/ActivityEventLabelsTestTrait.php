@@ -15,6 +15,17 @@ trait ActivityEventLabelsTestTrait
     /** @var array<string, true> */
     private array $recordedActivityEvents = [];
 
+    /** @var array<string, true> */
+    private array $syntheticActivityEvents = [];
+
+    /** Exempt only the exact, invented event codes written by this test's fixtures. */
+    protected function allowSyntheticActivityEvents(string ...$eventNames): void
+    {
+        foreach ($eventNames as $eventName) {
+            $this->syntheticActivityEvents[$eventName] = true;
+        }
+    }
+
     protected function recordActivityEventsForLabelCheck(): void
     {
         $activity = Activity::newConfiguredModel();
@@ -43,6 +54,12 @@ trait ActivityEventLabelsTestTrait
 
     protected function assertRecordedActivityEventLabels(): void
     {
+        $eventNames = array_keys(array_diff_key($this->recordedActivityEvents, $this->syntheticActivityEvents));
+
+        if ($eventNames === []) {
+            return;
+        }
+
         $catalogues = File::glob(resource_path('js/locales/*.json'));
         $missingLabels = [];
 
@@ -51,7 +68,7 @@ trait ActivityEventLabelsTestTrait
         foreach ($catalogues as $catalogue) {
             $translations = json_decode(File::get($catalogue), true, flags: JSON_THROW_ON_ERROR);
 
-            foreach (array_keys($this->recordedActivityEvents) as $eventName) {
+            foreach ($eventNames as $eventName) {
                 $label = data_get($translations, 'activityLog.events.'.$eventName);
 
                 if (! is_string($label) || trim($label) === '' || $label === $eventName) {

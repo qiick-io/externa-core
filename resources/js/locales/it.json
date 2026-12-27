@@ -2836,6 +2836,7 @@
             "api_key_spatie_fallback_imported": "Accesso precedente della chiave API importato",
             "api_key_spatie_fallback_revoked": "Accesso precedente della chiave API revocato",
             "api_key_unverified_owner_imported": "Chiave API importata con titolare non verificato",
+            "legacy_mcp_only_marked": "Chiave API precedente contrassegnata come solo MCP",
             "begin": {
                 "authenticator_locked": "Conferma dell’identità non avviata perché l’autenticatore è bloccato",
                 "caller_denied": "Richiesta di avvio della conferma dell’identità negata",
