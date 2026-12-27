@@ -14,7 +14,7 @@ Externa supports operators who upgrade from several historical 1.x tags across S
 
 ## Decision
 
-Run the full upgrade gate before every Externa release, including dependency-only patches. Source versions on the gate include v1.0.0, 1.2.3, 1.3.0, 1.4.0, 1.5.3, 1.5.8 and 1.5.9 (SQLite for that set; MySQL and PostgreSQL at least from v1.5.9). Add new released patch lines to the source list when they ship.
+Run the full upgrade gate before every Externa release, including dependency-only patches. The source versions are the default list in `scripts/upgrade-gate/run.sh`. The `Historical upgrade gate` workflow runs all of them on SQLite, MySQL and PostgreSQL. Add the newest release to the list when it ships.
 
 ## Alternatives considered
 
