@@ -15,6 +15,9 @@ use Illuminate\Console\Command;
  */
 class PruneAiToolAuditCommand extends Command
 {
+    /** Rows deleted per statement, so a large backlog never locks the table for long. */
+    private const int DELETE_BATCH_SIZE = 1000;
+
     protected $signature = 'ai:prune-tool-audit';
 
     protected $description = 'Expire overdue AI tool approvals and prune aged resolved ones';
@@ -26,7 +29,10 @@ class PruneAiToolAuditCommand extends Command
         $retentionDays = max(1, (int) config('ai.tools.audit_retention_days', 90));
         $cutoff = now()->subDays($retentionDays);
 
-        $prunedPending = PendingToolCall::query()
+        $prunedPending = 0;
+
+        PendingToolCall::query()
+            ->select('id')
             ->whereIn('status', [
                 PendingToolCallStatusEnum::Rejected,
                 PendingToolCallStatusEnum::Expired,
@@ -34,7 +40,9 @@ class PruneAiToolAuditCommand extends Command
                 PendingToolCallStatusEnum::Failed,
             ])
             ->where('updated_at', '<', $cutoff)
-            ->delete();
+            ->chunkById(self::DELETE_BATCH_SIZE, function ($calls) use (&$prunedPending): void {
+                $prunedPending += PendingToolCall::query()->whereKey($calls->modelKeys())->delete();
+            });
 
         $this->info(sprintf(
             'Expired %d pending approval(s); pruned %d resolved pending_tool_calls older than %d day(s).',
