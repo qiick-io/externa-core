@@ -2734,6 +2734,7 @@
         "uploadLeave": "Trotzdem verlassen"
     },
     "activityLog": {
+        "unknownEvent": "Unbekanntes Ereignis",
         "exportFailed": "Aktivitätsprotokoll konnte nicht exportiert werden",
         "title": "Aktivitätsprotokoll",
         "searchPlaceholder": "Beschreibung oder Subjekt suchen…",
@@ -2788,7 +2789,64 @@
             "collection_permissions_synced": "Collection-Berechtigungen synchronisiert",
             "file_permissions_synced": "Datei-Berechtigungen synchronisiert",
             "oauth_authorized": "MCP-Client autorisiert",
-            "oauth_revoked": "Zugriff des MCP-Clients widerrufen"
+            "oauth_revoked": "Zugriff des MCP-Clients widerrufen",
+            "access_assignment_archived": "Zugriffszuweisung archiviert",
+            "access_assignment_restored": "Zugriffszuweisung wiederhergestellt",
+            "access_group_split": "Zugriffsgruppe aufgeteilt",
+            "activity_exported": "Aktivitätsprotokoll exportiert",
+            "ai_sync_source_repaired": "KI-Synchronisierungsquelle repariert",
+            "ai_tool_arguments_scrubbed": "Argumente des KI-Werkzeugs bereinigt",
+            "anonymised": "Aktivität anonymisiert",
+            "api_key_revoked": "API-Schlüssel widerrufen",
+            "api_key_service_owner_imported": "API-Schlüssel mit einem Dienst als Inhaber importiert",
+            "api_key_service_principal_replaced": "Dienstidentität des API-Schlüssels ersetzt",
+            "api_key_spatie_fallback_imported": "Bisheriger API-Schlüsselzugriff importiert",
+            "api_key_spatie_fallback_revoked": "Bisheriger API-Schlüsselzugriff widerrufen",
+            "api_key_unverified_owner_imported": "API-Schlüssel mit ungeprüftem Inhaber importiert",
+            "legacy_mcp_only_marked": "Älterer API-Schlüssel für ausschließlichen MCP-Zugriff markiert",
+            "begin": {
+                "authenticator_locked": "Identitätsbestätigung wegen gesperrtem Authentifikator nicht gestartet",
+                "caller_denied": "Anfrage zum Start der Identitätsbestätigung abgelehnt",
+                "context_denied": "Identitätsbestätigung für diese Aktion gesperrt",
+                "method_unavailable": "Methode zur Identitätsbestätigung nicht verfügbar",
+                "succeeded": "Identitätsbestätigung gestartet",
+                "throttled": "Zu viele Versuche, die Identitätsbestätigung zu starten",
+                "validation_failed": "Identitätsbestätigung wegen ungültiger Anfrage nicht gestartet"
+            },
+            "deploy_triggered": "Bereitstellung ausgelöst",
+            "email_ownership_verified_by_operator": "Inhaberschaft der E-Mail-Adresse durch einen Betreiber bestätigt",
+            "erasure_completed": "Benutzer gelöscht",
+            "identity_confirmation_session_ended": "Browsersitzung während der Identitätsbestätigung beendet",
+            "mcp_oauth_disabled": "MCP-OAuth-Verbindungen deaktiviert",
+            "mcp_oauth_enabled": "MCP-OAuth-Verbindungen aktiviert",
+            "oauth_client_blocked": "OAuth-Client gesperrt",
+            "oauth_redirect_host_blocked": "OAuth-Weiterleitungshost gesperrt",
+            "oauth_redirect_host_unblocked": "OAuth-Weiterleitungshost entsperrt",
+            "protected": {
+                "caller_denied": "Geschützte Aktion für diesen Aufrufer abgelehnt",
+                "proof_denied": "Geschützte Aktion wegen ungültiger Bestätigung abgelehnt"
+            },
+            "public_api_cache_flushed": "Cache der öffentlichen API geleert",
+            "resource_grant_imported": "Ressourcenzugriff importiert",
+            "resource_grant_rebound": "Ressourcenzugriff neu zugewiesen",
+            "revoked": "API-Schlüssel widerrufen",
+            "rotated": "API-Schlüssel ersetzt",
+            "sign_in": {
+                "otp_replay": "Wiederverwendeter Anmeldecode abgelehnt"
+            },
+            "verify": {
+                "authenticator_locked": "Identitätsbestätigung wegen gesperrtem Authentifikator blockiert",
+                "caller_denied": "Anfrage zur Identitätsbestätigung abgelehnt",
+                "context_denied": "Identitätsbestätigung für diese Aktion abgelehnt",
+                "expired": "Identitätsbestätigung abgelaufen",
+                "otp_replay": "Wiederverwendeter Identitätsbestätigungscode abgelehnt",
+                "replay_or_expiry": "Identitätsbestätigung wegen Wiederverwendung oder Ablauf abgelehnt",
+                "session_terminated": "Sitzung nach der Identitätsbestätigung beendet",
+                "succeeded": "Identität bestätigt",
+                "throttled": "Zu viele Versuche, die Identität zu bestätigen",
+                "validation_failed": "Identitätsbestätigung fehlgeschlagen"
+            },
+            "webhook_token_rotated": "Webhook-Token ersetzt"
         },
         "logs": {
             "default": "Anwendung",

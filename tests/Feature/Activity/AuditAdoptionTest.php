@@ -18,6 +18,7 @@ use Illuminate\Support\Str;
 use Qiick\Audit\Erasure\AuditEraser;
 
 beforeEach(function (): void {
+    $this->allowSyntheticActivityEvents('evidence');
     useSharedLockStore();
     $this->seed([PermissionSeeder::class, RoleSeeder::class]);
 });

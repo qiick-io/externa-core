@@ -25,6 +25,7 @@ import {
 import { useDebouncedServerSearch } from '@/hooks/use-debounced-server-search';
 import { useFilterBarVisit } from '@/hooks/use-filter-bar-visit';
 import AppLayout from '@/layouts/app-layout';
+import { activityEventLabel } from '@/lib/activity-event-label';
 import { seedActivityLogPrompt } from '@/lib/ai-open';
 import { filterValuesToParams } from '@/lib/filter-bar';
 import type {
@@ -101,15 +102,8 @@ export default function AdminActivityLogsIndex({
     const [dateFrom, setDateFrom] = useState(filters.date_from ?? '');
     const [dateTo, setDateTo] = useState(filters.date_to ?? '');
 
-    const eventLabel = (eventName: string | null | undefined): string => {
-        if (!eventName) {
-            return '—';
-        }
-
-        return t(`activityLog.events.${eventName}`, {
-            defaultValue: eventName,
-        });
-    };
+    const eventLabel = (eventName: string | null | undefined): string =>
+        activityEventLabel(t, eventName);
     const logNameLabel = (name: string): string =>
         t(`activityLog.logs.${name}`, { defaultValue: name });
 
@@ -326,7 +320,13 @@ export default function AdminActivityLogsIndex({
             header: t('activityLog.columns.description'),
             meta: { cellClassName: 'max-w-xs text-sm' },
             cell: ({ row }) => (
-                <TruncatedText text={row.original.description || '—'} />
+                <TruncatedText
+                    text={
+                        row.original.description === row.original.event
+                            ? eventLabel(row.original.event)
+                            : row.original.description || '—'
+                    }
+                />
             ),
         },
         {

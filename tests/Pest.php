@@ -35,6 +35,7 @@ use Qiick\Outbound\Contracts\HostResolverContract;
 use Qiick\Outbound\Http\PinnedHttpClient;
 use Qiick\Outbound\Ssrf\RemoteUrlGuard;
 use Qiick\Outbound\Testing\FakeHostResolver;
+use Tests\Support\ActivityEventLabelsTestTrait;
 use Tests\TestCase;
 
 // `externa:upgrade` runs `optimize:clear`, which deletes the compiled package manifests. A parallel worker
@@ -69,7 +70,13 @@ function fakeOutboundWebhookTransport(?HostResolverContract $resolver = null, bo
 */
 
 pest()->extend(TestCase::class)
-    ->use(RefreshDatabase::class)
+    ->use(RefreshDatabase::class, ActivityEventLabelsTestTrait::class)
+    ->beforeEach(function (): void {
+        $this->recordActivityEventsForLabelCheck();
+    })
+    ->afterEach(function (): void {
+        $this->assertRecordedActivityEventLabels();
+    })
     ->in('Feature');
 
 pest()->extend(TestCase::class)
