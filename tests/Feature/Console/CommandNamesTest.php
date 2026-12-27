@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Console\Commands\ProcessCollectionItemSchedulesCommand;
 use App\Enums\PendingToolCallStatusEnum;
 use App\Enums\PermissionEnum;
 use App\Models\AiChatAttachment;
@@ -12,6 +13,7 @@ use App\Models\FileUpload;
 use App\Models\PendingToolCall;
 use App\Models\User;
 use Database\Seeders\PermissionSeeder;
+use Illuminate\Console\CacheCommandMutex;
 use Illuminate\Contracts\Console\Kernel;
 use Illuminate\Support\Facades\Storage;
 use Spatie\Permission\Models\Permission;
@@ -147,17 +149,32 @@ it('counts revisions past both limits on a dry run as the prune deletes them', f
         ->assertSuccessful();
 });
 
-it('counts due publishes and unpublishes on a dry run and runs none', function (): void {
+it('previews due schedules on a dry run as the live run handles them, and takes no lock', function (): void {
     $collection = Collection::factory()->create(['versioning' => true]);
     $toPublish = $collection->items()->create(['draft_data' => ['title' => 'soon'], 'publish_at' => now()->subMinute()]);
     $toUnpublish = $collection->items()->create(['unpublish_at' => now()->subMinute()]);
+    $unversioned = Collection::factory()->create(['versioning' => false])
+        ->items()->create(['draft_data' => ['title' => 'no versioning'], 'publish_at' => now()->subMinute()]);
+
+    // A run in progress holds the isolation lock: the dry run neither waits for it nor writes it.
+    $command = app(ProcessCollectionItemSchedulesCommand::class);
+    $mutex = app(CacheCommandMutex::class);
+    expect($mutex->create($command))->toBeTrue();
 
     $this->artisan('externa:process-collection-item-schedules --dry-run')
-        ->expectsOutputToContain('1 item(s) would be published, 1 unpublished.')
+        ->expectsOutputToContain('1 item(s) would be published, 1 unpublished; 1 schedule(s) without versioning would be cleared.')
         ->assertSuccessful();
 
-    expect($toPublish->refresh()->publish_at)->not->toBeNull()
+    expect($mutex->exists($command))->toBeTrue()
+        ->and($toPublish->refresh()->publish_at)->not->toBeNull()
+        ->and($unversioned->refresh()->publish_at)->not->toBeNull()
         ->and($toUnpublish->refresh()->trashed())->toBeFalse();
+
+    $mutex->forget($command);
+
+    $this->artisan('externa:process-collection-item-schedules')
+        ->expectsOutputToContain('Published 1, unpublished 1.')
+        ->assertSuccessful();
 });
 
 it('counts permissions to create and prune on a dry run and changes none', function (): void {

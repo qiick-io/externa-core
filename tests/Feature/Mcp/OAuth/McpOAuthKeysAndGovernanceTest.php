@@ -221,7 +221,7 @@ it('finds unused OAuth clients with an anti-join, never NOT IN', function (): vo
     Client::factory()->asPublic()->create(['name' => 'Unused', 'redirect_uris' => [OAuth::REDIRECT_URI], 'created_at' => now()->subHours(25)]);
     DB::enableQueryLog();
 
-    $this->artisan('mcp:prune-unused-oauth-clients')->assertSuccessful();
+    $this->artisan('externa:prune-unused-oauth-clients')->assertSuccessful();
 
     $clientQueries = collect(DB::getQueryLog())->pluck('query')->filter(fn (string $sql): bool => str_contains($sql, 'oauth_clients'));
 
