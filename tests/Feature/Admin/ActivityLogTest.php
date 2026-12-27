@@ -13,7 +13,21 @@ use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Inertia\Testing\AssertableInertia;
+use Qiick\Access\Contracts\StepUpProductContract;
+use Qiick\Access\Enums\StepUpMethodEnum;
+use Qiick\Audit\Audit;
 use Spatie\Permission\Models\Permission;
+use Tests\Support\ActivityEventLabelsTestTrait;
+
+pest()->use(ActivityEventLabelsTestTrait::class);
+
+beforeEach(function (): void {
+    $this->recordActivityEventsForLabelCheck();
+});
+
+afterEach(function (): void {
+    $this->assertRecordedActivityEventLabels();
+});
 
 function grantActivityLogPermissions(User $user, array $permissions): User
 {
@@ -498,3 +512,23 @@ test('activity log export pages by id so a row logged between chunks is neither 
     expect($hasInsertedBetweenChunks)->toBeTrue()
         ->and($exportedWithoutAudit)->toBe($seededIds);
 })->with(['csv', 'json']);
+
+it('logs a package erasure proof with a translated event type', function (): void {
+    $entry = activity()->event('updated')->log('Audit label fixture');
+
+    expect($entry)->not->toBeNull();
+
+    $entry->getConnection()->transaction(fn () => Audit::recordErasure([$entry->public_id]));
+
+    $proofEvent = Activity::query()->where('is_erasure_record', true)->sole()->event;
+
+    expect($this->recordedActivityEvents)->toHaveKey($proofEvent);
+});
+
+it('logs the identity confirmation outcome as an activity event', function (): void {
+    $outcome = 'verify.succeeded';
+
+    app(StepUpProductContract::class)->audit(request(), $outcome, StepUpMethodEnum::Password);
+
+    expect(Activity::query()->where('event', $outcome)->exists())->toBeTrue();
+});

@@ -2767,6 +2767,7 @@
         "uploadLeave": "Esci comunque"
     },
     "activityLog": {
+        "unknownEvent": "Evento sconosciuto",
         "exportFailed": "Esportazione del registro attività non riuscita",
         "title": "Activity Log",
         "searchPlaceholder": "Cerca descrizione o soggetto…",

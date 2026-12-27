@@ -2734,6 +2734,7 @@
         "uploadLeave": "Leave anyway"
     },
     "activityLog": {
+        "unknownEvent": "Unknown event",
         "exportFailed": "Activity log export failed",
         "title": "Activity Log",
         "searchPlaceholder": "Search description or subject…",

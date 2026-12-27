@@ -2734,6 +2734,7 @@
         "uploadLeave": "Trotzdem verlassen"
     },
     "activityLog": {
+        "unknownEvent": "Unbekanntes Ereignis",
         "exportFailed": "Aktivitätsprotokoll konnte nicht exportiert werden",
         "title": "Aktivitätsprotokoll",
         "searchPlaceholder": "Beschreibung oder Subjekt suchen…",
