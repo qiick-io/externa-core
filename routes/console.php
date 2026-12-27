@@ -10,6 +10,9 @@ declare(strict_types=1);
  */
 
 use App\Actions\PruneActivityLogAction;
+use App\Console\Commands\Ai\PruneAiToolAuditCommand;
+use App\Console\Commands\Mcp\PruneUnusedOAuthClientsCommand;
+use App\Console\Commands\PruneCollectionItemRevisionsCommand;
 use App\Services\Authorization\ResourceGrantRollbackService;
 use App\Services\InstanceHealthService;
 use App\Services\Users\UserErasureService;
@@ -33,14 +36,14 @@ Schedule::when(static fn (): bool => ! app(ResourceGrantRollbackService::class)-
     Schedule::command('files:cleanup-uploads')->hourly();
     Schedule::command('files:cleanup-zips')->hourly();
     Schedule::command('ai:cleanup-attachments')->daily();
-    Schedule::command('ai:prune-tool-audit')->daily();
+    Schedule::command(PruneAiToolAuditCommand::class)->daily()->withoutOverlapping()->onOneServer();
     // Hourly: orphans live at most TTL + 1h instead of TTL + 24h (chat attachments fill the local disk).
     Schedule::command('chat:cleanup-attachments')->hourly();
     Schedule::command('ai:run-sync-sources')->everyMinute()->withoutOverlapping()->onOneServer();
     Schedule::command('collections:process-schedules')->everyMinute()->withoutOverlapping()->onOneServer();
-    Schedule::command('collections:prune-revisions')->daily();
+    Schedule::command(PruneCollectionItemRevisionsCommand::class)->daily()->withoutOverlapping()->onOneServer();
     Schedule::command('api-keys:notify-expiring')->daily()->onOneServer();
-    Schedule::command('mcp:prune-unused-oauth-clients')->hourly()->onOneServer();
+    Schedule::command(PruneUnusedOAuthClientsCommand::class)->hourly()->withoutOverlapping()->onOneServer();
     // Revoked and long-expired OAuth rows; keeps refresh lineage until it expires (PurgeMcpOAuthTokensCommand).
     Schedule::command('passport:purge')->daily()->onOneServer()->withoutOverlapping();
 });

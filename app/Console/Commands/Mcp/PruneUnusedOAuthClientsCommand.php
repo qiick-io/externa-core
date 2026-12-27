@@ -26,6 +26,9 @@ class PruneUnusedOAuthClientsCommand extends Command
 
     protected $description = 'Delete unused MCP OAuth clients with no successful authorisation';
 
+    /** Clients deleted per statement, so open DCR cannot build a backlog that locks the table. */
+    private const int DELETE_BATCH_SIZE = 1000;
+
     public function handle(McpOAuthServerService $oauthServer): int
     {
         $retentionHours = $oauthServer->unusedClientRetentionHours();
@@ -51,7 +54,12 @@ class PruneUnusedOAuthClientsCommand extends Command
             return self::SUCCESS;
         }
 
-        $deleted = $query->delete();
+        $deleted = 0;
+
+        $query->select('id')->chunkById(self::DELETE_BATCH_SIZE, function ($clients) use (&$deleted): void {
+            $deleted += Client::query()->whereKey($clients->modelKeys())->delete();
+        });
+
         $this->info(sprintf('Deleted %d unused OAuth client(s).', $deleted));
 
         return self::SUCCESS;

@@ -8,6 +8,8 @@ use App\Models\Collection;
 use App\Models\CollectionItem;
 use App\Models\CollectionItemRevision;
 use App\Services\Settings\Project\ProjectContentSettingsService;
+use Closure;
+use Illuminate\Database\Eloquent\Builder;
 
 /**
  * Hard-delete revision history rows past effective retention limits.
@@ -18,6 +20,11 @@ use App\Services\Settings\Project\ProjectContentSettingsService;
  */
 class CollectionItemRevisionPrunerService
 {
+    private const int ITEM_BATCH_SIZE = 200;
+
+    /** Revisions deleted per statement, so one item with a long history never locks the table for long. */
+    private const int DELETE_BATCH_SIZE = 1000;
+
     public function __construct(
         private readonly ProjectContentSettingsService $contentSettings,
     ) {}
@@ -40,48 +47,46 @@ class CollectionItemRevisionPrunerService
     }
 
     /**
-     * Prune all items in collections whose effective limits are not both unlimited.
+     * Collections that may have revisions to prune: all of them when a project default is set.
+     *
+     * @return Builder<Collection>
      */
-    public function pruneAll(): int
+    public function prunableCollections(): Builder
     {
-        $deleted = 0;
-        $globalCount = $this->contentSettings->revisionRetentionCount();
-        $globalDays = $this->contentSettings->revisionRetentionDays();
-        $hasGlobal = $globalCount !== null || $globalDays !== null;
-
         $query = Collection::query()
             ->select(['id', 'revision_retention_count', 'revision_retention_days']);
 
-        if (! $hasGlobal) {
+        if ($this->contentSettings->revisionRetentionCount() === null && $this->contentSettings->revisionRetentionDays() === null) {
             $query->where(function ($q): void {
                 $q->whereNotNull('revision_retention_count')
                     ->orWhereNotNull('revision_retention_days');
             });
         }
 
-        $query->chunkById(50, function ($collections) use (&$deleted): void {
-            foreach ($collections as $collection) {
-                /** @var Collection $collection */
-                [$count, $days] = $this->effectiveLimits($collection);
+        return $query;
+    }
 
-                if ($count === null && $days === null) {
-                    continue;
+    /**
+     * Prune the revisions of every item in one collection.
+     */
+    public function pruneCollection(Collection $collection): int
+    {
+        [$count, $days] = $this->effectiveLimits($collection);
+
+        if ($count === null && $days === null) {
+            return 0;
+        }
+
+        $deleted = 0;
+
+        CollectionItem::query()
+            ->where('collection_id', $collection->id)
+            ->select(['id'])
+            ->chunkById(self::ITEM_BATCH_SIZE, function ($items) use ($count, $days, &$deleted): void {
+                foreach ($items as $item) {
+                    $deleted += $this->pruneItemWithLimits((int) $item->id, $count, $days);
                 }
-
-                CollectionItem::query()
-                    ->where('collection_id', $collection->id)
-                    ->select(['id'])
-                    ->chunkById(200, function ($items) use ($count, $days, &$deleted): void {
-                        foreach ($items as $item) {
-                            $deleted += $this->pruneItemWithLimits(
-                                (int) $item->id,
-                                $count,
-                                $days,
-                            );
-                        }
-                    });
-            }
-        });
+            });
 
         return $deleted;
     }
@@ -108,27 +113,41 @@ class CollectionItemRevisionPrunerService
         $deleted = 0;
 
         if ($days !== null) {
-            $deleted += CollectionItemRevision::query()
+            $cutoff = now()->subDays($days);
+
+            $deleted += $this->deleteInBatches(fn (): Builder => CollectionItemRevision::query()
                 ->where('item_id', $itemId)
-                ->where('created_at', '<', now()->subDays($days))
-                ->delete();
+                ->where('created_at', '<', $cutoff)
+                ->orderBy('id'));
         }
 
-        if ($count !== null) {
-            $keepIds = CollectionItemRevision::query()
+        // A count of 0 never deleted anything (the old keep-list was empty); keep that.
+        if ($count !== null && $count > 0) {
+            // Everything after the newest $count revisions, oldest last.
+            $deleted += $this->deleteInBatches(fn (): Builder => CollectionItemRevision::query()
                 ->where('item_id', $itemId)
                 ->orderByDesc('created_at')
                 ->orderByDesc('id')
-                ->limit($count)
-                ->pluck('id');
-
-            if ($keepIds->isNotEmpty()) {
-                $deleted += CollectionItemRevision::query()
-                    ->where('item_id', $itemId)
-                    ->whereNotIn('id', $keepIds)
-                    ->delete();
-            }
+                ->offset($count));
         }
+
+        return $deleted;
+    }
+
+    /**
+     * Delete the rows of $query in batches of DELETE_BATCH_SIZE until none is left.
+     *
+     * @param  Closure(): Builder<CollectionItemRevision>  $query
+     */
+    private function deleteInBatches(Closure $query): int
+    {
+        $deleted = 0;
+
+        do {
+            $ids = $query()->limit(self::DELETE_BATCH_SIZE)->pluck('id');
+            $batchDeleted = $ids->isEmpty() ? 0 : CollectionItemRevision::query()->whereKey($ids)->delete();
+            $deleted += $batchDeleted;
+        } while ($batchDeleted === self::DELETE_BATCH_SIZE);
 
         return $deleted;
     }

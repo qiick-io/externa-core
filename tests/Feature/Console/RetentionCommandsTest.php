@@ -1,0 +1,76 @@
+<?php
+
+declare(strict_types=1);
+
+use App\Enums\PendingToolCallStatusEnum;
+use App\Models\Collection;
+use App\Models\CollectionItemRevision;
+use App\Models\PendingToolCall;
+use Illuminate\Console\Scheduling\Schedule;
+use Illuminate\Support\Facades\DB;
+
+/*
+ * F9: retention commands delete in batches and run on one server, without overlapping.
+ */
+
+/** One more row than a delete batch (1,000), so the command needs a second batch. */
+const RETENTION_BACKLOG_ROWS = 1001;
+
+it('prunes a revision backlog larger than one delete batch', function (): void {
+    $collection = Collection::factory()->create(['revision_retention_count' => 2, 'revision_retention_days' => null]);
+    $item = $collection->items()->create([]);
+    $rows = [];
+
+    for ($index = 0; $index < RETENTION_BACKLOG_ROWS + 1; $index++) {
+        $rows[] = [
+            'item_id' => $item->id,
+            'data' => json_encode(['title' => "r{$index}"]),
+            'created_at' => now()->subMinutes(RETENTION_BACKLOG_ROWS + 1 - $index),
+        ];
+    }
+
+    foreach (array_chunk($rows, 200) as $chunk) {
+        DB::table('collection_item_revisions')->insert($chunk);
+    }
+
+    $this->artisan('collections:prune-revisions')
+        ->expectsOutputToContain('Pruned '.(RETENTION_BACKLOG_ROWS - 1).' collection item revision(s).')
+        ->assertSuccessful();
+
+    expect(CollectionItemRevision::query()->where('item_id', $item->id)->orderBy('id')->pluck('data')->pluck('title')->all())
+        ->toBe(['r'.(RETENTION_BACKLOG_ROWS - 1), 'r'.RETENTION_BACKLOG_ROWS]);
+});
+
+it('prunes a resolved tool call backlog larger than one delete batch', function (): void {
+    $template = PendingToolCall::factory()->create(['status' => PendingToolCallStatusEnum::Executed]);
+    $rows = [];
+
+    for ($index = 0; $index < RETENTION_BACKLOG_ROWS; $index++) {
+        $rows[] = [
+            ...collect($template->getAttributes())->except(['id', 'uuid'])->all(),
+            'uuid' => (string) str()->uuid(),
+        ];
+    }
+
+    foreach (array_chunk($rows, 200) as $chunk) {
+        DB::table('pending_tool_calls')->insert($chunk);
+    }
+
+    $fresh = PendingToolCall::factory()->create(['status' => PendingToolCallStatusEnum::Executed]);
+    PendingToolCall::query()->whereKeyNot($fresh->id)->update(['updated_at' => now()->subYear()]);
+
+    $this->artisan('ai:prune-tool-audit')
+        ->expectsOutputToContain('pruned '.(RETENTION_BACKLOG_ROWS + 1).' resolved')
+        ->assertSuccessful();
+
+    expect(PendingToolCall::query()->pluck('id')->all())->toBe([$fresh->id]);
+});
+
+it('schedules every retention command on one server without overlapping', function (string $command): void {
+    $event = collect(app(Schedule::class)->events())
+        ->first(fn ($event): bool => str_contains((string) $event->command, $command));
+
+    expect($event)->not->toBeNull()
+        ->and($event->onOneServer)->toBeTrue()
+        ->and($event->withoutOverlapping)->toBeTrue();
+})->with(['ai:prune-tool-audit', 'collections:prune-revisions', 'mcp:prune-unused-oauth-clients']);
