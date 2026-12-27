@@ -57,6 +57,31 @@ it('cannot overwrite a production dotenv file even with --force', function () {
     }
 });
 
+it('refuses a cached configuration before it writes or migrates anything', function (): void {
+    $cachedConfigurationPath = app()->environmentPath().'/config.php';
+    File::put($cachedConfigurationPath, '<?php return [];');
+    File::put(app()->environmentFilePath(), "APP_ENV=local\n");
+    app()->instance(InstallCommand::RUNTIME_CONFIGURATION_BINDING, false);
+    $previousCachePath = $_SERVER['APP_CONFIG_CACHE'] ?? null;
+    $_SERVER['APP_CONFIG_CACHE'] = $cachedConfigurationPath;
+    Process::fake();
+
+    try {
+        $this->artisan(InstallCommand::class, ['--force' => true])
+            ->expectsOutputToContain('php artisan config:clear')
+            ->assertFailed();
+    } finally {
+        if ($previousCachePath === null) {
+            unset($_SERVER['APP_CONFIG_CACHE']);
+        } else {
+            $_SERVER['APP_CONFIG_CACHE'] = $previousCachePath;
+        }
+    }
+
+    Process::assertNothingRan();
+    expect(File::get(app()->environmentFilePath()))->toBe("APP_ENV=local\n");
+});
+
 it('protects the process environment under every installer command spelling', function (string $commandName): void {
     expect(app(InstallCommand::RUNTIME_CONFIGURATION_BINDING))->toBeTrue();
     File::partialMock()->shouldReceive('put')->never();

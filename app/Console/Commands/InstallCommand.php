@@ -6,6 +6,7 @@ namespace App\Console\Commands;
 
 use App\Console\Concerns\ManagesDotEnvTrait;
 use App\Services\Mcp\McpOAuthServerService;
+use App\Services\Upgrade\ConfigurationCache;
 use Illuminate\Console\Command;
 use Illuminate\Encryption\Encrypter;
 use Illuminate\Support\Env;
@@ -45,6 +46,13 @@ class InstallCommand extends Command
 
         if ($isConfiguredProduction || $this->hasManagedEnvironment()) {
             $this->error('Refusing to write .env on a production or runtime-configured host. Configure and migrate the database through the deployment, then run php artisan externa:setup-link.');
+
+            return self::FAILURE;
+        }
+
+        // Migrate and seed boot from the cached connection, whatever `.env` and their environment say (#796).
+        if (! ConfigurationCache::isAbsent(app()->getCachedConfigPath())) {
+            $this->error('The configuration is cached, so the installer would use the database in the cache. Run php artisan config:clear, then run the installer again.');
 
             return self::FAILURE;
         }
