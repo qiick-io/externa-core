@@ -64,15 +64,23 @@ it('erases identifying attributes from the activity history of a deleted account
 });
 
 it('keeps the API keys of an erased account as revoked records without personal data', function (): void {
-    $member = User::factory()->create();
+    $member = User::factory()->create([
+        'email' => 'ada@example.test', 'username' => 'viewer', 'first_name' => 'Ada', 'last_name' => 'Lang',
+        'last_login_ip' => '192.0.2.1',
+    ]);
     $revokedAt = now()->subMonth()->startOfSecond();
     $key = ApiKey::factory()->create([
         'owner_id' => $member->id, 'created_by' => $member->id, 'name' => 'Ada laptop', 'last_used_ip' => '192.0.2.1',
         'ip_allowlist' => ['192.0.2.1'], 'previous_key_hash' => str_repeat('a', 64), 'previous_key_valid_until' => now()->addDay(),
     ]);
     $revokedKey = ApiKey::factory()->create(['owner_id' => $member->id, 'revoked_at' => $revokedAt]);
-    $otherKey = ApiKey::factory()->create(['owner_id' => $this->administrator->id, 'created_by' => $member->id]);
+    $name = "Ada Lang viewer ADA@example.test, billing.ada@example.test, 192.0.2.1, 192.0.2.10, {$member->public_id}";
+    $otherKey = ApiKey::factory()->create(['owner_id' => $this->administrator->id, 'created_by' => $member->id, 'name' => $name]);
+    $unrelatedKey = ApiKey::factory()->create([
+        'owner_id' => $this->administrator->id, 'created_by' => $this->administrator->id, 'name' => $name,
+    ]);
     $otherBefore = $otherKey->fresh()->makeVisible('key_hash')->toArray();
+    $unrelatedBefore = $unrelatedKey->fresh()->makeVisible('key_hash')->toArray();
 
     app(UserErasureService::class)->erase($member);
 
@@ -84,7 +92,12 @@ it('keeps the API keys of an erased account as revoked records without personal 
         ->and($kept->key_hash)->not->toBe($key->key_hash)
         ->and($kept->only(['key_prefix', 'role_id', 'scopes']))->toEqual($key->only(['key_prefix', 'role_id', 'scopes']))
         ->and($revokedKey->fresh()->revoked_at->equalTo($revokedAt))->toBeTrue()
-        ->and($otherKey->fresh()->makeVisible('key_hash')->toArray())->toEqual([...$otherBefore, 'created_by' => null]);
+        ->and($otherKey->fresh()->makeVisible('key_hash')->toArray())->toEqual([
+            ...$otherBefore,
+            'created_by' => null,
+            'name' => 'Ada Lang viewer *, billing.ada@example.test, *, 192.0.2.10, *',
+        ])
+        ->and($unrelatedKey->fresh()->makeVisible('key_hash')->toArray())->toEqual($unrelatedBefore);
 
     $this->withoutVite()->actingAs($this->administrator)->get(route('api-keys.index'))->assertOk();
 });
@@ -147,7 +160,7 @@ it('scrubs an entry about a key of an erased account once its legal hold ends', 
         ->and(tablesHolding('Work laptop'))->toBe([])->and(tablesHolding($key->key_prefix))->toBe(['api_keys']);
 });
 
-it('deletes notifications of other people that quote an erased account', function (): void {
+it('deletes notifications with an attributable reference to the erased account', function (): void {
     $member = User::factory()->create(['first_name' => 'Ada', 'last_name' => 'Lang']);
     $colleague = User::factory()->create(['first_name' => 'Ada', 'last_name' => 'Langer']);
     $thread = Chat::factory()->create();
@@ -166,8 +179,9 @@ it('deletes notifications of other people that quote an erased account', functio
     $this->actingAs($this->administrator)->delete(route('users.force-delete', $member))->assertRedirect();
 
     $kept = DB::table('notifications')->pluck('data')->map(fn (string $data): array => json_decode($data, true));
-    expect($kept)->toHaveCount(3)
-        ->and($kept->every(fn (array $data): bool => str_contains($data['title'].$data['body'], $colleague->name)))->toBeTrue();
+    expect($kept)->toHaveCount(4)
+        ->and($kept->filter(fn (array $data): bool => str_contains($data['title'].$data['body'], $colleague->name)))->toHaveCount(3)
+        ->and($kept->contains(fn (array $data): bool => $data['body'] === 'Ada Lang rejected your item in Pages: Too long'))->toBeTrue();
 });
 
 it('removes mentions of an erased account from messages and activity of other people', function (): void {
@@ -181,9 +195,9 @@ it('removes mentions of an erased account from messages and activity of other pe
         activity('chat')->causedBy($this->administrator)->performedOn($message)->withProperties(['body_preview' => $body])->log('Chat message sent');
     }
     $cutOff = [
-        "Cut off @[user:{$member->id}..." => 'Cut off @[user:0]',
-        'Cut off @[Marguerite Vander...' => 'Cut off @[user:0]',
-        'Cut off @[Marguerite Vanderbilt](us...' => 'Cut off @[user:0]',
+        "Cut off @[user:{$member->id}..." => "Cut off @[user:{$member->id}...",
+        'Cut off @[Marguerite Vander...' => 'Cut off @[Marguerite Vander...',
+        'Cut off @[Marguerite Vanderbilt](us...' => 'Cut off @[Marguerite Vanderbilt](us...',
         'Cut off @[Margaret...' => 'Cut off @[Margaret...',
         'Ends with Marguerite...' => 'Ends with Marguerite...',
     ];
