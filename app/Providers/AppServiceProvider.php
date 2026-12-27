@@ -30,6 +30,7 @@ use App\Services\Ai\AiToolExecutorService;
 use App\Services\Ai\AiToolRegistryService;
 use App\Services\Ai\AiToolWriteGateService;
 use App\Services\Api\UserRelationColumnService;
+use App\Services\AppVersionService;
 use App\Services\Auth\GuardedDeletePasskeyService;
 use App\Services\Auth\OidcBreakGlassPolicyService;
 use App\Services\Auth\OidcSecondFactorChallengeService;
@@ -53,10 +54,12 @@ use App\Services\Authorization\RequestActorResolverService;
 use App\Services\Authorization\ResourceGrantImportContextService;
 use App\Services\Authorization\ResourceGrantRollbackService;
 use App\Services\Http\CurlSseStreamerService;
+use App\Services\Search\MeilisearchSyncDispatcherService;
 use App\Services\Settings\Project\ProjectSecuritySettingsService;
 use App\Services\Settings\ProjectSettingsService;
 use App\Services\Settings\SettingsScopeRefService;
 use App\Services\Users\UserIdentifierDatesService;
+use App\Services\Webhooks\OutboundWebhookDispatcherService;
 use App\Services\Webhooks\OutboundWebhookTransportService;
 use Carbon\CarbonImmutable;
 use Illuminate\Auth\Events\Failed;
@@ -146,6 +149,7 @@ class AppServiceProvider extends ServiceProvider
         $this->app->scoped(EffectivePermissionResolverService::class);
         $this->app->scoped(LegacyPermissionCacheService::class);
         $this->app->singleton(ProjectSettingsService::class);
+        $this->app->singleton(AppVersionService::class);
         $this->app->singleton(AiToolArgumentRedactorService::class);
         $this->app->singleton(AiToolArgumentAllowlistService::class);
         $this->app->singleton(ConversationStore::class, fn (): AllowlistedConversationStore => new AllowlistedConversationStore(
@@ -158,6 +162,8 @@ class AppServiceProvider extends ServiceProvider
         // Request / job scoped: Octane and the queue worker flush scoped instances between units of work.
         $this->app->scoped(UserRelationColumnService::class);
         $this->app->scoped(SettingsScopeRefService::class);
+        $this->app->scoped(OutboundWebhookDispatcherService::class);
+        $this->app->scoped(MeilisearchSyncDispatcherService::class);
         $this->app->singleton(OutboundWebhookTransportService::class, function (Application $app): OutboundWebhookTransportService {
             // The webhook's LAN opt-in is independent of every other outbound client.
             $guard = new RemoteUrlGuard(
