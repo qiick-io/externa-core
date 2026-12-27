@@ -10,7 +10,7 @@ use Qiick\Oidc\Console\Commands\ImportLegacySubjectsCommand;
 use Symfony\Component\Console\Input\ArrayInput;
 
 /**
- * Externa's `oidc:import-legacy-subjects`: requires `--issuer`, and persists that issuer only
+ * Externa's `externa:import-legacy-oidc-subjects`: requires `--issuer`, and persists that issuer only
  * after a successful non-dry run so a failed re-import after an IdP switch cannot retarget the
  * dual-read bridge (#828).
  *
@@ -18,10 +18,13 @@ use Symfony\Component\Console\Input\ArrayInput;
  */
 final class ImportLegacyOidcSubjectsCommand extends Command
 {
-    protected $signature = 'oidc:import-legacy-subjects
+    protected $signature = 'externa:import-legacy-oidc-subjects
         {--column=oidc_sub : Column of the users table that holds the legacy sub}
         {--issuer= : Issuer of those subjects (required in Externa)}
         {--dry-run : Report what would be imported without writing}';
+
+    /** The released name, kept until 2.0 so cron entries and scripts keep working. */
+    protected $aliases = ['oidc:import-legacy-subjects'];
 
     protected $description = 'Import legacy users.oidc_sub values into user_identities';
 

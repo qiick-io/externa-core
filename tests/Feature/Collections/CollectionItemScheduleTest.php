@@ -52,7 +52,7 @@ test('schedule publish promotes draft when due via artisan command', function ()
 
     $this->travelTo(now()->addHours(2));
 
-    $this->artisan('collections:process-schedules')
+    $this->artisan('externa:process-collection-item-schedules')
         ->assertSuccessful();
 
     $item->refresh();
@@ -68,11 +68,11 @@ test('a second schedule run stops while another one is working', function () {
     $mutex = app(CacheCommandMutex::class);
 
     expect($mutex->create($command))->toBeTrue();
-    $this->artisan('collections:process-schedules')->expectsOutputToContain('already running')->assertSuccessful();
+    $this->artisan('externa:process-collection-item-schedules')->expectsOutputToContain('already running')->assertSuccessful();
     expect($item->refresh()->publish_at)->not->toBeNull();
 
     $mutex->forget($command);
-    $this->artisan('collections:process-schedules')->assertSuccessful();
+    $this->artisan('externa:process-collection-item-schedules')->assertSuccessful();
     expect($item->refresh()->publish_at)->toBeNull()
         ->and($item->schedule_error)->toBeNull();
 
@@ -131,7 +131,7 @@ test('scheduled unpublish soft-deletes when due', function () {
     ]);
 
     $this->travelTo(now()->addHours(2));
-    $this->artisan('collections:process-schedules')->assertSuccessful();
+    $this->artisan('externa:process-collection-item-schedules')->assertSuccessful();
 
     expect(CollectionItem::withTrashed()->find($item->id)?->trashed())->toBeTrue();
 });
@@ -266,7 +266,7 @@ test('scheduled publish failure persists error, notifies, and emits webhook', fu
         'submitted_by' => $editor->id,
     ]);
 
-    $this->artisan('collections:process-schedules')->assertSuccessful();
+    $this->artisan('externa:process-collection-item-schedules')->assertSuccessful();
 
     $item->refresh();
     expect($item->publish_at)->toBeNull()
@@ -301,7 +301,7 @@ test('scheduled publish failure for non-approval promote errors uses same handli
             ->andThrow(new RuntimeException('Simulated promote failure'));
     });
 
-    $this->artisan('collections:process-schedules')->assertSuccessful();
+    $this->artisan('externa:process-collection-item-schedules')->assertSuccessful();
 
     $item->refresh();
     expect($item->schedule_error)->toBe('Simulated promote failure')
@@ -383,7 +383,7 @@ test('schedule definitions prevent overlapping multi-server runs', function () {
             'onOneServer' => $event->onOneServer,
         ]);
 
-    foreach (['collections:process-schedules', 'ai:run-sync-sources'] as $needle) {
+    foreach (['externa:process-collection-item-schedules', 'externa:run-ai-sync-sources'] as $needle) {
         $match = $commands->first(fn (array $row): bool => is_string($row['command']) && str_contains($row['command'], $needle));
         expect($match)->not->toBeNull("missing schedule for {$needle}")
             ->and($match['withoutOverlapping'])->toBeTrue()

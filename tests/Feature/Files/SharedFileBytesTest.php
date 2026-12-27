@@ -199,11 +199,11 @@ test('a file whose bytes are missing keeps its place, and picks up bytes restore
     $updated = app(FileService::class)->updateMetadata($broken, ['access' => 'private']);
     expect($updated->isEffectivelyPrivate())->toBeTrue()->and($updated->disk)->toBe('assets');
     expect(Storage::disk('private_assets')->allFiles())->toBe([]);
-    $this->artisan('files:migrate-private-disk')->expectsOutputToContain('bytes are missing')->assertSuccessful();
+    $this->artisan('externa:migrate-private-files-disk')->expectsOutputToContain('bytes are missing')->assertSuccessful();
 
     // The operator restores it under the same path, but never on the public disk.
     Storage::disk('private_assets')->put($broken->storage_path, 'same content');
-    $this->artisan('files:migrate-private-disk')->assertSuccessful();
+    $this->artisan('externa:migrate-private-files-disk')->assertSuccessful();
     assertFileReadable($broken, 'private_assets');
 });
 
@@ -427,10 +427,10 @@ test('public bytes that cannot be removed are remembered and removed later', fun
     $change === 'delete' ? app(FileService::class)->forceDelete($file) : setAccess($file, 'private');
     expect(obsoletePaths())->toBe([$file->storage_path]);
     $working->assertExists($file->storage_path);
-    $this->artisan('files:migrate-private-disk')->expectsOutputToContain('1 item(s) could not be moved or removed')->assertFailed();
+    $this->artisan('externa:migrate-private-files-disk')->expectsOutputToContain('1 item(s) could not be moved or removed')->assertFailed();
 
     Storage::set('assets', $working);
-    $this->artisan('files:migrate-private-disk')->assertSuccessful();
+    $this->artisan('externa:migrate-private-files-disk')->assertSuccessful();
     expect(obsoletePaths())->toBe([])->and($working->allFiles())->toBe([]);
 })->with(['delete', 'make private']);
 
@@ -456,7 +456,7 @@ test('a version row shared by an older release is split', function (string $firs
     setAccess($files[$first], 'private');
     assertFileReadable($files[$first], 'private_assets');
     assertFileReadable($files[$second], 'assets');
-    $this->artisan('files:migrate-private-disk')->assertSuccessful();
+    $this->artisan('externa:migrate-private-files-disk')->assertSuccessful();
 
     foreach ($files as $file) {
         $file->refresh();
@@ -502,7 +502,7 @@ test('the command repairs what an older release left on the public disk', functi
     DB::table('files')->where('id', $folder->id)->update(['access' => 'private', 'effective_access' => 'private']);
     expect(Storage::disk('assets')->allFiles())->toHaveCount(3);
 
-    $this->artisan('files:migrate-private-disk')->assertSuccessful();
+    $this->artisan('externa:migrate-private-files-disk')->assertSuccessful();
 
     assertFileReadable($file, 'private_assets', 'new');
     assertFileReadable($trashed, 'private_assets', 'trashed');
@@ -535,10 +535,10 @@ test('the command clears images cached on the public disk by older releases', fu
     $working = Storage::disk('assets');
 
     failingDisk('assets', 'deleteDirectory');
-    $this->artisan('files:migrate-private-disk')->assertFailed();
+    $this->artisan('externa:migrate-private-files-disk')->assertFailed();
 
     Storage::set('assets', $working);
-    $this->artisan('files:migrate-private-disk')->assertSuccessful();
+    $this->artisan('externa:migrate-private-files-disk')->assertSuccessful();
     expect($working->allFiles())->toBe([$file->storage_path]);
 });
 
@@ -554,11 +554,11 @@ test('the command takes unfinished uploads of older releases off the public disk
 
     $working = Storage::disk('private_assets');
     failingDisk('private_assets', 'put');
-    $this->artisan('files:migrate-private-disk')->assertFailed();
+    $this->artisan('externa:migrate-private-files-disk')->assertFailed();
     Storage::disk('assets')->assertExists($chunk);
 
     Storage::set('private_assets', $working);
-    $this->artisan('files:migrate-private-disk')->assertSuccessful();
+    $this->artisan('externa:migrate-private-files-disk')->assertSuccessful();
     expect(Storage::disk('assets')->allFiles())->toBe([]);
     assertFileReadable($service->completeChunkUpload($upload->upload_id), 'assets', 'content');
 });
@@ -576,7 +576,7 @@ test('bytes of a rolled back upload that cannot be removed are remembered', func
     $path = $working->allFiles()[0];
     expect(File::query()->exists())->toBeFalse()->and(obsoletePaths())->toBe([$path]);
     Storage::set('assets', $working);
-    $this->artisan('files:migrate-private-disk')->assertSuccessful();
+    $this->artisan('externa:migrate-private-files-disk')->assertSuccessful();
     expect($working->allFiles())->toBe([])->and(obsoletePaths())->toBe([]);
 });
 
@@ -585,8 +585,8 @@ test('the command fails while unknown public objects are not reviewed, and leave
     Storage::disk('assets')->put('.gitignore', '*');
     Log::spy();
 
-    $this->artisan('files:migrate-private-disk')->expectsOutputToContain('1 object(s) on the public disk belong to no file')->assertFailed();
-    $this->artisan('files:migrate-private-disk', ['--unknown-reviewed' => true])->assertSuccessful();
+    $this->artisan('externa:migrate-private-files-disk')->expectsOutputToContain('1 object(s) on the public disk belong to no file')->assertFailed();
+    $this->artisan('externa:migrate-private-files-disk', ['--unknown-reviewed' => true])->assertSuccessful();
 
     Storage::disk('assets')->assertExists($path);
     Log::shouldHaveReceived('warning')->withArgs(fn (string $message, array $context = []): bool => ($context['paths'] ?? []) === [$path]);
@@ -624,7 +624,7 @@ test('the command never publishes a file', function () {
     $file = uploadWithContent('secret.txt', 'secret', $folder->id);
     DB::table('files')->where('id', $folder->id)->update(['access' => null]);
 
-    $this->artisan('files:migrate-private-disk')->assertSuccessful();
+    $this->artisan('externa:migrate-private-files-disk')->assertSuccessful();
 
     assertFileReadable($file, 'private_assets', 'secret');
     expect($file->fresh()->effective_access)->toBe('private')
@@ -677,7 +677,7 @@ test('the rest of a failed write is never reused for a later upload', function (
 
     expect($file->storage_path)->not->toBe($partial);
     assertFileReadable($file, 'assets');
-    $this->artisan('files:migrate-private-disk')->assertSuccessful();
+    $this->artisan('externa:migrate-private-files-disk')->assertSuccessful();
     expect($working->allFiles())->toBe([$file->storage_path]);
 });
 
@@ -698,7 +698,7 @@ test('moving unfinished uploads never loses or replaces a good part', function (
     $unreadable = Mockery::mock($public)->makePartial();
     $unreadable->shouldReceive('get')->andReturn(null);
     Storage::set('assets', $unreadable);
-    $this->artisan('files:migrate-private-disk')->assertFailed();
+    $this->artisan('externa:migrate-private-files-disk')->assertFailed();
     expect($public->get($second))->toBe('two')->and($private->allFiles())->toBe([$first]);
 
     // A write that stops half-way.
@@ -710,11 +710,11 @@ test('moving unfinished uploads never loses or replaces a good part', function (
         return false;
     });
     Storage::set('private_assets', $halfWritten);
-    $this->artisan('files:migrate-private-disk')->assertFailed();
+    $this->artisan('externa:migrate-private-files-disk')->assertFailed();
     expect($public->get($second))->toBe('two');
 
     Storage::set('private_assets', $private);
-    $this->artisan('files:migrate-private-disk')->assertSuccessful();
+    $this->artisan('externa:migrate-private-files-disk')->assertSuccessful();
     expect($public->allFiles())->toBe([]);
     assertFileReadable($service->completeChunkUpload($upload->upload_id), 'assets', 'onetwo');
 });
@@ -748,7 +748,7 @@ test('sending a part again never damages the good one', function (string $operat
     // The good copy of an older release is still taken, not the rest of the failed write.
     Storage::disk('assets')->put("chunks/{$upload->upload_id}/chunk_1", 'two');
     Storage::set('private_assets', $working);
-    $this->artisan('files:migrate-private-disk')->assertSuccessful();
+    $this->artisan('externa:migrate-private-files-disk')->assertSuccessful();
     expect($working->get("chunks/{$upload->upload_id}/chunk_1"))->toBe('two');
 
     // Sending a part again replaces it, and nothing is left behind.

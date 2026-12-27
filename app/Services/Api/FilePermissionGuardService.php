@@ -47,7 +47,7 @@ class FilePermissionGuardService
      *
      * Uses denormalized `effective_access` (no full-tree load). Fails closed:
      * only rows resolved to `public` are listed, so a NULL (not yet backfilled)
-     * row is hidden until `files:backfill-effective-access` computes it.
+     * row is hidden until `externa:backfill-file-effective-access` computes it.
      *
      * @param  Builder<File>  $query
      * @return Builder<File>

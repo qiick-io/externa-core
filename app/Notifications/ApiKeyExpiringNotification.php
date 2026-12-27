@@ -14,7 +14,7 @@ use Illuminate\Notifications\Notification;
 /**
  * Tells a key's owner (and its issuer, when someone else) that the key expires soon, in the bell
  * and by mail, so the integration can be given a new key before it stops. Sent once per key by
- * `api-keys:notify-expiring`. Carries the key's name and public prefix, never a secret.
+ * `externa:notify-expiring-api-keys`. Carries the key's name and public prefix, never a secret.
  */
 class ApiKeyExpiringNotification extends Notification implements ShouldQueue
 {

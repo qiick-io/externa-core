@@ -953,7 +953,7 @@
             "save": "Salva",
             "models": {
                 "title": "Modelli",
-                "description": "I modelli usati da questa installazione, impostati nell'ambiente (config/ai.php). I modelli fuori dal catalogo, come LOCAL_AI_MODEL, restano consentiti e risultano non verificati. Esegui php artisan ai:models per lo stesso elenco.",
+                "description": "I modelli usati da questa installazione, impostati nell'ambiente (config/ai.php). I modelli fuori dal catalogo, come LOCAL_AI_MODEL, restano consentiti e risultano non verificati. Esegui php artisan externa:list-ai-models per lo stesso elenco.",
                 "catalogTitle": "Catalogo dei modelli",
                 "catalogDescription": "Modelli selezionati per provider. Preferisci un modello consigliato: i modelli piccoli possono riportare chiamate a strumenti mai eseguite.",
                 "deprecatedWarning": "Modello AI deprecato in uso: {{models}}. Passa a un modello consigliato.",

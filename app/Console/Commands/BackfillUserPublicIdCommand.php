@@ -12,9 +12,12 @@ use Illuminate\Console\Command;
  */
 final class BackfillUserPublicIdCommand extends Command
 {
-    protected $signature = 'users:backfill-public-id
+    protected $signature = 'externa:backfill-user-public-id
         {--chunk=500 : Rows per chunk}
         {--dry-run : Print how many rows need a public_id without writing}';
+
+    /** The released name, kept until 2.0 so cron entries and scripts keep working. */
+    protected $aliases = ['users:backfill-public-id'];
 
     protected $description = 'Backfill users.public_id with UUID v7 for rows that still have null';
 

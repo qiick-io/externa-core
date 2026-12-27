@@ -11,7 +11,7 @@ return [
     |
     | Controls the /chat hub in the navigation and starting or growing direct and
     | group chats. Existing chats stay readable and exportable either way
-    | (`php artisan chat:export-direct`). Item comment threads and the AI
+    | (`php artisan externa:export-direct-chats`). Item comment threads and the AI
     | assistant do not depend on this flag.
     |
     | Unset (null): the install decides. New installs start with it off; installs

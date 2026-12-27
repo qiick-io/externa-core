@@ -154,7 +154,7 @@ class FileChunkUploadService
                     // Sessions started by an older release kept their chunks on the disk of the file.
                     $chunkContent = Storage::disk($this->chunkDisk($fileUpload))->get($chunkPath)
                         ?? Storage::disk($fileUpload->disk)->get($chunkPath)
-                        // files:migrate-private-disk may have moved it between the two reads.
+                        // externa:migrate-private-files-disk may have moved it between the two reads.
                         ?? Storage::disk($this->chunkDisk($fileUpload))->get($chunkPath);
                     if ($chunkContent === null) {
                         throw new \RuntimeException("Chunk {$i} is missing.");
@@ -250,15 +250,18 @@ class FileChunkUploadService
     }
 
     /**
-     * Remove expired partial upload sessions and their chunk storage. Returns count cleaned.
+     * Remove expired partial upload sessions and their chunk storage. Returns count cleaned, or found on a dry run.
      */
-    public function cleanupStaleUploads(?Carbon $before = null): int
+    public function cleanupStaleUploads(?Carbon $before = null, bool $isDryRun = false): int
     {
         $before ??= now();
+        $staleQuery = FileUpload::query()->where('expires_at', '<', $before);
 
-        $staleUploads = FileUpload::query()
-            ->where('expires_at', '<', $before)
-            ->get();
+        if ($isDryRun) {
+            return $staleQuery->count();
+        }
+
+        $staleUploads = $staleQuery->get();
 
         $cleanedCount = 0;
 

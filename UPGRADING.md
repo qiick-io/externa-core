@@ -5,6 +5,40 @@ extra warning gets a short section here; the full upgrade steps stay in `CHANGEL
 
 ## 1.6.0 (Unreleased)
 
+### Command names
+
+Every Externa Artisan command is now named `externa:<verb>`. The released names stay as aliases until 2.0, so cron entries, scripts and runbooks keep working without a change. Switch them to the new names when convenient. The scheduler already uses the new names.
+
+| Released name | New name |
+| --- | --- |
+| `ai:models` | `externa:list-ai-models` |
+| `ai:prune-tool-audit` | `externa:prune-ai-tool-audit` |
+| `ai:rotate-webhook-token` | `externa:rotate-ai-webhook-token` |
+| `ai:scrub-tool-call-arguments` | `externa:scrub-ai-tool-call-arguments` |
+| `ai:verify-chat-actions` | `externa:verify-ai-chat-actions` |
+| `files:backfill-effective-access` | `externa:backfill-file-effective-access` |
+| `settings:backfill-scope-ref` | `externa:backfill-settings-scope-ref` |
+| `users:backfill-public-id` | `externa:backfill-user-public-id` |
+| `mcp-oauth:check` | `externa:check-mcp-oauth` |
+| `ai:cleanup-attachments` | `externa:cleanup-ai-chat-attachments` |
+| `chat:cleanup-attachments` | `externa:cleanup-chat-attachments` |
+| `files:cleanup-zips` | `externa:cleanup-expired-file-zips` |
+| `files:cleanup-uploads` | `externa:cleanup-stale-file-uploads` |
+| `chat:export-direct` | `externa:export-direct-chats` |
+| `git-export:sync` | `externa:sync-git-export` |
+| `oidc:import-legacy-subjects` | `externa:import-legacy-oidc-subjects` |
+| `mcp:prune-unused-oauth-clients` | `externa:prune-unused-oauth-clients` |
+| `collections:migrate-form-layout-to-groups` | `externa:migrate-form-layout-to-groups` |
+| `files:migrate-private-disk` | `externa:migrate-private-files-disk` |
+| `api-keys:notify-expiring` | `externa:notify-expiring-api-keys` |
+| `collections:process-schedules` | `externa:process-collection-item-schedules` |
+| `collections:prune-revisions` | `externa:prune-collection-item-revisions` |
+| `ai:repair-sync-source` | `externa:repair-ai-sync-source` |
+| `ai:run-sync-sources` | `externa:run-ai-sync-sources` |
+| `permissions:sync` | `externa:sync-permissions` |
+
+These commands that delete data have a new `--dry-run` option, which counts what a run would remove and changes nothing: `externa:prune-ai-tool-audit`, `externa:cleanup-ai-chat-attachments`, `externa:cleanup-chat-attachments`, `externa:cleanup-expired-file-zips`, `externa:cleanup-stale-file-uploads`, `externa:prune-collection-item-revisions`, `externa:process-collection-item-schedules` and `externa:sync-permissions` (with `--prune`, it also counts the stale permissions).
+
 ### Assistant approval for user, group and role changes
 
 If you enabled destructive assistant tools, confirm your identity when you approve a user, group or role change in chat. You can still reject the proposed change from the conversation.

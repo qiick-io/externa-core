@@ -13,13 +13,16 @@ use Illuminate\Support\Arr;
 use Symfony\Component\Console\Exception\RuntimeException;
 
 /**
- * Lists the sync sources `ai:run-sync-sources` skips because their URL holds credentials, and
+ * Lists the sync sources `externa:run-ai-sync-sources` skips because their URL holds credentials, and
  * repairs one. The token is read with a hidden prompt, so it never reaches shell arguments,
  * shell or PsySH history, or logs; it is stored in the encrypted `auth_bearer` column.
  */
 class RepairAiSyncSourceCommand extends Command
 {
-    protected $signature = 'ai:repair-sync-source {source? : ID of the blocked source to repair; omit to list them}';
+    protected $signature = 'externa:repair-ai-sync-source {source? : ID of the blocked source to repair; omit to list them}';
+
+    /** The released name, kept until 2.0 so cron entries and scripts keep working. */
+    protected $aliases = ['ai:repair-sync-source'];
 
     protected $description = 'List AI sync sources whose URL contains credentials, or give one a clean URL and an encrypted token';
 

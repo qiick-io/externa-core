@@ -59,7 +59,7 @@ it('removes undeclared arguments and their replay blocks at rest and changes not
     $clean = storeReleasedAssistantRow($user, ['action' => 'list', 'query' => 'ada']);
     $before = DB::table('agent_conversation_messages')->get()->keyBy('id');
 
-    $this->artisan('ai:scrub-tool-call-arguments')->expectsOutput('Rewrote 1 stored AI message(s) and 0 pending tool call(s).')->assertSuccessful();
+    $this->artisan('externa:scrub-ai-tool-call-arguments')->expectsOutput('Rewrote 1 stored AI message(s) and 0 pending tool call(s).')->assertSuccessful();
 
     $after = DB::table('agent_conversation_messages')->get()->keyBy('id');
     $steps = json_decode((string) $after[$leaked]->steps, true);
@@ -85,7 +85,7 @@ it('removes the old credential arguments from stored turns and MCP approvals, wi
     $otherCall = PendingToolCall::factory()->create();
     $before = DB::table('pending_tool_calls')->get()->keyBy('id');
 
-    $this->artisan('ai:scrub-tool-call-arguments')->expectsOutput('Rewrote 1 stored AI message(s) and 2 pending tool call(s).')->assertSuccessful();
+    $this->artisan('externa:scrub-ai-tool-call-arguments')->expectsOutput('Rewrote 1 stored AI message(s) and 2 pending tool call(s).')->assertSuccessful();
 
     $steps = json_decode((string) DB::table('agent_conversation_messages')->where('id', $row)->value('steps'), true);
     $after = DB::table('pending_tool_calls')->get()->keyBy('id');
@@ -109,7 +109,7 @@ it('never binds the old value of a row it rewrites', function () {
     storeReleasedAssistantRow(User::factory()->create(), ['url' => 'https://example.com/items', 'auth_bearer' => SCRUB_PASSWORD], 'completed', 'ImportRemoteJson');
     DB::enableQueryLog();
 
-    $this->artisan('ai:scrub-tool-call-arguments')->assertSuccessful();
+    $this->artisan('externa:scrub-ai-tool-call-arguments')->assertSuccessful();
 
     expect(json_encode(DB::getQueryLog()))->not->toContain(SCRUB_PASSWORD);
 });
@@ -117,10 +117,10 @@ it('never binds the old value of a row it rewrites', function () {
 it('changes nothing and writes no audit entry when run again', function () {
     storeReleasedAssistantRow(User::factory()->create(), ['action' => 'create', 'email' => 'new.person@example.com', 'password' => SCRUB_PASSWORD]);
     PendingToolCall::factory()->create(['tool' => 'ImportRemoteJson', 'arguments' => ['url' => 'https://example.com/items', 'auth_header' => 'Bearer '.SCRUB_PASSWORD]]);
-    $this->artisan('ai:scrub-tool-call-arguments')->expectsOutput('Rewrote 1 stored AI message(s) and 1 pending tool call(s).')->assertSuccessful();
+    $this->artisan('externa:scrub-ai-tool-call-arguments')->expectsOutput('Rewrote 1 stored AI message(s) and 1 pending tool call(s).')->assertSuccessful();
     $once = [DB::table('agent_conversation_messages')->pluck('steps')->all(), DB::table('pending_tool_calls')->pluck('arguments')->all()];
 
-    $this->artisan('ai:scrub-tool-call-arguments')->expectsOutput('Rewrote 0 stored AI message(s) and 0 pending tool call(s).')->assertSuccessful();
+    $this->artisan('externa:scrub-ai-tool-call-arguments')->expectsOutput('Rewrote 0 stored AI message(s) and 0 pending tool call(s).')->assertSuccessful();
 
     expect([DB::table('agent_conversation_messages')->pluck('steps')->all(), DB::table('pending_tool_calls')->pluck('arguments')->all()])->toBe($once)
         ->and(Activity::query()->where('event', 'ai_tool_arguments_scrubbed')->count())->toBe(1);

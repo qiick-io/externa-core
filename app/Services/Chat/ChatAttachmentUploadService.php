@@ -265,11 +265,16 @@ class ChatAttachmentUploadService
         ];
     }
 
-    public function cleanupStaleUploads(): int
+    /** Remove expired upload sessions and their chunks. Returns count cleaned, or found on a dry run. */
+    public function cleanupStaleUploads(bool $isDryRun = false): int
     {
-        $stale = ChatAttachmentUpload::query()
-            ->where('expires_at', '<', now())
-            ->get();
+        $staleQuery = ChatAttachmentUpload::query()->where('expires_at', '<', now());
+
+        if ($isDryRun) {
+            return $staleQuery->count();
+        }
+
+        $stale = $staleQuery->get();
 
         $count = 0;
 

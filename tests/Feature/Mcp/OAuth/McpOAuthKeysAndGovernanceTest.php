@@ -172,7 +172,7 @@ it('prunes unused OAuth clients older than the retention window', function (): v
         'scopes' => ['collections:read'],
     ]);
 
-    $this->artisan('mcp:prune-unused-oauth-clients')->assertSuccessful();
+    $this->artisan('externa:prune-unused-oauth-clients')->assertSuccessful();
 
     expect(Client::query()->whereKey($unused->getKey())->exists())->toBeFalse()
         ->and(Client::query()->whereKey($kept->getKey())->exists())->toBeTrue()
@@ -210,7 +210,7 @@ it('keeps a client that is authorised while the prune runs', function (): void {
         ]);
     });
 
-    $this->artisan('mcp:prune-unused-oauth-clients')->expectsOutputToContain('Deleted 0 unused OAuth client(s).')->assertSuccessful();
+    $this->artisan('externa:prune-unused-oauth-clients')->expectsOutputToContain('Deleted 0 unused OAuth client(s).')->assertSuccessful();
 
     expect($isGranted)->toBeTrue()
         ->and(Client::query()->whereKey($client->getKey())->exists())->toBeTrue();
@@ -221,7 +221,7 @@ it('finds unused OAuth clients with an anti-join, never NOT IN', function (): vo
     Client::factory()->asPublic()->create(['name' => 'Unused', 'redirect_uris' => [OAuth::REDIRECT_URI], 'created_at' => now()->subHours(25)]);
     DB::enableQueryLog();
 
-    $this->artisan('mcp:prune-unused-oauth-clients')->assertSuccessful();
+    $this->artisan('externa:prune-unused-oauth-clients')->assertSuccessful();
 
     $clientQueries = collect(DB::getQueryLog())->pluck('query')->filter(fn (string $sql): bool => str_contains($sql, 'oauth_clients'));
 

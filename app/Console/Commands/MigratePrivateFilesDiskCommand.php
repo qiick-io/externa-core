@@ -10,8 +10,11 @@ use Illuminate\Console\Command;
  */
 class MigratePrivateFilesDiskCommand extends Command
 {
-    protected $signature = 'files:migrate-private-disk
+    protected $signature = 'externa:migrate-private-files-disk
         {--unknown-reviewed : Succeed although unknown objects are left on the public disk, after you checked them}';
+
+    /** The released name, kept until 2.0 so cron entries and scripts keep working. */
+    protected $aliases = ['files:migrate-private-disk'];
 
     protected $description = 'Move private files and earlier versions off the public disk, and remove obsolete and temporary bytes from it';
 

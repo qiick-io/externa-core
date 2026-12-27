@@ -8,7 +8,7 @@ use App\Notifications\ApiKeyExpiringNotification;
 use Illuminate\Support\Facades\Notification;
 
 /**
- * `api-keys:notify-expiring` (#781): seven days before a key expires, its owner and its issuer
+ * `externa:notify-expiring-api-keys` (#781): seven days before a key expires, its owner and its issuer
  * hear about it once, in the bell and by mail.
  */
 beforeEach(function (): void {
@@ -32,7 +32,7 @@ function expiringApiKey(User $owner, ?User $issuer, mixed $expiresAt, array $att
 it('notifies the owner and the issuer of a key expiring in seven days, by bell and mail', function (): void {
     $apiKey = expiringApiKey($this->owner, $this->issuer, now()->addDays(7)->addHours(12));
 
-    $this->artisan('api-keys:notify-expiring')->assertSuccessful();
+    $this->artisan('externa:notify-expiring-api-keys')->assertSuccessful();
 
     foreach ([$this->owner, $this->issuer] as $recipient) {
         Notification::assertSentTo(
@@ -48,7 +48,7 @@ it('notifies the owner and the issuer of a key expiring in seven days, by bell a
 it('notifies an owner who issued the key once', function (): void {
     expiringApiKey($this->owner, $this->owner, now()->addDays(7)->addHour());
 
-    $this->artisan('api-keys:notify-expiring')->assertSuccessful();
+    $this->artisan('externa:notify-expiring-api-keys')->assertSuccessful();
 
     Notification::assertSentToTimes($this->owner, ApiKeyExpiringNotification::class, 1);
 });
@@ -57,7 +57,7 @@ it('notifies each key on one daily run only', function (): void {
     expiringApiKey($this->owner, null, now()->addDays(7)->addHours(6));
 
     foreach (range(1, 3) as $day) {
-        $this->artisan('api-keys:notify-expiring')->assertSuccessful();
+        $this->artisan('externa:notify-expiring-api-keys')->assertSuccessful();
         $this->travel(1)->day();
     }
 
@@ -72,7 +72,7 @@ it('skips keys outside the window, revoked keys, keys without expiry and inactiv
     $inactiveOwner = User::factory()->create(['is_active' => false]);
     expiringApiKey($inactiveOwner, null, now()->addDays(7)->addHour());
 
-    $this->artisan('api-keys:notify-expiring')->assertSuccessful();
+    $this->artisan('externa:notify-expiring-api-keys')->assertSuccessful();
 
     Notification::assertNothingSent();
 });

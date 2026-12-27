@@ -32,12 +32,15 @@ use Symfony\Component\Process\Process;
  */
 class VerifyChatActionsCommand extends Command
 {
-    protected $signature = 'ai:verify-chat-actions
+    protected $signature = 'externa:verify-ai-chat-actions
         {--max-attempts=3 : Retries per scenario}
         {--only= : Comma-separated scenario keys}
         {--browser : Also run Playwright browser smoke after chat checks}
         {--skip-tool-db : Skip deterministic Pest tool+DB suite}
         {--tool-fallback : If the LLM fails/times out, execute the equivalent tool call and verify DB}';
+
+    /** The released name, kept until 2.0 so cron entries and scripts keep working. */
+    protected $aliases = ['ai:verify-chat-actions'];
 
     protected $description = 'Ask the live AI agent to perform actions and verify tool calls + DB state; retry until green';
 

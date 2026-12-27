@@ -17,8 +17,8 @@ use Symfony\Component\HttpKernel\Exception\HttpException;
 it('observes cutover in the same process and fences queue attempts, schedules and GraphQL mutations', function (): void {
     $this->seed([PermissionSeeder::class, RoleSeeder::class]);
     $rollback = app(ResourceGrantRollbackService::class);
-    $schedules = collect(app(Schedule::class)->events())->filter(fn ($schedule): bool => str_contains((string) $schedule->command, 'collections:process-schedules')
-        || str_contains((string) $schedule->command, 'ai:run-sync-sources'));
+    $schedules = collect(app(Schedule::class)->events())->filter(fn ($schedule): bool => str_contains((string) $schedule->command, 'externa:process-collection-item-schedules')
+        || str_contains((string) $schedule->command, 'externa:run-ai-sync-sources'));
 
     expect($rollback->requiresIntersection())->toBeFalse()
         ->and($schedules)->toHaveCount(2)

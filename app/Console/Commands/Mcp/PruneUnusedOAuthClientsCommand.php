@@ -18,11 +18,14 @@ use Symfony\Component\Console\Attribute\AsCommand;
  * later-revoked grant). Clients that only registered themselves and never received consent
  * are removed so open DCR cannot fill the clients table forever.
  */
-#[AsCommand(name: 'mcp:prune-unused-oauth-clients')]
+#[AsCommand(name: 'externa:prune-unused-oauth-clients|mcp:prune-unused-oauth-clients')]
 class PruneUnusedOAuthClientsCommand extends Command
 {
-    protected $signature = 'mcp:prune-unused-oauth-clients
+    protected $signature = 'externa:prune-unused-oauth-clients
                             {--dry-run : List clients that would be deleted without deleting them}';
+
+    /** The released name, kept until 2.0 so cron entries and scripts keep working. */
+    protected $aliases = ['mcp:prune-unused-oauth-clients'];
 
     protected $description = 'Delete unused MCP OAuth clients with no successful authorisation';
 
