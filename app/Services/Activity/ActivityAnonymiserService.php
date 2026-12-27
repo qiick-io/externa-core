@@ -45,14 +45,15 @@ final readonly class ActivityAnonymiserService implements AuditAnonymiserContrac
 
     private const array USER_PUBLIC_ID_FIELDS = ['user_public_id', 'userPublicId'];
 
-    /** Failed sign-ins before 1.6 hold the typed email or username in `identifier`. */
-    private const array REUSABLE_VALUE_FIELDS = ['email', 'identifier', 'username'];
+    private const array REUSABLE_VALUE_FIELDS = ['email', 'username'];
 
     /** The start of a chat message, which can mention the person. */
     private const string CHAT_PREVIEW_FIELD = 'body_preview';
 
     /** What the entries about an API key itself hold on its owner. */
-    private const array API_KEY_FIELDS = ['name', 'ip_allowlist', 'last_used_ip'];
+    private const array API_KEY_FIELDS = ['name', 'key_prefix', 'ip_allowlist', 'last_used_ip'];
+
+    private const array API_KEY_PUBLIC_ID_FIELDS = ['key_public_id', 'api_key_public_id'];
 
     /**
      * @param  list<array{value: string, since: string}>  $ownedValues
@@ -89,7 +90,7 @@ final readonly class ActivityAnonymiserService implements AuditAnonymiserContrac
     ): ErasureReport {
         try {
             $report = $this->anonymiser->anonymiseForErasure($activityModel, $subject, $publicIds, $organisationId, $mode, $isDryRun);
-            $mentions = $this->scrubMentions($activityModel, $subject, $organisationId, $isDryRun);
+            $mentions = $this->scrubMentions($activityModel, $subject, $publicIds, $organisationId, $isDryRun);
         } catch (QueryException $exception) {
             // AuditEraser replaces the exception, so this is the last place that knows the error code.
             Log::error('The activity log could not be anonymised.', ['sqlstate' => $exception->getCode(), 'driver_code' => $exception->errorInfo[1] ?? null]);
@@ -120,28 +121,30 @@ final readonly class ActivityAnonymiserService implements AuditAnonymiserContrac
     public function concerns(stdClass $row, ErasureSubjectData $subject, array $publicIds): bool
     {
         return ActivityAnonymiser::concernsPerson($row, $subject, $publicIds)
-            || $this->mentionUpdates($row, $subject) !== [];
+            || $this->mentionUpdates($row, $subject, $publicIds) !== [];
     }
 
-    private function scrubMentions(Activity $activityModel, ErasureSubjectData $subject, ?string $organisationId, bool $isDryRun): int
+    /** @param  list<string>  $publicIds */
+    private function scrubMentions(Activity $activityModel, ErasureSubjectData $subject, array $publicIds, ?string $organisationId, bool $isDryRun): int
     {
         $rows = $activityModel->getConnection()->table($activityModel->getTable());
         $anonymised = 0;
         $candidates = (clone $rows)
-            ->select(['id', 'properties', 'attribute_changes', 'created_at', 'subject_type', 'subject_id', 'subject_ref'])
+            ->select(['id', 'properties', 'attribute_changes', 'created_at', 'subject_type', 'subject_id', 'subject_ref',
+                'log_name', 'event', 'causer_type', 'causer_id', 'causer_ref'])
             ->where('is_erasure_record', false)
             ->where(static fn (Builder $free) => $free->whereNull('retain_until')->orWhere('retain_until', '<=', $activityModel->fromDateTime(Carbon::now('UTC'))))
             ->when($organisationId !== null, static fn (Builder $scoped) => $scoped->where('organisation_id', $organisationId));
 
         foreach ($candidates->lazyById(self::SCAN_PAGE_SIZE) as $candidate) {
-            if ($this->mentionUpdates($candidate, $subject) === []) {
+            if ($this->mentionUpdates($candidate, $subject, $publicIds) === []) {
                 continue;
             }
 
             if (! $isDryRun) {
                 // Read again under a lock: another erasure or a new hold may have changed the entry.
                 $row = (clone $candidates)->where('id', $candidate->id)->lockForUpdate()->first();
-                $updates = $row === null ? [] : $this->mentionUpdates($row, $subject);
+                $updates = $row === null ? [] : $this->mentionUpdates($row, $subject, $publicIds);
 
                 if ($updates === []) {
                     continue;
@@ -157,8 +160,11 @@ final readonly class ActivityAnonymiserService implements AuditAnonymiserContrac
         return $anonymised;
     }
 
-    /** @return array<string, string> the changed JSON columns */
-    private function mentionUpdates(stdClass $row, ErasureSubjectData $subject): array
+    /**
+     * @param  list<string>  $publicIds
+     * @return array<string, string> the changed JSON columns
+     */
+    private function mentionUpdates(stdClass $row, ErasureSubjectData $subject, array $publicIds): array
     {
         $updates = [];
         // Times have whole seconds, so an entry of the second itself can be of the previous owner.
@@ -166,9 +172,12 @@ final readonly class ActivityAnonymiserService implements AuditAnonymiserContrac
             array_filter($this->ownedValues, static fn (array $owned): bool => $row->created_at > $owned['since']),
             'value',
         );
+        $ownedValues = array_map(self::normalise(...), $ownedValues);
+        $isAnonymousSignInFailure = $row->log_name === 'auth' && $row->event === 'failed'
+            && $row->causer_type === null && $row->causer_id === null && $row->causer_ref === null;
 
         $isAboutApiKey = $row->subject_type === (new ApiKey)->getMorphClass()
-            && in_array((int) ($row->subject_ref ?? $row->subject_id), array_column($this->apiKeys, 'id'), true);
+            && in_array((string) ($row->subject_ref ?? $row->subject_id), array_map(strval(...), array_column($this->apiKeys, 'id')), true);
 
         foreach (['properties', 'attribute_changes'] as $column) {
             $values = json_decode((string) $row->{$column}, true);
@@ -177,7 +186,13 @@ final readonly class ActivityAnonymiserService implements AuditAnonymiserContrac
                 continue;
             }
 
-            $scrubbed = $this->scrub($values, $subject, array_map(self::normalise(...), $ownedValues));
+            $scrubbed = $this->scrub($values, $subject->refs[0]->id, $publicIds, $ownedValues);
+            // Only the top-level login field of legacy anonymous failures holds the typed identifier.
+            if ($isAnonymousSignInFailure && $column === 'properties' && is_string($values['identifier'] ?? null)
+                && in_array(self::normalise($values['identifier']), $ownedValues, true)) {
+                $scrubbed['identifier'] = null;
+            }
+
             $scrubbed = $this->scrubApiKeys($scrubbed, $subject->tombstone, $isAboutApiKey);
 
             if ($scrubbed !== $values) {
@@ -192,12 +207,12 @@ final readonly class ActivityAnonymiserService implements AuditAnonymiserContrac
      * Only known structured fields and mentions identify accounts. Keep unrelated free text and network data.
      *
      * @param  array<array-key, mixed>  $values
+     * @param  list<string>  $publicIds
      * @param  list<string>  $ownedValues
      * @return array<array-key, mixed>
      */
-    private function scrub(array $values, ErasureSubjectData $subject, array $ownedValues): array
+    private function scrub(array $values, string $userId, array $publicIds, array $ownedValues): array
     {
-        $userId = $subject->refs[0]->id;
         $isUser = static fn (mixed $value): bool => (is_int($value) || is_string($value)) && (string) $value === $userId;
 
         foreach ($values as $key => $value) {
@@ -208,7 +223,7 @@ final readonly class ActivityAnonymiserService implements AuditAnonymiserContrac
                     $values[$key] = null;
                 }
             } elseif (in_array($key, self::USER_PUBLIC_ID_FIELDS, true)) {
-                if (in_array($value, $subject->identifiers, true)) {
+                if (is_string($value) && in_array(strtolower($value), $publicIds, true)) {
                     $values[$key] = null;
                 }
             } elseif (in_array($key, self::REUSABLE_VALUE_FIELDS, true) && is_string($value)) {
@@ -216,9 +231,9 @@ final readonly class ActivityAnonymiserService implements AuditAnonymiserContrac
                     $values[$key] = null;
                 }
             } elseif ($key === self::CHAT_PREVIEW_FIELD && is_string($value)) {
-                $values[$key] = ChatMentionService::withoutMentionsOf((int) $userId, $value, $subject->identifiers);
+                $values[$key] = ChatMentionService::withoutMentionsOf((int) $userId, $value);
             } elseif (is_array($value)) {
-                $values[$key] = $this->scrub($value, $subject, $ownedValues);
+                $values[$key] = $this->scrub($value, $userId, $publicIds, $ownedValues);
             }
         }
 
@@ -231,13 +246,13 @@ final readonly class ActivityAnonymiserService implements AuditAnonymiserContrac
      */
     private function scrubApiKeys(array $values, string $tombstone, bool $isAboutApiKey): array
     {
-        $replacements = array_column($this->apiKeys, 'newUuid', 'uuid') + array_fill_keys(array_column($this->apiKeys, 'prefix'), $tombstone);
+        $replacements = array_change_key_case(array_column($this->apiKeys, 'newUuid', 'uuid'));
 
         foreach ($values as $key => $value) {
             if ($isAboutApiKey && $value !== null && in_array($key, self::API_KEY_FIELDS, true)) {
                 $values[$key] = $tombstone;
-            } elseif (is_string($value)) {
-                $values[$key] = $replacements[$value] ?? $value;
+            } elseif ((in_array($key, self::API_KEY_PUBLIC_ID_FIELDS, true) || ($isAboutApiKey && $key === 'uuid')) && is_string($value)) {
+                $values[$key] = $replacements[strtolower($value)] ?? $value;
             } elseif (is_array($value)) {
                 $values[$key] = $this->scrubApiKeys($value, $tombstone, $isAboutApiKey);
             }

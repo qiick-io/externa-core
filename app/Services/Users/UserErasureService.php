@@ -28,8 +28,8 @@ use Throwable;
  * Persist each account erasure step so an interrupted request can resume by case ID. A case stays
  * `held` while a legal hold keeps some of the person's activity; the scheduler resumes it daily.
  *
- * @phpstan-type ErasedApiKey array{id: int, uuid: string, newUuid: string, prefix: string}
- * @phpstan-type ErasureSubject array{userId: int, userPublicId: string, morphClass: string, publicIds: list<string>, identifiers: list<string>, apiKeys?: list<ErasedApiKey>, ownedValues?: list<array{value: string, since: string}>, lastActivityId?: int}
+ * @phpstan-type ErasedApiKey array{id: int, uuid: string, newUuid: string}
+ * @phpstan-type ErasureSubject array{userId: int, userPublicId: string, morphClass: string, publicIds: list<string>, identifiers: list<string>, passwordResetEmail?: string|null, apiKeys?: list<ErasedApiKey>, ownedValues?: list<array{value: string, since: string}>, lastActivityId?: int}
  */
 final readonly class UserErasureService
 {
@@ -68,12 +68,11 @@ final readonly class UserErasureService
                             ...Principal::query()->where('user_id', $subject->id)->pluck('id')->all(),
                             ...ApiKey::query()->where('owner_id', $subject->id)->pluck('uuid')->all(),
                         ],
-                        'identifiers' => array_values(array_filter([
-                            $subject->email,
-                            $subject->username,
-                            trim($subject->first_name.' '.$subject->last_name),
-                            $subject->phone,
-                        ])),
+                        'passwordResetEmail' => $subject->email,
+                        'identifiers' => [
+                            ...($subject->hasVerifiedEmail() ? [$subject->email] : []),
+                            ...(filter_var($subject->last_login_ip, FILTER_VALIDATE_IP) !== false ? [$subject->last_login_ip] : []),
+                        ],
                     ],
                 ])->save();
             }
@@ -116,13 +115,19 @@ final readonly class UserErasureService
 
         try {
             $this->step($caseId, 'credentials', function (array $subject, ErasureRequest $case): int {
-                $apiKeys = $this->apiKeys->execute($subject['userId']);
+                $apiKeys = $this->apiKeys->execute(
+                    $subject['userId'],
+                    [$subject['userPublicId'], ...$subject['publicIds']],
+                    $subject['identifiers'],
+                );
                 // The audit step needs the old identifiers to find them in the activity log.
                 $case->subject = [...$subject, 'apiKeys' => $apiKeys];
                 $tokens = DB::table('oauth_access_tokens')->where('user_id', $subject['userId']);
                 DB::table('oauth_refresh_tokens')->whereIn('access_token_id', (clone $tokens)->select('id'))->delete();
                 DB::table('oauth_auth_codes')->where('user_id', $subject['userId'])->delete();
-                DB::table('password_reset_tokens')->where('email', $subject['identifiers'][0])->delete();
+                if (isset($subject['passwordResetEmail'])) {
+                    DB::table('password_reset_tokens')->where('email', $subject['passwordResetEmail'])->delete();
+                }
 
                 return $tokens->delete() + count($apiKeys);
             });
@@ -215,6 +220,12 @@ final readonly class UserErasureService
             $subject = $case->subject;
             if ($subject === null) {
                 throw new DecryptException('The erasure snapshot is missing.');
+            }
+
+            if (! array_key_exists('passwordResetEmail', $subject)) {
+                // Older snapshots stored the reset address first and carried no proof of ownership.
+                $subject['passwordResetEmail'] = $subject['identifiers'][0] ?? null;
+                $subject['identifiers'] = [];
             }
 
             $changed = $run($subject, $case);

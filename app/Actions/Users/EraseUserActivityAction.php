@@ -89,7 +89,6 @@ final class EraseUserActivityAction
         $person = new ErasureSubjectData(
             [new MorphReferenceData($subject['morphClass'], (string) $subject['userId'])],
             config()->string('audit.erasure_tombstone'),
-            [...$subject['identifiers'], ...$publicIds],
         );
 
         return Activity::query()->toBase()->where('retain_until', '>', now('UTC'))->where('is_erasure_record', false)

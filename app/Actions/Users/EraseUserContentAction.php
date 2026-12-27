@@ -7,7 +7,6 @@ namespace App\Actions\Users;
 use App\Models\AiChatAttachment;
 use App\Models\CollectionItemChatAttachment;
 use App\Models\CollectionItemChatMessage;
-use App\Models\User;
 use App\Notifications\ApiKeyExpiringNotification;
 use App\Notifications\ItemApprovalNotification;
 use App\Notifications\ItemChatNotification;
@@ -93,15 +92,12 @@ final readonly class EraseUserContentAction
     private function deleteNotificationsCausedBy(int $userId, string $userPublicId, array $apiKeyIds): void
     {
         $messageIds = CollectionItemChatMessage::withTrashed()->where('user_id', $userId)->pluck('id')->flip();
-        $name = trim((string) User::withTrashed()->find($userId)?->name);
-        // Entries of earlier releases hold the actor only as a name inside the text.
-        $namePattern = $name === '' ? null : '/(?<![\p{L}\p{N}])'.preg_quote($name, '/').'(?![\p{L}\p{N}])/u';
 
         DB::table('notifications')
             ->whereIn('type', [ItemChatNotification::class, ItemApprovalNotification::class, ApiKeyExpiringNotification::class])
             ->select(['id', 'type', 'data'])
-            ->chunkById(500, function (Collection $notifications) use ($messageIds, $userPublicId, $apiKeyIds, $namePattern): void {
-                $causedByPerson = $notifications->filter(function (stdClass $notification) use ($messageIds, $userPublicId, $apiKeyIds, $namePattern): bool {
+            ->chunkById(500, function (Collection $notifications) use ($messageIds, $userPublicId, $apiKeyIds): void {
+                $causedByPerson = $notifications->filter(function (stdClass $notification) use ($messageIds, $userPublicId, $apiKeyIds): bool {
                     $data = json_decode((string) $notification->data, true);
 
                     if ($notification->type === ItemChatNotification::class) {
@@ -112,9 +108,7 @@ final readonly class EraseUserContentAction
                         return in_array($data['api_key_id'] ?? null, $apiKeyIds, true);
                     }
 
-                    return isset($data['actor_public_id'])
-                        ? $data['actor_public_id'] === $userPublicId
-                        : $namePattern !== null && preg_match($namePattern, (string) ($data['body'] ?? '')) === 1;
+                    return ($data['actor_public_id'] ?? null) === $userPublicId;
                 });
 
                 DB::table('notifications')->whereIn('id', $causedByPerson->pluck('id')->all())->delete();
