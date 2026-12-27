@@ -326,7 +326,13 @@ export default function AdminActivityLogsIndex({
             header: t('activityLog.columns.description'),
             meta: { cellClassName: 'max-w-xs text-sm' },
             cell: ({ row }) => (
-                <TruncatedText text={row.original.description || '—'} />
+                <TruncatedText
+                    text={
+                        row.original.description === row.original.event
+                            ? eventLabel(row.original.event)
+                            : row.original.description || '—'
+                    }
+                />
             ),
         },
         {
