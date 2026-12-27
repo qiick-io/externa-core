@@ -61,8 +61,15 @@ test('control oidc callback stamps sso key only, sessions opens, two-factor stay
 });
 
 test('H1 after the timeout step-up reaches the IdP and callback restores sessions', function (): void {
+    $lockoutFailures = 100;
+    $store = app(StepUpStoreService::class);
+    $userId = (string) $this->user->id;
+    $readFailures = fn (): mixed => $store->write($userId, fn (StepUpStateService $state): mixed => $state->get('factor:identity_provider'));
+    $store->write($userId, fn (StepUpStateService $state) => $state->put('factor:identity_provider', $lockoutFailures));
+
     $url = (string) $this->get(route('oidc.redirect'))->headers->get('Location');
     $this->get($this->idp->authorize($url, ['sub' => 'sub-1']));
+    expect($readFailures())->toBe($lockoutFailures);
     $this->travel(4)->hours();
 
     $this->get(route('sessions.index'))->assertRedirect(route('oidc.step-up'));
@@ -85,6 +92,7 @@ test('H1 after the timeout step-up reaches the IdP and callback restores session
     expect(session(RequireRecentAuthenticationMiddleware::SSO_AUTHENTICATED_AT_SESSION_KEY))->toBeInt()
         ->and(session(OidcStepUpController::SESSION_KEY))->toBeNull();
     $this->get(route('sessions.index'))->assertOk();
+    expect($readFailures())->toBeNull();
 });
 
 test('H1 step-up callback refuses a different IdP subject', function (): void {

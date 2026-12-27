@@ -17,6 +17,7 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\Date;
 use Laravel\Fortify\Contracts\LoginResponse as LoginResponseContract;
+use Qiick\Access\Enums\StepUpMethodEnum;
 use Qiick\Access\StepUp\StepUpService;
 use Qiick\Oidc\Contracts\ProviderConfigurationRepositoryContract;
 use Qiick\Oidc\Data\AuthenticatedIdentityData;
@@ -150,7 +151,7 @@ final class OidcCallbackController extends Controller
         $currentUser = $request->user();
 
         if ($currentUser instanceof User && (string) $currentUser->id === (string) $stepUpUserId) {
-            $this->stampSsoRecency($request);
+            $this->completeFreshSsoAuthentication($request, (string) $stepUpUserId);
 
             return redirect()->intended(Config::string('oidc.home', '/'));
         }
@@ -166,10 +167,22 @@ final class OidcCallbackController extends Controller
         }
 
         if ($secondFactorChallenge === null && $request->hasSession()) {
-            $this->stampSsoRecency($request);
+            $this->completeFreshSsoAuthentication($request, (string) $stepUpUserId);
         }
 
         return $secondFactorChallenge ?? $loginResponse->toResponse($request);
+    }
+
+    /** A fresh authentication from the linked provider can clear its step-up counter. */
+    private function completeFreshSsoAuthentication(Request $request, string $userId): void
+    {
+        $user = $request->user('web');
+
+        if ($user instanceof User && (string) $user->id === $userId && Config::get('access.step_up.enabled') === true) {
+            app(StepUpService::class)->resetAuthenticator($userId, StepUpMethodEnum::IdentityProvider);
+        }
+
+        $this->stampSsoRecency($request);
     }
 
     private function stampSsoRecency(Request $request): void
