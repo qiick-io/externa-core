@@ -29,11 +29,6 @@
                 "decision": "https://github.com/qiick-io/externa-core/issues/853",
                 "review_by": "2027-03-01"
             },
-            "F20": {
-                "reason": "Secrets runbook template does not list every .env.example secret yet; plan in docs/convention-exceptions.md (#853).",
-                "decision": "https://github.com/qiick-io/externa-core/issues/853",
-                "review_by": "2027-03-01"
-            },
             "F22": {
                 "reason": "Backup runbook has no recorded restore drill since the stable release; plan in docs/convention-exceptions.md (#853).",
                 "decision": "https://github.com/qiick-io/externa-core/issues/853",
