@@ -7,6 +7,7 @@ use App\Enums\PendingToolCallStatusEnum;
 use App\Enums\PermissionEnum;
 use App\Models\AiChatAttachment;
 use App\Models\Collection;
+use App\Models\CollectionItem;
 use App\Models\CollectionItemChatAttachment;
 use App\Models\CollectionItemRevision;
 use App\Models\FileUpload;
@@ -15,6 +16,8 @@ use App\Models\User;
 use Database\Seeders\PermissionSeeder;
 use Illuminate\Console\CacheCommandMutex;
 use Illuminate\Contracts\Console\Kernel;
+use Illuminate\Database\Events\QueryExecuted;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Spatie\Permission\Models\Permission;
 
@@ -192,4 +195,30 @@ it('counts permissions to create and prune on a dry run and changes none', funct
     expect(Permission::query()->where('name', 'stale.permission')->exists())->toBeTrue()
         ->and(Permission::query()->where('name', PermissionEnum::cases()[0]->value)->exists())->toBeFalse()
         ->and(file_get_contents($enumFile))->toBe($enumBefore);
+});
+
+it('never previews a negative number of schedules to clear when a live run overlaps', function (): void {
+    $versioned = Collection::factory()->create(['versioning' => true]);
+    $versioned->items()->create(['draft_data' => ['title' => 'a'], 'publish_at' => now()->subMinute()]);
+    $versioned->items()->create(['draft_data' => ['title' => 'b'], 'publish_at' => now()->subMinute()]);
+    Collection::factory()->create(['versioning' => false])
+        ->items()->create(['draft_data' => ['title' => 'c'], 'publish_at' => now()->subMinute()]);
+    $hasOverlapped = false;
+
+    // A live run publishes both versioned items right after the dry run counted them.
+    DB::listen(function (QueryExecuted $query) use ($versioned, &$hasOverlapped): void {
+        if ($hasOverlapped || ! str_contains($query->sql, 'count(*)') || ! str_contains($query->sql, 'collections_items')) {
+            return;
+        }
+
+        $hasOverlapped = true;
+        CollectionItem::query()->where('collection_id', $versioned->id)->update(['publish_at' => null]);
+    });
+
+    $this->artisan('externa:process-collection-item-schedules --dry-run')
+        ->expectsOutputToContain('2 item(s) would be published, 0 unpublished; 1 schedule(s) without versioning would be cleared.')
+        ->assertSuccessful()
+        ->run();
+
+    expect($hasOverlapped)->toBeTrue();
 });
