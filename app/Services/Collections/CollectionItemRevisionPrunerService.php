@@ -149,8 +149,8 @@ class CollectionItemRevisionPrunerService
             $kept = $kept->orderByDesc('created_at')->orderByDesc('id')->limit($count);
         }
 
-        // pluck, not count(): an aggregate ignores the limit.
-        return $total - $kept->pluck('id')->count();
+        // Count the limited rows in a subquery: a plain count() ignores the limit.
+        return $total - CollectionItemRevision::query()->fromSub($kept->select('id'), 'kept')->count();
     }
 
     /**
