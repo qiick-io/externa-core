@@ -2,33 +2,85 @@
 
 declare(strict_types=1);
 
-use Inertia\DevTools\DevTools;
+use Illuminate\Contracts\Console\Kernel;
+use Illuminate\Foundation\Application;
+use Illuminate\Support\Facades\File;
+use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
-// The package enables DevTools whenever APP_ENV=local when the config value is null, and
-// .env.example ships APP_ENV=local, so an unedited install would serve recorded requests.
-it('keeps Inertia DevTools off in the local environment unless the operator enables it', function (): void {
-    $variable = 'INERTIA_DEVTOOLS_ENABLED';
-    $previous = [$_ENV[$variable] ?? null, $_SERVER[$variable] ?? null, getenv($variable)];
-    unset($_ENV[$variable], $_SERVER[$variable]);
-    putenv($variable);
+const DEVTOOLS_VARIABLE = 'INERTIA_DEVTOOLS_ENABLED';
 
-    try {
-        config(['inertia.devtools' => (require config_path('inertia.php'))['devtools']]);
-    } finally {
-        [$environment, $server, $process] = $previous;
-        if ($environment !== null) {
-            $_ENV[$variable] = $environment;
-        }
-        if ($server !== null) {
-            $_SERVER[$variable] = $server;
-        }
-        if ($process !== false) {
-            putenv("{$variable}={$process}");
+/**
+ * Boots a fresh application in the local environment, the way an unedited install from
+ * .env.example runs, so the DevTools routes are registered (or not) from the real config.
+ * The .env file is skipped: only the value under test reaches the config.
+ */
+function bootLocalApplicationWithDevTools(?string $value): Application
+{
+    $variables = ['APP_ENV' => 'local', DEVTOOLS_VARIABLE => $value];
+    $previous = [];
+
+    foreach ($variables as $name => $variableValue) {
+        $previous[$name] = [$_ENV[$name] ?? null, $_SERVER[$name] ?? null, getenv($name)];
+        unset($_ENV[$name], $_SERVER[$name]);
+        putenv($name);
+
+        if ($variableValue !== null) {
+            $_ENV[$name] = $_SERVER[$name] = $variableValue;
+            putenv("{$name}={$variableValue}");
         }
     }
 
-    app()->detectEnvironment(fn (): string => 'local');
+    try {
+        $application = require base_path('bootstrap/app.php');
+        $application->loadEnvironmentFrom('.env.devtools-test-missing');
+        $application->make(Kernel::class)->bootstrap();
 
-    expect(config('inertia.devtools.enabled'))->toBeFalse()
-        ->and(DevTools::enabled())->toBeFalse();
+        return $application;
+    } finally {
+        foreach ($previous as $name => [$environment, $server, $process]) {
+            unset($_ENV[$name], $_SERVER[$name]);
+            putenv($name);
+
+            if ($environment !== null) {
+                $_ENV[$name] = $environment;
+            }
+            if ($server !== null) {
+                $_SERVER[$name] = $server;
+            }
+            if ($process !== false) {
+                putenv("{$name}={$process}");
+            }
+        }
+    }
+}
+
+// The package enables DevTools whenever APP_ENV=local when the config value is null, and
+// .env.example ships APP_ENV=local, so an unedited install would serve recorded requests.
+it('closes the Inertia DevTools entries in the local environment unless enabled', function (?string $value): void {
+    $this->app = bootLocalApplicationWithDevTools($value);
+
+    expect($this->app->environment())->toBe('local');
+
+    // No exception handling: the fresh in-memory database has no tables for the error page,
+    // and the route being absent is what matters.
+    expect(fn () => $this->withoutExceptionHandling()->get('/_inertia/devtools/entries'))
+        ->toThrow(NotFoundHttpException::class);
+})->with([
+    'unset' => [null],
+    'off' => ['off'],
+    'false' => ['false'],
+    'one' => ['1'],
+]);
+
+it('opens the Inertia DevTools entries when the operator enables them', function (): void {
+    $this->app = bootLocalApplicationWithDevTools('true');
+    $this->artisan('migrate');
+    $storagePath = sys_get_temp_dir().'/inertia-devtools-test-'.getmypid();
+    config(['inertia.devtools.storage.path' => $storagePath]);
+
+    try {
+        $this->withoutExceptionHandling()->get('/_inertia/devtools/entries')->assertOk();
+    } finally {
+        File::deleteDirectory($storagePath);
+    }
 });

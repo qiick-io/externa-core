@@ -162,7 +162,8 @@ return [
     |--------------------------------------------------------------------------
     |
     | Records one entry per request to disk so the DevTools Chrome extension may
-    | read it back over HTTP. Off unless INERTIA_DEVTOOLS_ENABLED=true: a null
+    | read it back over HTTP. Off unless INERTIA_DEVTOOLS_ENABLED=true (only the
+    | parsed boolean counts, so values such as "off" stay off): a null
     | value lets the package enable it whenever APP_ENV=local, which the
     | example .env ships, and the entries are served without a gate.
     | See https://inertiajs.com/docs/devtools for the gate and storage options.
@@ -171,7 +172,7 @@ return [
 
     'devtools' => [
 
-        'enabled' => (bool) env('INERTIA_DEVTOOLS_ENABLED', false),
+        'enabled' => env('INERTIA_DEVTOOLS_ENABLED', false) === true,
 
         'except' => ['telescope*', 'horizon*', '_inertia/devtools*'],
 
