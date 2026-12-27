@@ -16,9 +16,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\Date;
-use Illuminate\Support\Facades\DB;
 use Laravel\Fortify\Contracts\LoginResponse as LoginResponseContract;
-use Qiick\Access\Enums\StepUpMethodEnum;
 use Qiick\Access\StepUp\StepUpService;
 use Qiick\Oidc\Contracts\ProviderConfigurationRepositoryContract;
 use Qiick\Oidc\Data\AuthenticatedIdentityData;
@@ -179,11 +177,8 @@ final class OidcCallbackController extends Controller
     {
         $user = $request->user('web');
 
-        if ($user instanceof User && (string) $user->id === $userId && Config::get('access.step_up.enabled') === true) {
-            // Step-up profile writes take the Access state lock before the user row.
-            DB::afterCommit(
-                static fn () => app(StepUpService::class)->resetAuthenticator($userId, StepUpMethodEnum::IdentityProvider),
-            );
+        if ($user instanceof User && (string) $user->id === $userId) {
+            app(IdentityConfirmationOidcService::class)->resetProviderAuthenticatorAfterCommit($userId);
         }
 
         $this->stampSsoRecency($request);

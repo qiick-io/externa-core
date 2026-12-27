@@ -6,7 +6,9 @@ namespace App\Services\Auth;
 
 use App\Models\User;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Qiick\Access\Data\StepUpIdentityData;
+use Qiick\Access\Enums\StepUpMethodEnum;
 use Qiick\Access\StepUp\StepUpService;
 use Qiick\Oidc\Contracts\ProviderConfigurationRepositoryContract;
 use Qiick\Oidc\Exceptions\OidcException;
@@ -43,6 +45,18 @@ final readonly class IdentityConfirmationOidcService
 
         return is_string($state) && preg_match('/\A[a-f0-9]{64}\z/D', $state) === 1
             && $request->session()->has(self::ATTEMPTS.'.'.$state);
+    }
+
+    /** After fresh linked-provider authentication, wait until user-row locks are released before taking the Access state lock. */
+    public function resetProviderAuthenticatorAfterCommit(string $userId): void
+    {
+        if (config('access.step_up.enabled') !== true) {
+            return;
+        }
+
+        DB::afterCommit(
+            static fn () => app(StepUpService::class)->resetAuthenticator($userId, StepUpMethodEnum::IdentityProvider),
+        );
     }
 
     public function claims(string $issuer, #[\SensitiveParameter] string $code, #[\SensitiveParameter] string $verifier): ?StepUpIdentityData
