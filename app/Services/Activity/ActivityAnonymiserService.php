@@ -21,11 +21,10 @@ use stdClass;
 
 /**
  * Anonymises the entries a person caused or is the subject of, then the entries of other people
- * that name the person in a known field, such as the members added to a group. AuditEraser records
- * both in the hash chain.
+ * that contain a stored reference to the person, such as the members added to a group. AuditEraser
+ * records both in the hash chain.
  *
- * An email or username can have belonged to somebody else before or after, so it counts only while
- * it was the person's. Failed sign-ins since 1.6 hold a keyed hash of the typed value and stay as they are.
+ * Anonymous sign-in failures only record a typed login or its hash. They stay until the retention purge.
  *
  * An API key of the person gets its new UUID in the entries about the key, so they still lead to the
  * revoked key. Its prefix, name and addresses get the tombstone, and so does the key reference of
@@ -45,8 +44,6 @@ final readonly class ActivityAnonymiserService implements AuditAnonymiserContrac
 
     private const array USER_PUBLIC_ID_FIELDS = ['user_public_id', 'userPublicId'];
 
-    private const array REUSABLE_VALUE_FIELDS = ['email', 'username'];
-
     /** The start of a chat message, which can mention the person. */
     private const string CHAT_PREVIEW_FIELD = 'body_preview';
 
@@ -56,23 +53,19 @@ final readonly class ActivityAnonymiserService implements AuditAnonymiserContrac
     private const array API_KEY_PUBLIC_ID_FIELDS = ['key_public_id', 'api_key_public_id'];
 
     /**
-     * @param  list<array{value: string, since: string}>  $ownedValues
      * @param  list<ErasedApiKey>  $apiKeys
      */
     public function __construct(
         private ActivityAnonymiser $anonymiser,
-        private array $ownedValues = [],
-        private int $lastActivityId = 0,
         private array $apiKeys = [],
     ) {}
 
     /**
-     * @param  list<array{value: string, since: string}>  $ownedValues  the person's email and username, with the UTC time each became theirs
      * @param  list<ErasedApiKey>  $apiKeys
      */
-    public function forPerson(array $ownedValues, int $lastActivityId, array $apiKeys): self
+    public function forPerson(array $apiKeys): self
     {
-        return new self($this->anonymiser, $ownedValues, $lastActivityId, $apiKeys);
+        return new self($this->anonymiser, $apiKeys);
     }
 
     public function anonymise(ErasureSubjectData $subject): AnonymisationReportData
@@ -130,8 +123,7 @@ final readonly class ActivityAnonymiserService implements AuditAnonymiserContrac
         $rows = $activityModel->getConnection()->table($activityModel->getTable());
         $anonymised = 0;
         $candidates = (clone $rows)
-            ->select(['id', 'properties', 'attribute_changes', 'created_at', 'subject_type', 'subject_id', 'subject_ref',
-                'log_name', 'event', 'causer_type', 'causer_id', 'causer_ref'])
+            ->select(['id', 'properties', 'attribute_changes', 'subject_type', 'subject_id', 'subject_ref'])
             ->where('is_erasure_record', false)
             ->where(static fn (Builder $free) => $free->whereNull('retain_until')->orWhere('retain_until', '<=', $activityModel->fromDateTime(Carbon::now('UTC'))))
             ->when($organisationId !== null, static fn (Builder $scoped) => $scoped->where('organisation_id', $organisationId));
@@ -167,15 +159,6 @@ final readonly class ActivityAnonymiserService implements AuditAnonymiserContrac
     private function mentionUpdates(stdClass $row, ErasureSubjectData $subject, array $publicIds): array
     {
         $updates = [];
-        // Times have whole seconds, so an entry of the second itself can be of the previous owner.
-        $ownedValues = $row->id > $this->lastActivityId ? [] : array_column(
-            array_filter($this->ownedValues, static fn (array $owned): bool => $row->created_at > $owned['since']),
-            'value',
-        );
-        $ownedValues = array_map(self::normalise(...), $ownedValues);
-        $isAnonymousSignInFailure = $row->log_name === 'auth' && $row->event === 'failed'
-            && $row->causer_type === null && $row->causer_id === null && $row->causer_ref === null;
-
         $isAboutApiKey = $row->subject_type === (new ApiKey)->getMorphClass()
             && in_array((string) ($row->subject_ref ?? $row->subject_id), array_map(strval(...), array_column($this->apiKeys, 'id')), true);
 
@@ -186,13 +169,7 @@ final readonly class ActivityAnonymiserService implements AuditAnonymiserContrac
                 continue;
             }
 
-            $scrubbed = $this->scrub($values, $subject->refs[0]->id, $publicIds, $ownedValues);
-            // Only the top-level login field of legacy anonymous failures holds the typed identifier.
-            if ($isAnonymousSignInFailure && $column === 'properties' && is_string($values['identifier'] ?? null)
-                && in_array(self::normalise($values['identifier']), $ownedValues, true)) {
-                $scrubbed['identifier'] = null;
-            }
-
+            $scrubbed = $this->scrub($values, $subject->refs[0]->id, $publicIds);
             $scrubbed = $this->scrubApiKeys($scrubbed, $subject->tombstone, $isAboutApiKey);
 
             if ($scrubbed !== $values) {
@@ -208,10 +185,9 @@ final readonly class ActivityAnonymiserService implements AuditAnonymiserContrac
      *
      * @param  array<array-key, mixed>  $values
      * @param  list<string>  $publicIds
-     * @param  list<string>  $ownedValues
      * @return array<array-key, mixed>
      */
-    private function scrub(array $values, string $userId, array $publicIds, array $ownedValues): array
+    private function scrub(array $values, string $userId, array $publicIds): array
     {
         $isUser = static fn (mixed $value): bool => (is_int($value) || is_string($value)) && (string) $value === $userId;
 
@@ -226,14 +202,10 @@ final readonly class ActivityAnonymiserService implements AuditAnonymiserContrac
                 if (is_string($value) && in_array(strtolower($value), $publicIds, true)) {
                     $values[$key] = null;
                 }
-            } elseif (in_array($key, self::REUSABLE_VALUE_FIELDS, true) && is_string($value)) {
-                if (in_array(self::normalise($value), $ownedValues, true)) {
-                    $values[$key] = null;
-                }
             } elseif ($key === self::CHAT_PREVIEW_FIELD && is_string($value)) {
                 $values[$key] = ChatMentionService::withoutMentionsOf((int) $userId, $value);
             } elseif (is_array($value)) {
-                $values[$key] = $this->scrub($value, $userId, $publicIds, $ownedValues);
+                $values[$key] = $this->scrub($value, $userId, $publicIds);
             }
         }
 
@@ -259,10 +231,5 @@ final readonly class ActivityAnonymiserService implements AuditAnonymiserContrac
         }
 
         return $values;
-    }
-
-    private static function normalise(string $identifier): string
-    {
-        return mb_strtolower(trim($identifier));
     }
 }

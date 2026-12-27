@@ -85,9 +85,9 @@ it('erases a person from sealed entries without breaking the hash chain', functi
     $colleague = User::factory()->create();
     $key = ApiKey::factory()->create(['owner_id' => $member->id]);
     Activity::query()->toBase()->delete();
-    // Entries of the second in which the account got its email can be of a previous owner.
-    $this->travel(2)->seconds();
-    activity('ai')->causedBy($member)->event('ai_prompt')->withProperties(['prompt' => 'My private question'])->log('AI prompt');
+    activity('ai')->causedBy($member)->event('ai_prompt')->withProperties([
+        'prompt' => 'My private question', 'email' => $member->email, 'username' => $member->username,
+    ])->log('AI prompt');
     activity()->causedBy($colleague)->event('members_synced')->withProperties(['user_ids' => [$member->id, $colleague->id], 'role_ids' => [$member->id]])->log('Members synced');
     activity()->causedBy($colleague)->performedOn($key)->withProperties(['email' => $colleague->email])->log('Key reviewed');
     previousReleaseLogs('Failed login attempt', null, ['identifier' => 'Member@example.test'], 'auth', 'failed');
@@ -95,14 +95,18 @@ it('erases a person from sealed entries without breaking the hash chain', functi
     sealActivity();
 
     $newFailure = Activity::query()->forEvent('failed')->latest('id')->firstOrFail();
-    expect($newFailure->properties?->has('identifier'))->toBeFalse()->and($newFailure->properties?->get('identifier_hash'))->toHaveLength(32);
+    $identifierHash = $newFailure->properties?->get('identifier_hash');
+    expect($newFailure->properties?->has('identifier'))->toBeFalse()->and($identifierHash)->toHaveLength(32);
 
     app(UserErasureService::class)->erase($member);
     sealActivity();
 
-    $log = Activity::query()->get()->map(fn (Activity $entry): string => (string) json_encode([$entry->description, $entry->properties, $entry->attribute_changes]))->implode("\n");
+    $log = Activity::query()->get()->reject(fn (Activity $entry): bool => $entry->event === 'failed')
+        ->map(fn (Activity $entry): string => (string) json_encode([$entry->description, $entry->properties, $entry->attribute_changes]))->implode("\n");
     expect($log)->not->toContain('private question')->not->toContain('ember@example.test')->not->toContain('member-name')
-        ->toContain($colleague->email)->toContain((string) $newFailure->properties?->get('identifier_hash'));
+        ->toContain($colleague->email);
+    expect(Activity::query()->forEvent('failed')->oldest('id')->firstOrFail()->properties?->get('identifier'))->toBe('Member@example.test')
+        ->and($newFailure->refresh()->properties?->get('identifier_hash'))->toBe($identifierHash);
     expect(Activity::query()->forEvent('members_synced')->sole()->properties?->only(['user_ids', 'role_ids'])->all())
         ->toEqual(['user_ids' => [$colleague->id], 'role_ids' => [$member->id]]);
     $this->artisan('audit:verify')->assertSuccessful();
@@ -140,6 +144,32 @@ it('keeps audit evidence that only matches names, usernames or unlinked text', f
         ->and($unlinked->anonymised_at)->toBeNull();
     $this->artisan('audit:verify')->assertSuccessful();
 });
+
+it('preserves contact and sign-in evidence on entries without an account link', function (bool $isEmailVerified): void {
+    $memberFactory = User::factory();
+    $member = ($isEmailVerified ? $memberFactory : $memberFactory->unverified())->create([
+        'email' => 'review-member@example.test',
+        'username' => 'review-member',
+    ]);
+    $colleague = User::factory()->create();
+    $this->travel(2)->seconds();
+    $contact = ['email' => $member->email, 'username' => $member->username];
+    $entry = activity()->causedBy($colleague)->performedOn($colleague)
+        ->withProperties($contact)->log('Colleague activity');
+    $request = [...$contact, 'identifier' => $member->email, 'ip' => '192.0.2.10', 'user_agent' => 'Test browser'];
+    previousReleaseLogs('Anonymous sign-in', null, $request, 'auth', 'failed');
+    sealActivity();
+
+    app(UserErasureService::class)->erase($member);
+    sealActivity();
+
+    $failure = Activity::query()->forEvent('failed')->sole();
+    expect($entry->refresh()->properties?->all())->toMatchArray($contact)
+        ->and($entry->anonymised_at)->toBeNull()
+        ->and($failure->properties?->all())->toMatchArray($request)
+        ->and($failure->anonymised_at)->toBeNull();
+    $this->artisan('audit:verify')->assertSuccessful();
+})->with(['verified email' => true, 'unverified email' => false]);
 
 it('deletes a reset token without using an unverified mailbox as an audit search key', function (): void {
     $member = User::factory()->create([
@@ -242,7 +272,7 @@ it('comes back for an entry whose hold ends while the erasure runs, also after a
         ->and((clone $entry)->sole()->properties?->get('email'))->toBe('erased');
 });
 
-it('scrubs an email or username from anonymous entries only while it was the person\'s', function (): void {
+it('preserves anonymous sign-in evidence across account changes and legal holds', function (): void {
     $this->freezeSecond();
     $failure = function (string $name): void {
         previousReleaseLogs("{$name} email", null, ['identifier' => 'Shared@example.test'], 'auth', 'failed');
@@ -258,26 +288,27 @@ it('scrubs an email or username from anonymous entries only while it was the per
     $member = User::factory()->create(['email' => 'shared@example.test', 'username' => 'shared-name']);
     $failure('same second');
     $this->travel(1)->hours();
-    $failure('own');
+    $failure('current');
     $failure('held');
     Activity::query()->toBase()->where('description', 'like', 'held%')->update(['retain_until' => now('UTC')->addDays(30)]);
 
     $erasure = app(UserErasureService::class);
     $erasure->erase($member);
+    expect(ErasureRequest::query()->sole()->status)->toBe('completed');
     User::factory()->create(['email' => 'shared@example.test', 'username' => 'shared-name']);
     $failure('next');
     $kept = ['email' => 'Shared@example.test', 'username' => 'shared-name'];
     $expected = [];
-    foreach (['previous' => true, 'same second' => true, 'own' => false, 'held' => true, 'next' => true] as $name => $isKept) {
+    foreach (['previous', 'same second', 'current', 'held', 'next'] as $name) {
         foreach ($kept as $field => $value) {
-            $expected["{$name} {$field}"] = $isKept ? $value : null;
+            $expected["{$name} {$field}"] = $value;
         }
     }
     expect($typed())->toBe($expected);
 
     $this->travel(31)->days();
     $erasure->resumeHeld();
-    expect($typed())->toBe([...$expected, 'held email' => null, 'held username' => null])
+    expect($typed())->toBe($expected)
         ->and(ErasureRequest::query()->sole()->status)->toBe('completed');
 });
 

@@ -7,7 +7,6 @@ namespace App\Services\Users;
 use App\Actions\Users\EraseUserActivityAction;
 use App\Actions\Users\EraseUserApiKeysAction;
 use App\Actions\Users\EraseUserContentAction;
-use App\Models\Activity;
 use App\Models\ApiKey;
 use App\Models\ErasureRequest;
 use App\Models\User;
@@ -29,7 +28,7 @@ use Throwable;
  * `held` while a legal hold keeps some of the person's activity; the scheduler resumes it daily.
  *
  * @phpstan-type ErasedApiKey array{id: int, uuid: string, newUuid: string}
- * @phpstan-type ErasureSubject array{userId: int, userPublicId: string, morphClass: string, publicIds: list<string>, identifiers: list<string>, passwordResetEmail?: string|null, apiKeys?: list<ErasedApiKey>, ownedValues?: list<array{value: string, since: string}>, lastActivityId?: int}
+ * @phpstan-type ErasureSubject array{userId: int, userPublicId: string, morphClass: string, publicIds: list<string>, identifiers: list<string>, passwordResetEmail?: string|null, apiKeys?: list<ErasedApiKey>}
  */
 final readonly class UserErasureService
 {
@@ -41,7 +40,6 @@ final readonly class UserErasureService
         private EraseUserApiKeysAction $apiKeys,
         private EraseUserContentAction $content,
         private EraseUserActivityAction $activity,
-        private UserIdentifierDatesService $identifierDates,
     ) {}
 
     public function erase(User $user): void
@@ -141,9 +139,7 @@ final readonly class UserErasureService
             $this->step($caseId, 'content', fn (array $subject): int => $this->content->execute(
                 $subject['userId'], $subject['userPublicId'], $subject['morphClass'], array_column($subject['apiKeys'] ?? [], 'id'),
             ));
-            $this->step($caseId, 'access', function (array $subject, ErasureRequest $case): int {
-                // This step frees the email and username, so what the person owned is known only now.
-                $case->subject = [...$subject, ...$this->ownedValues($subject['userId'])];
+            $this->step($caseId, 'access', function (array $subject): int {
                 $report = $this->access->erase(
                     (string) $subject['userId'],
                     $subject['userPublicId'],
@@ -236,27 +232,5 @@ final readonly class UserErasureService
             $steps[$step] = ['status' => 'done', 'changed' => $changed];
             $case->forceFill(['steps' => $steps])->save();
         });
-    }
-
-    /**
-     * The person's email and username with the time each became theirs, and the newest entry while
-     * they still have them. Call it in the transaction that frees them.
-     *
-     * @return array{ownedValues: list<array{value: string, since: string}>, lastActivityId: int}
-     */
-    private function ownedValues(int $userId): array
-    {
-        $user = DB::table('users')->where('id', $userId)->lockForUpdate()->first(['email', 'username', 'email_set_at', 'username_set_at']);
-        $ownedValues = [];
-        // Without the triggers a date can be of an earlier value, and nothing proves what was the person's.
-        $areDatesKept = $this->identifierDates->isKept();
-
-        foreach (['email', 'username'] as $field) {
-            if ($areDatesKept && $user?->{$field} !== null && $user->{"{$field}_set_at"} !== null) {
-                $ownedValues[] = ['value' => $user->{$field}, 'since' => $user->{"{$field}_set_at"}];
-            }
-        }
-
-        return ['ownedValues' => $ownedValues, 'lastActivityId' => (int) Activity::query()->useWritePdo()->max('id')];
     }
 }
