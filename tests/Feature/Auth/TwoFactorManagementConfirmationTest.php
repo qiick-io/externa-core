@@ -283,3 +283,15 @@ it('keeps a percent-encoded secret route out of DevTools too', function (): void
 
     expect(DevTools::enabledForRequest(Request::create($encoded)))->toBeFalse();
 });
+
+it('ends an earlier read confirmation when the recovery codes are renewed', function (): void {
+    // The page reveals "Regenerate" only after the existing codes were shown with a read confirmation.
+    ($this->confirm)($this->getJson(route('two-factor.recovery-codes')));
+    $this->getJson(route('two-factor.recovery-codes'))->assertOk();
+
+    ($this->confirm)($this->post(route('two-factor.regenerate-recovery-codes')));
+    $this->post(route('two-factor.regenerate-recovery-codes'))->assertRedirect();
+
+    $this->getJson(route('two-factor.recovery-codes'))->assertStatus(423);
+    $this->getJson(route('two-factor.secret-key'))->assertStatus(423);
+});

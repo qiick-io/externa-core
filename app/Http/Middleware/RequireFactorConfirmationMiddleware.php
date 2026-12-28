@@ -219,13 +219,15 @@ final class RequireFactorConfirmationMiddleware
         return ['actor' => $user->id, 'secret' => hash_hmac('sha256', (string) $user->two_factor_secret, Crypt::getKey())];
     }
 
-    /** Changes when the authenticator or the passkeys change, which ends every earlier proof. */
+    /** Changes when the authenticator, its recovery codes or the passkeys change, which ends every earlier proof. */
     private static function factors(User $user): string
     {
         return hash_hmac('sha256', serialize([
             $user->id,
             $user->two_factor_secret,
             $user->two_factor_confirmed_at?->getTimestamp(),
+            // A renewal of the recovery codes ends every earlier proof, also a read confirmation.
+            $user->getRawOriginal('two_factor_recovery_codes'),
             $user->passkeys()->orderBy('id')->pluck('id')->all(),
         ]), Crypt::getKey());
     }
