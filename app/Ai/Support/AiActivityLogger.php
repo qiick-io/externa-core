@@ -6,6 +6,7 @@ namespace App\Ai\Support;
 
 use App\Data\Api\ApiAccessData;
 use App\Models\User;
+use App\Services\Ai\AiDailyBudgetService;
 use App\Services\Ai\AiToolArgumentAllowlistService;
 use App\Services\Ai\AiToolArgumentRedactorService;
 use Illuminate\Database\Eloquent\Model;
@@ -28,6 +29,10 @@ class AiActivityLogger
      */
     public static function prompt(User $user, string $prompt, ?string $conversationId = null, array $extra = []): void
     {
+        if (is_array($extra['usage'] ?? null)) {
+            $extra['usage'] = AiDailyBudgetService::loggedUsage($extra['usage']);
+        }
+
         activity()
             ->causedBy($user)
             ->useLog('ai')

@@ -81,7 +81,8 @@ it('stops a purge that waits for a lock, restores the session and lets the next 
         $startedAt = microtime(true);
 
         expect(fn () => app(PruneActivityLogAction::class)->execute())->toThrow(ActivityPurgeStoppedException::class)
-            ->and(microtime(true) - $startedAt)->toBeLessThan(15.0)
+            // laravel-audit tries its locking delete transaction three times, five seconds each: well inside the 30-second budget.
+            ->and(microtime(true) - $startedAt)->toBeLessThan(20.0)
             ->and($readLimit())->toBe($originalLimit)
             // A stopped purge releases its lock, without the short limits of the purge.
             ->and($limitsAtLockRelease)->toBe([$originalLimit])
