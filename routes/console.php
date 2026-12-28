@@ -13,6 +13,7 @@ use App\Actions\PruneActivityLogAction;
 use App\Console\Commands\Ai\PruneAiToolAuditCommand;
 use App\Console\Commands\Mcp\PruneUnusedOAuthClientsCommand;
 use App\Console\Commands\PruneCollectionItemRevisionsCommand;
+use App\Models\FactorConfirmation;
 use App\Services\Authorization\ResourceGrantRollbackService;
 use App\Services\InstanceHealthService;
 use App\Services\Users\UserErasureService;
@@ -46,6 +47,9 @@ Schedule::when(static fn (): bool => ! app(ResourceGrantRollbackService::class)-
     Schedule::command(PruneUnusedOAuthClientsCommand::class)->hourly()->withoutOverlapping()->onOneServer();
     // Revoked and long-expired OAuth rows; keeps refresh lineage until it expires (PurgeMcpOAuthTokensCommand).
     Schedule::command('passport:purge')->daily()->onOneServer()->withoutOverlapping();
+    // Factor confirmations live five minutes; expired and spent rows are kept for nothing.
+    Schedule::call(fn () => FactorConfirmation::query()->where('expires_at', '<=', now())->delete())
+        ->name('factor-confirmations:prune')->hourly()->onOneServer();
 });
 
 Schedule::call(fn () => InstanceHealthService::recordSchedulerHeartbeat())->everyMinute()->name('instance-health:scheduler-heartbeat');

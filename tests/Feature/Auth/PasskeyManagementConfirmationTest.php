@@ -2,12 +2,15 @@
 
 declare(strict_types=1);
 
+use App\Models\FactorConfirmation;
 use App\Models\User;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Testing\TestResponse;
 use Laravel\Fortify\Features;
 use Laravel\Passkeys\Passkey;
 use PragmaRX\Google2FA\Google2FA;
+use Qiick\Access\StepUp\StepUpService;
 
 /*
  * Removing a passkey or adding another factor needs a strong confirmation: a passkey or the password plus a code.
@@ -85,17 +88,33 @@ it('keeps registering a first passkey possible with the password', function (): 
     $this->postJson(route('passkey.store'), ['name' => 'Laptop'])->assertUnprocessable();
 });
 
-it('spends a passkey ceremony once, also where the default cache is local to each worker', function (): void {
-    config(['cache.default' => 'array']);
+it('keeps the passkey ceremony in its own table, so no cache can revive or lose it', function (): void {
     $proof = ($this->strongProof)($this->getJson(route('passkey.registration-options'))->assertStatus(423));
     $this->getJson(route('passkey.registration-options'), ['X-Identity-Confirmation' => $proof])->assertOk();
     $confirmedSession = app('session.store')->all();
+    $flushCaches = function (): void {
+        Cache::store('array')->flush();
+        Cache::store('database')->flush();
+    };
 
+    // Cache maintenance, and a deployment without the database cache store, change nothing.
+    $flushCaches();
+    config(['cache.stores.database' => null]);
+    app('cache')->forgetDriver('database');
     $this->postJson(route('passkey.store'), ['name' => 'Laptop'])->assertUnprocessable();
-    // A copy of the confirmed session, sent to another worker that starts with an empty local cache.
-    app('cache')->store('array')->flush();
+
     app('session.store')->replace($confirmedSession);
     app('session.store')->save();
-
     $this->postJson(route('passkey.store'), ['name' => 'Laptop'])->assertStatus(423);
+});
+
+it('prunes expired factor confirmations on schedule', function (): void {
+    $proof = ($this->strongProof)($this->getJson(route('passkey.registration-options'))->assertStatus(423));
+    $this->getJson(route('passkey.registration-options'), ['X-Identity-Confirmation' => $proof])->assertOk();
+    expect(FactorConfirmation::query()->count())->toBe(1);
+
+    $this->travel(StepUpService::FRESHNESS + 1)->seconds();
+    $this->artisan('schedule:test', ['--name' => 'factor-confirmations:prune'])->assertSuccessful();
+
+    expect(FactorConfirmation::query()->count())->toBe(0);
 });

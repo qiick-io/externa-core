@@ -4,12 +4,11 @@ declare(strict_types=1);
 
 namespace App\Services\Auth;
 
+use App\Models\FactorConfirmation;
 use App\Models\User;
 use App\Services\Ai\AiToolRegistryService;
-use Illuminate\Contracts\Cache\Repository;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Str;
 use Laravel\Ai\Approvals\PendingApproval;
@@ -158,33 +157,32 @@ final class SensitiveIdentityActionService
     /** Issued after options were generated under a strong proof: bound to their challenge and the current factors. */
     public function issuePasskeyReceipt(Request $request, User $user): void
     {
-        $request->session()->put(self::PASSKEY_RECEIPT, [
-            'id' => Str::random(40),
-            'actor' => $user->id,
-            'factors' => $this->factorVersion($user),
-            'ceremony' => hash_hmac('sha256', serialize($request->session()->get('passkey.registration_options')), Crypt::getKey()),
-            'expires' => now()->unix() + StepUpService::FRESHNESS,
-        ]);
+        $request->session()->put(self::PASSKEY_RECEIPT, FactorConfirmation::issue(
+            $user, 'passkey.store', $this->factorVersion($user), $this->passkeyCeremony($request), StepUpService::FRESHNESS,
+        ));
     }
 
-    /** The id of the unspent receipt of the ceremony in progress. */
+    /** The token of the live, unspent receipt of the ceremony in progress. */
     public function passkeyReceipt(Request $request, User $user): ?string
     {
-        $stored = $request->session()->get(self::PASSKEY_RECEIPT);
+        $token = $request->session()->get(self::PASSKEY_RECEIPT);
 
-        return is_array($stored) && $stored['actor'] === $user->id && $stored['expires'] > now()->unix()
-            && hash_equals($stored['factors'], $this->factorVersion($user))
-            && hash_equals($stored['ceremony'], hash_hmac('sha256', serialize($request->session()->get('passkey.registration_options')), Crypt::getKey()))
-            && is_string($stored['id']) && ! self::receipts()->has(self::spentKey($stored['id'])) ? $stored['id'] : null;
+        return FactorConfirmation::claim($token, $user, 'passkey.store', $this->factorVersion($user), $this->passkeyCeremony($request), shouldConsume: false)
+            ? $token
+            : null;
     }
 
-    /** Spend a receipt once, also against a copy of the session: the database decides the single winner. */
+    /** Spend a receipt once, also against a copy of the session: one conditional update decides the single winner. */
     public function spendPasskeyReceipt(Request $request, User $user): bool
     {
-        $receipt = $this->passkeyReceipt($request, $user);
-        $request->session()->forget(self::PASSKEY_RECEIPT);
+        $token = $request->session()->pull(self::PASSKEY_RECEIPT);
 
-        return $receipt !== null && self::receipts()->add(self::spentKey($receipt), true, StepUpService::FRESHNESS * 2);
+        return FactorConfirmation::claim($token, $user, 'passkey.store', $this->factorVersion($user), $this->passkeyCeremony($request), shouldConsume: true);
+    }
+
+    private function passkeyCeremony(Request $request): string
+    {
+        return hash_hmac('sha256', serialize($request->session()->get('passkey.registration_options')), Crypt::getKey());
     }
 
     public function rememberPendingAuthenticator(Request $request, User $user): void
@@ -210,17 +208,6 @@ final class SensitiveIdentityActionService
             $user->id, $user->two_factor_secret, $user->two_factor_confirmed_at?->getTimestamp(),
             $user->passkeys()->orderBy('id')->pluck('id')->all(),
         ]), Crypt::getKey());
-    }
-
-    /** Every worker shares the database and its unique key makes add() atomic, whatever the default cache is. */
-    private static function receipts(): Repository
-    {
-        return Cache::store('database');
-    }
-
-    private static function spentKey(string $id): string
-    {
-        return 'identity_confirmation:passkey_receipt:'.$id;
     }
 
     /**
