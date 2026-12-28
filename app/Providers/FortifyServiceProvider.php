@@ -77,7 +77,7 @@ class FortifyServiceProvider extends ServiceProvider
         // matched route, so it holds with cached routes and wherever Fortify mounts them.
         Event::listen(RouteMatched::class, static function (RouteMatched $event): void {
             if (in_array($event->route->getName(), RequireFactorConfirmationMiddleware::SECRET_ROUTES, true)) {
-                $path = $event->request->path();
+                $path = $event->request->decodedPath(); // What Request::is() matches, also for a percent-encoded path.
                 $except = (array) config('inertia.devtools.except', []);
                 if (! in_array($path, $except, true)) {
                     config(['inertia.devtools.except' => [...$except, $path]]);

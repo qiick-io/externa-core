@@ -274,3 +274,12 @@ it('keeps the authenticator secrets out of DevTools also with cached routes', fu
         putenv('APP_ROUTES_CACHE');
     }
 });
+
+it('keeps a percent-encoded secret route out of DevTools too', function (): void {
+    config(['inertia.devtools.enabled' => true]);
+    $encoded = str_replace('qr-code', '%71r-code', route('two-factor.qr-code'));
+
+    $this->getJson($encoded)->assertStatus(423);
+
+    expect(DevTools::enabledForRequest(Request::create($encoded)))->toBeFalse();
+});
