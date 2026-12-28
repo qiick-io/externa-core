@@ -28,6 +28,7 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Notification;
@@ -530,6 +531,57 @@ it('confirms sensitive actions for an imported user whose provider asserts email
     $this->postJson(route('identity-confirmation.result'), ['attempt' => $confirmation->json('attempt')])
         ->assertOk()->assertJsonStructure(['proof']);
 })->with([true, false]);
+
+it('finishes a provider confirmation while mandatory two-factor enrolment is pending', function () {
+    $this->confirmSensitiveRequests(false);
+    $identityProvider = FakeIdentityProvider::fake(issuer: FAKE_ISSUER, clientId: 'externa-app');
+    enableOidc();
+    app(SettingsRepositoryService::class)->set(SettingsRepositoryService::SCOPE_PROJECT, 'project', 'two_factor_required', true);
+    $user = User::factory()->create();
+    UserIdentity::query()->create([
+        'user_id' => $user->id,
+        'issuer' => FAKE_ISSUER,
+        'subject' => 'pending-enrolment-subject',
+        'link_method' => 'legacy_import',
+        'email_at_link' => $user->email,
+        'email_verified_at_link' => true,
+    ]);
+    $authorize = function (string $url) use ($identityProvider, $user): string {
+        parse_str((string) parse_url($url, PHP_URL_QUERY), $parameters);
+
+        return $identityProvider->authorize($url, [
+            'sub' => 'pending-enrolment-subject',
+            'nonce' => $parameters['nonce'],
+            'amr' => ['mfa'],
+            'email' => $user->email,
+            'email_verified' => true,
+        ]);
+    };
+    $this->actingAs($user)->withSession([Auth::guard('web')->getName() => $user->id]);
+    $payload = [
+        'current_password' => 'password',
+        'password' => 'harbour clouds over the bay',
+        'password_confirmation' => 'harbour clouds over the bay',
+    ];
+    $challenge = $this->putJson(route('user-password.update'), $payload)->assertStatus(423);
+    $cookie = $challenge->getCookie(config()->string('session.cookie'), false);
+    $this->withCredentials()->withUnencryptedCookie($cookie->getName(), $cookie->getValue());
+
+    // Without a pending confirmation in this session, the callback stays behind the enrolment gate.
+    $this->get(route('oidc.callback', ['state' => str_repeat('a', 64), 'code' => 'unused']))
+        ->assertRedirect(route('security.edit'));
+
+    $confirmation = $this->postJson(route('access.step-up.begin'), [
+        'context' => $challenge->json('context'),
+        'method' => 'identity_provider',
+    ])->assertOk();
+    $this->get($authorize($confirmation->json('redirect')))->assertOk();
+    $proof = $this->postJson(route('identity-confirmation.result'), ['attempt' => $confirmation->json('attempt')])
+        ->assertOk()->json('proof');
+
+    $this->putJson(route('user-password.update'), $payload, ['X-Identity-Confirmation' => $proof])->assertRedirect();
+    expect(Hash::check('harbour clouds over the bay', $user->refresh()->password))->toBeTrue();
+});
 
 it('does not automatically relink a changed address after mailbox proof', function (bool $viaReset) {
     config(['session.serialization' => 'json']);

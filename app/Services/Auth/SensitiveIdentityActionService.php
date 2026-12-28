@@ -35,6 +35,7 @@ final class SensitiveIdentityActionService
         'permissions.store', 'permissions.update', 'permissions.destroy', 'permissions.sync',
         'profile.update', 'profile.destroy', 'project.security.update', 'project.integrations.update', 'project.integrations.mcp-oauth.update',
         'roles.store', 'roles.update', 'roles.duplicate', 'roles.destroy', 'roles.bulk-actions',
+        'user-password.update',
         'users.store', 'users.update', 'users.destroy', 'users.restore', 'users.force-delete', 'users.bulk-actions',
     ];
 
@@ -77,7 +78,7 @@ final class SensitiveIdentityActionService
         }
 
         $target = $route->parameter('user');
-        $isCredentialChange = in_array($name, ['profile.update', 'profile.destroy', 'passport.authorizations.approve'], true)
+        $isCredentialChange = in_array($name, ['profile.update', 'profile.destroy', 'passport.authorizations.approve', 'user-password.update'], true)
             || ($name === 'users.update' && ($request->filled('password')
                 || ($target instanceof User && $request->has('email') && $request->input('email') !== $target->email)));
         $parameters = array_map(fn (mixed $value): mixed => $value instanceof Model ? $value->getKey() : $value, $route->parameters());
