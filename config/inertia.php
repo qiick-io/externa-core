@@ -171,7 +171,8 @@ return [
 
         'enabled' => env('INERTIA_DEVTOOLS_ENABLED'),
 
-        'except' => ['telescope*', 'horizon*', '_inertia/devtools*'],
+        // The authenticator seed and recovery codes are never recorded to disk.
+        'except' => ['telescope*', 'horizon*', '_inertia/devtools*', 'user/two-factor-*', 'user/confirmed-two-factor-authentication'],
 
         'storage' => [
 

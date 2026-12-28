@@ -90,11 +90,9 @@ export default function TwoFactorRecoveryCodes({
                     {canRegenerateCodes && (
                         <Form
                             {...regenerateRecoveryCodes.form()}
-                            // The page comes back with the renewed codes: no second read.
-                            options={{
-                                preserveScroll: true,
-                                preserveState: true,
-                            }}
+                            options={{ preserveScroll: true }}
+                            // Reading the new codes is a read like any other: it asks for a new confirmation.
+                            onSuccess={() => void fetchRecoveryCodes()}
                         >
                             {({ processing }) => (
                                 <Button

@@ -9,6 +9,7 @@ use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use Inertia\Testing\AssertableInertia as Assert;
 use Laravel\Fortify\Features;
@@ -216,19 +217,26 @@ it('prunes expired factor confirmations in batches, on one server, with a dry ru
         ->and($event->withoutOverlapping)->toBeTrue();
 });
 
-it('returns the renewed recovery codes with the renewal and nothing more', function (): void {
+it('keeps renewed recovery codes off the page and behind a new confirmation', function (): void {
     ($this->confirm)($this->post(route('two-factor.regenerate-recovery-codes')));
     $this->from(route('security.edit'))->post(route('two-factor.regenerate-recovery-codes'))->assertRedirect(route('security.edit'));
     $renewed = $this->user->fresh()->recoveryCodes();
 
-    // The page after the renewal shows the codes it saved, once.
-    $this->get(route('security.edit'))
-        ->assertInertia(fn (Assert $page) => $page->where('renewedRecoveryCodes', $renewed));
-    $this->get(route('security.edit'))
-        ->assertInertia(fn (Assert $page) => $page->where('renewedRecoveryCodes', []));
+    // No page, history entry or session flash carries the codes.
+    $this->get(route('security.edit'))->assertInertia(fn (Assert $page) => $page->missing('renewedRecoveryCodes'));
+    expect(json_encode(app('session.store')->all()))->not->toContain($renewed[0]);
 
-    // Any later read of the codes, the setup key or the QR code needs a new confirmation.
-    $this->getJson(route('two-factor.recovery-codes'))->assertStatus(423);
-    $this->getJson(route('two-factor.qr-code'))->assertStatus(423);
-    $this->getJson(route('two-factor.secret-key'))->assertStatus(423);
+    // Reading them is a read like any other: confirm first, then the JSON endpoint, never stored.
+    $read = $this->getJson(route('two-factor.recovery-codes'))->assertStatus(423);
+    ($this->confirm)($read);
+    $this->getJson(route('two-factor.recovery-codes'))->assertOk()->assertExactJson($renewed)
+        ->assertHeader('Cache-Control', 'no-store, private');
+    $this->getJson(route('two-factor.qr-code'))->assertOk()->assertHeader('Cache-Control', 'no-store, private');
+    $this->getJson(route('two-factor.secret-key'))->assertOk()->assertHeader('Cache-Control', 'no-store, private');
 });
+
+it('keeps the authenticator secrets out of Inertia DevTools recordings', function (string $route): void {
+    $path = ltrim((string) parse_url(route($route), PHP_URL_PATH), '/');
+
+    expect(collect(config('inertia.devtools.except'))->contains(fn (string $pattern): bool => Str::is($pattern, $path)))->toBeTrue();
+})->with(['two-factor.qr-code', 'two-factor.secret-key', 'two-factor.recovery-codes', 'two-factor.regenerate-recovery-codes']);

@@ -30,9 +30,6 @@ final class RequireFactorConfirmationMiddleware
 
     public const string NEW_AUTHENTICATOR = 'auth.factor_new_authenticator';
 
-    /** The recovery codes a confirmed renewal saved, flashed to the page that follows it and nowhere else. */
-    public const string RENEWED_CODES = 'auth.factor_renewed_codes';
-
     public const string PENDING_AUTHENTICATOR = 'auth.factor_pending_authenticator';
 
     /** @var list<string> */
@@ -75,6 +72,11 @@ final class RequireFactorConfirmationMiddleware
         }
 
         $response = $next($request);
+
+        // The seed and the recovery codes stay out of every browser and proxy cache.
+        if (in_array($name, ['two-factor.qr-code', 'two-factor.secret-key', 'two-factor.recovery-codes'], true)) {
+            $response->headers->set('Cache-Control', 'no-store, private');
+        }
 
         if ($name === 'two-factor.enable' && $hasPasskey && ($response->isSuccessful() || $response->isRedirection())) {
             $request->session()->put(self::PENDING_AUTHENTICATOR, $this->heldSecret($user->refresh()));
