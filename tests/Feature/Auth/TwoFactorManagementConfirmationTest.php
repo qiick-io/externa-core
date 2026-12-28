@@ -223,4 +223,19 @@ it('shows the renewed recovery codes with the confirmation the renewal spent', f
     // The page reloads the new codes at once: no second confirmation, which would race the redirect.
     $this->getJson(route('two-factor.recovery-codes'))->assertOk()->assertExactJson($this->user->fresh()->recoveryCodes());
     $this->post(route('two-factor.regenerate-recovery-codes'))->assertRedirectContains(route('two-factor-confirmation.show'));
+
+    // The renewal shows its own codes only: not the setup key, and not codes renewed after it.
+    $this->getJson(route('two-factor.qr-code'))->assertStatus(423);
+    $this->getJson(route('two-factor.secret-key'))->assertStatus(423);
+    $this->user->forceFill(['two_factor_recovery_codes' => encrypt(json_encode(['later-code']))])->save();
+    $this->getJson(route('two-factor.recovery-codes'))->assertStatus(423);
+});
+
+it('shows the renewed codes only until the renewal confirmation expires', function (): void {
+    ($this->confirm)($this->post(route('two-factor.regenerate-recovery-codes')));
+    $this->post(route('two-factor.regenerate-recovery-codes'))->assertRedirect();
+
+    $this->travel(RequireFactorConfirmationMiddleware::MAX_AGE_SECONDS)->seconds();
+
+    $this->getJson(route('two-factor.recovery-codes'))->assertStatus(423);
 });

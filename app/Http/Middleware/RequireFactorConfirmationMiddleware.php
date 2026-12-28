@@ -8,6 +8,7 @@ use App\Models\FactorConfirmation;
 use App\Models\User;
 use Closure;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Str;
 use Laravel\Passkeys\Passkey;
@@ -29,6 +30,9 @@ final class RequireFactorConfirmationMiddleware
     public const string PROOFS = 'auth.factor_proofs';
 
     public const string NEW_AUTHENTICATOR = 'auth.factor_new_authenticator';
+
+    /** The recovery codes a confirmed renewal produced, readable in this session until its proof expires. */
+    public const string RENEWED_CODES = 'auth.factor_renewed_codes';
 
     public const string PENDING_AUTHENTICATOR = 'auth.factor_pending_authenticator';
 
@@ -72,6 +76,15 @@ final class RequireFactorConfirmationMiddleware
         }
 
         $response = $next($request);
+
+        $spentUntil = $request->attributes->get(self::RENEWED_CODES);
+        if ($name === 'two-factor.regenerate-recovery-codes' && is_int($spentUntil) && ($response->isSuccessful() || $response->isRedirection())) {
+            $request->session()->put(self::RENEWED_CODES, [
+                'actor' => $user->id,
+                'codes' => self::codesHash($user->refresh()),
+                'expires' => $spentUntil,
+            ]);
+        }
 
         if ($name === 'two-factor.enable' && $hasPasskey && ($response->isSuccessful() || $response->isRedirection())) {
             $request->session()->put(self::PENDING_AUTHENTICATOR, $this->heldSecret($user->refresh()));
@@ -141,7 +154,8 @@ final class RequireFactorConfirmationMiddleware
         return [match ($name) {
             'two-factor.enable' => $hasPasskey ? $name : null,
             'two-factor.qr-code', 'two-factor.secret-key' => $hasTotp ? self::READ : null,
-            'two-factor.recovery-codes' => $hasTotp && ! $this->isSecretHeld($request, $user, self::NEW_AUTHENTICATOR) ? self::READ : null,
+            'two-factor.recovery-codes' => $hasTotp && ! $this->isSecretHeld($request, $user, self::NEW_AUTHENTICATOR)
+                && ! $this->isRenewalHeld($request, $user) ? self::READ : null,
             'two-factor.disable', 'two-factor.regenerate-recovery-codes' => $hasTotp ? $name : null,
             'passkey.registration-options', 'passkey.store' => $hasTotp || $hasPasskey ? 'passkey.store' : null,
             default => null,
@@ -156,8 +170,13 @@ final class RequireFactorConfirmationMiddleware
         $shouldConsume = $action !== self::READ && $name !== 'passkey.registration-options';
 
         foreach ((array) $request->session()->get(self::PROOFS, []) as $proof) {
-            // A spent proof stays in the session: until it expires it still shows what it changed.
             if (FactorConfirmation::claim($proof, $user, $action === self::READ ? null : $action, $factors, null, $shouldConsume)) {
+                if ($shouldConsume && is_string($proof)) {
+                    // A renewal may show the codes it produces until its proof expires: nothing else.
+                    $expires = FactorConfirmation::query()->whereKey(hash('sha256', $proof))->value('expires_at');
+                    $request->attributes->set(self::RENEWED_CODES, $expires === null ? null : Carbon::parse($expires)->getTimestamp());
+                }
+
                 return true;
             }
         }
@@ -193,6 +212,19 @@ final class RequireFactorConfirmationMiddleware
         return $request->expectsJson()
             ? response()->json(['message' => __('Confirm with your authenticator app or a passkey.'), 'redirect' => $url], 423)
             : redirect($url, 303);
+    }
+
+    private function isRenewalHeld(Request $request, User $user): bool
+    {
+        $stored = $request->session()->get(self::RENEWED_CODES);
+
+        return is_array($stored) && $stored['actor'] === $user->id && $stored['expires'] > now()->getTimestamp()
+            && hash_equals($stored['codes'], self::codesHash($user));
+    }
+
+    private static function codesHash(User $user): string
+    {
+        return hash_hmac('sha256', (string) $user->getRawOriginal('two_factor_recovery_codes'), Crypt::getKey());
     }
 
     private function isSecretHeld(Request $request, User $user, string $key): bool

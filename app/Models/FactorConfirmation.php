@@ -46,9 +46,8 @@ final class FactorConfirmation extends Model
     }
 
     /**
-     * Whether the token is live and matches. With $shouldConsume it must also be unspent, and one
-     * conditional update spends it, so exactly one of several concurrent requests wins. Without,
-     * a spent token still answers until it expires. A null action matches any.
+     * Whether the token is live, unspent and matches. With $shouldConsume, one conditional update
+     * spends it, so exactly one of several concurrent requests wins. A null action matches any.
      */
     public static function claim(mixed $token, User $user, ?string $action, string $factors, ?string $binding, bool $shouldConsume): bool
     {
@@ -60,7 +59,7 @@ final class FactorConfirmation extends Model
             ->whereKey(hash('sha256', $token))
             ->where('user_id', $user->id)
             ->where('factors', $factors)
-            ->when($shouldConsume, fn ($rows) => $rows->whereNull('consumed_at'))
+            ->whereNull('consumed_at')
             ->where('expires_at', '>', now())
             ->when($action !== null, fn ($rows) => $rows->where('action', $action))
             ->when($binding !== null, fn ($rows) => $rows->where('binding', $binding), fn ($rows) => $rows->whereNull('binding'));
