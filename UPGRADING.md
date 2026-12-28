@@ -164,10 +164,10 @@ If the activity log was purged before this release, the purge left gaps without 
 
 1. Run `php artisan audit:verify --json` and note the ranges under `reviews`.
 2. Compare each range with the backups, exports or purge records from before the upgrade.
-3. Record the review once per chain, with the organisation UUID, the first positions you checked, your reason and your user account:
+3. Record the review once per chain. Start from the command the upgrade printed, which already has the organisation UUID and the first positions. Write your reason between the empty quotes and replace `<your user id>` with your own user id. The call refuses an empty reason, and the placeholder does not run:
 
    ```bash
-   php artisan tinker --execute "Qiick\Audit\Audit::acknowledgeHistoricalGaps('<organisation UUID>', [<first positions>], '<reason>', App\Models\User::findOrFail(<your user id>));"
+   php artisan tinker --execute "Qiick\Audit\Audit::acknowledgeHistoricalGaps('<organisation UUID>', [<first positions>], '', App\Models\User::findOrFail(<your user id>));"
    ```
 
 4. Run `php artisan audit:verify --json` again. It should list no `reviews` and no `breaks`.

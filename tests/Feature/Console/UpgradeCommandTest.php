@@ -70,30 +70,39 @@ it('runs migrate and permissions sync with --force on production', function () {
         ->assertSuccessful();
 });
 
-it('finishes and prints the review step when only historical activity gaps await review', function (): void {
-    [$firstPosition, $lastPosition] = AuditHistoryFixtures::upgradedChainWithPurgeHistory();
+it('migrates, finishes and prints the review step when only historical activity gaps await review', function (): void {
+    // The evidence migration is pending, as on an install that purged before this release.
+    AuditHistoryFixtures::sealedEntriesWithoutEvidence();
+    [$firstPosition, $lastPosition] = AuditHistoryFixtures::purgeOldestWithoutReceipt();
     $organisationId = Organisation::query()->firstOrFail()->id;
 
-    $this->artisan(UpgradeCommand::class, ['--force' => true, '--no-migrate' => true, '--no-permissions' => true])
+    $this->artisan(UpgradeCommand::class, ['--force' => true, '--no-permissions' => true])
+        ->expectsOutputToContain('Running migrate --force')
         ->expectsOutputToContain('Review step')
         ->expectsOutputToContain("chain {$organisationId}: seal positions {$firstPosition}-{$lastPosition}")
-        ->expectsOutputToContain("acknowledgeHistoricalGaps('{$organisationId}', [{$firstPosition}], '<reason>'")
+        // The reason stays empty and the reviewer a placeholder: the printed call cannot run as it is.
+        ->expectsOutputToContain("acknowledgeHistoricalGaps('{$organisationId}', [{$firstPosition}], '', App\\Models\\User::findOrFail(<your user id>));")
+        ->expectsOutputToContain('Bringing the application back up')
         ->expectsOutputToContain('Automated subset done')
         ->assertSuccessful();
+
+    expect(DB::table('migrations')->where('migration', AuditHistoryFixtures::EVIDENCE_MIGRATION)->exists())->toBeTrue()
+        ->and(app()->isDownForMaintenance())->toBeFalse();
 });
 
-it('keeps the app down when the activity log chain is broken', function (): void {
+it('migrates and keeps the app down when the activity log chain is broken', function (): void {
     AuditHistoryFixtures::sealedEntriesWithoutEvidence();
-    $this->artisan('migrate', ['--force' => true])->assertSuccessful();
     DB::table('activity_log')->where('description', 'sealed entry 5')->update(['description' => 'changed after sealing']);
-    $this->artisan('down')->assertSuccessful();
 
-    $this->artisan(UpgradeCommand::class, ['--force' => true, '--no-migrate' => true, '--no-permissions' => true])
+    $this->artisan(UpgradeCommand::class, ['--force' => true, '--no-permissions' => true])
+        ->expectsOutputToContain('Running migrate --force')
         ->expectsOutputToContain('The activity log does not verify')
+        ->doesntExpectOutputToContain('Bringing the application back up')
         ->doesntExpectOutputToContain('Automated subset done')
         ->assertFailed();
 
-    expect(app()->isDownForMaintenance())->toBeTrue();
+    expect(DB::table('migrations')->where('migration', AuditHistoryFixtures::EVIDENCE_MIGRATION)->exists())->toBeTrue()
+        ->and(app()->isDownForMaintenance())->toBeTrue();
 });
 
 it('keeps the app down when an ordinary upgrade finds legacy Outbound rows before conversion', function (): void {

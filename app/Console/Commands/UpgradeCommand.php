@@ -243,13 +243,13 @@ class UpgradeCommand extends Command
             }
 
             $this->line(sprintf(
-                "  php artisan tinker --execute \"Qiick\\Audit\\Audit::acknowledgeHistoricalGaps(%s, [%s], '<reason>', App\\Models\\User::findOrFail(<reviewer id>));\"",
+                "  php artisan tinker --execute \"Qiick\\Audit\\Audit::acknowledgeHistoricalGaps(%s, [%s], '', App\\Models\\User::findOrFail(<your user id>));\"",
                 $organisationId === null ? 'null' : "'{$organisationId}'",
                 implode(', ', $firstPositions),
             ));
         }
 
-        $this->line('Compare each range with the backups, exports or purge records from before the upgrade, then record the review per chain with the command above, with your reason and your user id. Run php artisan audit:verify --json again afterwards.');
+        $this->line('Compare each range with the backups, exports or purge records from before the upgrade. Then complete the command above for each chain: write your reason between the empty quotes and replace <your user id> with your own user id. The call refuses an empty reason. Run php artisan audit:verify --json again afterwards.');
         $this->newLine();
     }
 
