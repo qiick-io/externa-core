@@ -160,6 +160,8 @@ function createLegacyOutboundEndpoint(): WebhookEndpoint
     $endpoint = WebhookEndpoint::query()->create(['url' => 'https://example.test/webhooks']);
     $legacyHeaders = Crypt::encryptString(json_encode(['X-Example' => 'saved'], JSON_THROW_ON_ERROR));
     DB::table($endpoint->getTable())->where('id', $endpoint->id)->update(['headers' => $legacyHeaders]);
+    // An install with legacy rows reaches the upgrade without the completion record the fresh schema has.
+    DB::table('webhook_encryption_conversions')->delete();
 
     return $endpoint->refresh();
 }
