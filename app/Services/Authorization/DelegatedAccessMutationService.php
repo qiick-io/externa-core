@@ -8,7 +8,7 @@ use App\Models\User;
 use Closure;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
-use Qiick\Access\SuperAdminMutex;
+use Qiick\Access\AccessAuthorityLockService;
 use Spatie\Permission\PermissionRegistrar;
 
 /** Keep the access comparison in the same transaction as the affected permission writes. */
@@ -33,7 +33,7 @@ final readonly class DelegatedAccessMutationService
 
         try {
             return DB::transaction(function () use ($actor, $affectedAccounts, $write): mixed {
-                SuperAdminMutex::acquire(DB::connection());
+                AccessAuthorityLockService::acquire(DB::connection());
                 $this->permissions->forget($actor);
                 $isCredentialActor = $this->actors->apiAccess() !== null;
                 if (! $isCredentialActor && $this->permissions->isSuperAdmin($actor)) {

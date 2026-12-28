@@ -9,10 +9,10 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
+use Qiick\Access\AccessAuthorityLockService;
 use Qiick\Access\Data\PrincipalData;
 use Qiick\Access\Events\PrincipalCreatedEvent;
 use Qiick\Access\Events\ResourceGrantCreatedEvent;
-use Qiick\Access\SuperAdminMutex;
 use RuntimeException;
 use stdClass;
 
@@ -27,7 +27,7 @@ final readonly class ReleasedOwnerlessKeyImportAction
     public function execute(): int
     {
         $database = DB::connection();
-        SuperAdminMutex::assertCommittedIsolation($database);
+        AccessAuthorityLockService::assertCommittedIsolation($database);
         $organisations = $this->selector->pendingKeys()->whereNotNull('organisation_id')->distinct()->orderBy('organisation_id')->pluck('organisation_id');
         $imported = 0;
 
@@ -47,7 +47,7 @@ final readonly class ReleasedOwnerlessKeyImportAction
 
         foreach ((clone $keys)->select('id')->lazyById(100) as $record) {
             $imported += $database->transaction(function () use ($database, $keys, $record, $organisation, $candidateId): int {
-                SuperAdminMutex::acquire($database);
+                AccessAuthorityLockService::acquire($database);
                 $key = (clone $keys)->where('id', $record->id)->lockForUpdate()->first();
                 if ($key === null) {
                     return 0;
@@ -173,7 +173,7 @@ final readonly class ReleasedOwnerlessKeyImportAction
     /** @param array<string, array{version: int, mode: string, values: list<string>}> $constraints */
     private function writeGrant(Connection $database, string $organisation, string $ceiling, string $keyPublicId, string $resource, string $action, array $constraints, int $slot): void
     {
-        SuperAdminMutex::acquire($database);
+        AccessAuthorityLockService::acquire($database);
         if (! $database->table('resource_grant_registry')->where('id', 1)->where('revision', 1)->exists()) {
             throw new RuntimeException('The historical API key import requires resource registry revision 1.');
         }

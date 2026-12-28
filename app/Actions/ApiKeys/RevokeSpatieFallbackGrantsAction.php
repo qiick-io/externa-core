@@ -8,8 +8,8 @@ use App\Services\Authorization\ExternaResourceRegistryService;
 use App\Services\Authorization\ResourceGrantImportContextService;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
+use Qiick\Access\AccessAuthorityLockService;
 use Qiick\Access\Resources\WriteResourceGrantAction;
-use Qiick\Access\SuperAdminMutex;
 use RuntimeException;
 
 /** Retires only the compatibility arms from the specified API key through Access's audited writer. */
@@ -34,10 +34,10 @@ final readonly class RevokeSpatieFallbackGrantsAction
         }
 
         $database = DB::connection();
-        SuperAdminMutex::assertCommittedIsolation($database);
+        AccessAuthorityLockService::assertCommittedIsolation($database);
 
         return $database->transaction(function () use ($database, $keyPublicId): array {
-            SuperAdminMutex::acquire($database);
+            AccessAuthorityLockService::acquire($database);
             $revoked = [];
 
             foreach ($this->activeGrants($keyPublicId)->lockForUpdate()->get(['organisation_id', 'public_id']) as $grant) {
