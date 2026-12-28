@@ -7,12 +7,10 @@ use App\Models\FactorConfirmation;
 use App\Models\User;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Http\Request;
-use Illuminate\Routing\Route as LaravelRoute;
-use Illuminate\Routing\RouteCollection;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Route;
-use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
+use Inertia\DevTools\DevTools;
 use Inertia\Testing\AssertableInertia as Assert;
 use Laravel\Fortify\Features;
 use Laravel\Passkeys\Events\PasskeyVerified;
@@ -237,22 +235,42 @@ it('keeps renewed recovery codes off the page and behind a new confirmation', fu
     $this->getJson(route('two-factor.secret-key'))->assertOk()->assertHeader('Cache-Control', 'no-store, private');
 });
 
-it('keeps the authenticator secrets out of Inertia DevTools recordings', function (string $route): void {
-    $path = ltrim((string) parse_url(route($route), PHP_URL_PATH), '/');
+it('keeps the authenticator secrets out of Inertia DevTools recordings', function (string $route, string $method): void {
+    config(['inertia.devtools.enabled' => true]);
 
-    expect(collect(config('inertia.devtools.except'))->contains(fn (string $pattern): bool => Str::is($pattern, $path)))->toBeTrue();
-})->with(['two-factor.qr-code', 'two-factor.secret-key', 'two-factor.recovery-codes', 'two-factor.regenerate-recovery-codes']);
+    $this->json($method, route($route));
 
-it('derives the DevTools exclusions from the registered routes, also under a Fortify prefix', function (): void {
-    $routes = new RouteCollection;
-    foreach (RequireFactorConfirmationMiddleware::SECRET_ROUTES as $name) {
-        $routes->add((new LaravelRoute(['GET'], 'account/user/'.str_replace('.', '-', $name), fn () => null))->name($name));
+    expect(DevTools::enabledForRequest(Request::create(route($route))))->toBeFalse()
+        ->and(DevTools::enabledForRequest(Request::create(route('security.edit'))))->toBeTrue();
+})->with([
+    ['two-factor.qr-code', 'GET'],
+    ['two-factor.secret-key', 'GET'],
+    ['two-factor.recovery-codes', 'GET'],
+    ['two-factor.regenerate-recovery-codes', 'POST'],
+]);
+
+it('keeps the authenticator secrets out of DevTools also with cached routes', function (): void {
+    // Production runs `php artisan optimize`: boot a fresh application from a route cache.
+    $cache = sys_get_temp_dir().'/externa-routes-'.uniqid().'.php';
+    $_ENV['APP_ROUTES_CACHE'] = $_SERVER['APP_ROUTES_CACHE'] = $cache;
+    putenv('APP_ROUTES_CACHE='.$cache);
+
+    try {
+        $this->artisan('route:cache')->assertSuccessful();
+        $this->refreshApplication();
+        expect(app()->routesAreCached())->toBeTrue();
+        config(['inertia.devtools.enabled' => true]);
+
+        foreach (RequireFactorConfirmationMiddleware::SECRET_ROUTES as $name) {
+            $route = app('router')->getRoutes()->getByName($name);
+            expect($route->gatherMiddleware())->toContain(RequireFactorConfirmationMiddleware::class);
+            // The request is matched to its route before anything is recorded.
+            $this->json($route->methods()[0], route($name));
+            expect(DevTools::enabledForRequest(Request::create(route($name))))->toBeFalse();
+        }
+    } finally {
+        @unlink($cache);
+        unset($_ENV['APP_ROUTES_CACHE'], $_SERVER['APP_ROUTES_CACHE']);
+        putenv('APP_ROUTES_CACHE');
     }
-
-    $patterns = RequireFactorConfirmationMiddleware::devToolsExclusions($routes);
-
-    foreach (RequireFactorConfirmationMiddleware::SECRET_ROUTES as $name) {
-        expect(Request::create('/account/user/'.str_replace('.', '-', $name))->is(...$patterns))->toBeTrue();
-    }
-    expect(Request::create('/account/user/profile')->is(...$patterns))->toBeFalse();
 });

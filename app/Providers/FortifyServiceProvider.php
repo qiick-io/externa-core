@@ -14,6 +14,7 @@ use App\Models\User;
 use App\Services\Settings\ProjectSettingsService;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
+use Illuminate\Routing\Events\RouteMatched;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\RateLimiter;
@@ -70,14 +71,19 @@ class FortifyServiceProvider extends ServiceProvider
             foreach (RequireFactorConfirmationMiddleware::ROUTES as $name) {
                 $routes->getByName($name)?->middleware(RequireFactorConfirmationMiddleware::class);
             }
-
-            // Inertia DevTools never records the seed or the recovery codes, wherever Fortify mounts them.
-            config(['inertia.devtools.except' => [
-                ...(array) config('inertia.devtools.except', []),
-                ...RequireFactorConfirmationMiddleware::devToolsExclusions($routes),
-            ]]);
         });
 
+        // Inertia DevTools never records the seed or the recovery codes. Decided per request from the
+        // matched route, so it holds with cached routes and wherever Fortify mounts them.
+        Event::listen(RouteMatched::class, static function (RouteMatched $event): void {
+            if (in_array($event->route->getName(), RequireFactorConfirmationMiddleware::SECRET_ROUTES, true)) {
+                $path = $event->request->path();
+                $except = (array) config('inertia.devtools.except', []);
+                if (! in_array($path, $except, true)) {
+                    config(['inertia.devtools.except' => [...$except, $path]]);
+                }
+            }
+        });
         Event::listen(TwoFactorAuthenticationConfirmed::class, static function (TwoFactorAuthenticationConfirmed $event): void {
             if (request()->hasSession() && $event->user instanceof User) {
                 RequireFactorConfirmationMiddleware::rememberNewAuthenticator(request(), $event->user);
