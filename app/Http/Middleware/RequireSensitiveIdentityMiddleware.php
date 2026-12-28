@@ -10,9 +10,9 @@ use Closure;
 use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Qiick\Access\AccessAuthorityLockService;
 use Qiick\Access\Data\StepUpActionData;
 use Qiick\Access\StepUp\StepUpProtectionService;
-use Qiick\Access\SuperAdminMutex;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 
@@ -65,7 +65,7 @@ final readonly class RequireSensitiveIdentityMiddleware
     {
         return DB::transaction(function () use ($request, $next, $proof): Response {
             // Access writers take the instance mutex before rows used by confirmation.
-            SuperAdminMutex::acquire(DB::connection(), shouldAdvance: false);
+            AccessAuthorityLockService::acquire(DB::connection(), shouldAdvance: false);
 
             return $this->protection->consume($request, $proof, function () use ($request, $next): Response {
                 $response = $next($request);

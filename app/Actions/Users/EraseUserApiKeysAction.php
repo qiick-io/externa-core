@@ -9,7 +9,7 @@ use App\Services\Users\UserErasureService;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
-use Qiick\Access\SuperAdminMutex;
+use Qiick\Access\AccessAuthorityLockService;
 use RuntimeException;
 
 /**
@@ -32,7 +32,7 @@ final class EraseUserApiKeysAction
     public function execute(int $userId, array $publicIds, array $identifiers): array
     {
         // Every writer of keys and grants takes this lock first.
-        SuperAdminMutex::acquire(DB::connection());
+        AccessAuthorityLockService::acquire(DB::connection());
         $erasedKeys = [];
         $keys = ApiKey::query()->where('owner_id', $userId)->toBase()->lockForUpdate()->get(['id', 'uuid', 'created_by', 'revoked_at']);
 
