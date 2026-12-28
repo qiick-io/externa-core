@@ -16,7 +16,10 @@ return new class extends Migration
             $table->boolean('is_email_verification_exempt')->default(false);
             $table->boolean('is_password_set_by_email_reset')->default(false);
             $table->boolean('is_passkey_sign_in_suspended')->default(false);
-            $table->uuid('browser_session_version')->nullable();
+            // Externa 1.5.19 already adds this column.
+            if (! Schema::hasColumn('users', 'browser_session_version')) {
+                $table->uuid('browser_session_version')->nullable();
+            }
         });
 
         // Grandfather access, never email ownership. Old timestamps and the 1.5.13

@@ -64,10 +64,15 @@ it('adds another passkey only within one strong confirmation', function (): void
 
     $proof = ($this->strongProof)($challenge);
     $this->getJson(route('passkey.registration-options'), ['X-Identity-Confirmation' => $proof])->assertOk();
-    // The confirmation covers the ceremony it started, once: options again, then one registration attempt.
-    $this->getJson(route('passkey.registration-options'))->assertOk();
+    $confirmedSession = app('session.store')->all();
+
+    // The confirmation covers the ceremony it started: new options need a new one, and one registration attempt.
+    $this->getJson(route('passkey.registration-options'))->assertStatus(423);
     $this->postJson(route('passkey.store'), ['name' => 'Laptop'])->assertUnprocessable();
     $this->postJson(route('passkey.store'), ['name' => 'Laptop'])->assertStatus(423);
+
+    // A copy of the confirmed session cannot spend the same ceremony again.
+    $this->withSession($confirmedSession)->postJson(route('passkey.store'), ['name' => 'Laptop'])->assertStatus(423);
 });
 
 it('keeps registering a first passkey possible with the password', function (): void {

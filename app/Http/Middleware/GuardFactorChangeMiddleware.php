@@ -12,12 +12,16 @@ use Symfony\Component\HttpFoundation\Response;
 
 /**
  * Runs after the identity confirmation on the factor routes: refuses replacing a confirmed
- * authenticator in place and keeps one strong confirmation to the passkey ceremony it started.
+ * authenticator in place, keeps a passkey holder's new authenticator to the session that started it,
+ * and spends one strong confirmation on the one passkey ceremony it started.
  */
 final readonly class GuardFactorChangeMiddleware
 {
     /** @var list<string> */
-    public const array ROUTES = ['two-factor.enable', 'two-factor.confirm', 'passkey.registration-options', 'passkey.store'];
+    public const array ROUTES = [
+        'two-factor.enable', 'two-factor.confirm', 'two-factor.qr-code', 'two-factor.secret-key', 'two-factor.recovery-codes',
+        'passkey.registration-options', 'passkey.store',
+    ];
 
     public function __construct(private SensitiveIdentityActionService $actions) {}
 
@@ -30,14 +34,30 @@ final readonly class GuardFactorChangeMiddleware
         // Fortify would swap the seed and recovery codes, or repeat the confirmation of the current ones.
         abort_if($request->routeIs('two-factor.enable', 'two-factor.confirm') && $user->two_factor_confirmed_at !== null, 403);
 
-        $hasFactor = $user->two_factor_confirmed_at !== null || $user->passkeys()->exists();
-        if ($hasFactor && $request->routeIs('passkey.registration-options') && ! $this->actions->hasPasskeyEnrollment($request, $user)) {
-            $this->actions->beginPasskeyEnrollment($request, $user);
-        }
-        if ($request->routeIs('passkey.store')) {
-            $request->session()->forget(SensitiveIdentityActionService::PASSKEY_ENROLLMENT);
+        $hasPasskey = $user->passkeys()->exists();
+        // Fortify shows a pending secret to any password-confirmed browser. A passkey holder's stays with the
+        // session whose strong confirmation started it.
+        $isPending = $user->two_factor_secret !== null && $user->two_factor_confirmed_at === null;
+        abort_if($isPending && $hasPasskey && $request->routeIs('two-factor.confirm', 'two-factor.qr-code', 'two-factor.secret-key', 'two-factor.recovery-codes')
+            && ! $this->actions->isPendingAuthenticatorOf($request, $user), 403);
+
+        if ($request->routeIs('passkey.store') && $this->actions->passkeyReceipt($request, $user) !== null
+            && ! $this->actions->spendPasskeyReceipt($request, $user)) {
+            abort(403);
         }
 
-        return $next($request);
+        $response = $next($request);
+
+        if ($response->isSuccessful() || $response->isRedirection()) {
+            $hasFactor = $hasPasskey || $user->two_factor_confirmed_at !== null;
+            if ($hasFactor && $request->routeIs('passkey.registration-options')) {
+                $this->actions->issuePasskeyReceipt($request, $user);
+            }
+            if ($hasPasskey && $request->routeIs('two-factor.enable')) {
+                $this->actions->rememberPendingAuthenticator($request, $user->refresh());
+            }
+        }
+
+        return $response;
     }
 }

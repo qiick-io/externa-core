@@ -1,11 +1,11 @@
 import { router } from '@inertiajs/react';
-import { UserCancelledError } from '@laravel/passkeys';
+import { Passkeys, UserCancelledError } from '@laravel/passkeys';
 import { usePasskeyRegister } from '@laravel/passkeys/react';
 import { useState } from 'react';
 import { ManagePasskeys as ManagePasskeysSection } from '@/components/auth/manage-passkeys';
 import type { ManagePasskeysItem } from '@/components/auth/manage-passkeys';
 import { formatDateTime } from '@/lib/format';
-import { identityFetch } from '@/lib/identity-confirmation';
+import { identityProofHeaders } from '@/lib/identity-confirmation';
 import {
     destroy as destroyPasskey,
     registrationOptions,
@@ -82,8 +82,8 @@ export default function ManagePasskeys({
             unsupportedReason={unsupportedReason}
             onRegister={(name) => {
                 void (async () => {
-                    // With a factor enrolled, adding a passkey asks for the shared confirmation first.
-                    const response = await identityFetch(
+                    // With a factor enrolled, the shared confirmation covers the options of this one ceremony.
+                    const headers = await identityProofHeaders(
                         registrationOptions.url(),
                         {
                             headers: {
@@ -93,8 +93,26 @@ export default function ManagePasskeys({
                         },
                     ).catch(() => null);
 
-                    if (response?.ok) {
+                    if (!headers) {
+                        return;
+                    }
+
+                    Passkeys.configure({ fetch: { headers } });
+
+                    try {
                         await registerPasskey(name);
+                    } finally {
+                        // The client merges headers: blank the proof so no later ceremony sends it.
+                        Passkeys.configure({
+                            fetch: {
+                                headers: Object.fromEntries(
+                                    Object.keys(headers).map((key) => [
+                                        key,
+                                        '',
+                                    ]),
+                                ),
+                            },
+                        });
                     }
                 })();
             }}

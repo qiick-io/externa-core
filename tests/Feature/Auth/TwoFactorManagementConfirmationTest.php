@@ -2,7 +2,9 @@
 
 declare(strict_types=1);
 
+use App\Http\Middleware\RequireSensitiveIdentityMiddleware;
 use App\Models\User;
+use App\Services\Auth\SensitiveIdentityActionService;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Testing\TestResponse;
 use Laravel\Fortify\Features;
@@ -101,4 +103,27 @@ it('asks a passkey holder for a strong confirmation before adding an authenticat
 
     expect(($this->confirm)($challenge, 'password', ['password' => 'password']))->toBe('')
         ->and($this->user->fresh()->two_factor_secret)->toBeNull();
+});
+
+it('keeps a pending authenticator of a passkey holder to the session that started it', function (): void {
+    $this->user->forceFill(['two_factor_secret' => null, 'two_factor_recovery_codes' => null, 'two_factor_confirmed_at' => null])->save();
+    $this->user->passkeys()->create([
+        'name' => 'Phone',
+        'credential_id' => 'cred-pending-'.uniqid(),
+        'credential' => ['publicKeyCredentialId' => 'cred-pending', 'aaguid' => '00000000-0000-0000-0000-000000000000'],
+    ]);
+    // Stands in for the strong confirmation of the passkey, which a test cannot perform.
+    $this->withoutMiddleware(RequireSensitiveIdentityMiddleware::class)->post(route('two-factor.enable'))->assertRedirect();
+    $this->getJson(route('two-factor.qr-code'))->assertOk();
+    $this->getJson(route('two-factor.secret-key'))->assertOk();
+
+    // Another browser of the same person, with only a password confirmation, sees nothing of it.
+    app('session.store')->forget(SensitiveIdentityActionService::PENDING_AUTHENTICATOR);
+    $this->getJson(route('two-factor.qr-code'))->assertForbidden();
+    $this->getJson(route('two-factor.secret-key'))->assertForbidden();
+    $this->getJson(route('two-factor.recovery-codes'))->assertForbidden();
+    $secret = decrypt($this->user->fresh()->two_factor_secret);
+    $this->postJson(route('two-factor.confirm'), ['code' => (new Google2FA)->getCurrentOtp($secret)])->assertForbidden();
+
+    expect($this->user->fresh()->two_factor_confirmed_at)->toBeNull();
 });

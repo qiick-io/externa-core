@@ -5,4 +5,4 @@
 
 ### Added
 
-- **`php artisan externa:reset-factors`.** Removes the authenticator app and passkeys of an account and signs it out everywhere, for a person who lost every second factor. Verify the person's identity first; the command records your `--reason` in the activity log. See [account recovery](docs/runbooks/account-recovery.md).
+- **`php artisan externa:reset-factors`.** Removes the authenticator app, passkeys and password of an account and signs it out everywhere, for a person who lost every second factor. Verify the person's identity first; the command records your `--reason` and `--operator` in the activity log. The person sets a new password with Forgot password. See [account recovery](docs/runbooks/account-recovery.md).

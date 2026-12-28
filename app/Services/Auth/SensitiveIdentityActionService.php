@@ -8,6 +8,7 @@ use App\Models\User;
 use App\Services\Ai\AiToolRegistryService;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Str;
 use Laravel\Ai\Approvals\PendingApproval;
@@ -52,8 +53,11 @@ final class SensitiveIdentityActionService
     /** The authenticator this session has just confirmed for the first time: its recovery codes show once without a dialog. */
     public const string NEW_AUTHENTICATOR = 'identity_confirmation.new_authenticator';
 
-    /** One strong confirmation covers the passkey registration ceremony it started. */
-    public const string PASSKEY_ENROLLMENT = 'identity_confirmation.passkey_enrollment';
+    /** A strong confirmation of the registration options covers the one ceremony those options started. */
+    public const string PASSKEY_RECEIPT = 'identity_confirmation.passkey_receipt';
+
+    /** An authenticator a passkey holder started to add after a strong confirmation, in this session only. */
+    public const string PENDING_AUTHENTICATOR = 'identity_confirmation.pending_authenticator';
 
     private const string SESSION_KEY = 'identity_confirmation.actions';
 
@@ -124,8 +128,8 @@ final class SensitiveIdentityActionService
             // A confirmed authenticator is never replaced in place: turning it off comes first.
             'two-factor.enable' => ! $hasTotp && $user->passkeys()->exists(),
             'two-factor.recovery-codes' => $hasTotp && ! $this->isNewAuthenticator($request, $user),
-            'passkey.registration-options', 'passkey.store' => ($hasTotp || $user->passkeys()->exists())
-                && ! $this->hasPasskeyEnrollment($request, $user),
+            'passkey.registration-options' => $hasTotp || $user->passkeys()->exists(),
+            'passkey.store' => ($hasTotp || $user->passkeys()->exists()) && $this->passkeyReceipt($request, $user) === null,
             // Another person's passkey is refused by the controller without a dialog.
             'passkey.destroy' => $request->route('passkey') instanceof Model && $request->route('passkey')->getAttribute('user_id') === $user->id,
             default => $hasTotp,
@@ -150,16 +154,66 @@ final class SensitiveIdentityActionService
             && hash_equals($stored['secret'], hash_hmac('sha256', (string) $user->two_factor_secret, Crypt::getKey()));
     }
 
-    public function hasPasskeyEnrollment(Request $request, User $user): bool
+    /** Issued after options were generated under a strong proof: bound to their challenge and the current factors. */
+    public function issuePasskeyReceipt(Request $request, User $user): void
     {
-        $stored = $request->session()->get(self::PASSKEY_ENROLLMENT);
-
-        return is_array($stored) && $stored['actor'] === $user->id && $stored['expires'] > now()->unix();
+        $request->session()->put(self::PASSKEY_RECEIPT, [
+            'id' => Str::random(40),
+            'actor' => $user->id,
+            'factors' => $this->factorVersion($user),
+            'ceremony' => hash_hmac('sha256', serialize($request->session()->get('passkey.registration_options')), Crypt::getKey()),
+            'expires' => now()->unix() + StepUpService::FRESHNESS,
+        ]);
     }
 
-    public function beginPasskeyEnrollment(Request $request, User $user): void
+    /** The id of the unspent receipt of the ceremony in progress. */
+    public function passkeyReceipt(Request $request, User $user): ?string
     {
-        $request->session()->put(self::PASSKEY_ENROLLMENT, ['actor' => $user->id, 'expires' => now()->unix() + StepUpService::FRESHNESS]);
+        $stored = $request->session()->get(self::PASSKEY_RECEIPT);
+
+        return is_array($stored) && $stored['actor'] === $user->id && $stored['expires'] > now()->unix()
+            && hash_equals($stored['factors'], $this->factorVersion($user))
+            && hash_equals($stored['ceremony'], hash_hmac('sha256', serialize($request->session()->get('passkey.registration_options')), Crypt::getKey()))
+            && is_string($stored['id']) && ! Cache::has(self::spentKey($stored['id'])) ? $stored['id'] : null;
+    }
+
+    /** Spend a receipt once, also against a copy of the session: the shared cache decides the single winner. */
+    public function spendPasskeyReceipt(Request $request, User $user): bool
+    {
+        $receipt = $this->passkeyReceipt($request, $user);
+        $request->session()->forget(self::PASSKEY_RECEIPT);
+
+        return $receipt !== null && Cache::add(self::spentKey($receipt), true, StepUpService::FRESHNESS * 2);
+    }
+
+    public function rememberPendingAuthenticator(Request $request, User $user): void
+    {
+        $request->session()->put(self::PENDING_AUTHENTICATOR, [
+            'actor' => $user->id,
+            'secret' => hash_hmac('sha256', (string) $user->two_factor_secret, Crypt::getKey()),
+        ]);
+    }
+
+    public function isPendingAuthenticatorOf(Request $request, User $user): bool
+    {
+        $stored = $request->session()->get(self::PENDING_AUTHENTICATOR);
+
+        return is_array($stored) && $stored['actor'] === $user->id
+            && hash_equals($stored['secret'], hash_hmac('sha256', (string) $user->two_factor_secret, Crypt::getKey()));
+    }
+
+    /** Changes with the authenticator and the passkeys of the account. */
+    private function factorVersion(User $user): string
+    {
+        return hash_hmac('sha256', serialize([
+            $user->id, $user->two_factor_secret, $user->two_factor_confirmed_at?->getTimestamp(),
+            $user->passkeys()->orderBy('id')->pluck('id')->all(),
+        ]), Crypt::getKey());
+    }
+
+    private static function spentKey(string $id): string
+    {
+        return 'identity_confirmation:passkey_receipt:'.$id;
     }
 
     /**
