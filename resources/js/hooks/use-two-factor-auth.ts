@@ -14,21 +14,28 @@ export type UseTwoFactorAuthReturn = {
     fetchQrCode: () => Promise<void>;
     fetchSetupKey: () => Promise<void>;
     fetchSetupData: () => Promise<void>;
-    fetchRecoveryCodes: () => Promise<void>;
+    /** `false` for a prefetch: a needed confirmation then opens no dialog. */
+    fetchRecoveryCodes: (shouldConfirm?: boolean) => Promise<void>;
 };
 
 /** Maximum length for TOTP one-time password input fields. */
 export const OTP_MAX_LENGTH = 6;
 
-// Managing a confirmed authenticator opens the shared identity confirmation first.
-const fetchJson = async <T>(url: string): Promise<T> => {
-    const response = await identityFetch(url, {
+class ConfirmationRequiredError extends Error {}
+
+// Managing a confirmed authenticator opens the shared identity confirmation first, unless prefetching.
+const fetchJson = async <T>(url: string, shouldConfirm = true): Promise<T> => {
+    const response = await (shouldConfirm ? identityFetch : fetch)(url, {
         credentials: 'same-origin',
         headers: {
             Accept: 'application/json',
             'X-Requested-With': 'XMLHttpRequest',
         },
     });
+
+    if (response.status === 423 && !shouldConfirm) {
+        throw new ConfirmationRequiredError();
+    }
 
     if (!response.ok) {
         throw new Error(`Failed to fetch: ${response.status}`);
@@ -103,15 +110,28 @@ export const useTwoFactorAuth = (): UseTwoFactorAuthReturn => {
         }
     }, []);
 
-    const fetchRecoveryCodes = useCallback(async (): Promise<void> => {
-        try {
-            const codes = await fetchJson<string[]>(recoveryCodes.url());
-            setRecoveryCodesList(codes);
-            setErrors((prev) => (prev.length === 0 ? prev : []));
-        } catch {
-            setErrors((prev) => [...prev, 'Failed to fetch recovery codes']);
-        }
-    }, []);
+    const fetchRecoveryCodes = useCallback(
+        async (shouldConfirm = true): Promise<void> => {
+            try {
+                const codes = await fetchJson<string[]>(
+                    recoveryCodes.url(),
+                    shouldConfirm,
+                );
+                setRecoveryCodesList(codes);
+                setErrors((prev) => (prev.length === 0 ? prev : []));
+            } catch (error) {
+                if (error instanceof ConfirmationRequiredError) {
+                    return;
+                }
+
+                setErrors((prev) => [
+                    ...prev,
+                    'Failed to fetch recovery codes',
+                ]);
+            }
+        },
+        [],
+    );
 
     const fetchSetupData = useCallback(async (): Promise<void> => {
         const { qrCodeSvg: qr, manualSetupKey: key } = setupDataRef.current;
