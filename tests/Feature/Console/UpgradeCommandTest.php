@@ -9,6 +9,7 @@ use Illuminate\Process\PendingProcess;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Process;
 use Qiick\Outbound\Models\WebhookEndpoint;
 use Symfony\Component\Console\Output\BufferedOutput;
@@ -103,6 +104,46 @@ it('migrates and keeps the app down when the activity log chain is broken', func
 
     expect(DB::table('migrations')->where('migration', AuditHistoryFixtures::EVIDENCE_MIGRATION)->exists())->toBeTrue()
         ->and(app()->isDownForMaintenance())->toBeTrue();
+});
+
+it('prints the review step after a cached configuration sent the upgrade to a fresh process', function (): void {
+    [$firstPosition] = AuditHistoryFixtures::upgradedChainWithPurgeHistory();
+    $organisationId = Organisation::query()->firstOrFail()->id;
+    // What a fresh process reads from this database: the gap awaits review.
+    $report = json_encode(AuditHistoryFixtures::verifyReport(), JSON_THROW_ON_ERROR);
+    $cachedConfigurationPath = storage_path('framework/testing/config-cache-'.(getenv('TEST_TOKEN') ?: getmypid()).'.php');
+    File::ensureDirectoryExists(dirname($cachedConfigurationPath));
+    File::put($cachedConfigurationPath, '<?php return [];');
+    $previousCachePath = $_SERVER['APP_CONFIG_CACHE'] ?? null;
+    $_SERVER['APP_CONFIG_CACHE'] = $cachedConfigurationPath;
+    // As a process that booted from the cache: Laravel keeps this flag from boot.
+    app()->instance('config_loaded_from_cache', true);
+    // The worker upgrades in its own process and its output is not relayed.
+    Process::fake(fn (PendingProcess $process) => match (true) {
+        isUpgradeArtisanChild($process) => Process::result(),
+        in_array('audit:verify', processCommandParts($process), true) => Process::result($report, exitCode: 1),
+        processCommandLine($process) === 'git rev-parse --is-inside-work-tree' => Process::result("true\n"),
+        processCommandLine($process) === 'git status --porcelain' => Process::result(''),
+        default => throw new RuntimeException('Unexpected process: '.processCommandLine($process)),
+    });
+
+    try {
+        $this->artisan(UpgradeCommand::class, ['--force' => true, '--no-permissions' => true])
+            ->expectsOutputToContain('continuing in a fresh process')
+            ->expectsOutputToContain('externa:upgrade exited 0.')
+            ->expectsOutputToContain('Review step')
+            ->expectsOutputToContain("acknowledgeHistoricalGaps('{$organisationId}', [{$firstPosition}], ''")
+            ->assertSuccessful();
+    } finally {
+        File::delete($cachedConfigurationPath);
+        if ($previousCachePath === null) {
+            unset($_SERVER['APP_CONFIG_CACHE']);
+        } else {
+            $_SERVER['APP_CONFIG_CACHE'] = $previousCachePath;
+        }
+    }
+
+    Process::assertRan(fn (PendingProcess $process): bool => in_array('audit:verify', processCommandParts($process), true));
 });
 
 it('keeps the app down when an ordinary upgrade finds legacy Outbound rows before conversion', function (): void {

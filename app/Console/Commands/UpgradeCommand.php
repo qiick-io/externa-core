@@ -10,6 +10,7 @@ use App\Services\Api\UserRelationColumnService;
 use App\Services\AppVersionService;
 use App\Services\Mcp\McpOAuthServerService;
 use App\Services\Settings\SettingsScopeRefService;
+use App\Services\Upgrade\UpgradeCacheWorkflow;
 use App\Services\Upgrade\UpgradeGitService;
 use App\Services\Users\UserIdentifierDatesService;
 use App\Traits\EnsuresFreshConfigurationForUpgradeTrait;
@@ -20,6 +21,7 @@ use Illuminate\Console\OutputStyle;
 use Illuminate\Contracts\Process\ProcessResult;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Redis;
 use Illuminate\Support\Facades\Schema;
 use Symfony\Component\Console\Attribute\AsCommand;
@@ -104,7 +106,7 @@ class UpgradeCommand extends Command
         // After --sync-upstream (code final), before migrate: never trust a config cache
         // this process did not build (F35 / app-ui #301).
         if (($exitCode = $this->beginUpgradeWithFreshConfiguration()) !== null) {
-            return $exitCode;
+            return $this->withActivityReviewOfFreshProcess($exitCode);
         }
 
         $shouldReencryptLegacyOutbound = (bool) $this->option('reencrypt-legacy-outbound');
@@ -197,9 +199,9 @@ class UpgradeCommand extends Command
         $output = new BufferedOutput;
         // An OutputStyle is used as it is, so the report reaches the buffer also under a console test.
         $this->runCommand('audit:verify', ['--json' => true], new OutputStyle(new ArrayInput([]), $output));
-        $report = json_decode($output->fetch(), true);
+        $report = $this->verifyReport($output->fetch());
 
-        if (! is_array($report) || ! is_array($report['breaks'] ?? null) || ! is_array($report['reviews'] ?? null)) {
+        if ($report === null) {
             $this->error('audit:verify did not return a report. Run php artisan audit:verify and fix the problem it reports.');
 
             return false;
@@ -220,6 +222,45 @@ class UpgradeCommand extends Command
         }
 
         return true;
+    }
+
+    /**
+     * The fresh process that ran the upgrade after a cached configuration does not relay its output,
+     * so its review step would stay hidden: ask a fresh `audit:verify` and print the step here.
+     */
+    private function withActivityReviewOfFreshProcess(int $exitCode): int
+    {
+        if ($exitCode !== self::SUCCESS || UpgradeCacheWorkflow::isCacheWorker()) {
+            return $exitCode;
+        }
+
+        $targetEnvironment = $this->targetEnvironmentForUpgrade();
+        $command = [PHP_BINARY, 'artisan', 'audit:verify', '--json', '--no-interaction'];
+        if ($targetEnvironment !== null) {
+            $command[] = '--env='.$targetEnvironment;
+        }
+        $result = Process::path(base_path())->env(UpgradeCacheWorkflow::clearChildEnvironment($targetEnvironment))->run($command);
+        $report = $this->verifyReport($result->output());
+
+        if ($report === null) {
+            $this->warn('Could not read the activity log report. Run php artisan audit:verify --json and complete any review step it lists.');
+        } elseif ($report['reviews'] !== []) {
+            $this->printHistoricalGapReview($report['reviews']);
+        }
+
+        return $exitCode;
+    }
+
+    /** @return array{breaks: array<array-key, mixed>, reviews: array<array-key, mixed>}|null the report of `audit:verify --json` */
+    private function verifyReport(string $json): ?array
+    {
+        $report = json_decode($json, true);
+
+        if (! is_array($report) || ! is_array($report['breaks'] ?? null) || ! is_array($report['reviews'] ?? null)) {
+            return null;
+        }
+
+        return ['breaks' => $report['breaks'], 'reviews' => $report['reviews']];
     }
 
     /** @param  array<array-key, mixed>  $reviews  the `reviews` of `audit:verify --json`, by chain */
