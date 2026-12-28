@@ -27,6 +27,7 @@ use Illuminate\Support\Facades\Schema;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Input\ArrayInput;
 use Symfony\Component\Console\Output\BufferedOutput;
+use Throwable;
 
 /**
  * Safe automated subset of an Externa upgrade (migrate + permission sync + cache clear).
@@ -44,6 +45,9 @@ class UpgradeCommand extends Command
     use EnsuresFreshConfigurationForUpgradeTrait;
 
     public const UPSTREAM_REMOTE = 'upstream';
+
+    /** The follow-up `audit:verify` reads the whole activity log, which takes minutes on a large one. */
+    private const int FOLLOW_UP_VERIFY_TIMEOUT_SECONDS = 1800;
 
     public const UPSTREAM_URL = 'https://github.com/qiick-io/externa-core.git';
 
@@ -239,13 +243,34 @@ class UpgradeCommand extends Command
         if ($targetEnvironment !== null) {
             $command[] = '--env='.$targetEnvironment;
         }
-        $result = Process::path(base_path())->env(UpgradeCacheWorkflow::clearChildEnvironment($targetEnvironment))->run($command);
-        $report = $this->verifyReport($result->output());
+        try {
+            $result = Process::path(base_path())->timeout(self::FOLLOW_UP_VERIFY_TIMEOUT_SECONDS)
+                ->env(UpgradeCacheWorkflow::clearChildEnvironment($targetEnvironment))->run($command);
+            $report = $this->verifyReport($result->output());
+        } catch (Throwable $failure) {
+            // The upgrade itself finished: report the check that could not run instead of failing it.
+            $report = null;
+            report($failure);
+        }
 
         if ($report === null) {
-            $this->warn('Could not read the activity log report. Run php artisan audit:verify --json and complete any review step it lists.');
-        } elseif ($report['reviews'] !== []) {
+            $this->warn('The upgrade finished, but its activity log check could not run. Run php artisan audit:verify --json and complete any review step it lists.');
+
+            return $exitCode;
+        }
+
+        foreach ($report['breaks'] as $chain => $break) {
+            $this->error('Activity log chain '.$chain.': '.(is_string($break) ? $break : json_encode($break)));
+        }
+
+        if ($report['reviews'] !== []) {
             $this->printHistoricalGapReview($report['reviews']);
+        }
+
+        if ($report['breaks'] !== []) {
+            $this->error('The activity log does not verify. The application is back up: investigate with php artisan audit:verify --json.');
+
+            return self::FAILURE;
         }
 
         return $exitCode;
@@ -618,7 +643,7 @@ class UpgradeCommand extends Command
 
         try {
             $migrateCode = $this->call('migrate', ['--force' => true]);
-        } catch (\Throwable $migrateException) {
+        } catch (Throwable $migrateException) {
             $this->error('Migrate failed; leaving the application in maintenance mode.');
             $this->error($migrateException->getMessage());
 
@@ -644,7 +669,7 @@ class UpgradeCommand extends Command
 
             try {
                 $this->call('horizon:terminate');
-            } catch (\Throwable $horizonException) {
+            } catch (Throwable $horizonException) {
                 $this->warn('horizon:terminate skipped: '.$horizonException->getMessage());
             }
         }
@@ -661,7 +686,7 @@ class UpgradeCommand extends Command
             Redis::connection()->client()->ping();
 
             return true;
-        } catch (\Throwable) {
+        } catch (Throwable) {
             return false;
         }
     }
