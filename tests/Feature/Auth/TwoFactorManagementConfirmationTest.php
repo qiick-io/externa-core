@@ -160,8 +160,9 @@ it('spends a confirmation once, also when the session is replayed', function ():
     $this->post(route('two-factor.regenerate-recovery-codes'))->assertRedirect();
     $this->post(route('two-factor.regenerate-recovery-codes'))->assertRedirectContains(route('two-factor-confirmation.show'));
     $renewed = $this->user->fresh()->recoveryCodes();
-    $this->withSession($confirmedSession)->post(route('two-factor.regenerate-recovery-codes'))
-        ->assertRedirectContains(route('two-factor-confirmation.show'));
+    app('session.store')->replace($confirmedSession);
+    app('session.store')->save();
+    $this->post(route('two-factor.regenerate-recovery-codes'))->assertRedirectContains(route('two-factor-confirmation.show'));
 
     expect($renewed)->not->toBe(['code-one', 'code-two'])
         ->and($this->user->fresh()->recoveryCodes())->toBe($renewed);
@@ -174,4 +175,19 @@ it('ends the confirmation when the factors change', function (): void {
     $this->user->forceFill(['two_factor_secret' => encrypt((new Google2FA)->generateSecretKey())])->save();
 
     $this->getJson(route('two-factor.recovery-codes'))->assertStatus(423);
+});
+
+it('keeps confirmations on the shared database where the default cache is local to each worker', function (): void {
+    config(['cache.default' => 'array']);
+    ($this->confirm)($this->post(route('two-factor.regenerate-recovery-codes')));
+    $confirmedSession = app('session.store')->all();
+
+    // Another worker starts with an empty local cache and still finds the proof, once.
+    app('cache')->store('array')->flush();
+    $this->post(route('two-factor.regenerate-recovery-codes'))->assertRedirect();
+    expect($this->user->fresh()->recoveryCodes())->not->toBe(['code-one', 'code-two']);
+    app('cache')->store('array')->flush();
+    app('session.store')->replace($confirmedSession);
+    app('session.store')->save();
+    $this->post(route('two-factor.regenerate-recovery-codes'))->assertRedirectContains(route('two-factor-confirmation.show'));
 });

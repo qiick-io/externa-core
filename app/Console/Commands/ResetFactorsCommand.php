@@ -82,7 +82,7 @@ final class ResetFactorsCommand extends Command
                 ->event('second_factors_reset')
                 ->withProperties([
                     'source' => 'cli', 'reason' => $reason, 'operator' => $operator,
-                    'os_user' => get_current_user(), 'host' => gethostname(),
+                    'os_user' => self::processUser(), 'host' => gethostname(),
                     'had_authenticator' => $hadTotp, 'passkeys' => $passkeys,
                 ])
                 ->log('Second factors reset by an operator');
@@ -94,5 +94,13 @@ final class ResetFactorsCommand extends Command
         $this->info('Factors removed. The person sets a new password with Forgot password and then sets up a factor again.');
 
         return self::SUCCESS;
+    }
+
+    /** The account that runs this process; get_current_user() would name the owner of the script file. */
+    private static function processUser(): string
+    {
+        $account = function_exists('posix_geteuid') ? posix_getpwuid(posix_geteuid()) : false;
+
+        return is_array($account) ? $account['name'] : 'unavailable';
     }
 }

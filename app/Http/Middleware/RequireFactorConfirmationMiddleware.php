@@ -6,6 +6,7 @@ namespace App\Http\Middleware;
 
 use App\Models\User;
 use Closure;
+use Illuminate\Contracts\Cache\Repository;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Crypt;
@@ -60,7 +61,10 @@ final class RequireFactorConfirmationMiddleware
         // Fortify shows a pending secret to any password-confirmed browser. A passkey holder's stays
         // with the session whose confirmation started it.
         abort_if($user->two_factor_secret !== null && ! $hasTotp && $hasPasskey
-            && in_array($name, ['two-factor.confirm', 'two-factor.qr-code', 'two-factor.secret-key', 'two-factor.recovery-codes'], true)
+            && in_array($name, [
+                'two-factor.confirm', 'two-factor.qr-code', 'two-factor.secret-key', 'two-factor.recovery-codes',
+                'two-factor.disable', 'two-factor.regenerate-recovery-codes',
+            ], true)
             && ! $this->isSecretHeld($request, $user, self::PENDING_AUTHENTICATOR), 403);
 
         [$action, $passkeyName] = $this->action($request, $user, $name, $hasTotp, $hasPasskey);
@@ -103,7 +107,7 @@ final class RequireFactorConfirmationMiddleware
 
         $request->session()->forget(self::CHALLENGES.'.'.$id);
         $proof = Str::random(40);
-        Cache::put(self::proofKey($proof), [
+        self::proofs()->put(self::proofKey($proof), [
             'actor' => $user->id,
             'factors' => self::factors($user),
             'action' => $challenge['action'],
@@ -150,11 +154,11 @@ final class RequireFactorConfirmationMiddleware
         }, null];
     }
 
-    /** A read uses any live proof; a change spends the proof made for it, once, decided by the shared cache. */
+    /** A read uses any live proof; a change spends the proof made for it, once, decided by the database. */
     private function usesProof(Request $request, User $user, string $action, string $name): bool
     {
         foreach ((array) $request->session()->get(self::PROOFS, []) as $proof) {
-            $stored = is_string($proof) ? Cache::get(self::proofKey($proof)) : null;
+            $stored = is_string($proof) ? self::proofs()->get(self::proofKey($proof)) : null;
             if (! is_array($stored) || $stored['actor'] !== $user->id || ! hash_equals($stored['factors'], self::factors($user))
                 || ($action !== self::READ && $stored['action'] !== $action)) {
                 continue;
@@ -165,8 +169,8 @@ final class RequireFactorConfirmationMiddleware
                 return true;
             }
 
-            if (Cache::add(self::proofKey($proof).':spent', true, self::MAX_AGE_SECONDS * 2)) {
-                Cache::forget(self::proofKey($proof));
+            if (self::proofs()->add(self::proofKey($proof).':spent', true, self::MAX_AGE_SECONDS * 2)) {
+                self::proofs()->forget(self::proofKey($proof));
                 $request->session()->put(self::PROOFS, array_values(array_diff((array) $request->session()->get(self::PROOFS, []), [$proof])));
 
                 return true;
@@ -218,6 +222,12 @@ final class RequireFactorConfirmationMiddleware
     private static function heldSecret(User $user): array
     {
         return ['actor' => $user->id, 'secret' => hash_hmac('sha256', (string) $user->two_factor_secret, Crypt::getKey())];
+    }
+
+    /** Every worker shares the database and its unique key makes add() atomic, whatever the default cache is. */
+    private static function proofs(): Repository
+    {
+        return Cache::store('database');
     }
 
     private static function proofKey(string $proof): string

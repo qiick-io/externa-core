@@ -42,7 +42,8 @@ it('removes the second factors, signs the account out everywhere and records who
     expect($entry->subject_id)->toBe($user->id)
         ->and(data_get($entry->properties, 'reason'))->toBe('Identity checked by video call')
         ->and(data_get($entry->properties, 'operator'))->toBe('Ticket 123, on-call admin')
-        ->and(data_get($entry->properties, 'os_user'))->toBe(get_current_user());
+        // The process that ran the command, not the owner of the script file.
+        ->and(data_get($entry->properties, 'os_user'))->toBe(function_exists('posix_geteuid') ? posix_getpwuid(posix_geteuid())['name'] : 'unavailable');
 });
 
 it('ends browser sessions of the account with every session driver', function (): void {

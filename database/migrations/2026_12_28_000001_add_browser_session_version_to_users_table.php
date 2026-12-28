@@ -11,7 +11,7 @@ return new class extends Migration
 {
     public function up(): void
     {
-        // Externa 1.6 adds the same column in an earlier migration.
+        // Shared with Externa 1.5.19 under this name: a database that ran it keeps the column and its rollback.
         if (Schema::hasColumn('users', 'browser_session_version')) {
             return;
         }
