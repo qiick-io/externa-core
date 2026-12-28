@@ -1,3 +1,4 @@
+import { router } from '@inertiajs/react';
 import { useCallback, useLayoutEffect, useRef, useState } from 'react';
 import { qrCode, recoveryCodes, secretKey } from '@/routes/two-factor';
 import type { TwoFactorSecretKey, TwoFactorSetupData } from '@/types';
@@ -27,6 +28,15 @@ const fetchJson = async <T>(url: string): Promise<T> => {
             'X-Requested-With': 'XMLHttpRequest',
         },
     });
+
+    if (response.status === 423) {
+        // Managing a confirmed authenticator needs a fresh code or passkey first.
+        const { redirect } = (await response.json()) as { redirect?: string };
+
+        if (redirect) {
+            router.visit(redirect);
+        }
+    }
 
     if (!response.ok) {
         throw new Error(`Failed to fetch: ${response.status}`);

@@ -9,6 +9,19 @@ Version source of truth: `composer.json` `version` (mirrored in `package.json`).
 
 ## [Unreleased]
 
+## [1.5.19] - 2026-12-28
+
+### Security
+
+- **Managing the authenticator app.** Turning off two-factor authentication and showing the QR code, the setup key or the recovery codes of a confirmed authenticator app now need the password and a current code from the app, or a passkey, from the last five minutes. Before, a password confirmation from the last three hours was enough, so someone holding a signed-in browser and its saved password could turn the second factor off or copy it. Setting up a first authenticator app still needs only the password (GHSA-h487-5gvg-jwx5).
+- **Own password in user administration.** User administration no longer changes the password of the signed-in administrator, also not through the assistant. Change your own password in **Settings → Security**, which asks for the current password (GHSA-h487-5gvg-jwx5).
+
+### Upgrade notes
+
+- No schema, configuration or dependency changes. See [the upgrade guide](UPGRADING.md#1519).
+
+[1.5.19]: https://github.com/qiick-io/externa-core/compare/v1.5.18...v1.5.19
+
 ## [1.5.18] - 2026-12-25
 
 ### Security

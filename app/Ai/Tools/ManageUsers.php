@@ -257,6 +257,11 @@ class ManageUsers implements Approvable, ClassifiesToolActionsContract, Tool
         }
 
         if ($request->filled('password')) {
+            // Own password changes go through the account settings, which ask for the current password.
+            if ($user->is(auth()->user())) {
+                return 'Error: Change your own password in Settings → Security.';
+            }
+
             $password = (string) $request->string('password');
             $passwordError = $this->validatePassword($password);
 

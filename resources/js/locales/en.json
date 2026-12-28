@@ -341,6 +341,7 @@
         "confirmPassword": {
             "title": "Confirm your password",
             "description": "This is a secure area of the application. Please confirm your password before continuing.",
+            "codeDescription": "Enter your password and a code from your authenticator app, or confirm with a passkey.",
             "head": "Confirm password",
             "submit": "Confirm password",
             "passkey": "Confirm with passkey",
@@ -2832,6 +2833,7 @@
             "emailHint": "Use a valid email address, for example",
             "username": "Username",
             "newPasswordOptional": "New password (optional)",
+            "ownPasswordHint": "Change your own password in Settings → Security.",
             "selectAtLeastOneRole": "Select at least one role",
             "selectRoles": "Select roles…",
             "groupsHint": "Group roles are unioned with direct roles for admin permissions and collection/file access.",

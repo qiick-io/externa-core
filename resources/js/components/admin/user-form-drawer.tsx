@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { RoleMultiSelect } from '@/components/admin/role-multi-select';
 import { UserGroupMultiSelect } from '@/components/admin/user-group-multi-select';
 import PasswordInput from '@/components/password-input';
+import TextLink from '@/components/text-link';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import {
@@ -24,6 +25,7 @@ import {
 import { Input } from '@/components/ui/input';
 import { useRegisterUnsavedChanges } from '@/hooks/use-unsaved-changes';
 import { STRING_LIMITS } from '@/lib/string-limits';
+import { edit as editSecurity } from '@/routes/security';
 import users from '@/routes/users';
 import type { AdminUserRow } from '@/types/admin';
 
@@ -61,8 +63,10 @@ export function UserFormDrawer({
 }: UserFormDrawerProps) {
     const { t } = useTranslation();
     const form = useForm({ ...EMPTY_USER_FORM });
-    const { projectSettings } = usePage().props;
+    const { auth, projectSettings } = usePage().props;
     const isCreate = editing === null;
+    // Own password changes go through Settings → Security, which asks for the current one.
+    const isSelf = editing !== null && editing.id === auth.user?.id;
     const roleIsRequired = isCreate;
 
     useRegisterUnsavedChanges({
@@ -290,46 +294,59 @@ export function UserFormDrawer({
                             </FieldError>
                         </Field>
 
-                        <Field
-                            data-invalid={
-                                form.errors.password ? true : undefined
-                            }
-                        >
-                            <FieldLabel htmlFor="user_password">
-                                {editing
-                                    ? t('users.form.newPasswordOptional')
-                                    : `${t('common.password')} *`}
-                            </FieldLabel>
-                            <PasswordInput
-                                id="user_password"
-                                value={form.data.password}
-                                onChange={(e) =>
-                                    form.setData('password', e.target.value)
-                                }
-                                required={isCreate}
-                                disabled={readOnly}
-                                autoComplete="new-password"
-                                showGenerateButton={isCreate}
-                                generateLabel={t('passwordInput.generate')}
-                                onGenerated={(password) =>
-                                    form.setData('password', password)
-                                }
-                                showStrength={isCreate}
-                                strengthPolicy={projectSettings.passwordPolicy}
-                                strengthId="user_password_strength"
-                                aria-invalid={
+                        {isSelf ? (
+                            <Field>
+                                <FieldLabel>{t('common.password')}</FieldLabel>
+                                <FieldDescription>
+                                    <TextLink href={editSecurity()}>
+                                        {t('users.form.ownPasswordHint')}
+                                    </TextLink>
+                                </FieldDescription>
+                            </Field>
+                        ) : (
+                            <Field
+                                data-invalid={
                                     form.errors.password ? true : undefined
                                 }
-                                aria-describedby={
-                                    form.errors.password
-                                        ? 'user-password-error user_password_strength'
-                                        : 'user_password_strength'
-                                }
-                            />
-                            <FieldError id="user-password-error">
-                                {form.errors.password}
-                            </FieldError>
-                        </Field>
+                            >
+                                <FieldLabel htmlFor="user_password">
+                                    {editing
+                                        ? t('users.form.newPasswordOptional')
+                                        : `${t('common.password')} *`}
+                                </FieldLabel>
+                                <PasswordInput
+                                    id="user_password"
+                                    value={form.data.password}
+                                    onChange={(e) =>
+                                        form.setData('password', e.target.value)
+                                    }
+                                    required={isCreate}
+                                    disabled={readOnly}
+                                    autoComplete="new-password"
+                                    showGenerateButton={isCreate}
+                                    generateLabel={t('passwordInput.generate')}
+                                    onGenerated={(password) =>
+                                        form.setData('password', password)
+                                    }
+                                    showStrength={isCreate}
+                                    strengthPolicy={
+                                        projectSettings.passwordPolicy
+                                    }
+                                    strengthId="user_password_strength"
+                                    aria-invalid={
+                                        form.errors.password ? true : undefined
+                                    }
+                                    aria-describedby={
+                                        form.errors.password
+                                            ? 'user-password-error user_password_strength'
+                                            : 'user_password_strength'
+                                    }
+                                />
+                                <FieldError id="user-password-error">
+                                    {form.errors.password}
+                                </FieldError>
+                            </Field>
+                        )}
 
                         <Field orientation="horizontal">
                             <Checkbox

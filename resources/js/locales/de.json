@@ -341,6 +341,7 @@
         "confirmPassword": {
             "title": "Passwort bestätigen",
             "description": "Dies ist ein geschützter Bereich. Bitte bestätigen Sie Ihr Passwort, um fortzufahren.",
+            "codeDescription": "Geben Sie Ihr Passwort und einen Code aus Ihrer Authentifizierungs-App ein oder bestätigen Sie mit einem Passkey.",
             "head": "Passwort bestätigen",
             "submit": "Passwort bestätigen",
             "passkey": "Mit Passkey bestätigen",
@@ -2832,6 +2833,7 @@
             "emailHint": "Verwenden Sie eine gültige E-Mail-Adresse, zum Beispiel",
             "username": "Benutzername",
             "newPasswordOptional": "Neues Passwort (optional)",
+            "ownPasswordHint": "Ändern Sie Ihr eigenes Passwort unter Einstellungen → Sicherheit.",
             "selectAtLeastOneRole": "Mindestens eine Rolle auswählen",
             "selectRoles": "Rollen auswählen…",
             "groupsHint": "Gruppenrollen werden für Admin-Berechtigungen und Sammlungs-/Dateizugriff mit den direkten Rollen vereint.",

@@ -3,6 +3,19 @@
 Operator notes that do not belong in the Keep a Changelog file. Each release that needs an
 extra warning gets a short section here; the full upgrade steps stay in `CHANGELOG.md`.
 
+## 1.5.19
+
+This patch makes no schema, configuration or dependency changes. From 1.5.18, deploy it, run `php artisan externa:upgrade --force` as usual and restart the queue workers.
+
+**Authenticator app (GHSA-h487-5gvg-jwx5).** People with a confirmed authenticator app confirm once more before they turn it off, show its QR code or setup key, or show or renew their recovery codes: with their password and a current code from the app, or with a passkey. The confirmation lasts five minutes. Setting up a first authenticator app does not change. Someone who lost the phone with the app and has no passkey signs in with a recovery code; an operator then turns two-factor authentication off for that account in `php artisan tinker`, and the person sets it up again:
+
+```php
+App\Models\User::query()->where('email', 'person@example.com')->firstOrFail()
+    ->forceFill(['two_factor_secret' => null, 'two_factor_recovery_codes' => null, 'two_factor_confirmed_at' => null])->save();
+```
+
+**Own password (GHSA-h487-5gvg-jwx5).** The user form in the administration no longer shows the password field for your own account, and the server and the assistant refuse it there. Change your own password in **Settings → Security**.
+
 ## 1.5.18
 
 This patch makes no schema, configuration or dependency changes. From 1.5.17, deploy it, run `php artisan externa:upgrade --force` as usual and restart the queue workers.

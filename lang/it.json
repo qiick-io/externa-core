@@ -262,5 +262,7 @@
     "Select a role within your own access.": "Seleziona un ruolo entro i tuoi diritti di accesso.",
     "Select your own account as the key owner.": "Seleziona il tuo account come proprietario della chiave.",
     "Unauthenticated.": "Autenticazione richiesta.",
-    "You can only grant access within your own permissions.": "Puoi concedere accessi solo entro le tue autorizzazioni."
+    "You can only grant access within your own permissions.": "Puoi concedere accessi solo entro le tue autorizzazioni.",
+    "Change your own password in Settings → Security.": "Cambia la tua password in Impostazioni → Sicurezza.",
+    "Confirm with your authenticator app or a passkey.": "Conferma con l'app di autenticazione o con una passkey."
 }

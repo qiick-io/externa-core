@@ -341,6 +341,7 @@
         "confirmPassword": {
             "title": "Conferma la password",
             "description": "Questa è un'area protetta dell'applicazione. Conferma la password per continuare.",
+            "codeDescription": "Inserisci la password e un codice dell'app di autenticazione, oppure conferma con una passkey.",
             "head": "Conferma password",
             "submit": "Conferma password",
             "passkey": "Conferma con passkey",
@@ -2832,6 +2833,7 @@
             "emailHint": "Usa un indirizzo email valido, ad esempio",
             "username": "Nome utente",
             "newPasswordOptional": "Nuova password (facoltativa)",
+            "ownPasswordHint": "Cambia la tua password in Impostazioni → Sicurezza.",
             "selectAtLeastOneRole": "Seleziona almeno un ruolo",
             "selectRoles": "Seleziona ruoli…",
             "groupsHint": "I ruoli dei gruppi si sommano ai ruoli diretti per i permessi di amministrazione e l’accesso a collezioni/file.",

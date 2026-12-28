@@ -27,6 +27,7 @@ use App\Http\Controllers\Settings\ProjectLocalizationSettingsController;
 use App\Http\Controllers\Settings\ProjectSecuritySettingsController;
 use App\Http\Controllers\Settings\ProjectSettingsController;
 use App\Http\Controllers\Settings\SecurityController;
+use App\Http\Controllers\Settings\TwoFactorConfirmationController;
 use App\Http\Middleware\GuardAccessMutationMiddleware;
 use App\Http\Middleware\RequireSensitiveConfirmationMiddleware;
 use Illuminate\Support\Facades\Route;
@@ -45,6 +46,12 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::delete('settings/profile', [ProfileController::class, 'destroy'])->name('profile.destroy');
 
     Route::get('settings/security', [SecurityController::class, 'edit'])->name('security.edit');
+
+    Route::get('settings/security/confirm-two-factor', [TwoFactorConfirmationController::class, 'show'])
+        ->name('two-factor-confirmation.show');
+    Route::post('settings/security/confirm-two-factor', [TwoFactorConfirmationController::class, 'store'])
+        ->middleware('throttle:6,1')
+        ->name('two-factor-confirmation.store');
 
     // Password confirmation returns to this URL with GET. Linking still starts on POST.
     Route::get('settings/security/sso-link', fn () => to_route('security.edit'));

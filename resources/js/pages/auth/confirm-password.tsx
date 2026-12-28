@@ -12,14 +12,18 @@ import {
     FieldLabel,
     FieldSeparator,
 } from '@/components/ui/field';
+import { Input } from '@/components/ui/input';
 import { Spinner } from '@/components/ui/spinner';
 import AuthLayout from '@/layouts/auth-layout';
 import { confirm, confirmOptions } from '@/routes/passkey';
 import { store } from '@/routes/password/confirm';
+import { store as storeWithCode } from '@/routes/two-factor-confirmation';
 
 type Props = {
     canManagePasskeys?: boolean;
     hasPasskeys?: boolean;
+    /** Managing the authenticator also needs a current code (or a passkey). */
+    requiresCode?: boolean;
 };
 
 /**
@@ -32,6 +36,7 @@ type Props = {
 export default function ConfirmPassword({
     canManagePasskeys = false,
     hasPasskeys = false,
+    requiresCode = false,
 }: Props) {
     const { t } = useTranslation();
 
@@ -69,11 +74,19 @@ export default function ConfirmPassword({
     return (
         <AuthLayout
             title={t('auth.confirmPassword.title')}
-            description={t('auth.confirmPassword.description')}
+            description={t(
+                requiresCode
+                    ? 'auth.confirmPassword.codeDescription'
+                    : 'auth.confirmPassword.description',
+            )}
         >
             <Head title={t('auth.confirmPassword.head')} />
 
-            <Form {...store.form()} resetOnSuccess={['password']} noValidate>
+            <Form
+                {...(requiresCode ? storeWithCode.form() : store.form())}
+                resetOnSuccess={['password', 'code']}
+                noValidate
+            >
                 {({ processing, errors }) => (
                     <FieldGroup className="gap-6">
                         <Field
@@ -102,6 +115,32 @@ export default function ConfirmPassword({
                                 {errors.password}
                             </FieldError>
                         </Field>
+
+                        {requiresCode && (
+                            <Field
+                                data-invalid={errors.code ? true : undefined}
+                            >
+                                <FieldLabel htmlFor="code">
+                                    {t('auth.twoFactorChallenge.authTitle')}
+                                </FieldLabel>
+                                <Input
+                                    id="code"
+                                    name="code"
+                                    inputMode="numeric"
+                                    autoComplete="one-time-code"
+                                    required
+                                    aria-invalid={
+                                        errors.code ? true : undefined
+                                    }
+                                    aria-describedby={
+                                        errors.code ? 'code-error' : undefined
+                                    }
+                                />
+                                <FieldError id="code-error">
+                                    {errors.code}
+                                </FieldError>
+                            </Field>
+                        )}
 
                         <div className="flex items-center">
                             <Button
