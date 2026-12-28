@@ -3158,6 +3158,7 @@
             "emailHint": "Use a valid email address, for example",
             "username": "Username",
             "newPasswordOptional": "New password (optional)",
+            "ownPasswordHint": "Change your own password in Settings → Security.",
             "selectAtLeastOneRole": "Select at least one role",
             "selectRoles": "Select roles…",
             "groupsHint": "Group roles are unioned with direct roles for admin permissions and collection/file access.",

@@ -3212,6 +3212,7 @@
             "emailHint": "Usa un indirizzo email valido, ad esempio",
             "username": "Nome utente",
             "newPasswordOptional": "Nuova password (facoltativa)",
+            "ownPasswordHint": "Cambia la tua password in Impostazioni → Sicurezza.",
             "selectAtLeastOneRole": "Seleziona almeno un ruolo",
             "selectRoles": "Seleziona ruoli…",
             "groupsHint": "I ruoli dei gruppi si sommano ai ruoli diretti per i permessi di amministrazione e l’accesso a collezioni/file.",

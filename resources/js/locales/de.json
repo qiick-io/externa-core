@@ -3158,6 +3158,7 @@
             "emailHint": "Verwenden Sie eine gültige E-Mail-Adresse, zum Beispiel",
             "username": "Benutzername",
             "newPasswordOptional": "Neues Passwort (optional)",
+            "ownPasswordHint": "Ändern Sie Ihr eigenes Passwort unter Einstellungen → Sicherheit.",
             "selectAtLeastOneRole": "Mindestens eine Rolle auswählen",
             "selectRoles": "Rollen auswählen…",
             "groupsHint": "Gruppenrollen werden für Admin-Berechtigungen und Sammlungs-/Dateizugriff mit den direkten Rollen vereint.",

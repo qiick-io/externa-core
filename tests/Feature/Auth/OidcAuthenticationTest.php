@@ -38,6 +38,7 @@ use Illuminate\Testing\TestResponse;
 use Inertia\Testing\AssertableInertia;
 use Laravel\Ai\Tools\Request;
 use Laravel\Fortify\Features;
+use PragmaRX\Google2FA\Google2FA;
 use Qiick\Oidc\Data\AuthenticatedIdentityData;
 use Qiick\Oidc\Enums\LoginRefusalReasonEnum;
 use Qiick\Oidc\Exceptions\LoginRefusedException;
@@ -1188,14 +1189,26 @@ it('refuses to disable the last break-glass admin 2FA while SSO-only is active',
     $this->skipUnlessFortifyFeature(Features::twoFactorAuthentication());
 
     enableOidc(['oidc_only' => true]);
+    $secret = (new Google2FA)->generateSecretKey();
     $breakGlass = User::factory()->withTwoFactor()->create([
         'email' => 'last-breakglass@example.com',
+        'two_factor_secret' => encrypt($secret),
     ]);
     $breakGlass->assignRole(RoleEnum::SuperAdmin->value);
 
-    $this->actingAs($breakGlass)
-        ->withSession(['auth.password_confirmed_at' => time()])
-        ->delete(route('two-factor.disable'))
+    // Turning the authenticator off needs the password plus a code, not the password alone.
+    $this->confirmSensitiveRequests(false);
+    $this->actingAs($breakGlass)->withSession([Auth::guard('web')->getName() => $breakGlass->id, 'auth.password_confirmed_at' => time()]);
+    $challenge = $this->deleteJson(route('two-factor.disable'))->assertStatus(423);
+    $cookie = $challenge->getCookie(config()->string('session.cookie'), false);
+    $this->withCredentials()->withUnencryptedCookie($cookie->getName(), $cookie->getValue());
+    $attempt = $this->postJson(route('access.step-up.begin'), ['context' => $challenge->json('context'), 'method' => 'password_and_totp'])
+        ->assertOk()->json('attempt');
+    $proof = $this->postJson(route('access.step-up.verify'), [
+        'attempt' => $attempt, 'password' => 'password', 'code' => (new Google2FA)->getCurrentOtp($secret),
+    ])->assertOk()->json('proof');
+
+    $this->delete(route('two-factor.disable'), [], ['X-Identity-Confirmation' => $proof])
         ->assertSessionHasErrors('email');
 
     expect($breakGlass->fresh()->hasEnabledTwoFactorAuthentication())->toBeTrue();

@@ -35,8 +35,18 @@ final class SensitiveIdentityActionService
         'permissions.store', 'permissions.update', 'permissions.destroy', 'permissions.sync',
         'profile.update', 'profile.destroy', 'project.security.update', 'project.integrations.update', 'project.integrations.mcp-oauth.update',
         'roles.store', 'roles.update', 'roles.duplicate', 'roles.destroy', 'roles.bulk-actions',
+        ...self::AUTHENTICATOR_ROUTES,
         'users.store', 'users.update', 'users.destroy', 'users.restore', 'users.force-delete', 'users.bulk-actions',
     ];
+
+    /** Managing a confirmed authenticator. Enrolling a first one stays behind the page confirmation. */
+    public const array AUTHENTICATOR_ROUTES = [
+        'two-factor.disable', 'two-factor.qr-code', 'two-factor.secret-key',
+        'two-factor.recovery-codes', 'two-factor.regenerate-recovery-codes',
+    ];
+
+    /** Set when this session confirms a new authenticator with a code, so its recovery codes show at once. */
+    public const string AUTHENTICATOR_CONFIRMED_AT = 'identity_confirmation.authenticator_confirmed_at';
 
     private const string SESSION_KEY = 'identity_confirmation.actions';
 
@@ -76,6 +86,14 @@ final class SensitiveIdentityActionService
             return null;
         }
 
+        if (in_array($name, self::AUTHENTICATOR_ROUTES, true)) {
+            $confirmedAt = (int) $request->session()->get(self::AUTHENTICATOR_CONFIRMED_AT, 0);
+            if ($user->two_factor_confirmed_at === null
+                || ($name === 'two-factor.recovery-codes' && now()->unix() - $confirmedAt <= StepUpService::FRESHNESS)) {
+                return null;
+            }
+        }
+
         $target = $route->parameter('user');
         $isCredentialChange = in_array($name, ['profile.update', 'profile.destroy', 'passport.authorizations.approve'], true)
             || ($name === 'users.update' && ($request->filled('password')
@@ -85,7 +103,11 @@ final class SensitiveIdentityActionService
         return new StepUpActionData(
             purpose: $name,
             fingerprint: hash_hmac('sha256', serialize([$name, $user->id, $parameters, $request->except('_token')]), Crypt::getKey()),
-            requirement: $isCredentialChange ? StepUpRequirementEnum::StrongOrPasswordOnly : StepUpRequirementEnum::Recent,
+            requirement: match (true) {
+                in_array($name, self::AUTHENTICATOR_ROUTES, true) => StepUpRequirementEnum::Strong,
+                $isCredentialChange => StepUpRequirementEnum::StrongOrPasswordOnly,
+                default => StepUpRequirementEnum::Recent,
+            },
             requiresSingleUse: ! $request->isMethodSafe(),
         );
     }

@@ -1,5 +1,6 @@
 import { useCallback, useLayoutEffect, useRef, useState } from 'react';
 import { qrCode, recoveryCodes, secretKey } from '@/routes/two-factor';
+import { identityFetch } from '@/lib/identity-confirmation';
 import type { TwoFactorSecretKey, TwoFactorSetupData } from '@/types';
 
 export type UseTwoFactorAuthReturn = {
@@ -19,8 +20,9 @@ export type UseTwoFactorAuthReturn = {
 /** Maximum length for TOTP one-time password input fields. */
 export const OTP_MAX_LENGTH = 6;
 
+// Managing a confirmed authenticator opens the shared identity confirmation first.
 const fetchJson = async <T>(url: string): Promise<T> => {
-    const response = await fetch(url, {
+    const response = await identityFetch(url, {
         credentials: 'same-origin',
         headers: {
             Accept: 'application/json',
