@@ -202,11 +202,11 @@ class UpgradeCommand extends Command
     {
         $output = new BufferedOutput;
         // An OutputStyle is used as it is, so the report reaches the buffer also under a console test.
-        $this->runCommand('audit:verify', ['--json' => true], new OutputStyle(new ArrayInput([]), $output));
+        $verifyExitCode = $this->runCommand('audit:verify', ['--json' => true], new OutputStyle(new ArrayInput([]), $output));
         $report = $this->verifyReport($output->fetch());
 
-        if ($report === null) {
-            $this->error('audit:verify did not return a report. Run php artisan audit:verify and fix the problem it reports.');
+        if ($report === null || ! $this->reportMatchesExitCode($report, $verifyExitCode)) {
+            $this->error('audit:verify did not return a report that matches its exit code '.$verifyExitCode.'. Keep the application down, run php artisan audit:verify --json and fix the problem it reports.');
 
             return false;
         }
@@ -247,9 +247,11 @@ class UpgradeCommand extends Command
             $result = Process::path(base_path())->timeout(self::FOLLOW_UP_VERIFY_TIMEOUT_SECONDS)
                 ->env(UpgradeCacheWorkflow::clearChildEnvironment($targetEnvironment))->run($command);
             $report = $this->verifyReport($result->output());
+            $verifyExitCode = $result->exitCode();
         } catch (Throwable $failure) {
             // The upgrade itself finished: report the check that could not run instead of failing it.
             $report = null;
+            $verifyExitCode = null;
             report($failure);
         }
 
@@ -257,6 +259,11 @@ class UpgradeCommand extends Command
             $this->warn('The upgrade finished, but its activity log check could not run. Run php artisan audit:verify --json and complete any review step it lists.');
 
             return $exitCode;
+        }
+
+        // A crash or a signal can leave a report that does not say everything: check it again by hand.
+        if (! $this->reportMatchesExitCode($report, $verifyExitCode)) {
+            $this->warn('The upgrade finished, but audit:verify exited '.($verifyExitCode ?? 'without a code').', which does not match its report. Run php artisan audit:verify --json and complete any review step it lists.');
         }
 
         foreach ($report['breaks'] as $chain => $break) {
@@ -274,6 +281,18 @@ class UpgradeCommand extends Command
         }
 
         return $exitCode;
+    }
+
+    /**
+     * `audit:verify` exits 1 exactly when it reports a break or a gap awaiting review.
+     *
+     * @param  array{breaks: array<array-key, mixed>, reviews: array<array-key, mixed>}  $report
+     */
+    private function reportMatchesExitCode(array $report, ?int $exitCode): bool
+    {
+        $hasFindings = $report['breaks'] !== [] || $report['reviews'] !== [];
+
+        return $exitCode === ($hasFindings ? self::FAILURE : self::SUCCESS);
     }
 
     /** @return array{breaks: array<array-key, mixed>, reviews: array<array-key, mixed>}|null the report of `audit:verify --json` */

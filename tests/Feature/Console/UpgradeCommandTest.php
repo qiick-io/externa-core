@@ -168,6 +168,36 @@ it('finishes the upgrade with a warning when the follow-up verification cannot r
         ->assertSuccessful());
 });
 
+it('warns when the follow-up verification exit code contradicts its report', function (int $verifyExitCode, bool $hasReviews): void {
+    [$firstPosition] = AuditHistoryFixtures::upgradedChainWithPurgeHistory();
+    $organisationId = Organisation::query()->firstOrFail()->id;
+    $report = AuditHistoryFixtures::verifyReport();
+    if (! $hasReviews) {
+        $report['reviews'] = [];
+    }
+    $json = json_encode($report, JSON_THROW_ON_ERROR);
+
+    upgradeFromCachedConfiguration(fn () => Process::result($json, exitCode: $verifyExitCode), function (PendingCommand $command) use ($verifyExitCode, $hasReviews, $organisationId, $firstPosition): PendingCommand {
+        $command->expectsOutputToContain("audit:verify exited {$verifyExitCode}, which does not match its report")
+            ->expectsOutputToContain('Run php artisan audit:verify --json');
+
+        // Reviews in the report still get their step.
+        return ($hasReviews ? $command->expectsOutputToContain("acknowledgeHistoricalGaps('{$organisationId}', [{$firstPosition}], ''") : $command)
+            ->assertSuccessful();
+    });
+})->with([
+    'a failure without findings' => [1, false],
+    'success with reviews' => [0, true],
+    'a crash after reviews' => [255, true],
+]);
+
+it('warns when the follow-up verification is stopped by a signal', function (): void {
+    // SIGTERM: the process ends with 143 and no report.
+    upgradeFromCachedConfiguration(fn () => Process::result('', exitCode: 143), fn (PendingCommand $command) => $command
+        ->expectsOutputToContain('Run php artisan audit:verify --json')
+        ->assertSuccessful());
+});
+
 it('fails when the follow-up verification finds a break, and still prints the review step', function (): void {
     [$firstPosition] = AuditHistoryFixtures::upgradedChainWithPurgeHistory();
     $organisationId = Organisation::query()->firstOrFail()->id;
