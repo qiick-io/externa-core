@@ -29,6 +29,12 @@ it('asks again for the renewed recovery codes after an earlier read confirmation
         for ($attempt = 0; $attempt < 100 && ! str_contains((string) parse_url($page->url(), PHP_URL_PATH), $path); $attempt++) {
             usleep(100_000);
         }
+        if (! str_contains((string) parse_url($page->url(), PHP_URL_PATH), $path)) {
+            // Diagnostics for CI, where the screenshot is not kept: what the page and the log show.
+            fwrite(STDERR, 'PAGE '.$page->url().' '.mb_substr(preg_replace('/\s+/', ' ', strip_tags($page->content())), 0, 1500).PHP_EOL);
+            $log = storage_path('logs/laravel.log');
+            fwrite(STDERR, 'LOG '.(is_file($log) ? mb_substr((string) file_get_contents($log), -3000) : 'none').PHP_EOL);
+        }
         $page->assertPathContains($path);
     };
 
@@ -55,6 +61,10 @@ it('asks again for the renewed recovery codes after an earlier read confirmation
     $page->click('View recovery codes')->assertSee('code-one')->click('Regenerate codes');
 
     // The renewed set is a new read: the earlier read confirmation does not show it.
+    for ($attempt = 0; $attempt < 50 && $user->fresh()->recoveryCodes() === ['code-one', 'code-two']; $attempt++) {
+        usleep(100_000);
+    }
+    fwrite(STDERR, 'RENEWED '.json_encode($user->fresh()->recoveryCodes() !== ['code-one', 'code-two']).PHP_EOL);
     $waitForPath($page, 'confirm-two-factor');
     $page->assertSee('Show the setup key, QR code or recovery codes of your authenticator app')
         ->assertNoJavaScriptErrors();
