@@ -36,6 +36,12 @@ class EnsureTwoFactorIsEnabledMiddleware
         'password.confirm',
         'password.confirmation',
         'password.confirm.store',
+        // The identity-confirmation dialog of the exempt routes above.
+        'access.step-up.begin',
+        'access.step-up.verify',
+        'access.step-up.callback',
+        'identity-confirmation.result',
+        'oidc.step-up',
         'two-factor.enable',
         'two-factor.confirm',
         'two-factor.disable',

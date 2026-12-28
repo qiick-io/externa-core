@@ -6,6 +6,7 @@ use App\Enums\PermissionEnum;
 use App\Enums\RoleEnum;
 use App\Models\User;
 use App\Services\Auth\IdentityConfirmationService;
+use App\Services\Settings\SettingsRepositoryService;
 use Database\Seeders\PermissionSeeder;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Support\Facades\Auth;
@@ -107,6 +108,29 @@ it('requires a fresh single-use confirmation for a password change', function (b
     'with an authenticator' => [true],
     'without a second factor' => [false],
 ]);
+
+it('lets an account that still has to enrol a factor confirm a password change', function (): void {
+    app(SettingsRepositoryService::class)->set(SettingsRepositoryService::SCOPE_PROJECT, 'project', 'two_factor_required', true);
+    $user = User::factory()->create();
+    $this->actingAs($user)->withSession([Auth::guard('web')->getName() => $user->id]);
+    $payload = [
+        'current_password' => 'password',
+        'password' => 'harbour clouds over the bay',
+        'password_confirmation' => 'harbour clouds over the bay',
+    ];
+    $challenge = $this->putJson(route('user-password.update'), $payload)->assertStatus(423);
+    $cookie = $challenge->getCookie(config()->string('session.cookie'), false);
+    $this->withCredentials()->withUnencryptedCookie($cookie->getName(), $cookie->getValue());
+
+    $attempt = $this->postJson(route('access.step-up.begin'), ['context' => $challenge->json('context'), 'method' => 'password'])
+        ->assertOk()->json('attempt');
+    $proof = $this->postJson(route('access.step-up.verify'), ['attempt' => $attempt, 'password' => 'password'])
+        ->assertOk()->json('proof');
+    $this->postJson(route('identity-confirmation.result'), ['attempt' => $attempt])->assertSuccessful();
+
+    $this->putJson(route('user-password.update'), $payload, ['X-Identity-Confirmation' => $proof])->assertRedirect();
+    expect(Hash::check('harbour clouds over the bay', $user->refresh()->password))->toBeTrue();
+});
 
 it('asks for confirmation before processing a sensitive configuration change', function (): void {
     $this->seed([PermissionSeeder::class, RoleSeeder::class]);
