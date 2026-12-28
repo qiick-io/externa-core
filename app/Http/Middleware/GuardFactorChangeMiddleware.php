@@ -20,7 +20,7 @@ final readonly class GuardFactorChangeMiddleware
     /** @var list<string> */
     public const array ROUTES = [
         'two-factor.enable', 'two-factor.confirm', 'two-factor.qr-code', 'two-factor.secret-key', 'two-factor.recovery-codes',
-        'passkey.registration-options', 'passkey.store',
+        'two-factor.disable', 'two-factor.regenerate-recovery-codes', 'passkey.registration-options', 'passkey.store',
     ];
 
     public function __construct(private SensitiveIdentityActionService $actions) {}
@@ -38,7 +38,10 @@ final readonly class GuardFactorChangeMiddleware
         // Fortify shows a pending secret to any password-confirmed browser. A passkey holder's stays with the
         // session whose strong confirmation started it.
         $isPending = $user->two_factor_secret !== null && $user->two_factor_confirmed_at === null;
-        abort_if($isPending && $hasPasskey && $request->routeIs('two-factor.confirm', 'two-factor.qr-code', 'two-factor.secret-key', 'two-factor.recovery-codes')
+        abort_if($isPending && $hasPasskey && $request->routeIs(
+            'two-factor.confirm', 'two-factor.qr-code', 'two-factor.secret-key', 'two-factor.recovery-codes',
+            'two-factor.disable', 'two-factor.regenerate-recovery-codes',
+        )
             && ! $this->actions->isPendingAuthenticatorOf($request, $user), 403);
 
         if ($request->routeIs('passkey.store') && $this->actions->passkeyReceipt($request, $user) !== null

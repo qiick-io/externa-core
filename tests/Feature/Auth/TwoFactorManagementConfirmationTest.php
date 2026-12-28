@@ -124,6 +124,10 @@ it('keeps a pending authenticator of a passkey holder to the session that starte
     $this->getJson(route('two-factor.recovery-codes'))->assertForbidden();
     $secret = decrypt($this->user->fresh()->two_factor_secret);
     $this->postJson(route('two-factor.confirm'), ['code' => (new Google2FA)->getCurrentOtp($secret)])->assertForbidden();
+    // Nor can it cancel the setup or renew its recovery codes.
+    $this->postJson(route('two-factor.regenerate-recovery-codes'))->assertForbidden();
+    $this->deleteJson(route('two-factor.disable'))->assertForbidden();
 
-    expect($this->user->fresh()->two_factor_confirmed_at)->toBeNull();
+    expect($this->user->fresh()->two_factor_confirmed_at)->toBeNull()
+        ->and(decrypt($this->user->fresh()->two_factor_secret))->toBe($secret);
 });

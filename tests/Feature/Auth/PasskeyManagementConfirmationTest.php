@@ -72,7 +72,9 @@ it('adds another passkey only within one strong confirmation', function (): void
     $this->postJson(route('passkey.store'), ['name' => 'Laptop'])->assertStatus(423);
 
     // A copy of the confirmed session cannot spend the same ceremony again.
-    $this->withSession($confirmedSession)->postJson(route('passkey.store'), ['name' => 'Laptop'])->assertStatus(423);
+    app('session.store')->replace($confirmedSession);
+    app('session.store')->save();
+    $this->postJson(route('passkey.store'), ['name' => 'Laptop'])->assertStatus(423);
 });
 
 it('keeps registering a first passkey possible with the password', function (): void {
@@ -81,4 +83,19 @@ it('keeps registering a first passkey possible with the password', function (): 
 
     $this->getJson(route('passkey.registration-options'))->assertOk();
     $this->postJson(route('passkey.store'), ['name' => 'Laptop'])->assertUnprocessable();
+});
+
+it('spends a passkey ceremony once, also where the default cache is local to each worker', function (): void {
+    config(['cache.default' => 'array']);
+    $proof = ($this->strongProof)($this->getJson(route('passkey.registration-options'))->assertStatus(423));
+    $this->getJson(route('passkey.registration-options'), ['X-Identity-Confirmation' => $proof])->assertOk();
+    $confirmedSession = app('session.store')->all();
+
+    $this->postJson(route('passkey.store'), ['name' => 'Laptop'])->assertUnprocessable();
+    // A copy of the confirmed session, sent to another worker that starts with an empty local cache.
+    app('cache')->store('array')->flush();
+    app('session.store')->replace($confirmedSession);
+    app('session.store')->save();
+
+    $this->postJson(route('passkey.store'), ['name' => 'Laptop'])->assertStatus(423);
 });

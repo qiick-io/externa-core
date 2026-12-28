@@ -6,6 +6,7 @@ namespace App\Services\Auth;
 
 use App\Models\User;
 use App\Services\Ai\AiToolRegistryService;
+use Illuminate\Contracts\Cache\Repository;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
@@ -174,16 +175,16 @@ final class SensitiveIdentityActionService
         return is_array($stored) && $stored['actor'] === $user->id && $stored['expires'] > now()->unix()
             && hash_equals($stored['factors'], $this->factorVersion($user))
             && hash_equals($stored['ceremony'], hash_hmac('sha256', serialize($request->session()->get('passkey.registration_options')), Crypt::getKey()))
-            && is_string($stored['id']) && ! Cache::has(self::spentKey($stored['id'])) ? $stored['id'] : null;
+            && is_string($stored['id']) && ! self::receipts()->has(self::spentKey($stored['id'])) ? $stored['id'] : null;
     }
 
-    /** Spend a receipt once, also against a copy of the session: the shared cache decides the single winner. */
+    /** Spend a receipt once, also against a copy of the session: the database decides the single winner. */
     public function spendPasskeyReceipt(Request $request, User $user): bool
     {
         $receipt = $this->passkeyReceipt($request, $user);
         $request->session()->forget(self::PASSKEY_RECEIPT);
 
-        return $receipt !== null && Cache::add(self::spentKey($receipt), true, StepUpService::FRESHNESS * 2);
+        return $receipt !== null && self::receipts()->add(self::spentKey($receipt), true, StepUpService::FRESHNESS * 2);
     }
 
     public function rememberPendingAuthenticator(Request $request, User $user): void
@@ -209,6 +210,12 @@ final class SensitiveIdentityActionService
             $user->id, $user->two_factor_secret, $user->two_factor_confirmed_at?->getTimestamp(),
             $user->passkeys()->orderBy('id')->pluck('id')->all(),
         ]), Crypt::getKey());
+    }
+
+    /** Every worker shares the database and its unique key makes add() atomic, whatever the default cache is. */
+    private static function receipts(): Repository
+    {
+        return Cache::store('database');
     }
 
     private static function spentKey(string $id): string
