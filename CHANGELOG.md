@@ -9,6 +9,18 @@ Version source of truth: `composer.json` `version` (mirrored in `package.json`).
 
 ## [Unreleased]
 
+## [1.5.20] - 2026-12-28
+
+### Security
+
+- Updated the development dependencies `cross-spawn` to 7.1.2 (GHSA-ghv9-86vm-4v8m, GHSA-m6qr-m48x-3xhh, GHSA-w3gc-668g-rf8f) and `ws` to 8.23.4 (GHSA-37g9-w4hg-h9qr).
+
+### Upgrade notes
+
+- Deploy the release and run `php artisan externa:upgrade --force` as usual. This patch needs no additional upgrade steps.
+
+[1.5.20]: https://github.com/qiick-io/externa-core/compare/v1.5.19...v1.5.20
+
 ## [1.5.19] - 2026-12-28
 
 ### Security
