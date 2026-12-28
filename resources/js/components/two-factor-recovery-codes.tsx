@@ -73,6 +73,7 @@ export default function TwoFactorRecoveryCodes({
             <CardContent>
                 <div className="flex flex-col gap-3 select-none sm:flex-row sm:items-center sm:justify-between">
                     <Button
+                        data-test="toggle-recovery-codes"
                         onClick={toggleCodesVisibility}
                         className="w-fit"
                         aria-expanded={codesAreVisible}
@@ -96,6 +97,7 @@ export default function TwoFactorRecoveryCodes({
                         >
                             {({ processing }) => (
                                 <Button
+                                    data-test="regenerate-recovery-codes"
                                     variant="secondary"
                                     type="submit"
                                     disabled={processing}
