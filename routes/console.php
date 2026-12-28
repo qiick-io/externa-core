@@ -26,6 +26,5 @@ Schedule::command('ai:run-sync-sources')->everyMinute()->withoutOverlapping()->o
 Schedule::command('collections:process-schedules')->everyMinute()->withoutOverlapping()->onOneServer();
 Schedule::command('collections:prune-revisions')->daily();
 Schedule::command('api-keys:notify-expiring')->daily()->onOneServer();
-// Factor confirmations live five minutes; expired and spent rows are kept for nothing.
-Schedule::call(fn () => FactorConfirmation::query()->where('expires_at', '<=', now())->delete())
-    ->name('factor-confirmations:prune')->hourly()->onOneServer();
+// Factor confirmations live five minutes; expired rows go in batches (MassPrunable, with --pretend).
+Schedule::command('model:prune', ['--model' => [FactorConfirmation::class]])->hourly()->withoutOverlapping()->onOneServer();

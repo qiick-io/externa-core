@@ -5,6 +5,7 @@ declare(strict_types=1);
 use App\Http\Middleware\RequireFactorConfirmationMiddleware;
 use App\Models\FactorConfirmation;
 use App\Models\User;
+use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Route;
@@ -196,12 +197,21 @@ it('keeps confirmations in their own table, so no cache can lose or revive them'
     $this->post(route('two-factor.regenerate-recovery-codes'))->assertRedirectContains(route('two-factor-confirmation.show'));
 });
 
-it('prunes expired factor confirmations on schedule', function (): void {
-    ($this->confirm)($this->getJson(route('two-factor.recovery-codes')));
-    expect(FactorConfirmation::query()->count())->toBe(1);
-
+it('prunes expired factor confirmations in batches, on one server, with a dry run', function (): void {
+    FactorConfirmation::issue($this->user, 'read', 'factors', null, RequireFactorConfirmationMiddleware::MAX_AGE_SECONDS);
+    FactorConfirmation::issue($this->user, 'read', 'factors', null, RequireFactorConfirmationMiddleware::MAX_AGE_SECONDS);
     $this->travel(RequireFactorConfirmationMiddleware::MAX_AGE_SECONDS + 1)->seconds();
-    $this->artisan('schedule:test', ['--name' => 'factor-confirmations:prune'])->assertSuccessful();
+    FactorConfirmation::issue($this->user, 'read', 'factors', null, RequireFactorConfirmationMiddleware::MAX_AGE_SECONDS);
 
-    expect(FactorConfirmation::query()->count())->toBe(0);
+    $this->artisan('model:prune', ['--model' => [FactorConfirmation::class], '--pretend' => true])->assertSuccessful();
+    expect(FactorConfirmation::query()->count())->toBe(3);
+    $this->artisan('model:prune', ['--model' => [FactorConfirmation::class], '--chunk' => 1])->assertSuccessful();
+
+    // The live confirmation stays.
+    expect(FactorConfirmation::query()->count())->toBe(1);
+    $event = collect(app(Schedule::class)->events())->first(fn ($event): bool => str_contains((string) $event->command, 'model:prune')
+        && str_contains((string) $event->command, 'FactorConfirmation'));
+    expect($event)->not->toBeNull()
+        ->and($event->onOneServer)->toBeTrue()
+        ->and($event->withoutOverlapping)->toBeTrue();
 });

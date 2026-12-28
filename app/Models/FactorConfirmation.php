@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\MassPrunable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Str;
 
@@ -16,6 +18,9 @@ use Illuminate\Support\Str;
  */
 final class FactorConfirmation extends Model
 {
+    // model:prune deletes expired rows in batches of --chunk (default 1000) and has --pretend.
+    use MassPrunable;
+
     public $incrementing = false;
 
     public $timestamps = false;
@@ -60,6 +65,12 @@ final class FactorConfirmation extends Model
             ->when($binding !== null, fn ($rows) => $rows->where('binding', $binding), fn ($rows) => $rows->whereNull('binding'));
 
         return $shouldConsume ? $query->update(['consumed_at' => now()]) === 1 : $query->exists();
+    }
+
+    /** @return Builder<self> */
+    public function prunable(): Builder
+    {
+        return self::query()->where('expires_at', '<=', now());
     }
 
     /** @return array<string, string> */
