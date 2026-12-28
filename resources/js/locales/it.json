@@ -343,6 +343,14 @@
             "description": "Questa è un'area protetta dell'applicazione. Conferma la password per continuare.",
             "codeDescription": "Inserisci la password e un codice dell'app di autenticazione, oppure conferma con una passkey.",
             "passkeyOnlyDescription": "Conferma questa modifica con una delle tue passkey.",
+            "operations": {
+                "read": "Mostrare la chiave di configurazione, il codice QR o i codici di recupero dell'app di autenticazione",
+                "disable": "Disattivare l'app di autenticazione",
+                "regenerate": "Rinnovare i codici di recupero",
+                "enable": "Aggiungere un'app di autenticazione",
+                "addPasskey": "Aggiungere una passkey",
+                "removePasskey": "Rimuovere la passkey «{{name}}»"
+            },
             "head": "Conferma password",
             "submit": "Conferma password",
             "passkey": "Conferma con passkey",

@@ -343,6 +343,14 @@
             "description": "This is a secure area of the application. Please confirm your password before continuing.",
             "codeDescription": "Enter your password and a code from your authenticator app, or confirm with a passkey.",
             "passkeyOnlyDescription": "Confirm this change with one of your passkeys.",
+            "operations": {
+                "read": "Show the setup key, QR code or recovery codes of your authenticator app",
+                "disable": "Turn off your authenticator app",
+                "regenerate": "Renew your recovery codes",
+                "enable": "Add an authenticator app",
+                "addPasskey": "Add a passkey",
+                "removePasskey": "Remove the passkey “{{name}}”"
+            },
             "head": "Confirm password",
             "submit": "Confirm password",
             "passkey": "Confirm with passkey",

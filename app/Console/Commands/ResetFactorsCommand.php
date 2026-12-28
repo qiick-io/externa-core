@@ -6,8 +6,10 @@ namespace App\Console\Commands;
 
 use App\Models\User;
 use Illuminate\Console\Command;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use RuntimeException;
 
 /**
  * Restores access for a person who lost every second factor. Recovery codes only sign in, so an
@@ -18,6 +20,7 @@ final class ResetFactorsCommand extends Command
     protected $signature = 'externa:reset-factors
         {email : Email of the account whose authenticator app, passkeys and password are reset}
         {--reason= : How the identity was verified, recorded in the activity log}
+        {--operator= : Who runs this and the incident or ticket that authorises it, recorded in the activity log}
         {--dry-run : Show the factors without removing them}
         {--force : Skip the confirmation prompt}';
 
@@ -40,8 +43,9 @@ final class ResetFactorsCommand extends Command
         }
 
         $reason = trim((string) $this->option('reason'));
-        if ($reason === '') {
-            $this->error('Pass --reason with how you verified the identity of the account owner.');
+        $operator = trim((string) $this->option('operator'));
+        if ($reason === '' || $operator === '') {
+            $this->error('Pass --reason with how you verified the identity of the account owner, and --operator with who you are and the ticket.');
 
             return self::FAILURE;
         }
@@ -50,7 +54,7 @@ final class ResetFactorsCommand extends Command
             return self::FAILURE;
         }
 
-        DB::transaction(function () use ($user, $reason, $passkeys): void {
+        DB::transaction(function () use ($user, $reason, $operator, $passkeys): void {
             $locked = User::query()->lockForUpdate()->findOrFail($user->id);
             $hadTotp = $locked->two_factor_confirmed_at !== null;
             $locked->passkeys()->delete();
@@ -58,9 +62,11 @@ final class ResetFactorsCommand extends Command
                 'two_factor_secret' => null,
                 'two_factor_recovery_codes' => null,
                 'two_factor_confirmed_at' => null,
-                // A new password hash ends every browser session through auth.session, whatever the driver.
+                // The old password may be what was compromised: the person sets a new one with Forgot password.
                 'password' => Str::random(64),
                 'remember_token' => Str::random(60),
+                // Ends every browser session of the account, whatever the session driver.
+                'browser_session_version' => Str::uuid()->toString(),
             ])->save();
 
             if (config('session.driver') === 'database') {
@@ -68,12 +74,21 @@ final class ResetFactorsCommand extends Command
                     ->where('user_id', $locked->id)->delete();
             }
 
-            activity()
+            // Written even where the activity log is switched off: no reset without its record.
+            $entry = activity()
+                ->enableLogging()
                 ->useLog('auth')
                 ->performedOn($locked)
                 ->event('second_factors_reset')
-                ->withProperties(['source' => 'cli', 'reason' => $reason, 'had_authenticator' => $hadTotp, 'passkeys' => $passkeys])
+                ->withProperties([
+                    'source' => 'cli', 'reason' => $reason, 'operator' => $operator,
+                    'os_user' => get_current_user(), 'host' => gethostname(),
+                    'had_authenticator' => $hadTotp, 'passkeys' => $passkeys,
+                ])
                 ->log('Second factors reset by an operator');
+            if (! $entry instanceof Model || ! $entry->exists) {
+                throw new RuntimeException('The activity log did not record the reset; nothing was changed.');
+            }
         });
 
         $this->info('Factors removed. The person sets a new password with Forgot password and then sets up a factor again.');

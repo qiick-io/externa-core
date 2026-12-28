@@ -78,8 +78,9 @@ class FortifyServiceProvider extends ServiceProvider
             }
         });
         Event::listen(PasskeyVerified::class, static function (PasskeyVerified $event): void {
+            // Only a confirmation started from a challenge page counts, and only for that page's change.
             if (request()->routeIs('passkey.confirm') && request()->hasSession() && $event->user instanceof User) {
-                RequireFactorConfirmationMiddleware::confirm(request(), $event->user);
+                RequireFactorConfirmationMiddleware::confirm(request(), $event->user, request()->input('challenge'));
             }
         });
     }

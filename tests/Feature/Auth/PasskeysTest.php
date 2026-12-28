@@ -74,8 +74,11 @@ test('authenticated user can delete their own passkey', function () {
     ]);
     $this->actingAs($user)->withSession(['auth.password_confirmed_at' => time()]);
 
-    $this->delete(route('passkey.destroy', $passkey))->assertRedirect(route('two-factor-confirmation.show'));
-    $this->post(route('two-factor-confirmation.store'), ['password' => 'password', 'code' => (new Google2FA)->getCurrentOtp($secret)]);
+    $challenge = $this->delete(route('passkey.destroy', $passkey))->assertRedirectContains(route('two-factor-confirmation.show'));
+    parse_str((string) parse_url((string) $challenge->headers->get('Location'), PHP_URL_QUERY), $query);
+    $this->post(route('two-factor-confirmation.store'), [
+        'challenge' => $query['challenge'], 'password' => 'password', 'code' => (new Google2FA)->getCurrentOtp($secret),
+    ]);
     $this->delete(route('passkey.destroy', $passkey))->assertRedirect();
 
     expect(Passkey::query()->whereKey($passkey->id)->exists())->toBeFalse();

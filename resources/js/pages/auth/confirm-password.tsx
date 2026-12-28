@@ -26,6 +26,10 @@ type Props = {
     requiresCode?: boolean;
     /** No authenticator app: only a passkey confirms the change. */
     isPasskeyOnly?: boolean;
+    /** The one change this confirmation is for, shown to the person. */
+    challenge?: string;
+    operation?: string;
+    passkeyName?: string | null;
 };
 
 /**
@@ -40,6 +44,9 @@ export default function ConfirmPassword({
     hasPasskeys = false,
     requiresCode = false,
     isPasskeyOnly = false,
+    challenge,
+    operation,
+    passkeyName,
 }: Props) {
     const { t } = useTranslation();
 
@@ -55,7 +62,9 @@ export default function ConfirmPassword({
         autofill: false,
         routes: {
             options: confirmOptions.url(),
-            submit: confirm.url(),
+            submit: confirm.url(
+                challenge ? { query: { challenge } } : undefined,
+            ),
         },
         onSuccess: (response) => {
             if (response.redirect) {
@@ -87,6 +96,17 @@ export default function ConfirmPassword({
         >
             <Head title={t('auth.confirmPassword.head')} />
 
+            {operation && (
+                <p
+                    className="mb-6 text-sm font-medium"
+                    data-test="factor-operation"
+                >
+                    {t(`auth.confirmPassword.operations.${operation}`, {
+                        name: passkeyName ?? '',
+                    })}
+                </p>
+            )}
+
             {!isPasskeyOnly && (
                 <Form
                     {...(requiresCode ? storeWithCode.form() : store.form())}
@@ -95,6 +115,13 @@ export default function ConfirmPassword({
                 >
                     {({ processing, errors }) => (
                         <FieldGroup className="gap-6">
+                            {challenge && (
+                                <input
+                                    type="hidden"
+                                    name="challenge"
+                                    value={challenge}
+                                />
+                            )}
                             <Field
                                 data-invalid={
                                     errors.password ? true : undefined

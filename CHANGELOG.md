@@ -13,16 +13,16 @@ Version source of truth: `composer.json` `version` (mirrored in `package.json`).
 
 ### Security
 
-- **Second factors.** Changes to the authenticator app and passkeys of an account that already has a second factor ask for the password and a current code from the app, or for a passkey: turning the app off, showing its QR code, setup key or recovery codes, renewing the codes, adding an authenticator app or a passkey, and removing a passkey. Each confirmation lasts five minutes and covers one change. A confirmed authenticator app is turned off before a new one is set up. Setting up the first factor still needs only the password.
+- **Second factors.** Changes to the authenticator app and passkeys of an account that already has a second factor ask for the password and a current code from the app, or for a passkey: turning the app off, showing its QR code, setup key or recovery codes, renewing the codes, adding an authenticator app or a passkey, and removing a passkey. The confirmation page names the change; each confirmation lasts five minutes and covers that one change. A confirmed authenticator app is turned off before a new one is set up. Setting up the first factor still needs only the password.
 - **Own password in user administration.** User administration, also through the assistant, no longer changes the password of your own account. Change it in **Settings → Security**.
 
 ### Added
 
-- **`php artisan externa:reset-factors`.** Removes the authenticator app and passkeys of an account, for a person who lost every second factor. It also replaces the password, which signs the account out everywhere; the person sets a new one with Forgot password. See [account recovery](docs/runbooks/account-recovery.md).
+- **`php artisan externa:reset-factors`.** Removes the authenticator app and passkeys of an account, for a person who lost every second factor. It also replaces the password and signs the account out everywhere; the person sets a new one with Forgot password. The command records the operator's `--reason` and `--operator` in the activity log. See [account recovery](docs/runbooks/account-recovery.md).
 
 ### Upgrade notes
 
-- No schema, configuration or dependency changes. See [the upgrade guide](UPGRADING.md#1519).
+- One additive migration: a nullable `browser_session_version` column on `users`. No configuration or dependency changes. See [the upgrade guide](UPGRADING.md#1519).
 
 [1.5.19]: https://github.com/qiick-io/externa-core/compare/v1.5.18...v1.5.19
 

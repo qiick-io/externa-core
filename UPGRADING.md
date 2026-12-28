@@ -5,11 +5,11 @@ extra warning gets a short section here; the full upgrade steps stay in `CHANGEL
 
 ## 1.5.19
 
-This patch makes no schema, configuration or dependency changes. From 1.5.18, deploy it, run `php artisan externa:upgrade --force` as usual and restart the queue workers.
+This patch adds one nullable column to `users` and makes no configuration or dependency changes. From 1.5.18, deploy it, run `php artisan externa:upgrade --force` as usual, which runs the migration, and restart the queue workers.
 
-**Second factors.** People who have an authenticator app or a passkey confirm again before they change one: with their password and a current code from the app, or with a passkey. This covers turning the app off, showing its QR code, setup key or recovery codes, renewing the codes, adding an authenticator app or a passkey, and removing a passkey. One confirmation lasts five minutes and covers one change, so a person who changes two things confirms twice. To replace an authenticator app, turn it off first and then set up the new one. Setting up the first factor does not change.
+**Second factors.** People who have an authenticator app or a passkey confirm again before they change one: with their password and a current code from the app, or with a passkey. This covers turning the app off, showing its QR code, setup key or recovery codes, renewing the codes, adding an authenticator app or a passkey, and removing a passkey. The confirmation page names the change it confirms. One confirmation lasts five minutes and covers that one change, so a person who changes two things confirms twice. To replace an authenticator app, turn it off first and then set up the new one. Setting up the first factor does not change.
 
-**Lost factors.** Someone who lost the phone with the app and has no usable passkey cannot confirm these changes; recovery codes only sign them in. Follow [account recovery](docs/runbooks/account-recovery.md): verify the person's identity, then run `php artisan externa:reset-factors` with a `--reason`. The command records the reason in the activity log, replaces the password so that every browser is signed out, and the person then sets a new password with **Forgot password**.
+**Lost factors.** Someone who lost the phone with the app and has no usable passkey cannot confirm these changes; recovery codes only sign them in. Follow [account recovery](docs/runbooks/account-recovery.md): verify the person's identity, then run `php artisan externa:reset-factors` with a `--reason` and an `--operator`. The command records both in the activity log, replaces the password, signs every browser of the account out, and the person then sets a new password with **Forgot password**.
 
 **Own password.** The user form in the administration no longer shows the password field for your own account, and the server and the assistant refuse it there. Change your own password in **Settings → Security**.
 

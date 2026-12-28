@@ -18,6 +18,7 @@ final class ConfirmTwoFactorRequest extends FormRequest
         return [
             'password' => ['required', 'string', 'current_password:web'],
             'code' => ['required', 'string'],
+            'challenge' => ['required', 'string'],
         ];
     }
 }

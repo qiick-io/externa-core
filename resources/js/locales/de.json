@@ -343,6 +343,14 @@
             "description": "Dies ist ein geschützter Bereich. Bitte bestätigen Sie Ihr Passwort, um fortzufahren.",
             "codeDescription": "Geben Sie Ihr Passwort und einen Code aus Ihrer Authentifizierungs-App ein oder bestätigen Sie mit einem Passkey.",
             "passkeyOnlyDescription": "Bestätigen Sie diese Änderung mit einem Ihrer Passkeys.",
+            "operations": {
+                "read": "Einrichtungsschlüssel, QR-Code oder Wiederherstellungscodes Ihrer Authentifizierungs-App anzeigen",
+                "disable": "Ihre Authentifizierungs-App ausschalten",
+                "regenerate": "Ihre Wiederherstellungscodes erneuern",
+                "enable": "Eine Authentifizierungs-App hinzufügen",
+                "addPasskey": "Einen Passkey hinzufügen",
+                "removePasskey": "Den Passkey „{{name}}“ entfernen"
+            },
             "head": "Passwort bestätigen",
             "submit": "Passwort bestätigen",
             "passkey": "Mit Passkey bestätigen",

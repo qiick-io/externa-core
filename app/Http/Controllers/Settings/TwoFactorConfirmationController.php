@@ -20,10 +20,15 @@ use Laravel\Fortify\Fortify;
 /** Confirms the password and the authenticator before the authenticator itself is managed. */
 final class TwoFactorConfirmationController extends Controller
 {
-    public function show(Request $request): Response
+    public function show(Request $request): Response|RedirectResponse
     {
         /** @var User $user */
         $user = $request->user();
+        $challenge = RequireFactorConfirmationMiddleware::challengeFor($request, $user, $request->query('challenge'));
+        if ($challenge === null) {
+            return redirect()->route('security.edit');
+        }
+
         $canManagePasskeys = Features::canManagePasskeys();
 
         return Inertia::render('auth/confirm-password', [
@@ -32,6 +37,9 @@ final class TwoFactorConfirmationController extends Controller
             'requiresCode' => true,
             // Without an authenticator app the password alone is not enough: only a passkey confirms.
             'isPasskeyOnly' => $user->two_factor_confirmed_at === null,
+            'challenge' => $request->query('challenge'),
+            'operation' => $challenge['operation'],
+            'passkeyName' => $challenge['passkeyName'],
         ]);
     }
 
@@ -39,13 +47,17 @@ final class TwoFactorConfirmationController extends Controller
     {
         /** @var User $user */
         $user = $request->user();
+        if (RequireFactorConfirmationMiddleware::challengeFor($request, $user, $request->input('challenge')) === null) {
+            throw ValidationException::withMessages(['code' => __('This confirmation expired. Start the change again.')]);
+        }
+
         if ($user->two_factor_secret === null || $user->two_factor_confirmed_at === null
             || ! $provider->verify(Fortify::currentEncrypter()->decrypt($user->two_factor_secret), $request->string('code')->toString())) {
             throw ValidationException::withMessages(['code' => __('The provided two factor authentication code was invalid.')]);
         }
 
         $request->session()->passwordConfirmed();
-        RequireFactorConfirmationMiddleware::confirm($request, $user);
+        RequireFactorConfirmationMiddleware::confirm($request, $user, $request->input('challenge'));
 
         return redirect()->intended(route('security.edit'));
     }
