@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Settings;
 
 use App\Http\Controllers\Controller;
-use App\Http\Middleware\RequireTwoFactorConfirmationMiddleware;
+use App\Http\Middleware\RequireFactorConfirmationMiddleware;
 use App\Http\Requests\Settings\ConfirmTwoFactorRequest;
 use App\Models\User;
 use Illuminate\Http\RedirectResponse;
@@ -30,6 +30,8 @@ final class TwoFactorConfirmationController extends Controller
             'canManagePasskeys' => $canManagePasskeys,
             'hasPasskeys' => $canManagePasskeys && $user->hasPasskeysEnabled(),
             'requiresCode' => true,
+            // Without an authenticator app the password alone is not enough: only a passkey confirms.
+            'isPasskeyOnly' => $user->two_factor_confirmed_at === null,
         ]);
     }
 
@@ -37,13 +39,13 @@ final class TwoFactorConfirmationController extends Controller
     {
         /** @var User $user */
         $user = $request->user();
-        if ($user->two_factor_secret === null
+        if ($user->two_factor_secret === null || $user->two_factor_confirmed_at === null
             || ! $provider->verify(Fortify::currentEncrypter()->decrypt($user->two_factor_secret), $request->string('code')->toString())) {
             throw ValidationException::withMessages(['code' => __('The provided two factor authentication code was invalid.')]);
         }
 
         $request->session()->passwordConfirmed();
-        $request->session()->put(RequireTwoFactorConfirmationMiddleware::SESSION_KEY, now()->getTimestamp());
+        RequireFactorConfirmationMiddleware::confirm($request, $user);
 
         return redirect()->intended(route('security.edit'));
     }

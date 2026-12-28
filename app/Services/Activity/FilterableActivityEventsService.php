@@ -33,6 +33,7 @@ final class FilterableActivityEventsService
         'members_synced',
         'collection_permissions_synced',
         'file_permissions_synced',
+        'second_factors_reset',
     ];
 
     /**

@@ -35,10 +35,13 @@ import {
     TooltipContent,
     TooltipTrigger,
 } from '@/components/ui/tooltip';
-import { useTwoFactorAuth } from '@/hooks/use-two-factor-auth';
+import { canChangeFactor, useTwoFactorAuth } from '@/hooks/use-two-factor-auth';
 import AppLayout from '@/layouts/app-layout';
 import SettingsLayout from '@/layouts/settings/layout';
-import { destroy as destroyPasskey } from '@/routes/passkey';
+import {
+    destroy as destroyPasskey,
+    registrationOptions,
+} from '@/routes/passkey';
 import { edit } from '@/routes/security';
 import { disable, enable } from '@/routes/two-factor';
 import type { BreadcrumbItem } from '@/types';
@@ -562,8 +565,18 @@ export default function Security({
                                                     }
                                                     data-test="add-passkey-button"
                                                     onClick={() =>
-                                                        void registerPasskey(
-                                                            passkeyName.trim(),
+                                                        void canChangeFactor(
+                                                            registrationOptions.url(),
+                                                        ).then(
+                                                            async (
+                                                                canChange,
+                                                            ) => {
+                                                                if (canChange) {
+                                                                    await registerPasskey(
+                                                                        passkeyName.trim(),
+                                                                    );
+                                                                }
+                                                            },
                                                         )
                                                     }
                                                 >

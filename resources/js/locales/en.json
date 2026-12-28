@@ -342,6 +342,7 @@
             "title": "Confirm your password",
             "description": "This is a secure area of the application. Please confirm your password before continuing.",
             "codeDescription": "Enter your password and a code from your authenticator app, or confirm with a passkey.",
+            "passkeyOnlyDescription": "Confirm this change with one of your passkeys.",
             "head": "Confirm password",
             "submit": "Confirm password",
             "passkey": "Confirm with passkey",
@@ -2541,7 +2542,8 @@
             "groups_synced": "Groups synced",
             "members_synced": "Members synced",
             "collection_permissions_synced": "Collection permissions synced",
-            "file_permissions_synced": "File permissions synced"
+            "file_permissions_synced": "File permissions synced",
+            "second_factors_reset": "Second factors reset"
         },
         "logs": {
             "default": "Application",

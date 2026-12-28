@@ -20,8 +20,8 @@ export type UseTwoFactorAuthReturn = {
 /** Maximum length for TOTP one-time password input fields. */
 export const OTP_MAX_LENGTH = 6;
 
-const fetchJson = async <T>(url: string): Promise<T> => {
-    const response = await fetch(url, {
+const requestJson = (url: string): Promise<Response> =>
+    fetch(url, {
         credentials: 'same-origin',
         headers: {
             Accept: 'application/json',
@@ -29,14 +29,30 @@ const fetchJson = async <T>(url: string): Promise<T> => {
         },
     });
 
-    if (response.status === 423) {
-        // Managing a confirmed authenticator needs a fresh code or passkey first.
-        const { redirect } = (await response.json()) as { redirect?: string };
-
-        if (redirect) {
-            router.visit(redirect);
-        }
+/** Changing a second factor needs a fresh code or passkey first: open that page on a 423. */
+const visitConfirmation = async (response: Response): Promise<void> => {
+    if (response.status !== 423) {
+        return;
     }
+
+    const { redirect } = (await response.json()) as { redirect?: string };
+
+    if (redirect) {
+        router.visit(redirect);
+    }
+};
+
+/** Resolves true when the server lets this browser change a factor now. */
+export const canChangeFactor = async (url: string): Promise<boolean> => {
+    const response = await requestJson(url);
+    await visitConfirmation(response);
+
+    return response.ok;
+};
+
+const fetchJson = async <T>(url: string): Promise<T> => {
+    const response = await requestJson(url);
+    await visitConfirmation(response);
 
     if (!response.ok) {
         throw new Error(`Failed to fetch: ${response.status}`);

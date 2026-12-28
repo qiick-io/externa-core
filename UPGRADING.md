@@ -7,14 +7,11 @@ extra warning gets a short section here; the full upgrade steps stay in `CHANGEL
 
 This patch makes no schema, configuration or dependency changes. From 1.5.18, deploy it, run `php artisan externa:upgrade --force` as usual and restart the queue workers.
 
-**Authenticator app (GHSA-h487-5gvg-jwx5).** People with a confirmed authenticator app confirm once more before they turn it off, show its QR code or setup key, or show or renew their recovery codes: with their password and a current code from the app, or with a passkey. The confirmation lasts five minutes. Setting up a first authenticator app does not change. Someone who lost the phone with the app and has no passkey signs in with a recovery code; an operator then turns two-factor authentication off for that account in `php artisan tinker`, and the person sets it up again:
+**Second factors.** People who have an authenticator app or a passkey confirm again before they change one: with their password and a current code from the app, or with a passkey. This covers turning the app off, showing its QR code, setup key or recovery codes, renewing the codes, adding an authenticator app or a passkey, and removing a passkey. One confirmation lasts five minutes and covers one change, so a person who changes two things confirms twice. To replace an authenticator app, turn it off first and then set up the new one. Setting up the first factor does not change.
 
-```php
-App\Models\User::query()->where('email', 'person@example.com')->firstOrFail()
-    ->forceFill(['two_factor_secret' => null, 'two_factor_recovery_codes' => null, 'two_factor_confirmed_at' => null])->save();
-```
+**Lost factors.** Someone who lost the phone with the app and has no usable passkey cannot confirm these changes; recovery codes only sign them in. Follow [account recovery](docs/runbooks/account-recovery.md): verify the person's identity, then run `php artisan externa:reset-factors` with a `--reason`. The command records the reason in the activity log, replaces the password so that every browser is signed out, and the person then sets a new password with **Forgot password**.
 
-**Own password (GHSA-h487-5gvg-jwx5).** The user form in the administration no longer shows the password field for your own account, and the server and the assistant refuse it there. Change your own password in **Settings → Security**.
+**Own password.** The user form in the administration no longer shows the password field for your own account, and the server and the assistant refuse it there. Change your own password in **Settings → Security**.
 
 ## 1.5.18
 

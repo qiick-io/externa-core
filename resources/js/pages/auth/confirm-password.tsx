@@ -24,6 +24,8 @@ type Props = {
     hasPasskeys?: boolean;
     /** Managing the authenticator also needs a current code (or a passkey). */
     requiresCode?: boolean;
+    /** No authenticator app: only a passkey confirms the change. */
+    isPasskeyOnly?: boolean;
 };
 
 /**
@@ -37,6 +39,7 @@ export default function ConfirmPassword({
     canManagePasskeys = false,
     hasPasskeys = false,
     requiresCode = false,
+    isPasskeyOnly = false,
 }: Props) {
     const { t } = useTranslation();
 
@@ -75,92 +78,104 @@ export default function ConfirmPassword({
         <AuthLayout
             title={t('auth.confirmPassword.title')}
             description={t(
-                requiresCode
-                    ? 'auth.confirmPassword.codeDescription'
-                    : 'auth.confirmPassword.description',
+                isPasskeyOnly
+                    ? 'auth.confirmPassword.passkeyOnlyDescription'
+                    : requiresCode
+                      ? 'auth.confirmPassword.codeDescription'
+                      : 'auth.confirmPassword.description',
             )}
         >
             <Head title={t('auth.confirmPassword.head')} />
 
-            <Form
-                {...(requiresCode ? storeWithCode.form() : store.form())}
-                resetOnSuccess={['password', 'code']}
-                noValidate
-            >
-                {({ processing, errors }) => (
-                    <FieldGroup className="gap-6">
-                        <Field
-                            data-invalid={errors.password ? true : undefined}
-                        >
-                            <FieldLabel htmlFor="password">
-                                {t('common.password')}
-                            </FieldLabel>
-                            <PasswordInput
-                                id="password"
-                                name="password"
-                                placeholder={t('common.password')}
-                                autoComplete="current-password"
-                                // oxlint-disable-next-line jsx-a11y/no-autofocus -- focus primary field when surface opens
-                                autoFocus
-                                aria-invalid={
+            {!isPasskeyOnly && (
+                <Form
+                    {...(requiresCode ? storeWithCode.form() : store.form())}
+                    resetOnSuccess={['password', 'code']}
+                    noValidate
+                >
+                    {({ processing, errors }) => (
+                        <FieldGroup className="gap-6">
+                            <Field
+                                data-invalid={
                                     errors.password ? true : undefined
                                 }
-                                aria-describedby={
-                                    errors.password
-                                        ? 'password-error'
-                                        : undefined
-                                }
-                            />
-                            <FieldError id="password-error">
-                                {errors.password}
-                            </FieldError>
-                        </Field>
-
-                        {requiresCode && (
-                            <Field
-                                data-invalid={errors.code ? true : undefined}
                             >
-                                <FieldLabel htmlFor="code">
-                                    {t('auth.twoFactorChallenge.authTitle')}
+                                <FieldLabel htmlFor="password">
+                                    {t('common.password')}
                                 </FieldLabel>
-                                <Input
-                                    id="code"
-                                    name="code"
-                                    inputMode="numeric"
-                                    autoComplete="one-time-code"
-                                    required
+                                <PasswordInput
+                                    id="password"
+                                    name="password"
+                                    placeholder={t('common.password')}
+                                    autoComplete="current-password"
+                                    // oxlint-disable-next-line jsx-a11y/no-autofocus -- focus primary field when surface opens
+                                    autoFocus
                                     aria-invalid={
-                                        errors.code ? true : undefined
+                                        errors.password ? true : undefined
                                     }
                                     aria-describedby={
-                                        errors.code ? 'code-error' : undefined
+                                        errors.password
+                                            ? 'password-error'
+                                            : undefined
                                     }
                                 />
-                                <FieldError id="code-error">
-                                    {errors.code}
+                                <FieldError id="password-error">
+                                    {errors.password}
                                 </FieldError>
                             </Field>
-                        )}
 
-                        <div className="flex items-center">
-                            <Button
-                                className="w-full"
-                                disabled={processing}
-                                data-test="confirm-password-button"
-                            >
-                                {processing && <Spinner />}
-                                {t('auth.confirmPassword.submit')}
-                            </Button>
-                        </div>
-                    </FieldGroup>
-                )}
-            </Form>
+                            {requiresCode && (
+                                <Field
+                                    data-invalid={
+                                        errors.code ? true : undefined
+                                    }
+                                >
+                                    <FieldLabel htmlFor="code">
+                                        {t('auth.twoFactorChallenge.authTitle')}
+                                    </FieldLabel>
+                                    <Input
+                                        id="code"
+                                        name="code"
+                                        inputMode="numeric"
+                                        autoComplete="one-time-code"
+                                        required
+                                        aria-invalid={
+                                            errors.code ? true : undefined
+                                        }
+                                        aria-describedby={
+                                            errors.code
+                                                ? 'code-error'
+                                                : undefined
+                                        }
+                                    />
+                                    <FieldError id="code-error">
+                                        {errors.code}
+                                    </FieldError>
+                                </Field>
+                            )}
+
+                            <div className="flex items-center">
+                                <Button
+                                    className="w-full"
+                                    disabled={processing}
+                                    data-test="confirm-password-button"
+                                >
+                                    {processing && <Spinner />}
+                                    {t('auth.confirmPassword.submit')}
+                                </Button>
+                            </div>
+                        </FieldGroup>
+                    )}
+                </Form>
+            )}
 
             {showPasskeyConfirm && (
                 <div className="mt-6 flex flex-col gap-3">
-                    <FieldSeparator className="my-0">
-                        {t('auth.confirmPassword.orConfirmWithPasskey')}
-                    </FieldSeparator>
+                    {!isPasskeyOnly && (
+                        <FieldSeparator className="my-0">
+                            {t('auth.confirmPassword.orConfirmWithPasskey')}
+                        </FieldSeparator>
+                    )}
                     <Button
                         type="button"
                         variant="outline"

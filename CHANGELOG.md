@@ -13,8 +13,12 @@ Version source of truth: `composer.json` `version` (mirrored in `package.json`).
 
 ### Security
 
-- **Managing the authenticator app.** Turning off two-factor authentication and showing the QR code, the setup key or the recovery codes of a confirmed authenticator app now need the password and a current code from the app, or a passkey, from the last five minutes. Before, a password confirmation from the last three hours was enough, so someone holding a signed-in browser and its saved password could turn the second factor off or copy it. Setting up a first authenticator app still needs only the password (GHSA-h487-5gvg-jwx5).
-- **Own password in user administration.** User administration no longer changes the password of the signed-in administrator, also not through the assistant. Change your own password in **Settings → Security**, which asks for the current password (GHSA-h487-5gvg-jwx5).
+- **Second factors.** Changes to the authenticator app and passkeys of an account that already has a second factor ask for the password and a current code from the app, or for a passkey: turning the app off, showing its QR code, setup key or recovery codes, renewing the codes, adding an authenticator app or a passkey, and removing a passkey. Each confirmation lasts five minutes and covers one change. A confirmed authenticator app is turned off before a new one is set up. Setting up the first factor still needs only the password.
+- **Own password in user administration.** User administration, also through the assistant, no longer changes the password of your own account. Change it in **Settings → Security**.
+
+### Added
+
+- **`php artisan externa:reset-factors`.** Removes the authenticator app and passkeys of an account, for a person who lost every second factor. It also replaces the password, which signs the account out everywhere; the person sets a new one with Forgot password. See [account recovery](docs/runbooks/account-recovery.md).
 
 ### Upgrade notes
 

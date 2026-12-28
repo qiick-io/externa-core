@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-use App\Http\Middleware\RequireTwoFactorConfirmationMiddleware;
+use App\Http\Middleware\RequireFactorConfirmationMiddleware;
 use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
@@ -39,6 +39,7 @@ it('refuses to manage a confirmed authenticator with a password confirmation alo
 });
 
 it('allows managing the authenticator after the password and a current code', function (): void {
+    $this->delete(route('two-factor.disable'))->assertRedirect(route('two-factor-confirmation.show'));
     $this->post(route('two-factor-confirmation.store'), [
         'password' => 'password',
         'code' => (new Google2FA)->getCurrentOtp($this->secret),
@@ -62,10 +63,12 @@ it('rejects a wrong code or a wrong password', function (array $input): void {
 ]);
 
 it('expires the factor confirmation after five minutes', function (): void {
-    $this->withSession([
-        'auth.password_confirmed_at' => time(),
-        'auth.factor_confirmed_at' => time() - RequireTwoFactorConfirmationMiddleware::MAX_AGE_SECONDS - 1,
-    ])->getJson(route('two-factor.recovery-codes'))->assertStatus(423);
+    $this->post(route('two-factor-confirmation.store'), ['password' => 'password', 'code' => (new Google2FA)->getCurrentOtp($this->secret)]);
+    $this->getJson(route('two-factor.recovery-codes'))->assertOk();
+
+    $this->travel(RequireFactorConfirmationMiddleware::MAX_AGE_SECONDS + 1)->seconds();
+
+    $this->getJson(route('two-factor.recovery-codes'))->assertStatus(423);
 });
 
 it('keeps enrolling a first authenticator possible with the password', function (): void {
@@ -97,7 +100,7 @@ it('counts a passkey confirmation as the second factor, but not a passkey sign-i
 
     PasskeyVerified::dispatch($this->user, $passkey);
 
-    expect(session()->has(RequireTwoFactorConfirmationMiddleware::SESSION_KEY))->toBe($isConfirmed);
+    expect(session()->has(RequireFactorConfirmationMiddleware::PROOF))->toBe($isConfirmed);
 })->with([
     'confirmation' => ['passkey.confirm', true],
     'sign-in' => ['passkey.login', false],
@@ -107,4 +110,36 @@ it('asks for the password and a code on the confirmation page', function (): voi
     $this->get(route('two-factor-confirmation.show'))
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page->component('auth/confirm-password')->where('requiresCode', true));
+});
+
+it('refuses to replace or reconfirm a confirmed authenticator', function (): void {
+    $before = $this->user->fresh()->two_factor_secret;
+
+    $this->post(route('two-factor.enable'))->assertForbidden();
+    $this->post(route('two-factor.confirm'), ['code' => (new Google2FA)->getCurrentOtp($this->secret)])->assertForbidden();
+
+    expect($this->user->fresh()->two_factor_secret)->toBe($before);
+    $this->getJson(route('two-factor.recovery-codes'))->assertStatus(423);
+});
+
+it('spends a confirmation on the one change it was given for', function (): void {
+    $this->post(route('two-factor.regenerate-recovery-codes'))->assertRedirect(route('two-factor-confirmation.show'));
+    $this->post(route('two-factor-confirmation.store'), ['password' => 'password', 'code' => (new Google2FA)->getCurrentOtp($this->secret)]);
+
+    $this->delete(route('two-factor.disable'))->assertRedirect(route('two-factor-confirmation.show'));
+    $this->post(route('two-factor.regenerate-recovery-codes'))->assertRedirect();
+    $this->post(route('two-factor.regenerate-recovery-codes'))->assertRedirect(route('two-factor-confirmation.show'));
+
+    $user = $this->user->fresh();
+    expect($user->two_factor_confirmed_at)->not->toBeNull()
+        ->and($user->recoveryCodes())->not->toBe(['code-one', 'code-two']);
+});
+
+it('ends the confirmation when the factors change', function (): void {
+    $this->post(route('two-factor-confirmation.store'), ['password' => 'password', 'code' => (new Google2FA)->getCurrentOtp($this->secret)]);
+    $this->getJson(route('two-factor.recovery-codes'))->assertOk();
+
+    $this->user->forceFill(['two_factor_secret' => encrypt((new Google2FA)->generateSecretKey())])->save();
+
+    $this->getJson(route('two-factor.recovery-codes'))->assertStatus(423);
 });

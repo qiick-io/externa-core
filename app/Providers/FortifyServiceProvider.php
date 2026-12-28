@@ -7,7 +7,7 @@ namespace App\Providers;
 use App\Actions\Fortify\CreateNewUser;
 use App\Actions\Fortify\ResetUserPassword;
 use App\Http\Controllers\Auth\PasswordResetLinkController;
-use App\Http\Middleware\RequireTwoFactorConfirmationMiddleware;
+use App\Http\Middleware\RequireFactorConfirmationMiddleware;
 use App\Http\Responses\LoginResponse;
 use App\Http\Responses\PasskeyLoginResponse;
 use App\Models\User;
@@ -59,7 +59,7 @@ class FortifyServiceProvider extends ServiceProvider
     }
 
     /**
-     * Guard the authenticator routes and count a code or passkey just verified in this session as fresh proof.
+     * Guard the second-factor routes and record a passkey confirmation or a first authenticator confirmation.
      */
     private function configureTwoFactorConfirmation(): void
     {
@@ -67,20 +67,19 @@ class FortifyServiceProvider extends ServiceProvider
             $routes = Route::getRoutes();
             $routes->refreshNameLookups();
 
-            foreach (RequireTwoFactorConfirmationMiddleware::ROUTES as $name) {
-                $routes->getByName($name)?->middleware(RequireTwoFactorConfirmationMiddleware::class);
+            foreach (RequireFactorConfirmationMiddleware::ROUTES as $name) {
+                $routes->getByName($name)?->middleware(RequireFactorConfirmationMiddleware::class);
             }
         });
 
-        $markConfirmed = static function (): void {
-            if (request()->hasSession()) {
-                request()->session()->put(RequireTwoFactorConfirmationMiddleware::SESSION_KEY, now()->getTimestamp());
+        Event::listen(TwoFactorAuthenticationConfirmed::class, static function (TwoFactorAuthenticationConfirmed $event): void {
+            if (request()->hasSession() && $event->user instanceof User) {
+                RequireFactorConfirmationMiddleware::rememberNewAuthenticator(request(), $event->user);
             }
-        };
-        Event::listen(TwoFactorAuthenticationConfirmed::class, $markConfirmed);
-        Event::listen(PasskeyVerified::class, static function () use ($markConfirmed): void {
-            if (request()->routeIs('passkey.confirm')) {
-                $markConfirmed();
+        });
+        Event::listen(PasskeyVerified::class, static function (PasskeyVerified $event): void {
+            if (request()->routeIs('passkey.confirm') && request()->hasSession() && $event->user instanceof User) {
+                RequireFactorConfirmationMiddleware::confirm(request(), $event->user);
             }
         });
     }

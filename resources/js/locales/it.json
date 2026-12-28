@@ -342,6 +342,7 @@
             "title": "Conferma la password",
             "description": "Questa è un'area protetta dell'applicazione. Conferma la password per continuare.",
             "codeDescription": "Inserisci la password e un codice dell'app di autenticazione, oppure conferma con una passkey.",
+            "passkeyOnlyDescription": "Conferma questa modifica con una delle tue passkey.",
             "head": "Conferma password",
             "submit": "Conferma password",
             "passkey": "Conferma con passkey",
@@ -2541,7 +2542,8 @@
             "groups_synced": "Gruppi sincronizzati",
             "members_synced": "Membri sincronizzati",
             "collection_permissions_synced": "Permessi collection sincronizzati",
-            "file_permissions_synced": "Permessi file sincronizzati"
+            "file_permissions_synced": "Permessi file sincronizzati",
+            "second_factors_reset": "Secondi fattori reimpostati"
         },
         "logs": {
             "default": "Applicazione",

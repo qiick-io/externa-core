@@ -342,6 +342,7 @@
             "title": "Passwort bestätigen",
             "description": "Dies ist ein geschützter Bereich. Bitte bestätigen Sie Ihr Passwort, um fortzufahren.",
             "codeDescription": "Geben Sie Ihr Passwort und einen Code aus Ihrer Authentifizierungs-App ein oder bestätigen Sie mit einem Passkey.",
+            "passkeyOnlyDescription": "Bestätigen Sie diese Änderung mit einem Ihrer Passkeys.",
             "head": "Passwort bestätigen",
             "submit": "Passwort bestätigen",
             "passkey": "Mit Passkey bestätigen",
@@ -2541,7 +2542,8 @@
             "groups_synced": "Gruppen synchronisiert",
             "members_synced": "Mitglieder synchronisiert",
             "collection_permissions_synced": "Collection-Berechtigungen synchronisiert",
-            "file_permissions_synced": "Datei-Berechtigungen synchronisiert"
+            "file_permissions_synced": "Datei-Berechtigungen synchronisiert",
+            "second_factors_reset": "Zweite Faktoren zurückgesetzt"
         },
         "logs": {
             "default": "Anwendung",
