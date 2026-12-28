@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "c93f457305937cfeadf80f67ade1ddd5",
+    "content-hash": "ef60d9216c438cffa45e6bc98afc07e5",
     "packages": [
         {
             "name": "aws/aws-crt-php",
@@ -1333,16 +1333,16 @@
         },
         {
             "name": "egulias/email-validator",
-            "version": "4.0.5",
+            "version": "4.0.6",
             "source": {
                 "type": "git",
                 "url": "https://github.com/egulias/EmailValidator.git",
-                "reference": "9bef884e12278a7b89b64adbfb9379c021d3c102"
+                "reference": "521ea038e67fabe7fb21f5892f00c9ff0baf49c7"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/egulias/EmailValidator/zipball/9bef884e12278a7b89b64adbfb9379c021d3c102",
-                "reference": "9bef884e12278a7b89b64adbfb9379c021d3c102",
+                "url": "https://api.github.com/repos/egulias/EmailValidator/zipball/521ea038e67fabe7fb21f5892f00c9ff0baf49c7",
+                "reference": "521ea038e67fabe7fb21f5892f00c9ff0baf49c7",
                 "shasum": ""
             },
             "require": {
@@ -1388,7 +1388,7 @@
             ],
             "support": {
                 "issues": "https://github.com/egulias/EmailValidator/issues",
-                "source": "https://github.com/egulias/EmailValidator/tree/4.0.5"
+                "source": "https://github.com/egulias/EmailValidator/tree/4.0.6"
             },
             "funding": [
                 {
@@ -1396,8 +1396,8 @@
                     "type": "github"
                 }
             ],
-            "time": "2026-11-22T16:52:20+00:00",
-            "published-time": "2026-11-22T22:05:57+00:00"
+            "time": "2026-12-28T14:36:35+00:00",
+            "published-time": "2026-12-28T14:39:32+00:00"
         },
         {
             "name": "evenement/evenement",

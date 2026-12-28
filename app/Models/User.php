@@ -42,7 +42,7 @@ use Spatie\Permission\Traits\HasRoles;
     'last_login_ip',
     'password',
 ])]
-#[Hidden(['password', 'two_factor_secret', 'two_factor_recovery_codes', 'remember_token', 'oidc_email_at_link', 'is_two_factor_from_previous_email', 'email_change_version', 'is_email_change_pending'])]
+#[Hidden(['password', 'two_factor_secret', 'two_factor_recovery_codes', 'remember_token', 'oidc_email_at_link', 'is_two_factor_from_previous_email', 'email_change_version', 'is_email_change_pending', 'browser_session_version'])]
 /**
  * Authenticated application user with roles, groups, soft deletes, and AI conversations.
  */
@@ -84,7 +84,7 @@ class User extends Authenticatable implements PasskeyUser
     public function getActivitylogOptions(): LogOptions
     {
         return $this->applicationActivityLogOptions()
-            ->logExcept(['password', 'two_factor_secret', 'two_factor_recovery_codes', 'remember_token', 'oidc_email_at_link']);
+            ->logExcept(['password', 'two_factor_secret', 'two_factor_recovery_codes', 'remember_token', 'oidc_email_at_link', 'browser_session_version']);
     }
 
     /**

@@ -11,6 +11,7 @@ use Inertia\Testing\AssertableInertia as Assert;
 use Laravel\Fortify\Features;
 use Laravel\Passkeys\Contracts\PasskeyLoginResponse as PasskeyLoginResponseContract;
 use Laravel\Passkeys\Passkey;
+use PragmaRX\Google2FA\Google2FA;
 use Spatie\Permission\Models\Role;
 
 beforeEach(function () {
@@ -63,17 +64,22 @@ test('authenticated user can delete their own passkey', function () {
 
     Features::passkeys(['confirmPassword' => true]);
 
-    $user = User::factory()->create();
+    // Removing a passkey needs an existing factor on top of the password: here a code.
+    $secret = (new Google2FA)->generateSecretKey();
+    $user = User::factory()->withTwoFactor()->create(['two_factor_secret' => encrypt($secret)]);
     $passkey = $user->passkeys()->create([
         'name' => 'Phone',
         'credential_id' => 'cred-del-'.uniqid(),
         'credential' => ['publicKeyCredentialId' => 'cred-del', 'aaguid' => '00000000-0000-0000-0000-000000000000'],
     ]);
+    $this->actingAs($user)->withSession(['auth.password_confirmed_at' => time()]);
 
-    $this->actingAs($user)
-        ->withSession(['auth.password_confirmed_at' => time()])
-        ->delete(route('passkey.destroy', $passkey))
-        ->assertRedirect();
+    $challenge = $this->delete(route('passkey.destroy', $passkey))->assertRedirectContains(route('two-factor-confirmation.show'));
+    parse_str((string) parse_url((string) $challenge->headers->get('Location'), PHP_URL_QUERY), $query);
+    $this->post(route('two-factor-confirmation.store'), [
+        'challenge' => $query['challenge'], 'password' => 'password', 'code' => (new Google2FA)->getCurrentOtp($secret),
+    ]);
+    $this->delete(route('passkey.destroy', $passkey))->assertRedirect();
 
     expect(Passkey::query()->whereKey($passkey->id)->exists())->toBeFalse();
 });

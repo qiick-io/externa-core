@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Providers;
 
+use App\Http\Middleware\EnsureActiveBrowserUserMiddleware;
 use App\Listeners\AddQueueJobLogContextListener;
 use App\Listeners\Ai\LogAiToolApprovalEventsListener;
 use App\Models\ApiKey;
@@ -227,6 +228,9 @@ class AppServiceProvider extends ServiceProvider
 
             if (request()->hasSession()) {
                 request()->session()->forget('auth.password_confirmed_at');
+                if ($event->guard === 'web') {
+                    request()->session()->put(EnsureActiveBrowserUserMiddleware::SESSION_VERSION_KEY, $event->user->getRawOriginal('browser_session_version'));
+                }
             }
 
             activity()

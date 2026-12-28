@@ -1,3 +1,4 @@
+import { router } from '@inertiajs/react';
 import { useCallback, useLayoutEffect, useRef, useState } from 'react';
 import { qrCode, recoveryCodes, secretKey } from '@/routes/two-factor';
 import type { TwoFactorSecretKey, TwoFactorSetupData } from '@/types';
@@ -13,20 +14,53 @@ export type UseTwoFactorAuthReturn = {
     fetchQrCode: () => Promise<void>;
     fetchSetupKey: () => Promise<void>;
     fetchSetupData: () => Promise<void>;
-    fetchRecoveryCodes: () => Promise<void>;
+    /** `false` for a prefetch: a needed confirmation then leaves the page alone. */
+    fetchRecoveryCodes: (shouldConfirm?: boolean) => Promise<void>;
 };
 
 /** Maximum length for TOTP one-time password input fields. */
 export const OTP_MAX_LENGTH = 6;
 
-const fetchJson = async <T>(url: string): Promise<T> => {
-    const response = await fetch(url, {
+const requestJson = (url: string): Promise<Response> =>
+    fetch(url, {
         credentials: 'same-origin',
         headers: {
             Accept: 'application/json',
             'X-Requested-With': 'XMLHttpRequest',
         },
     });
+
+/** Changing a second factor needs a fresh code or passkey first: open that page on a 423. */
+const visitConfirmation = async (response: Response): Promise<void> => {
+    if (response.status !== 423) {
+        return;
+    }
+
+    const { redirect } = (await response.json()) as { redirect?: string };
+
+    if (redirect) {
+        router.visit(redirect);
+    }
+};
+
+/** Resolves true when the server lets this browser change a factor now. */
+export const canChangeFactor = async (url: string): Promise<boolean> => {
+    const response = await requestJson(url);
+    await visitConfirmation(response);
+
+    return response.ok;
+};
+
+class ConfirmationRequiredError extends Error {}
+
+const fetchJson = async <T>(url: string, shouldConfirm = true): Promise<T> => {
+    const response = await requestJson(url);
+
+    if (response.status === 423 && !shouldConfirm) {
+        throw new ConfirmationRequiredError();
+    }
+
+    await visitConfirmation(response);
 
     if (!response.ok) {
         throw new Error(`Failed to fetch: ${response.status}`);
@@ -101,15 +135,28 @@ export const useTwoFactorAuth = (): UseTwoFactorAuthReturn => {
         }
     }, []);
 
-    const fetchRecoveryCodes = useCallback(async (): Promise<void> => {
-        try {
-            const codes = await fetchJson<string[]>(recoveryCodes.url());
-            setRecoveryCodesList(codes);
-            setErrors((prev) => (prev.length === 0 ? prev : []));
-        } catch {
-            setErrors((prev) => [...prev, 'Failed to fetch recovery codes']);
-        }
-    }, []);
+    const fetchRecoveryCodes = useCallback(
+        async (shouldConfirm = true): Promise<void> => {
+            try {
+                const codes = await fetchJson<string[]>(
+                    recoveryCodes.url(),
+                    shouldConfirm,
+                );
+                setRecoveryCodesList(codes);
+                setErrors((prev) => (prev.length === 0 ? prev : []));
+            } catch (error) {
+                if (error instanceof ConfirmationRequiredError) {
+                    return;
+                }
+
+                setErrors((prev) => [
+                    ...prev,
+                    'Failed to fetch recovery codes',
+                ]);
+            }
+        },
+        [],
+    );
 
     const fetchSetupData = useCallback(async (): Promise<void> => {
         const { qrCodeSvg: qr, manualSetupKey: key } = setupDataRef.current;

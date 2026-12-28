@@ -171,6 +171,7 @@ return [
 
         'enabled' => env('INERTIA_DEVTOOLS_ENABLED'),
 
+        // FortifyServiceProvider adds the registered paths of the authenticator seed and recovery codes.
         'except' => ['telescope*', 'horizon*', '_inertia/devtools*'],
 
         'storage' => [
