@@ -5,7 +5,11 @@ import { useState } from 'react';
 import { ManagePasskeys as ManagePasskeysSection } from '@/components/auth/manage-passkeys';
 import type { ManagePasskeysItem } from '@/components/auth/manage-passkeys';
 import { formatDateTime } from '@/lib/format';
-import { destroy as destroyPasskey } from '@/routes/passkey';
+import { identityFetch } from '@/lib/identity-confirmation';
+import {
+    destroy as destroyPasskey,
+    registrationOptions,
+} from '@/routes/passkey';
 
 type PasskeyItem = {
     id: number;
@@ -77,7 +81,22 @@ export default function ManagePasskeys({
             deletingPasskeyId={deletingPasskeyId}
             unsupportedReason={unsupportedReason}
             onRegister={(name) => {
-                void registerPasskey(name);
+                void (async () => {
+                    // With a factor enrolled, adding a passkey asks for the shared confirmation first.
+                    const response = await identityFetch(
+                        registrationOptions.url(),
+                        {
+                            headers: {
+                                Accept: 'application/json',
+                                'X-Requested-With': 'XMLHttpRequest',
+                            },
+                        },
+                    ).catch(() => null);
+
+                    if (response?.ok) {
+                        await registerPasskey(name);
+                    }
+                })();
             }}
             onDelete={(passkeyId) => {
                 setDeletingPasskeyId(passkeyId);

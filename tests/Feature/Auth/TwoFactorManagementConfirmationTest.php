@@ -77,3 +77,28 @@ it('keeps enrolling a first authenticator possible with the password', function 
     $this->getJson(route('two-factor.recovery-codes'))->assertOk();
     $this->deleteJson(route('two-factor.disable'))->assertStatus(423);
 });
+
+it('refuses to replace or reconfirm a confirmed authenticator', function (): void {
+    $before = $this->user->fresh()->two_factor_secret;
+
+    $this->postJson(route('two-factor.enable'))->assertForbidden();
+    $this->postJson(route('two-factor.confirm'), ['code' => (new Google2FA)->getCurrentOtp($this->secret)])->assertForbidden();
+
+    expect($this->user->fresh()->two_factor_secret)->toBe($before);
+    // A repeated confirmation never opens the recovery codes of the existing authenticator.
+    $this->getJson(route('two-factor.recovery-codes'))->assertStatus(423);
+});
+
+it('asks a passkey holder for a strong confirmation before adding an authenticator', function (): void {
+    $this->user->forceFill(['two_factor_secret' => null, 'two_factor_recovery_codes' => null, 'two_factor_confirmed_at' => null])->save();
+    $this->user->passkeys()->create([
+        'name' => 'Phone',
+        'credential_id' => 'cred-totp-add-'.uniqid(),
+        'credential' => ['publicKeyCredentialId' => 'cred-totp-add', 'aaguid' => '00000000-0000-0000-0000-000000000000'],
+    ]);
+
+    $challenge = $this->postJson(route('two-factor.enable'))->assertStatus(423);
+
+    expect(($this->confirm)($challenge, 'password', ['password' => 'password']))->toBe('')
+        ->and($this->user->fresh()->two_factor_secret)->toBeNull();
+});

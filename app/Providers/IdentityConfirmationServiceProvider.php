@@ -6,7 +6,9 @@ namespace App\Providers;
 
 use App\Http\Middleware\EnsureActiveBrowserUserMiddleware;
 use App\Http\Middleware\GuardDelegatedAccessMiddleware;
+use App\Http\Middleware\GuardFactorChangeMiddleware;
 use App\Http\Middleware\RequireSensitiveIdentityMiddleware;
+use App\Models\User;
 use App\Services\Auth\IdentityConfirmationService;
 use App\Services\Auth\SensitiveIdentityActionService;
 use Illuminate\Support\Facades\Event;
@@ -35,14 +37,19 @@ final class IdentityConfirmationServiceProvider extends ServiceProvider
             foreach (SensitiveIdentityActionService::PROTECTED as $name) {
                 $routes->getByName($name)?->middleware(RequireSensitiveIdentityMiddleware::class);
             }
+            // After the identity confirmation, which the loop above attached first.
+            foreach (GuardFactorChangeMiddleware::ROUTES as $name) {
+                $routes->getByName($name)?->middleware(GuardFactorChangeMiddleware::class);
+            }
             foreach (GuardDelegatedAccessMiddleware::ROUTES as $name) {
                 $routes->getByName($name)?->middleware(GuardDelegatedAccessMiddleware::class);
             }
         });
 
-        Event::listen(TwoFactorAuthenticationConfirmed::class, function (): void {
-            if (request()->hasSession()) {
-                request()->session()->put(SensitiveIdentityActionService::AUTHENTICATOR_CONFIRMED_AT, now()->unix());
+        // GuardFactorChangeMiddleware refuses a repeated confirmation, so this is a first enrollment.
+        Event::listen(TwoFactorAuthenticationConfirmed::class, function (TwoFactorAuthenticationConfirmed $event): void {
+            if (request()->hasSession() && $event->user instanceof User) {
+                app(SensitiveIdentityActionService::class)->rememberNewAuthenticator(request(), $event->user);
             }
         });
         Event::listen(RecoveryCodeReplaced::class, function (): void {

@@ -35,18 +35,25 @@ final class SensitiveIdentityActionService
         'permissions.store', 'permissions.update', 'permissions.destroy', 'permissions.sync',
         'profile.update', 'profile.destroy', 'project.security.update', 'project.integrations.update', 'project.integrations.mcp-oauth.update',
         'roles.store', 'roles.update', 'roles.duplicate', 'roles.destroy', 'roles.bulk-actions',
-        ...self::AUTHENTICATOR_ROUTES,
+        ...self::FACTOR_ROUTES,
         'users.store', 'users.update', 'users.destroy', 'users.restore', 'users.force-delete', 'users.bulk-actions',
     ];
 
-    /** Managing a confirmed authenticator. Enrolling a first one stays behind the page confirmation. */
-    public const array AUTHENTICATOR_ROUTES = [
-        'two-factor.disable', 'two-factor.qr-code', 'two-factor.secret-key',
+    /**
+     * Changing a second factor needs a strong confirmation once the account has one.
+     * Enrolling a first factor stays behind the page confirmation.
+     */
+    public const array FACTOR_ROUTES = [
+        'two-factor.enable', 'two-factor.disable', 'two-factor.qr-code', 'two-factor.secret-key',
         'two-factor.recovery-codes', 'two-factor.regenerate-recovery-codes',
+        'passkey.registration-options', 'passkey.store', 'passkey.destroy',
     ];
 
-    /** Set when this session confirms a new authenticator with a code, so its recovery codes show at once. */
-    public const string AUTHENTICATOR_CONFIRMED_AT = 'identity_confirmation.authenticator_confirmed_at';
+    /** The authenticator this session has just confirmed for the first time: its recovery codes show once without a dialog. */
+    public const string NEW_AUTHENTICATOR = 'identity_confirmation.new_authenticator';
+
+    /** One strong confirmation covers the passkey registration ceremony it started. */
+    public const string PASSKEY_ENROLLMENT = 'identity_confirmation.passkey_enrollment';
 
     private const string SESSION_KEY = 'identity_confirmation.actions';
 
@@ -86,12 +93,8 @@ final class SensitiveIdentityActionService
             return null;
         }
 
-        if (in_array($name, self::AUTHENTICATOR_ROUTES, true)) {
-            $confirmedAt = (int) $request->session()->get(self::AUTHENTICATOR_CONFIRMED_AT, 0);
-            if ($user->two_factor_confirmed_at === null
-                || ($name === 'two-factor.recovery-codes' && now()->unix() - $confirmedAt <= StepUpService::FRESHNESS)) {
-                return null;
-            }
+        if (in_array($name, self::FACTOR_ROUTES, true) && ! $this->needsFactorProof($request, $user, $name)) {
+            return null;
         }
 
         $target = $route->parameter('user');
@@ -104,12 +107,59 @@ final class SensitiveIdentityActionService
             purpose: $name,
             fingerprint: hash_hmac('sha256', serialize([$name, $user->id, $parameters, $request->except('_token')]), Crypt::getKey()),
             requirement: match (true) {
-                in_array($name, self::AUTHENTICATOR_ROUTES, true) => StepUpRequirementEnum::Strong,
+                in_array($name, self::FACTOR_ROUTES, true) => StepUpRequirementEnum::Strong,
                 $isCredentialChange => StepUpRequirementEnum::StrongOrPasswordOnly,
                 default => StepUpRequirementEnum::Recent,
             },
             requiresSingleUse: ! $request->isMethodSafe(),
         );
+    }
+
+    /** Whether this factor change has to be confirmed with an existing factor. */
+    private function needsFactorProof(Request $request, User $user, string $name): bool
+    {
+        $hasTotp = $user->two_factor_confirmed_at !== null;
+
+        return match ($name) {
+            // A confirmed authenticator is never replaced in place: turning it off comes first.
+            'two-factor.enable' => ! $hasTotp && $user->passkeys()->exists(),
+            'two-factor.recovery-codes' => $hasTotp && ! $this->isNewAuthenticator($request, $user),
+            'passkey.registration-options', 'passkey.store' => ($hasTotp || $user->passkeys()->exists())
+                && ! $this->hasPasskeyEnrollment($request, $user),
+            // Another person's passkey is refused by the controller without a dialog.
+            'passkey.destroy' => $request->route('passkey') instanceof Model && $request->route('passkey')->getAttribute('user_id') === $user->id,
+            default => $hasTotp,
+        };
+    }
+
+    /** Bound to the person and the exact secret confirmed, for the freshness window. */
+    public function rememberNewAuthenticator(Request $request, User $user): void
+    {
+        $request->session()->put(self::NEW_AUTHENTICATOR, [
+            'actor' => $user->id,
+            'secret' => hash_hmac('sha256', (string) $user->two_factor_secret, Crypt::getKey()),
+            'expires' => now()->unix() + StepUpService::FRESHNESS,
+        ]);
+    }
+
+    private function isNewAuthenticator(Request $request, User $user): bool
+    {
+        $stored = $request->session()->get(self::NEW_AUTHENTICATOR);
+
+        return is_array($stored) && $stored['actor'] === $user->id && $stored['expires'] > now()->unix()
+            && hash_equals($stored['secret'], hash_hmac('sha256', (string) $user->two_factor_secret, Crypt::getKey()));
+    }
+
+    public function hasPasskeyEnrollment(Request $request, User $user): bool
+    {
+        $stored = $request->session()->get(self::PASSKEY_ENROLLMENT);
+
+        return is_array($stored) && $stored['actor'] === $user->id && $stored['expires'] > now()->unix();
+    }
+
+    public function beginPasskeyEnrollment(Request $request, User $user): void
+    {
+        $request->session()->put(self::PASSKEY_ENROLLMENT, ['actor' => $user->id, 'expires' => now()->unix() + StepUpService::FRESHNESS]);
     }
 
     /**
