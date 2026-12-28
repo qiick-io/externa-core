@@ -24,26 +24,38 @@ it('asks again for the renewed recovery codes after an earlier read confirmation
     // Two confirmations in a row: the second needs the next time step, Fortify refuses a code twice.
     $codes = [$google2fa->getCurrentOtp($secret), $google2fa->oathTotp($secret, $google2fa->getTimestamp() + 1)];
 
+    // assertSee() checks once: after a click that navigates, wait for the page first (CI is slower).
+    $waitForPath = function ($page, string $path): void {
+        for ($attempt = 0; $attempt < 100 && ! str_contains((string) parse_url($page->url(), PHP_URL_PATH), $path); $attempt++) {
+            usleep(100_000);
+        }
+        $page->assertPathContains($path);
+    };
+
     $page = visit('/settings/security');
     if (str_contains($page->url(), 'confirm-password')) {
         $page->fill('password', 'password')->click('[data-test="confirm-password-button"]');
+        $waitForPath($page, 'settings/security');
     }
 
     // Showing the existing codes needs a read confirmation; it reveals "Regenerate".
-    $page->click('View recovery codes')
-        ->assertSee('Show the setup key, QR code or recovery codes of your authenticator app')
-        ->fill('password', 'password')->fill('code', $codes[0])->click('[data-test="confirm-password-button"]')
-        ->click('View recovery codes')
-        ->assertSee('code-one');
+    $page->click('View recovery codes');
+    $waitForPath($page, 'confirm-two-factor');
+    $page->assertSee('Show the setup key, QR code or recovery codes of your authenticator app')
+        ->fill('password', 'password')->fill('code', $codes[0])->click('[data-test="confirm-password-button"]');
+    $waitForPath($page, 'settings/security');
+    $page->click('View recovery codes')->assertSee('code-one');
 
     // Renewing them needs its own confirmation.
-    $page->click('Regenerate codes')
-        ->assertSee('Renew your recovery codes')
-        ->fill('password', 'password')->fill('code', $codes[1])->click('[data-test="confirm-password-button"]')
-        ->click('View recovery codes')
-        ->click('Regenerate codes');
+    $page->click('Regenerate codes');
+    $waitForPath($page, 'confirm-two-factor');
+    $page->assertSee('Renew your recovery codes')
+        ->fill('password', 'password')->fill('code', $codes[1])->click('[data-test="confirm-password-button"]');
+    $waitForPath($page, 'settings/security');
+    $page->click('View recovery codes')->assertSee('code-one')->click('Regenerate codes');
 
     // The renewed set is a new read: the earlier read confirmation does not show it.
+    $waitForPath($page, 'confirm-two-factor');
     $page->assertSee('Show the setup key, QR code or recovery codes of your authenticator app')
         ->assertNoJavaScriptErrors();
     expect($user->fresh()->recoveryCodes())->not->toBe(['code-one', 'code-two']);
