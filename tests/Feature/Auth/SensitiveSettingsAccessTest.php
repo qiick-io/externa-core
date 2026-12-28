@@ -10,6 +10,8 @@ use Database\Seeders\PermissionSeeder;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
+use PragmaRX\Google2FA\Google2FA;
 use Qiick\Access\Data\StepUpActionData;
 use Qiick\Access\Data\StepUpIdentityData;
 use Qiick\Access\Enums\StepUpRequirementEnum;
@@ -46,6 +48,7 @@ it('revokes the other database sessions and remember token after a password chan
         'last_activity' => now()->unix(),
     ]);
 
+    $this->confirmSensitiveRequests();
     $this->actingAs($user)->putJson(route('user-password.update'), [
         'current_password' => 'password',
         'password' => 'harbour clouds over the bay',
@@ -56,6 +59,54 @@ it('revokes the other database sessions and remember token after a password chan
     expect($user->refresh()->remember_token)->not->toBe('previous-token');
     $this->assertAuthenticatedAs($user);
 });
+
+it('requires a fresh single-use confirmation for a password change', function (bool $hasAuthenticator): void {
+    $secret = (new Google2FA)->generateSecretKey();
+    $user = User::factory()->create($hasAuthenticator ? [
+        'two_factor_secret' => encrypt($secret),
+        'two_factor_recovery_codes' => encrypt(json_encode(['saved-recovery-code'])),
+        'two_factor_confirmed_at' => now(),
+    ] : []);
+    // A recent page-entry confirmation does not authorise the change itself.
+    $this->actingAs($user)->withSession([Auth::guard('web')->getName() => $user->id, 'auth.password_confirmed_at' => now()->unix()]);
+    $destination = route('user-password.update');
+    $payload = [
+        'current_password' => 'password',
+        'password' => 'harbour clouds over the bay',
+        'password_confirmation' => 'harbour clouds over the bay',
+    ];
+    $challenge = $this->putJson($destination, $payload)
+        ->assertStatus(423)
+        ->assertJsonPath('purpose', 'user-password.update');
+    expect(Hash::check('password', $user->refresh()->password))->toBeTrue();
+    $cookie = $challenge->getCookie(config()->string('session.cookie'), false);
+    $this->withCredentials()->withUnencryptedCookie($cookie->getName(), $cookie->getValue());
+    $begin = fn (string $method) => $this->postJson(route('access.step-up.begin'), [
+        'context' => $challenge->json('context'),
+        'method' => $method,
+    ]);
+
+    if ($hasAuthenticator) {
+        $begin('password')->assertForbidden();
+        $attempt = $begin('password_and_totp')->assertOk()->json('attempt');
+        $credentials = ['password' => 'password', 'code' => (new Google2FA)->getCurrentOtp($secret)];
+    } else {
+        $attempt = $begin('password')->assertOk()->json('attempt');
+        $credentials = ['password' => 'password'];
+    }
+    $proof = $this->postJson(route('access.step-up.verify'), ['attempt' => $attempt, ...$credentials])
+        ->assertOk()->json('proof');
+    $headers = ['X-Identity-Confirmation' => $proof];
+
+    $this->putJson($destination, [...$payload, 'password' => 'other harbour clouds', 'password_confirmation' => 'other harbour clouds'], $headers)
+        ->assertStatus(423);
+    $this->putJson($destination, $payload, $headers)->assertRedirect();
+    expect(Hash::check('harbour clouds over the bay', $user->refresh()->password))->toBeTrue();
+    $this->putJson($destination, $payload, $headers)->assertStatus(423);
+})->with([
+    'with an authenticator' => [true],
+    'without a second factor' => [false],
+]);
 
 it('asks for confirmation before processing a sensitive configuration change', function (): void {
     $this->seed([PermissionSeeder::class, RoleSeeder::class]);
