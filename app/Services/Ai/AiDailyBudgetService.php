@@ -130,9 +130,28 @@ class AiDailyBudgetService
             return 0;
         }
 
+        // Activity entries carry the logged names; messages and entries from before 1.6.0 the payload names.
+        $input = $usage['input_token_count'] ?? $usage['input_tokens'] ?? 0;
+        $output = $usage['output_token_count'] ?? $usage['output_tokens'] ?? 0;
+
+        return (is_numeric($input) ? (int) $input : 0) + (is_numeric($output) ? (int) $output : 0);
+    }
+
+    /**
+     * The token counts of a usage payload under names the audit log keeps: it redacts a number whose
+     * name contains `token` unless the name ends in `_count`.
+     *
+     * @param  array<array-key, mixed>  $usage
+     * @return array{input_token_count: int, output_token_count: int}
+     */
+    public static function loggedUsage(array $usage): array
+    {
         $input = $usage['input_tokens'] ?? 0;
         $output = $usage['output_tokens'] ?? 0;
 
-        return (is_numeric($input) ? (int) $input : 0) + (is_numeric($output) ? (int) $output : 0);
+        return [
+            'input_token_count' => is_numeric($input) ? (int) $input : 0,
+            'output_token_count' => is_numeric($output) ? (int) $output : 0,
+        ];
     }
 }
