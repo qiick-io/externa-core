@@ -22,7 +22,7 @@ Version source of truth: `composer.json` `version` (mirrored in `package.json`).
 
 ### Upgrade notes
 
-- One additive migration: a nullable `browser_session_version` column on `users`. No configuration or dependency changes. See [the upgrade guide](UPGRADING.md#1519).
+- Two additive migrations: a nullable `browser_session_version` column on `users` and a `factor_confirmations` table. No configuration or dependency changes. See [the upgrade guide](UPGRADING.md#1519).
 
 [1.5.19]: https://github.com/qiick-io/externa-core/compare/v1.5.18...v1.5.19
 

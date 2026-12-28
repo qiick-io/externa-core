@@ -3,8 +3,10 @@
 declare(strict_types=1);
 
 use App\Http\Middleware\RequireFactorConfirmationMiddleware;
+use App\Models\FactorConfirmation;
 use App\Models\User;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Testing\TestResponse;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -177,17 +179,29 @@ it('ends the confirmation when the factors change', function (): void {
     $this->getJson(route('two-factor.recovery-codes'))->assertStatus(423);
 });
 
-it('keeps confirmations on the shared database where the default cache is local to each worker', function (): void {
-    config(['cache.default' => 'array']);
+it('keeps confirmations in their own table, so no cache can lose or revive them', function (): void {
     ($this->confirm)($this->post(route('two-factor.regenerate-recovery-codes')));
     $confirmedSession = app('session.store')->all();
 
-    // Another worker starts with an empty local cache and still finds the proof, once.
-    app('cache')->store('array')->flush();
+    // Cache maintenance, and a deployment without the database cache store, change nothing.
+    Cache::store('array')->flush();
+    Cache::store('database')->flush();
+    config(['cache.stores.database' => null]);
+    app('cache')->forgetDriver('database');
     $this->post(route('two-factor.regenerate-recovery-codes'))->assertRedirect();
     expect($this->user->fresh()->recoveryCodes())->not->toBe(['code-one', 'code-two']);
-    app('cache')->store('array')->flush();
+
     app('session.store')->replace($confirmedSession);
     app('session.store')->save();
     $this->post(route('two-factor.regenerate-recovery-codes'))->assertRedirectContains(route('two-factor-confirmation.show'));
+});
+
+it('prunes expired factor confirmations on schedule', function (): void {
+    ($this->confirm)($this->getJson(route('two-factor.recovery-codes')));
+    expect(FactorConfirmation::query()->count())->toBe(1);
+
+    $this->travel(RequireFactorConfirmationMiddleware::MAX_AGE_SECONDS + 1)->seconds();
+    $this->artisan('schedule:test', ['--name' => 'factor-confirmations:prune'])->assertSuccessful();
+
+    expect(FactorConfirmation::query()->count())->toBe(0);
 });

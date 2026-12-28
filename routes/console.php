@@ -7,6 +7,7 @@
  * and collection item revisions past retention limits, and warn about expiring API keys.
  */
 
+use App\Models\FactorConfirmation;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Schedule;
@@ -25,3 +26,6 @@ Schedule::command('ai:run-sync-sources')->everyMinute()->withoutOverlapping()->o
 Schedule::command('collections:process-schedules')->everyMinute()->withoutOverlapping()->onOneServer();
 Schedule::command('collections:prune-revisions')->daily();
 Schedule::command('api-keys:notify-expiring')->daily()->onOneServer();
+// Factor confirmations live five minutes; expired and spent rows are kept for nothing.
+Schedule::call(fn () => FactorConfirmation::query()->where('expires_at', '<=', now())->delete())
+    ->name('factor-confirmations:prune')->hourly()->onOneServer();

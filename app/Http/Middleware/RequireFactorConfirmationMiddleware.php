@@ -4,11 +4,10 @@ declare(strict_types=1);
 
 namespace App\Http\Middleware;
 
+use App\Models\FactorConfirmation;
 use App\Models\User;
 use Closure;
-use Illuminate\Contracts\Cache\Repository;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Str;
 use Laravel\Passkeys\Passkey;
@@ -18,7 +17,7 @@ use Symfony\Component\HttpFoundation\Response;
  * Changing a second factor needs a fresh proof of an existing one, because a stolen session with
  * a saved password could otherwise turn it off, copy it or add its own. Each challenge names one
  * change, shown on the confirmation page; its proof belongs to one person and their factors as they
- * were, lives on the server and is spent once on that change. Enrolling a first factor stays behind
+ * were, lives in its own table and is spent once on that change. Enrolling a first factor stays behind
  * the password confirmation.
  */
 final class RequireFactorConfirmationMiddleware
@@ -106,12 +105,7 @@ final class RequireFactorConfirmationMiddleware
         }
 
         $request->session()->forget(self::CHALLENGES.'.'.$id);
-        $proof = Str::random(40);
-        self::proofs()->put(self::proofKey($proof), [
-            'actor' => $user->id,
-            'factors' => self::factors($user),
-            'action' => $challenge['action'],
-        ], self::MAX_AGE_SECONDS);
+        $proof = FactorConfirmation::issue($user, $challenge['action'], self::factors($user), null, self::MAX_AGE_SECONDS);
         $proofs = [...(array) $request->session()->get(self::PROOFS, []), $proof];
         $request->session()->put(self::PROOFS, array_slice($proofs, -self::MAX_PENDING));
 
@@ -154,24 +148,18 @@ final class RequireFactorConfirmationMiddleware
         }, null];
     }
 
-    /** A read uses any live proof; a change spends the proof made for it, once, decided by the database. */
+    /** A read uses any live proof; a change spends the proof made for it, once, by one conditional update. */
     private function usesProof(Request $request, User $user, string $action, string $name): bool
     {
+        $factors = self::factors($user);
+        // The registration options start the ceremony that passkey.store finishes.
+        $shouldConsume = $action !== self::READ && $name !== 'passkey.registration-options';
+
         foreach ((array) $request->session()->get(self::PROOFS, []) as $proof) {
-            $stored = is_string($proof) ? self::proofs()->get(self::proofKey($proof)) : null;
-            if (! is_array($stored) || $stored['actor'] !== $user->id || ! hash_equals($stored['factors'], self::factors($user))
-                || ($action !== self::READ && $stored['action'] !== $action)) {
-                continue;
-            }
-
-            // The registration options start the ceremony that passkey.store finishes.
-            if ($action === self::READ || $name === 'passkey.registration-options') {
-                return true;
-            }
-
-            if (self::proofs()->add(self::proofKey($proof).':spent', true, self::MAX_AGE_SECONDS * 2)) {
-                self::proofs()->forget(self::proofKey($proof));
-                $request->session()->put(self::PROOFS, array_values(array_diff((array) $request->session()->get(self::PROOFS, []), [$proof])));
+            if (FactorConfirmation::claim($proof, $user, $action === self::READ ? null : $action, $factors, null, $shouldConsume)) {
+                if ($shouldConsume) {
+                    $request->session()->put(self::PROOFS, array_values(array_diff((array) $request->session()->get(self::PROOFS, []), [$proof])));
+                }
 
                 return true;
             }
@@ -222,17 +210,6 @@ final class RequireFactorConfirmationMiddleware
     private static function heldSecret(User $user): array
     {
         return ['actor' => $user->id, 'secret' => hash_hmac('sha256', (string) $user->two_factor_secret, Crypt::getKey())];
-    }
-
-    /** Every worker shares the database and its unique key makes add() atomic, whatever the default cache is. */
-    private static function proofs(): Repository
-    {
-        return Cache::store('database');
-    }
-
-    private static function proofKey(string $proof): string
-    {
-        return 'factor-confirmation:'.$proof;
     }
 
     /** Changes when the authenticator or the passkeys change, which ends every earlier proof. */

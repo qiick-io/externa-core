@@ -5,7 +5,7 @@ extra warning gets a short section here; the full upgrade steps stay in `CHANGEL
 
 ## 1.5.19
 
-This patch adds one nullable column to `users` and makes no configuration or dependency changes. From 1.5.18, deploy it, run `php artisan externa:upgrade --force` as usual, which runs the migration, and restart the queue workers.
+This patch adds one nullable column to `users` and one table, `factor_confirmations`, and makes no configuration or dependency changes. From 1.5.18, deploy it, run `php artisan externa:upgrade --force` as usual, which runs the migrations, and restart the queue workers. The scheduler removes expired rows of the new table every hour.
 
 **Second factors.** People who have an authenticator app or a passkey confirm again before they change one: with their password and a current code from the app, or with a passkey. This covers turning the app off, showing its QR code, setup key or recovery codes, renewing the codes, adding an authenticator app or a passkey, and removing a passkey. The confirmation page names the change it confirms. One confirmation lasts five minutes and covers that one change, so a person who changes two things confirms twice. To replace an authenticator app, turn it off first and then set up the new one. Setting up the first factor does not change.
 
