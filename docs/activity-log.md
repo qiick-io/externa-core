@@ -50,11 +50,13 @@ Every other wait of the purge ends within the 30 seconds. `CACHE_STORE=redis` av
 
 ## Legal holds
 
-Externa has no screen for legal holds. Set `retain_until` (UTC) on the entries in the database and check the number of changed rows:
+Externa has no screen for legal holds. Place one with the signed API of `qiick/laravel-audit`, which records the date and its signature in one transaction. Pass the `public_id` of sealed entries and a future UTC date:
 
-```sql
-UPDATE activity_log SET retain_until = '2028-01-01 00:00:00' WHERE public_id IN ('…');
+```bash
+php artisan tinker --execute "Qiick\Audit\Audit::placeLegalHold(['…'], new DateTimeImmutable('2028-01-01 00:00:00', new DateTimeZone('UTC')));"
 ```
+
+The call changes all entries or none. It refuses entries that `audit:seal` has not linked yet: retry an hour after they were logged. A hold can only be extended. Never write `retain_until` with SQL: `audit:verify` reports such an entry as changed.
 
 The purge and account erasure leave these entries unchanged until that time. If a deleted account has entries under a hold, its erasure case stays `held` with an encrypted snapshot, and the scheduler tries it again every day, also after a failed attempt, until the holds have ended.
 
@@ -62,4 +64,6 @@ The purge and account erasure leave these entries unchanged until that time. If 
 
 `audit:seal` runs hourly and links the new entries. `php artisan audit:verify` checks the chain and exits with an error when an entry was changed or removed outside a purge or an erasure. The chain is signed with a key derived from `APP_KEY`. After an `APP_KEY` rotation keep the old key in `APP_PREVIOUS_KEYS` for as long as entries signed with it exist. To use a separate key, set `AUDIT_CHAIN_KEY` before the first run of `audit:seal`.
 
-Do not change rows of `activity_log` by hand, except `retain_until`.
+Do not change rows of `activity_log` or `audit_chain_evidence` by hand, and include `audit_chain_evidence` in backups and restores.
+
+`audit:verify --json` lists the gaps that purges before 1.6.0 left under `reviews`, and changed or missing entries under `breaks`. A gap under `reviews` needs a person: compare its range with a backup, an export or the purge records from before the gap. Once the range is confirmed, record the review with `Audit::acknowledgeHistoricalGaps($organisationId, $firstPositions, $reason, $reviewer)`. Pass the organisation UUID of the chain, the first positions from the report you checked, a reason, and your `User` as the reviewer. The acknowledgement is itself written to the activity log. Externa keeps one chain per organisation: `audit:verify --json` names it, and `null` applies only to the instance chain of entries without an organisation. Until the review, `audit:verify` exits 1 and the purge skips that chain. A break recorded during the upgrade stops the purge for its chain until the damaged entry is preserved and acknowledged with `Audit::acknowledgeHistoricalBreak($organisationId, $position)`. Run both through `php artisan tinker --execute` as above. The scheduled purge then records a failed run and names the skipped chains, after deleting from the healthy ones.

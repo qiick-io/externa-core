@@ -269,6 +269,23 @@ it('records a purge that could not run', function (): void {
         ->and(Activity::query()->forEvent('activity_purged')->sole()->properties?->get('is_successful'))->toBeFalse();
 });
 
+it('purges the healthy chains and reports the partitions the package skipped', function (): void {
+    saveRetention(['activity_keep_latest' => 1, 'activity_retention_days' => 400]);
+    logAged('default', 'expired', 402);
+    logAged('default', 'inside the maximum age', 399);
+    // A break recorded by the rc.14 migration blocks its partition until an operator acknowledges it.
+    DB::table('audit_chain_evidence')->insert([
+        'activity_table' => 'activity_log', 'chain_partition' => 'damaged-organisation', 'first_position' => 1, 'last_position' => 1,
+        'content_hash' => 'x', 'created_at' => now('UTC'), 'kind' => 'historical-break', 'digest' => 'x',
+    ]);
+
+    expect(fn () => app(PruneActivityLogAction::class)->execute())->toThrow(RuntimeException::class, 'damaged-organisation');
+
+    expect(Activity::query()->where('event', null)->pluck('description')->all())->toBe(['inside the maximum age']);
+    $outcome = Activity::query()->forEvent('activity_purged')->sole()->properties;
+    expect($outcome?->get('is_successful'))->toBeFalse()->and($outcome?->get('deleted_rows'))->toBe(1);
+});
+
 it('schedules one daily purge on one server', function (): void {
     $events = collect(app(Schedule::class)->events());
     $purge = $events->sole(fn ($event): bool => $event->description === 'activity:prune');

@@ -10,6 +10,7 @@ use App\Services\Activity\ActivityRetentionService;
 use Illuminate\Support\Facades\Log;
 use Qiick\Audit\Audit;
 use Qiick\Audit\Data\RetentionPurgeResultData;
+use RuntimeException;
 use Throwable;
 
 /**
@@ -38,6 +39,11 @@ final class PruneActivityLogAction
         }
 
         $this->record($result, $result->hasRemainingWork);
+
+        // The package purged the healthy partitions and skipped those whose chain failed verification.
+        if ($result->failedChains !== []) {
+            throw new RuntimeException('The activity log purge skipped chain partitions that failed verification: '.implode(', ', $result->failedChains).'. Run php artisan audit:verify.');
+        }
     }
 
     /**
@@ -47,7 +53,7 @@ final class PruneActivityLogAction
     private function record(?RetentionPurgeResultData $result, bool $hasRemainingWork): void
     {
         $outcome = [
-            'is_successful' => $result !== null,
+            'is_successful' => $result !== null && $result->failedChains === [],
             'deleted_rows' => $result === null ? null : $result->generalRows + $result->securityRows,
             // A run that stopped at its budget continues the next day: the log is not over the limit for good.
             'is_over_limit' => ! $hasRemainingWork && $result !== null && $result->unmetCaps !== [],
