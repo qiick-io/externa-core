@@ -216,26 +216,19 @@ it('prunes expired factor confirmations in batches, on one server, with a dry ru
         ->and($event->withoutOverlapping)->toBeTrue();
 });
 
-it('shows the renewed recovery codes with the confirmation the renewal spent', function (): void {
+it('returns the renewed recovery codes with the renewal and nothing more', function (): void {
     ($this->confirm)($this->post(route('two-factor.regenerate-recovery-codes')));
-    $this->post(route('two-factor.regenerate-recovery-codes'))->assertRedirect();
+    $this->from(route('security.edit'))->post(route('two-factor.regenerate-recovery-codes'))->assertRedirect(route('security.edit'));
+    $renewed = $this->user->fresh()->recoveryCodes();
 
-    // The page reloads the new codes at once: no second confirmation, which would race the redirect.
-    $this->getJson(route('two-factor.recovery-codes'))->assertOk()->assertExactJson($this->user->fresh()->recoveryCodes());
-    $this->post(route('two-factor.regenerate-recovery-codes'))->assertRedirectContains(route('two-factor-confirmation.show'));
+    // The page after the renewal shows the codes it saved, once.
+    $this->get(route('security.edit'))
+        ->assertInertia(fn (Assert $page) => $page->where('renewedRecoveryCodes', $renewed));
+    $this->get(route('security.edit'))
+        ->assertInertia(fn (Assert $page) => $page->where('renewedRecoveryCodes', []));
 
-    // The renewal shows its own codes only: not the setup key, and not codes renewed after it.
+    // Any later read of the codes, the setup key or the QR code needs a new confirmation.
+    $this->getJson(route('two-factor.recovery-codes'))->assertStatus(423);
     $this->getJson(route('two-factor.qr-code'))->assertStatus(423);
     $this->getJson(route('two-factor.secret-key'))->assertStatus(423);
-    $this->user->forceFill(['two_factor_recovery_codes' => encrypt(json_encode(['later-code']))])->save();
-    $this->getJson(route('two-factor.recovery-codes'))->assertStatus(423);
-});
-
-it('shows the renewed codes only until the renewal confirmation expires', function (): void {
-    ($this->confirm)($this->post(route('two-factor.regenerate-recovery-codes')));
-    $this->post(route('two-factor.regenerate-recovery-codes'))->assertRedirect();
-
-    $this->travel(RequireFactorConfirmationMiddleware::MAX_AGE_SECONDS)->seconds();
-
-    $this->getJson(route('two-factor.recovery-codes'))->assertStatus(423);
 });

@@ -21,6 +21,7 @@ use Illuminate\Support\Facades\Route;
 use Illuminate\Support\ServiceProvider;
 use Inertia\Inertia;
 use Laravel\Fortify\Contracts\LoginResponse as LoginResponseContract;
+use Laravel\Fortify\Events\RecoveryCodesGenerated;
 use Laravel\Fortify\Events\TwoFactorAuthenticationConfirmed;
 use Laravel\Fortify\Features;
 use Laravel\Fortify\Fortify;
@@ -75,6 +76,12 @@ class FortifyServiceProvider extends ServiceProvider
         Event::listen(TwoFactorAuthenticationConfirmed::class, static function (TwoFactorAuthenticationConfirmed $event): void {
             if (request()->hasSession() && $event->user instanceof User) {
                 RequireFactorConfirmationMiddleware::rememberNewAuthenticator(request(), $event->user);
+            }
+        });
+        // The confirmed renewal hands its new codes, as saved, to the page it redirects to.
+        Event::listen(RecoveryCodesGenerated::class, static function (RecoveryCodesGenerated $event): void {
+            if (request()->routeIs('two-factor.regenerate-recovery-codes') && request()->hasSession() && $event->user instanceof User) {
+                request()->session()->flash(RequireFactorConfirmationMiddleware::RENEWED_CODES, $event->user->recoveryCodes());
             }
         });
         Event::listen(PasskeyVerified::class, static function (PasskeyVerified $event): void {

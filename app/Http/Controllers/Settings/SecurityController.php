@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Settings;
 
 use App\Http\Controllers\Controller;
+use App\Http\Middleware\RequireFactorConfirmationMiddleware;
 use App\Http\Requests\Settings\PasswordUpdateRequest;
 use App\Http\Requests\Settings\TwoFactorAuthenticationRequest;
 use App\Models\User;
@@ -74,6 +75,7 @@ class SecurityController extends Controller implements HasMiddleware
             // Abandoned secrets stay usable via Enable (no-op) + QR endpoints.
             $twoFactorEnabled = $user->hasEnabledTwoFactorAuthentication();
             $props['twoFactorEnabled'] = $twoFactorEnabled;
+            $props['renewedRecoveryCodes'] = $request->session()->get(RequireFactorConfirmationMiddleware::RENEWED_CODES, []);
             $props['requiresConfirmation'] = Features::optionEnabled(Features::twoFactorAuthentication(), 'confirm');
         }
 

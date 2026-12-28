@@ -62,6 +62,8 @@ type Props = {
     isTwoFactorRequired?: boolean;
     twoFactorEnforcedForUser?: boolean;
     passkeys?: PasskeyItem[];
+    /** The codes a confirmed renewal just saved; later reads need a new confirmation. */
+    renewedRecoveryCodes?: string[];
 };
 
 /**
@@ -75,6 +77,7 @@ export default function Security({
     twoFactorEnabled = false,
     twoFactorEnforcedForUser = false,
     passkeys = [],
+    renewedRecoveryCodes = [],
 }: Props) {
     const { t } = useTranslation();
     const passwordInput = useRef<HTMLInputElement>(null);
@@ -364,7 +367,9 @@ export default function Security({
 
                                         <TwoFactorRecoveryCodes
                                             recoveryCodesList={
-                                                recoveryCodesList
+                                                renewedRecoveryCodes.length
+                                                    ? renewedRecoveryCodes
+                                                    : recoveryCodesList
                                             }
                                             fetchRecoveryCodes={
                                                 fetchRecoveryCodes
