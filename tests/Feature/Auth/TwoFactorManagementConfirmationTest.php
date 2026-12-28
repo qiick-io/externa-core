@@ -295,3 +295,16 @@ it('ends an earlier read confirmation when the recovery codes are renewed', func
     $this->getJson(route('two-factor.recovery-codes'))->assertStatus(423);
     $this->getJson(route('two-factor.secret-key'))->assertStatus(423);
 });
+
+it('shows the codes of a new authenticator once, and not a set that replaced them', function (): void {
+    $user = User::factory()->create();
+    $this->actingAs($user)->withSession(['auth.password_confirmed_at' => time()]);
+    $this->post(route('two-factor.enable'))->assertRedirect();
+    $secret = decrypt($user->fresh()->two_factor_secret);
+    $this->post(route('two-factor.confirm'), ['code' => (new Google2FA)->getCurrentOtp($secret)])->assertRedirect();
+    $this->getJson(route('two-factor.recovery-codes'))->assertOk();
+
+    $user->refresh()->forceFill(['two_factor_recovery_codes' => encrypt(json_encode(['replacement-code']))])->save();
+
+    $this->getJson(route('two-factor.recovery-codes'))->assertStatus(423);
+});

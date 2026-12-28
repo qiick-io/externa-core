@@ -126,8 +126,10 @@ final class RequireFactorConfirmationMiddleware
     /** Fortify refuses a repeated confirmation (above), so this is the first one of this secret. */
     public static function rememberNewAuthenticator(Request $request, User $user): void
     {
+        // Bound to all factors as enrolled, recovery codes included: a later rotation needs a new confirmation.
         $request->session()->put(self::NEW_AUTHENTICATOR, [
-            ...self::heldSecret($user),
+            'actor' => $user->id,
+            'factors' => self::factors($user),
             'expires' => now()->getTimestamp() + self::MAX_AGE_SECONDS,
         ]);
     }
@@ -152,7 +154,7 @@ final class RequireFactorConfirmationMiddleware
         return [match ($name) {
             'two-factor.enable' => $hasPasskey ? $name : null,
             'two-factor.qr-code', 'two-factor.secret-key' => $hasTotp ? self::READ : null,
-            'two-factor.recovery-codes' => $hasTotp && ! $this->isSecretHeld($request, $user, self::NEW_AUTHENTICATOR) ? self::READ : null,
+            'two-factor.recovery-codes' => $hasTotp && ! $this->isNewAuthenticator($request, $user) ? self::READ : null,
             'two-factor.disable', 'two-factor.regenerate-recovery-codes' => $hasTotp ? $name : null,
             'passkey.registration-options', 'passkey.store' => $hasTotp || $hasPasskey ? 'passkey.store' : null,
             default => null,
@@ -203,6 +205,14 @@ final class RequireFactorConfirmationMiddleware
         return $request->expectsJson()
             ? response()->json(['message' => __('Confirm with your authenticator app or a passkey.'), 'redirect' => $url], 423)
             : redirect($url, 303);
+    }
+
+    private function isNewAuthenticator(Request $request, User $user): bool
+    {
+        $stored = $request->session()->get(self::NEW_AUTHENTICATOR);
+
+        return is_array($stored) && $stored['actor'] === $user->id && $stored['expires'] > now()->getTimestamp()
+            && is_string($stored['factors'] ?? null) && hash_equals($stored['factors'], self::factors($user));
     }
 
     private function isSecretHeld(Request $request, User $user, string $key): bool
