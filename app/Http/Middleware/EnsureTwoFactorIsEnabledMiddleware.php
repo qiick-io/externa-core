@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Middleware;
 
 use App\Models\User;
+use App\Services\Auth\IdentityConfirmationOidcService;
 use App\Services\Settings\Project\ProjectSecuritySettingsService;
 use Closure;
 use Illuminate\Http\Request;
@@ -89,6 +90,11 @@ class EnsureTwoFactorIsEnabledMiddleware
 
         if ($name === null) {
             return false;
+        }
+
+        // The shared provider callback finishes a confirmation only for an attempt this session started.
+        if ($name === 'oidc.callback') {
+            return app(IdentityConfirmationOidcService::class)->hasPendingAttempt($request);
         }
 
         return in_array($name, self::EXEMPT_ROUTE_NAMES, true);
