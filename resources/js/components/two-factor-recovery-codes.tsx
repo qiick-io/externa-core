@@ -16,7 +16,7 @@ import { regenerateRecoveryCodes } from '@/routes/two-factor';
 
 type Props = {
     recoveryCodesList: string[];
-    fetchRecoveryCodes: () => Promise<void>;
+    fetchRecoveryCodes: (shouldConfirm?: boolean) => Promise<void>;
     errors: string[];
 };
 
@@ -51,8 +51,9 @@ export default function TwoFactorRecoveryCodes({
     }, [codesAreVisible, recoveryCodesList.length, fetchRecoveryCodes]);
 
     useEffect(() => {
+        // Prefetch only: when a confirmation is needed, the person asks for it with the button.
         if (!recoveryCodesList.length) {
-            void fetchRecoveryCodes();
+            void fetchRecoveryCodes(false);
         }
     }, [recoveryCodesList.length, fetchRecoveryCodes]);
 
@@ -90,7 +91,7 @@ export default function TwoFactorRecoveryCodes({
                         <Form
                             {...regenerateRecoveryCodes.form()}
                             options={{ preserveScroll: true }}
-                            onSuccess={fetchRecoveryCodes}
+                            onSuccess={() => void fetchRecoveryCodes()}
                         >
                             {({ processing }) => (
                                 <Button

@@ -10,10 +10,12 @@ use App\Services\Auth\HomePathService;
 use App\Services\Settings\SettingsRepositoryService;
 use Database\Seeders\PermissionSeeder;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 use Inertia\Testing\AssertableInertia as Assert;
 use Laravel\Fortify\Features;
 use Laravel\Passkeys\Contracts\PasskeyLoginResponse as PasskeyLoginResponseContract;
 use Laravel\Passkeys\Passkey;
+use PragmaRX\Google2FA\Google2FA;
 
 beforeEach(function () {
     $this->seed(PermissionSeeder::class);
@@ -79,17 +81,24 @@ test('authenticated user can delete their own passkey', function () {
 
     Features::passkeys(['confirmPassword' => true]);
 
-    $user = User::factory()->create();
+    // Removing a passkey needs a strong confirmation: here the password plus a code.
+    $secret = (new Google2FA)->generateSecretKey();
+    $user = User::factory()->withTwoFactor()->create(['two_factor_secret' => encrypt($secret)]);
     $passkey = $user->passkeys()->create([
         'name' => 'Phone',
         'credential_id' => 'cred-del-'.uniqid(),
         'credential' => ['publicKeyCredentialId' => 'cred-del', 'aaguid' => '00000000-0000-0000-0000-000000000000'],
     ]);
+    $this->actingAs($user)->withSession([Auth::guard('web')->getName() => $user->id, 'auth.password_confirmed_at' => time()]);
+    $challenge = $this->deleteJson(route('passkey.destroy', $passkey))->assertStatus(423);
+    $cookie = $challenge->getCookie(config()->string('session.cookie'), false);
+    $this->withCredentials()->withUnencryptedCookie($cookie->getName(), $cookie->getValue());
+    $attempt = $this->postJson(route('access.step-up.begin'), ['context' => $challenge->json('context'), 'method' => 'password_and_totp'])
+        ->assertOk()->json('attempt');
+    $proof = $this->postJson(route('access.step-up.verify'), ['attempt' => $attempt, 'password' => 'password', 'code' => (new Google2FA)->getCurrentOtp($secret)])
+        ->assertOk()->json('proof');
 
-    $this->actingAs($user)
-        ->withSession(['auth.password_confirmed_at' => time()])
-        ->delete(route('passkey.destroy', $passkey))
-        ->assertRedirect();
+    $this->delete(route('passkey.destroy', $passkey), [], ['X-Identity-Confirmation' => $proof])->assertRedirect();
 
     expect(Passkey::query()->whereKey($passkey->id)->exists())->toBeFalse();
 });

@@ -18,6 +18,7 @@ use Illuminate\Console\CacheCommandMutex;
 use Illuminate\Contracts\Console\Kernel;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Storage;
 use Spatie\Permission\Models\Permission;
 
@@ -184,8 +185,8 @@ it('counts permissions to create and prune on a dry run and changes none', funct
     $this->seed(PermissionSeeder::class);
     Permission::query()->create(['name' => 'stale.permission', 'guard_name' => 'web']);
     Permission::query()->where('name', PermissionEnum::cases()[0]->value)->delete();
-    $enumFile = resource_path('js/enums/permission-enum.ts');
-    $enumBefore = file_get_contents($enumFile);
+    // Spy instead of reading the generated file: parallel tests rewrite it while this one runs.
+    File::spy();
 
     $this->artisan('externa:sync-permissions --prune --dry-run')
         ->expectsOutputToContain('1 permission(s) would be created.')
@@ -193,8 +194,8 @@ it('counts permissions to create and prune on a dry run and changes none', funct
         ->assertSuccessful();
 
     expect(Permission::query()->where('name', 'stale.permission')->exists())->toBeTrue()
-        ->and(Permission::query()->where('name', PermissionEnum::cases()[0]->value)->exists())->toBeFalse()
-        ->and(file_get_contents($enumFile))->toBe($enumBefore);
+        ->and(Permission::query()->where('name', PermissionEnum::cases()[0]->value)->exists())->toBeFalse();
+    File::shouldNotHaveReceived('put');
 });
 
 it('never previews a negative number of schedules to clear when a live run overlaps', function (): void {

@@ -77,6 +77,7 @@ final class FilterableActivityEventsService
         'resource_grant_imported',
         'resource_grant_rebound',
         'revoked',
+        'second_factors_reset',
         'rotated',
         'sign_in.otp_replay',
         'verify.authenticator_locked',
