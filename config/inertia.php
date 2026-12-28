@@ -171,8 +171,8 @@ return [
 
         'enabled' => env('INERTIA_DEVTOOLS_ENABLED'),
 
-        // The authenticator seed and recovery codes are never recorded to disk.
-        'except' => ['telescope*', 'horizon*', '_inertia/devtools*', 'user/two-factor-*', 'user/confirmed-two-factor-authentication'],
+        // FortifyServiceProvider adds the registered paths of the authenticator seed and recovery codes.
+        'except' => ['telescope*', 'horizon*', '_inertia/devtools*'],
 
         'storage' => [
 

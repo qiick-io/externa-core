@@ -7,6 +7,8 @@ use App\Models\FactorConfirmation;
 use App\Models\User;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Http\Request;
+use Illuminate\Routing\Route as LaravelRoute;
+use Illuminate\Routing\RouteCollection;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Str;
@@ -240,3 +242,17 @@ it('keeps the authenticator secrets out of Inertia DevTools recordings', functio
 
     expect(collect(config('inertia.devtools.except'))->contains(fn (string $pattern): bool => Str::is($pattern, $path)))->toBeTrue();
 })->with(['two-factor.qr-code', 'two-factor.secret-key', 'two-factor.recovery-codes', 'two-factor.regenerate-recovery-codes']);
+
+it('derives the DevTools exclusions from the registered routes, also under a Fortify prefix', function (): void {
+    $routes = new RouteCollection;
+    foreach (RequireFactorConfirmationMiddleware::SECRET_ROUTES as $name) {
+        $routes->add((new LaravelRoute(['GET'], 'account/user/'.str_replace('.', '-', $name), fn () => null))->name($name));
+    }
+
+    $patterns = RequireFactorConfirmationMiddleware::devToolsExclusions($routes);
+
+    foreach (RequireFactorConfirmationMiddleware::SECRET_ROUTES as $name) {
+        expect(Request::create('/account/user/'.str_replace('.', '-', $name))->is(...$patterns))->toBeTrue();
+    }
+    expect(Request::create('/account/user/profile')->is(...$patterns))->toBeFalse();
+});

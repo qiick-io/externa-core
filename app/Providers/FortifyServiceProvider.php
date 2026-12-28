@@ -70,6 +70,12 @@ class FortifyServiceProvider extends ServiceProvider
             foreach (RequireFactorConfirmationMiddleware::ROUTES as $name) {
                 $routes->getByName($name)?->middleware(RequireFactorConfirmationMiddleware::class);
             }
+
+            // Inertia DevTools never records the seed or the recovery codes, wherever Fortify mounts them.
+            config(['inertia.devtools.except' => [
+                ...(array) config('inertia.devtools.except', []),
+                ...RequireFactorConfirmationMiddleware::devToolsExclusions($routes),
+            ]]);
         });
 
         Event::listen(TwoFactorAuthenticationConfirmed::class, static function (TwoFactorAuthenticationConfirmed $event): void {

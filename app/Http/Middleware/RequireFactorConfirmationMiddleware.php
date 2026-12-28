@@ -8,6 +8,7 @@ use App\Models\FactorConfirmation;
 use App\Models\User;
 use Closure;
 use Illuminate\Http\Request;
+use Illuminate\Routing\RouteCollectionInterface;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Str;
 use Laravel\Passkeys\Passkey;
@@ -38,6 +39,25 @@ final class RequireFactorConfirmationMiddleware
         'two-factor.recovery-codes', 'two-factor.regenerate-recovery-codes',
         'passkey.registration-options', 'passkey.store', 'passkey.destroy',
     ];
+
+    /** Routes whose responses carry the authenticator seed or recovery codes. */
+    public const array SECRET_ROUTES = [
+        'two-factor.qr-code', 'two-factor.secret-key', 'two-factor.recovery-codes',
+        'two-factor.regenerate-recovery-codes', 'two-factor.confirm',
+    ];
+
+    /**
+     * The paths of SECRET_ROUTES as registered, so a Fortify prefix or path change is covered.
+     *
+     * @return list<string>
+     */
+    public static function devToolsExclusions(RouteCollectionInterface $routes): array
+    {
+        return array_values(array_filter(array_map(
+            static fn (string $name): ?string => $routes->getByName($name)?->uri(),
+            self::SECRET_ROUTES,
+        )));
+    }
 
     /** A read accepts any fresh proof of the same factors and does not spend it. */
     private const string READ = 'read';
@@ -74,7 +94,7 @@ final class RequireFactorConfirmationMiddleware
         $response = $next($request);
 
         // The seed and the recovery codes stay out of every browser and proxy cache.
-        if (in_array($name, ['two-factor.qr-code', 'two-factor.secret-key', 'two-factor.recovery-codes'], true)) {
+        if (in_array($name, self::SECRET_ROUTES, true) && $request->isMethod('GET')) {
             $response->headers->set('Cache-Control', 'no-store, private');
         }
 
