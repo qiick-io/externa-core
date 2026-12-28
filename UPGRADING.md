@@ -156,9 +156,23 @@ The package's own delivery workers and outbound calls with a total deadline now 
 
 ### Audit chain evidence (GHSA-c6mc-4387-6jgj)
 
-Externa 1.6.0 uses `qiick/laravel-audit` 1.0.0-rc.15. `externa:upgrade` runs one additive migration: it adds `retention_digest` to `activity_log`, creates `audit_chain_evidence` and signs the retention date of existing sealed entries without changing their hashes. Its backfill of digests and evidence rows runs in one transaction, so a failed backfill leaves no evidence behind. On MySQL and MariaDB the schema changes commit on their own: after a failed run the new column and table stay in place, empty, and the next upgrade reuses them. If the backfill committed but the upgrade stopped before recording the migration, the next upgrade checks the existing evidence like `audit:verify` and completes without changes. If that check fails, the migration stops: run `php artisan audit:verify --json` and investigate before you upgrade again. Stop the scheduler and queue workers during the upgrade, keep the `APP_KEY` (or `AUDIT_CHAIN_KEY`) that signed retained entries available, and add `audit_chain_evidence` to backups.
+Externa 1.6.0 uses `qiick/laravel-audit` 1.0.0-rc.16. `externa:upgrade` runs one additive migration: it adds `retention_digest` to `activity_log`, creates `audit_chain_evidence` and signs the retention date of existing sealed entries without changing their hashes. Its backfill of digests and evidence rows runs in one transaction, so a failed backfill leaves no evidence behind. On MySQL and MariaDB the schema changes commit on their own: after a failed run the new column and table stay in place, empty, and the next upgrade reuses them. If the backfill committed but the upgrade stopped before recording the migration, the next upgrade checks the existing evidence like `audit:verify` and completes without changes. If that check fails, the migration stops: run `php artisan audit:verify --json` and investigate before you upgrade again. Stop the scheduler and queue workers during the upgrade, keep the `APP_KEY` (or `AUDIT_CHAIN_KEY`) that signed retained entries available, and add `audit_chain_evidence` to backups.
 
-Afterwards run `php artisan audit:check --quick`, `php artisan audit:seal` and `php artisan audit:verify --json`. Legal holds now go through `Audit::placeLegalHold()`: a `retain_until` written with SQL fails verification. Review historical gaps and breaks as described in [Activity log](docs/activity-log.md#hash-chain). The daily purge deletes from healthy chains and records a failed run that names the chains it skipped.
+`externa:upgrade` then runs `audit:verify`. A break, such as an entry changed after sealing, stops the upgrade with the application still down. Investigate it with `php artisan audit:verify --json` before you bring the application up.
+
+If the activity log was purged before this release, the purge left gaps without retention receipts, and the upgrade cannot tell them from deleted entries. The upgrade finishes and prints a review step for each chain, with the gap's seal positions and a ready-made acknowledgement command. Until the review is done, `audit:verify` exits 1 and the daily purge skips those chains and records a failed run. To complete it:
+
+1. Run `php artisan audit:verify --json` and note the ranges under `reviews`.
+2. Compare each range with the backups, exports or purge records from before the upgrade.
+3. Record the review once per chain, with the organisation UUID, the first positions you checked, your reason and your user account:
+
+   ```bash
+   php artisan tinker --execute "Qiick\Audit\Audit::acknowledgeHistoricalGaps('<organisation UUID>', [<first positions>], '<reason>', App\Models\User::findOrFail(<your user id>));"
+   ```
+
+4. Run `php artisan audit:verify --json` again. It should list no `reviews` and no `breaks`.
+
+Legal holds now go through `Audit::placeLegalHold()`: a `retain_until` written with SQL fails verification. Breaks recorded during the upgrade are described in [Activity log](docs/activity-log.md#hash-chain).
 
 ### Email verification
 

@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Console\Commands\UpgradeCommand;
+use App\Models\Organisation;
 use Illuminate\Contracts\Process\ProcessResult;
 use Illuminate\Process\PendingProcess;
 use Illuminate\Support\Facades\Artisan;
@@ -11,6 +12,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Process;
 use Qiick\Outbound\Models\WebhookEndpoint;
 use Symfony\Component\Console\Output\BufferedOutput;
+use Tests\Support\AuditHistoryFixtures;
 
 /**
  * Parallel Pest workers share `storage/framework/down`. Keep maintenance in the
@@ -66,6 +68,32 @@ it('runs migrate and permissions sync with --force on production', function () {
     ])
         ->expectsOutputToContain('Automated subset done')
         ->assertSuccessful();
+});
+
+it('finishes and prints the review step when only historical activity gaps await review', function (): void {
+    [$firstPosition, $lastPosition] = AuditHistoryFixtures::upgradedChainWithPurgeHistory();
+    $organisationId = Organisation::query()->firstOrFail()->id;
+
+    $this->artisan(UpgradeCommand::class, ['--force' => true, '--no-migrate' => true, '--no-permissions' => true])
+        ->expectsOutputToContain('Review step')
+        ->expectsOutputToContain("chain {$organisationId}: seal positions {$firstPosition}-{$lastPosition}")
+        ->expectsOutputToContain("acknowledgeHistoricalGaps('{$organisationId}', [{$firstPosition}], '<reason>'")
+        ->expectsOutputToContain('Automated subset done')
+        ->assertSuccessful();
+});
+
+it('keeps the app down when the activity log chain is broken', function (): void {
+    AuditHistoryFixtures::sealedEntriesWithoutEvidence();
+    $this->artisan('migrate', ['--force' => true])->assertSuccessful();
+    DB::table('activity_log')->where('description', 'sealed entry 5')->update(['description' => 'changed after sealing']);
+    $this->artisan('down')->assertSuccessful();
+
+    $this->artisan(UpgradeCommand::class, ['--force' => true, '--no-migrate' => true, '--no-permissions' => true])
+        ->expectsOutputToContain('The activity log does not verify')
+        ->doesntExpectOutputToContain('Automated subset done')
+        ->assertFailed();
+
+    expect(app()->isDownForMaintenance())->toBeTrue();
 });
 
 it('keeps the app down when an ordinary upgrade finds legacy Outbound rows before conversion', function (): void {

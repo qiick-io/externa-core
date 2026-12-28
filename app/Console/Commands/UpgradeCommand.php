@@ -16,12 +16,15 @@ use App\Traits\EnsuresFreshConfigurationForUpgradeTrait;
 use Illuminate\Cache\DatabaseStore;
 use Illuminate\Cache\RedisStore;
 use Illuminate\Console\Command;
+use Illuminate\Console\OutputStyle;
 use Illuminate\Contracts\Process\ProcessResult;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Redis;
 use Illuminate\Support\Facades\Schema;
 use Symfony\Component\Console\Attribute\AsCommand;
+use Symfony\Component\Console\Input\ArrayInput;
+use Symfony\Component\Console\Output\BufferedOutput;
 
 /**
  * Safe automated subset of an Externa upgrade (migrate + permission sync + cache clear).
@@ -158,7 +161,7 @@ class UpgradeCommand extends Command
 
         $this->keepUserIdentifierDates(app(UserIdentifierDatesService::class));
 
-        if ($this->call('audit:check') !== self::SUCCESS) {
+        if ($this->call('audit:check') !== self::SUCCESS || ! $this->verifyActivityChains()) {
             return self::FAILURE;
         }
 
@@ -183,6 +186,71 @@ class UpgradeCommand extends Command
         $this->line('Full checklist: https://docs.qiick.io/externa/upgrade');
 
         return self::SUCCESS;
+    }
+
+    /**
+     * A break fails the upgrade. Gaps that purges before 1.6.0 left await a review that needs a person,
+     * so the upgrade finishes and prints that step: `audit:verify` keeps failing until it is done.
+     */
+    private function verifyActivityChains(): bool
+    {
+        $output = new BufferedOutput;
+        // An OutputStyle is used as it is, so the report reaches the buffer also under a console test.
+        $this->runCommand('audit:verify', ['--json' => true], new OutputStyle(new ArrayInput([]), $output));
+        $report = json_decode($output->fetch(), true);
+
+        if (! is_array($report) || ! is_array($report['breaks'] ?? null) || ! is_array($report['reviews'] ?? null)) {
+            $this->error('audit:verify did not return a report. Run php artisan audit:verify and fix the problem it reports.');
+
+            return false;
+        }
+
+        foreach ($report['breaks'] as $chain => $break) {
+            $this->error('Activity log chain '.$chain.': '.(is_string($break) ? $break : json_encode($break)));
+        }
+
+        if ($report['breaks'] !== []) {
+            $this->error('The activity log does not verify. Keep the application down and investigate with php artisan audit:verify --json.');
+
+            return false;
+        }
+
+        if ($report['reviews'] !== []) {
+            $this->printHistoricalGapReview($report['reviews']);
+        }
+
+        return true;
+    }
+
+    /** @param  array<array-key, mixed>  $reviews  the `reviews` of `audit:verify --json`, by chain */
+    private function printHistoricalGapReview(array $reviews): void
+    {
+        $this->newLine();
+        $this->warn('Review step: the activity log has gaps from purges before 1.6.0. audit:verify fails until they are reviewed.');
+
+        foreach ($reviews as $gaps) {
+            $organisationId = null;
+            $firstPositions = [];
+
+            foreach (is_array($gaps) ? $gaps : [] as $gap) {
+                $gap = is_array($gap) ? $gap : [];
+                $organisationId = is_string($gap['organisation_id'] ?? null) ? $gap['organisation_id'] : null;
+                $firstPosition = is_numeric($gap['first_position'] ?? null) ? (int) $gap['first_position'] : 0;
+                $lastPosition = is_numeric($gap['last_position'] ?? null) ? (int) $gap['last_position'] : 0;
+                $firstPositions[] = $firstPosition;
+                $hint = ($gap['predates_retention_floors'] ?? false) === true ? ' (predates every retention floor)' : '';
+                $this->line(sprintf('  chain %s: seal positions %d-%d%s', $organisationId ?? 'instance', $firstPosition, $lastPosition, $hint));
+            }
+
+            $this->line(sprintf(
+                "  php artisan tinker --execute \"Qiick\\Audit\\Audit::acknowledgeHistoricalGaps(%s, [%s], '<reason>', App\\Models\\User::findOrFail(<reviewer id>));\"",
+                $organisationId === null ? 'null' : "'{$organisationId}'",
+                implode(', ', $firstPositions),
+            ));
+        }
+
+        $this->line('Compare each range with the backups, exports or purge records from before the upgrade, then record the review per chain with the command above, with your reason and your user id. Run php artisan audit:verify --json again afterwards.');
+        $this->newLine();
     }
 
     /**
