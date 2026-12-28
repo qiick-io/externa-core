@@ -156,11 +156,8 @@ final class RequireFactorConfirmationMiddleware
         $shouldConsume = $action !== self::READ && $name !== 'passkey.registration-options';
 
         foreach ((array) $request->session()->get(self::PROOFS, []) as $proof) {
+            // A spent proof stays in the session: until it expires it still shows what it changed.
             if (FactorConfirmation::claim($proof, $user, $action === self::READ ? null : $action, $factors, null, $shouldConsume)) {
-                if ($shouldConsume) {
-                    $request->session()->put(self::PROOFS, array_values(array_diff((array) $request->session()->get(self::PROOFS, []), [$proof])));
-                }
-
                 return true;
             }
         }

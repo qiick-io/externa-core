@@ -215,3 +215,12 @@ it('prunes expired factor confirmations in batches, on one server, with a dry ru
         ->and($event->onOneServer)->toBeTrue()
         ->and($event->withoutOverlapping)->toBeTrue();
 });
+
+it('shows the renewed recovery codes with the confirmation the renewal spent', function (): void {
+    ($this->confirm)($this->post(route('two-factor.regenerate-recovery-codes')));
+    $this->post(route('two-factor.regenerate-recovery-codes'))->assertRedirect();
+
+    // The page reloads the new codes at once: no second confirmation, which would race the redirect.
+    $this->getJson(route('two-factor.recovery-codes'))->assertOk()->assertExactJson($this->user->fresh()->recoveryCodes());
+    $this->post(route('two-factor.regenerate-recovery-codes'))->assertRedirectContains(route('two-factor-confirmation.show'));
+});
