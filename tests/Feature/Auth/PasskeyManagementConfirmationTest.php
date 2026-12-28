@@ -4,8 +4,11 @@ declare(strict_types=1);
 
 use App\Models\FactorConfirmation;
 use App\Models\User;
+use Illuminate\Console\Scheduling\Schedule;
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Testing\TestResponse;
 use Laravel\Fortify\Features;
 use Laravel\Passkeys\Passkey;
@@ -108,13 +111,39 @@ it('keeps the passkey ceremony in its own table, so no cache can revive or lose 
     $this->postJson(route('passkey.store'), ['name' => 'Laptop'])->assertStatus(423);
 });
 
-it('prunes expired factor confirmations on schedule', function (): void {
+it('prunes expired factor confirmations in batches, on one server, with a dry run', function (): void {
+    FactorConfirmation::issue($this->user, 'passkey.store', 'factors', null, StepUpService::FRESHNESS);
+    FactorConfirmation::issue($this->user, 'passkey.store', 'factors', null, StepUpService::FRESHNESS);
+    $this->travel(StepUpService::FRESHNESS + 1)->seconds();
+    FactorConfirmation::issue($this->user, 'passkey.store', 'factors', null, StepUpService::FRESHNESS);
+    expect(FactorConfirmation::query()->count())->toBe(3);
+
+    $this->artisan('model:prune', ['--model' => [FactorConfirmation::class], '--pretend' => true])->assertSuccessful();
+    expect(FactorConfirmation::query()->count())->toBe(3);
+    $this->artisan('model:prune', ['--model' => [FactorConfirmation::class], '--chunk' => 1])->assertSuccessful();
+
+    // The live confirmation stays.
+    expect(FactorConfirmation::query()->count())->toBe(1);
+    $event = collect(app(Schedule::class)->events())->first(fn ($event): bool => str_contains((string) $event->command, 'model:prune')
+        && str_contains((string) $event->command, 'FactorConfirmation'));
+    expect($event)->not->toBeNull()
+        ->and($event->onOneServer)->toBeTrue()
+        ->and($event->withoutOverlapping)->toBeTrue();
+});
+
+it('spends the receipt it accepts, even when the receipt expires during the request', function (): void {
     $proof = ($this->strongProof)($this->getJson(route('passkey.registration-options'))->assertStatus(423));
     $this->getJson(route('passkey.registration-options'), ['X-Identity-Confirmation' => $proof])->assertOk();
-    expect(FactorConfirmation::query()->count())->toBe(1);
+    $isExpired = false;
+    DB::listen(function (QueryExecuted $query) use (&$isExpired): void {
+        if (! $isExpired && str_contains($query->sql, 'factor_confirmations')) {
+            $isExpired = true;
+            DB::table('factor_confirmations')->update(['expires_at' => now()->subSecond()]);
+        }
+    });
 
-    $this->travel(StepUpService::FRESHNESS + 1)->seconds();
-    $this->artisan('schedule:test', ['--name' => 'factor-confirmations:prune'])->assertSuccessful();
+    $status = $this->postJson(route('passkey.store'), ['name' => 'Laptop'])->getStatusCode();
 
-    expect(FactorConfirmation::query()->count())->toBe(0);
+    // Either the request was refused, or it went through on a receipt it spent.
+    expect($status !== 422 || FactorConfirmation::query()->whereNotNull('consumed_at')->exists())->toBeTrue();
 });

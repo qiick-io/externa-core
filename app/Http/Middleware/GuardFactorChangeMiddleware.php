@@ -13,14 +13,14 @@ use Symfony\Component\HttpFoundation\Response;
 /**
  * Runs after the identity confirmation on the factor routes: refuses replacing a confirmed
  * authenticator in place, keeps a passkey holder's new authenticator to the session that started it,
- * and spends one strong confirmation on the one passkey ceremony it started.
+ * and issues the receipt that lets one strong confirmation cover the passkey ceremony it started.
  */
 final readonly class GuardFactorChangeMiddleware
 {
     /** @var list<string> */
     public const array ROUTES = [
         'two-factor.enable', 'two-factor.confirm', 'two-factor.qr-code', 'two-factor.secret-key', 'two-factor.recovery-codes',
-        'two-factor.disable', 'two-factor.regenerate-recovery-codes', 'passkey.registration-options', 'passkey.store',
+        'two-factor.disable', 'two-factor.regenerate-recovery-codes', 'passkey.registration-options',
     ];
 
     public function __construct(private SensitiveIdentityActionService $actions) {}
@@ -43,11 +43,6 @@ final readonly class GuardFactorChangeMiddleware
             'two-factor.disable', 'two-factor.regenerate-recovery-codes',
         )
             && ! $this->actions->isPendingAuthenticatorOf($request, $user), 403);
-
-        if ($request->routeIs('passkey.store') && $this->actions->passkeyReceipt($request, $user) !== null
-            && ! $this->actions->spendPasskeyReceipt($request, $user)) {
-            abort(403);
-        }
 
         $response = $next($request);
 

@@ -129,7 +129,8 @@ final class SensitiveIdentityActionService
             'two-factor.enable' => ! $hasTotp && $user->passkeys()->exists(),
             'two-factor.recovery-codes' => $hasTotp && ! $this->isNewAuthenticator($request, $user),
             'passkey.registration-options' => $hasTotp || $user->passkeys()->exists(),
-            'passkey.store' => ($hasTotp || $user->passkeys()->exists()) && $this->passkeyReceipt($request, $user) === null,
+            // A receipt waives the proof only by being spent here, in one conditional update.
+            'passkey.store' => ($hasTotp || $user->passkeys()->exists()) && ! $this->spendPasskeyReceipt($request, $user),
             // Another person's passkey is refused by the controller without a dialog.
             'passkey.destroy' => $request->route('passkey') instanceof Model && $request->route('passkey')->getAttribute('user_id') === $user->id,
             default => $hasTotp,
@@ -160,16 +161,6 @@ final class SensitiveIdentityActionService
         $request->session()->put(self::PASSKEY_RECEIPT, FactorConfirmation::issue(
             $user, 'passkey.store', $this->factorVersion($user), $this->passkeyCeremony($request), StepUpService::FRESHNESS,
         ));
-    }
-
-    /** The token of the live, unspent receipt of the ceremony in progress. */
-    public function passkeyReceipt(Request $request, User $user): ?string
-    {
-        $token = $request->session()->get(self::PASSKEY_RECEIPT);
-
-        return FactorConfirmation::claim($token, $user, 'passkey.store', $this->factorVersion($user), $this->passkeyCeremony($request), shouldConsume: false)
-            ? $token
-            : null;
     }
 
     /** Spend a receipt once, also against a copy of the session: one conditional update decides the single winner. */
