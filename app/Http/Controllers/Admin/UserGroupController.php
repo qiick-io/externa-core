@@ -123,7 +123,11 @@ class UserGroupController extends Controller
     {
         Gate::authorize('update', $group);
 
-        return new UserGroupResource($group->load(['roles:id,name', 'users:id,first_name,last_name,email'])->loadCount(['users', 'roles']));
+        // Members in a stable order: PostgreSQL returns an unordered join in any order.
+        return new UserGroupResource($group->load([
+            'roles:id,name',
+            'users' => fn ($users) => $users->select(['users.id', 'first_name', 'last_name', 'email'])->orderBy('users.id'),
+        ])->loadCount(['users', 'roles']));
     }
 
     /**

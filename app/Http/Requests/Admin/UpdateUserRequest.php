@@ -129,13 +129,22 @@ class UpdateUserRequest extends FormRequest
             'last_name' => ['nullable', 'string', 'max:255'],
             'email' => ['sometimes', 'required', 'string', 'email', 'max:255', Rule::unique('users', 'email')->ignore($user->id)],
             'username' => $this->usernameRules($user->id, $isUsernameChanging, $user->username),
-            'password' => ['nullable', 'string', $this->passwordRuleFor($user)],
+            // Own password changes go through the account settings, which ask for the current password.
+            'password' => $user->is($actor) ? ['prohibited'] : ['nullable', 'string', $this->passwordRuleFor($user)],
             'is_active' => ['sometimes', 'boolean'],
             'role_ids' => ['sometimes', 'array'],
             'role_ids.*' => ['integer', $organisations->existsInOrganisation('roles', $organisation, $isInstanceAdmin)->where('is_assignable', true)],
             'group_ids' => ['sometimes', 'array'],
             'group_ids.*' => ['integer', $organisations->existsInOrganisation('user_groups', $organisation, $isInstanceAdmin)->withoutTrashed()],
         ];
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public function messages(): array
+    {
+        return ['password.prohibited' => __('Change your own password in Settings → Security.')];
     }
 
     /**
