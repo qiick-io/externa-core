@@ -11,6 +11,7 @@ use Closure;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Qiick\Access\AccessAuthorityLockService;
 
 /**
  * Issues and claims first-owner links using a private, durable settings row.
@@ -72,8 +73,18 @@ final class SetupTokenService
      */
     public function claim(#[\SensitiveParameter] string $token, Closure $provision): ?User
     {
-        return $this->withLockedState(function (Setting $setting) use ($token, $provision): ?User {
-            if (! $this->matches($setting->value, $token) || $this->hasUsers()) {
+        $connection = DB::connection();
+        AccessAuthorityLockService::assertCommittedIsolation($connection);
+
+        return $this->withLockedState(function (Setting $setting) use ($connection, $token, $provision): ?User {
+            if (! $this->matches($setting->value, $token)) {
+                return null;
+            }
+
+            // Serialize the final eligibility check with the optional first-admin seeder.
+            AccessAuthorityLockService::acquire($connection, shouldAdvance: false);
+
+            if ($this->hasUsers()) {
                 return null;
             }
 

@@ -3,7 +3,9 @@
 declare(strict_types=1);
 
 use App\Enums\RoleEnum;
+use App\Models\Role;
 use App\Models\User;
+use App\Models\UserGroup;
 use Database\Seeders\CreateSuperAdminSeeder;
 use Database\Seeders\PermissionSeeder;
 use Database\Seeders\RoleSeeder;
@@ -38,6 +40,25 @@ test('create super admin seeder is idempotent by email', function () {
 
     expect(User::query()->where('email', config('super_admin.email'))->count())->toBe(1);
 });
+
+it('warns and skips when another account already holds the super-admin assignment', function (bool $isGroupAssignment): void {
+    $this->seed([PermissionSeeder::class, RoleSeeder::class]);
+    $existing = User::factory()->create(['is_active' => false]);
+
+    if ($isGroupAssignment) {
+        $group = UserGroup::factory()->create(['is_instance' => true, 'organisation_id' => null]);
+        $group->roles()->attach(Role::findByName(RoleEnum::SuperAdmin->value));
+        $group->users()->attach($existing);
+    } else {
+        $existing->assignRole(RoleEnum::SuperAdmin->value);
+    }
+
+    $this->artisan('db:seed', ['--class' => CreateSuperAdminSeeder::class])
+        ->expectsOutputToContain('an administrator assignment or an account with that email already exists')
+        ->assertSuccessful();
+
+    expect(User::withTrashed()->sole()->id)->toBe($existing->id);
+})->with(['direct assignment' => false, 'instance group assignment' => true]);
 
 it('creates no user when db:seed runs outside local and testing with the default password', function (string $environment) {
     app()->detectEnvironment(fn (): string => $environment);

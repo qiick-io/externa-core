@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "b36de520a80ffb5bec1bc4cab3f7f2af",
+    "content-hash": "d972da8a09e1bde8fc0ec0b8969bee78",
     "packages": [
         {
             "name": "aws/aws-crt-php",
@@ -7383,16 +7383,16 @@
         },
         {
             "name": "qiick/laravel-access",
-            "version": "v1.0.0-rc.11",
+            "version": "v1.0.0-rc.13",
             "source": {
                 "type": "git",
                 "url": "https://github.com/qiick-io/laravel-access.git",
-                "reference": "fda67df5975aac6077e0373799d20df74077083d"
+                "reference": "0b046d1466347330534e09715a84e48318f211f8"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/qiick-io/laravel-access/zipball/fda67df5975aac6077e0373799d20df74077083d",
-                "reference": "fda67df5975aac6077e0373799d20df74077083d",
+                "url": "https://api.github.com/repos/qiick-io/laravel-access/zipball/0b046d1466347330534e09715a84e48318f211f8",
+                "reference": "0b046d1466347330534e09715a84e48318f211f8",
                 "shasum": ""
             },
             "require": {
@@ -7452,8 +7452,8 @@
                 "issues": "https://github.com/qiick-io/laravel-access/issues",
                 "source": "https://github.com/qiick-io/laravel-access"
             },
-            "time": "2026-12-28T15:53:08+00:00",
-            "published-time": "2026-12-28T15:53:18+00:00"
+            "time": "2026-12-29T09:06:41+00:00",
+            "published-time": "2026-12-29T09:06:50+00:00"
         },
         {
             "name": "qiick/laravel-audit",
@@ -7536,16 +7536,16 @@
         },
         {
             "name": "qiick/laravel-oidc",
-            "version": "v1.0.0-rc.11",
+            "version": "v1.0.0-rc.12",
             "source": {
                 "type": "git",
                 "url": "https://github.com/qiick-io/laravel-oidc.git",
-                "reference": "b17a7a84fd6e648d6b9861a6e855d90bd29385d9"
+                "reference": "4bf033aa4d1bdea8634dc5d28ec54d8c2ad94b6a"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/qiick-io/laravel-oidc/zipball/b17a7a84fd6e648d6b9861a6e855d90bd29385d9",
-                "reference": "b17a7a84fd6e648d6b9861a6e855d90bd29385d9",
+                "url": "https://api.github.com/repos/qiick-io/laravel-oidc/zipball/4bf033aa4d1bdea8634dc5d28ec54d8c2ad94b6a",
+                "reference": "4bf033aa4d1bdea8634dc5d28ec54d8c2ad94b6a",
                 "shasum": ""
             },
             "require": {
@@ -7613,8 +7613,8 @@
                 "issues": "https://github.com/qiick-io/laravel-oidc/issues",
                 "source": "https://github.com/qiick-io/laravel-oidc"
             },
-            "time": "2026-12-28T17:07:43+00:00",
-            "published-time": "2026-12-28T17:08:46+00:00"
+            "time": "2026-12-29T10:44:18+00:00",
+            "published-time": "2026-12-29T10:44:26+00:00"
         },
         {
             "name": "qiick/laravel-outbound",

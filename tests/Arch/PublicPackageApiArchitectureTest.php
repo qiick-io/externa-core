@@ -16,11 +16,6 @@ test('Externa uses public qiick package classes and constructors', function (): 
     $parser = (new ParserFactory)->createForNewestSupportedVersion();
     $finder = new NodeFinder;
     $internalUses = [];
-    $allowlist = [
-        // laravel-oidc: the IdP fake has fixed DNS. This transport test still needs successive DNS answers.
-        'tests/Feature/Webhooks/DnsRebindingTest.php uses Qiick\Oidc\Factories\OidcOutboundStackFactory',
-        'tests/Feature/Webhooks/DnsRebindingTest.php uses Qiick\Oidc\Services\IdentityProviderHttpService',
-    ];
 
     $files = array_merge(
         File::allFiles(app_path()),
@@ -88,5 +83,5 @@ test('Externa uses public qiick package classes and constructors', function (): 
         }
     }
 
-    expect($internalUses)->toEqualCanonicalizing($allowlist);
+    expect($internalUses)->toBe([]);
 });
