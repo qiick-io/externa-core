@@ -80,17 +80,20 @@ it('refuses browser setup after the seeder wins the authority lock', function ()
     }
 
     // Both connections commit live rows, so use a database dedicated to this test.
-    $connectionSettings = array_replace(config("database.connections.{$originalConnection}"), ['url' => null, 'database' => $database]);
+    $connectionConfigKey = "database.connections.{$originalConnection}";
+    $originalSettings = config($connectionConfigKey);
+    $connectionSettings = array_replace($originalSettings, ['url' => null, 'database' => $database]);
+    // Keep the primary connection name for migrations that pinned it at bootstrap.
+    DB::purge($originalConnection);
     config([
-        'database.connections.setup_claim' => $connectionSettings,
+        $connectionConfigKey => $connectionSettings,
         'database.connections.setup_seeder' => $connectionSettings,
         'super_admin.email' => 'seeded-owner@example.test',
         'super_admin.password' => 'password',
     ]);
 
     try {
-        DB::setDefaultConnection('setup_claim');
-        $this->artisan('migrate', ['--database' => 'setup_claim', '--force' => true])->assertSuccessful();
+        $this->artisan('migrate', ['--database' => $originalConnection, '--force' => true])->assertSuccessful();
         $this->seed([PermissionSeeder::class, RoleSeeder::class]);
         $token = app(SetupTokenService::class)->issue();
         $organisationName = Organisation::query()->findOrFail(Organisation::DEFAULT_ID)->name;
@@ -101,7 +104,7 @@ it('refuses browser setup after the seeder wins the authority lock', function ()
 
         // Let the request pass token authorization, then let the seeder commit
         // on its own connection immediately before the claim's first statement.
-        $connection->beforeExecuting(function (string $sql) use ($connection, &$firstClaimStatement): void {
+        $connection->beforeExecuting(function (string $sql) use ($connection, $originalConnection, &$firstClaimStatement): void {
             if ($firstClaimStatement !== null || $connection->transactionLevel() === 0) {
                 return;
             }
@@ -112,7 +115,7 @@ it('refuses browser setup after the seeder wins the authority lock', function ()
             try {
                 $this->seed(CreateSuperAdminSeeder::class);
             } finally {
-                DB::setDefaultConnection('setup_claim');
+                DB::setDefaultConnection($originalConnection);
             }
         });
 
@@ -134,8 +137,9 @@ it('refuses browser setup after the seeder wins the authority lock', function ()
         $this->assertDatabaseHas('organisations', ['id' => Organisation::DEFAULT_ID, 'name' => $organisationName]);
     } finally {
         DB::setDefaultConnection($originalConnection);
-        DB::purge('setup_claim');
+        DB::purge($originalConnection);
         DB::purge('setup_seeder');
+        config([$connectionConfigKey => $originalSettings]);
 
         if ($isSqlite) {
             unlink($database);
