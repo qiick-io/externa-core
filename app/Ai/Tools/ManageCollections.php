@@ -15,6 +15,7 @@ use App\Contracts\Ai\ClassifiesToolActionsContract;
 use App\Data\Api\ApiAccessData;
 use App\Data\Collections\CollectionItemWriteData;
 use App\Data\Collections\FieldConvertOptionsData;
+use App\Database\StablePaginationScope;
 use App\Enums\ApiKeyScopeEnum;
 use App\Enums\FieldTypeEnum;
 use App\Enums\PermissionEnum;
@@ -182,6 +183,7 @@ class ManageCollections implements Approvable, ClassifiesToolActionsContract, To
             ->when($request->boolean('trashed'), fn ($query) => $query->onlyTrashed())
             ->with(['fields' => fn ($query) => $query->ordered()->select(['id', 'collection_id', 'name', 'type'])])
             ->ordered()
+            ->tap(new StablePaginationScope)
             ->limit(100)
             ->get(['id', 'name', 'slug', 'is_singleton', 'sort_order', 'deleted_at']);
 

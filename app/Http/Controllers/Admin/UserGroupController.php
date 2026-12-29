@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Admin;
 
 use App\Actions\Users\UpdateUserGroupAction;
+use App\Database\StablePaginationScope;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\StoreUserGroupRequest;
 use App\Http\Requests\Admin\UpdateUserGroupRequest;
@@ -91,6 +92,7 @@ class UserGroupController extends Controller
 
         $paginator = $query
             ->orderBy($sort, $direction)
+            ->tap(new StablePaginationScope($direction))
             ->paginate($this->validatedListPerPage($request))
             ->withQueryString();
 

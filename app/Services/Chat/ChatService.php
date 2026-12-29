@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Chat;
 
+use App\Database\StablePaginationScope;
 use App\Enums\CollectionPermissionActionEnum;
 use App\Enums\PermissionEnum;
 use App\Events\ChatThreadUpsertedEvent;
@@ -297,7 +298,8 @@ class ChatService
                 'item.fieldValues',
                 'item.collection.fields',
             ])
-            ->orderByDesc('updated_at');
+            ->orderByDesc('updated_at')
+            ->tap(new StablePaginationScope('desc'));
 
         $scope = $this->readableCollectionScope($user);
         if (! $scope['unrestricted']) {
@@ -366,7 +368,8 @@ class ChatService
                 'participants.user:id,first_name,last_name,email',
                 'participants.group:id,name',
             ])
-            ->orderByDesc('updated_at');
+            ->orderByDesc('updated_at')
+            ->tap(new StablePaginationScope('desc'));
     }
 
     public function archiveDirectChat(Chat $chat, User $user): void

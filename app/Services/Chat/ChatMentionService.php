@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Chat;
 
+use App\Database\StablePaginationScope;
 use App\Models\Chat;
 use App\Models\Collection;
 use App\Models\User;
@@ -162,6 +163,7 @@ class ChatMentionService
                 });
             })
             ->orderBy('first_name')
+            ->tap(new StablePaginationScope)
             ->limit(40)
             ->get(['id', 'first_name', 'last_name', 'email', 'is_active']);
 
@@ -192,6 +194,7 @@ class ChatMentionService
         $collections = Collection::query()
             ->when($q !== '', fn ($query) => $query->where('name', 'like', '%'.$q.'%'))
             ->orderBy('name')
+            ->tap(new StablePaginationScope)
             ->limit(40)
             ->get(['id', 'name']);
 

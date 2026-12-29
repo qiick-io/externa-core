@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Chat;
 
+use App\Database\StablePaginationScope;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Chat\ListChatDirectoryRequest;
 use App\Models\Chat;
@@ -45,6 +46,7 @@ class ChatRecipientOptionController extends Controller
                 });
             })
             ->orderBy('first_name')
+            ->tap(new StablePaginationScope)
             ->limit(20)
             ->get(['id', 'first_name', 'last_name', 'email']);
 
@@ -67,6 +69,7 @@ class ChatRecipientOptionController extends Controller
         $rows = UserGroup::query()
             ->when($q !== '', fn ($query) => $query->where('name', 'like', '%'.$q.'%'))
             ->orderBy('name')
+            ->tap(new StablePaginationScope)
             ->limit(20)
             ->get(['id', 'name']);
 
@@ -129,8 +132,9 @@ class ChatRecipientOptionController extends Controller
             ]);
 
         // ponytail: merge users+groups in memory. Ceiling: large directories; upgrade: SQL UNION + paginate.
+        // Keep users before groups on matching names. IDs are unique only within each type.
         $rows = $users->concat($groups)
-            ->sortBy('sort')
+            ->sortBy([['sort', 'asc'], ['type', 'desc'], ['id', 'asc']])
             ->values()
             ->map(function (array $row): array {
                 unset($row['sort']);

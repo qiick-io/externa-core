@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Dashboard;
 
+use App\Database\StablePaginationScope;
 use App\Enums\FileTypeEnum;
 use App\Enums\PermissionEnum;
 use App\Models\Activity;
@@ -122,6 +123,7 @@ class DashboardOverviewMetricsService
             ->selectRaw('causer_id, COUNT(*) as activity_count')
             ->groupBy('causer_id')
             ->orderByDesc('activity_count')
+            ->orderByDesc('causer_id')
             ->limit(5)
             ->get();
 
@@ -245,6 +247,7 @@ class DashboardOverviewMetricsService
             ->where('type', FileTypeEnum::File)
             ->whereNotNull('size')
             ->orderByDesc('size')
+            ->tap(new StablePaginationScope('desc'))
             ->limit(10)
             ->get(['id', 'name', 'path', 'disk', 'size', 'created_at'])
             ->map(fn (File $file): array => [
