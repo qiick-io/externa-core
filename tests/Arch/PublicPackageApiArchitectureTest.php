@@ -23,8 +23,44 @@ use PHPStan\Analyser\Scope;
 use PHPStan\Collectors\Registry as CollectorRegistry;
 use PHPStan\DependencyInjection\ContainerFactory;
 use PHPStan\Rules\DirectRegistry;
+use Symfony\Component\Finder\SplFileInfo;
+
+const PACKAGE_API_NEGATIVE_CONTROL = 'tests/Fixtures/PackageApiNegativeControl.php';
 
 test('Externa uses public qiick package classes, constructors and methods', function (): void {
+    $files = array_merge(
+        File::allFiles(app_path()),
+        File::allFiles(base_path('bootstrap')),
+        File::allFiles(config_path()),
+        File::allFiles(database_path()),
+        File::allFiles(base_path('routes')),
+        File::allFiles(base_path('tests')),
+    );
+    $fixture = base_path(PACKAGE_API_NEGATIVE_CONTROL);
+
+    expect(findInternalPackageApiUses(array_filter(
+        $files,
+        static fn (SplFileInfo $file): bool => $file->getPathname() !== $fixture,
+    )))->toBe([]);
+});
+
+test('the package API guard reports internal methods called on public classes', function (): void {
+    $fixture = new SplFileInfo(base_path(PACKAGE_API_NEGATIVE_CONTROL), '', basename(PACKAGE_API_NEGATIVE_CONTROL));
+
+    expect(findInternalPackageApiUses([$fixture]))->toEqualCanonicalizing([
+        PACKAGE_API_NEGATIVE_CONTROL.' uses Qiick\Oidc\Services\SsoLoginAuthorizationService::pullSecondFactor',
+        PACKAGE_API_NEGATIVE_CONTROL.' uses Qiick\Oidc\Services\SsoLoginAuthorizationService::recordPendingSsoIdentityPromotion',
+    ]);
+});
+
+/**
+ * Scan product sources or a fixture through the same declaration and call checks.
+ *
+ * @param  array<int, SplFileInfo>  $files
+ * @return list<string>
+ */
+function findInternalPackageApiUses(array $files): array
+{
     $parser = (new ParserFactory)->createForNewestSupportedVersion();
     $finder = new NodeFinder;
     $internalUses = [];
@@ -61,15 +97,6 @@ test('Externa uses public qiick package classes, constructors and methods', func
     }
 
     $methodPattern = '/\b(?:'.implode('|', array_keys($internalMethodNames)).')\b/i';
-
-    $files = array_merge(
-        File::allFiles(app_path()),
-        File::allFiles(base_path('bootstrap')),
-        File::allFiles(config_path()),
-        File::allFiles(database_path()),
-        File::allFiles(base_path('routes')),
-        File::allFiles(base_path('tests')),
-    );
 
     foreach ($files as $file) {
         if ($file->getExtension() !== 'php') {
@@ -185,5 +212,5 @@ test('Externa uses public qiick package classes, constructors and methods', func
         }
     }
 
-    expect(array_values(array_unique($internalUses)))->toBe([]);
-});
+    return array_values(array_unique($internalUses));
+}
