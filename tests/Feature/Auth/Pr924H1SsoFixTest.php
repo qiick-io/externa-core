@@ -13,11 +13,13 @@ use App\Models\User;
 use App\Services\Settings\SettingsRepositoryService;
 use Database\Seeders\PermissionSeeder;
 use Database\Seeders\RoleSeeder;
+use Illuminate\Auth\Events\Login;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Laravel\Fortify\Features;
 use Qiick\Access\Enums\StepUpMethodEnum;
 use Qiick\Oidc\Models\UserIdentity;
+use Qiick\Oidc\Services\StepUpAuthenticationService;
 use Qiick\Oidc\Testing\FakeIdentityProvider;
 use Tests\Support\StepUpLockoutFixture;
 
@@ -203,4 +205,20 @@ test('password login two-factor completion does not stamp the sso recency key', 
 
     $this->assertAuthenticatedAs($passwordUser);
     expect(session(RequireRecentAuthenticationMiddleware::SSO_AUTHENTICATED_AT_SESSION_KEY))->toBeNull();
+});
+
+test('a later login event cannot reuse the previous SSO identity as fresh confirmation', function (): void {
+    $url = (string) $this->get(route('oidc.redirect'))->assertRedirect()->headers->get('Location');
+    $this->get($this->idp->authorize($url, ['sub' => 'sub-1']))->assertRedirect();
+    $this->assertAuthenticatedAs($this->user);
+
+    $session = request()->session();
+    expect(app(StepUpAuthenticationService::class)->ssoSessionIdentity($session)?->subject)->toBe('sub-1');
+    $session->forget(RequireRecentAuthenticationMiddleware::SSO_AUTHENTICATED_AT_SESSION_KEY);
+
+    $challenge = app('router')->getRoutes()->getByName('two-factor.login.store');
+    request()->setRouteResolver(fn () => $challenge);
+    event(new Login('web', $this->user, false));
+
+    expect($session->get(RequireRecentAuthenticationMiddleware::SSO_AUTHENTICATED_AT_SESSION_KEY))->toBeNull();
 });

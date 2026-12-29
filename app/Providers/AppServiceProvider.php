@@ -121,8 +121,8 @@ use Qiick\Oidc\Contracts\UserProvisioningContract;
 use Qiick\Oidc\Enums\LoginRefusalReasonEnum;
 use Qiick\Oidc\Exceptions\LoginRefusedException;
 use Qiick\Oidc\Models\UserIdentity;
+use Qiick\Oidc\Services\SsoLoginAuthorizationService;
 use Qiick\Oidc\Services\SsoOnlyModeService;
-use Qiick\Oidc\Services\StepUpAuthenticationService;
 use Qiick\Oidc\Services\UserLinkingService;
 use Qiick\Outbound\Contracts\HostResolverContract;
 use Qiick\Outbound\Http\OutboundHttpStackData;
@@ -502,13 +502,11 @@ class AppServiceProvider extends ServiceProvider
             return;
         }
 
-        $session = request()->session();
-
-        if (! app(StepUpAuthenticationService::class)->isSsoSession($session)) {
+        if (! app(SsoLoginAuthorizationService::class)->hasPromotedPendingSsoIdentity($event->guard, $event->user)) {
             return;
         }
 
-        $session->put(
+        request()->session()->put(
             RequireRecentAuthenticationMiddleware::SSO_AUTHENTICATED_AT_SESSION_KEY,
             Date::now()->unix(),
         );
