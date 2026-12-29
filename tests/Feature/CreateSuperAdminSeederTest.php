@@ -41,7 +41,7 @@ test('create super admin seeder is idempotent by email', function () {
     expect(User::query()->where('email', config('super_admin.email'))->count())->toBe(1);
 });
 
-it('warns and skips when another account already holds the super-admin assignment', function (bool $isGroupAssignment): void {
+it('warns and skips when another account already holds the super-admin assignment', function (bool $isGroupAssignment, bool $isDeleted): void {
     $this->seed([PermissionSeeder::class, RoleSeeder::class]);
     $existing = User::factory()->create(['is_active' => false]);
 
@@ -53,12 +53,21 @@ it('warns and skips when another account already holds the super-admin assignmen
         $existing->assignRole(RoleEnum::SuperAdmin->value);
     }
 
+    if ($isDeleted) {
+        $existing->delete();
+    }
+
     $this->artisan('db:seed', ['--class' => CreateSuperAdminSeeder::class])
         ->expectsOutputToContain('an administrator assignment or an account with that email already exists')
         ->assertSuccessful();
 
     expect(User::withTrashed()->sole()->id)->toBe($existing->id);
-})->with(['direct assignment' => false, 'instance group assignment' => true]);
+})->with([
+    'inactive direct holder' => [false, false],
+    'inactive instance group holder' => [true, false],
+    'soft-deleted direct holder' => [false, true],
+    'soft-deleted instance group holder' => [true, true],
+]);
 
 it('creates no user when db:seed runs outside local and testing with the default password', function (string $environment) {
     app()->detectEnvironment(fn (): string => $environment);
