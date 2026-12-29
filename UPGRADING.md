@@ -129,7 +129,7 @@ Retry intervals now extend over about 76 hours for new deliveries. Externa pause
 
 Existing HTTP receiver URLs still work in 1.6.x and produce a deprecation warning in the application log. Move receivers to HTTPS before a later major release makes it mandatory. Set `WEBHOOKS_HTTPS_ONLY=true` to enforce HTTPS when you are ready.
 
-Externa 1.6.0 uses `qiick/laravel-outbound` 1.0.0-rc.7. It requires PHP 8.4 or newer for web, CLI and queue workers, accepts visible ASCII webhook IDs without spaces or dots, and uses the receiver's `Retry-After` when scheduling eligible retries. Externa's existing event IDs satisfy the ASCII requirement. Externa explicitly controls HTTPS policy and the private-host opt-in (`WEBHOOKS_HTTPS_ONLY`, `WEBHOOKS_ALLOW_PRIVATE_HOSTS`) and retains its own HKDF conversion for legacy text and hex secrets.
+Externa 1.6.0 uses `qiick/laravel-outbound` 1.0.0-rc.8. It requires PHP 8.4 or newer for web, CLI and queue workers, accepts visible ASCII webhook IDs without spaces or dots, and uses the receiver's `Retry-After` when scheduling eligible retries. Externa's existing event IDs satisfy the ASCII requirement. Externa explicitly controls HTTPS policy and the private-host opt-in (`WEBHOOKS_HTTPS_ONLY`, `WEBHOOKS_ALLOW_PRIVATE_HOSTS`) and retains its own HKDF conversion for legacy text and hex secrets.
 
 Externa stores its webhook secrets in project settings and sends deliveries through its own queue job. Every `externa:upgrade` requires a database or Redis cache for the Outbound replay-protection check. On 1.5.x installations with `CACHE_STORE=file` or a custom cache store that uses the file driver, switch to `CACHE_STORE=database` or `CACHE_STORE=redis` in your deployment configuration before upgrading. The 1.5.x installer’s minimal stack uses the database store, and the shipped Compose configurations use Redis.
 
@@ -148,11 +148,15 @@ With production Compose, block web traffic and stop the worker services with `do
 
 ### Outbound and access security releases (GHSA-m74w-v24f-9vjr, GHSA-7rvv-w5rp-w6m2)
 
-Externa 1.6.0 uses `qiick/laravel-outbound` 1.0.0-rc.7 and `qiick/laravel-access` 1.0.0-rc.10. `externa:upgrade` runs one additive package migration that creates `webhook_encryption_conversions`. On an installation without legacy webhook rows it records the conversion as complete, after which legacy values are refused for good. Installations with legacy rows follow the one-time conversion above; Externa's own completion marker keeps working alongside the package record.
+The security changes shipped in `qiick/laravel-outbound` 1.0.0-rc.7 and `qiick/laravel-access` 1.0.0-rc.10. `externa:upgrade` runs one additive package migration that creates `webhook_encryption_conversions`. On an installation without legacy webhook rows it records the conversion as complete, after which legacy values are refused for good. Installations with legacy rows follow the one-time conversion above; Externa's own completion marker keeps working alongside the package record.
 
 The package's own delivery workers and outbound calls with a total deadline now resolve DNS in a PHP CLI helper, so custom integrations that use them need `proc_open` enabled and a PHP CLI on the `PATH`. The Docker images ship both. Externa's own webhook job does not use the helper. Endpoint `timeout_seconds` and `max_concurrency` are no longer mass assignable: set them explicitly in trusted code.
 
 `config/permission.php` must keep `teams` as a boolean. Run `php artisan access:check` and `php artisan outbound:check` after the upgrade. See the [access](https://github.com/qiick-io/laravel-access/blob/v1.0.0-rc.10/UPGRADING.md#from-100-rc9-to-100-rc10) and [outbound](https://github.com/qiick-io/laravel-outbound/blob/v1.0.0-rc.7/UPGRADING.md#to-100-rc7) upgrade notes.
+
+### OIDC and Outbound package updates
+
+Externa 1.6.0 uses `qiick/laravel-oidc` 1.0.0-rc.11 for SSO session inspection and the public `qiick/laravel-outbound` 1.0.0-rc.8 factory for webhook transport. These package updates require no additional database or configuration changes beyond the upgrade steps above. See the [OIDC upgrade notes](https://github.com/qiick-io/laravel-oidc/blob/v1.0.0-rc.11/UPGRADING.md#100-rc11-from-100-rc10) and [Outbound upgrade notes](https://github.com/qiick-io/laravel-outbound/blob/v1.0.0-rc.8/UPGRADING.md#to-100-rc8).
 
 ### Audit chain evidence (GHSA-c6mc-4387-6jgj)
 

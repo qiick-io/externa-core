@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Illuminate\Support\Facades\File;
+use PhpParser\Node\Expr\New_;
 use PhpParser\Node\Name\FullyQualified;
 use PhpParser\Node\Stmt\GroupUse;
 use PhpParser\Node\Stmt\Use_;
@@ -11,18 +12,38 @@ use PhpParser\NodeTraverser;
 use PhpParser\NodeVisitor\NameResolver;
 use PhpParser\ParserFactory;
 
-test('application code uses the public Access, MCP OAuth and Settings APIs', function (): void {
+test('Externa uses public qiick package classes and constructors', function (): void {
     $parser = (new ParserFactory)->createForNewestSupportedVersion();
     $finder = new NodeFinder;
-    $violations = [];
+    $internalUses = [];
+    $allowlist = [
+        // laravel-oidc: the IdP fake has fixed DNS. This transport test still needs successive DNS answers.
+        'tests/Feature/Webhooks/DnsRebindingTest.php uses Qiick\Oidc\Factories\OidcOutboundStackFactory',
+        'tests/Feature/Webhooks/DnsRebindingTest.php uses Qiick\Oidc\Services\IdentityProviderHttpService',
+    ];
 
-    foreach (File::allFiles(app_path()) as $file) {
+    $files = array_merge(
+        File::allFiles(app_path()),
+        File::allFiles(config_path()),
+        File::allFiles(database_path()),
+        File::allFiles(base_path('routes')),
+        File::allFiles(base_path('tests')),
+    );
+
+    foreach ($files as $file) {
         if ($file->getExtension() !== 'php') {
             continue;
         }
 
-        $nodes = (new NodeTraverser(new NameResolver))->traverse($parser->parse($file->getContents()) ?? []);
+        $contents = $file->getContents();
+        if (stripos($contents, 'Qiick\\') === false) {
+            continue;
+        }
+
+        $path = str_replace(base_path().DIRECTORY_SEPARATOR, '', $file->getPathname());
+        $nodes = (new NodeTraverser(new NameResolver))->traverse($parser->parse($contents) ?? []);
         $names = [];
+        $constructors = [];
 
         // Include unused imports as well as references written with aliases or full names.
         foreach ($finder->findInstanceOf($nodes, Use_::class) as $import) {
@@ -41,9 +62,14 @@ test('application code uses the public Access, MCP OAuth and Settings APIs', fun
             $names[] = $name->toString();
         }
 
+        foreach ($finder->findInstanceOf($nodes, New_::class) as $construction) {
+            if ($construction->class instanceof FullyQualified) {
+                $constructors[$construction->class->toString()] = true;
+            }
+        }
+
         foreach (array_unique($names) as $name) {
-            if (! str_starts_with($name, 'Qiick\\Access\\') && ! str_starts_with($name, 'Qiick\\McpOAuth\\')
-                && ! str_starts_with($name, 'Qiick\\Settings\\')) {
+            if (stripos($name, 'Qiick\\') !== 0) {
                 continue;
             }
 
@@ -55,10 +81,12 @@ test('application code uses the public Access, MCP OAuth and Settings APIs', fun
             }
 
             if (preg_match('/@internal\b/', $class->getDocComment() ?: '') === 1) {
-                $violations[] = $file->getRelativePathname().' uses '.$name;
+                $internalUses[] = $path.' uses '.$name;
+            } elseif (isset($constructors[$name]) && preg_match('/@internal\b/', $class->getConstructor()?->getDocComment() ?: '') === 1) {
+                $internalUses[] = $path.' uses '.$name.'::__construct';
             }
         }
     }
 
-    expect($violations)->toBe([], implode("\n", $violations));
+    expect($internalUses)->toEqualCanonicalizing($allowlist);
 });

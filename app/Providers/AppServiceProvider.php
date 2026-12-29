@@ -72,7 +72,6 @@ use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Events\MigrationsStarted;
 use Illuminate\Foundation\Http\Events\RequestHandled;
-use Illuminate\Http\Client\Factory as HttpFactory;
 use Illuminate\Http\Request;
 use Illuminate\Queue\Console\WorkCommand;
 use Illuminate\Queue\Events\JobExceptionOccurred;
@@ -125,8 +124,7 @@ use Qiick\Oidc\Services\SsoOnlyModeService;
 use Qiick\Oidc\Services\StepUpAuthenticationService;
 use Qiick\Oidc\Services\UserLinkingService;
 use Qiick\Outbound\Contracts\HostResolverContract;
-use Qiick\Outbound\Http\PinnedHttpClient;
-use Qiick\Outbound\Ssrf\RemoteUrlGuard;
+use Qiick\Outbound\Http\OutboundHttpStackData;
 use Spatie\Permission\PermissionRegistrar;
 use Throwable;
 
@@ -166,13 +164,13 @@ class AppServiceProvider extends ServiceProvider
         $this->app->scoped(MeilisearchSyncDispatcherService::class);
         $this->app->singleton(OutboundWebhookTransportService::class, function (Application $app): OutboundWebhookTransportService {
             // The webhook's LAN opt-in is independent of every other outbound client.
-            $guard = new RemoteUrlGuard(
+            $stack = OutboundHttpStackData::make(
                 $app->make(HostResolverContract::class),
                 allowPrivateHosts: (bool) config('webhooks.allow_private_hosts', false),
                 httpsOnly: (bool) config('webhooks.https_only', false),
             );
 
-            return new OutboundWebhookTransportService($guard, new PinnedHttpClient(new HttpFactory, $guard));
+            return new OutboundWebhookTransportService($stack->guard, $stack->client);
         });
         $this->app->scoped(ActorResolverContract::class, RequestActorResolverService::class);
         $this->app->scoped(AccessActiveUsersService::class);
