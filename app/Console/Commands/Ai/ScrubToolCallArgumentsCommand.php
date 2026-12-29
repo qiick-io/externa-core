@@ -10,7 +10,10 @@ use Illuminate\Console\Command;
 /** One-off cleanup the 1.6 upgrade runs once; safe to run again. */
 class ScrubToolCallArgumentsCommand extends Command
 {
-    protected $signature = 'ai:scrub-tool-call-arguments';
+    protected $signature = 'externa:scrub-ai-tool-call-arguments';
+
+    /** The released name, kept until 2.0 so cron entries and scripts keep working. */
+    protected $aliases = ['ai:scrub-tool-call-arguments'];
 
     protected $description = 'Remove undeclared arguments (such as passwords) and credential values from stored AI tool calls';
 

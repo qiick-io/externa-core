@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Ai;
 
+use App\Database\StablePaginationScope;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Ai\SearchAiConversationsRequest;
 use App\Http\Requests\Ai\StoreAiConversationRequest;
@@ -49,6 +50,7 @@ class AiConversationController extends Controller
             ->orderByRaw('pinned_at IS NULL')
             ->orderByDesc('pinned_at')
             ->latest('updated_at')
+            ->tap(new StablePaginationScope('desc'))
             ->paginate($perPage);
 
         return response()->json($conversations);

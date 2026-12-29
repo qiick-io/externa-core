@@ -34,7 +34,7 @@ return [
     |--------------------------------------------------------------------------
     |
     | Multi-file / folder zips are built asynchronously under storage/app/zips.
-    | Files older than the TTL are removed by `files:cleanup-zips`.
+    | Files older than the TTL are removed by `externa:cleanup-expired-file-zips`.
     |
     */
 

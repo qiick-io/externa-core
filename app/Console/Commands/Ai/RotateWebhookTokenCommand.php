@@ -12,16 +12,19 @@ use Throwable;
 /**
  * Rotate AI_WEBHOOK_TOKEN with an optional grace window for the previous secret.
  */
-#[AsCommand(name: 'ai:rotate-webhook-token')]
+#[AsCommand(name: 'externa:rotate-ai-webhook-token|ai:rotate-webhook-token')]
 class RotateWebhookTokenCommand extends Command
 {
     use ManagesDotEnvTrait;
 
-    protected $signature = 'ai:rotate-webhook-token
+    protected $signature = 'externa:rotate-ai-webhook-token
         {--grace=24h : Grace window for the previous token (e.g. 30m, 24h, 7d)}
         {--show : Print the new token once to stdout}
         {--write-env : Persist the new + previous token keys into .env}
         {--force : Allow --write-env when APP_ENV is production}';
+
+    /** The released name, kept until 2.0 so cron entries and scripts keep working. */
+    protected $aliases = ['ai:rotate-webhook-token'];
 
     protected $description = 'Rotate the AI collection-import webhook HMAC token with an optional grace period';
 

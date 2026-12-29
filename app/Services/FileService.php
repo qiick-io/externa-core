@@ -258,9 +258,9 @@ class FileService
     /**
      * @see FileZipService::cleanupExpiredZips()
      */
-    public function cleanupExpiredZips(): int
+    public function cleanupExpiredZips(bool $isDryRun = false): int
     {
-        return $this->zips->cleanupExpiredZips();
+        return $this->zips->cleanupExpiredZips($isDryRun);
     }
 
     /**

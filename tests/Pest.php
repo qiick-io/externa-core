@@ -32,9 +32,9 @@ use Illuminate\Support\Facades\Storage;
 use Laravel\Passport\ClientRepository;
 use Pest\Browser\Playwright\Page;
 use Qiick\Outbound\Contracts\HostResolverContract;
-use Qiick\Outbound\Http\PinnedHttpClient;
-use Qiick\Outbound\Ssrf\RemoteUrlGuard;
+use Qiick\Outbound\Http\OutboundHttpStackData;
 use Qiick\Outbound\Testing\FakeHostResolver;
+use Tests\Support\ActivityEventLabelsTestTrait;
 use Tests\TestCase;
 
 // `externa:upgrade` runs `optimize:clear`, which deletes the compiled package manifests. A parallel worker
@@ -48,12 +48,16 @@ foreach (['APP_PACKAGES_CACHE', 'APP_SERVICES_CACHE'] as $manifestVariable) {
 /** Route the webhook's private HTTP client through the test's HTTP fake. */
 function fakeOutboundWebhookTransport(?HostResolverContract $resolver = null, bool $allowPrivateHosts = false): void
 {
-    $guard = new RemoteUrlGuard($resolver ?? new FakeHostResolver(['example.com' => ['93.184.216.34']]), allowPrivateHosts: $allowPrivateHosts);
-    $http = Http::preventStrayRequests();
+    $stack = OutboundHttpStackData::make(
+        $resolver ?? new FakeHostResolver(['example.com' => ['93.184.216.34']]),
+        allowPrivateHosts: $allowPrivateHosts,
+        httpsOnly: false,
+        httpFactory: Http::preventStrayRequests(),
+    );
 
     app()->instance(OutboundWebhookTransportService::class, new OutboundWebhookTransportService(
-        $guard,
-        new PinnedHttpClient($http, $guard),
+        $stack->guard,
+        $stack->client,
     ));
 }
 
@@ -69,7 +73,13 @@ function fakeOutboundWebhookTransport(?HostResolverContract $resolver = null, bo
 */
 
 pest()->extend(TestCase::class)
-    ->use(RefreshDatabase::class)
+    ->use(RefreshDatabase::class, ActivityEventLabelsTestTrait::class)
+    ->beforeEach(function (): void {
+        $this->recordActivityEventsForLabelCheck();
+    })
+    ->afterEach(function (): void {
+        $this->assertRecordedActivityEventLabels();
+    })
     ->in('Feature');
 
 pest()->extend(TestCase::class)

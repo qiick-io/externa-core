@@ -190,6 +190,32 @@ it('refuses a root with wider authority and retains the live principal and key c
         ->and(DB::table('activity_log')->where('event', 'api_key_service_principal_replaced')->doesntExist())->toBeTrue();
 });
 
+it('rejects a confirmed replacement when a stored grant fails integrity verification', function (): void {
+    $previousRoot = User::factory()->create()->assignRole(RoleEnum::SuperAdmin->value);
+    $newRoot = User::factory()->create()->assignRole(RoleEnum::Admin->value);
+    $directory = app(PrincipalDirectoryContract::class);
+    $directory->forMember($newRoot, Organisation::DEFAULT_ID);
+    $key = ApiKey::factory()->withScopes(ApiKeyScopeEnum::FilesRead)->create(['organisation_id' => Organisation::DEFAULT_ID]);
+    expect(app(ImportOwnerlessApiKeysAction::class)->execute())->toBe(1);
+    $key->refresh();
+    $original = $key->ownerPrincipal()->firstOrFail();
+    $ceiling = $key->ceilingPrincipal()->firstOrFail();
+
+    $grant = DB::table('resource_grants')->where('principal_id', $ceiling->id)->first();
+    DB::table('resource_grants')->where('id', $grant->id)->update(['predicate_digest' => str_repeat('0', 64)]);
+
+    $action = app(ReplaceApiKeyServicePrincipalAction::class);
+    $preview = $action->execute($previousRoot, $original->id, $newRoot->id);
+
+    expect(fn () => $action->execute($previousRoot, $original->id, $newRoot->id, $preview->confirmation))
+        ->toThrow(HttpException::class, 'The key ceiling terms no longer match their grant.');
+    expect($key->fresh()->owner_principal_id)->toBe($original->id)
+        ->and($key->fresh()->ceiling_principal_id)->toBe($ceiling->id)
+        ->and($directory->isActive($original->id))->toBeTrue()
+        ->and($directory->isActive($ceiling->id))->toBeTrue()
+        ->and(DB::table('activity_log')->where('event', 'api_key_service_principal_replaced')->doesntExist())->toBeTrue();
+});
+
 it('imports each active ownerless key once with its own scope and role ceiling', function (string $importAction): void {
     $root = User::factory()->create()->assignRole(RoleEnum::SuperAdmin->value);
     $secret = ApiKey::generateSecret();

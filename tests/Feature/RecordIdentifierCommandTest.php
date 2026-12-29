@@ -10,5 +10,5 @@ it('rejects malformed numeric command IDs before querying', function (string $co
         ->assertFailed();
 })->with([
     'field conversion' => ['externa:field-convert', 'field', 'Field #%s not found.'],
-    'sync source repair' => ['ai:repair-sync-source', 'source', 'Sync source #%s not found.'],
+    'sync source repair' => ['externa:repair-ai-sync-source', 'source', 'Sync source #%s not found.'],
 ])->with(['12abc', '999999999999999999999']);

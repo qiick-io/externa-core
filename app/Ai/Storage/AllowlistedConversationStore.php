@@ -16,7 +16,7 @@ use Override;
  * turn is read back (model replay, approval resume, rewrites), so an argument the tool does
  * not declare, such as a password, is never stored or replayed from history. Rows written by
  * earlier releases are cleaned the same way as they are read, and at rest by
- * `ai:scrub-tool-call-arguments`.
+ * `externa:scrub-ai-tool-call-arguments`.
  */
 class AllowlistedConversationStore extends DatabaseConversationStore
 {

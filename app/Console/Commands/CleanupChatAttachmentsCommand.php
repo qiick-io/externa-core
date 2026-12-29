@@ -8,7 +8,7 @@ use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
 
-#[Signature('chat:cleanup-attachments')]
+#[Signature('externa:cleanup-chat-attachments {--dry-run : Count what would be removed without removing it}', aliases: ['chat:cleanup-attachments'])]
 #[Description('Remove expired unattached chat uploads and their temporary files')]
 /**
  * Purge orphan chat attachments past TTL (message never posted).
@@ -20,13 +20,25 @@ class CleanupChatAttachmentsCommand extends Command
      */
     public function handle(ChatAttachmentUploadService $uploads): int
     {
-        $staleSessions = $uploads->cleanupStaleUploads();
+        $isDryRun = (bool) $this->option('dry-run');
+        $staleSessions = $uploads->cleanupStaleUploads($isDryRun);
 
-        $expired = CollectionItemChatAttachment::query()
+        $expiredQuery = CollectionItemChatAttachment::query()
             ->whereNull('message_id')
             ->whereNotNull('expires_at')
-            ->where('expires_at', '<', now())
-            ->get();
+            ->where('expires_at', '<', now());
+
+        if ($isDryRun) {
+            $this->info(sprintf(
+                '%d expired chat attachment(s) and %d stale upload session(s) would be cleaned up.',
+                $expiredQuery->count(),
+                $staleSessions,
+            ));
+
+            return self::SUCCESS;
+        }
+
+        $expired = $expiredQuery->get();
 
         $cleanedCount = 0;
 

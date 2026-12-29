@@ -137,12 +137,8 @@
             "newRole": "New role"
         },
         "columns": {
-            "name": "Name",
-            "permissions": "Permissions",
-            "actions": "Actions"
+            "name": "Name"
         },
-        "empty": "No roles yet.",
-        "systemBadge": "System",
         "deleteTitle": "Delete role “{{name}}”?",
         "deleteDescription": "This cannot be undone.",
         "deleteFallback": "This cannot be undone.",
@@ -947,7 +943,7 @@
             "save": "Save",
             "models": {
                 "title": "Models",
-                "description": "The models this install uses, set in the environment (config/ai.php). Models outside the catalog, such as LOCAL_AI_MODEL, stay allowed and show as unverified. Run php artisan ai:models for the same list.",
+                "description": "The models this install uses, set in the environment (config/ai.php). Models outside the catalog, such as LOCAL_AI_MODEL, stay allowed and show as unverified. Run php artisan externa:list-ai-models for the same list.",
                 "catalogTitle": "Model catalog",
                 "catalogDescription": "Curated models per provider. Prefer a recommended model: small models may report tool calls that never ran.",
                 "deprecatedWarning": "Deprecated AI model in use: {{models}}. Switch to a recommended model.",
@@ -2734,6 +2730,7 @@
         "uploadLeave": "Leave anyway"
     },
     "activityLog": {
+        "unknownEvent": "Unknown event",
         "exportFailed": "Activity log export failed",
         "title": "Activity Log",
         "searchPlaceholder": "Search description or subject…",
@@ -2788,7 +2785,65 @@
             "collection_permissions_synced": "Collection permissions synced",
             "file_permissions_synced": "File permissions synced",
             "oauth_authorized": "MCP client authorized",
-            "oauth_revoked": "MCP client access revoked"
+            "oauth_revoked": "MCP client access revoked",
+            "access_assignment_archived": "Access assignment archived",
+            "access_assignment_restored": "Access assignment restored",
+            "access_group_split": "Access group split",
+            "activity_exported": "Activity log exported",
+            "second_factors_reset": "Second factors reset",
+            "ai_sync_source_repaired": "AI sync source repaired",
+            "ai_tool_arguments_scrubbed": "AI tool arguments cleaned up",
+            "anonymised": "Activity anonymised",
+            "api_key_revoked": "API key revoked",
+            "api_key_service_owner_imported": "API key imported with a service owner",
+            "api_key_service_principal_replaced": "API key service identity replaced",
+            "api_key_spatie_fallback_imported": "Legacy API key access imported",
+            "api_key_spatie_fallback_revoked": "Legacy API key access revoked",
+            "api_key_unverified_owner_imported": "API key imported with an unverified owner",
+            "legacy_mcp_only_marked": "Legacy MCP-only API key marked",
+            "begin": {
+                "authenticator_locked": "Identity confirmation could not start because the authenticator is locked",
+                "caller_denied": "Request to start identity confirmation denied",
+                "context_denied": "Identity confirmation blocked for this action",
+                "method_unavailable": "Identity confirmation method unavailable",
+                "succeeded": "Identity confirmation started",
+                "throttled": "Too many attempts to start identity confirmation",
+                "validation_failed": "Identity confirmation could not start because the request was invalid"
+            },
+            "deploy_triggered": "Deployment triggered",
+            "email_ownership_verified_by_operator": "Email ownership verified by an operator",
+            "erasure_completed": "User erased",
+            "identity_confirmation_session_ended": "Browser session ended during identity confirmation",
+            "mcp_oauth_disabled": "MCP OAuth connections disabled",
+            "mcp_oauth_enabled": "MCP OAuth connections enabled",
+            "oauth_client_blocked": "OAuth client blocked",
+            "oauth_redirect_host_blocked": "OAuth redirect host blocked",
+            "oauth_redirect_host_unblocked": "OAuth redirect host unblocked",
+            "protected": {
+                "caller_denied": "Protected action denied for this caller",
+                "proof_denied": "Protected action denied because confirmation was invalid"
+            },
+            "public_api_cache_flushed": "Public API cache cleared",
+            "resource_grant_imported": "Resource access grant imported",
+            "resource_grant_rebound": "Resource access grant reassigned",
+            "revoked": "API key revoked",
+            "rotated": "API key rotated",
+            "sign_in": {
+                "otp_replay": "Reused sign-in code rejected"
+            },
+            "verify": {
+                "authenticator_locked": "Identity confirmation blocked because the authenticator is locked",
+                "caller_denied": "Identity confirmation request denied",
+                "context_denied": "Identity confirmation denied for this action",
+                "expired": "Identity confirmation expired",
+                "otp_replay": "Reused identity confirmation code rejected",
+                "replay_or_expiry": "Identity confirmation rejected because it was reused or expired",
+                "session_terminated": "Session ended after identity confirmation",
+                "succeeded": "Identity confirmed",
+                "throttled": "Too many attempts to confirm identity",
+                "validation_failed": "Identity confirmation failed"
+            },
+            "webhook_token_rotated": "Webhook token rotated"
         },
         "logs": {
             "default": "Application",
@@ -3100,6 +3155,7 @@
             "emailHint": "Use a valid email address, for example",
             "username": "Username",
             "newPasswordOptional": "New password (optional)",
+            "ownPasswordHint": "Change your own password in Settings → Security.",
             "selectAtLeastOneRole": "Select at least one role",
             "selectRoles": "Select roles…",
             "groupsHint": "Group roles are unioned with direct roles for admin permissions and collection/file access.",
@@ -3509,6 +3565,12 @@
             "tools": "Tools",
             "mail": "Mail"
         }
+    },
+    "rolesPage": {
+        "name": "Name",
+        "permissions": "Permissions",
+        "actions": "Actions",
+        "system": "System"
     },
     "setupClosed": {
         "title": "Already set up",

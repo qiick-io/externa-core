@@ -11,6 +11,7 @@ use Closure;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Qiick\Access\AccessAuthorityLockService;
 
 /**
  * Issues and claims first-owner links using a private, durable settings row.
@@ -37,7 +38,9 @@ final class SetupTokenService
             return null;
         }
 
-        return $this->withLockedState(function (Setting $setting): ?string {
+        return DB::transaction(function (): ?string {
+            $setting = $this->lockState();
+
             if ($setting->value === true || $this->hasUsers()) {
                 return null;
             }
@@ -49,7 +52,7 @@ final class SetupTokenService
             ]]);
 
             return $token;
-        });
+        }, attempts: 3);
     }
 
     /** The setup form and empty submissions use the same installation name. */
@@ -72,7 +75,14 @@ final class SetupTokenService
      */
     public function claim(#[\SensitiveParameter] string $token, Closure $provision): ?User
     {
-        return $this->withLockedState(function (Setting $setting) use ($token, $provision): ?User {
+        $connection = DB::connection();
+        AccessAuthorityLockService::assertCommittedIsolation($connection);
+
+        return $connection->transaction(function () use ($connection, $token, $provision): ?User {
+            // Take the authority lock before the settings lock and the final eligibility check.
+            AccessAuthorityLockService::acquire($connection, shouldAdvance: false);
+            $setting = $this->lockState();
+
             if (! $this->matches($setting->value, $token) || $this->hasUsers()) {
                 return null;
             }
@@ -81,7 +91,7 @@ final class SetupTokenService
             $setting->update(['value' => true]);
 
             return $owner;
-        });
+        }, attempts: 3);
     }
 
     private function matches(mixed $state, #[\SensitiveParameter] mixed $token): bool
@@ -105,20 +115,13 @@ final class SetupTokenService
     }
 
     /**
-     * The upsert is the first statement so SQLite gets a write lock before reading any state.
+     * The upsert locks the settings state for writes on SQLite as well.
      * MySQL and PostgreSQL lock the same unique row until the transaction commits.
-     *
-     * @template Result
-     *
-     * @param  Closure(Setting): Result  $operation
-     * @return Result
      */
-    private function withLockedState(Closure $operation): mixed
+    private function lockState(): Setting
     {
-        return DB::transaction(function () use ($operation): mixed {
-            Setting::query()->upsert([self::STATE_SETTING], array_keys(self::STATE_SETTING), ['key']);
+        Setting::query()->upsert([self::STATE_SETTING], array_keys(self::STATE_SETTING), ['key']);
 
-            return $operation($this->state()->lockForUpdate()->firstOrFail());
-        }, attempts: 3);
+        return $this->state()->lockForUpdate()->firstOrFail();
     }
 }

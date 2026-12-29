@@ -94,8 +94,8 @@ it('lists the optional usages only when they are configured', function (): void 
         ->and($configured['embeddings']->status)->toBe(AiModelStatusEnum::Recommended);
 });
 
-it('prints the catalog and the configured models with ai:models', function (): void {
-    expect(Artisan::call('ai:models'))->toBe(0);
+it('prints the catalog and the configured models with externa:list-ai-models', function (): void {
+    expect(Artisan::call('externa:list-ai-models'))->toBe(0);
 
     expect(Artisan::output())
         ->toMatch('/claude-sonnet-5-5\s*\|[^\n]*\|\s*recommended/')
@@ -103,10 +103,10 @@ it('prints the catalog and the configured models with ai:models', function (): v
         ->not->toContain('is deprecated');
 });
 
-it('warns about a deprecated configured model in ai:models without failing', function (): void {
+it('warns about a deprecated configured model in externa:list-ai-models without failing', function (): void {
     useDeprecatedAssistantModel();
 
-    expect(Artisan::call('ai:models'))->toBe(0)
+    expect(Artisan::call('externa:list-ai-models'))->toBe(0)
         ->and(Artisan::output())->toContain('The assistant model claude-retired-1 (anthropic) is deprecated');
 });
 

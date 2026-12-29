@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Auth;
 
+use App\Models\FactorConfirmation;
 use App\Models\User;
 use App\Services\Ai\AiToolRegistryService;
 use Illuminate\Database\Eloquent\Model;
@@ -35,8 +36,29 @@ final class SensitiveIdentityActionService
         'permissions.store', 'permissions.update', 'permissions.destroy', 'permissions.sync',
         'profile.update', 'profile.destroy', 'project.security.update', 'project.integrations.update', 'project.integrations.mcp-oauth.update',
         'roles.store', 'roles.update', 'roles.duplicate', 'roles.destroy', 'roles.bulk-actions',
+        ...self::FACTOR_ROUTES,
+        'user-password.update',
         'users.store', 'users.update', 'users.destroy', 'users.restore', 'users.force-delete', 'users.bulk-actions',
     ];
+
+    /**
+     * Changing a second factor needs a strong confirmation once the account has one.
+     * Enrolling a first factor stays behind the page confirmation.
+     */
+    public const array FACTOR_ROUTES = [
+        'two-factor.enable', 'two-factor.disable', 'two-factor.qr-code', 'two-factor.secret-key',
+        'two-factor.recovery-codes', 'two-factor.regenerate-recovery-codes',
+        'passkey.registration-options', 'passkey.store', 'passkey.destroy',
+    ];
+
+    /** The authenticator this session has just confirmed for the first time: its recovery codes show once without a dialog. */
+    public const string NEW_AUTHENTICATOR = 'identity_confirmation.new_authenticator';
+
+    /** A strong confirmation of the registration options covers the one ceremony those options started. */
+    public const string PASSKEY_RECEIPT = 'identity_confirmation.passkey_receipt';
+
+    /** An authenticator a passkey holder started to add after a strong confirmation, in this session only. */
+    public const string PENDING_AUTHENTICATOR = 'identity_confirmation.pending_authenticator';
 
     private const string SESSION_KEY = 'identity_confirmation.actions';
 
@@ -76,8 +98,12 @@ final class SensitiveIdentityActionService
             return null;
         }
 
+        if (in_array($name, self::FACTOR_ROUTES, true) && ! $this->needsFactorProof($request, $user, $name)) {
+            return null;
+        }
+
         $target = $route->parameter('user');
-        $isCredentialChange = in_array($name, ['profile.update', 'profile.destroy', 'passport.authorizations.approve'], true)
+        $isCredentialChange = in_array($name, ['profile.update', 'profile.destroy', 'passport.authorizations.approve', 'user-password.update'], true)
             || ($name === 'users.update' && ($request->filled('password')
                 || ($target instanceof User && $request->has('email') && $request->input('email') !== $target->email)));
         $parameters = array_map(fn (mixed $value): mixed => $value instanceof Model ? $value->getKey() : $value, $route->parameters());
@@ -85,9 +111,95 @@ final class SensitiveIdentityActionService
         return new StepUpActionData(
             purpose: $name,
             fingerprint: hash_hmac('sha256', serialize([$name, $user->id, $parameters, $request->except('_token')]), Crypt::getKey()),
-            requirement: $isCredentialChange ? StepUpRequirementEnum::StrongOrPasswordOnly : StepUpRequirementEnum::Recent,
+            requirement: match (true) {
+                in_array($name, self::FACTOR_ROUTES, true) => StepUpRequirementEnum::Strong,
+                $isCredentialChange => StepUpRequirementEnum::StrongOrPasswordOnly,
+                default => StepUpRequirementEnum::Recent,
+            },
             requiresSingleUse: ! $request->isMethodSafe(),
         );
+    }
+
+    /** Whether this factor change has to be confirmed with an existing factor. */
+    private function needsFactorProof(Request $request, User $user, string $name): bool
+    {
+        $hasTotp = $user->two_factor_confirmed_at !== null;
+
+        return match ($name) {
+            // A confirmed authenticator is never replaced in place: turning it off comes first.
+            'two-factor.enable' => ! $hasTotp && $user->passkeys()->exists(),
+            'two-factor.recovery-codes' => $hasTotp && ! $this->isNewAuthenticator($request, $user),
+            'passkey.registration-options' => $hasTotp || $user->passkeys()->exists(),
+            // A receipt waives the proof only by being spent here, in one conditional update.
+            'passkey.store' => ($hasTotp || $user->passkeys()->exists()) && ! $this->spendPasskeyReceipt($request, $user),
+            // Another person's passkey is refused by the controller without a dialog.
+            'passkey.destroy' => $request->route('passkey') instanceof Model && $request->route('passkey')->getAttribute('user_id') === $user->id,
+            default => $hasTotp,
+        };
+    }
+
+    /** Bound to the person and the exact secret confirmed, for the freshness window. */
+    public function rememberNewAuthenticator(Request $request, User $user): void
+    {
+        $request->session()->put(self::NEW_AUTHENTICATOR, [
+            'actor' => $user->id,
+            'secret' => hash_hmac('sha256', (string) $user->two_factor_secret, Crypt::getKey()),
+            'expires' => now()->unix() + StepUpService::FRESHNESS,
+        ]);
+    }
+
+    private function isNewAuthenticator(Request $request, User $user): bool
+    {
+        $stored = $request->session()->get(self::NEW_AUTHENTICATOR);
+
+        return is_array($stored) && $stored['actor'] === $user->id && $stored['expires'] > now()->unix()
+            && hash_equals($stored['secret'], hash_hmac('sha256', (string) $user->two_factor_secret, Crypt::getKey()));
+    }
+
+    /** Issued after options were generated under a strong proof: bound to their challenge and the current factors. */
+    public function issuePasskeyReceipt(Request $request, User $user): void
+    {
+        $request->session()->put(self::PASSKEY_RECEIPT, FactorConfirmation::issue(
+            $user, 'passkey.store', $this->factorVersion($user), $this->passkeyCeremony($request), StepUpService::FRESHNESS,
+        ));
+    }
+
+    /** Spend a receipt once, also against a copy of the session: one conditional update decides the single winner. */
+    public function spendPasskeyReceipt(Request $request, User $user): bool
+    {
+        $token = $request->session()->pull(self::PASSKEY_RECEIPT);
+
+        return FactorConfirmation::claim($token, $user, 'passkey.store', $this->factorVersion($user), $this->passkeyCeremony($request), shouldConsume: true);
+    }
+
+    private function passkeyCeremony(Request $request): string
+    {
+        return hash_hmac('sha256', serialize($request->session()->get('passkey.registration_options')), Crypt::getKey());
+    }
+
+    public function rememberPendingAuthenticator(Request $request, User $user): void
+    {
+        $request->session()->put(self::PENDING_AUTHENTICATOR, [
+            'actor' => $user->id,
+            'secret' => hash_hmac('sha256', (string) $user->two_factor_secret, Crypt::getKey()),
+        ]);
+    }
+
+    public function isPendingAuthenticatorOf(Request $request, User $user): bool
+    {
+        $stored = $request->session()->get(self::PENDING_AUTHENTICATOR);
+
+        return is_array($stored) && $stored['actor'] === $user->id
+            && hash_equals($stored['secret'], hash_hmac('sha256', (string) $user->two_factor_secret, Crypt::getKey()));
+    }
+
+    /** Changes with the authenticator and the passkeys of the account. */
+    private function factorVersion(User $user): string
+    {
+        return hash_hmac('sha256', serialize([
+            $user->id, $user->two_factor_secret, $user->two_factor_confirmed_at?->getTimestamp(),
+            $user->passkeys()->orderBy('id')->pluck('id')->all(),
+        ]), Crypt::getKey());
     }
 
     /**

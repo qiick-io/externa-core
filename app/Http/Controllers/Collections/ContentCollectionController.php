@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Collections;
 
 use App\Actions\Collections\CreateContentCollectionAction;
+use App\Database\StablePaginationScope;
 use App\Enums\CollectionPermissionActionEnum;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Collections\ListContentCollectionsRequest;
@@ -64,6 +65,7 @@ class ContentCollectionController extends Controller
                 });
             })
             ->orderBy($sort, $direction)
+            ->tap(new StablePaginationScope($direction))
             ->get()
             ->filter(fn (Collection $collection): bool => $this->permissionEnforcer->isCollectionReadable(
                 $request,

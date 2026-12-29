@@ -30,6 +30,7 @@ use App\Services\Ai\AiToolExecutorService;
 use App\Services\Ai\AiToolRegistryService;
 use App\Services\Ai\AiToolWriteGateService;
 use App\Services\Api\UserRelationColumnService;
+use App\Services\AppVersionService;
 use App\Services\Auth\GuardedDeletePasskeyService;
 use App\Services\Auth\OidcBreakGlassPolicyService;
 use App\Services\Auth\OidcSecondFactorChallengeService;
@@ -53,10 +54,12 @@ use App\Services\Authorization\RequestActorResolverService;
 use App\Services\Authorization\ResourceGrantImportContextService;
 use App\Services\Authorization\ResourceGrantRollbackService;
 use App\Services\Http\CurlSseStreamerService;
+use App\Services\Search\MeilisearchSyncDispatcherService;
 use App\Services\Settings\Project\ProjectSecuritySettingsService;
 use App\Services\Settings\ProjectSettingsService;
 use App\Services\Settings\SettingsScopeRefService;
 use App\Services\Users\UserIdentifierDatesService;
+use App\Services\Webhooks\OutboundWebhookDispatcherService;
 use App\Services\Webhooks\OutboundWebhookTransportService;
 use Carbon\CarbonImmutable;
 use Illuminate\Auth\Events\Failed;
@@ -118,12 +121,11 @@ use Qiick\Oidc\Contracts\UserProvisioningContract;
 use Qiick\Oidc\Enums\LoginRefusalReasonEnum;
 use Qiick\Oidc\Exceptions\LoginRefusedException;
 use Qiick\Oidc\Models\UserIdentity;
+use Qiick\Oidc\Services\SsoLoginAuthorizationService;
 use Qiick\Oidc\Services\SsoOnlyModeService;
-use Qiick\Oidc\Services\StepUpAuthenticationService;
 use Qiick\Oidc\Services\UserLinkingService;
 use Qiick\Outbound\Contracts\HostResolverContract;
-use Qiick\Outbound\Http\PinnedHttpClient;
-use Qiick\Outbound\Ssrf\RemoteUrlGuard;
+use Qiick\Outbound\Http\OutboundHttpStackData;
 use Spatie\Permission\PermissionRegistrar;
 use Throwable;
 
@@ -146,6 +148,7 @@ class AppServiceProvider extends ServiceProvider
         $this->app->scoped(EffectivePermissionResolverService::class);
         $this->app->scoped(LegacyPermissionCacheService::class);
         $this->app->singleton(ProjectSettingsService::class);
+        $this->app->singleton(AppVersionService::class);
         $this->app->singleton(AiToolArgumentRedactorService::class);
         $this->app->singleton(AiToolArgumentAllowlistService::class);
         $this->app->singleton(ConversationStore::class, fn (): AllowlistedConversationStore => new AllowlistedConversationStore(
@@ -158,15 +161,20 @@ class AppServiceProvider extends ServiceProvider
         // Request / job scoped: Octane and the queue worker flush scoped instances between units of work.
         $this->app->scoped(UserRelationColumnService::class);
         $this->app->scoped(SettingsScopeRefService::class);
+        $this->app->scoped(OutboundWebhookDispatcherService::class);
+        $this->app->scoped(MeilisearchSyncDispatcherService::class);
+        // The pinned client needs its own factory so it can control the request options.
+        $this->app->bind('webhooks.http-factory', static fn (): HttpFactory => new HttpFactory);
         $this->app->singleton(OutboundWebhookTransportService::class, function (Application $app): OutboundWebhookTransportService {
             // The webhook's LAN opt-in is independent of every other outbound client.
-            $guard = new RemoteUrlGuard(
+            $stack = OutboundHttpStackData::make(
                 $app->make(HostResolverContract::class),
                 allowPrivateHosts: (bool) config('webhooks.allow_private_hosts', false),
                 httpsOnly: (bool) config('webhooks.https_only', false),
+                httpFactory: $app->make('webhooks.http-factory'),
             );
 
-            return new OutboundWebhookTransportService($guard, new PinnedHttpClient(new HttpFactory, $guard));
+            return new OutboundWebhookTransportService($stack->guard, $stack->client);
         });
         $this->app->scoped(ActorResolverContract::class, RequestActorResolverService::class);
         $this->app->scoped(AccessActiveUsersService::class);
@@ -494,13 +502,11 @@ class AppServiceProvider extends ServiceProvider
             return;
         }
 
-        $session = request()->session();
-
-        if (! app(StepUpAuthenticationService::class)->isSsoSession($session)) {
+        if (! app(SsoLoginAuthorizationService::class)->hasPromotedPendingSsoIdentity($event->guard, $event->user)) {
             return;
         }
 
-        $session->put(
+        request()->session()->put(
             RequireRecentAuthenticationMiddleware::SSO_AUTHENTICATED_AT_SESSION_KEY,
             Date::now()->unix(),
         );

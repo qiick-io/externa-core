@@ -9,6 +9,8 @@ use App\Models\Role;
 use App\Models\User;
 use App\Services\Mcp\McpOAuthSettingsService;
 use Database\Seeders\PermissionSeeder;
+use Illuminate\Database\Events\QueryExecuted;
+use Illuminate\Support\Facades\DB;
 use Laravel\Passport\Client;
 use Tests\Support\McpOAuthTestHelpers as OAuth;
 
@@ -170,9 +172,59 @@ it('prunes unused OAuth clients older than the retention window', function (): v
         'scopes' => ['collections:read'],
     ]);
 
-    $this->artisan('mcp:prune-unused-oauth-clients')->assertSuccessful();
+    $this->artisan('externa:prune-unused-oauth-clients')->assertSuccessful();
 
     expect(Client::query()->whereKey($unused->getKey())->exists())->toBeFalse()
         ->and(Client::query()->whereKey($kept->getKey())->exists())->toBeTrue()
         ->and(Client::query()->whereKey($recentUnused->getKey())->exists())->toBeTrue();
+});
+
+it('keeps a client that is authorised while the prune runs', function (): void {
+    OAuth::enableOAuth();
+
+    $owner = User::factory()->create();
+    $role = Role::query()->create(['name' => 'mcp-oauth-race-'.uniqid(), 'guard_name' => 'web', 'is_system' => false, 'is_assignable' => true]);
+    $client = Client::factory()->asPublic()->create([
+        'name' => 'Authorised during the run',
+        'redirect_uris' => [OAuth::REDIRECT_URI],
+        'created_at' => now()->subHours(25),
+    ]);
+    $isGranted = false;
+
+    // The grant lands after the command selected the client and before it deletes it.
+    DB::listen(function (QueryExecuted $query) use ($client, $owner, $role, &$isGranted): void {
+        if ($isGranted || ! str_starts_with($query->sql, 'select') || ! str_contains($query->sql, 'oauth_clients') || ! str_contains($query->sql, 'limit')) {
+            return;
+        }
+
+        $isGranted = true;
+        ApiKey::query()->create([
+            'name' => 'grant',
+            'key_prefix' => 'oauth_race',
+            'key_hash' => ApiKey::hashSecret('secret'),
+            'oauth_client_id' => $client->getKey(),
+            'owner_id' => $owner->id,
+            'created_by' => $owner->id,
+            'role_id' => $role->id,
+            'scopes' => ['collections:read'],
+        ]);
+    });
+
+    $this->artisan('externa:prune-unused-oauth-clients')->expectsOutputToContain('Deleted 0 unused OAuth client(s).')->assertSuccessful();
+
+    expect($isGranted)->toBeTrue()
+        ->and(Client::query()->whereKey($client->getKey())->exists())->toBeTrue();
+});
+
+it('finds unused OAuth clients with an anti-join, never NOT IN', function (): void {
+    OAuth::enableOAuth();
+    Client::factory()->asPublic()->create(['name' => 'Unused', 'redirect_uris' => [OAuth::REDIRECT_URI], 'created_at' => now()->subHours(25)]);
+    DB::enableQueryLog();
+
+    $this->artisan('externa:prune-unused-oauth-clients')->assertSuccessful();
+
+    $clientQueries = collect(DB::getQueryLog())->pluck('query')->filter(fn (string $sql): bool => str_contains($sql, 'oauth_clients'));
+
+    expect($clientQueries->filter(fn (string $sql): bool => str_contains($sql, 'not exists')))->not->toBeEmpty()
+        ->and($clientQueries->filter(fn (string $sql): bool => str_contains(strtolower($sql), 'not in')))->toBeEmpty();
 });

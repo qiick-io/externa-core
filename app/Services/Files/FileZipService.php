@@ -63,9 +63,9 @@ class FileZipService
     }
 
     /**
-     * Delete zip files older than the configured TTL. Returns count removed.
+     * Delete zip files older than the configured TTL. Returns count removed, or found on a dry run.
      */
-    public function cleanupExpiredZips(): int
+    public function cleanupExpiredZips(bool $isDryRun = false): int
     {
         $ttlMinutes = (int) config('files.zip_ttl_minutes', 60);
         $cutoff = now()->subMinutes($ttlMinutes)->getTimestamp();
@@ -84,7 +84,7 @@ class FileZipService
                 continue;
             }
 
-            if (@unlink($zipPath)) {
+            if ($isDryRun || @unlink($zipPath)) {
                 $cleanedCount++;
             }
         }

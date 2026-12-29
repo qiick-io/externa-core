@@ -5,11 +5,14 @@ declare(strict_types=1);
 use App\Data\Api\ApiAccessData;
 use App\Enums\ApiKeyScopeEnum;
 use App\Enums\CollectionPermissionActionEnum;
+use App\Enums\FileAccessEnum;
+use App\Enums\FilePermissionActionEnum;
 use App\Enums\PermissionEnum;
 use App\Mcp\Tools\CreateItem;
 use App\Models\Activity;
 use App\Models\ApiKey;
 use App\Models\Collection;
+use App\Models\File;
 use App\Models\Role;
 use App\Models\User;
 use Database\Seeders\PermissionSeeder;
@@ -243,6 +246,37 @@ it('lists collections for a show-collections user and audits the call', function
         ->filter(fn (Activity $activity): bool => ($activity->properties['surface'] ?? null) === 'mcp');
 
     expect($mcpAudits->count())->toBeGreaterThan(0);
+});
+
+it('uses ascending ids when MCP list sort values tie', function (): void {
+    $auth = makeOwnedMcpKey(permissions: [PermissionEnum::CanShowFiles->value, ...allCollectionPermissions()]);
+    grantFileActions($auth['role'], [FilePermissionActionEnum::Read]);
+
+    // Insert the higher IDs first so insertion order differs from the requested tie order.
+    $higherCollection = Collection::factory()->create(['id' => 202, 'name' => 'Reports']);
+    $lowerCollection = Collection::factory()->create(['id' => 101, 'name' => 'Reports']);
+    // The sortable model assigns a new order during creation.
+    $lowerCollection->updateQuietly(['sort_order' => $higherCollection->sort_order]);
+    foreach ([$higherCollection, $lowerCollection] as $collection) {
+        grantRoleActions($auth['role'], $collection, [CollectionPermissionActionEnum::Read]);
+    }
+
+    File::factory()->create(['id' => 202, 'name' => 'report.txt', 'path' => '/archive/report.txt', 'access' => FileAccessEnum::Public]);
+    $lowerFile = File::factory()->create(['id' => 101, 'name' => 'report.txt', 'path' => '/inbox/report.txt', 'access' => FileAccessEnum::Public]);
+
+    $collections = $this->postJson('/mcp', mcpJsonRpc('tools/call', ['name' => 'list_collections', 'arguments' => []]), [
+        ...mcpHeaders('tools/call', 'list_collections'),
+        'Authorization' => 'Bearer '.$auth['plain'],
+    ])->assertOk()->assertJsonPath('result.isError', false);
+    $collectionPayload = json_decode($collections->json('result.content.0.text'), true, flags: JSON_THROW_ON_ERROR);
+    expect(array_column($collectionPayload['collections'], 'id'))->toBe([$lowerCollection->id, $higherCollection->id]);
+
+    $files = $this->postJson('/mcp', mcpJsonRpc('tools/call', ['name' => 'list_files', 'arguments' => ['query' => 'report.txt', 'limit' => 1]]), [
+        ...mcpHeaders('tools/call', 'list_files'),
+        'Authorization' => 'Bearer '.$auth['plain'],
+    ])->assertOk()->assertJsonPath('result.isError', false);
+    $filePayload = json_decode($files->json('result.content.0.text'), true, flags: JSON_THROW_ON_ERROR);
+    expect(array_column($filePayload['files'], 'id'))->toBe([$lowerFile->id]);
 });
 
 it('denies write tool calls when the key lacks the resource write scope', function (): void {
