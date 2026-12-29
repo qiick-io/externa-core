@@ -213,7 +213,7 @@
     "The account email changed. Request a new password reset link.": "L’indirizzo email dell’account è cambiato. Richiedi un nuovo link per reimpostare la password.",
     "The :attribute field may not contain duplicates.": "Il campo :attribute non può contenere duplicati.",
     "The :attribute has already been taken.": "Il valore di :attribute è già stato usato.",
-    "The :attribute must be a positive integer.": "The :attribute must be a positive integer.",
+    "The :attribute must be a positive integer.": "Il campo :attribute deve essere un numero intero positivo.",
     "The :attribute must contain :value.": "Il campo :attribute deve contenere :value.",
     "The :attribute must not contain :value.": "Il campo :attribute non deve contenere :value.",
     "The AI draft could not be generated. Try again later.": "Non è stato possibile generare la bozza AI. Riprova più tardi.",

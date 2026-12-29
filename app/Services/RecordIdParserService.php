@@ -36,7 +36,9 @@ final class RecordIdParserService
         foreach ($values as $key => $value) {
             $attribute = "{$field}.{$key}";
             $ids[] = self::parse($value)
-                ?? throw ValidationException::withMessages([$attribute => __('validation.integer', ['attribute' => $attribute])]);
+                ?? throw ValidationException::withMessages([
+                    $attribute => __('The :attribute must be a positive integer.', ['attribute' => $attribute]),
+                ]);
         }
 
         return $ids;
