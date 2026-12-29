@@ -38,6 +38,7 @@ class ChatItemOptionController extends Controller
         $rows = Collection::query()
             ->when($q !== '', fn ($query) => $query->where('name', 'like', '%'.$q.'%'))
             ->orderBy('name')
+            ->tap(new StablePaginationScope)
             ->limit(40)
             ->get(['id', 'name']);
 

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Admin;
 
+use App\Database\StablePaginationScope;
 use App\Enums\PermissionEnum;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Concerns\AuthorizesWithPermissionTrait;
@@ -63,6 +64,7 @@ class ActivityLogController extends Controller
         $users = $this->organisations->restrict(User::query(), $viewer)
             ->orderBy('first_name')
             ->orderBy('last_name')
+            ->tap(new StablePaginationScope)
             ->limit(100)
             ->get(['id', 'first_name', 'last_name', 'email'])
             ->map(fn (User $user): array => [
