@@ -6,6 +6,7 @@ use App\Enums\FieldTypeEnum;
 use App\Enums\RoleEnum;
 use App\Models\Collection;
 use App\Models\CollectionField;
+use App\Models\Role;
 use App\Models\User;
 use App\Services\Collections\CollectionItemValuesAssemblerService;
 use App\Services\Collections\CollectionItemValuesWriterService;
@@ -114,6 +115,41 @@ it('has no critical/serious axe issues on key authenticated routes in light and 
         }
     }
 });
+
+it('opens the role forms from the Access settings list', function (string $mode, int $width): void {
+    $user = User::factory()->create(['locale' => 'en']);
+    $user->assignRole(RoleEnum::SuperAdmin->value);
+    $role = Role::factory()->create(['name' => 'content-reviewer']);
+    $this->actingAs($user);
+
+    $index = route('roles.index', absolute: false);
+    $edit = route('roles.edit', $role, false);
+    $create = route('roles.create', absolute: false);
+    $page = visitA11y($index, $mode);
+
+    $page->resize($width, 900)
+        ->assertPresent('nav a[href="'.$index.'"][aria-current="page"]')
+        ->assertSeeIn('tbody tr:has-text("super-admin")', 'System')
+        ->assertScript(<<<'JS'
+() => {
+    const nameCell = document.querySelector('tbody tr:has([data-pinned="left"]) [data-pinned="left"]');
+    const nameContent = nameCell.firstElementChild;
+    return nameContent.scrollWidth <= nameContent.clientWidth
+        && nameContent.getBoundingClientRect().right <= nameCell.getBoundingClientRect().right;
+}
+JS, true)
+        ->assertNoAccessibilityIssues(1)
+        ->click('tbody tr:has-text("content-reviewer") a[href="'.$edit.'"][aria-label="Edit"]')
+        ->assertPathIs($edit)
+        ->back()
+        ->click('a[href="'.$create.'"]')
+        ->assertPathIs($create)
+        ->assertNoJavaScriptErrors();
+})->with([
+    'light' => ['light', 1440],
+    'dark' => ['dark', 1440],
+    'phone' => ['light', 390],
+]);
 
 it('focuses an empty required time zone and saves the selected profile preferences', function (string $mode): void {
     $user = User::factory()->create(['locale' => 'en', 'timezone' => '']);

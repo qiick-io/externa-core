@@ -118,7 +118,6 @@
             "decision": "knowledge/decisions/2026-11-24-fleet-conventions",
             "review_by": "2027-03-01"
         },
-        "roles-page": "Externa roles administration stays on the existing admin Roles screens and Access settings links; the shared roles-page item is not adopted yet (#922).",
         "fortify-registration": {
             "reason": "Released product: installs may already have registration_enabled turned on. Keep Features::registration() with the setting default-off until Externa 2.0 replaces public registration with invitations.",
             "decision": "https://github.com/qiick-io/externa-core/issues/917",

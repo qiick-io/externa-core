@@ -139,12 +139,8 @@
             "newRole": "Nuovo ruolo"
         },
         "columns": {
-            "name": "Nome",
-            "permissions": "Permessi",
-            "actions": "Azioni"
+            "name": "Nome"
         },
-        "empty": "Nessun ruolo.",
-        "systemBadge": "Sistema",
         "deleteTitle": "Eliminare il ruolo “{{name}}”?",
         "deleteDescription": "L’operazione non può essere annullata.",
         "deleteFallback": "L'operazione non può essere annullata.",
@@ -3628,6 +3624,12 @@
             "tools": "Strumenti",
             "mail": "Posta"
         }
+    },
+    "rolesPage": {
+        "name": "Nome",
+        "permissions": "Permessi",
+        "actions": "Azioni",
+        "system": "Sistema"
     },
     "setupClosed": {
         "title": "Già configurato",
