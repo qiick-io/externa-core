@@ -137,12 +137,8 @@
             "newRole": "Neue Rolle"
         },
         "columns": {
-            "name": "Name",
-            "permissions": "Berechtigungen",
-            "actions": "Aktionen"
+            "name": "Name"
         },
-        "empty": "Noch keine Rollen.",
-        "systemBadge": "System",
         "deleteTitle": "Rolle „{{name}}“ löschen?",
         "deleteDescription": "Das kann nicht rückgängig gemacht werden.",
         "deleteFallback": "Dies kann nicht rückgängig gemacht werden.",
@@ -3569,6 +3565,12 @@
             "tools": "Werkzeuge",
             "mail": "E-Mail"
         }
+    },
+    "rolesPage": {
+        "name": "Name",
+        "permissions": "Berechtigungen",
+        "actions": "Aktionen",
+        "system": "System"
     },
     "setupClosed": {
         "title": "Bereits eingerichtet",

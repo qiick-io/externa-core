@@ -137,12 +137,8 @@
             "newRole": "New role"
         },
         "columns": {
-            "name": "Name",
-            "permissions": "Permissions",
-            "actions": "Actions"
+            "name": "Name"
         },
-        "empty": "No roles yet.",
-        "systemBadge": "System",
         "deleteTitle": "Delete role “{{name}}”?",
         "deleteDescription": "This cannot be undone.",
         "deleteFallback": "This cannot be undone.",
@@ -3569,6 +3565,12 @@
             "tools": "Tools",
             "mail": "Mail"
         }
+    },
+    "rolesPage": {
+        "name": "Name",
+        "permissions": "Permissions",
+        "actions": "Actions",
+        "system": "System"
     },
     "setupClosed": {
         "title": "Already set up",

@@ -1,26 +1,36 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import {
+    cleanup,
+    fireEvent,
+    render,
+    screen,
+    within,
+} from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test';
-import type { ColumnDef } from '@tanstack/react-table';
-import type { ReactNode } from 'react';
+import type { ComponentProps, ReactNode } from 'react';
+import { PermissionEnum } from '@/enums/permission-enum';
 import AdminRolesIndex from '@/pages/admin/roles/index';
-import type { AdminRoleRow } from '@/types';
+import rolesRoutes from '@/routes/roles';
 
 const postMock = vi.fn();
 const deleteMock = vi.fn();
+const canMock = vi.fn<(permission: PermissionEnum) => boolean>(() => true);
 const pageProps = { errors: {} as Record<string, string> };
 
 vi.mock('react-i18next', () => ({
     useTranslation: () => ({
         t: (key: string, options?: Record<string, string>) =>
             options?.name ? `${key}:${options.name}` : key,
+        i18n: { language: 'en' },
     }),
     Trans: ({ i18nKey }: { i18nKey: string }) => i18nKey,
 }));
 
 vi.mock('@inertiajs/react', () => ({
     Head: ({ title }: { title?: string }) => <title>{title}</title>,
-    Link: ({ href, children }: { href: unknown; children: ReactNode }) => (
-        <a href={typeof href === 'string' ? href : '#'}>{children}</a>
+    Link: ({ href, children, ...props }: ComponentProps<'a'>) => (
+        <a href={typeof href === 'string' ? href : '#'} {...props}>
+            {children}
+        </a>
     ),
     router: {
         post: (...args: unknown[]) => postMock(...args),
@@ -30,22 +40,27 @@ vi.mock('@inertiajs/react', () => ({
 }));
 
 vi.mock('@/layouts/app-layout', () => ({
-    default: ({ children }: { children: ReactNode }) => <div>{children}</div>,
+    default: ({
+        children,
+        headerActions,
+    }: {
+        children: ReactNode;
+        headerActions?: ReactNode;
+    }) => (
+        <div>
+            {headerActions}
+            {children}
+        </div>
+    ),
 }));
 
 vi.mock('@/layouts/settings/layout', () => ({
     default: ({ children }: { children: ReactNode }) => <div>{children}</div>,
 }));
 
-vi.mock('@/components/layout/page-layout', () => ({
-    PageLayout: ({ children }: { children: ReactNode }) => (
-        <div>{children}</div>
-    ),
-}));
-
 vi.mock('@/hooks/use-can', () => ({
     useCan: () => ({
-        can: () => true,
+        can: canMock,
     }),
 }));
 
@@ -60,37 +75,11 @@ vi.mock('@/components/ui/tooltip', () => ({
     TooltipContent: ({ children }: { children: unknown }) => children,
 }));
 
-vi.mock('@/components/admin/data-table', () => ({
-    DataTable: ({
-        columns,
-        data,
-    }: {
-        columns: ColumnDef<AdminRoleRow>[];
-        data: AdminRoleRow[];
-    }) => {
-        const actionsColumn = columns.find((column) => column.id === 'actions');
-        const actionsCell = actionsColumn?.cell as
-            | ((context: { row: { original: AdminRoleRow } }) => ReactNode)
-            | undefined;
-
-        return (
-            <div>
-                {data.map((row) => (
-                    <div key={row.id}>
-                        {actionsCell
-                            ? actionsCell({ row: { original: row } })
-                            : null}
-                    </div>
-                ))}
-            </div>
-        );
-    },
-}));
-
 afterEach(() => {
     cleanup();
     postMock.mockReset();
     deleteMock.mockReset();
+    canMock.mockReset();
 });
 
 const rolesResponse = {
@@ -98,15 +87,15 @@ const rolesResponse = {
         {
             id: 7,
             name: 'editor',
-            guard_name: 'web',
             is_system: false,
             permissions_count: 2,
-            permissions: [],
+            created_at: '',
+            updated_at: '',
         },
     ],
     current_page: 1,
     last_page: 1,
-    per_page: 15,
+    per_page: 20,
     total: 1,
     from: 1,
     to: 1,
@@ -114,16 +103,74 @@ const rolesResponse = {
 };
 
 describe('AdminRolesIndex', () => {
-    it('does not submit duplicate on Enter while IME composition is open', async () => {
+    it('shows system roles in the shared list and only offers edits for them', () => {
         render(
             <AdminRolesIndex
-                roles={
-                    rolesResponse as Parameters<
-                        typeof AdminRolesIndex
-                    >[0]['roles']
-                }
+                roles={{
+                    ...rolesResponse,
+                    data: [
+                        ...rolesResponse.data,
+                        {
+                            ...rolesResponse.data[0],
+                            id: 8,
+                            name: 'admin',
+                            is_system: true,
+                        },
+                    ],
+                    total: 2,
+                }}
             />,
         );
+
+        const systemRole = within(screen.getByRole('row', { name: /admin/ }));
+        expect(systemRole.getByText('rolesPage.system')).toBeTruthy();
+        expect(
+            systemRole
+                .getByRole('link', { name: 'roles.actions.edit' })
+                .getAttribute('href'),
+        ).toBe(rolesRoutes.edit.url(8));
+        expect(
+            systemRole.queryByRole('button', {
+                name: 'roles.actions.duplicate',
+            }),
+        ).toBeNull();
+        expect(
+            systemRole.queryByRole('button', { name: 'roles.actions.delete' }),
+        ).toBeNull();
+
+        const customRole = within(screen.getByRole('row', { name: /editor/ }));
+        expect(customRole.getByRole('cell', { name: '2' })).toBeTruthy();
+        expect(
+            customRole.getByRole('button', { name: 'roles.actions.duplicate' }),
+        ).toBeTruthy();
+        expect(
+            customRole.getByRole('button', { name: 'roles.actions.delete' }),
+        ).toBeTruthy();
+    });
+
+    it('hides write actions when the viewer can only list roles', () => {
+        canMock.mockImplementation(
+            (permission) => permission === PermissionEnum.CanShowRoles,
+        );
+        render(<AdminRolesIndex roles={rolesResponse} />);
+
+        expect(screen.getByRole('cell', { name: 'editor' })).toBeTruthy();
+        expect(
+            screen.queryByRole('link', { name: 'roles.actions.newRole' }),
+        ).toBeNull();
+        expect(
+            screen.queryByRole('link', { name: 'roles.actions.edit' }),
+        ).toBeNull();
+        expect(
+            screen.queryByRole('button', { name: 'roles.actions.duplicate' }),
+        ).toBeNull();
+        expect(
+            screen.queryByRole('button', { name: 'roles.actions.delete' }),
+        ).toBeNull();
+    });
+
+    it('does not submit duplicate on Enter while IME composition is open', async () => {
+        render(<AdminRolesIndex roles={rolesResponse} />);
 
         fireEvent.click(
             screen.getByRole('button', { name: 'roles.actions.duplicate' }),
@@ -136,15 +183,7 @@ describe('AdminRolesIndex', () => {
     });
 
     it('submits duplicate on Enter when IME composition is not open', async () => {
-        render(
-            <AdminRolesIndex
-                roles={
-                    rolesResponse as Parameters<
-                        typeof AdminRolesIndex
-                    >[0]['roles']
-                }
-            />,
-        );
+        render(<AdminRolesIndex roles={rolesResponse} />);
 
         fireEvent.click(
             screen.getByRole('button', { name: 'roles.actions.duplicate' }),
