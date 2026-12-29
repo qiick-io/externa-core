@@ -72,6 +72,7 @@ use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Events\MigrationsStarted;
 use Illuminate\Foundation\Http\Events\RequestHandled;
+use Illuminate\Http\Client\Factory as HttpFactory;
 use Illuminate\Http\Request;
 use Illuminate\Queue\Console\WorkCommand;
 use Illuminate\Queue\Events\JobExceptionOccurred;
@@ -162,12 +163,15 @@ class AppServiceProvider extends ServiceProvider
         $this->app->scoped(SettingsScopeRefService::class);
         $this->app->scoped(OutboundWebhookDispatcherService::class);
         $this->app->scoped(MeilisearchSyncDispatcherService::class);
+        // The pinned client needs its own factory so it can control the request options.
+        $this->app->bind('webhooks.http-factory', static fn (): HttpFactory => new HttpFactory);
         $this->app->singleton(OutboundWebhookTransportService::class, function (Application $app): OutboundWebhookTransportService {
             // The webhook's LAN opt-in is independent of every other outbound client.
             $stack = OutboundHttpStackData::make(
                 $app->make(HostResolverContract::class),
                 allowPrivateHosts: (bool) config('webhooks.allow_private_hosts', false),
                 httpsOnly: (bool) config('webhooks.https_only', false),
+                httpFactory: $app->make('webhooks.http-factory'),
             );
 
             return new OutboundWebhookTransportService($stack->guard, $stack->client);

@@ -156,7 +156,10 @@ The package's own delivery workers and outbound calls with a total deadline now 
 
 ### OIDC and Outbound package updates
 
-Externa 1.6.0 uses `qiick/laravel-oidc` 1.0.0-rc.11 for SSO session inspection and the public `qiick/laravel-outbound` 1.0.0-rc.8 factory for webhook transport. These package updates require no additional database or configuration changes beyond the upgrade steps above. See the [OIDC upgrade notes](https://github.com/qiick-io/laravel-oidc/blob/v1.0.0-rc.11/UPGRADING.md#100-rc11-from-100-rc10) and [Outbound upgrade notes](https://github.com/qiick-io/laravel-outbound/blob/v1.0.0-rc.8/UPGRADING.md#to-100-rc8).
+Externa 1.6.0 uses `qiick/laravel-oidc` 1.0.0-rc.11 and `qiick/laravel-outbound` 1.0.0-rc.8. The database upgrade steps above also cover these versions. Run `php artisan oidc:check` after upgrading if you use SSO. See the [OIDC upgrade notes](https://github.com/qiick-io/laravel-oidc/blob/v1.0.0-rc.11/UPGRADING.md#100-rc10-from-100-rc9) and [Outbound upgrade notes](https://github.com/qiick-io/laravel-outbound/blob/v1.0.0-rc.8/UPGRADING.md#to-100-rc8).
+
+- **First-time SSO sign-in.** Email auto-linking and just-in-time provisioning require an ASCII mailbox name, the part of the address before `@`. Have your identity provider supply a verified email with an ASCII mailbox name for users who rely on either flow. Internationalised domains remain supported. Existing accounts linked by issuer and subject can continue to sign in.
+- **Back-channel logout after signing-key rotation.** When discovery is cached, a valid logout can refresh signing keys after its sender reaches the rejection limit, subject to the shared JWKS cooldown. Keep `oidc.cache.jwks_refetch_cooldown_seconds` above zero. The default is 30 seconds. With a zero cooldown, over-budget senders can use cached keys only. Behind a reverse proxy or load balancer, set `TRUSTED_PROXIES` to the addresses or ranges of the proxies you actually use and have the edge replace incoming forwarding headers. Laravel's `TrustProxies` uses that configuration so the rejection limit applies to each sender's IP. See the [OIDC back-channel logout guide](https://github.com/qiick-io/laravel-oidc/blob/v1.0.0-rc.11/README.md#back-channel-logout).
 
 ### Audit chain evidence (GHSA-c6mc-4387-6jgj)
 
