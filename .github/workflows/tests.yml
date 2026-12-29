@@ -647,14 +647,22 @@ jobs:
       - name: Generate Application Key
         if: needs.changes.outputs.run_pgsql == 'true'
         run: php artisan key:generate
-      - name: PostgreSQL pagination regressions
-        if: needs.changes.outputs.run_pgsql_ordering == 'true'
-        run: ./vendor/bin/pest tests/Feature/Api/PublicItemSortTest.php tests/Feature/Mcp/ExternaMcpServerTest.php
-      - name: Allow PostgreSQL createdb for parallel Pest
-        if: needs.changes.outputs.mode == 'full'
+      - name: Allow PostgreSQL test database creation
+        if: needs.changes.outputs.run_pgsql == 'true'
         env:
           PGPASSWORD: password
         run: psql -h 127.0.0.1 -U externa -d externa -c "ALTER USER externa CREATEDB;"
+      - name: PostgreSQL pagination regressions
+        if: needs.changes.outputs.run_pgsql_ordering == 'true'
+        env:
+          DB_DATABASE: externa_pagination
+        run: |
+          # Keep the default database empty for the parallel suite.
+          export PGPASSWORD="$DB_PASSWORD"
+          connection=(--host="$DB_HOST" --port="$DB_PORT" --username="$DB_USERNAME")
+          createdb "${connection[@]}" "$DB_DATABASE"
+          trap 'dropdb "${connection[@]}" "$DB_DATABASE"' EXIT
+          ./vendor/bin/pest tests/Feature/Api/PublicItemSortTest.php tests/Feature/Mcp/ExternaMcpServerTest.php
       - name: Download built assets
         if: needs.changes.outputs.mode == 'full'
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
