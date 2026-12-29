@@ -13,7 +13,7 @@ use Laravel\Passkeys\Events\PasskeyVerified;
 use Laravel\Passkeys\Passkey;
 use Qiick\Access\Enums\StepUpMethodEnum;
 use Qiick\Access\StepUp\StepUpService;
-use Qiick\Oidc\Services\IdentitySessionService;
+use Qiick\Oidc\Services\StepUpAuthenticationService;
 
 /** Clears a step-up lockout when the browser proves the same factor outside step-up. */
 final class ResetStepUpAuthenticatorListener
@@ -65,8 +65,7 @@ final class ResetStepUpAuthenticatorListener
         }
 
         // SSO can start the same Fortify challenge without proving the local password.
-        $hasVerifiedPassword = ! $request->session()->has(IdentitySessionService::SESSION_KEY)
-            && ! $request->session()->has(IdentitySessionService::PENDING_SESSION_KEY);
+        $hasVerifiedPassword = ! app(StepUpAuthenticationService::class)->hasSsoSessionState($request->session());
         $hasUsedRecoveryCode = $request->attributes->get(self::VERIFIED_RECOVERY_USER) === $userId;
 
         if ($hasUsedRecoveryCode && $hasVerifiedPassword) {

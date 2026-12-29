@@ -153,6 +153,31 @@ test('sso in-app two-factor completion stamps the sso recency key', function ():
         ->and($lockout->failures(StepUpMethodEnum::RecoveryCode))->toBeNull();
 });
 
+test('completing an expired SSO second-factor challenge leaves the password lockout in place', function (): void {
+    $this->skipUnlessFortifyFeature(Features::twoFactorAuthentication());
+
+    $this->user->forceFill([
+        'password' => 'password',
+        'two_factor_secret' => encrypt('test-secret'),
+        'two_factor_recovery_codes' => encrypt(json_encode(['recovery-code-1'])),
+        'two_factor_confirmed_at' => now(),
+    ])->save();
+    $lockout = new StepUpLockoutFixture($this->user);
+    $lockout->lock(StepUpMethodEnum::Password);
+    $lockout->lock(StepUpMethodEnum::RecoveryCode);
+
+    $url = (string) $this->get(route('oidc.redirect'))->assertRedirect()->headers->get('Location');
+    $this->get($this->idp->authorize($url, ['sub' => 'sub-1']))
+        ->assertRedirect(route('two-factor.login'));
+
+    $this->travel(11)->minutes();
+
+    $this->post(route('two-factor.login.store'), ['recovery_code' => 'recovery-code-1'])->assertRedirect();
+
+    expect($lockout->failures(StepUpMethodEnum::RecoveryCode))->toBeNull()
+        ->and($lockout->failures(StepUpMethodEnum::Password))->toBe(StepUpLockoutFixture::FAILURES);
+});
+
 test('password login two-factor completion does not stamp the sso recency key', function (): void {
     $this->skipUnlessFortifyFeature(Features::twoFactorAuthentication());
 
