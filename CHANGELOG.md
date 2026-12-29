@@ -9,6 +9,18 @@ Version source of truth: `composer.json` `version` (mirrored in `package.json`).
 
 ## [Unreleased]
 
+## [1.5.21] - 2026-12-29
+
+### Security
+
+- Updated `livewire/livewire` to 4.4.14 to incorporate the fix for [GHSA-cj62-77f8-5j8p](https://github.com/livewire/livewire/security/advisories/GHSA-cj62-77f8-5j8p).
+
+### Upgrade notes
+
+- Deploy the release and run `php artisan externa:upgrade --force` as usual. This patch needs no additional upgrade steps.
+
+[1.5.21]: https://github.com/qiick-io/externa-core/compare/v1.5.20...v1.5.21
+
 ## [1.5.20] - 2026-12-28
 
 ### Security
