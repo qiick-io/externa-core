@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services;
 
 use App\Data\GlobalSearchResultData;
+use App\Database\StablePaginationScope;
 use App\Enums\PermissionEnum;
 use App\Models\Collection;
 use App\Models\File;
@@ -84,6 +85,7 @@ final class GlobalSearchService
                 ->orWhereLike('username', $pattern))
             ->orderBy('first_name')
             ->orderBy('last_name')
+            ->tap(new StablePaginationScope)
             ->limit(self::LIMIT_PER_GROUP)
             ->get(['id', 'first_name', 'last_name', 'email'])
             ->map(fn (User $foundUser): GlobalSearchResultData => new GlobalSearchResultData(
@@ -109,6 +111,7 @@ final class GlobalSearchService
         return array_values($query
             ->whereLike('name', $pattern)
             ->orderBy('name')
+            ->tap(new StablePaginationScope)
             ->limit(self::LIMIT_PER_GROUP)
             ->get(['id', 'name', 'description'])
             ->map(fn (UserGroup $userGroup): GlobalSearchResultData => new GlobalSearchResultData(
@@ -130,6 +133,7 @@ final class GlobalSearchService
                 ->whereLike('name', $pattern)
                 ->orWhereLike('slug', $pattern))
             ->orderBy('name')
+            ->tap(new StablePaginationScope)
             ->limit(self::LIMIT_PER_GROUP * 3)
             ->get(['id', 'name', 'slug']);
 
@@ -169,6 +173,7 @@ final class GlobalSearchService
 
         return array_values($query
             ->orderBy('name')
+            ->tap(new StablePaginationScope)
             ->limit(self::LIMIT_PER_GROUP)
             ->get(['id', 'name', 'title', 'parent_id'])
             ->map(fn (File $file): GlobalSearchResultData => new GlobalSearchResultData(
@@ -199,6 +204,7 @@ final class GlobalSearchService
 
         return array_values($query
             ->orderBy('name')
+            ->tap(new StablePaginationScope)
             ->limit(self::LIMIT_PER_GROUP)
             ->get(['id', 'name'])
             ->map(fn (Role $role): GlobalSearchResultData => new GlobalSearchResultData(

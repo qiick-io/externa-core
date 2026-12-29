@@ -499,7 +499,8 @@ export interface components {
          * @description Comma-separated sort keys (max 3). Prefix `-` for descending.
          *     Allowlist: system `id`, `created_at`, `updated_at`, `published_at`, plus sortable
          *     collection fields the caller can read. Unknown / non-sortable / unreadable keys → 422.
-         *     Default (omit): newest `id` first. Nulls sort last; `id` is always the tiebreaker.
+         *     Default (omit): newest `id` first. Nulls sort last.
+         *     The `id` tiebreaker follows the direction of the first sort key.
          * @example -published_at,title
          */
         Sort: string;
@@ -593,7 +594,8 @@ export interface operations {
                  * @description Comma-separated sort keys (max 3). Prefix `-` for descending.
                  *     Allowlist: system `id`, `created_at`, `updated_at`, `published_at`, plus sortable
                  *     collection fields the caller can read. Unknown / non-sortable / unreadable keys → 422.
-                 *     Default (omit): newest `id` first. Nulls sort last; `id` is always the tiebreaker.
+                 *     Default (omit): newest `id` first. Nulls sort last.
+                 *     The `id` tiebreaker follows the direction of the first sort key.
                  * @example -published_at,title
                  */
                 sort?: components["parameters"]["Sort"];

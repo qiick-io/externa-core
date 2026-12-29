@@ -2,6 +2,7 @@
 
 namespace App\Services\Ai;
 
+use App\Database\StablePaginationScope;
 use App\Enums\PermissionEnum;
 use App\Models\AiPrompt;
 use App\Models\Collection;
@@ -79,7 +80,7 @@ class AiConversationContextService
         $limit = min(max($limit, 1), 50);
         $search = $search !== null ? trim($search) : '';
 
-        $collectionsQuery = Collection::query()->orderBy('name');
+        $collectionsQuery = Collection::query()->orderBy('name')->tap(new StablePaginationScope);
 
         if ($collectionId !== null) {
             $collectionsQuery->whereKey($collectionId);

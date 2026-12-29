@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Admin;
 
+use App\Database\StablePaginationScope;
 use App\Enums\FileTypeEnum;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\Files\ListFilesRequest;
@@ -302,7 +303,7 @@ class FileController extends Controller
             // raw-sql: reviewed — search term bound; folder-first ORDER BY uses bound enum
             ->orderByRaw('CASE WHEN type = ? THEN 0 ELSE 1 END', [FileTypeEnum::Folder->value])
             ->orderBy($sortColumn, $sortDirection)
-            ->orderBy('id');
+            ->tap(new StablePaginationScope($sortDirection));
     }
 
     /**

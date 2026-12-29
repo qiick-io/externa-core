@@ -26,7 +26,8 @@ concurrency:
 # Gate policy (#381 / #255):
 # - Required check NAMES stay: ci (8.4), ci (8.5), ci-mysql, ci-mariadb, ci-pgsql, browser
 #   (stubs report success when the heavy work is skipped so branch protection stays green).
-# - pull_request → develop (code): Pest on PHP 8.4 only; other PHP/DB stub; browser runs axe smoke and the MCP connect test.
+# - pull_request → develop (code): Pest on PHP 8.4, focused PostgreSQL tests for list-order changes,
+#   and browser axe smoke and MCP connect tests. Other PHP/DB jobs stub.
 # - pull_request → develop that changes a toolchain / stack file (package.json, lockfiles, composer.json,
 #   vite / vitest / tsconfig, qiick-standards.json, this file), a migration under database/migrations/,
 #   app/Console/Commands/UpgradeCommand.php or scripts/e2e/install-upgrade.sh: full matrix + full browser suite (#669, #789).
@@ -43,6 +44,8 @@ jobs:
     outputs:
       mode: ${{ steps.mode.outputs.mode }}
       run_assets: ${{ steps.mode.outputs.run_assets }}
+      run_pgsql: ${{ steps.mode.outputs.run_pgsql }}
+      run_pgsql_ordering: ${{ steps.mode.outputs.run_pgsql_ordering }}
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -57,6 +60,7 @@ jobs:
 
           # full | lite | docs
           MODE=full
+          RUN_PGSQL_ORDERING=false
 
           if [[ "${{ github.event_name }}" == "pull_request" && "${{ github.base_ref }}" == "develop" ]]; then
             BASE_SHA="${{ github.event.pull_request.base.sha }}"
@@ -90,6 +94,18 @@ jobs:
                 MODE=lite
               fi
 
+              for f in "${FILES[@]}"; do
+                case "$f" in
+                  app/Database/StablePaginationScope.php|app/Services/Collections/CollectionItemQueryService.php|\
+                  app/Http/Controllers/Api/V1/CollectionItemController.php|app/GraphQL/Queries/ItemsQuery.php|\
+                  app/Ai/Tools/ManageCollections.php|app/Ai/Tools/ManageFiles.php|\
+                  tests/Feature/Api/PublicItemSortTest.php|tests/Feature/Mcp/ExternaMcpServerTest.php)
+                    RUN_PGSQL_ORDERING=true
+                    break
+                    ;;
+                esac
+              done
+
               # Toolchain, stack, migration, or upgrade-command changes run the full matrix and the
               # whole browser suite even on a PR to develop (#631, #669, #789). Migrations and
               # externa:upgrade must hit MySQL / MariaDB / PostgreSQL before merge; lite stubs them.
@@ -115,8 +131,17 @@ jobs:
             RUN_ASSETS=true
           fi
 
-          echo "mode=$MODE" >> "$GITHUB_OUTPUT"
-          echo "run_assets=$RUN_ASSETS" >> "$GITHUB_OUTPUT"
+          RUN_PGSQL=$RUN_PGSQL_ORDERING
+          if [[ "$MODE" == "full" ]]; then
+            RUN_PGSQL=true
+          fi
+
+          {
+            echo "mode=$MODE"
+            echo "run_assets=$RUN_ASSETS"
+            echo "run_pgsql=$RUN_PGSQL"
+            echo "run_pgsql_ordering=$RUN_PGSQL_ORDERING"
+          } >> "$GITHUB_OUTPUT"
           echo "CI mode=$MODE run_assets=$RUN_ASSETS"
 
   assets:
@@ -552,6 +577,13 @@ jobs:
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    env:
+      DB_CONNECTION: pgsql
+      DB_HOST: 127.0.0.1
+      DB_PORT: 5432
+      DB_DATABASE: externa
+      DB_USERNAME: externa
+      DB_PASSWORD: password
     services:
       postgres:
         image: mirror.gcr.io/library/postgres:16
@@ -573,13 +605,13 @@ jobs:
           echo "::error::changes=${{ needs.changes.result }} assets=${{ needs.assets.result }} — failing this required check (#438)."
           exit 1
       - name: Stub success (PR → develop reduced gate)
-        if: needs.changes.outputs.mode != 'full'
+        if: needs.changes.outputs.run_pgsql != 'true'
         run: echo "Stub success for required check ci-pgsql — mode=${{ needs.changes.outputs.mode }} (#381)."
       - name: Checkout code
-        if: needs.changes.outputs.mode == 'full'
+        if: needs.changes.outputs.run_pgsql == 'true'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Setup PHP
-        if: needs.changes.outputs.mode == 'full'
+        if: needs.changes.outputs.run_pgsql == 'true'
         uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
         with:
           php-version: '8.4'
@@ -596,30 +628,41 @@ jobs:
         if: needs.changes.outputs.mode == 'full'
         run: npm ci
       - name: Get Composer cache directory
-        if: needs.changes.outputs.mode == 'full'
+        if: needs.changes.outputs.run_pgsql == 'true'
         id: composer-cache
         run: echo "dir=$(composer config cache-files-dir)" >> "$GITHUB_OUTPUT"
       - name: Cache Composer packages
-        if: needs.changes.outputs.mode == 'full'
+        if: needs.changes.outputs.run_pgsql == 'true'
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ steps.composer-cache.outputs.dir }}
           key: composer-${{ runner.os }}-8.4-${{ hashFiles('**/composer.lock') }}
           restore-keys: composer-${{ runner.os }}-8.4-
       - name: Install Dependencies
-        if: needs.changes.outputs.mode == 'full'
+        if: needs.changes.outputs.run_pgsql == 'true'
         run: composer install --no-interaction --prefer-dist --optimize-autoloader
       - name: Copy Environment File
-        if: needs.changes.outputs.mode == 'full'
+        if: needs.changes.outputs.run_pgsql == 'true'
         run: cp .env.example .env
       - name: Generate Application Key
-        if: needs.changes.outputs.mode == 'full'
+        if: needs.changes.outputs.run_pgsql == 'true'
         run: php artisan key:generate
-      - name: Allow PostgreSQL createdb for parallel Pest
-        if: needs.changes.outputs.mode == 'full'
+      - name: Allow PostgreSQL test database creation
+        if: needs.changes.outputs.run_pgsql == 'true'
         env:
           PGPASSWORD: password
         run: psql -h 127.0.0.1 -U externa -d externa -c "ALTER USER externa CREATEDB;"
+      - name: PostgreSQL pagination regressions
+        if: needs.changes.outputs.run_pgsql_ordering == 'true'
+        env:
+          DB_DATABASE: externa_pagination
+        run: |
+          # Keep the default database empty for the parallel suite.
+          export PGPASSWORD="$DB_PASSWORD"
+          connection=(--host="$DB_HOST" --port="$DB_PORT" --username="$DB_USERNAME")
+          createdb "${connection[@]}" "$DB_DATABASE"
+          trap 'dropdb "${connection[@]}" "$DB_DATABASE"' EXIT
+          ./vendor/bin/pest tests/Feature/Api/PublicItemSortTest.php tests/Feature/Mcp/ExternaMcpServerTest.php
       - name: Download built assets
         if: needs.changes.outputs.mode == 'full'
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -629,13 +672,6 @@ jobs:
       - name: Tests
         if: needs.changes.outputs.mode == 'full'
         run: ./vendor/bin/pest --parallel
-        env:
-          DB_CONNECTION: pgsql
-          DB_HOST: 127.0.0.1
-          DB_PORT: 5432
-          DB_DATABASE: externa
-          DB_USERNAME: externa
-          DB_PASSWORD: password
 
   # Required check name `browser` (#381). Docs-only → stub.
   # lite (PR → develop code): MCP connect test and axe smoke (#255). full: MCP connect test and entire Browser suite.
