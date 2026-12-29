@@ -129,8 +129,9 @@ class ChatRecipientOptionController extends Controller
             ]);
 
         // ponytail: merge users+groups in memory. Ceiling: large directories; upgrade: SQL UNION + paginate.
+        // Keep users before groups on matching names. IDs are unique only within each type.
         $rows = $users->concat($groups)
-            ->sortBy('sort')
+            ->sortBy([['sort', 'asc'], ['type', 'desc'], ['id', 'asc']])
             ->values()
             ->map(function (array $row): array {
                 unset($row['sort']);

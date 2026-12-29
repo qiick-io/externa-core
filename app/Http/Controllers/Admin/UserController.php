@@ -6,6 +6,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Actions\SendProvisionedUserVerificationAction;
 use App\Actions\Users\UpdateOwnProfileAction;
+use App\Database\StablePaginationScope;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\StoreUserRequest;
 use App\Http\Requests\Admin\UpdateUserRequest;
@@ -87,17 +88,17 @@ class UserController extends Controller
 
         $sortColumn = $request->string('sort')->toString();
         $sortDirection = $request->string('direction', 'desc')->toString() === 'asc' ? 'asc' : 'desc';
+        $hasSortableColumn = in_array($sortColumn, self::SORTABLE_COLUMNS, true);
 
         if ($sortColumn === 'name') {
             // Fleet list column id is `name`; Externa stores given/family names separately.
             $query->orderBy('first_name', $sortDirection)->orderBy('last_name', $sortDirection);
-        } elseif (in_array($sortColumn, self::SORTABLE_COLUMNS, true)) {
+        } elseif ($hasSortableColumn) {
             $query->orderBy($sortColumn, $sortDirection);
-        } else {
-            $query->latest('id');
         }
 
         $users = $query
+            ->tap(new StablePaginationScope($hasSortableColumn ? $sortDirection : 'desc'))
             ->paginate($this->validatedListPerPage($request))
             ->withQueryString();
 
@@ -110,7 +111,7 @@ class UserController extends Controller
             'filters' => [
                 'search' => $search,
                 'trashed' => $request->boolean('trashed'),
-                'sort' => in_array($sortColumn, self::SORTABLE_COLUMNS, true) ? $sortColumn : 'created_at',
+                'sort' => $hasSortableColumn ? $sortColumn : 'created_at',
                 'direction' => $sortDirection,
             ],
         ]);

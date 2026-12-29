@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 use App\Enums\CollectionPermissionActionEnum;
 use App\Enums\FieldTypeEnum;
 use App\Enums\RoleEnum;
@@ -143,6 +145,19 @@ it('orders by published_at desc then title asc with id tiebreaker across pages',
     expect($ordered)->toBe([$new->id, $mid->id, $oldA->id, $oldB->id, $nullTitle->id])
         ->and($page1->json('data.0'))->toHaveKey('published_at')
         ->and($page1->json('meta.total'))->toBe(5);
+});
+
+it('uses ascending ids across pages when ascending timestamps tie', function (): void {
+    ['collection' => $collection, 'slug' => $slug] = sortCollection('tied');
+
+    $timestamp = '2024-01-01 10:00:00';
+    $first = makeSortItem($collection, ['published_at' => $timestamp]);
+    $second = makeSortItem($collection, ['published_at' => $timestamp]);
+    $third = makeSortItem($collection, ['published_at' => $timestamp]);
+    $url = "/api/v1/collections/{$slug}/items?sort=published_at&per_page=2";
+
+    $this->getJson($url.'&page=1')->assertOk()->assertJsonPath('data.*.id', [$first->id, $second->id]);
+    $this->getJson($url.'&page=2')->assertOk()->assertJsonPath('data.*.id', [$third->id]);
 });
 
 it('sorts numeric fields numerically not lexicographically', function (): void {

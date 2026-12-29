@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Chat;
 
+use App\Database\StablePaginationScope;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Chat\ListChatItemOptionsRequest;
 use App\Http\Requests\Chat\ListChatItemPickerRequest;
@@ -89,7 +90,10 @@ class ChatItemOptionController extends Controller
 
         // ponytail: scan readable collections, capping results to 100 readable items per collection.
         $groups = [];
-        $collections = Collection::query()->orderBy('name')->get(['id', 'name']);
+        $collections = Collection::query()
+            ->orderBy('name')
+            ->tap(new StablePaginationScope)
+            ->get(['id', 'name']);
 
         foreach ($collections as $collection) {
             if (! $this->chats->canUserReadCollection($user, $collection)) {
