@@ -7,18 +7,62 @@ use App\Jobs\DeliverOutboundWebhookJob;
 use App\Models\User;
 use App\Services\Settings\ProjectSettingsService;
 use App\Services\Settings\SettingsRepositoryService;
+use App\Services\Webhooks\OutboundWebhookTransportService;
 use Database\Seeders\PermissionSeeder;
 use Database\Seeders\RoleSeeder;
 use GuzzleHttp\Promise\PromiseInterface;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
 use Qiick\Outbound\Contracts\HostResolverContract;
+use Qiick\Outbound\Ssrf\UnsafeUrlException;
+use Qiick\Outbound\Testing\FakeHostResolver;
+use Qiick\Outbound\Testing\FakeOutboundHttpFactory;
+use Qiick\Outbound\Webhooks\SignedWebhook;
 use Qiick\Outbound\Webhooks\WebhookSecret;
 
 beforeEach(function (): void {
     $this->seed(PermissionSeeder::class);
     $this->seed(RoleSeeder::class);
     config(['webhooks.allow_private_hosts' => false]);
+});
+
+it('applies the webhook destination policy and sends with a DNS pin through the registered transport', function (): void {
+    config([
+        'outbound.ssrf.allow_private_hosts' => false,
+        'outbound.ssrf.https_only' => true,
+        'webhooks.allow_private_hosts' => true,
+        'webhooks.https_only' => false,
+    ]);
+
+    $url = 'http://receiver.example.test/hook';
+    app()->instance(HostResolverContract::class, new FakeHostResolver(['receiver.example.test' => ['192.0.2.10']]));
+    $http = FakeOutboundHttpFactory::fake(function (Request $request, array $options) use ($url): PromiseInterface {
+        expect($request->url())->toBe($url)
+            ->and($options['curl'][CURLOPT_CONNECT_TO] ?? null)->toBe(['::192.0.2.10:80']);
+
+        return Http::response(status: 204);
+    })->preventStrayRequests();
+    app()->instance('webhooks.http-factory', $http);
+
+    $transport = app(OutboundWebhookTransportService::class);
+    $webhook = new SignedWebhook('{}', [
+        'webhook-id' => 'test-event',
+        'webhook-timestamp' => (string) now()->unix(),
+        'webhook-signature' => 'v1,test-signature',
+    ]);
+
+    expect($transport->validationError($url))->toBeNull()
+        ->and($transport->send($url, $webhook, [])->status())->toBe(204);
+
+    config(['webhooks.https_only' => true]);
+    expect($transport->validationError($url))->not->toBeNull()
+        ->and(fn () => $transport->send($url, $webhook, []))->toThrow(UnsafeUrlException::class);
+
+    config(['webhooks.https_only' => false, 'webhooks.allow_private_hosts' => false]);
+    expect($transport->validationError($url))->not->toBeNull()
+        ->and(fn () => $transport->send($url, $webhook, []))->toThrow(UnsafeUrlException::class);
+
+    $http->assertSentCount(1);
 });
 
 it('resolves once per delivery and sends the request to the address it checked', function (): void {

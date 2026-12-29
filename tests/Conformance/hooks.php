@@ -43,7 +43,7 @@ use Illuminate\Support\Str;
 use Laravel\Fortify\Actions\EnableTwoFactorAuthentication;
 use Laravel\Fortify\Fortify;
 use Qiick\Access\Contracts\TeamContextContract;
-use Qiick\Outbound\Ssrf\RemoteUrlGuard;
+use Qiick\Outbound\Http\OutboundHttpStackData;
 use Qiick\Outbound\Testing\FakeHostResolver;
 use Qiick\Outbound\Webhooks\WebhookSecret;
 use Qiick\Standards\Conformance\Support\ConformanceBehaviourProbe;
@@ -242,7 +242,10 @@ return [
 
     // C28: the guard with a fixed DNS answer, so the check needs no network.
     'assertSsrfGuard' => static function () use ($assert): void {
-        $guard = new RemoteUrlGuard(new FakeHostResolver(['example.com' => ['93.184.216.34'], 'metadata.example' => ['169.254.169.254']]));
+        $guard = OutboundHttpStackData::make(
+            new FakeHostResolver(['example.com' => ['93.184.216.34'], 'metadata.example' => ['169.254.169.254']]),
+            httpsOnly: false,
+        )->guard;
 
         foreach (['http://169.254.169.254/latest/meta-data/', 'http://2852039166/', 'http://0x7f.1/', 'https://metadata.example/'] as $url) {
             $assert(! $guard->tryAuthorize($url)['ok'], "The guard must refuse {$url}.");

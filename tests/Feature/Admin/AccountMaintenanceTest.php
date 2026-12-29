@@ -16,14 +16,16 @@ use App\Notifications\ApiKeyExpiringNotification;
 use App\Notifications\ItemApprovalNotification;
 use App\Notifications\ItemChatNotification;
 use App\Services\Auth\SignInIdentifierService;
+use App\Services\Settings\SettingsRepositoryService;
 use App\Services\Users\UserErasureService;
 use Database\Seeders\PermissionSeeder;
 use Database\Seeders\RoleSeeder;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
-use Qiick\Oidc\Data\LogoutTokenData;
 use Qiick\Oidc\Models\OidcLogoutRevocation;
 use Qiick\Oidc\Models\UserIdentity;
-use Qiick\Oidc\Services\SessionRevocationService;
+use Qiick\Oidc\Testing\FakeIdentityProvider;
+use Tests\TestCase;
 
 beforeEach(function (): void {
     $this->seed([PermissionSeeder::class, RoleSeeder::class]);
@@ -282,25 +284,38 @@ it('exports the roles and groups of the member only', function (): void {
         ->and($export['groups'][0]['created_at'])->not->toBeNull();
 });
 
-/** A linked SSO identity and a logout the identity provider sent for it. */
-function ssoIdentityWithLogout(User $user, string $subject): void
+/** Arrange linked identities and provider-issued logouts for both accounts. */
+function createSsoIdentitiesWithLogouts(TestCase $test, User $member, User $administrator): void
 {
-    $issuer = 'https://idp.example.test';
-    UserIdentity::query()->create(['user_id' => $user->id, 'issuer' => $issuer, 'subject' => $subject, 'email_at_link' => $user->email]);
-    app(SessionRevocationService::class)->revoke(new LogoutTokenData(
-        issuer: $issuer,
-        subject: $subject,
-        sessionId: "{$subject}-session",
-        tokenId: "{$subject}-logout",
-        expiresAt: now()->addMinutes(2)->unix(),
-        channel: LogoutTokenData::BackChannel,
-    ));
+    $identityProvider = FakeIdentityProvider::fake(issuer: 'https://idp.example.test');
+    app(SettingsRepositoryService::class)->setMany(SettingsRepositoryService::SCOPE_PROJECT, 'project', [
+        'oidc_enabled' => true,
+        'oidc_issuer' => $identityProvider->issuer,
+        'oidc_client_id' => $identityProvider->clientId,
+        'oidc_client_secret' => Crypt::encryptString((string) $identityProvider->clientSecret),
+    ]);
+
+    foreach (['member-subject' => $member, 'other-subject' => $administrator] as $subject => $user) {
+        UserIdentity::query()->create([
+            'user_id' => $user->id,
+            'issuer' => $identityProvider->issuer,
+            'subject' => $subject,
+            'email_at_link' => $user->email,
+        ]);
+        $claims = $identityProvider->logoutTokenClaims([
+            'sub' => $subject,
+            'sid' => "{$subject}-session",
+            'jti' => "{$subject}-logout",
+        ]);
+        $test->post(route('oidc.backchannel-logout'), [
+            'logout_token' => $identityProvider->sign($claims, ['typ' => 'logout+jwt']),
+        ])->assertOk();
+    }
 }
 
 it('exports the linked SSO identities and logouts of the member only, without internal ids', function (): void {
     $member = User::factory()->create();
-    ssoIdentityWithLogout($member, 'member-subject');
-    ssoIdentityWithLogout($this->administrator, 'other-subject');
+    createSsoIdentitiesWithLogouts($this, $member, $this->administrator);
 
     $response = $this->actingAs($member)
         ->withSession(['auth.password_confirmed_at' => now()->unix()])
@@ -321,8 +336,7 @@ it('exports the linked SSO identities and logouts of the member only, without in
 
 it('erases the SSO identity and the identifiers in its logout records', function (): void {
     $member = User::factory()->create();
-    ssoIdentityWithLogout($member, 'member-subject');
-    ssoIdentityWithLogout($this->administrator, 'other-subject');
+    createSsoIdentitiesWithLogouts($this, $member, $this->administrator);
     $member->delete();
 
     $this->actingAs($this->administrator)->delete(route('users.force-delete', $member))->assertRedirect();
