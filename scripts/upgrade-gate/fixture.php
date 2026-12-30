@@ -386,3 +386,54 @@ function seedUpgradeHistory(array $users, int $item, array $timestamps): void
         ]);
     }
 }
+
+/**
+ * The group-boundary migration converts MySQL TIMESTAMP to UTC DATETIME.
+ * Capture the source instant before losing the timezone conversion implicit
+ * in TIMESTAMP. Compare its UTC representation field by field after upgrade.
+ * If the conversion will not run, both reads already use the session time zone.
+ *
+ * @param  array<string, array{rows: array<string, array<string, string|null>>}>  $tables
+ * @param  list<string>  $pendingMigrations
+ * @return array<string, array<string, array<string, string|null>>>
+ */
+function snapshotGateGroupTimestampsUtc(array $tables, array $pendingMigrations): array
+{
+    if (DB::getDriverName() !== 'mysql'
+        || ! in_array('2026_12_03_114004_enforce_access_group_boundaries', $pendingMigrations, true)) {
+        return [];
+    }
+
+    $snapshot = [];
+    $identities = [
+        'user_groups' => ['id'],
+        'user_group_user' => ['user_group_id', 'user_id'],
+        'user_group_role' => ['user_group_id', 'role_id'],
+    ];
+
+    foreach ($identities as $table => $keys) {
+        $columns = array_intersect(['created_at', 'updated_at', 'deleted_at'], array_keys(array_filter(
+            array_column(Schema::getColumns($table), 'type_name', 'name'),
+            fn (string $type): bool => $type === 'timestamp',
+        )));
+
+        foreach ($tables[$table]['rows'] as $rowKey => $original) {
+            $query = DB::table($table)->where(array_intersect_key($original, array_flip($keys)));
+
+            foreach ($columns as $column) {
+                $query->selectRaw("UNIX_TIMESTAMP({$column}) AS {$column}");
+            }
+
+            if ($columns === []) {
+                continue;
+            }
+
+            $instants = (array) $query->first();
+            $snapshot[$table][$rowKey] = array_map(fn (mixed $timestamp): ?string => $timestamp === null
+                ? null
+                : gmdate('Y-m-d H:i:s', (int) $timestamp), $instants);
+        }
+    }
+
+    return $snapshot;
+}

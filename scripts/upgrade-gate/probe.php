@@ -56,13 +56,9 @@ if ($phase === 'seed') {
         fn (string $migration): bool => $prerequisites[$migration] ?? true,
     ));
     $snapshot = ReleaseUpgradeFixtures::seed($pending);
-    // The UTC normalization is only valid when the target converts the group tables'
-    // TIMESTAMP columns to DATETIME (2026_12_03_114004_enforce_access_group_boundaries).
-    // On a target that keeps TIMESTAMP, the after-read stays in the session time zone and
-    // the raw snapshot comparison is already frame-consistent.
-    if (DB::getDriverName() === 'mysql'
-        && in_array('2026_12_03_114004_enforce_access_group_boundaries', $availableMigrations, true)) {
-        $snapshot['mysqlGroupTimestampsUtc'] = snapshotGateGroupTimestampsUtc($snapshot['tables']);
+    $mysqlGroupTimestampsUtc = snapshotGateGroupTimestampsUtc($snapshot['tables'], $pending);
+    if ($mysqlGroupTimestampsUtc !== []) {
+        $snapshot['mysqlGroupTimestampsUtc'] = $mysqlGroupTimestampsUtc;
     }
 
     writeGateJson($evidence.'/rows-before.json', $snapshot);
@@ -257,50 +253,6 @@ function compareGateInventory(array $before, array $after): array
     }
 
     return $violations;
-}
-
-/**
- * The group-boundary migration converts MySQL TIMESTAMP to UTC DATETIME.
- * Capture the source instant before losing the timezone conversion implicit
- * in TIMESTAMP. Compare its UTC representation field by field after upgrade.
- *
- * @param  array<string, array{rows: array<string, array<string, string|null>>}>  $tables
- * @return array<string, array<string, array<string, string|null>>>
- */
-function snapshotGateGroupTimestampsUtc(array $tables): array
-{
-    $snapshot = [];
-    $identities = [
-        'user_groups' => ['id'],
-        'user_group_user' => ['user_group_id', 'user_id'],
-        'user_group_role' => ['user_group_id', 'role_id'],
-    ];
-
-    foreach ($identities as $table => $keys) {
-        $columns = array_intersect(['created_at', 'updated_at', 'deleted_at'], array_keys(array_filter(
-            array_column(Schema::getColumns($table), 'type_name', 'name'),
-            fn (string $type): bool => $type === 'timestamp',
-        )));
-
-        foreach ($tables[$table]['rows'] as $rowKey => $original) {
-            $query = DB::table($table)->where(array_intersect_key($original, array_flip($keys)));
-
-            foreach ($columns as $column) {
-                $query->selectRaw("UNIX_TIMESTAMP({$column}) AS {$column}");
-            }
-
-            if ($columns === []) {
-                continue;
-            }
-
-            $instants = (array) $query->first();
-            $snapshot[$table][$rowKey] = array_map(fn (mixed $timestamp): ?string => $timestamp === null
-                ? null
-                : gmdate('Y-m-d H:i:s', (int) $timestamp), $instants);
-        }
-    }
-
-    return $snapshot;
 }
 
 /**
