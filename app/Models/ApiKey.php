@@ -44,6 +44,7 @@ use Symfony\Component\HttpFoundation\IpUtils;
  * @property string $name
  * @property string $key_prefix
  * @property string $key_hash
+ * @property string|null $legacy_review_key_hash
  * @property string|null $previous_key_hash
  * @property Carbon|null $previous_key_valid_until
  * @property int $role_id
@@ -130,6 +131,7 @@ class ApiKey extends Model
     protected $hidden = [
         'key_hash',
         'previous_key_hash',
+        'legacy_review_key_hash',
         'has_resource_mcp_access',
     ];
 
@@ -274,11 +276,19 @@ class ApiKey extends Model
     public function getActivitylogOptions(): LogOptions
     {
         return $this->applicationActivityLogOptions()
-            ->logExcept(['key_hash', 'previous_key_hash']);
+            ->logExcept(['key_hash', 'previous_key_hash', 'legacy_review_key_hash']);
     }
 
     protected static function booted(): void
     {
+        static::updating(function (ApiKey $key): void {
+            if ($key->getRawOriginal('legacy_review_key_hash') !== null && $key->isDirty([
+                'key_hash', 'owner_id', 'role_id', 'scopes', 'collection_slugs', 'ip_allowlist', 'has_resource_mcp_access', 'revoked_at',
+            ])) {
+                $key->legacy_review_key_hash = null;
+            }
+        });
+
         static::creating(function (ApiKey $key): void {
             if ($key->uuid === null || $key->uuid === '') {
                 $key->uuid = (string) Str::uuid();
@@ -358,22 +368,22 @@ class ApiKey extends Model
         return $query->whereNull('oauth_client_id');
     }
 
-    /** The old token format identifies candidates, including keys issued directly in 1.4. */
+    /** A key is deferred only while it still uses the secret recorded at upgrade. */
     public function isLegacyReviewCandidate(): bool
     {
         return $this->owner_id !== null && ! $this->isOAuthGrant()
-            && str_starts_with($this->key_prefix, self::LEGACY_TOKEN_PRODUCT_PREFIX);
+            && $this->getRawOriginal('legacy_review_key_hash') === $this->key_hash;
     }
 
     /**
-     * SQL narrows the search. Callers check the literal prefix because LIKE treats underscores as wildcards.
+     * List only the frozen credentials that still have their original secret.
      *
      * @param  Builder<self>  $query
      */
     #[Scope]
     protected function legacyReviewCandidates(Builder $query): void
     {
-        $query->issuedKeys()->whereNotNull('owner_id')->whereLike('key_prefix', self::LEGACY_TOKEN_PRODUCT_PREFIX.'%');
+        $query->issuedKeys()->whereNotNull('owner_id')->whereColumn('legacy_review_key_hash', 'key_hash');
     }
 
     /**

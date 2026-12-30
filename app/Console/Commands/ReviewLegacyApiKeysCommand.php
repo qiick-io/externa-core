@@ -41,7 +41,7 @@ final class ReviewLegacyApiKeysCommand extends Command
                 $key->created_at, $key->last_used_at,
             ],
         )->all());
-        $this->warn('These rows have the 1.4-era key format and a recorded human owner. Confirm shared use from integration records or a backup.');
+        $this->warn('These rows still use the legacy secret recorded at upgrade and have a human owner. Confirm shared use from integration records or a backup.');
         $this->warn('Converted keys use service-principal ownership and cannot authenticate to MCP. After confirmation, recovery revokes all remaining personal keys.');
 
         if ($this->option('dry-run') || ! $this->option('confirm')) {

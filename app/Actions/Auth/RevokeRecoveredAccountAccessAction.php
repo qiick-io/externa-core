@@ -25,7 +25,7 @@ final readonly class RevokeRecoveredAccountAccessAction
         ?bool $hasUsablePasswordAfterChange = null,
         bool $hasProvenMailbox = false,
     ): void {
-        $this->credentials->execute(
+        $skippedLegacyKeys = $this->credentials->execute(
             $user,
             shouldRevokePasskeys: $shouldRevokeFactors,
             hasUsablePasswordAfterChange: $hasUsablePasswordAfterChange,
@@ -39,7 +39,7 @@ final readonly class RevokeRecoveredAccountAccessAction
             ->performedOn($user)
             ->causedBy($actor)
             ->event('account_recovered')
-            ->withProperties(['reason' => $reason])
+            ->withProperties(['reason' => $reason, 'pending_legacy_keys' => $skippedLegacyKeys])
             ->log('Account access revoked during recovery');
 
         if (! $entry instanceof Model || ! $entry->exists) {
@@ -51,7 +51,9 @@ final readonly class RevokeRecoveredAccountAccessAction
             $locale = $user->locale;
             // Capture the verified address before a simultaneous profile edit can replace it.
             $user->getConnection()->afterCommit(static fn () => rescue(
-                static fn () => Notification::route('mail', $email)->notify((new AccountRecoveredNotification)->locale($locale)),
+                static fn () => Notification::route('mail', $email)->notify(
+                    (new AccountRecoveredNotification(hasPendingLegacyKeys: $skippedLegacyKeys > 0))->locale($locale),
+                ),
             ));
         }
     }

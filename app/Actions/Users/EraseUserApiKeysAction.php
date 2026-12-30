@@ -44,6 +44,7 @@ final class EraseUserApiKeysAction
                 'name' => config()->string('audit.erasure_tombstone'),
                 'key_hash' => hash('sha256', Str::random(64)),
                 'previous_key_hash' => null,
+                'legacy_review_key_hash' => null,
                 'previous_key_valid_until' => null,
                 'ip_allowlist' => null,
                 'last_used_ip' => null,

@@ -21,16 +21,12 @@ use RuntimeException;
  */
 final class ApiKeyOwnerLifecycleService
 {
-    public function __construct(
-        private readonly PrincipalDirectoryContract $principals,
-        private readonly LegacyApiKeyReviewService $legacyReview,
-    ) {}
+    public function __construct(private readonly PrincipalDirectoryContract $principals) {}
 
     /**
-     * Revoke every active key owned by the user, and every OAuth grant with its tokens, and log
-     * an activity entry per key.
+     * Revoke user credentials and their tokens, recording a per-key audit and any recovery deferral.
      *
-     * @return int Number of keys revoked
+     * @return int Number of active legacy keys deferred until their ownership review
      */
     public function revokeForOwner(
         User $owner,
@@ -46,12 +42,10 @@ final class ApiKeyOwnerLifecycleService
                 ->lockForUpdate()
                 ->get();
 
-            $count = 0;
             $skippedLegacyKeys = 0;
-            $shouldReviewLegacyKeys = $shouldRequireAudit && ! $this->legacyReview->isComplete();
 
             foreach ($keys as $key) {
-                if ($shouldReviewLegacyKeys && $key->isLegacyReviewCandidate()) {
+                if ($shouldRequireAudit && $key->isLegacyReviewCandidate() && ! $key->isExpired()) {
                     $skippedLegacyKeys++;
 
                     continue;
@@ -91,8 +85,6 @@ final class ApiKeyOwnerLifecycleService
                 if ($shouldRequireAudit && (! $entry instanceof Model || ! $entry->exists)) {
                     throw new RuntimeException('The activity log did not record the credential revocation.');
                 }
-
-                $count++;
             }
 
             if ($skippedLegacyKeys > 0) {
@@ -107,7 +99,7 @@ final class ApiKeyOwnerLifecycleService
                     ->each(fn (Principal $principal) => $this->principals->deactivate($principal, DeactivationReasonEnum::Offboarded));
             }
 
-            return $count;
+            return $skippedLegacyKeys;
         });
     }
 

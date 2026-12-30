@@ -78,6 +78,7 @@ it('keeps the API keys of an erased account as revoked records without personal 
         'ip_allowlist' => ['192.0.2.1'], 'previous_key_hash' => str_repeat('a', 64), 'previous_key_valid_until' => now()->addDay(),
     ]);
     $revokedKey = ApiKey::factory()->create(['owner_id' => $member->id, 'revoked_at' => $revokedAt]);
+    $revokedKey->forceFill(['legacy_review_key_hash' => $revokedKey->key_hash])->save();
     $name = "Ada Lang viewer ADA@example.test, billing.ada@example.test, 192.0.2.1, 192.0.2.10, {$member->public_id}";
     $otherKey = ApiKey::factory()->create(['owner_id' => $this->administrator->id, 'created_by' => $member->id, 'name' => $name]);
     $unrelatedKey = ApiKey::factory()->create([
@@ -96,6 +97,7 @@ it('keeps the API keys of an erased account as revoked records without personal 
         ->and($kept->key_hash)->not->toBe($key->key_hash)
         ->and($kept->only(['key_prefix', 'role_id', 'scopes']))->toEqual($key->only(['key_prefix', 'role_id', 'scopes']))
         ->and($revokedKey->fresh()->revoked_at->equalTo($revokedAt))->toBeTrue()
+        ->and($revokedKey->fresh()->legacy_review_key_hash)->toBeNull()
         ->and($otherKey->fresh()->makeVisible('key_hash')->toArray())->toEqual([
             ...$otherBefore,
             'created_by' => null,

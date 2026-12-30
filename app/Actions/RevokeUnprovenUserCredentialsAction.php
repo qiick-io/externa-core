@@ -21,7 +21,11 @@ final readonly class RevokeUnprovenUserCredentialsAction
         private OidcBreakGlassContinuityService $continuity,
     ) {}
 
-    /** The caller locks the user row and owns the transaction. */
+    /**
+     * The caller locks the user row and owns the transaction.
+     *
+     * @return int Number of active legacy keys deferred until their ownership review
+     */
     public function execute(
         User $user,
         bool $shouldRevokeApiCredentials = true,
@@ -30,7 +34,7 @@ final readonly class RevokeUnprovenUserCredentialsAction
         bool $shouldRevokeTotp = false,
         ?string $recoveryReason = null,
         ?User $recoveryActor = null,
-    ): void {
+    ): int {
         if ($shouldRevokePasskeys) {
             $this->continuity->assertCanRevokePasskeyAccess(
                 $user,
@@ -60,8 +64,9 @@ final readonly class RevokeUnprovenUserCredentialsAction
             throw new RuntimeException('Unable to revoke browser sessions.');
         }
 
+        $skippedLegacyKeys = 0;
         if ($shouldRevokeApiCredentials) {
-            $this->credentials->revokeForOwner(
+            $skippedLegacyKeys = $this->credentials->revokeForOwner(
                 $user,
                 $recoveryReason ?? 'recovered email ownership',
                 shouldDeactivatePrincipal: false,
@@ -83,5 +88,7 @@ final readonly class RevokeUnprovenUserCredentialsAction
         if (config('session.driver') === 'database') {
             app(DeleteBrowserSessionsAction::class)->execute($user, $currentSessionId);
         }
+
+        return $skippedLegacyKeys;
     }
 }

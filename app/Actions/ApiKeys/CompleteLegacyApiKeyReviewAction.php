@@ -48,8 +48,10 @@ final readonly class CompleteLegacyApiKeyReviewAction
                 throw new RuntimeException('A selected UUID is not a legacy API key with a recorded human owner.');
             }
 
-            // Recovery takes the user row before the credential rows.
-            $owners = User::query()->whereKey($keys->pluck('owner_id')->all())->orderBy('id')->lockForUpdate()->get()->keyBy('id');
+            // Lock all affected accounts first, including unselected owners whose deferral ends.
+            // Recovery takes the same user lock before it reads credential rows or writes audit entries.
+            $owners = User::query()->whereIn('id', ApiKey::query()->whereNotNull('legacy_review_key_hash')->select('owner_id'))
+                ->orderBy('id')->lockForUpdate()->get()->keyBy('id');
             foreach ($keys as $candidate) {
                 $key = $candidate->newQuery()->whereKey($candidate->id)->lockForUpdate()->firstOrFail();
                 $owner = $owners->get($candidate->owner_id);
@@ -61,6 +63,7 @@ final readonly class CompleteLegacyApiKeyReviewAction
                 $this->reclassify($key, $owner, $operator);
             }
 
+            ApiKey::query()->whereNotNull('legacy_review_key_hash')->toBase()->update(['legacy_review_key_hash' => null]);
             $this->review->complete();
             if (! $this->review->isComplete()) {
                 throw new RuntimeException('Unable to record completion of the legacy API key ownership review.');
@@ -107,6 +110,7 @@ final readonly class CompleteLegacyApiKeyReviewAction
             'owner_principal_id' => $service->id,
             'ceiling_principal_id' => $newCeiling->id,
             'has_legacy_unverified_owner' => false,
+            'legacy_review_key_hash' => null,
         ]);
 
         $this->audit('api_key_service_owner_confirmed', $operator, [

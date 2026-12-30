@@ -15,6 +15,8 @@ final class AccountRecoveredNotification extends Notification implements ShouldB
 {
     use Queueable;
 
+    public function __construct(public readonly bool $hasPendingLegacyKeys = false) {}
+
     /** @return list<string> */
     public function via(object $notifiable): array
     {
@@ -23,9 +25,13 @@ final class AccountRecoveredNotification extends Notification implements ShouldB
 
     public function toMail(object $notifiable): MailMessage
     {
-        return (new MailMessage)
+        $message = (new MailMessage)
             ->subject(__('Your account was recovered'))
-            ->line(__('Account recovery ended your previous sessions and revoked your connected apps and eligible personal API keys. Legacy keys awaiting ownership review may remain active.'))
-            ->line(__('If you did not expect this recovery, contact your administrator.'));
+            ->line(__('Account recovery ended your previous sessions and revoked your connected apps and eligible personal API keys.'));
+        if ($this->hasPendingLegacyKeys) {
+            $message->line(__('Recovery left some legacy API keys active because their ownership had not been reviewed.'));
+        }
+
+        return $message->line(__('If you did not expect this recovery, contact your administrator.'));
     }
 }
