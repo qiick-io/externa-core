@@ -30,8 +30,8 @@ A hand-built check fails with `false is not true`. That message identifies nothi
 
 ```php
 // The failure says that false is not true. Instead of this...
-expect(User::where('email', 'taylor@laravel.com')->exists())->toBeTrue();
+expect(User::where('email', 'user@example.com')->exists())->toBeTrue();
 
 // Use this... the failure names the table and the attributes that it did not find...
-$this->assertDatabaseHas('users', ['email' => 'taylor@laravel.com']);
+$this->assertDatabaseHas('users', ['email' => 'user@example.com']);
 ```

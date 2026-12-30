@@ -80,7 +80,7 @@ it('migrates legacy private rows still on assets via artisan command', function 
         'access' => 'private',
     ]);
 
-    $this->artisan('files:migrate-private-disk')
+    $this->artisan('externa:migrate-private-files-disk')
         ->assertSuccessful();
 
     $file->refresh();

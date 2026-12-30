@@ -17,7 +17,10 @@ use App\Services\Settings\ProjectSettingsService;
 use App\Services\Settings\UserNotificationPreferencesService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
+use Inertia\Inertia;
 use Inertia\Middleware;
+use Qiick\Access\Enums\PasswordPolicyEnum;
+use Qiick\Access\Passwords\PasswordPolicyService;
 
 /**
  * Share auth, sidebar, locale, and notification props with every Inertia page.
@@ -52,6 +55,22 @@ class HandleInertiaRequests extends Middleware
      */
     public function share(Request $request): array
     {
+        // Bridge Laravel session flash into Inertia's one-shot flash channel so
+        // `router.on('flash')` announces each redirect once (FB1).
+        if (! $request->attributes->get('inertia_session_flash_bridged')) {
+            $bridged = array_filter([
+                'success' => $request->session()->get('success'),
+                'error' => $request->session()->get('error'),
+                'warning' => $request->session()->get('warning'),
+            ], static fn (mixed $value): bool => is_string($value) && $value !== '');
+
+            if ($bridged !== []) {
+                Inertia::flash($bridged);
+            }
+
+            $request->attributes->set('inertia_session_flash_bridged', true);
+        }
+
         $user = $request->user();
         $permissionResolver = app(EffectivePermissionResolverService::class);
         $projectAppearance = app(ProjectAppearanceService::class)->shared();
@@ -109,6 +128,9 @@ class HandleInertiaRequests extends Middleware
             ],
             'projectAppearance' => $projectAppearance,
             'projectSettings' => $projectSettings->shared(),
+            // The hint under every new-password field and its policy minimum (@qiick/password-input).
+            'passwordGuidance' => fn (): string => app(PasswordPolicyService::class)->guidance(PasswordPolicyEnum::Strong),
+            'passwordMinLength' => PasswordPolicyEnum::Strong->minLength(),
             'deploy' => function () use ($user, $permissionResolver, $projectSettings): array {
                 $canTrigger = $user !== null
                     && $permissionResolver->hasPermission($user, PermissionEnum::DeployTrigger->value);

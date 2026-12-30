@@ -12,6 +12,7 @@ use App\Services\Api\CollectionPermissionEnforcerService;
 use App\Traits\LogsApplicationActivityTrait;
 use Database\Factories\ApiKeyFactory;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -52,6 +53,7 @@ use Symfony\Component\HttpFoundation\IpUtils;
  * @property int $ceiling_version
  * @property bool $has_legacy_unverified_owner
  * @property bool $has_resource_mcp_access
+ * @property bool $is_legacy_mcp_only
  * @property int|null $created_by
  * @property string|null $oauth_client_id
  * @property list<string>|null $collection_slugs
@@ -89,6 +91,12 @@ class ApiKey extends Model
     private const int TOKEN_ID_LENGTH = 8;
 
     private const int TOKEN_SECRET_LENGTH = 32;
+
+    /** The first 12 bytes of an IPv4-mapped IPv6 address (`::ffff:0:0/96`, RFC 4291 §2.5.5.2). */
+    private const string IPV4_MAPPED_PREFIX = "\0\0\0\0\0\0\0\0\0\0\xff\xff";
+
+    /** Bits of the `::ffff:0:0/96` prefix: a mapped CIDR of /n, n > 96, is an IPv4 CIDR of /(n − 96). */
+    private const int IPV4_MAPPED_PREFIX_BITS = 96;
 
     /**
      * @var list<string>
@@ -137,6 +145,7 @@ class ApiKey extends Model
             'ceiling_version' => 'integer',
             'has_legacy_unverified_owner' => 'boolean',
             'has_resource_mcp_access' => 'boolean',
+            'is_legacy_mcp_only' => 'boolean',
             'expires_at' => 'datetime',
             'previous_key_valid_until' => 'datetime',
             'last_used_at' => 'datetime',
@@ -153,6 +162,17 @@ class ApiKey extends Model
     public function grantedScopes(): array
     {
         return ApiKeyScopeEnum::highestPerResource(ApiKeyScopeEnum::parseStored($this->scopes));
+    }
+
+    /**
+     * A 1.5.x key whose only scopes were `mcp:read` / `mcp:write`, marked by the upgrade. It holds
+     * no resource scope, exactly as in 1.5.x, but is still admitted where 1.5.x admitted it
+     * ({@see ApiKeyAuthenticatorService::authorizeCredential()}). Read without the strict-model
+     * guard: upgrade migrations load keys before the column exists.
+     */
+    public function isLegacyMcpOnly(): bool
+    {
+        return (bool) ($this->attributes['is_legacy_mcp_only'] ?? false);
     }
 
     /**
@@ -185,6 +205,25 @@ class ApiKey extends Model
             && (! $requiredScope->isWrite()
                 || ! in_array(ApiKeyScopeEnum::LEGACY_MCP_READ, $this->scopes ?? [], true)
                 || in_array(ApiKeyScopeEnum::LEGACY_MCP_WRITE, $this->scopes ?? [], true));
+    }
+
+    /**
+     * The stored collection limit. Only SQL NULL means every collection: the `array` cast reads a
+     * value that does not decode as null, so such a value is read here as a limit to none.
+     *
+     * @return Attribute<list<string>|null, never>
+     */
+    protected function collectionSlugs(): Attribute
+    {
+        return Attribute::get(static function (?string $stored): ?array {
+            if ($stored === null) {
+                return null;
+            }
+
+            $slugs = json_decode($stored, true);
+
+            return is_array($slugs) ? array_values(array_filter($slugs, is_string(...))) : [];
+        });
     }
 
     /**
@@ -354,30 +393,78 @@ class ApiKey extends Model
     /**
      * Whether `$ip` is allowed by this key's `ip_allowlist`.
      *
-     * An empty or null allowlist allows every address. Matching uses
+     * An empty or null allowlist allows every address. The stored JSON is decoded here because the
+     * `array` cast reads a value that does not decode as null: such a value, a JSON `null`, a
+     * lone string or an empty object allows no address. Matching uses
      * {@see IpUtils::checkIp()} so IPv4 and IPv6 single addresses and CIDRs work;
-     * a malformed entry never matches (fail closed). An IPv4-mapped IPv6 client
-     * (`::ffff:203.0.113.5`) matches an IPv4 allowlist entry — IpUtils treats them
-     * as the same host, which is what dual-stack reverse proxies present.
+     * a malformed entry never matches (fail closed). An IPv4-mapped IPv6 address
+     * (`::ffff:203.0.113.5`, which dual-stack sockets and proxies present) is the
+     * same host as its IPv4 form, on either side: the client and each entry are also
+     * compared in their unwrapped IPv4 form, so a mapped entry matches an IPv4 client.
+     * The raw comparison stays, so no address allowed before is refused now.
      */
     public function allowsIp(string $ip): bool
     {
-        $allowlist = $this->ip_allowlist;
-        if ($allowlist === null || $allowlist === []) {
+        $storedAllowlist = $this->getAttributes()['ip_allowlist'] ?? null;
+        $allowlist = $storedAllowlist === null ? [] : json_decode((string) $storedAllowlist);
+
+        if ($allowlist === []) {
             return true;
         }
 
-        foreach ($allowlist as $entry) {
+        if (! is_array($allowlist) && ! is_object($allowlist)) {
+            return false;
+        }
+
+        $unmappedIp = self::unmappedIpv4($ip);
+
+        foreach ((array) $allowlist as $entry) {
             if (! is_string($entry) || $entry === '') {
                 continue;
             }
 
-            if (IpUtils::checkIp($ip, $entry)) {
+            if (IpUtils::checkIp($ip, $entry) || IpUtils::checkIp($unmappedIp, self::unmappedIpv4Entry($entry))) {
                 return true;
             }
         }
 
         return false;
+    }
+
+    /** The dotted IPv4 form of an IPv4-mapped IPv6 address; any other value unchanged. */
+    private static function unmappedIpv4(string $address): string
+    {
+        $binary = @inet_pton($address);
+
+        if ($binary === false || strlen($binary) !== 16 || ! str_starts_with($binary, self::IPV4_MAPPED_PREFIX)) {
+            return $address;
+        }
+
+        return (string) inet_ntop(substr($binary, 12));
+    }
+
+    /**
+     * An allowlist entry with an IPv4-mapped address or a mapped CIDR longer than /96 as IPv4.
+     * A mapped /96 or shorter stays IPv6.
+     */
+    private static function unmappedIpv4Entry(string $entry): string
+    {
+        [$subnet, $bits] = array_pad(explode('/', $entry, 2), 2, null);
+        $unmappedSubnet = self::unmappedIpv4($subnet);
+
+        if ($unmappedSubnet === $subnet) {
+            return $entry;
+        }
+
+        if ($bits === null) {
+            return $unmappedSubnet;
+        }
+
+        // Strictly longer than /96: the whole mapped block would become IPv4 /0 and admit every
+        // native IPv4 client, which it never did. It keeps its raw match for mapped clients.
+        return ctype_digit($bits) && (int) $bits > self::IPV4_MAPPED_PREFIX_BITS
+            ? $unmappedSubnet.'/'.((int) $bits - self::IPV4_MAPPED_PREFIX_BITS)
+            : $entry;
     }
 
     /**

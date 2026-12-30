@@ -4,8 +4,14 @@ declare(strict_types=1);
 
 namespace App\Providers;
 
+use App\Actions\Auth\RevokePasskeysPredatingPasswordRecoveryAction;
 use App\Actions\Fortify\DisableTwoFactorAuthenticationAction;
+use App\Actions\RevokeUnprovenUserCredentialsAction;
+use App\Ai\Storage\AllowlistedConversationStore;
 use App\Console\Commands\ImportLegacyOidcSubjectsCommand;
+use App\Console\ResilientQueueWorkCommand;
+use App\Data\Api\ApiAccessData;
+use App\Http\Middleware\EnsureActiveBrowserUserMiddleware;
 use App\Http\Middleware\RequireRecentAuthenticationMiddleware;
 use App\Listeners\AddQueueJobLogContextListener;
 use App\Listeners\Ai\LogAiToolApprovalEventsListener;
@@ -13,17 +19,26 @@ use App\Listeners\FenceResourceRollbackListener;
 use App\Models\ApiKey;
 use App\Models\User;
 use App\Policies\AiConversationPolicy;
+use App\Services\Activity\ActivityAnonymiserService;
+use App\Services\Activity\ActivityRetentionService;
+use App\Services\Activity\ActivitySchemaService;
+use App\Services\Activity\AuditActorResolverService;
 use App\Services\Ai\AiToolApprovalService;
+use App\Services\Ai\AiToolArgumentAllowlistService;
 use App\Services\Ai\AiToolArgumentRedactorService;
 use App\Services\Ai\AiToolExecutorService;
 use App\Services\Ai\AiToolRegistryService;
 use App\Services\Ai\AiToolWriteGateService;
 use App\Services\Api\UserRelationColumnService;
+use App\Services\AppVersionService;
 use App\Services\Auth\GuardedDeletePasskeyService;
 use App\Services\Auth\OidcBreakGlassPolicyService;
 use App\Services\Auth\OidcSecondFactorChallengeService;
 use App\Services\Auth\OidcSettingsRepositoryService;
+use App\Services\Auth\OidcSsoSettingsService;
 use App\Services\Auth\OidcUserProvisioningService;
+use App\Services\Auth\RefreshOidcUserService;
+use App\Services\Auth\SignInIdentifierService;
 use App\Services\Authorization\AccessActiveUsersService;
 use App\Services\Authorization\AccessResponseService;
 use App\Services\Authorization\AccessRoleCatalogService;
@@ -39,19 +54,27 @@ use App\Services\Authorization\RequestActorResolverService;
 use App\Services\Authorization\ResourceGrantImportContextService;
 use App\Services\Authorization\ResourceGrantRollbackService;
 use App\Services\Http\CurlSseStreamerService;
+use App\Services\Search\MeilisearchSyncDispatcherService;
 use App\Services\Settings\Project\ProjectSecuritySettingsService;
 use App\Services\Settings\ProjectSettingsService;
 use App\Services\Settings\SettingsScopeRefService;
+use App\Services\Users\UserIdentifierDatesService;
+use App\Services\Webhooks\OutboundWebhookDispatcherService;
+use App\Services\Webhooks\OutboundWebhookTransportService;
 use Carbon\CarbonImmutable;
 use Illuminate\Auth\Events\Failed;
 use Illuminate\Auth\Events\Login;
 use Illuminate\Auth\Events\Logout;
 use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Console\Events\CommandStarting;
 use Illuminate\Contracts\Events\Dispatcher;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Events\MigrationsStarted;
+use Illuminate\Foundation\Http\Events\RequestHandled;
+use Illuminate\Http\Client\Factory as HttpFactory;
 use Illuminate\Http\Request;
+use Illuminate\Queue\Console\WorkCommand;
 use Illuminate\Queue\Events\JobExceptionOccurred;
 use Illuminate\Queue\Events\JobFailed;
 use Illuminate\Queue\Events\JobPopping;
@@ -67,6 +90,8 @@ use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Validation\Rules\Password;
+use Inertia\Inertia;
+use Laravel\Ai\Contracts\ConversationStore;
 use Laravel\Ai\Events\ToolApprovalRequested;
 use Laravel\Ai\Events\ToolApprovalResolved;
 use Laravel\Ai\Models\Conversation;
@@ -84,14 +109,23 @@ use Qiick\Access\Contracts\TwoFactorPolicyContract;
 use Qiick\Access\Contracts\TwoFactorResponderContract;
 use Qiick\Access\Laravel\SpatieTeamContext;
 use Qiick\Access\Resources\ResourceRegistryService;
+use Qiick\Audit\Contracts\AuditActorResolverContract;
+use Qiick\Audit\Contracts\AuditAnonymiserContract;
+use Qiick\Audit\Contracts\OrganisationResolverContract;
 use Qiick\Oidc\Contracts\BreakGlassPolicyContract;
 use Qiick\Oidc\Contracts\ProviderConfigurationRepositoryContract;
 use Qiick\Oidc\Contracts\SecondFactorChallengeContract;
+use Qiick\Oidc\Contracts\SsoSettingsContract;
+use Qiick\Oidc\Contracts\UserClaimSynchronizationContract;
 use Qiick\Oidc\Contracts\UserProvisioningContract;
-use Qiick\Oidc\Services\IdentitySessionService;
+use Qiick\Oidc\Enums\LoginRefusalReasonEnum;
+use Qiick\Oidc\Exceptions\LoginRefusedException;
+use Qiick\Oidc\Models\UserIdentity;
+use Qiick\Oidc\Services\SsoLoginAuthorizationService;
 use Qiick\Oidc\Services\SsoOnlyModeService;
 use Qiick\Oidc\Services\UserLinkingService;
-use Spatie\Activitylog\Facades\Activity;
+use Qiick\Outbound\Contracts\HostResolverContract;
+use Qiick\Outbound\Http\OutboundHttpStackData;
 use Spatie\Permission\PermissionRegistrar;
 use Throwable;
 
@@ -105,10 +139,21 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
+        // A published or cached package setting cannot enable legacy reads outside the one-time upgrade.
+        config(['outbound.encryption.should_accept_legacy' => false]);
+
+        $this->app->extend(WorkCommand::class, fn (): WorkCommand => new ResilientQueueWorkCommand(
+            $this->app->make('queue.worker'), $this->app->make('cache.store'),
+        ));
         $this->app->scoped(EffectivePermissionResolverService::class);
         $this->app->scoped(LegacyPermissionCacheService::class);
         $this->app->singleton(ProjectSettingsService::class);
+        $this->app->singleton(AppVersionService::class);
         $this->app->singleton(AiToolArgumentRedactorService::class);
+        $this->app->singleton(AiToolArgumentAllowlistService::class);
+        $this->app->singleton(ConversationStore::class, fn (): AllowlistedConversationStore => new AllowlistedConversationStore(
+            config('ai.conversations.connection'),
+        ));
         $this->app->singleton(AiToolWriteGateService::class);
         $this->app->singleton(AiToolApprovalService::class);
         $this->app->singleton(AiToolRegistryService::class);
@@ -116,7 +161,23 @@ class AppServiceProvider extends ServiceProvider
         // Request / job scoped: Octane and the queue worker flush scoped instances between units of work.
         $this->app->scoped(UserRelationColumnService::class);
         $this->app->scoped(SettingsScopeRefService::class);
+        $this->app->scoped(OutboundWebhookDispatcherService::class);
+        $this->app->scoped(MeilisearchSyncDispatcherService::class);
+        // The pinned client needs its own factory so it can control the request options.
+        $this->app->bind('webhooks.http-factory', static fn (): HttpFactory => new HttpFactory);
+        $this->app->singleton(OutboundWebhookTransportService::class, function (Application $app): OutboundWebhookTransportService {
+            // The webhook's LAN opt-in is independent of every other outbound client.
+            $stack = OutboundHttpStackData::make(
+                $app->make(HostResolverContract::class),
+                allowPrivateHosts: (bool) config('webhooks.allow_private_hosts', false),
+                httpsOnly: (bool) config('webhooks.https_only', false),
+                httpFactory: $app->make('webhooks.http-factory'),
+            );
+
+            return new OutboundWebhookTransportService($stack->guard, $stack->client);
+        });
         $this->app->scoped(ActorResolverContract::class, RequestActorResolverService::class);
+        $this->app->scoped(AccessActiveUsersService::class);
         $this->app->bind(ActiveUsersContract::class, AccessActiveUsersService::class);
         $this->app->bind(RoleCatalogContract::class, AccessRoleCatalogService::class);
         $this->app->bind(TeamContextContract::class, SpatieTeamContext::class);
@@ -127,6 +188,11 @@ class AppServiceProvider extends ServiceProvider
         $this->app->scoped(ResourceGrantRollbackService::class);
         $this->app->scoped(CollectionItemFilterCompilerService::class);
         $this->app->scoped(OrganisationScopeService::class);
+        $this->app->scoped(ActivitySchemaService::class);
+        $this->app->scoped(UserIdentifierDatesService::class);
+        $this->app->bind(OrganisationResolverContract::class, OrganisationScopeService::class);
+        $this->app->bind(AuditActorResolverContract::class, AuditActorResolverService::class);
+        $this->app->bind(AuditAnonymiserContract::class, ActivityAnonymiserService::class);
         $this->app->bind(ResourceGrantGovernanceContract::class, ImportedResourceGrantGovernanceService::class);
         $this->app->bind(PerimeterActorResolverContract::class, ExternaPerimeterActorResolverService::class);
         $this->app->scoped(ResourceRegistryService::class, fn (): ResourceRegistryService => $this->app->make(ExternaResourceRegistryService::class)->build());
@@ -145,7 +211,9 @@ class AppServiceProvider extends ServiceProvider
     protected function registerOidcBindings(): void
     {
         $this->app->bind(ProviderConfigurationRepositoryContract::class, OidcSettingsRepositoryService::class);
+        $this->app->bind(SsoSettingsContract::class, OidcSsoSettingsService::class);
         $this->app->bind(UserProvisioningContract::class, OidcUserProvisioningService::class);
+        $this->app->bind(UserClaimSynchronizationContract::class, RefreshOidcUserService::class);
         $this->app->bind(SecondFactorChallengeContract::class, OidcSecondFactorChallengeService::class);
         $this->app->bind(BreakGlassPolicyContract::class, OidcBreakGlassPolicyService::class);
         $this->app->singleton(DisableTwoFactorAuthentication::class, DisableTwoFactorAuthenticationAction::class);
@@ -187,18 +255,47 @@ class AppServiceProvider extends ServiceProvider
         $this->configureDefaults();
         $this->configureAuthorization();
         $this->configureRateLimiting();
-        $this->configureActivityLogging();
+        $this->configureActivityRetention();
         $this->registerAuthActivityListeners();
+        $this->guardAutomaticOidcLinks();
         $this->registerAiToolApprovalListeners();
         $this->registerQueueJobLogContextListeners();
         $this->registerResourceRollbackFence();
         $this->registerSpatieMigrationListener();
+        // Inertia keeps shared props on a singleton: a long-lived worker would show one visitor's props to the next.
+        Event::listen(RequestHandled::class, static fn () => Inertia::flushShared());
         // Default false: parallel Feature tests can briefly unset package config mid-boot.
         if (! config()->boolean('access.resource_grants.enabled', false)) {
             $this->loadMigrationsFrom(base_path('vendor/qiick/laravel-access/database/migrations/resources'));
         }
         $this->commands([ImportLegacyOidcSubjectsCommand::class]);
         $this->configureHttpClientStreaming();
+    }
+
+    /** Recheck the matched address under the package's link transaction. */
+    private function guardAutomaticOidcLinks(): void
+    {
+        UserIdentity::creating(function (UserIdentity $identity): void {
+            if ($identity->link_method !== 'auto_link_email') {
+                return;
+            }
+
+            $user = User::query()->lockForUpdate()->find($identity->user_id);
+
+            if ($user === null || ! $user->is_active || ! $user->hasVerifiedEmail()
+                || User::normaliseEmail($user->email) !== $identity->email_at_link) {
+                throw new LoginRefusedException(LoginRefusalReasonEnum::LocalEmailNotVerified);
+            }
+
+            if ($user->is_password_set_by_email_reset) {
+                app(RevokePasskeysPredatingPasswordRecoveryAction::class)->execute($user);
+
+                return;
+            }
+
+            app(RevokeUnprovenUserCredentialsAction::class)->execute($user, hasUsablePasswordAfterChange: false);
+            $user->forceFill(['password' => null])->save();
+        });
     }
 
     /** Run the immutable published Spatie migration with the same configuration as v1.5.5. */
@@ -238,6 +335,12 @@ class AppServiceProvider extends ServiceProvider
     protected function configureRateLimiting(): void
     {
         RateLimiter::for('api', function (Request $request) {
+            $access = $request->attributes->get('apiAccess');
+
+            if ($access instanceof ApiAccessData && $access->apiKey !== null) {
+                return Limit::none();
+            }
+
             $key = $request->user()?->id ?: $request->ip();
 
             return Limit::perMinute(60)->by((string) $key);
@@ -308,6 +411,8 @@ class AppServiceProvider extends ServiceProvider
         // laravel/ai's model is outside App\Models, so policy auto-discovery cannot find it.
         Gate::policy(Conversation::class, AiConversationPolicy::class);
 
+        Gate::define('configureAuthentication', fn (User $user): bool => app(EffectivePermissionResolverService::class)->isSuperAdmin($user));
+
         Gate::define('viewPulse', function (?User $user = null): bool {
             if ($user === null) {
                 return false;
@@ -317,16 +422,13 @@ class AppServiceProvider extends ServiceProvider
         });
     }
 
-    protected function configureActivityLogging(): void
+    /** Scheduled or by hand, a purge deletes activity with the policy of Settings → General. */
+    protected function configureActivityRetention(): void
     {
-        Activity::beforeLogging(function ($activity): void {
-            app(OrganisationScopeService::class)->stampActivity($activity);
-            $properties = collect($activity->properties ?? []);
-
-            $activity->properties = $properties->merge([
-                'ip' => request()->ip(),
-                'user_agent' => request()->userAgent(),
-            ]);
+        Event::listen(CommandStarting::class, function (CommandStarting $event): void {
+            if (in_array($event->command, ActivityRetentionService::PURGE_COMMANDS, true)) {
+                app(ActivityRetentionService::class)->applyPolicy();
+            }
         });
     }
 
@@ -335,6 +437,10 @@ class AppServiceProvider extends ServiceProvider
         Event::listen(Login::class, function (Login $event): void {
             if (! $event->user instanceof User) {
                 return;
+            }
+
+            if ($event->guard === 'web' && request()->hasSession()) {
+                request()->session()->put(EnsureActiveBrowserUserMiddleware::SESSION_VERSION_KEY, $event->user->getRawOriginal('browser_session_version'));
             }
 
             activity()
@@ -375,7 +481,7 @@ class AppServiceProvider extends ServiceProvider
                 ->useLog('auth')
                 ->event('failed')
                 ->withProperties([
-                    'identifier' => is_string($identifier) ? $identifier : null,
+                    'identifier_hash' => is_string($identifier) ? app(SignInIdentifierService::class)->hash($identifier) : null,
                 ])
                 ->log('Failed login attempt');
         });
@@ -396,13 +502,11 @@ class AppServiceProvider extends ServiceProvider
             return;
         }
 
-        $session = request()->session();
-
-        if (app(IdentitySessionService::class)->current($session) === null) {
+        if (! app(SsoLoginAuthorizationService::class)->hasPromotedPendingSsoIdentity($event->guard, $event->user)) {
             return;
         }
 
-        $session->put(
+        request()->session()->put(
             RequireRecentAuthenticationMiddleware::SSO_AUTHENTICATED_AT_SESSION_KEY,
             Date::now()->unix(),
         );

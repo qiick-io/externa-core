@@ -25,6 +25,7 @@ import {
 import { useDebouncedServerSearch } from '@/hooks/use-debounced-server-search';
 import { useFilterBarVisit } from '@/hooks/use-filter-bar-visit';
 import AppLayout from '@/layouts/app-layout';
+import { activityEventLabel } from '@/lib/activity-event-label';
 import { seedActivityLogPrompt } from '@/lib/ai-open';
 import { filterValuesToParams } from '@/lib/filter-bar';
 import type {
@@ -32,8 +33,11 @@ import type {
     FilterRangeValue,
     FilterValues,
 } from '@/lib/filter-bar';
+import { formatDateTime } from '@/lib/format';
+import { downloadWithIdentity } from '@/lib/identity-confirmation';
 import { listPerPageQuery, normalizePaginated } from '@/lib/pagination';
 import type { LaravelPaginated } from '@/lib/pagination';
+import { toast } from '@/lib/toast';
 import activityLogsRoutes from '@/routes/activity-logs';
 import type {
     AdminActivityLogRow,
@@ -98,15 +102,8 @@ export default function AdminActivityLogsIndex({
     const [dateFrom, setDateFrom] = useState(filters.date_from ?? '');
     const [dateTo, setDateTo] = useState(filters.date_to ?? '');
 
-    const eventLabel = (eventName: string | null | undefined): string => {
-        if (!eventName) {
-            return '—';
-        }
-
-        return t(`activityLog.events.${eventName}`, {
-            defaultValue: eventName,
-        });
-    };
+    const eventLabel = (eventName: string | null | undefined): string =>
+        activityEventLabel(t, eventName);
     const logNameLabel = (name: string): string =>
         t(`activityLog.logs.${name}`, { defaultValue: name });
 
@@ -257,8 +254,7 @@ export default function AdminActivityLogsIndex({
         visitFilters(filterValuesToParams(filterDefinitions, next));
     };
 
-    const formatDate = (value: string): string =>
-        new Date(value).toLocaleString();
+    const formatDate = (value: string): string => formatDateTime(value);
 
     const renderChanges = (row: AdminActivityLogRow): string => {
         const hasChanges = row.changes && Object.keys(row.changes).length > 0;
@@ -277,10 +273,17 @@ export default function AdminActivityLogsIndex({
     };
 
     const columns: ColumnDef<AdminActivityLogRow>[] = [
-        dataTableExpandColumn<AdminActivityLogRow>({
-            expandLabel: t('activityLog.expand'),
-            collapseLabel: t('activityLog.collapse'),
-        }),
+        {
+            ...dataTableExpandColumn<AdminActivityLogRow>({
+                expandLabel: t('activityLog.expand'),
+                collapseLabel: t('activityLog.collapse'),
+            }),
+            header: () => (
+                <span className="sr-only">
+                    {t('activityLog.columns.details')}
+                </span>
+            ),
+        } as ColumnDef<AdminActivityLogRow>,
         {
             id: 'date',
             header: t('activityLog.columns.date'),
@@ -317,7 +320,13 @@ export default function AdminActivityLogsIndex({
             header: t('activityLog.columns.description'),
             meta: { cellClassName: 'max-w-xs text-sm' },
             cell: ({ row }) => (
-                <TruncatedText text={row.original.description || '—'} />
+                <TruncatedText
+                    text={
+                        row.original.description === row.original.event
+                            ? eventLabel(row.original.event)
+                            : row.original.description || '—'
+                    }
+                />
             ),
         },
         {
@@ -372,17 +381,31 @@ export default function AdminActivityLogsIndex({
                             })}
                         </DropdownMenuLabel>
                         <DropdownMenuSeparator />
-                        <DropdownMenuItem asChild>
-                            <a href={exportHref('json')}>
-                                <FileJson aria-hidden="true" />
-                                {t('activityLog.exportJson')}
-                            </a>
+                        <DropdownMenuItem
+                            onSelect={() => {
+                                void downloadWithIdentity(
+                                    exportHref('json'),
+                                    'activity-log.json',
+                                ).catch(() =>
+                                    toast.error(t('activityLog.exportFailed')),
+                                );
+                            }}
+                        >
+                            <FileJson aria-hidden="true" />
+                            {t('activityLog.exportJson')}
                         </DropdownMenuItem>
-                        <DropdownMenuItem asChild>
-                            <a href={exportHref('csv')}>
-                                <FileSpreadsheet aria-hidden="true" />
-                                {t('activityLog.exportCsv')}
-                            </a>
+                        <DropdownMenuItem
+                            onSelect={() => {
+                                void downloadWithIdentity(
+                                    exportHref('csv'),
+                                    'activity-log.csv',
+                                ).catch(() =>
+                                    toast.error(t('activityLog.exportFailed')),
+                                );
+                            }}
+                        >
+                            <FileSpreadsheet aria-hidden="true" />
+                            {t('activityLog.exportCsv')}
                         </DropdownMenuItem>
                     </DropdownMenuContent>
                 </DropdownMenu>

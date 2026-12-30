@@ -9,6 +9,23 @@ beforeEach(function (): void {
     $this->withoutVite();
 });
 
+test('TOTP enrollment and setup secrets require a verified mailbox', function () {
+    $this->skipUnlessFortifyFeature(Features::twoFactorAuthentication());
+    $user = User::factory()->create([
+        'is_email_verification_exempt' => true,
+        'email_ownership_verified_at' => null,
+    ]);
+
+    $this->actingAs($user)->withSession(['auth.password_confirmed_at' => time()]);
+    $this->post(route('two-factor.enable'))->assertRedirect(route('verification.notice'));
+    $this->postJson(route('two-factor.enable'))->assertForbidden();
+    $this->postJson(route('two-factor.confirm'))->assertForbidden();
+    $this->getJson(route('two-factor.qr-code'))->assertForbidden();
+    $this->getJson(route('two-factor.secret-key'))->assertForbidden();
+
+    expect($user->refresh()->two_factor_secret)->toBeNull();
+});
+
 test('confirm accepts valid totp from encrypted secret', function () {
     $this->skipUnlessFortifyFeature(Features::twoFactorAuthentication());
 

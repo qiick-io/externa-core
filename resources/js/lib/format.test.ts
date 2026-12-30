@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vite-plus/test';
+import { describe, expect, it, vi } from 'vite-plus/test';
 import {
     appLocale,
     formatBytes,
@@ -20,6 +20,15 @@ describe('format helpers', () => {
         expect(appLocale('it-IT')).toBe('it');
     });
 
+    it('asks speech recognition for the browser region of the app language', () => {
+        expect(appLocale('it', ['it-CH'])).toBe('it-CH');
+        expect(appLocale('en', ['en-GB', 'it-IT'])).toBe('en-GB');
+        expect(appLocale('de', ['en-GB'])).toBe('de');
+        vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['it-CH']);
+        expect(speechRecognitionLang('it')).toBe('it-CH');
+        vi.restoreAllMocks();
+    });
+
     it('formats numbers with an explicit language', () => {
         expect(formatNumber(1234.5, undefined, 'it')).toMatch(/1.?234/);
         expect(formatNumber(1234.5, undefined, 'de')).toMatch(/1.?234/);
@@ -38,6 +47,13 @@ describe('format helpers', () => {
         );
         expect(formatted.length).toBeGreaterThan(0);
         expect(formatted).toMatch(/2026|15/);
+    });
+
+    it('writes the date and the time when no options are given', () => {
+        expect(
+            formatDateTime(new Date(2026, 0, 15, 9, 5, 7), undefined, 'de'),
+        ).toBe('15.1.2026, 09:05:07');
+        expect(formatDateTime('not a date')).toBe('');
     });
 });
 
@@ -71,6 +87,11 @@ describe('initialsFromName', () => {
 
     it('takes the first and the last word', () => {
         expect(initialsFromName('Maria Grazia Rossi')).toBe('MR');
+    });
+
+    it('keeps emoji and other astral characters whole', () => {
+        expect(initialsFromName('🙂 Smile')).toBe('🙂S');
+        expect(initialsFromName('𝓤𝓷𝓲')).toBe('𝓤𝓷');
     });
 });
 

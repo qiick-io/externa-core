@@ -18,6 +18,8 @@ use Illuminate\Support\Str;
  */
 class ChatMessageSerializerService
 {
+    public function __construct(private ChatUserLabelService $labels) {}
+
     /**
      * Relations a serialized message reads; eager-load them before serializing.
      *
@@ -36,13 +38,16 @@ class ChatMessageSerializerService
     }
 
     /**
+     * @param  bool  $isShared  Whether other people receive the payload too, as a broadcast does:
+     *                          it then names nobody by email, whatever this viewer may see.
      * @return array<string, mixed>
      */
-    public function serializeMessage(CollectionItemChatMessage $comment, User $viewer): array
+    public function serializeMessage(CollectionItemChatMessage $comment, User $viewer, bool $isShared = false): array
     {
+        $labelViewer = $isShared ? null : $viewer;
         $author = $comment->user;
         $mentionedIds = $comment->mentionedIds();
-        $mentions = $this->serializeMentions($comment);
+        $mentions = $this->serializeMentions($comment, $labelViewer);
 
         $isAuthor = $author !== null && (int) $author->id === (int) $viewer->id;
 
@@ -52,15 +57,15 @@ class ChatMessageSerializerService
             'mentioned_user_ids' => $mentionedIds,
             'mentioned_users' => $mentions['mentioned_users'],
             'mentioned_collections' => $mentions['mentioned_collections'],
-            'user' => $author ? $this->serializeChatUser($author) : null,
+            'user' => $author ? $this->serializeChatUser($author, $labelViewer) : null,
             'attachments' => $comment->attachments
                 ->map(fn (CollectionItemChatAttachment $attachment): array => $attachment->toApiArray())
                 ->values()
                 ->all(),
-            'reply_to' => $this->serializeReplyTo($comment),
+            'reply_to' => $this->serializeReplyTo($comment, $labelViewer),
             'is_pinned' => $comment->isPinned(),
             'pinned_at' => $comment->pinned_at?->toIso8601String(),
-            'reactions' => $this->serializeReactions($comment, $viewer),
+            'reactions' => $this->serializeReactions($comment, $viewer, $isShared),
             'created_at' => $comment->created_at?->toIso8601String(),
             'updated_at' => $comment->updated_at?->toIso8601String(),
             'can_edit' => $isAuthor,
@@ -71,15 +76,15 @@ class ChatMessageSerializerService
     /**
      * @return array<string, mixed>
      */
-    public function serializePinned(CollectionItemChatMessage $message): array
+    public function serializePinned(CollectionItemChatMessage $message, User $viewer): array
     {
         $author = $message->user;
-        $mentions = $this->serializeMentions($message);
+        $mentions = $this->serializeMentions($message, $viewer);
 
         return [
             'id' => $message->id,
             'body' => trim($message->body),
-            'user' => $author ? $this->serializeChatUser($author) : null,
+            'user' => $author ? $this->serializeChatUser($author, $viewer) : null,
             'mentioned_users' => $mentions['mentioned_users'],
             'mentioned_collections' => $mentions['mentioned_collections'],
         ];
@@ -88,14 +93,14 @@ class ChatMessageSerializerService
     /**
      * @return list<array{emoji: string, count: int, reacted: bool, users: list<array{id: int, name: string}>}>
      */
-    public function serializeReactions(CollectionItemChatMessage $message, User $viewer): array
+    public function serializeReactions(CollectionItemChatMessage $message, User $viewer, bool $isShared = false): array
     {
         $grouped = $message->reactions->groupBy('emoji');
         $out = [];
 
         foreach ($grouped as $emoji => $rows) {
             $users = $rows
-                ->map(function (CollectionItemChatReaction $reaction): ?array {
+                ->map(function (CollectionItemChatReaction $reaction) use ($viewer, $isShared): ?array {
                     $author = $reaction->user;
                     if (! $author instanceof User) {
                         return null;
@@ -103,7 +108,7 @@ class ChatMessageSerializerService
 
                     return [
                         'id' => (int) $author->id,
-                        'name' => $this->displayName($author),
+                        'name' => $this->labels->label($author, $isShared ? null : $viewer),
                     ];
                 })
                 ->filter()
@@ -124,20 +129,9 @@ class ChatMessageSerializerService
     }
 
     /**
-     * The name chat shows for a user, falling back to the email when the
-     * profile has no name.
-     */
-    public function displayName(User $user): string
-    {
-        $name = trim($user->name);
-
-        return $name !== '' ? $name : $user->email;
-    }
-
-    /**
      * @return array{mentioned_users: list<array{id: int, name: string, role: string|null}>, mentioned_collections: list<array{id: int, name: string}>}
      */
-    private function serializeMentions(CollectionItemChatMessage $comment): array
+    private function serializeMentions(CollectionItemChatMessage $comment, ?User $viewer): array
     {
         $mentionedIds = $comment->mentionedIds();
         $mentionedUsers = $mentionedIds === []
@@ -153,7 +147,7 @@ class ChatMessageSerializerService
 
         return [
             'mentioned_users' => $mentionedUsers
-                ->map(fn (User $user): array => $this->serializeChatUser($user))
+                ->map(fn (User $user): array => $this->serializeChatUser($user, $viewer))
                 ->values()
                 ->all(),
             'mentioned_collections' => $mentionedCollections
@@ -169,7 +163,7 @@ class ChatMessageSerializerService
     /**
      * @return array<string, mixed>|null
      */
-    private function serializeReplyTo(CollectionItemChatMessage $message): ?array
+    private function serializeReplyTo(CollectionItemChatMessage $message, ?User $viewer): ?array
     {
         $replyTo = $message->replyTo;
         if (! $replyTo instanceof CollectionItemChatMessage) {
@@ -181,7 +175,7 @@ class ChatMessageSerializerService
         return [
             'id' => $replyTo->id,
             'body' => Str::limit(trim($replyTo->body), 120),
-            'user' => $author ? $this->serializeChatUser($author) : null,
+            'user' => $author ? $this->serializeChatUser($author, $viewer) : null,
         ];
     }
 
@@ -191,11 +185,11 @@ class ChatMessageSerializerService
      *
      * @return array{id: int, name: string, role: string|null}
      */
-    private function serializeChatUser(User $user): array
+    private function serializeChatUser(User $user, ?User $viewer): array
     {
         return [
             'id' => $user->id,
-            'name' => $this->displayName($user),
+            'name' => $this->labels->label($user, $viewer),
             'role' => $user->getRoleNames()->first(),
         ];
     }

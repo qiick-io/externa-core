@@ -20,10 +20,15 @@ use App\Services\Authorization\ExternaResourceRegistryService;
 use App\Services\Collections\CollectionItemQueryService;
 use App\Services\Settings\ProjectSettingsService;
 use App\Services\Settings\SettingsRepositoryService;
+use App\Services\Users\UserIdentifierDatesService;
+use Illuminate\Database\Events\MigrationEnded;
+use Illuminate\Database\Events\MigrationStarted;
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Schema;
@@ -39,6 +44,7 @@ use Qiick\Access\Testing\AssertsRolesSchema;
 use Qiick\Access\Testing\AssertsSpatieTeamSchema;
 use Qiick\Access\Testing\PerimeterConformanceService;
 use Qiick\Oidc\Testing\FakeIdentityProvider;
+use Tests\Support\ReleaseSchema;
 use Tests\Support\ReleaseUpgradeFixtures;
 
 /**
@@ -53,19 +59,6 @@ use Tests\Support\ReleaseUpgradeFixtures;
  * so CI calls it on each engine in full mode only (`upgrade-rehearsal` in tests.yml). Locally:
  * `DB_CONNECTION=pgsql DB_DATABASE=externa_core … vendor/bin/pest tests/Upgrade`.
  */
-function lastReleaseTag(): string
-{
-    foreach (['origin/main', 'main'] as $mainRef) {
-        $describe = Process::path(base_path())->run(['git', 'describe', '--tags', '--abbrev=0', '--match', 'v*', $mainRef]);
-
-        if ($describe->successful()) {
-            return trim($describe->output());
-        }
-    }
-
-    throw new RuntimeException('No v* release tag reachable from main: fetch main and the tags first.');
-}
-
 /**
  * @return list<string> migration names (no `.php`) in the directory
  */
@@ -79,7 +72,7 @@ function migrationNames(string $migrationsDirectory): array
 }
 
 test('a populated install of the last release upgrades without losing or rewriting data', function () {
-    $releaseTag = lastReleaseTag();
+    $releaseTag = ReleaseSchema::lastTag();
     $releaseTree = sys_get_temp_dir().'/externa-release-'.bin2hex(random_bytes(4));
     File::ensureDirectoryExists($releaseTree);
 
@@ -95,9 +88,13 @@ test('a populated install of the last release upgrades without losing or rewriti
         ));
 
         Artisan::call('migrate:fresh', ['--path' => $releaseMigrationsDirectory, '--realpath' => true, '--force' => true]);
+
+        useUtcSession();
         $snapshot = ReleaseUpgradeFixtures::seed($pendingMigrations);
 
-        expect(Artisan::call('migrate', ['--force' => true]))->toBe(0, Artisan::output());
+        migrateRequiringPrimaryKeys('migrate', []);
+        // The connection was rebuilt for the migrate: back to UTC before the snapshot is compared.
+        useUtcSession();
     } finally {
         File::deleteDirectory($releaseTree);
     }
@@ -136,7 +133,8 @@ test('a populated install of the last release upgrades without losing or rewriti
     $authorizationUrl = (string) $this->get(route('oidc.redirect'))->assertRedirect()->headers->get('Location');
     $this->get($identityProvider->authorize($authorizationUrl, [
         'sub' => 'sub-upgrade-alice',
-        'email' => 'nobody@example.com',
+        'email' => $legacyUser->email,
+        'email_verified' => true,
     ]))->assertRedirect();
 
     $this->assertAuthenticatedAs($legacyUser);
@@ -219,6 +217,175 @@ test('upgrading v1.5.9 preserves the MCP boundary for issued keys', function ():
             $response->assertForbidden()->assertJsonPath('error', 'insufficient_scope');
         } else {
             $response->assertOk();
+        }
+    }
+});
+
+test('upgrading v1.5.12 keeps every activity log entry and adopts the audit schema', function (): void {
+    $releaseTree = sys_get_temp_dir().'/externa-release-'.bin2hex(random_bytes(4));
+    File::ensureDirectoryExists($releaseTree);
+
+    try {
+        Process::path(base_path())
+            ->run('git archive v1.5.12 database/migrations | tar -x -C '.escapeshellarg($releaseTree))
+            ->throw();
+        expect(Artisan::call('migrate:fresh', [
+            '--path' => $releaseTree.'/database/migrations', '--realpath' => true, '--force' => true,
+        ]))->toBe(0, Artisan::output());
+    } finally {
+        File::deleteDirectory($releaseTree);
+    }
+
+    useUtcSession();
+    $userId = DB::table('users')->insertGetId(['first_name' => 'Editor', 'email' => 'editor@example.test', 'password' => 'unused']);
+    $releasedEntry = fn (string $description, ?int $causerId, ?int $subjectId): array => [
+        'log_name' => $description === 'unnamed' ? null : 'default', 'description' => $description, 'event' => 'updated',
+        'causer_type' => $causerId === null ? null : (new User)->getMorphClass(), 'causer_id' => $causerId,
+        'subject_type' => $subjectId === null ? null : (new User)->getMorphClass(), 'subject_id' => $subjectId,
+        'attribute_changes' => json_encode(['old' => ['first_name' => 'Ada'], 'attributes' => ['first_name' => 'Editor']], JSON_THROW_ON_ERROR),
+        'properties' => json_encode(['ip' => '192.0.2.1'], JSON_THROW_ON_ERROR),
+        'created_at' => '2025-08-03 15:00:00', 'updated_at' => '2025-08-03 15:00:00',
+    ];
+    DB::table('activity_log')->insert([$releasedEntry('named', $userId, $userId), $releasedEntry('unnamed', null, null)]);
+    // A gap in the ids larger than one backfill range.
+    DB::table('activity_log')->insert(['id' => 12000, ...$releasedEntry('after a gap', $userId, null)]);
+    $columns = Schema::getColumnListing('activity_log');
+    $before = DB::table('activity_log')->orderBy('id')->get($columns)->toArray();
+
+    $migratedAfter = now('UTC')->startOfSecond();
+    expect(Artisan::call('migrate', ['--force' => true]))->toBe(0, Artisan::output());
+    useUtcSession();
+    // Nothing proves since when an existing account has its email, so it counts from the upgrade.
+    $emailSetAt = DB::table('users')->where('id', $userId)->value('email_set_at');
+    expect($emailSetAt)->toBeGreaterThanOrEqual($migratedAfter->toDateTimeString())
+        ->and(DB::table('users')->where('id', $userId)->value('username_set_at'))->toBeNull()
+        ->and(app(UserIdentifierDatesService::class)->isKept())->toBeTrue();
+    $adoption = require database_path('migrations/2026_12_23_100000_adopt_audit_activity_log_schema.php');
+    $adoption->up();
+
+    expect(DB::table('activity_log')->whereIn('description', ['named', 'unnamed', 'after a gap'])->orderBy('id')->get($columns)->toArray())->toEqual($before);
+
+    // The previous release still writes while the workers restart and after a rollback.
+    DB::table('activity_log')->insert($releasedEntry('previous release', $userId, null));
+    activity()->causedBy(User::query()->findOrFail($userId))->performedOn(Organisation::query()->firstOrFail())->log('this release');
+
+    useSharedLockStore();
+    expect(Artisan::call('audit:check'))->toBe(0, Artisan::output());
+    $this->travel(10)->minutes();
+    expect(Artisan::call('audit:seal'))->toBe(0, Artisan::output())
+        ->and(Artisan::call('audit:verify'))->toBe(0, Artisan::output());
+
+    $entries = DB::table('activity_log')->get();
+    expect($entries->whereNull('content_hash'))->toBeEmpty()
+        ->and($entries->pluck('public_id')->unique())->toHaveCount($entries->count())
+        ->and($entries->pluck('chain_key')->unique()->all())->toBe([Organisation::DEFAULT_ID])
+        ->and($entries->whereNotNull('causer_id')->every(fn (stdClass $entry): bool => $entry->causer_ref === (string) $entry->causer_id))->toBeTrue()
+        ->and($entries->firstWhere('description', 'previous release')->schema_version)->toEqual(0)
+        ->and($entries->firstWhere('description', 'this release')->subject_ref)->toBe(Organisation::DEFAULT_ID);
+});
+
+test('upgrading v1.5.14 ends the remember-me cookies of SSO users and changes nothing else about them', function (): void {
+    ReleaseSchema::migrateFresh('v1.5.14');
+    useUtcSession();
+
+    DB::table('settings')->insert([
+        'scope' => 'project', 'group' => 'project', 'key' => 'oidc_issuer', 'value' => json_encode('https://idp.example.test'),
+    ]);
+    $columns = ['first_name', 'email', 'password', 'remember_token', 'oidc_sub', 'updated_at'];
+    $releasedUser = fn (string $name, ?string $subject): array => [
+        'first_name' => $name, 'email' => "{$name}@example.test", 'password' => "hash-{$name}",
+        'remember_token' => "token-{$name}", 'oidc_sub' => $subject, 'updated_at' => '2025-08-03 15:00:00',
+    ];
+    // The import skips a subject with surrounding whitespace, but its user signed in through SSO too.
+    DB::table('users')->insert([$releasedUser('sso', 'sub-1'), $releasedUser('skipped', ' sub-2'), $releasedUser('password', null), $releasedUser('blank', '')]);
+    $before = DB::table('users')->orderBy('id')->get($columns);
+
+    expect(Artisan::call('migrate', ['--force' => true]))->toBe(0, Artisan::output());
+    useUtcSession();
+
+    $expected = $before->map(function (stdClass $user): stdClass {
+        $user->remember_token = in_array($user->first_name, ['sso', 'skipped'], true) ? null : $user->remember_token;
+
+        return $user;
+    });
+    expect(DB::table('users')->orderBy('id')->get($columns)->toArray())->toEqual($expected->toArray())
+        ->and(DB::table('user_identities')->pluck('subject')->all())->toBe(['sub-1']);
+});
+
+test('the audit and account date migrations let others read and write between their steps', function (): void {
+    $databasePath = null;
+
+    if (DB::getDriverName() === 'sqlite') {
+        // Two connections need a file.
+        $databasePath = tempnam(sys_get_temp_dir(), 'externa-upgrade-');
+        config(['database.connections.'.DB::getDefaultConnection().'.database' => $databasePath]);
+        DB::purge();
+    }
+
+    config(['database.connections.traffic' => config('database.connections.'.DB::getDefaultConnection())]);
+    $isRunning = false;
+
+    try {
+        ReleaseSchema::migrateFresh('v1.5.12');
+        $steps = ['2026_12_23_100000_adopt_audit_activity_log_schema', '2026_12_23_110000_add_identifier_dates_to_users'];
+        $userId = DB::table('users')->insertGetId(['first_name' => 'Editor', 'email' => 'editor@example.test', 'password' => 'unused']);
+        $entry = ['log_name' => 'default', 'description' => 'before', 'causer_type' => User::class, 'causer_id' => $userId, 'created_at' => '2025-08-03 15:00:00', 'updated_at' => '2025-08-03 15:00:00'];
+        DB::table('activity_log')->insert(array_fill(0, 20, $entry));
+
+        $traffic = DB::connection('traffic');
+        match (DB::getDriverName()) {
+            'pgsql' => $traffic->statement("set lock_timeout = '250ms'"),
+            'sqlite' => $traffic->statement('pragma busy_timeout = 250'),
+            default => $traffic->unprepared('set session lock_wait_timeout = 1; set session innodb_lock_wait_timeout = 1'),
+        };
+        $visits = 0;
+        $apiKeyId = (string) Str::uuid7();
+        $foundColumns = Schema::getColumnListing('activity_log');
+        // What a 1.5 process does meanwhile. A lock held past its statement makes this throw.
+        DB::listen(function (QueryExecuted $query) use ($traffic, $entry, $userId, $apiKeyId, &$foundColumns, &$visits, &$isRunning): void {
+            // The triggers of the accounts are replaced in one short transaction. A whole migration in one leaves too few visits.
+            if (! $isRunning || $query->connectionName === 'traffic' || $query->connection->transactionLevel() > 0) {
+                return;
+            }
+
+            $traffic->table('activity_log')->max('id');
+            $traffic->table('activity_log')->insert([...$entry, 'description' => 'traffic']);
+            // A 1.6 process writes the columns it finds. This one looked before the last step, the next one now.
+            $currentEntry = [
+                ...$entry, 'description' => 'current traffic', 'public_id' => (string) Str::uuid7(), 'organisation_id' => Organisation::DEFAULT_ID,
+                'chain_key' => Organisation::DEFAULT_ID, 'causer_ref' => (string) $userId, 'schema_version' => 2, 'api_key_id' => $apiKeyId,
+            ];
+            $traffic->table('activity_log')->insert(array_intersect_key($currentEntry, array_flip($foundColumns)));
+            $foundColumns = $traffic->getSchemaBuilder()->getColumnListing('activity_log');
+            $traffic->table('activity_log')->insert(array_intersect_key([...$currentEntry, 'public_id' => (string) Str::uuid7()], array_flip($foundColumns)));
+            $traffic->table('users')->where('id', $userId)->update(['last_login_ip' => '192.0.2.'.(++$visits % 250)]);
+        });
+        Event::listen(MigrationStarted::class, function (MigrationStarted $event) use ($steps, &$isRunning): void {
+            $isRunning = in_array($event->name, $steps, true);
+        });
+        Event::listen(MigrationEnded::class, function () use (&$isRunning): void {
+            $isRunning = false;
+        });
+        expect(Artisan::call('migrate', ['--force' => true]))->toBe(0, Artisan::output());
+
+        useSharedLockStore();
+        expect(Artisan::call('audit:check'))->toBe(0, Artisan::output())
+            ->and($visits)->toBeGreaterThan(50)
+            ->and(DB::table('activity_log')->where('description', 'traffic')->count())->toBe($visits)
+            ->and(DB::table('activity_log')->where('description', 'current traffic')->count())->toBe(2 * $visits)
+            ->and(DB::table('activity_log')->whereNull('public_id')->orWhereNull('chain_key')->count())->toBe(0)
+            ->and(DB::table('activity_log')->distinct()->pluck('chain_key')->all())->toBe([Organisation::DEFAULT_ID])
+            // An erasure looks these entries up by the columns of their owners.
+            ->and(DB::table('activity_log')->where('description', 'current traffic')->where('schema_version', 2)->whereNull('api_key_id')->count())->toBe(0)
+            ->and(DB::table('activity_log')->where('description', 'current traffic')->where('schema_version', 2)->count())->toBeGreaterThan(50)
+            ->and(DB::table('activity_log')->whereNotNull('causer_id')->whereNull('causer_ref')->count())->toBe(0)
+            ->and(DB::table('users')->where('id', $userId)->value('email_set_at'))->not->toBeNull();
+    } finally {
+        $isRunning = false;
+        DB::purge('traffic');
+
+        if ($databasePath !== null) {
+            unlink($databasePath);
         }
     }
 });
@@ -481,7 +648,7 @@ test('super-admin group upgrades preserve released permissions and archive compe
     $principalsSchema->assertConstraints();
     expect(Artisan::call('access:check'))->toBe(0, Artisan::output());
 
-    $importedKey = app(ApiKeyAuthenticatorService::class)->findByToken($secret['plain']);
+    $importedKey = app(ApiKeyAuthenticatorService::class)->findByToken($secret['plain'], '127.0.0.1');
     expect($importedKey->id)->toBe($legacyKeyId)
         ->and($importedKey->key_hash)->toBe($releasedKey['key_hash'])
         ->and($importedKey->key_prefix)->toBe($releasedKey['key_prefix'])
@@ -496,6 +663,12 @@ test('super-admin group upgrades preserve released permissions and archive compe
         ->toBe(['content', 'read', 'transform']);
     expect(DB::table('collections_items_values')->orderBy('id')->get()->all())->toEqual($originalValues)
         ->and(DB::table('collection_permissions')->where('id', $legacyCollectionGrantId)->exists())->toBeTrue();
+
+    if (DB::getDriverName() === 'mysql') {
+        // Refresh statistics after importing the fixture's grants. Stale estimates can
+        // lead MySQL to expand the nested field-permission queries into large semijoins.
+        DB::selectFromWriteConnection('ANALYZE TABLE resource_grants');
+    }
 
     $collection = Collection::query()->findOrFail($collectionId);
     $scope = new ResourceScopeData('collection', $collection->public_id);
@@ -629,4 +802,160 @@ test('super-admin group upgrades preserve released permissions and archive compe
 
     Schema::table('user_groups', fn ($table) => $table->dropUnique('user_groups_name_unique'));
     (new AssertsGroupTablesSchema(DB::connection(), Organisation::DEFAULT_ID))->assertShape();
+});
+
+test('upgrading v1.5.10 keeps an mcp:read-only key admitted to MCP with exactly its released denials', function (): void {
+    $releaseTree = sys_get_temp_dir().'/externa-release-'.bin2hex(random_bytes(4));
+    File::ensureDirectoryExists($releaseTree);
+
+    try {
+        Process::path(base_path())
+            ->run('git archive v1.5.10 database/migrations | tar -x -C '.escapeshellarg($releaseTree))
+            ->throw();
+        expect(Artisan::call('migrate:fresh', [
+            '--path' => $releaseTree.'/database/migrations', '--realpath' => true, '--force' => true,
+        ]))->toBe(0, Artisan::output());
+
+        $roleId = DB::table('roles')->insertGetId(['name' => 'Desk assistant', 'guard_name' => 'web']);
+        $ownerId = DB::table('users')->insertGetId([
+            'first_name' => 'Desk editor', 'email' => 'desk-editor@example.test',
+            'password' => 'unused', 'email_verified_at' => now(),
+        ]);
+        DB::table('model_has_roles')->insert(['role_id' => $roleId, 'model_id' => $ownerId, 'model_type' => (new User)->getMorphClass()]);
+
+        foreach ([PermissionEnum::CanUseAi->value, PermissionEnum::CanShowCollections->value, PermissionEnum::CanEditCollections->value] as $name) {
+            DB::table('role_has_permissions')->insert([
+                'role_id' => $roleId,
+                'permission_id' => DB::table('permissions')->insertGetId(['name' => $name, 'guard_name' => 'web']),
+            ]);
+        }
+
+        $collectionId = DB::table('collections')->insertGetId(['name' => 'Desk', 'slug' => 'desk']);
+        $titleField = DB::table('collections_fields')->insertGetId(['collection_id' => $collectionId, 'name' => 'title', 'type' => FieldTypeEnum::String->value]);
+        $itemId = DB::table('collections_items')->insertGetId(['collection_id' => $collectionId]);
+        DB::table('collections_items_values')->insert(['item_id' => $itemId, 'field_id' => $titleField, 'value' => json_encode('Released copy', JSON_THROW_ON_ERROR)]);
+
+        foreach (['read', 'create', 'update'] as $action) {
+            DB::table('collection_permissions')->insert(['role_id' => $roleId, 'collection_id' => $collectionId, 'action' => $action, 'allowed' => true]);
+        }
+
+        $secret = ApiKey::generateSecret();
+        $keyUuid = (string) Str::uuid();
+        $keyId = DB::table('api_keys')->insertGetId([
+            'uuid' => $keyUuid, 'name' => 'Desk assistant', 'key_prefix' => $secret['prefix'],
+            'key_hash' => $secret['hash'], 'role_id' => $roleId, 'owner_id' => $ownerId,
+            'scopes' => json_encode(['mcp:read'], JSON_THROW_ON_ERROR),
+        ]);
+
+        expect(Artisan::call('migrate', ['--force' => true]))->toBe(0, Artisan::output());
+    } finally {
+        File::deleteDirectory($releaseTree);
+    }
+
+    config(['ai.mcp.enabled' => true, 'ai.mcp.write_enabled' => true, 'ai.tools.enabled' => true,
+        'ai.tools.write_enabled' => true, 'ai.tools.write_allow' => ['ManageCollectionItems']]);
+    $mcp = fn (string $tool, array $arguments) => $this->postJson('/mcp', [
+        'jsonrpc' => '2.0', 'id' => 1, 'method' => 'tools/call',
+        'params' => ['name' => $tool, 'arguments' => $arguments, '_meta' => [
+            'io.modelcontextprotocol/protocolVersion' => '2026-07-28',
+            'io.modelcontextprotocol/clientCapabilities' => new stdClass,
+            'io.modelcontextprotocol/clientInfo' => ['name' => 'Upgrade rehearsal', 'version' => '1.0.0'],
+        ]],
+    ], [
+        'Authorization' => 'Bearer '.$secret['plain'], 'Accept' => 'application/json, text/event-stream',
+        'MCP-Protocol-Version' => '2026-07-28', 'Mcp-Method' => 'tools/call', 'Mcp-Name' => $tool,
+    ])->json() ?? [];
+
+    // 1.5.10 admitted the key, then refused each item action for lack of a resource scope.
+    $listed = $mcp('list_collections', []);
+    $read = $mcp('get_item', ['item_id' => $itemId]);
+    $write = $mcp('create_item', ['collection_id' => $collectionId, 'data_json' => '{"title":"New"}']);
+    $key = DB::table('api_keys')->where('id', $keyId)->first();
+
+    expect($key->scopes)->toBe('["mcp:read"]')
+        ->and((bool) $key->is_legacy_mcp_only)->toBeTrue()
+        ->and($key->ceiling_principal_id)->not->toBeNull()
+        ->and(DB::table('resource_grants')->where('source_public_id', $keyUuid)->count())->toBe(0)
+        ->and($listed)->toHaveKey('jsonrpc')
+        ->and(($read['result']['isError'] ?? false) || isset($read['error']))->toBeTrue()
+        ->and(json_encode($read))->not->toContain('Released copy')
+        ->and(($write['result']['isError'] ?? false) || isset($write['error']))->toBeTrue()
+        ->and(DB::table('collections_items')->count())->toBe(1);
+
+    $this->getJson('/api/v1/collections/desk/items', ['Authorization' => 'Bearer '.$secret['plain']])
+        ->assertForbidden()->assertJsonPath('scope', 'collections:read');
+});
+
+/**
+ * 114004 turns the group TIMESTAMP columns into DATETIME read in UTC: seed and snapshot in UTC
+ * too, or a MySQL server in another time zone reports the same instants as rewritten.
+ */
+function useUtcSession(): void
+{
+    if (in_array(DB::getDriverName(), ['mysql', 'mariadb'], true)) {
+        DB::statement("SET time_zone = '+00:00'");
+    }
+}
+
+/**
+ * Tables, columns, indexes and foreign keys by content (index and constraint names left out),
+ * with the order columns were added in left out too: an upgrade appends where a fresh install
+ * declares in place.
+ *
+ * @return array<string, mixed>
+ */
+function schemaShape(): array
+{
+    $shape = [];
+
+    foreach (Schema::getTableListing(Schema::getCurrentSchemaListing(), schemaQualified: false) as $table) {
+        $shape[$table] = [
+            'columns' => collect(Schema::getColumns($table))
+                ->mapWithKeys(fn (array $column): array => [$column['name'] => [$column['type'], $column['nullable'], $column['default'], $column['auto_increment']]])
+                ->sortKeys()
+                ->all(),
+            'indexes' => collect(Schema::getIndexes($table))
+                ->map(fn (array $index): string => ($index['primary'] ? 'primary' : ($index['unique'] ? 'unique' : 'index')).'('.implode(',', $index['columns']).')')
+                ->sort()
+                ->values()
+                ->all(),
+            'foreignKeys' => collect(Schema::getForeignKeys($table))
+                ->map(fn (array $key): string => implode(',', $key['columns']).'->'.$key['foreign_table'].'('.implode(',', $key['foreign_columns']).') '.$key['on_delete'].' '.$key['on_update'])
+                ->sort()
+                ->values()
+                ->all(),
+        ];
+    }
+
+    ksort($shape);
+
+    return [
+        'tables' => $shape,
+        'views' => collect(Schema::getViews(Schema::getCurrentSchemaListing()))->pluck('name')->sort()->values()->all(),
+    ];
+}
+
+/**
+ * Runs one migrate command as managed MySQL (Laravel Cloud) would, which refuses keyless tables
+ * (error 3750). The session is reset after: the connection outlives the test, and the release
+ * migrations create keyless tables.
+ *
+ * @param  array<string, mixed>  $options
+ */
+function migrateRequiringPrimaryKeys(string $command, array $options): void
+{
+    ReleaseSchema::requiringPrimaryKeys(
+        fn () => expect(Artisan::call($command, [...$options, '--force' => true]))->toBe(0, Artisan::output()),
+    );
+}
+
+test('a fresh install and an upgraded install of the last release end with the same schema', function () {
+    ReleaseSchema::migrateFresh(ReleaseSchema::lastTag());
+
+    migrateRequiringPrimaryKeys('migrate', []);
+    $upgradedShape = schemaShape();
+
+    migrateRequiringPrimaryKeys('migrate:fresh', ['--drop-views' => true]);
+
+    expect($upgradedShape)->toBe(schemaShape());
 });

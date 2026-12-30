@@ -54,8 +54,8 @@ describe('qiick fleet conformance', function () use ($catalog, $knownIds): void 
         $basePath = base_path();
 
         $this->conformanceHooks = ConformanceHooks::fromBasePath($basePath);
-        $this->conformanceGate = DivergenceGate::fromBasePath($basePath, $knownIds);
         $this->conformanceSchema = new SchemaInspector();
+        $this->conformanceGate = DivergenceGate::fromBasePath($basePath, $knownIds, driver: $this->conformanceSchema->driver());
         $this->conformanceRunner = new ConformanceRunner(
             $basePath,
             $this->conformanceHooks,

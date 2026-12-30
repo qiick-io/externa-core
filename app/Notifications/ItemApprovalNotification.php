@@ -3,14 +3,17 @@
 namespace App\Notifications;
 
 use App\Notifications\Concerns\BroadcastsWithDatabaseTrait;
+use Illuminate\Bus\Queueable;
+use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\Notification;
 
 /**
  * In-app notice for editorial approval transitions (submit / approve / reject).
  */
-class ItemApprovalNotification extends Notification
+class ItemApprovalNotification extends Notification implements ShouldQueue
 {
     use BroadcastsWithDatabaseTrait;
+    use Queueable;
 
     public function __construct(
         public readonly string $action,
@@ -19,6 +22,7 @@ class ItemApprovalNotification extends Notification
         public readonly int $itemId,
         public readonly string $actorName,
         public readonly ?string $rejectionNote = null,
+        public readonly ?string $actorPublicId = null,
     ) {}
 
     /**
@@ -71,6 +75,8 @@ class ItemApprovalNotification extends Notification
             'collection_id' => $this->collectionId,
             'item_id' => $this->itemId,
             'rejection_note' => $this->rejectionNote,
+            // Lets an account erasure find what the person caused. A job queued by an earlier release has none.
+            'actor_public_id' => $this->actorPublicId ?? null,
             'url' => '/collections/'.$this->collectionId.'/items/'.$this->itemId.'?version=draft',
         ];
     }

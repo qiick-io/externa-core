@@ -1,5 +1,6 @@
 import { usePage } from '@inertiajs/react';
 import {
+    ImageUp,
     Download,
     FolderOpen,
     Link2,
@@ -567,17 +568,19 @@ export function FileFieldInput({
                             <ItemActions className="shrink-0 gap-1">
                                 <Button
                                     type="button"
-                                    variant="outline"
+                                    variant="primary-outline"
                                     disabled={!preview}
                                     onClick={() => setDetailOpen(true)}
                                 >
+                                    <Pencil aria-hidden="true" />
                                     {t('collections.fileField.editItem')}
                                 </Button>
                                 <Button
                                     type="button"
-                                    variant="outline"
+                                    variant="primary-outline"
                                     onClick={() => setPickerOpen(true)}
                                 >
+                                    <ImageUp aria-hidden="true" />
                                     {t('collections.fileField.replace')}
                                 </Button>
                                 <Button

@@ -147,8 +147,8 @@ final class PublicApiResponseCacheService
 
     public function itemsKey(string $slug, int $version, string $hash): string
     {
-        // Discard cached payloads that predate typed role conditions.
-        return "public.api.v1.items.{$slug}.v{$version}.rules3.{$hash}";
+        // Keep pages from the previous tie order out of the new pagination sequence.
+        return "public.api.v1.items.{$slug}.v{$version}.rules3.stable-order.{$hash}";
     }
 
     public function itemKey(string $slug, int|string $id, int $version, string $hash): string

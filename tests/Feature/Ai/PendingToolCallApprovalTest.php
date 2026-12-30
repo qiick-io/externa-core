@@ -3,9 +3,13 @@
 declare(strict_types=1);
 
 use App\Data\Ai\AiToolExecutionResultData;
+use App\Enums\CollectionPermissionActionEnum;
 use App\Enums\PendingToolCallStatusEnum;
 use App\Enums\PermissionEnum;
+use App\Models\Activity;
+use App\Models\Collection;
 use App\Models\PendingToolCall;
+use App\Models\Role;
 use App\Models\User;
 use App\Services\Ai\AiToolApprovalService;
 use App\Services\Ai\AiToolExecutorService;
@@ -13,11 +17,11 @@ use Database\Seeders\PermissionSeeder;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
-use Spatie\Activitylog\Models\Activity;
 
 uses(RefreshDatabase::class);
 
 beforeEach(function (): void {
+    $this->confirmSensitiveRequests();
     $this->seed(PermissionSeeder::class);
     $this->withoutVite();
     config([
@@ -31,7 +35,7 @@ beforeEach(function (): void {
     ]);
 });
 
-it('lists pending MCP tool calls for AI users and redacts arguments in the payload', function (): void {
+it('lists pending MCP tool calls with only declared arguments, also for rows an older process parked', function (): void {
     $user = grantAiPermissions(User::factory()->create(), [
         PermissionEnum::CanUseAi->value,
         ...allCollectionPermissions(),
@@ -54,11 +58,12 @@ it('lists pending MCP tool calls for AI users and redacts arguments in the paylo
             ->component('admin/pending-tool-calls/index')
             ->has('pending', 1)
             ->where('pending.0.tool', 'ManageCollections')
-            ->where('pending.0.arguments.password', '[redacted]')
+            ->missing('pending.0.arguments.password')
+            ->where('pending.0.arguments.undeclared_arguments_removed', true)
             ->where('pending.0.arguments.name', 'Demo'));
 });
 
-it('approves a pending call through the admin action when the approver has permission', function (): void {
+it('marks an approved call the tool refuses as failed and shows the refusal, not success', function (): void {
     $actor = grantAiPermissions(User::factory()->create(), [
         PermissionEnum::CanUseAi->value,
         ...allCollectionPermissions(),
@@ -77,11 +82,14 @@ it('approves a pending call through the admin action when the approver has permi
 
     $pending = PendingToolCall::query()->where('uuid', $pendingOutcome->pendingId)->firstOrFail();
 
+    // The key's own role holds no permissions (#441), so the tool refuses the approved call.
     $this->actingAs($approver)
         ->post(route('pending-tool-calls.approve', $pending))
-        ->assertRedirect();
+        ->assertRedirect()
+        ->assertSessionHas('error', 'Error: The API key role lacks the can-create-collections permission.');
 
-    expect($pending->refresh()->status)->toBe(PendingToolCallStatusEnum::Executed);
+    expect($pending->refresh()->status)->toBe(PendingToolCallStatusEnum::Failed)
+        ->and($pending->result)->toBe('Error: The API key role lacks the can-create-collections permission.');
 });
 
 it('rejects a pending call without executing it', function (): void {
@@ -143,6 +151,24 @@ it('refuses approval when the approver lacks the tool permission', function (): 
         ->assertSessionHas('error');
 
     expect($pending->refresh()->status)->toBe(PendingToolCallStatusEnum::Pending);
+});
+
+it('lists a users own pending tool calls when they cannot approve other calls', function (): void {
+    $viewer = grantAiPermissions(User::factory()->create(), [PermissionEnum::CanUseAi->value]);
+    $ownCall = PendingToolCall::factory()->create([
+        'tool' => 'ManageCollections',
+        'arguments' => ['action' => 'list'],
+        'requested_by' => $viewer->id,
+    ]);
+    PendingToolCall::factory()->create([
+        'tool' => 'ManageCollections',
+        'arguments' => ['action' => 'list'],
+    ]);
+
+    $this->actingAs($viewer)
+        ->get(route('pending-tool-calls.index'))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page->has('pending', 1)->where('pending.0.id', $ownCall->id));
 });
 
 it('expires overdue pending calls via the approval service', function (): void {
@@ -275,4 +301,79 @@ it('lets the requester withdraw their own call', function (): void {
         ->assertSessionHas('success');
 
     expect($pending->refresh()->status)->toBe(PendingToolCallStatusEnum::Rejected);
+});
+
+it('parks an MCP call with only declared arguments and audits no dropped value', function (): void {
+    $actor = grantAiPermissions(User::factory()->create(), [PermissionEnum::CanUseAi->value, ...allCollectionPermissions()]);
+    $execute = fn (array $arguments): AiToolExecutionResultData => asMcpApiKey($actor, fn (): AiToolExecutionResultData => app(AiToolExecutorService::class)->execute(
+        'ManageCollections',
+        $arguments,
+        $actor,
+        ['surface' => 'mcp'],
+    ));
+
+    $parked = $execute(['action' => 'create', 'name' => 'Parked', 'tok_mcp_secret_41' => 'mcp-secret-41']);
+    $refused = $execute(['action' => 'create', 'name' => 'Refused', 'settings_json' => ['note' => 'mcp-secret-41']]);
+
+    expect($parked->status)->toBe('pending_approval')
+        ->and($refused->status)->toBe('invalid_args')
+        ->and(json_encode(PendingToolCall::query()->sole()->arguments))->not->toContain('mcp-secret-41')
+        ->and(Activity::query()->pluck('properties')->toJson())->not->toContain('mcp-secret-41');
+});
+
+it('fails an approved call that lost an argument instead of running it', function (array $arguments): void {
+    $approver = grantAiPermissions(User::factory()->create(), [PermissionEnum::CanUseAi->value, ...allCollectionPermissions()]);
+    $pending = PendingToolCall::factory()->create(['tool' => 'ManageCollections', 'arguments' => $arguments, 'requested_by' => $approver->id]);
+
+    $this->actingAs($approver)
+        ->post(route('pending-tool-calls.approve', $pending))
+        ->assertRedirect()
+        ->assertSessionHas('error', 'This call lost arguments the tool does not accept, so it was not run. Ask for it again.');
+
+    expect($pending->refresh()->status)->toBe(PendingToolCallStatusEnum::Failed)
+        ->and(Collection::query()->where('name', 'Lost')->exists())->toBeFalse();
+})->with([
+    'marked when parked' => [['action' => 'create', 'name' => 'Lost', 'undeclared_arguments_removed' => true]],
+    'unfiltered row from an older process' => [['action' => 'create', 'name' => 'Lost', 'password' => 'x']],
+    'required argument of the wrong shape' => [['action' => ['create'], 'name' => 'Lost']],
+]);
+
+it('records no arguments when it refuses an unknown tool', function (bool $isEnabled, string $status): void {
+    config(['ai.tools.enabled' => $isEnabled]);
+    $actor = grantAiPermissions(User::factory()->create(), [PermissionEnum::CanUseAi->value]);
+
+    $outcome = app(AiToolExecutorService::class)->execute('NoSuchTool', ['tok_unknown' => 'unknown-tool-secret'], $actor, ['surface' => 'mcp']);
+
+    expect($outcome->status)->toBe($status)
+        ->and(Activity::query()->where('event', 'ai_tool')->exists())->toBeTrue()
+        ->and(Activity::query()->pluck('properties')->toJson())->not->toContain('unknown-tool-secret');
+})->with([
+    'not found' => [true, 'not_found'],
+    // The disabled branch passes the arguments on unfiltered; the logger drops them centrally.
+    'tools disabled' => [false, 'disabled'],
+]);
+
+it('only lists approvals for readable collections and fills the page after filtering', function (): void {
+    $viewer = grantAiPermissions(User::factory()->create(), [
+        PermissionEnum::CanUseAi->value, PermissionEnum::CanShowCollections->value,
+    ]);
+    $role = Role::factory()->create();
+    $viewer->assignRole($role);
+    $visible = Collection::factory()->create();
+    $hidden = Collection::factory()->create();
+    grantRoleActions($role, $visible, [CollectionPermissionActionEnum::Read]);
+
+    PendingToolCall::factory()->count(100)->create([
+        'tool' => 'ManageCollections',
+        'arguments' => ['action' => 'update', 'collection_id' => $hidden->id],
+        'expires_at' => now()->addMinutes(2),
+    ]);
+    $allowed = PendingToolCall::factory()->create([
+        'tool' => 'ManageCollections',
+        'arguments' => ['action' => 'update', 'collection_id' => $visible->id],
+        'expires_at' => now()->addMinutes(3),
+    ]);
+
+    $this->actingAs($viewer)->get(route('pending-tool-calls.index'))->assertOk()
+        ->assertInertia(fn ($page) => $page->has('pending', 1)->where('pending.0.id', $allowed->id));
 });

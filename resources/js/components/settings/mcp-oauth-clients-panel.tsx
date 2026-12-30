@@ -7,6 +7,7 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Field, FieldError, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
+import { examplePlaceholder } from '@/lib/example-placeholder';
 
 type OAuthClientRow = {
     id: string;
@@ -239,7 +240,7 @@ export function McpOAuthClientsPanel({
                                     event.target.value,
                                 )
                             }
-                            placeholder="claude.ai"
+                            placeholder={examplePlaceholder('claude.ai')}
                             autoComplete="off"
                         />
                         <FieldError>{blockHostForm.errors.host}</FieldError>

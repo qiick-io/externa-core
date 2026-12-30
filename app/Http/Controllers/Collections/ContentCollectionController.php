@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Collections;
 
 use App\Actions\Collections\CreateContentCollectionAction;
+use App\Database\StablePaginationScope;
 use App\Enums\CollectionPermissionActionEnum;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Collections\ListContentCollectionsRequest;
@@ -20,6 +21,7 @@ use App\Services\Collections\CollectionPacks\CollectionPackRegistryService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
+use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -63,6 +65,7 @@ class ContentCollectionController extends Controller
                 });
             })
             ->orderBy($sort, $direction)
+            ->tap(new StablePaginationScope($direction))
             ->get()
             ->filter(fn (Collection $collection): bool => $this->permissionEnforcer->isCollectionReadable(
                 $request,
@@ -136,13 +139,15 @@ class ContentCollectionController extends Controller
 
         $first = $collection->items()->with(['collection' => fn ($q) => $q->with(['fields' => fn ($fq) => $fq->ordered()])])->first();
         if ($first instanceof CollectionItem) {
-            $singletonRawData = $this->collectionItemValuesAssembler->assemble($first);
+            Gate::forUser($request->user())->authorize('view', [$first, $collection]);
+            $singletonRawData = $this->permissionEnforcer->stripData($request, $collection, $this->collectionItemValuesAssembler->assemble($first));
         }
 
         return Inertia::render('collections/collections/show', [
             'collection' => $collection,
             'singletonRawData' => $singletonRawData,
-            'relatedCollections' => $this->collectionItemOptionsService->collectionsForSelect(),
+            'singletonUpdatedAt' => $first?->updated_at?->toIso8601String(),
+            'relatedCollections' => $this->collectionItemOptionsService->collectionsForSelect($request),
             'fieldGrants' => $this->permissionEnforcer->fieldGrantsForForm($request, $collection),
         ]);
     }

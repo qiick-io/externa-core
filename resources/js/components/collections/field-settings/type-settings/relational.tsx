@@ -27,6 +27,10 @@ import {
     parseRelationFieldSettings,
 } from '@/lib/collection-field-types';
 import type { RelatedCollectionOption } from '@/lib/collection-field-types';
+import { examplePlaceholder } from '@/lib/example-placeholder';
+
+const FILTER_EXAMPLE = '{"status": "published"}';
+const SORT_FIELDS_EXAMPLE = '[{"name":"sort","type":"number"}]';
 
 function NamedSelectField({
     id,
@@ -281,7 +285,7 @@ export function RelationalSettings({
                             onChange={(event) =>
                                 onDisplayFieldChange(event.target.value)
                             }
-                            placeholder="title"
+                            placeholder={examplePlaceholder('title')}
                         />
                     </Field>
                 </div>
@@ -295,13 +299,14 @@ export function RelationalSettings({
                         id="display_template"
                         name="settings[display_template]"
                         defaultValue={relationSettings.displayTemplate}
-                        placeholder="{{title}} — #{{id}}"
+                        placeholder={examplePlaceholder('{{title}} — #{{id}}')}
                     />
                     <FieldDescription>
                         {t(
                             'collections.fieldSettings.relational.displayTemplateHint',
                             {
-                                placeholder: '{{field_name}}',
+                                placeholder:
+                                    examplePlaceholder('{{field_name}}'),
                             },
                         )}
                     </FieldDescription>
@@ -315,7 +320,7 @@ export function RelationalSettings({
                         name="settings[filter]"
                         className="min-h-18 font-mono"
                         defaultValue={relationSettings.filterJson}
-                        placeholder='{"status": "published"}'
+                        placeholder={examplePlaceholder(FILTER_EXAMPLE)}
                     />
                     <FieldDescription>
                         {t(
@@ -370,7 +375,9 @@ export function RelationalSettings({
                             name="settings[junction_fields]"
                             className="min-h-22 font-mono"
                             defaultValue={relationSettings.junctionFieldsJson}
-                            placeholder='[{"name":"sort","type":"number"}]'
+                            placeholder={examplePlaceholder(
+                                SORT_FIELDS_EXAMPLE,
+                            )}
                         />
                         <FieldDescription>
                             {t(

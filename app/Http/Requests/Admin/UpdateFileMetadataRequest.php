@@ -5,6 +5,7 @@ namespace App\Http\Requests\Admin;
 use App\Enums\FileAccessEnum;
 use App\Enums\PermissionEnum;
 use App\Http\Requests\Concerns\AuthorizesWithPermissionTrait;
+use App\Rules\SafeDownloadNameRule;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -35,7 +36,7 @@ class UpdateFileMetadataRequest extends FormRequest
             'title' => ['nullable', 'string', 'max:255'],
             'description' => ['nullable', 'string', 'max:5000'],
             'location' => ['nullable', 'string', 'max:255'],
-            'download_name' => ['nullable', 'string', 'max:255'],
+            'download_name' => ['nullable', 'string', 'max:255', new SafeDownloadNameRule],
             'focal_point_x' => ['nullable', 'numeric', 'between:-9999.999999,9999.999999'],
             'focal_point_y' => ['nullable', 'numeric', 'between:-9999.999999,9999.999999'],
             'translate_x' => ['nullable', 'numeric', 'between:-9999.999999,9999.999999'],

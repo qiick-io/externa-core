@@ -32,7 +32,7 @@ beforeEach(function (): void {
 });
 
 it('has no critical or serious axe issues in light and dark, and names the return host', function (string $mode): void {
-    $this->actingAs($this->user);
+    actAsBrowserUserForConfirmation($this, $this->user);
     $url = OAuth::authorizationUrl($this->clientId, OAuth::pkcePair()['challenge'], 'mcp:read collections:write');
 
     $page = $mode === 'dark' ? visit($url)->inDarkMode() : visit($url)->inLightMode();
@@ -46,18 +46,22 @@ it('has no critical or serious axe issues in light and dark, and names the retur
 })->with(['light', 'dark']);
 
 it('records only what the user left ticked', function (): void {
-    $this->actingAs($this->user);
+    actAsBrowserUserForConfirmation($this, $this->user);
     // The user replaces the default read scope with explicit collection write access.
     // No collections exist in this fixture, so the all-collections control is absent and
     // an empty collection choice is allowed.
-    $url = OAuth::authorizationUrl($this->clientId, OAuth::pkcePair()['challenge']);
+    $redirect = 'http://127.0.0.1:9/oauth-callback';
+    $client = OAuth::registerClient($this, $redirect);
+    $url = OAuth::authorizationUrl($client, OAuth::pkcePair()['challenge'], overrides: ['redirect_uri' => $redirect]);
 
-    visit($url)
+    $page = visit($url);
+    $page
         ->click('#scope-collections\:read')
         ->click('#scope-collections\:write')
-        ->click('[data-test="oauth-approve"]')
-        ->wait(1);
+        ->click('[data-test="oauth-approve"]');
+    confirmBrowserIdentity($page->page());
+    $page->wait(1);
 
-    expect(ApiKey::query()->where('oauth_client_id', $this->clientId)->sole()->scopes)
+    expect(ApiKey::query()->where('oauth_client_id', $client)->sole()->scopes)
         ->toBe(['collections:write']);
 });

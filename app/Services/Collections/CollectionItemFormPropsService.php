@@ -7,6 +7,7 @@ namespace App\Services\Collections;
 use App\Http\Requests\Collections\PreviewCollectionItemAsRoleRequest;
 use App\Http\Resources\Admin\ActivityLogResource;
 use App\Http\Resources\CollectionItemResource;
+use App\Models\Activity;
 use App\Models\Collection;
 use App\Models\CollectionItem;
 use App\Models\Role;
@@ -16,7 +17,6 @@ use App\Services\Api\UserRelationColumnService;
 use App\Services\Authorization\EffectivePermissionResolverService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
-use Spatie\Activitylog\Models\Activity;
 
 /**
  * Read side of the item editor: the `collections/items/form` page props for a new item
@@ -45,7 +45,7 @@ class CollectionItemFormPropsService
             'item' => null,
             'rawData' => [],
             'isNew' => true,
-            'relatedCollections' => $this->collectionItemOptionsService->collectionsForSelect(),
+            'relatedCollections' => $this->collectionItemOptionsService->collectionsForSelect($request),
             'fieldGrants' => $this->permissionEnforcer->fieldGrantsForForm($request, $collection),
             'previewRoles' => $this->previewRoles($request),
             'activityLogs' => null,
@@ -66,15 +66,14 @@ class CollectionItemFormPropsService
     public function editProps(Request $request, Collection $collection, CollectionItem $item, int $activityPerPage): array
     {
         $collection->load(['fields' => fn ($q) => $q->ordered()]);
-        $userSelect = app(UserRelationColumnService::class)->selectList();
         $item->load([
             'fieldValues',
-            'userCreated:'.$userSelect,
-            'userUpdated:'.$userSelect,
+            ...app(UserRelationColumnService::class)->eagerLoads('userCreated', 'userUpdated'),
             'collection.fields',
         ]);
 
-        $rawPublished = $this->collectionItemValuesAssembler->assemble($item);
+        // The page props reach the browser, so hidden fields leave here and not in the form.
+        $rawPublished = $this->permissionEnforcer->stripData($request, $collection, $this->collectionItemValuesAssembler->assemble($item));
         $version = $request->query('version', $collection->versioning ? 'draft' : 'published');
         if (! in_array($version, ['published', 'draft'], true)) {
             $version = 'published';
@@ -83,7 +82,7 @@ class CollectionItemFormPropsService
             $version = 'published';
         }
 
-        $draftData = is_array($item->draft_data) ? $item->draft_data : null;
+        $draftData = is_array($item->draft_data) ? $this->permissionEnforcer->stripData($request, $collection, $item->draft_data) : null;
         $rawData = ($version === 'draft' && $draftData !== null)
             ? $draftData
             : $rawPublished;
@@ -116,7 +115,7 @@ class CollectionItemFormPropsService
             'publishedData' => $rawPublished,
             'contentVersion' => $version,
             'isNew' => false,
-            'relatedCollections' => $this->collectionItemOptionsService->collectionsForSelect(),
+            'relatedCollections' => $this->collectionItemOptionsService->collectionsForSelect($request),
             'fieldGrants' => $this->permissionEnforcer->fieldGrantsForForm($request, $collection),
             'previewRoles' => $this->previewRoles($request),
             'activityLogs' => ActivityLogResource::collection($activityLogs),

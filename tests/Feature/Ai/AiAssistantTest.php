@@ -11,6 +11,7 @@ use App\Ai\Tools\ManageUsers;
 use App\Enums\FieldTypeEnum;
 use App\Enums\FileTypeEnum;
 use App\Enums\PermissionEnum;
+use App\Models\Activity;
 use App\Models\Collection;
 use App\Models\CollectionField;
 use App\Models\CollectionItem;
@@ -23,7 +24,6 @@ use Laravel\Ai\Enums\MessageStatus;
 use Laravel\Ai\Models\Conversation;
 use Laravel\Ai\Models\ConversationMessage;
 use Laravel\Ai\Tools\Request;
-use Spatie\Activitylog\Models\Activity;
 
 beforeEach(function () {
     // These tests exercise destructive and security actions, off by default since #766.
@@ -462,6 +462,7 @@ test('manage collections tool rejects invalid field type without throwing', func
 test('manage collection items tool updates and deletes with permission', function () {
     $user = grantAiPermissions(User::factory()->create(), [
         PermissionEnum::CanUseAi->value,
+        PermissionEnum::CanShowCollections->value,
         PermissionEnum::CanEditCollections->value,
         PermissionEnum::CanDeleteCollections->value,
     ]);
@@ -1158,7 +1159,6 @@ test('manage users tool denies create without CanCreateUsers', function () {
         'action' => 'create',
         'first_name' => 'Blocked',
         'email' => 'blocked.ai@example.com',
-        'password' => 'password',
     ]));
 
     expect($result)->toContain('Missing permission')
@@ -1178,7 +1178,6 @@ test('manage users tool creates user with CanCreateUsers', function () {
         'first_name' => 'Ai',
         'last_name' => 'Created',
         'email' => 'ai.created@example.com',
-        'password' => 'password',
     ]));
 
     expect($result)->toContain('"ok": true')

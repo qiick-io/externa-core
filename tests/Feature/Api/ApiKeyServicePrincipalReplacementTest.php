@@ -23,13 +23,13 @@ use Database\Seeders\PermissionSeeder;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Support\Facades\DB;
+use Qiick\Access\Contracts\PrincipalDirectoryContract;
 use Qiick\Access\Data\PerimeterRequestData;
 use Qiick\Access\Data\ResourceGrantData;
 use Qiick\Access\Data\ResourceScopeData;
 use Qiick\Access\Enums\GrantEffectEnum;
 use Qiick\Access\Enums\GrantSubjectEnum;
 use Qiick\Access\Principals\Principal;
-use Qiick\Access\Principals\PrincipalDirectory;
 use Qiick\Access\Resources\PerimeterEvaluatorService;
 use Qiick\Access\Resources\WriteResourceGrantAction;
 use Symfony\Component\HttpKernel\Exception\HttpException;
@@ -41,7 +41,7 @@ beforeEach(function (): void {
 it('confirms the row-loss report and replaces an immutable service principal without changing its credential', function (): void {
     $previousRoot = User::factory()->create()->assignRole(RoleEnum::SuperAdmin->value);
     $newRoot = User::factory()->create()->assignRole(RoleEnum::Admin->value);
-    $directory = app(PrincipalDirectory::class);
+    $directory = app(PrincipalDirectoryContract::class);
     $newRootPrincipal = $directory->forMember($newRoot, Organisation::DEFAULT_ID);
     $secret = ApiKey::generateSecret();
     $collection = Collection::factory()->create();
@@ -82,11 +82,11 @@ it('confirms the row-loss report and replaces an immutable service principal wit
         }
 
         $writeGrants->create(new ResourceGrantData(
-            GrantSubjectEnum::Role, $key->role_id, Organisation::DEFAULT_ID, ExternaResourceRegistryService::ITEMS,
+            GrantSubjectEnum::Role, $key->role->public_id, Organisation::DEFAULT_ID, ExternaResourceRegistryService::ITEMS,
             new ResourceScopeData('boundary'), 'read', GrantEffectEnum::Allow,
         ), isProvisioning: true);
         $writeGrants->create(new ResourceGrantData(
-            GrantSubjectEnum::Role, $adminRole->id, Organisation::DEFAULT_ID, ExternaResourceRegistryService::ITEMS,
+            GrantSubjectEnum::Role, $adminRole->public_id, Organisation::DEFAULT_ID, ExternaResourceRegistryService::ITEMS,
             new ResourceScopeData('collection', $retainedCollection->public_id), 'read', GrantEffectEnum::Allow,
         ), isProvisioning: true);
     });
@@ -95,7 +95,7 @@ it('confirms the row-loss report and replaces an immutable service principal wit
     $original = $key->ownerPrincipal()->firstOrFail();
     $ceiling = $key->ceilingPrincipal()->firstOrFail();
     $visibleRows = function () use ($secret, $item, $retainedItem): array {
-        $credential = app(ApiKeyAuthenticatorService::class)->findByToken($secret['plain']);
+        $credential = app(ApiKeyAuthenticatorService::class)->findByToken($secret['plain'], '127.0.0.1');
         request()->attributes->set('apiAccess', new ApiAccessData('api_key', $credential->role, $credential));
 
         try {
@@ -132,7 +132,7 @@ it('confirms the row-loss report and replaces an immutable service principal wit
 
     $change = $action->execute($previousRoot, $original->id, $newRoot->id, $firstPreview->confirmation);
     $replacement = Principal::query()->findOrFail($change->replacementPrincipalId);
-    $updatedKey = app(ApiKeyAuthenticatorService::class)->findByToken($secret['plain']);
+    $updatedKey = app(ApiKeyAuthenticatorService::class)->findByToken($secret['plain'], '127.0.0.1');
     $newCeiling = $updatedKey->ceilingPrincipal()->firstOrFail();
 
     expect($updatedKey->id)->toBe($key->id)
@@ -167,7 +167,8 @@ it('confirms the row-loss report and replaces an immutable service principal wit
 it('refuses a root with wider authority and retains the live principal and key ceiling', function (): void {
     $previousRoot = User::factory()->create()->assignRole(RoleEnum::Admin->value);
     $newRoot = User::factory()->create()->assignRole(RoleEnum::SuperAdmin->value);
-    $directory = app(PrincipalDirectory::class);
+    $administrator = User::factory()->create()->assignRole(RoleEnum::SuperAdmin->value);
+    $directory = app(PrincipalDirectoryContract::class);
     $rootPrincipal = $directory->forMember($previousRoot, Organisation::DEFAULT_ID);
     $directory->forMember($newRoot, Organisation::DEFAULT_ID);
     $original = $directory->createService('service', Organisation::DEFAULT_ID, 'Imported credentials', $rootPrincipal, metadata: [
@@ -180,12 +181,38 @@ it('refuses a root with wider authority and retains the live principal and key c
         'ceiling_principal_id' => $ceiling->id,
     ]);
 
-    expect(fn () => app(ReplaceApiKeyServicePrincipalAction::class)->execute($previousRoot, $original->id, $newRoot->id))
+    expect(fn () => app(ReplaceApiKeyServicePrincipalAction::class)->execute($administrator, $original->id, $newRoot->id))
         ->toThrow(HttpException::class, 'could widen a key’s access');
 
     expect($key->fresh()->owner_principal_id)->toBe($original->id)
         ->and($key->fresh()->ceiling_principal_id)->toBe($ceiling->id)
         ->and($directory->isActive($original->id))->toBeTrue()
+        ->and(DB::table('activity_log')->where('event', 'api_key_service_principal_replaced')->doesntExist())->toBeTrue();
+});
+
+it('rejects a confirmed replacement when a stored grant fails integrity verification', function (): void {
+    $previousRoot = User::factory()->create()->assignRole(RoleEnum::SuperAdmin->value);
+    $newRoot = User::factory()->create()->assignRole(RoleEnum::Admin->value);
+    $directory = app(PrincipalDirectoryContract::class);
+    $directory->forMember($newRoot, Organisation::DEFAULT_ID);
+    $key = ApiKey::factory()->withScopes(ApiKeyScopeEnum::FilesRead)->create(['organisation_id' => Organisation::DEFAULT_ID]);
+    expect(app(ImportOwnerlessApiKeysAction::class)->execute())->toBe(1);
+    $key->refresh();
+    $original = $key->ownerPrincipal()->firstOrFail();
+    $ceiling = $key->ceilingPrincipal()->firstOrFail();
+
+    $grant = DB::table('resource_grants')->where('principal_id', $ceiling->id)->first();
+    DB::table('resource_grants')->where('id', $grant->id)->update(['predicate_digest' => str_repeat('0', 64)]);
+
+    $action = app(ReplaceApiKeyServicePrincipalAction::class);
+    $preview = $action->execute($previousRoot, $original->id, $newRoot->id);
+
+    expect(fn () => $action->execute($previousRoot, $original->id, $newRoot->id, $preview->confirmation))
+        ->toThrow(HttpException::class, 'The key ceiling terms no longer match their grant.');
+    expect($key->fresh()->owner_principal_id)->toBe($original->id)
+        ->and($key->fresh()->ceiling_principal_id)->toBe($ceiling->id)
+        ->and($directory->isActive($original->id))->toBeTrue()
+        ->and($directory->isActive($ceiling->id))->toBeTrue()
         ->and(DB::table('activity_log')->where('event', 'api_key_service_principal_replaced')->doesntExist())->toBeTrue();
 });
 
@@ -206,7 +233,7 @@ it('imports each active ownerless key once with its own scope and role ceiling',
     expect($import->execute())->toBe(2)
         ->and($import->execute())->toBe(0);
 
-    $updatedKey = app(ApiKeyAuthenticatorService::class)->findByToken($secret['plain']);
+    $updatedKey = app(ApiKeyAuthenticatorService::class)->findByToken($secret['plain'], '127.0.0.1');
     $otherKey->refresh();
     $principal = $updatedKey->ownerPrincipal()->firstOrFail();
     expect($updatedKey->id)->toBe($key->id)

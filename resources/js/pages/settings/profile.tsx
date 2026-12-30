@@ -1,5 +1,6 @@
+import { FormValidationFocus } from '@/hooks/use-focus-first-invalid';
 import { Form, Head, Link, usePage } from '@inertiajs/react';
-import { CircleCheck } from 'lucide-react';
+import { Volume2, CircleCheck } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import NotificationPreferencesController from '@/actions/App/Http/Controllers/Settings/NotificationPreferencesController';
@@ -37,7 +38,7 @@ import {
     unlockNotificationSound,
 } from '@/lib/notification-sound';
 import { wayfinderInertiaFormProps } from '@/lib/wayfinder-form';
-import { edit } from '@/routes/profile';
+import { edit, exportMethod as exportPersonalData } from '@/routes/profile';
 import { send } from '@/routes/verification';
 import type { BreadcrumbItem } from '@/types';
 
@@ -95,12 +96,12 @@ function PersonalAppearance() {
  * User profile settings page.
  */
 export default function Profile({
-    mustVerifyEmail,
+    isEmailVerificationPending,
     status,
     notificationSounds,
     timezones,
 }: {
-    mustVerifyEmail: boolean;
+    isEmailVerificationPending: boolean;
     status?: string;
     notificationSounds: NotificationSounds;
     timezones: string[];
@@ -129,6 +130,7 @@ export default function Profile({
     ]);
 
     const breadcrumbs: BreadcrumbItem[] = [
+        { title: t('settings.layout.title'), href: edit() },
         {
             title: t('settings.profile.breadcrumb'),
             href: edit(),
@@ -142,8 +144,6 @@ export default function Profile({
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
             <Head title={t('settings.profile.head')} />
-
-            <h1 className="sr-only">{t('settings.profile.head')}</h1>
 
             <SettingsLayout>
                 <div className="space-y-12">
@@ -180,6 +180,11 @@ export default function Profile({
                         >
                             {({ processing, recentlySuccessful, errors }) => (
                                 <>
+                                    <FormValidationFocus
+                                        summary={t('a11y.fixHighlightedFields')}
+                                        errors={errors}
+                                        isProcessing={processing}
+                                    />
                                     <FieldGroup className="gap-6">
                                         <Field
                                             data-invalid={
@@ -285,11 +290,16 @@ export default function Profile({
                                                 }
                                                 aria-describedby={
                                                     errors.email
-                                                        ? 'email-error'
-                                                        : undefined
+                                                        ? 'email-change-warning email-error'
+                                                        : 'email-change-warning'
                                                 }
                                             />
 
+                                            <FieldDescription id="email-change-warning">
+                                                {t(
+                                                    'settings.profile.emailChangeWarning',
+                                                )}
+                                            </FieldDescription>
                                             <FieldError id="email-error">
                                                 {errors.email}
                                             </FieldError>
@@ -358,41 +368,40 @@ export default function Profile({
                                         />
                                     </FieldGroup>
 
-                                    {mustVerifyEmail &&
-                                        user.email_verified_at === null && (
-                                            <div>
-                                                <p className="-mt-4 text-sm text-muted-foreground">
+                                    {isEmailVerificationPending && (
+                                        <div>
+                                            <p className="-mt-4 text-sm text-muted-foreground">
+                                                {t(
+                                                    'settings.profile.unverified',
+                                                )}{' '}
+                                                <Link
+                                                    href={send()}
+                                                    as="button"
+                                                    className="text-foreground underline decoration-muted-foreground underline-offset-4 transition-colors duration-300 ease-out hover:decoration-current!"
+                                                >
                                                     {t(
-                                                        'settings.profile.unverified',
-                                                    )}{' '}
-                                                    <Link
-                                                        href={send()}
-                                                        as="button"
-                                                        className="text-foreground underline decoration-muted-foreground underline-offset-4 transition-colors duration-300 ease-out hover:decoration-current!"
-                                                    >
-                                                        {t(
-                                                            'settings.profile.resend',
-                                                        )}
-                                                    </Link>
-                                                </p>
+                                                        'settings.profile.resend',
+                                                    )}
+                                                </Link>
+                                            </p>
 
-                                                {status ===
-                                                    'verification-link-sent' && (
-                                                    <Alert
-                                                        variant="success"
-                                                        role="status"
-                                                        className="mt-2"
-                                                    >
-                                                        <CircleCheck />
-                                                        <AlertTitle className="line-clamp-none">
-                                                            {t(
-                                                                'settings.profile.linkSent',
-                                                            )}
-                                                        </AlertTitle>
-                                                    </Alert>
-                                                )}
-                                            </div>
-                                        )}
+                                            {status ===
+                                                'verification-link-sent' && (
+                                                <Alert
+                                                    variant="success"
+                                                    role="status"
+                                                    className="mt-2"
+                                                >
+                                                    <CircleCheck />
+                                                    <AlertTitle className="line-clamp-none">
+                                                        {t(
+                                                            'settings.profile.linkSent',
+                                                        )}
+                                                    </AlertTitle>
+                                                </Alert>
+                                            )}
+                                        </div>
+                                    )}
 
                                     <SettingsFormActions
                                         processing={processing}
@@ -430,6 +439,11 @@ export default function Profile({
                         >
                             {({ processing, recentlySuccessful, errors }) => (
                                 <>
+                                    <FormValidationFocus
+                                        summary={t('a11y.fixHighlightedFields')}
+                                        errors={errors}
+                                        isProcessing={processing}
+                                    />
                                     <input
                                         type="hidden"
                                         name="sound_chat_enabled"
@@ -562,12 +576,13 @@ export default function Profile({
                                     <div>
                                         <Button
                                             type="button"
-                                            variant="outline"
+                                            variant="primary-outline"
                                             data-test="notification-sounds-test"
                                             onClick={() => {
                                                 playTestSound();
                                             }}
                                         >
+                                            <Volume2 aria-hidden="true" />
                                             {t(
                                                 'settings.notificationSounds.test',
                                             )}
@@ -585,6 +600,12 @@ export default function Profile({
                     </div>
 
                     <Separator />
+
+                    <Button variant="outline" asChild>
+                        <a href={exportPersonalData.url()}>
+                            {t('settings.profile.downloadPersonalData')}
+                        </a>
+                    </Button>
 
                     <DeleteUser />
                 </div>

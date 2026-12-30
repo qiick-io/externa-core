@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Http\Requests\Settings;
 
 use App\Enums\FileTypeEnum;
@@ -7,6 +9,7 @@ use App\Enums\PermissionEnum;
 use App\Enums\ThemePresetEnum;
 use App\Models\File;
 use App\Services\Authorization\EffectivePermissionResolverService;
+use App\Services\Settings\ProjectAppearanceService;
 use App\Services\Settings\SettingsRepositoryService;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
@@ -47,26 +50,35 @@ class UpdateAppearanceSettingsRequest extends FormRequest
     }
 
     /**
-     * Normalize empty strings to null and ensure file ids point at files (not folders).
+     * Validate newly selected branding files and let existing IDs round-trip through the form.
      */
     public function withValidator(Validator $validator): void
     {
         $validator->after(function (Validator $validator): void {
+            $current = app(ProjectAppearanceService::class)->raw();
+
             foreach ([
-                'project_logo_id',
-                'project_logo_dark_id',
-                'public_favicon_id',
-            ] as $field) {
+                'project_logo_id' => 'project_logo',
+                'project_logo_dark_id' => 'project_logo_dark',
+                'public_favicon_id' => 'public_favicon',
+            ] as $field => $setting) {
                 $id = $this->input($field);
 
-                if ($id === null || $id === '') {
+                if ($id === null || $id === '' || $validator->errors()->has($field)) {
                     continue;
                 }
 
-                $file = File::query()->find($id);
+                $file = File::query()->find($this->integer($field));
 
                 if ($file === null || $file->type !== FileTypeEnum::File) {
-                    $validator->errors()->add($field, 'The selected file is invalid.');
+                    $validator->errors()->add($field, __('The selected file is invalid.'));
+
+                    continue;
+                }
+
+                // Preserve unchanged legacy settings while their URLs fall back to built-in branding.
+                if ((int) ($current[$setting] ?? 0) !== $file->id && ! ProjectAppearanceService::isBrandingImage($file)) {
+                    $validator->errors()->add($field, __('Select a PNG, JPEG, WebP or ICO image.'));
                 }
             }
         });

@@ -7,6 +7,7 @@ use App\Enums\PermissionEnum;
 use App\Http\Requests\Collections\Concerns\ValidatesCollectionFieldSettingsTrait;
 use App\Http\Requests\Concerns\AuthorizesWithPermissionTrait;
 use App\Models\Collection;
+use App\Models\CollectionField;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -84,6 +85,7 @@ class StoreFieldRequest extends FormRequest
                 'max:64',
                 // Str::slug style (a-z0-9 + hyphens); underscores kept for legacy field keys.
                 'regex:/^[a-z0-9]+(?:[-_][a-z0-9]+)*$/',
+                Rule::notIn(CollectionField::RESERVED_NAMES),
                 Rule::unique('collections_fields', 'name')->where(fn ($q) => $q->where('collection_id', $collection->id)),
             ],
             'type' => ['required', Rule::enum(FieldTypeEnum::class)],
@@ -92,5 +94,13 @@ class StoreFieldRequest extends FormRequest
                 FieldTypeEnum::tryFrom((string) $this->input('type')),
             ),
         ];
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public function messages(): array
+    {
+        return ['name.not_in' => __('This name is reserved for the item itself. Choose another one.')];
     }
 }

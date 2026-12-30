@@ -103,7 +103,7 @@ export function FieldConditionsSettings({
                 </p>
                 <Button
                     type="button"
-                    variant="outline"
+                    variant="primary-outline"
                     onClick={() =>
                         onChange({
                             logic: 'and',
@@ -117,7 +117,7 @@ export function FieldConditionsSettings({
                         })
                     }
                 >
-                    <Plus className="size-4" />
+                    <Plus className="size-4" aria-hidden="true" />
                     {t('collections.fieldSettings.conditions.addConditions')}
                 </Button>
             </div>
@@ -308,7 +308,7 @@ export function FieldConditionsSettings({
 
                 <Button
                     type="button"
-                    variant="outline"
+                    variant="primary-outline"
                     onClick={() =>
                         onChange({
                             ...conditions,
@@ -323,7 +323,7 @@ export function FieldConditionsSettings({
                         })
                     }
                 >
-                    <Plus className="size-4" />
+                    <Plus className="size-4" aria-hidden="true" />
                     {t('collections.fieldSettings.rules.addRule')}
                 </Button>
             </div>

@@ -23,7 +23,7 @@ final class CreateItem
         $collection = $this->findCollection($args['collection']);
         $this->authorize($collection, CollectionPermissionActionEnum::Create);
 
-        $data = is_array($args['data'] ?? null) ? $args['data'] : [];
+        $data = $this->fieldMap($args['data'] ?? null);
         $request = request();
 
         $item = app(CreateCollectionItemAction::class)->execute(new CollectionItemWriteData(
@@ -37,6 +37,6 @@ final class CreateItem
 
         $item->load(['collection' => fn ($q) => $q->with(['fields' => fn ($fq) => $fq->ordered()])]);
 
-        return $this->withGraphqlTimestamps((new CollectionItemResource($item))->toArray($request));
+        return $this->withGraphqlTimestamps((new CollectionItemResource($item))->toWriteResponse($request));
     }
 }

@@ -10,29 +10,20 @@ import {
     FieldLabel,
 } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
-import {
-    Select,
-    SelectContent,
-    SelectItem,
-    SelectTrigger,
-    SelectValue,
-} from '@/components/ui/select';
 import type { SecurityFormState } from '@/components/settings/project-security/security-form-state';
 
 /**
- * Sign-in security: the password policy (with a hint per policy), the login attempt limit
- * and the two-factor requirement.
+ * Sign-in security: the password rule (length only, NIST SP 800-63B-4) with the opt-in
+ * breach check, the login attempt limit and the two-factor requirement.
  */
 export function SecurityLoginSection({
     form,
     setForm,
     errors,
-    passwordPolicies,
 }: {
     form: SecurityFormState;
     setForm: Dispatch<SetStateAction<SecurityFormState>>;
     errors: Record<string, string | undefined>;
-    passwordPolicies: Array<'weak' | 'medium' | 'strong'>;
 }) {
     const { t } = useTranslation();
 
@@ -45,86 +36,43 @@ export function SecurityLoginSection({
             />
 
             <FieldGroup className="gap-6">
-                <Field data-invalid={errors.password_policy ? true : undefined}>
-                    <FieldLabel htmlFor="password_policy">
+                <Field data-invalid={errors.breach_check ? true : undefined}>
+                    <FieldLabel>
                         {t('settings.project.passwordPolicy')}
                     </FieldLabel>
-                    <Select
-                        value={form.password_policy}
-                        onValueChange={(value) => {
-                            if (
-                                value === 'weak' ||
-                                value === 'medium' ||
-                                value === 'strong'
-                            ) {
+                    <FieldDescription id="password-policy-hint">
+                        {t(
+                            'settings.project.passwordPolicies.strong.description',
+                        )}
+                    </FieldDescription>
+                    <div className="flex items-center gap-3">
+                        <Checkbox
+                            id="breach_check"
+                            checked={form.breach_check}
+                            onCheckedChange={(checked) =>
                                 setForm((current) => ({
                                     ...current,
-                                    password_policy: value,
-                                }));
+                                    breach_check: checked === true,
+                                }))
                             }
-                        }}
-                    >
-                        <SelectTrigger
-                            id="password_policy"
-                            className="w-full"
                             aria-invalid={
-                                errors.password_policy ? true : undefined
+                                errors.breach_check ? true : undefined
                             }
                             aria-describedby={
-                                errors.password_policy
-                                    ? 'password-policy-error'
-                                    : undefined
+                                errors.breach_check
+                                    ? 'breach-check-error'
+                                    : 'breach-check-hint'
                             }
-                        >
-                            <SelectValue>
-                                {t(
-                                    `settings.project.passwordPolicies.${form.password_policy}.label`,
-                                )}
-                            </SelectValue>
-                        </SelectTrigger>
-                        <SelectContent>
-                            {passwordPolicies.map((policy) => (
-                                <SelectItem
-                                    key={policy}
-                                    value={policy}
-                                    textValue={t(
-                                        `settings.project.passwordPolicies.${policy}.label`,
-                                    )}
-                                    className="items-start py-2"
-                                >
-                                    <span className="flex flex-col gap-0.5 text-left">
-                                        <span>
-                                            {t(
-                                                `settings.project.passwordPolicies.${policy}.label`,
-                                            )}
-                                        </span>
-                                        <span className="text-xs font-normal whitespace-normal text-muted-foreground">
-                                            {t(
-                                                `settings.project.passwordPolicies.${policy}.description`,
-                                            )}
-                                        </span>
-                                    </span>
-                                </SelectItem>
-                            ))}
-                        </SelectContent>
-                    </Select>
-                    <ul className="list-disc space-y-1 pl-6 text-sm text-muted-foreground">
-                        {passwordPolicies.map((policy) => (
-                            <li key={`hint-${policy}`}>
-                                <span className="font-medium text-foreground">
-                                    {t(
-                                        `settings.project.passwordPolicies.${policy}.label`,
-                                    )}
-                                    :
-                                </span>{' '}
-                                {t(
-                                    `settings.project.passwordPolicies.${policy}.description`,
-                                )}
-                            </li>
-                        ))}
-                    </ul>
-                    <FieldError id="password-policy-error">
-                        {errors.password_policy}
+                        />
+                        <FieldLabel htmlFor="breach_check">
+                            {t('settings.project.breachCheck')}
+                        </FieldLabel>
+                    </div>
+                    <FieldDescription id="breach-check-hint" className="pl-8">
+                        {t('settings.project.breachCheckHint')}
+                    </FieldDescription>
+                    <FieldError id="breach-check-error">
+                        {errors.breach_check}
                     </FieldError>
                 </Field>
 

@@ -1,11 +1,13 @@
 <?php
 
+use App\Enums\CollectionPermissionActionEnum;
 use App\Enums\FieldTypeEnum;
 use App\Enums\FileTypeEnum;
 use App\Models\Collection;
 use App\Models\CollectionField;
 use App\Models\CollectionItem;
 use App\Models\File;
+use App\Models\Role;
 use App\Models\Setting;
 use App\Models\User;
 use App\Services\Collections\CollectionItemDataNormalizerService;
@@ -217,7 +219,7 @@ test('items index sorts by system and scalar fields', function () {
             ->where('items.data.1.id', $alpha->id));
 });
 
-test('items index includes list_columns and resolved relation displays', function () {
+test('items index includes list_columns and resolved relation displays', function (bool $hasTargetAccess) {
     $user = grantCollectionPermissions(User::factory()->create());
     $this->actingAs($user);
 
@@ -280,6 +282,13 @@ test('items index includes list_columns and resolved relation displays', functio
         $user->id,
     );
 
+    $readerRole = Role::factory()->create();
+    $user->assignRole($readerRole);
+    grantRoleActions($readerRole, $posts, [CollectionPermissionActionEnum::Read]);
+    if ($hasTargetAccess) {
+        grantRoleActions($readerRole, $authors, [CollectionPermissionActionEnum::Read]);
+    }
+
     $post = CollectionItem::factory()->create(['collection_id' => $posts->id]);
     app(CollectionItemValuesWriterService::class)->sync(
         $post,
@@ -301,12 +310,13 @@ test('items index includes list_columns and resolved relation displays', functio
             ->has('related_fields_catalog.cover')
             ->has('items.data', 1)
             ->where('items.data.0.data.title', 'Notes')
-            ->where('items.data.0.displays', function ($displays): bool {
+            ->where('items.data.0.displays', function ($displays) use ($hasTargetAccess, $author): bool {
                 $displays = collect($displays)->all();
-                expect($displays['author'])->toBe('Ada Lovelace')
-                    ->and($displays['author.title'])->toBe('Ada Lovelace')
+                $expectedLabel = $hasTargetAccess ? 'Ada Lovelace' : '#'.$author->id;
+                expect($displays['author'])->toBe($expectedLabel)
+                    ->and($displays['author.title'])->toBe($expectedLabel)
                     ->and($displays['cover.filename_download'])->toBe('hero-download.jpg');
 
                 return true;
             }));
-});
+})->with([true, false]);

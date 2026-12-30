@@ -29,13 +29,20 @@ test('files locale keys match across en it de', function (): void {
         return $keys;
     };
 
-    $enKeys = array_keys($flatten($en['files']));
-    $itKeys = array_keys($flatten($it['files']));
-    $deKeys = array_keys($flatten($de['files']));
+    // Plural suffixes fold to the base key: languages need different CLDR categories (Italian adds `_many`).
+    $baseKeys = function (array $keys): array {
+        $bases = array_values(array_unique(array_map(
+            static fn (string $key): string => (string) preg_replace('/_(?:zero|one|two|few|many|other)$/', '', $key),
+            $keys,
+        )));
+        sort($bases);
 
-    sort($enKeys);
-    sort($itKeys);
-    sort($deKeys);
+        return $bases;
+    };
+
+    $enKeys = $baseKeys(array_keys($flatten($en['files'])));
+    $itKeys = $baseKeys(array_keys($flatten($it['files'])));
+    $deKeys = $baseKeys(array_keys($flatten($de['files'])));
 
     expect($itKeys)->toBe($enKeys);
     expect($deKeys)->toBe($enKeys);

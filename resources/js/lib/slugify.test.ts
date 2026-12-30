@@ -48,4 +48,8 @@ describe('slugify', () => {
             );
         }
     });
+
+    it('maps FileGrant to filegrant for create-form autofill', () => {
+        expect(slugify('FileGrant')).toBe('filegrant');
+    });
 });

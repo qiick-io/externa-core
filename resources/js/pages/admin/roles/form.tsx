@@ -1,5 +1,6 @@
-import { Head, Link, useForm } from '@inertiajs/react';
-import { Check, FolderOpen, Search, SearchX, X } from 'lucide-react';
+import { FormValidationFocus } from '@/hooks/use-focus-first-invalid';
+import { Head, Link, useForm, usePage } from '@inertiajs/react';
+import { Plus, Check, FolderOpen, Search, SearchX, X } from 'lucide-react';
 import { Fragment, useEffect, useMemo, useState } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import { Combobox } from '@/components/admin/combobox';
@@ -159,9 +160,13 @@ export default function AdminRoleForm({
             : (roleProp as RoleFormRole | null | undefined);
 
     const { t } = useTranslation();
+    const { auth } = usePage().props;
     const isEdit = Boolean(role?.id);
     const isSystem = Boolean(role?.is_system);
     const isPublic = role?.name === 'public';
+    const isNameLocked =
+        isSystem ||
+        ['super-admin', 'admin', 'reader', 'public'].includes(role?.name ?? '');
 
     const emptyMatrix = (): Record<string, CollectionActions> => {
         const matrix: Record<string, CollectionActions> = {};
@@ -366,6 +371,21 @@ export default function AdminRoleForm({
 
     const submit = (): void => {
         const opts = { preserveScroll: true };
+        form.transform(
+            ({
+                name,
+                permission_ids,
+                collection_permissions,
+                file_permissions,
+            }) => ({
+                name,
+                permission_ids,
+                ...(auth.isSuperAdmin && {
+                    collection_permissions,
+                    file_permissions,
+                }),
+            }),
+        );
 
         if (isEdit) {
             form.put(rolesRoutes.update.url(role!.id), opts);
@@ -375,7 +395,7 @@ export default function AdminRoleForm({
     };
 
     return (
-        <AppLayout breadcrumbs={breadcrumbs}>
+        <AppLayout breadcrumbs={breadcrumbs} hasOwnHeading>
             <Head
                 title={
                     isEdit
@@ -394,6 +414,11 @@ export default function AdminRoleForm({
                             submit();
                         }}
                     >
+                        <FormValidationFocus
+                            errors={form.errors}
+                            isProcessing={form.processing}
+                            summary={t('a11y.fixHighlightedFields')}
+                        />
                         <div className="flex flex-wrap items-center justify-between gap-4">
                             <div>
                                 <h1 className="text-xl font-semibold tracking-tight">
@@ -444,7 +469,7 @@ export default function AdminRoleForm({
                                         form.setData('name', e.target.value)
                                     }
                                     required
-                                    disabled={isSystem}
+                                    disabled={isNameLocked}
                                     aria-invalid={
                                         form.errors.name ? true : undefined
                                     }
@@ -596,7 +621,10 @@ export default function AdminRoleForm({
                             </div>
                         )}
 
-                        <section className="space-y-3">
+                        <section
+                            hidden={!auth.isSuperAdmin}
+                            className="space-y-3"
+                        >
                             <div>
                                 <h2 className="text-lg font-medium">
                                     {t('roles.form.filesAccess')}
@@ -715,7 +743,10 @@ export default function AdminRoleForm({
                             </FieldError>
                         </section>
 
-                        <section className="space-y-3">
+                        <section
+                            hidden={!auth.isSuperAdmin}
+                            className="space-y-3"
+                        >
                             <div className="flex flex-wrap items-end justify-between gap-4">
                                 <div>
                                     <h2 className="text-lg font-medium">
@@ -1116,7 +1147,12 @@ export default function AdminRoleForm({
                                                                                                 );
                                                                                             }}
                                                                                         >
-                                                                                            <SelectTrigger className="min-w-28">
+                                                                                            <SelectTrigger
+                                                                                                className="min-w-28"
+                                                                                                aria-label={t(
+                                                                                                    'a11y.filterOperator',
+                                                                                                )}
+                                                                                            >
                                                                                                 <SelectValue />
                                                                                             </SelectTrigger>
                                                                                             <SelectContent>
@@ -1148,6 +1184,9 @@ export default function AdminRoleForm({
                                                                                             'not_empty' ? (
                                                                                             <Input
                                                                                                 className="max-w-40"
+                                                                                                aria-label={t(
+                                                                                                    'a11y.filterValue',
+                                                                                                )}
                                                                                                 value={
                                                                                                     rule.value ??
                                                                                                     ''
@@ -1202,7 +1241,7 @@ export default function AdminRoleForm({
                                                                             )}
                                                                             <Button
                                                                                 type="button"
-                                                                                variant="outline"
+                                                                                variant="primary-outline"
                                                                                 onClick={() =>
                                                                                     setItemFilterRules(
                                                                                         collection.id,
@@ -1221,6 +1260,7 @@ export default function AdminRoleForm({
                                                                                     )
                                                                                 }
                                                                             >
+                                                                                <Plus aria-hidden="true" />
                                                                                 {t(
                                                                                     'roles.form.addFilterRule',
                                                                                 )}

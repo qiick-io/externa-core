@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Enums\PermissionEnum;
 use App\Enums\RoleEnum;
+use App\Models\Activity;
 use App\Models\ApiKey;
 use App\Models\Collection;
 use App\Models\Role;
@@ -11,9 +12,9 @@ use App\Models\User;
 use App\Services\Api\ApiKeyAuthenticatorService;
 use Database\Seeders\PermissionSeeder;
 use Database\Seeders\RoleSeeder;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Testing\TestResponse;
 use Laravel\Passport\Token;
-use Spatie\Activitylog\Models\Activity;
 use Tests\Support\McpOAuthTestHelpers as OAuth;
 
 /**
@@ -24,6 +25,7 @@ beforeEach(function (): void {
     $this->seed(PermissionSeeder::class);
     $this->seed(RoleSeeder::class);
     $this->withoutVite();
+    $this->confirmSensitiveRequests();
     OAuth::enableOAuth();
 
     $this->role = Role::query()->create([
@@ -79,6 +81,25 @@ describe('the connector flow', function (): void {
         $this->get(OAuth::authorizationUrl($clientId, OAuth::pkcePair()['challenge']))
             ->assertRedirect('/login');
     });
+
+    it('sends the discovery issuer with a non-interactive authorization error', function (bool $isSignedIn, string $error): void {
+        $clientId = OAuth::registerClient($this);
+        $issuer = $this->getJson('/.well-known/oauth-authorization-server')->assertOk()->json('issuer');
+
+        if ($isSignedIn) {
+            $this->actingAs($this->user);
+        }
+
+        $response = $this->get(OAuth::authorizationUrl($clientId, OAuth::pkcePair()['challenge'], overrides: ['prompt' => 'none']));
+        $location = (string) $response->assertRedirect()->headers->get('Location');
+        parse_str((string) parse_url($location, PHP_URL_QUERY), $query);
+
+        expect($location)->toStartWith(OAuth::REDIRECT_URI.'?')
+            ->and($query)->toMatchArray(['error' => $error, 'state' => 'state-value', 'iss' => $issuer]);
+    })->with([
+        'login required' => [false, 'login_required'],
+        'consent required' => [true, 'consent_required'],
+    ]);
 
     it('refreshes an access token, rotating the refresh token, and binds the new token to the grant', function (): void {
         $issued = OAuth::issueAccessToken($this, $this->user, ['scopes' => ['collections:read'], 'role_id' => $this->role->id]);
@@ -248,20 +269,27 @@ describe('the consent screen', function (): void {
 
     it('sends access_denied back to the client when the user denies, and records nothing', function (): void {
         $clientId = OAuth::registerClient($this);
+        $issuer = $this->getJson('/.well-known/oauth-authorization-server')->assertOk()->json('issuer');
         $consentPage = OAuth::openConsent($this, $this->user, $clientId, OAuth::pkcePair()['challenge'], 'mcp:read');
+        $authToken = (string) $consentPage->inertiaProps('authToken');
 
-        $response = $this->delete('/oauth/authorize', ['auth_token' => $consentPage->inertiaProps('authToken')]);
+        $response = $this->delete('/oauth/authorize', ['auth_token' => $authToken]);
 
         $location = (string) $response->assertRedirect()->headers->get('Location');
+        parse_str((string) parse_url($location, PHP_URL_QUERY), $query);
         expect($location)->toStartWith(OAuth::REDIRECT_URI.'?')
-            ->and($location)->toContain('error=access_denied')
-            ->and($location)->toContain('state=state-value')
+            ->and($query)->toMatchArray(['error' => 'access_denied', 'state' => 'state-value', 'iss' => $issuer])
             ->and(ApiKey::query()->whereNotNull('oauth_client_id')->count())->toBe(0);
+        expect(Cache::store('database')->lock('mcp:consent:'.hash('sha256', $authToken), 60)->get())->toBeFalse();
     });
 
     it('leaves the Inertia visit with a full-page redirect to the client', function (): void {
-        $clientId = OAuth::registerClient($this);
-        $consentPage = OAuth::openConsent($this, $this->user, $clientId, OAuth::pkcePair()['challenge'], 'mcp:read');
+        config(['mcp.authorization_server' => 'https://issuer.example/externa']);
+        $issuer = $this->getJson('/.well-known/oauth-authorization-server')->assertOk()->json('issuer');
+        $callback = OAuth::REDIRECT_URI.'?client=value%2f+value';
+        $redirectUri = $callback.'&%69ss=placeholder';
+        $clientId = OAuth::registerClient($this, $redirectUri);
+        $consentPage = OAuth::openConsent($this, $this->user, $clientId, OAuth::pkcePair()['challenge'], 'mcp:read', ['redirect_uri' => $redirectUri]);
 
         $response = $this->post('/oauth/authorize', [
             'auth_token' => $consentPage->inertiaProps('authToken'),
@@ -270,8 +298,42 @@ describe('the consent screen', function (): void {
             'all_collections' => true,
         ], ['X-Inertia' => 'true']);
 
-        $response->assertStatus(409);
-        expect((string) $response->headers->get('X-Inertia-Location'))->toStartWith(OAuth::REDIRECT_URI.'?code=');
+        $location = (string) $response->assertStatus(409)->headers->get('X-Inertia-Location');
+        parse_str((string) parse_url($location, PHP_URL_QUERY), $query);
+        expect($issuer)->toBe('https://issuer.example/externa')
+            ->and($location)->toStartWith($callback.'&code=')
+            ->and($query['code'])->not->toBeEmpty()
+            ->and($query)->toMatchArray(['state' => 'state-value', 'iss' => $issuer]);
+    });
+
+    it('refuses another decision once the consent form is claimed', function (string $method): void {
+        $clientId = OAuth::registerClient($this);
+        $consentPage = OAuth::openConsent($this, $this->user, $clientId, OAuth::pkcePair()['challenge']);
+        $authToken = (string) $consentPage->inertiaProps('authToken');
+
+        $claim = Cache::store('database')->lock('mcp:consent:'.hash('sha256', $authToken), 60);
+        expect($claim->get())->toBeTrue();
+
+        $this->call($method, '/oauth/authorize', [
+            'auth_token' => $authToken,
+            'scopes' => ['collections:read'],
+            'role_id' => $this->role->id,
+            'all_collections' => true,
+        ])->assertForbidden();
+
+        expect(ApiKey::query()->where('oauth_client_id', $clientId)->exists())->toBeFalse();
+        $this->assertDatabaseCount('oauth_auth_codes', 0);
+    })->with(['POST', 'DELETE']);
+
+    it('refuses an expired consent form even while it remains in the session', function (): void {
+        config(['session.lifetime' => 1]);
+        $clientId = OAuth::registerClient($this);
+        $consentPage = OAuth::openConsent($this, $this->user, $clientId, OAuth::pkcePair()['challenge']);
+
+        $this->travel(1)->minute();
+
+        OAuth::approve($this, $consentPage, ['scopes' => ['collections:read'], 'role_id' => $this->role->id])->assertForbidden();
+        expect(ApiKey::query()->where('oauth_client_id', $clientId)->exists())->toBeFalse();
     });
 
     it('replaces an earlier grant on a new consent and revokes what the client held before', function (): void {
@@ -367,7 +429,7 @@ describe('the audit trail', function (): void {
         expect($entry->causer_id)->toBe($this->user->id)
             ->and($entry->subject_id)->toBe($issued['grant']->id)
             ->and($entry->properties->get('name'))->toBe('Claude')
-            ->and($entry->properties->get('oauth_client_id'))->toBe($issued['client_id'])
+            ->and($entry->properties->get('client_id'))->toBe($issued['client_id'])
             ->and($entry->properties->get('redirect_host'))->toBe('claude.ai')
             ->and($entry->properties->get('scopes'))->toBe(['collections:read'])
             ->and($entry->properties->get('role_id'))->toBe($this->role->id);
@@ -382,7 +444,7 @@ describe('the audit trail', function (): void {
         $toolEntries = Activity::query()->where('log_name', 'ai')->where('event', 'ai_tool')->get();
 
         expect($toolEntries)->not->toBeEmpty()
-            ->and($toolEntries->map(fn (Activity $entry): mixed => $entry->properties->get('api_key_id'))->unique()->all())->toBe([$issued['grant']->id])
+            ->and($toolEntries->map(fn (Activity $entry): mixed => $entry->properties->get('api_key_id'))->unique()->all())->toBe([$issued['grant']->uuid])
             ->and($toolEntries->map(fn (Activity $entry): mixed => $entry->properties->get('oauth_client_id'))->unique()->all())->toBe([$issued['client_id']])
             ->and($toolEntries->map(fn (Activity $entry): mixed => $entry->properties->get('oauth_client_name'))->unique()->all())->toBe(['Claude']);
     });
@@ -431,6 +493,6 @@ it('skips grant rows when it looks up a presented API key, even a token-shaped o
     $secret = ApiKey::generateSecret();
     $issued['grant']->forceFill(['key_prefix' => $secret['prefix'], 'key_hash' => $secret['hash']])->save();
 
-    expect(app(ApiKeyAuthenticatorService::class)->findByToken($secret['plain']))->toBeNull();
+    expect(app(ApiKeyAuthenticatorService::class)->findByToken($secret['plain'], '127.0.0.1'))->toBeNull();
     OAuth::mcpRequest($this, $secret['plain'])->assertUnauthorized()->assertJsonPath('message', 'The API key is not valid.');
 });

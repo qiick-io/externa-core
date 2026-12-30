@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Ai;
 
+use App\Database\StablePaginationScope;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Ai\SearchAiPickerRequest;
 use App\Http\Requests\Ai\StoreAiPromptRequest;
@@ -38,6 +39,7 @@ class AiPromptController extends Controller
                 });
             })
             ->orderBy('name')
+            ->tap(new StablePaginationScope)
             ->limit(100)
             ->get(['id', 'name', 'description', 'body', 'updated_at']);
 

@@ -6,6 +6,7 @@ namespace App\Providers;
 
 use App\Actions\Fortify\CreateNewUser;
 use App\Actions\Fortify\ResetUserPassword;
+use App\Http\Controllers\Auth\PasswordResetLinkController;
 use App\Http\Responses\LoginResponse;
 use App\Http\Responses\LogoutResponse;
 use App\Http\Responses\PasskeyLoginResponse;
@@ -20,15 +21,16 @@ use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
-use Illuminate\Support\Str;
-use Illuminate\Support\Timebox;
 use Inertia\Inertia;
 use Laravel\Fortify\Contracts\LoginResponse as LoginResponseContract;
 use Laravel\Fortify\Contracts\LogoutResponse as LogoutResponseContract;
 use Laravel\Fortify\Features;
 use Laravel\Fortify\Fortify;
+use Laravel\Fortify\Http\Controllers\PasswordResetLinkController as FortifyPasswordResetLinkController;
+use Laravel\Fortify\LoginRateLimiter;
 use Laravel\Passkeys\Contracts\PasskeyLoginResponse as PasskeyLoginResponseContract;
 use Laravel\Passkeys\Passkeys;
+use Qiick\Access\Passwords\PasswordSignInTimeboxService;
 use Qiick\Oidc\Services\RpInitiatedLogoutService;
 use Qiick\Oidc\Services\SsoOnlyModeService;
 
@@ -45,6 +47,7 @@ class FortifyServiceProvider extends ServiceProvider
         $this->app->singleton(LoginResponseContract::class, LoginResponse::class);
         $this->app->singleton(LogoutResponseContract::class, LogoutResponse::class);
         $this->app->singleton(PasskeyLoginResponseContract::class, PasskeyLoginResponse::class);
+        $this->app->bind(FortifyPasswordResetLinkController::class, PasswordResetLinkController::class);
     }
 
     /**
@@ -67,9 +70,9 @@ class FortifyServiceProvider extends ServiceProvider
 
         // Fortify and passkeys bypass Auth::attempt(), so the package's EnforceSsoOnlyListener
         // never sees them: refuse local login here when SSO-only mode is on (except break-glass).
-        // Timebox + rehash mirror SessionGuard::attempt so timing and password upgrades stay equal.
+        // The package's timebox pads every refusal; the rehash mirrors SessionGuard::attempt.
         Fortify::authenticateUsing(function (Request $request): ?User {
-            return (new Timebox)->call(function (Timebox $timebox) use ($request): ?User {
+            return app(PasswordSignInTimeboxService::class)->authenticate(function () use ($request): ?User {
                 $user = User::query()->where(Fortify::username(), $request->input(Fortify::username()))->first();
                 $password = (string) $request->input('password');
 
@@ -90,17 +93,20 @@ class FortifyServiceProvider extends ServiceProvider
                     return null;
                 }
 
-                Auth::getProvider()->rehashPasswordIfRequired($user, ['password' => $password]);
-
-                $timebox->returnEarly();
+                // The provider rehashes whenever the hash differs from the driver; only
+                // SessionGuard checks the switch, so honour it in the Fortify callback as well.
+                if (config('hashing.rehash_on_login') === true) {
+                    Auth::getProvider()->rehashPasswordIfRequired($user, ['password' => $password]);
+                }
 
                 return $user;
-            }, 200000);
+            });
         });
 
         Passkeys::authorizeLoginUsing(
             fn (Request $request, $user): bool => $user instanceof User
                 && $user->is_active
+                && $user->canSignInWithPasskey()
                 && app(SsoOnlyModeService::class)->canUseLocalLogin($user),
         );
     }
@@ -209,11 +215,11 @@ class FortifyServiceProvider extends ServiceProvider
             return Limit::perMinute(5)->by($request->session()->get('login.id'));
         });
 
+        // Fortify keys on the matched account: a database collation finds one account under many spellings.
         RateLimiter::for('login', function (Request $request) {
-            $throttleKey = Str::transliterate(Str::lower($request->input(Fortify::username())).'|'.$request->ip());
             $maxAttempts = app(ProjectSettingsService::class)->security()->loginMaxAttempts();
 
-            return Limit::perMinute($maxAttempts)->by($throttleKey);
+            return Limit::perMinute($maxAttempts)->by(app(LoginRateLimiter::class)->throttleKeyFor($request));
         });
 
         // Key on IP only — client-supplied credential ids must not partition the bucket (#272).

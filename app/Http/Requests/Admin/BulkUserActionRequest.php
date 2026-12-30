@@ -47,11 +47,10 @@ class BulkUserActionRequest extends FormRequest
     {
         $viewer = $this->user();
         abort_unless($viewer instanceof User, 403);
-        $scope = Rule::exists('users', 'id');
-
-        if (! app(EffectivePermissionResolverService::class)->isSuperAdmin($viewer)) {
-            $scope->where('organisation_id', app(OrganisationScopeService::class)->organisation($viewer));
-        }
+        $organisations = app(OrganisationScopeService::class);
+        $scope = app(EffectivePermissionResolverService::class)->isSuperAdmin($viewer)
+            ? Rule::exists('users', 'id')
+            : $organisations->userExistsInOrganisation($organisations->organisation($viewer));
 
         return [
             'action' => ['required', 'string', Rule::in(['delete', 'restore', 'force_delete'])],

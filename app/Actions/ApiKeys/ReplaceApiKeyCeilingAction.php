@@ -9,14 +9,14 @@ use App\Services\Authorization\ExternaResourceRegistryService;
 use DateTimeImmutable;
 use DateTimeZone;
 use Illuminate\Support\Facades\DB;
+use Qiick\Access\Contracts\PrincipalDirectoryContract;
 use Qiick\Access\Data\ResourceGrantData;
 use Qiick\Access\Data\ResourceScopeData;
 use Qiick\Access\Enums\DeactivationReasonEnum;
 use Qiick\Access\Enums\GrantEffectEnum;
 use Qiick\Access\Enums\GrantSubjectEnum;
 use Qiick\Access\Principals\Principal;
-use Qiick\Access\Principals\PrincipalDirectory;
-use Qiick\Access\Resources\ResourceGrantTermsService;
+use Qiick\Access\Resources\ResourceGrantIntegrityService;
 use Qiick\Access\Resources\ResourceRegistryService;
 use Qiick\Access\Resources\WriteResourceGrantAction;
 use stdClass;
@@ -25,9 +25,9 @@ use stdClass;
 final readonly class ReplaceApiKeyCeilingAction
 {
     public function __construct(
-        private PrincipalDirectory $principals,
+        private PrincipalDirectoryContract $principals,
         private WriteResourceGrantAction $grants,
-        private ResourceGrantTermsService $terms,
+        private ResourceGrantIntegrityService $integrity,
         private ResourceRegistryService $registry,
     ) {}
 
@@ -77,12 +77,13 @@ final readonly class ReplaceApiKeyCeilingAction
 
         $constraints = json_decode((string) $arm->constraints, true, flags: JSON_THROW_ON_ERROR);
         abort_unless(is_array($constraints), 409, 'The key ceiling has invalid stored constraints.');
-        $encoded = $this->terms->encode($this->registry->find((string) $arm->resource_type), $constraints);
-        $normalized = array_map(fn (stdClass $term): array => $this->normalizeTerm((array) $term), $storedTerms);
-        abort_unless(hash_equals((string) $arm->predicate_digest, hash('sha256', $encoded['canonical']))
-            && (int) $arm->term_count === count($encoded['terms'])
-            && $normalized === array_map($this->normalizeTerm(...), $encoded['terms']), 409,
-            'The key ceiling terms no longer match their grant.');
+        abort_unless($this->integrity->matchesStoredTerms(
+            $this->registry->find((string) $arm->resource_type),
+            $constraints,
+            (string) $arm->predicate_digest,
+            (int) $arm->term_count,
+            $storedTerms,
+        ), 409, 'The key ceiling terms no longer match their grant.');
         $utc = new DateTimeZone('UTC');
         $this->grants->replace((string) $arm->public_id, new ResourceGrantData(
             GrantSubjectEnum::Principal,
@@ -101,24 +102,5 @@ final readonly class ReplaceApiKeyCeilingAction
             sourceSlot: (int) $arm->source_slot,
             sourceRevision: (int) $arm->source_revision + 1,
         ), 'service-root-replaced', isProvisioning: true);
-    }
-
-    /**
-     * Storage drivers return different representations of scalar SQL operands.
-     *
-     * @param  array<string, mixed>  $term
-     * @return array<string, string|null>
-     */
-    private function normalizeTerm(array $term): array
-    {
-        unset($term['grant_id']);
-        ksort($term);
-
-        return array_map(static fn (mixed $value): ?string => match (true) {
-            $value === null => null,
-            $value === false => '0',
-            is_scalar($value) => (string) $value,
-            default => throw new \RuntimeException('A credential grant term contains a non-scalar operand.'),
-        }, $term);
     }
 }

@@ -4,11 +4,13 @@ declare(strict_types=1);
 
 namespace App\Services\Settings\Project;
 
+use App\Services\Activity\ActivityRetentionService;
 use App\Services\Settings\ProjectSettingsService;
 use App\Traits\NormalizesProjectSettingValuesTrait;
+use Qiick\Audit\Audit;
 
 /**
- * Reads the General project settings (name) and the sidebar module switches.
+ * Reads the General project settings (name, activity log retention) and the sidebar module switches.
  *
  * `sidebar_modules` is edited on Appearance → Sidebar but stored in the same
  * `project` group, so its runtime check lives here with the other general reads.
@@ -31,6 +33,18 @@ class ProjectGeneralSettingsService
         $name = $raw['app_name'] ?? $raw['name'] ?? null;
 
         return is_string($name) && trim($name) !== '' ? trim($name) : null;
+    }
+
+    /** @return array{activity_keep_latest: int, activity_retention_days: int, activity_max_rows: int|null} */
+    public function activityRetention(): array
+    {
+        $raw = $this->projectSettings->raw();
+
+        return [
+            'activity_keep_latest' => $raw['activity_keep_latest'],
+            'activity_retention_days' => $raw['activity_retention_days'],
+            'activity_max_rows' => $raw['activity_max_rows'],
+        ];
     }
 
     public function displayName(): string
@@ -78,6 +92,24 @@ class ProjectGeneralSettingsService
             'report_issue_url' => $this->nullableUrl($raw['report_issue_url'] ?? null),
             'report_bug_url' => $this->nullableUrl($raw['report_bug_url'] ?? null),
             'report_error_url' => $this->nullableUrl($raw['report_error_url'] ?? null),
+            ...$this->normalizeActivityRetention($raw),
+        ];
+    }
+
+    /**
+     * A stored value outside the bounds of qiick/laravel-audit would stop the purge: it falls back to the nearest one.
+     *
+     * @param  array<string, mixed>  $raw
+     * @return array{activity_keep_latest: int, activity_retention_days: int, activity_max_rows: int|null}
+     */
+    private function normalizeActivityRetention(array $raw): array
+    {
+        $maxRows = (int) ($raw['activity_max_rows'] ?? 0);
+
+        return [
+            'activity_keep_latest' => max(0, (int) $raw['activity_keep_latest']),
+            'activity_retention_days' => min(max((int) $raw['activity_retention_days'], Audit::retentionPolicy()->minimumAgeDays), ActivityRetentionService::MAXIMUM_AGE_DAYS),
+            'activity_max_rows' => $maxRows > 0 ? $maxRows : null,
         ];
     }
 

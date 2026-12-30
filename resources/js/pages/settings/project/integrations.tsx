@@ -1,3 +1,4 @@
+import { FormValidationFocus } from '@/hooks/use-focus-first-invalid';
 import { Form, Head } from '@inertiajs/react';
 import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -17,6 +18,7 @@ import { useSettingsFormState } from '@/hooks/use-settings-form-state';
 import AppLayout from '@/layouts/app-layout';
 import SettingsLayout from '@/layouts/settings/layout';
 import { edit as editIntegrations } from '@/routes/project/integrations';
+import { edit as editProfile } from '@/routes/profile';
 import type {
     BreadcrumbItem,
     DeployLastRun,
@@ -48,6 +50,7 @@ export default function ProjectIntegrationsSettingsPage({
         useSettingsFormState<IntegrationsFormState>(initialForm);
 
     const breadcrumbs: BreadcrumbItem[] = [
+        { title: t('settings.layout.title'), href: editProfile() },
         {
             title: t('settings.project.integrationsNav.breadcrumb'),
             href: editIntegrations(),
@@ -57,10 +60,6 @@ export default function ProjectIntegrationsSettingsPage({
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
             <Head title={t('settings.project.integrationsNav.head')} />
-
-            <h1 className="sr-only">
-                {t('settings.project.integrationsNav.head')}
-            </h1>
 
             <SettingsLayout>
                 <McpOAuthSection {...mcpOAuth} />
@@ -73,6 +72,11 @@ export default function ProjectIntegrationsSettingsPage({
                 >
                     {({ processing, recentlySuccessful, errors }) => (
                         <>
+                            <FormValidationFocus
+                                summary={t('a11y.fixHighlightedFields')}
+                                errors={errors}
+                                isProcessing={processing}
+                            />
                             <input
                                 type="hidden"
                                 name="notifier_event_types"

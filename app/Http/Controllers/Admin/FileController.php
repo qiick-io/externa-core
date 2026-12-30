@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Admin;
 
+use App\Database\StablePaginationScope;
 use App\Enums\FileTypeEnum;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\Files\ListFilesRequest;
@@ -46,9 +47,9 @@ class FileController extends Controller
     /**
      * On-demand scan of collection items that reference this file.
      */
-    public function whereUsed(File $file): JsonResponse
+    public function whereUsed(Request $request, File $file): JsonResponse
     {
-        $references = $this->fileWhereUsedScanner->findReferences((int) $file->id);
+        $references = $this->fileWhereUsedScanner->findReferences((int) $file->id, $request);
 
         return response()->json([
             'file_id' => (int) $file->id,
@@ -126,6 +127,8 @@ class FileController extends Controller
                 'per_page' => $paginator->perPage(),
                 'total' => $paginator->total(),
             ],
+            // Full trash scope for empty-trash confirmation (not the filtered page total).
+            'trashTotal' => File::query()->onlyTrashed()->count(),
             'parentId' => $parentId,
             'breadcrumbs' => $breadcrumbs,
             'filters' => [
@@ -300,7 +303,7 @@ class FileController extends Controller
             // raw-sql: reviewed — search term bound; folder-first ORDER BY uses bound enum
             ->orderByRaw('CASE WHEN type = ? THEN 0 ELSE 1 END', [FileTypeEnum::Folder->value])
             ->orderBy($sortColumn, $sortDirection)
-            ->orderBy('id');
+            ->tap(new StablePaginationScope($sortDirection));
     }
 
     /**

@@ -100,12 +100,13 @@ class SettingsRepositoryService
      * @param  array<string, mixed>  $defaults
      * @return array<string, mixed>
      */
-    public function project(string $group, array $defaults = []): array
+    public function project(string $group, array $defaults = [], bool $shouldLock = false): array
     {
         /** @var array<string, mixed> $stored */
-        $stored = $this->scopeRefService->runWithScopeRefFallback(function () use ($group): array {
+        $stored = $this->scopeRefService->runWithScopeRefFallback(function () use ($group, $shouldLock): array {
             return $this->scopedQuery(self::SCOPE_PROJECT, null)
                 ->where('group', $group)
+                ->when($shouldLock, fn (Builder $query) => $query->lockForUpdate())
                 ->pluck('value', 'key')
                 ->all();
         });

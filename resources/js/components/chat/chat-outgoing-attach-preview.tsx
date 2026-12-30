@@ -13,6 +13,7 @@ import {
     TooltipContent,
     TooltipTrigger,
 } from '@/components/ui/tooltip';
+import { formatDateTime } from '@/lib/format';
 import type {
     ChatCollection,
     ChatReplyTo,
@@ -54,7 +55,7 @@ type Props = {
 };
 
 function pendingTimeLabel(date: Date): string {
-    return date.toLocaleTimeString(undefined, {
+    return formatDateTime(date, {
         hour: '2-digit',
         minute: '2-digit',
     });

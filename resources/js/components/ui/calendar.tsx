@@ -18,6 +18,8 @@ function Calendar({
   className,
   classNames,
   showOutsideDays = true,
+  // Always six week rows so a popover that hosts the calendar keeps a fixed height while months change.
+  fixedWeeks = true,
   captionLayout = "label",
   buttonVariant = "ghost",
   formatters,
@@ -31,6 +33,7 @@ function Calendar({
   return (
     <DayPicker
       showOutsideDays={showOutsideDays}
+      fixedWeeks={fixedWeeks}
       className={cn(
         "bg-background group/calendar p-3 [--cell-size:2rem] [--rdp-accent-color:var(--primary)] [--rdp-accent-background-color:var(--accent)] [--rdp-day-height:var(--cell-size)] [--rdp-day-width:var(--cell-size)] [--rdp-day_button-height:var(--cell-size)] [--rdp-day_button-width:var(--cell-size)] [[data-slot=card-content]_&]:bg-transparent [[data-slot=popover-content]_&]:bg-transparent",
         String.raw`rtl:**:[.rdp-button\_next>svg]:rotate-180`,

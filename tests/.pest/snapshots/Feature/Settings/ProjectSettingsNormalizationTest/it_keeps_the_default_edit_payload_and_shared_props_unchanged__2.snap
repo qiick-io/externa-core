@@ -3,7 +3,7 @@
     "defaultLanguage": "en",
     "isRegistrationEnabled": false,
     "isEmailVerificationRequired": false,
-    "passwordPolicy": "weak",
+    "passwordPolicy": "strong",
     "sidebarModules": [
         {
             "id": "ai",

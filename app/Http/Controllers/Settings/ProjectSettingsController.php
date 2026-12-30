@@ -8,6 +8,7 @@ use App\Actions\RenameInstallationOrganisationAction;
 use App\Http\Controllers\Controller;
 use App\Http\Controllers\Settings\Concerns\LogsProjectSettingsUpdateTrait;
 use App\Http\Requests\Settings\UpdateProjectSettingsRequest;
+use App\Services\Activity\ActivityRetentionService;
 use App\Services\Settings\ProjectSettingsService;
 use App\Services\Settings\SettingsRepositoryService;
 use Illuminate\Http\RedirectResponse;
@@ -15,7 +16,7 @@ use Inertia\Inertia;
 use Inertia\Response;
 
 /**
- * General project settings (identity + reporting links).
+ * General project settings (identity, reporting links and activity log retention).
  */
 class ProjectSettingsController extends Controller
 {
@@ -24,6 +25,7 @@ class ProjectSettingsController extends Controller
     public function __construct(
         private readonly ProjectSettingsService $projectSettings,
         private readonly SettingsRepositoryService $settings,
+        private readonly ActivityRetentionService $activityRetention,
     ) {}
 
     /**
@@ -41,7 +43,12 @@ class ProjectSettingsController extends Controller
                 'report_issue_url',
                 'report_bug_url',
                 'report_error_url',
+                'activity_keep_latest',
+                'activity_retention_days',
+                'activity_max_rows',
             ]),
+            'activityRetention' => $this->activityRetention->floors() + ['lastPurge' => $this->activityRetention->lastPurge()],
+            'activityRetentionReadiness' => Inertia::defer(fn (): array => $this->activityRetention->readiness()),
         ]);
     }
 
@@ -51,6 +58,7 @@ class ProjectSettingsController extends Controller
     public function update(UpdateProjectSettingsRequest $request, RenameInstallationOrganisationAction $renameOrganisation): RedirectResponse
     {
         $values = $request->projectValues();
+        $previousRetention = $this->projectSettings->general()->activityRetention();
 
         $this->settings->setMany(
             SettingsRepositoryService::SCOPE_PROJECT,
@@ -64,7 +72,15 @@ class ProjectSettingsController extends Controller
             $values['organisation_name'] = $name;
         }
 
-        $this->logProjectSettingsUpdate($request, 'general', $values);
+        $retentionChanges = [];
+
+        foreach ($this->projectSettings->general()->activityRetention() as $key => $value) {
+            if ($value !== $previousRetention[$key]) {
+                $retentionChanges[$key] = ['old' => $previousRetention[$key], 'new' => $value];
+            }
+        }
+
+        $this->logProjectSettingsUpdate($request, 'general', $values, changes: $retentionChanges);
 
         return to_route('project.edit');
     }

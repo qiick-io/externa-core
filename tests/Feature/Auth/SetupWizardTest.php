@@ -122,7 +122,7 @@ it('creates and signs in the first owner and consumes the link', function (array
         ->and(Hash::check($payload['password'], $owner->password))->toBeTrue()
         ->and($owner->hasRole(RoleEnum::SuperAdmin->value))->toBeTrue();
     $this->assertDatabaseHas('organisations', ['id' => Organisation::DEFAULT_ID, 'name' => $expectedName]);
-    $this->assertDatabaseHas('users', ['id' => $owner->id, 'organisation_id' => Organisation::DEFAULT_ID]);
+    $this->assertDatabaseHas('organisation_user', ['user_id' => $owner->id, 'organisation_id' => Organisation::DEFAULT_ID]);
     $this->assertDatabaseHas('principals', ['user_id' => $owner->id, 'organisation_id' => Organisation::DEFAULT_ID, 'type' => 'user']);
     $this->assertDatabaseCount('api_keys', 0);
     expect(Setting::query()->where('group', 'setup')->sole()->value)->toBeTrue();

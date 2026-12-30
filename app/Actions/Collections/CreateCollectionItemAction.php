@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Actions\Collections;
 
 use App\Data\Collections\CollectionItemWriteData;
+use App\Enums\CollectionPermissionActionEnum;
 use App\Models\Collection;
 use App\Models\CollectionItem;
 use App\Services\Api\CollectionPermissionEnforcerService;
@@ -59,7 +60,7 @@ final class CreateCollectionItemAction
 
         return DB::transaction(function () use ($write, $collection, $data): CollectionItem {
             $normalized = $this->normalizer->normalize($collection, $data, true);
-            $filter = $this->permissionEnforcer->credentialWriteFilter($collection, $write->request);
+            $filter = $this->permissionEnforcer->credentialWriteFilter($collection, $write->request, CollectionPermissionActionEnum::Create);
 
             if ($filter !== null) {
                 $this->permissionEnforcer->assertProposedItemMatchesFilter($collection, $filter, $normalized);
@@ -75,7 +76,7 @@ final class CreateCollectionItemAction
             );
 
             return $item->fresh() ?? $item;
-        });
+        }, attempts: UpdateCollectionItemAction::TRANSACTION_ATTEMPTS);
     }
 
     /**

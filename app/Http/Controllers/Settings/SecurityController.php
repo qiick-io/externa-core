@@ -7,9 +7,12 @@ namespace App\Http\Controllers\Settings;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Settings\PasswordUpdateRequest;
 use App\Http\Requests\Settings\TwoFactorAuthenticationRequest;
+use App\Models\User;
+use App\Services\Auth\SsoRelinkingService;
 use App\Services\Settings\Project\ProjectSecuritySettingsService;
 use Illuminate\Auth\Middleware\RequirePassword;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Support\Facades\Hash;
 use Inertia\Inertia;
 use Inertia\Response;
 use Laravel\Fortify\Features;
@@ -39,6 +42,9 @@ class SecurityController extends Controller
         $hasPasskeys = false;
 
         $props = [
+            'ssoLinkUrl' => $user instanceof User && $this->securitySettings->isOidcLoginAvailable()
+                && app(SsoRelinkingService::class)->canStartSettingsLink($user, (string) $this->securitySettings->oidcIssuer())
+                ? route('sso-link.start') : null,
             'canManageTwoFactor' => $canManageTwoFactor,
             'canManagePasskeys' => $canManagePasskeys,
             'isTwoFactorRequired' => $isTwoFactorRequired,
@@ -86,7 +92,7 @@ class SecurityController extends Controller
     public function update(PasswordUpdateRequest $request): RedirectResponse
     {
         $request->user()->update([
-            'password' => $request->password,
+            'password' => Hash::make($request->string('password')->toString()),
         ]);
 
         return back();

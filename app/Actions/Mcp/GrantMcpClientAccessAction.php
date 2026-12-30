@@ -13,7 +13,7 @@ use App\Services\Mcp\McpClientCredentialsService;
 use App\Services\Mcp\McpOAuthRedirectUriService;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
-use Qiick\Access\SuperAdminMutex;
+use Qiick\Access\AccessAuthorityLockService;
 
 /**
  * Record what a user approved for a remote MCP client (#802): the grant row every access token
@@ -41,10 +41,10 @@ final class GrantMcpClientAccessAction
     public function execute(McpClientGrantData $grantData): ApiKey
     {
         $database = DB::connection();
-        SuperAdminMutex::assertCommittedIsolation($database);
+        AccessAuthorityLockService::assertCommittedIsolation($database);
 
         return $database->transaction(function () use ($grantData, $database): ApiKey {
-            SuperAdminMutex::acquire($database);
+            AccessAuthorityLockService::acquire($database);
             $owner = User::query()->where('is_active', true)->whereNotNull('email_verified_at')->lockForUpdate()
                 ->find($grantData->user->id);
             abort_if($owner === null, 403);
@@ -81,7 +81,7 @@ final class GrantMcpClientAccessAction
                 ->event('oauth_authorized')
                 ->withProperties([
                     'name' => $grant->name,
-                    'oauth_client_id' => $grant->oauth_client_id,
+                    'client_id' => $grant->oauth_client_id,
                     'redirect_host' => app(McpOAuthRedirectUriService::class)->rawHostOf($grantData->redirectUri),
                     'role_id' => $grant->role_id,
                     'scopes' => $grant->scopes,

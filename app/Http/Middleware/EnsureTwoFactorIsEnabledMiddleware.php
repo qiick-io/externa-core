@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Http\Middleware;
 
+use App\Models\User;
+use App\Services\Auth\IdentityConfirmationOidcService;
 use App\Services\Settings\Project\ProjectSecuritySettingsService;
 use Closure;
 use Illuminate\Http\Request;
@@ -28,10 +30,19 @@ class EnsureTwoFactorIsEnabledMiddleware
         'user-password.update',
         'profile.edit',
         'profile.update',
+        'verification.notice',
+        'verification.verify',
+        'verification.send',
         'locale.update',
         'password.confirm',
         'password.confirmation',
         'password.confirm.store',
+        // The identity-confirmation dialog of the exempt routes above.
+        'access.step-up.begin',
+        'access.step-up.verify',
+        'access.step-up.callback',
+        'identity-confirmation.result',
+        'oidc.step-up',
         'two-factor.enable',
         'two-factor.confirm',
         'two-factor.disable',
@@ -63,12 +74,14 @@ class EnsureTwoFactorIsEnabledMiddleware
         if (! $this->securitySettings->isTwoFactorRequired()
             || ! Features::canManageTwoFactorAuthentication()
             || $user->hasEnabledTwoFactorAuthentication()
-            || (Features::canManagePasskeys() && $user->hasPasskeysEnabled())
+            || (Features::canManagePasskeys() && $user instanceof User && $user->canSignInWithPasskey() && $user->hasPasskeysEnabled())
         ) {
             return $next($request);
         }
 
-        return redirect()->route('security.edit');
+        return $user instanceof User && ! $user->hasVerifiedEmail()
+            ? redirect()->route('verification.notice')
+            : redirect()->route('security.edit');
     }
 
     private function isExempt(Request $request): bool
@@ -77,6 +90,11 @@ class EnsureTwoFactorIsEnabledMiddleware
 
         if ($name === null) {
             return false;
+        }
+
+        // The shared provider callback finishes a confirmation only for an attempt this session started.
+        if ($name === 'oidc.callback') {
+            return app(IdentityConfirmationOidcService::class)->hasPendingAttempt($request);
         }
 
         return in_array($name, self::EXEMPT_ROUTE_NAMES, true);

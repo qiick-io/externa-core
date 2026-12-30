@@ -19,7 +19,7 @@ use App\Services\Authorization\OrganisationScopeService;
 use App\Services\Authorization\ResourceGrantRollbackService;
 use App\Services\Mcp\McpAccessTokenAuthenticatorService;
 use Illuminate\Http\Request;
-use Qiick\Access\Principals\PrincipalDirectory;
+use Qiick\Access\Contracts\PrincipalDirectoryContract;
 
 /**
  * The one place a presented API key is checked, shared by the public API
@@ -41,14 +41,17 @@ final class ApiKeyAuthenticatorService
     public function __construct(
         private readonly RecordApiKeyUsageAction $recordApiKeyUsageAction,
         private readonly EffectivePermissionResolverService $permissionResolver,
-        private readonly PrincipalDirectory $principals,
+        private readonly PrincipalDirectoryContract $principals,
         private readonly OrganisationScopeService $organisations,
     ) {}
 
     /**
-     * The key the token belongs to, whatever its state, or null when no key matches.
+     * The key the token belongs to, or null when no key matches. Check the IP of each candidate
+     * before its digest or grace period, and treat an excluded candidate as no match: a disallowed
+     * address then gets the same answer as an unknown prefix, so it learns neither whether the
+     * secret is right nor whether the prefix exists.
      */
-    public function findByToken(string $presentedToken): ?ApiKey
+    public function findByToken(#[\SensitiveParameter] string $presentedToken, string $clientIp): ?ApiKey
     {
         $keyPrefix = ApiKey::publicPrefixOf($presentedToken);
 
@@ -59,18 +62,19 @@ final class ApiKeyAuthenticatorService
         $presentedHash = ApiKey::hashSecret($presentedToken);
         $candidateApiKeys = ApiKey::query()
             ->issuedKeys()
-            ->with(['role', 'owner'])
             ->where('key_prefix', $keyPrefix)
             ->get();
 
         foreach ($candidateApiKeys as $candidateApiKey) {
-            if (hash_equals($candidateApiKey->key_hash, $presentedHash)) {
-                return $candidateApiKey;
+            if (! $candidateApiKey->allowsIp($clientIp)) {
+                continue;
             }
 
-            if ($candidateApiKey->isPreviousSecretValid()
-                && hash_equals((string) $candidateApiKey->previous_key_hash, $presentedHash)) {
-                return $candidateApiKey;
+            if (hash_equals($candidateApiKey->key_hash, $presentedHash)
+                || ($candidateApiKey->isPreviousSecretValid()
+                    && hash_equals((string) $candidateApiKey->previous_key_hash, $presentedHash))) {
+                // Relations load only for the matched key, so a blocked or wrong token runs the same queries as an unknown prefix.
+                return $candidateApiKey->load(['role', 'owner']);
             }
         }
 
@@ -84,9 +88,10 @@ final class ApiKeyAuthenticatorService
      *
      * @throws ApiKeyRejectedException `invalid_token` for an unknown, revoked or expired key, an
      *                                 inactive owner, a missing or super-admin role, or (when
-     *                                 `$isMcpRequest`) an ownerless key; `ip_not_allowed`
-     *                                 outside the allowlist; `insufficient_scope` for a key
-     *                                 holding no scope at all, or lacking `$requiredScope`
+     *                                 `$isMcpRequest`) an ownerless key, and for an address outside
+     *                                 the key's allowlist (the same answer as an unknown prefix);
+     *                                 `insufficient_scope` for a key holding no scope at all, or
+     *                                 lacking `$requiredScope`
      */
     public function authenticate(
         Request $request,
@@ -94,7 +99,7 @@ final class ApiKeyAuthenticatorService
         bool $isMcpRequest = false,
         ?ApiKeyScopeEnum $requiredScope = null,
     ): ApiKey {
-        $apiKey = $this->findByToken($presentedToken);
+        $apiKey = $this->findByToken($presentedToken, (string) $request->ip());
 
         if ($apiKey === null) {
             throw ApiKeyRejectedException::unknownKey();
@@ -128,7 +133,8 @@ final class ApiKeyAuthenticatorService
             throw ApiKeyRejectedException::ipNotAllowed();
         }
 
-        if ($apiKey->grantedScopes() === []) {
+        // 1.5.x admitted keys holding only channel scopes; each route still refuses the missing resource scope.
+        if ($apiKey->grantedScopes() === [] && ! $apiKey->isLegacyMcpOnly()) {
             throw ApiKeyRejectedException::noScopes($isOAuthGrant);
         }
 

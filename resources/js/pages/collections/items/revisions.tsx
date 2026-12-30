@@ -1,4 +1,4 @@
-import { Head, Link, router } from '@inertiajs/react';
+import { Head, router } from '@inertiajs/react';
 import { Fragment, useCallback, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ConfirmDestructiveDialog } from '@/components/confirm-destructive-dialog';
@@ -29,6 +29,7 @@ import { PermissionEnum } from '@/enums/permission-enum';
 import { useCan } from '@/hooks/use-can';
 import AppLayout from '@/layouts/app-layout';
 import { jsonRequestHeaders } from '@/lib/csrf';
+import { formatDateTime } from '@/lib/format';
 import collections from '@/routes/collections';
 import type { BreadcrumbItem } from '@/types';
 
@@ -278,16 +279,6 @@ export default function ItemRevisions({
                         applyFilter();
                     }}
                 >
-                    <Button variant="outline" asChild>
-                        <Link
-                            href={collections.items.show.url({
-                                collection: collection.id,
-                                item: item.id,
-                            })}
-                        >
-                            {t('revisions.backToItem')}
-                        </Link>
-                    </Button>
                     <DatePicker
                         label={t('a11y.fromDate')}
                         value={dateFrom || null}
@@ -387,9 +378,9 @@ export default function ItemRevisions({
                                                         </ItemTitle>
                                                         <ItemDescription>
                                                             {revision.created_at
-                                                                ? new Date(
+                                                                ? formatDateTime(
                                                                       revision.created_at,
-                                                                  ).toLocaleString()
+                                                                  )
                                                                 : '—'}{' '}
                                                             ·{' '}
                                                             {revision.user

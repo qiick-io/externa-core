@@ -83,17 +83,13 @@ final class McpOAuthRefreshTokenRepositoryService extends PassportRefreshTokenRe
             return;
         }
 
-        $familyTokenIds = Token::query()
+        McpClientCredentialsService::revokeTokens(static fn () => Token::query()
             ->where('client_id', $accessToken->client_id)
             ->where('user_id', $accessToken->user_id)
             ->when(
                 $accessToken->getAttribute('api_key_id') !== null,
                 static fn ($query) => $query->where('api_key_id', $accessToken->getAttribute('api_key_id')),
-            )
-            ->pluck('id');
-
-        Token::query()->whereIn('id', $familyTokenIds)->update(['revoked' => true]);
-        RefreshToken::query()->whereIn('access_token_id', $familyTokenIds)->update(['revoked' => true]);
+            ));
 
         $grantId = $accessToken->getAttribute('api_key_id');
 

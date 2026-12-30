@@ -1,6 +1,7 @@
 import { Form, Link } from '@inertiajs/react';
 import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
+import { PasswordInput } from '@/components/password-input';
 import { Button } from '@/components/ui/button';
 import { Field, FieldError, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
@@ -94,11 +95,10 @@ export function InvitationFlow(invitation: InvitationFlowProps) {
                                     <FieldLabel htmlFor={passwordId}>
                                         {t('invitationFlow.password')}
                                     </FieldLabel>
-                                    <Input
+                                    <PasswordInput
                                         id={passwordId}
                                         name="password"
-                                        type="password"
-                                        autoComplete="new-password"
+                                        isNewPassword
                                         required
                                         aria-invalid={Boolean(errors.password)}
                                         aria-describedby={
@@ -117,10 +117,9 @@ export function InvitationFlow(invitation: InvitationFlowProps) {
                                     <FieldLabel htmlFor={confirmationId}>
                                         {t('invitationFlow.confirmPassword')}
                                     </FieldLabel>
-                                    <Input
+                                    <PasswordInput
                                         id={confirmationId}
                                         name="password_confirmation"
-                                        type="password"
                                         autoComplete="new-password"
                                         required
                                         aria-invalid={Boolean(

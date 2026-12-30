@@ -6,12 +6,14 @@ declare(strict_types=1);
  * Fourth #924 review regressions: step-up `auth_time` (S1) and no account switch (S2).
  */
 
+use App\Enums\RoleEnum;
 use App\Http\Middleware\RequireRecentAuthenticationMiddleware as M;
 use App\Http\Middleware\ThrottleAuthSensitiveMiddleware;
 use App\Models\User;
 use App\Services\Settings\SettingsRepositoryService;
 use Database\Seeders\PermissionSeeder;
 use Database\Seeders\RoleSeeder;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Crypt;
 use Qiick\Oidc\Models\UserIdentity;
 use Qiick\Oidc\Testing\FakeIdentityProvider;
@@ -37,8 +39,8 @@ beforeEach(function (): void {
     ]);
     $this->a = User::factory()->create(['password' => null, 'email' => 'a@example.com']);
     $this->b = User::factory()->create(['password' => null, 'email' => 'b@example.com']);
-    UserIdentity::query()->create(['user_id' => $this->a->id, 'issuer' => STEP_UP_ISS, 'subject' => 'sub-a']);
-    UserIdentity::query()->create(['user_id' => $this->b->id, 'issuer' => STEP_UP_ISS, 'subject' => 'sub-b']);
+    UserIdentity::query()->create(['user_id' => $this->a->id, 'issuer' => STEP_UP_ISS, 'subject' => 'sub-a', 'email_at_link' => $this->a->email]);
+    UserIdentity::query()->create(['user_id' => $this->b->id, 'issuer' => STEP_UP_ISS, 'subject' => 'sub-b', 'email_at_link' => $this->b->email]);
 });
 
 /**
@@ -63,6 +65,34 @@ test('control step-up with own subject stamps, keeps the same user and returns i
         ->and(session('auth.password_confirmed_at'))->toBeNull();
     $this->get(route('sessions.index'))->assertOk();
 });
+
+test('shared confirmation continues a passwordless administrators browser session', function (array $methods, string $tokenType, string $subject, bool $isAllowed): void {
+    $this->idp->modifyTokenResponseUsing(fn (array $response): array => [...$response, 'token_type' => $tokenType]);
+    $this->a->assignRole(RoleEnum::SuperAdmin->value);
+    $this->actingAs($this->a)->withSession([Auth::guard('web')->getName() => $this->a->id]);
+    $challenge = $this->getJson(route('activity-logs.export'))->assertStatus(423);
+    $cookie = $challenge->getCookie(config()->string('session.cookie'), false);
+    $this->withCredentials()->withUnencryptedCookie($cookie->getName(), $cookie->getValue());
+
+    $attempt = $this->postJson(route('access.step-up.begin'), [
+        'context' => $challenge->json('context'),
+        'method' => 'identity_provider',
+    ])->assertOk()->assertJsonPath('methods', ['identity_provider']);
+    $this->get($this->idp->authorize($attempt->json('redirect'), ['sub' => $subject, 'amr' => $methods]))->assertOk();
+    $result = $this->postJson(route('identity-confirmation.result'), ['attempt' => $attempt->json('attempt')]);
+    if ($isAllowed) {
+        $result->assertOk()->assertJsonPath('method', 'identity_provider');
+    } else {
+        $result->assertUnprocessable()->assertJsonPath('code', 'step_up_verification_failed');
+    }
+
+    $this->getJson(route('activity-logs.export'))->assertStatus($isAllowed ? 200 : 423);
+})->with([
+    'strong sign-in' => [['mfa'], 'bearer', 'sub-a', true],
+    'password only' => [['pwd'], 'Bearer', 'sub-a', false],
+    'another token type' => [['mfa'], 'DPoP', 'sub-a', false],
+    'the linked account of another user' => [['mfa'], 'Bearer', 'sub-b', false],
+]);
 
 test('control step-up with another linked subject is refused, no switch, no stamp', function (): void {
     $this->actingAs($this->a);

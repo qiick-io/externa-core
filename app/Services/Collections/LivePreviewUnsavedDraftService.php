@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Collections;
 
+use App\Enums\CollectionPermissionActionEnum;
 use App\Models\Collection;
 use App\Models\User;
 use App\Services\Api\CollectionPermissionEnforcerService;
@@ -45,7 +46,7 @@ class LivePreviewUnsavedDraftService
         $user = $request->user();
         abort_unless($user instanceof User, 401);
 
-        $rules = $this->permissionEnforcer->resolveRules($request, $collection);
+        $rules = $this->permissionEnforcer->resolveRules($request, $collection, CollectionPermissionActionEnum::Create);
         if ($rules !== null) {
             $deniedFieldNames = $this->rulesService->deniedWriteFields($rules, $validatedData, 'create');
             $validatedData = array_diff_key($validatedData, array_flip($deniedFieldNames));

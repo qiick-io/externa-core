@@ -13,12 +13,15 @@ use App\Models\User;
 use App\Services\Api\CollectionPermissionEnforcerService;
 use App\Services\Authorization\EffectivePermissionResolverService;
 use App\Services\Authorization\OrganisationScopeService;
+use Illuminate\Cache\DatabaseStore;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection as SupportCollection;
+use Illuminate\Support\Facades\Cache;
 use Laravel\Passport\Bridge\Client as BridgeClient;
 use Laravel\Passport\Bridge\Scope as BridgeScope;
 use Laravel\Passport\Bridge\User as BridgeUser;
 use Laravel\Passport\Client;
+use Laravel\Passport\Exceptions\InvalidAuthTokenException;
 use Laravel\Passport\Scope;
 use League\OAuth2\Server\Entities\ScopeEntityInterface;
 use League\OAuth2\Server\RequestTypes\AuthorizationRequest;
@@ -44,6 +47,8 @@ use Throwable;
  */
 final class McpClientConsentService
 {
+    private const string EXPIRES_AT_SESSION_KEY = 'mcpConsentExpiresAt';
+
     public function __construct(
         private readonly EffectivePermissionResolverService $permissionResolver,
         private readonly OrganisationScopeService $organisations,
@@ -60,6 +65,7 @@ final class McpClientConsentService
     {
         $offeredScopes = $this->offeredScopes(array_map(static fn (Scope $scope): string => $scope->id, $requestedScopes));
         $grantableRoles = $this->grantableRoles($user);
+        $request->session()->put(self::EXPIRES_AT_SESSION_KEY, now()->addMinutes(config()->integer('session.lifetime'))->getTimestamp());
 
         return [
             'authToken' => $authToken,
@@ -85,6 +91,25 @@ final class McpClientConsentService
                 ->all(),
             'canGrant' => $this->canGrant($user, $offeredScopes),
         ];
+    }
+
+    /**
+     * Claim the token Passport just validated and pulled (RFC 6749 §4.1.1). Keep the claim in the
+     * shared database until the form expires so a stale session can never record another decision.
+     */
+    public function claimDecision(Request $request): void
+    {
+        $expiresAt = $request->session()->pull(self::EXPIRES_AT_SESSION_KEY);
+        $now = now()->getTimestamp();
+        $claimStore = Cache::store('database')->getStore();
+        $claimKey = 'mcp:consent:'.hash('sha256', $request->string('auth_token')->value());
+
+        if (! is_int($expiresAt) || $expiresAt <= $now
+            || ! $claimStore instanceof DatabaseStore
+            || $claimStore->lock($claimKey, $expiresAt - $now)->get() !== true
+            || $expiresAt <= now()->getTimestamp()) {
+            throw InvalidAuthTokenException::different();
+        }
     }
 
     /**

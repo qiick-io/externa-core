@@ -1,10 +1,13 @@
 <?php
 
+declare(strict_types=1);
+
 /**
  * Content collection routes: collection CRUD, field schema, and item management.
  *
  * All routes require `auth` and `verified`. Each action is gated by a Spatie
- * `permission:*` middleware alias (super-admin bypasses via Gate::before).
+ * `permission:*` middleware alias (super-admin bypasses via Gate::before). A route that reads
+ * or changes a collection itself also needs a CollectionPolicy ability on that collection.
  */
 
 use App\Enums\PermissionEnum;
@@ -38,8 +41,8 @@ use App\Http\Middleware\EnsureAiItemDraftsEnabledMiddleware;
 use Illuminate\Support\Facades\Route;
 
 Route::middleware(['auth', 'verified'])
-    // Numeric IDs only — avoids /collections/create binding as a missing collection.
-    ->whereNumber('collection')
+    // Keep reserved segments, such as /collections/create, out of record bindings.
+    ->whereNumber(['collection', 'item', 'field', 'revision', 'message'])
     ->group(function () {
         Route::get('collections', [ContentCollectionController::class, 'index'])
             ->middleware('permission:'.PermissionEnum::CanShowCollections->value)
@@ -66,18 +69,22 @@ Route::middleware(['auth', 'verified'])
 
         Route::put('collections/{collection}', [ContentCollectionController::class, 'update'])
             ->middleware('permission:'.PermissionEnum::CanEditCollections->value)
+            ->can('updateDefinition', 'collection')
             ->name('collections.update');
 
         Route::delete('collections/{collection}', [ContentCollectionController::class, 'destroy'])
             ->middleware('permission:'.PermissionEnum::CanDeleteCollections->value)
+            ->can('deleteDefinition', 'collection')
             ->name('collections.destroy');
 
         Route::post('collections/{collection}/restore', [CollectionTrashController::class, 'restore'])
             ->middleware('permission:'.PermissionEnum::CanRestoreCollections->value)
+            ->can('updateDefinition', 'collection')
             ->name('collections.restore');
 
         Route::delete('collections/{collection}/force', [CollectionTrashController::class, 'forceDelete'])
             ->middleware('permission:'.PermissionEnum::CanForceDeleteCollections->value)
+            ->can('deleteDefinition', 'collection')
             ->name('collections.force-delete');
 
         Route::put('collections/{collection}/singleton-content', [CollectionSingletonContentController::class, 'upsertSingletonContent'])
@@ -86,6 +93,7 @@ Route::middleware(['auth', 'verified'])
 
         Route::get('collections/{collection}/fields', [FieldController::class, 'index'])
             ->middleware('permission:'.PermissionEnum::CanShowCollections->value)
+            ->can('viewDefinition', 'collection')
             ->name('collections.fields.index');
 
         Route::get('collections/{collection}/items/new', [ItemController::class, 'newItem'])
@@ -189,6 +197,7 @@ Route::middleware(['auth', 'verified'])
             ->name('collections.items.chat.attachments.uploads.status');
 
         Route::get('collections/{collection}/items/{item}/chat/attachments/{attachment}', [ItemChatAttachmentController::class, 'showAttachment'])
+            ->whereUuid('attachment')
             ->middleware([
                 'permission:'.PermissionEnum::CanShowCollections->value,
                 'permission:'.PermissionEnum::CanShowChat->value,
@@ -197,6 +206,7 @@ Route::middleware(['auth', 'verified'])
             ->name('collections.items.chat.attachments.show');
 
         Route::get('collections/{collection}/items/{item}/chat/attachments/{attachment}/preview', [ItemChatAttachmentController::class, 'showAttachmentPreview'])
+            ->whereUuid('attachment')
             ->middleware([
                 'permission:'.PermissionEnum::CanShowCollections->value,
                 'permission:'.PermissionEnum::CanShowChat->value,
@@ -205,14 +215,17 @@ Route::middleware(['auth', 'verified'])
             ->name('collections.items.chat.attachments.preview');
 
         Route::delete('collections/{collection}/items/{item}/chat/attachments/{attachment}', [ItemChatAttachmentController::class, 'destroyAttachment'])
+            ->whereUuid('attachment')
             ->middleware('permission:'.PermissionEnum::CanShowCollections->value)
             ->name('collections.items.chat.attachments.destroy');
 
         Route::post('collections/{collection}/items/{item}/chat/attachments/{attachment}/save-to-files', [ItemChatAttachmentTransferController::class, 'saveToFiles'])
+            ->whereUuid('attachment')
             ->middleware('permission:'.PermissionEnum::CanShowCollections->value)
             ->name('collections.items.chat.attachments.save-to-files');
 
         Route::post('collections/{collection}/items/{item}/chat/attachments/{attachment}/add-to-field', [ItemChatAttachmentTransferController::class, 'addToField'])
+            ->whereUuid('attachment')
             ->middleware('permission:'.PermissionEnum::CanEditCollections->value)
             ->name('collections.items.chat.attachments.add-to-field');
 
@@ -313,45 +326,56 @@ Route::middleware(['auth', 'verified'])
 
         Route::post('collections/{collection}/field-packs/{pack}', [FieldPackController::class, 'applyPack'])
             ->middleware('permission:'.PermissionEnum::CanEditCollections->value)
+            ->can('updateDefinition', 'collection')
             ->name('collections.field-packs.apply');
 
         Route::post('collections/{collection}/fields', [FieldController::class, 'store'])
             ->middleware('permission:'.PermissionEnum::CanEditCollections->value)
+            ->can('updateDefinition', 'collection')
             ->name('collections.fields.store');
 
         Route::patch('collections/{collection}/fields/{field}', [FieldController::class, 'update'])
             ->middleware('permission:'.PermissionEnum::CanEditCollections->value)
+            ->can('updateDefinition', 'collection')
             ->name('collections.fields.update');
 
         Route::get('collections/{collection}/fields/{field}/convert-targets', [FieldConvertController::class, 'convertTargets'])
             ->middleware('permission:'.PermissionEnum::CanEditCollections->value)
+            ->can('updateDefinition', 'collection')
             ->name('collections.fields.convert-targets');
 
         Route::post('collections/{collection}/fields/{field}/convert', [FieldConvertController::class, 'convert'])
             ->middleware('permission:'.PermissionEnum::CanEditCollections->value)
+            ->can('updateDefinition', 'collection')
             ->name('collections.fields.convert');
 
         Route::delete('collections/{collection}/fields/{field}', [FieldController::class, 'destroy'])
             ->middleware('permission:'.PermissionEnum::CanEditCollections->value)
+            ->can('updateDefinition', 'collection')
             ->name('collections.fields.destroy');
 
         Route::post('collections/{collection}/fields/reorder', [FieldLayoutController::class, 'reorder'])
             ->middleware('permission:'.PermissionEnum::CanEditCollections->value)
+            ->can('updateDefinition', 'collection')
             ->name('collections.fields.reorder');
 
         Route::post('collections/{collection}/fields/{field}/duplicate', [FieldController::class, 'duplicate'])
             ->middleware('permission:'.PermissionEnum::CanEditCollections->value)
+            ->can('updateDefinition', 'collection')
             ->name('collections.fields.duplicate');
 
         Route::post('collections/{collection}/fields/{field}/toggle-form-visibility', [FieldLayoutController::class, 'toggleFormVisibility'])
             ->middleware('permission:'.PermissionEnum::CanEditCollections->value)
+            ->can('updateDefinition', 'collection')
             ->name('collections.fields.toggle-form-visibility');
 
         Route::post('collections/{collection}/fields/{field}/layout-width', [FieldLayoutController::class, 'updateLayoutWidth'])
             ->middleware('permission:'.PermissionEnum::CanEditCollections->value)
+            ->can('updateDefinition', 'collection')
             ->name('collections.fields.update-layout-width');
 
         Route::put('collections/{collection}/form-layout', [FieldLayoutController::class, 'updateFormLayout'])
             ->middleware('permission:'.PermissionEnum::CanEditCollections->value)
+            ->can('updateDefinition', 'collection')
             ->name('collections.form-layout.update');
     });

@@ -161,13 +161,15 @@ test('AI item tools honor item_filter and field deny like HTTP', function () {
         'item_id' => $draft->id,
         'data_json' => json_encode(['title' => 'Nope']),
     ]));
-    expect($updateOutsideFilter)->toContain('outside your permission filter');
+    expect($updateOutsideFilter)->toContain('Item not found');
 
     $queried = json_decode((string) (new QueryCollectionItems)->handle(new Request([
         'collection_id' => $collection->id,
         'filter_json' => '',
         'limit' => 50,
     ])), true);
+
+    expect($queried['columns'] ?? null)->toBe(['id', 'title']);
 
     $queryIds = collect($queried['rows'] ?? [])->pluck('id')->all();
     expect($queryIds)->toContain($published->id)->not->toContain($draft->id);

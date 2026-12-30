@@ -10,7 +10,10 @@ use Illuminate\Console\Command;
  */
 class BackfillFileEffectiveAccessCommand extends Command
 {
-    protected $signature = 'files:backfill-effective-access {--chunk=500 : Rows per chunk}';
+    protected $signature = 'externa:backfill-file-effective-access {--chunk=500 : Rows per chunk}';
+
+    /** The released name, kept until 2.0 so cron entries and scripts keep working. */
+    protected $aliases = ['files:backfill-effective-access'];
 
     protected $description = 'Recompute files.effective_access from access/parent inheritance';
 

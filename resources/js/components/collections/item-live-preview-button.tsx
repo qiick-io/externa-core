@@ -249,7 +249,6 @@ export function ItemLivePreviewButton({
                             <DatePicker
                                 label={asOfLabel}
                                 value={asOfLocal || null}
-                                data-test="live-preview-as-of-input"
                                 hasTime
                                 required
                                 error={asOfError ?? undefined}

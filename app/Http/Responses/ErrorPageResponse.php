@@ -36,7 +36,7 @@ final class ErrorPageResponse
     {
         $status = $response->getStatusCode();
 
-        if ($request->is('api/*') || $request->is('graphql') || $request->is('api/graphql') || $request->expectsJson()) {
+        if (self::isMachineRequest($request)) {
             return $response;
         }
 
@@ -55,6 +55,12 @@ final class ErrorPageResponse
         } catch (Throwable) {
             return $response;
         }
+    }
+
+    /** API, GraphQL, MCP and OAuth clients read JSON errors, also when they send no Accept header. */
+    public static function isMachineRequest(Request $request): bool
+    {
+        return $request->is('api/*', 'graphql', 'mcp', 'oauth/register', 'oauth/token', '.well-known/oauth-*') || $request->expectsJson();
     }
 
     private static function errorPage(Response $response, Request $request, int $status): Response

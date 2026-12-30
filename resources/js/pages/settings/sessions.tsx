@@ -164,8 +164,6 @@ export default function Sessions({ sessions }: { sessions: BrowserSession[] }) {
             <SettingsLayout wide>
                 <Head title={title} />
 
-                <h1 className="sr-only">{title}</h1>
-
                 <div className="space-y-6">
                     <Heading
                         variant="small"

@@ -43,7 +43,7 @@ export function useSettingsNavLinks(
     settingsNavigationIcons: SettingsNavigationIcons = defaultSettingsNavigationIcons,
 ): ComponentProps<typeof SettingsNavigation>['links'] {
     const { projectSettings } = usePage().props;
-    const { can } = useCan();
+    const { can, auth } = useCan();
     const { isCurrentUrl } = useCurrentUrl();
     const canManageInstance = can(PermissionEnum.CanManageProjectSettings);
 
@@ -70,10 +70,14 @@ export function useSettingsNavLinks(
                 editLocalization.url(),
                 settingsNavigationIcons.localization,
             ),
+        }),
+        ...(auth.isSuperAdmin && {
             'authentication-security': link(
                 editProjectSecurity.url(),
                 settingsNavigationIcons['authentication-security'],
             ),
+        }),
+        ...(canManageInstance && {
             mail: link(editMail.url(), settingsNavigationIcons.mail),
             appearance: link(
                 editAppearance.url(),

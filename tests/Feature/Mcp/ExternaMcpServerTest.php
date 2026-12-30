@@ -5,10 +5,14 @@ declare(strict_types=1);
 use App\Data\Api\ApiAccessData;
 use App\Enums\ApiKeyScopeEnum;
 use App\Enums\CollectionPermissionActionEnum;
+use App\Enums\FileAccessEnum;
+use App\Enums\FilePermissionActionEnum;
 use App\Enums\PermissionEnum;
 use App\Mcp\Tools\CreateItem;
+use App\Models\Activity;
 use App\Models\ApiKey;
 use App\Models\Collection;
+use App\Models\File;
 use App\Models\Role;
 use App\Models\User;
 use Database\Seeders\PermissionSeeder;
@@ -16,7 +20,6 @@ use Database\Seeders\RoleSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\RateLimiter;
 use Laravel\Mcp\Request;
-use Spatie\Activitylog\Models\Activity;
 
 uses(RefreshDatabase::class);
 
@@ -245,6 +248,37 @@ it('lists collections for a show-collections user and audits the call', function
     expect($mcpAudits->count())->toBeGreaterThan(0);
 });
 
+it('uses ascending ids when MCP list sort values tie', function (): void {
+    $auth = makeOwnedMcpKey(permissions: [PermissionEnum::CanShowFiles->value, ...allCollectionPermissions()]);
+    grantFileActions($auth['role'], [FilePermissionActionEnum::Read]);
+
+    // Insert the higher IDs first so insertion order differs from the requested tie order.
+    $higherCollection = Collection::factory()->create(['id' => 202, 'name' => 'Reports']);
+    $lowerCollection = Collection::factory()->create(['id' => 101, 'name' => 'Reports']);
+    // The sortable model assigns a new order during creation.
+    $lowerCollection->updateQuietly(['sort_order' => $higherCollection->sort_order]);
+    foreach ([$higherCollection, $lowerCollection] as $collection) {
+        grantRoleActions($auth['role'], $collection, [CollectionPermissionActionEnum::Read]);
+    }
+
+    File::factory()->create(['id' => 202, 'name' => 'report.txt', 'path' => '/archive/report.txt', 'access' => FileAccessEnum::Public]);
+    $lowerFile = File::factory()->create(['id' => 101, 'name' => 'report.txt', 'path' => '/inbox/report.txt', 'access' => FileAccessEnum::Public]);
+
+    $collections = $this->postJson('/mcp', mcpJsonRpc('tools/call', ['name' => 'list_collections', 'arguments' => []]), [
+        ...mcpHeaders('tools/call', 'list_collections'),
+        'Authorization' => 'Bearer '.$auth['plain'],
+    ])->assertOk()->assertJsonPath('result.isError', false);
+    $collectionPayload = json_decode($collections->json('result.content.0.text'), true, flags: JSON_THROW_ON_ERROR);
+    expect(array_column($collectionPayload['collections'], 'id'))->toBe([$lowerCollection->id, $higherCollection->id]);
+
+    $files = $this->postJson('/mcp', mcpJsonRpc('tools/call', ['name' => 'list_files', 'arguments' => ['query' => 'report.txt', 'limit' => 1]]), [
+        ...mcpHeaders('tools/call', 'list_files'),
+        'Authorization' => 'Bearer '.$auth['plain'],
+    ])->assertOk()->assertJsonPath('result.isError', false);
+    $filePayload = json_decode($files->json('result.content.0.text'), true, flags: JSON_THROW_ON_ERROR);
+    expect(array_column($filePayload['files'], 'id'))->toBe([$lowerFile->id]);
+});
+
 it('denies write tool calls when the key lacks the resource write scope', function (): void {
     config([
         'ai.mcp.write_enabled' => true,
@@ -317,3 +351,46 @@ it('limits failed MCP authentications per IP before the per-key throttle (#441)'
     $this->postJson('/mcp', mcpJsonRpc('server/discover', id: 2), $headers)->assertUnauthorized();
     $this->postJson('/mcp', mcpJsonRpc('server/discover', id: 3), $headers)->assertStatus(429);
 });
+
+/**
+ * Calls list_items over HTTP for a readable collection holding one item.
+ *
+ * @param  array<string, mixed>  $extraArguments
+ */
+function callListItemsOnReadableCollection(object $test, array $extraArguments): array
+{
+    $collection = Collection::factory()->create(['name' => 'Posts']);
+    $item = $collection->items()->create([]);
+    $auth = makeOwnedMcpKey(['collections:read'], [PermissionEnum::CanUseAi->value, ...allCollectionPermissions()]);
+    grantRoleActions($auth['role'], $collection, [CollectionPermissionActionEnum::Read]);
+    $arguments = ['collection_id' => $collection->id, ...$extraArguments];
+
+    $response = $test->postJson('/mcp', mcpJsonRpc('tools/call', ['name' => 'list_items', 'arguments' => $arguments]), [
+        ...mcpHeaders('tools/call', 'list_items'),
+        'Authorization' => 'Bearer '.$auth['plain'],
+    ])->assertOk();
+
+    return [$response, $item->id];
+}
+
+it('lists items when filter_json is absent (item 244)', function (): void {
+    [$response, $itemId] = callListItemsOnReadableCollection($this, []);
+
+    $response->assertJsonPath('result.isError', false);
+    expect(collect(json_decode((string) $response->json('result.content.0.text'), true)['rows'])->pluck('id')->all())
+        ->toBe([$itemId]);
+});
+
+it('lists items when filter_json is an empty object (item 244)', function (): void {
+    [$response, $itemId] = callListItemsOnReadableCollection($this, ['filter_json' => '{}']);
+
+    $response->assertJsonPath('result.isError', false);
+    expect(collect(json_decode((string) $response->json('result.content.0.text'), true)['rows'])->pluck('id')->all())
+        ->toBe([$itemId]);
+});
+
+it('still rejects filter_json that is not a JSON object (item 244)', function (string $filterJson): void {
+    [$response] = callListItemsOnReadableCollection($this, ['filter_json' => $filterJson]);
+
+    $response->assertJsonPath('result.isError', true)->assertSee('filter_json must be a JSON object');
+})->with(['malformed' => '{"status":', 'list' => '[]', 'scalar' => '"published"']);

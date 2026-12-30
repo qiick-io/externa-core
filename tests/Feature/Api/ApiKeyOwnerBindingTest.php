@@ -12,6 +12,7 @@ use App\Enums\FilePermissionActionEnum;
 use App\Enums\PermissionEnum;
 use App\Enums\RoleEnum;
 use App\Exceptions\ApiKeyRejectedException;
+use App\Models\Activity;
 use App\Models\ApiKey;
 use App\Models\Collection;
 use App\Models\CollectionField;
@@ -36,12 +37,12 @@ use Database\Seeders\PermissionSeeder;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\URL;
 use Inertia\Testing\AssertableInertia as Assert;
+use Qiick\Access\Contracts\PrincipalDirectoryContract;
 use Qiick\Access\Data\PerimeterRequestData;
 use Qiick\Access\Data\ResourceScopeData;
-use Qiick\Access\Principals\PrincipalDirectory;
 use Qiick\Access\Resources\PerimeterEvaluatorService;
-use Spatie\Activitylog\Models\Activity;
 
 beforeEach(function (): void {
     $this->seed(PermissionSeeder::class);
@@ -97,15 +98,18 @@ it('preserves a released key for an unverified owner until verification and disa
         request()->attributes->remove('apiAccess');
     }
 
-    $owner->markEmailAsVerified();
-    $this->actingAs($owner->refresh());
+    $verificationLink = URL::temporarySignedRoute('verification.verify', now()->addMinutes(10), [
+        'id' => $owner->id,
+        'hash' => sha1($owner->email),
+    ]);
+    $this->get($verificationLink)->assertRedirect();
     $this->getJson(route('users.index'))->assertOk();
     expect($actors->resolve($read)?->principalId)->toBe($principalId)
         ->and($imported->refresh()->has_legacy_unverified_owner)->toBeFalse()
         ->and(app(ApiKeyAuthenticatorService::class)->authenticate(new Request, $credential['plain'])->owner_principal_id)->toBe($principalId);
 
     $owner->forceFill(['is_active' => false])->save();
-    expect(app(PrincipalDirectory::class)->isActive($principalId))->toBeFalse()
+    expect(app(PrincipalDirectoryContract::class)->isActive($principalId))->toBeFalse()
         ->and($imported->refresh()->isRevoked())->toBeTrue();
     expect(fn () => app(ApiKeyAuthenticatorService::class)->authenticate(new Request, $credential['plain']))
         ->toThrow(ApiKeyRejectedException::class);
@@ -119,8 +123,8 @@ it('flags an unverified key owner in the admin list and rejects new keys for tha
 
     $this->get(route('api-keys.index'))->assertOk()
         ->assertInertia(fn (Assert $page) => $page->where('apiKeys.data.0.is_owner_unverified', true)
-            ->where('apiKeys.data.0.owner.id', $unverified->id)
-            ->where('owners', fn ($owners) => ! collect($owners)->pluck('id')->contains($unverified->id)));
+            ->where('apiKeys.data.0.owner.id', $unverified->id));
+    expect($this->getJson(route('api-keys.owners'))->assertOk()->json('data.*.id'))->not->toBeEmpty()->not->toContain($unverified->id);
 
     $this->postJson(route('api-keys.store'), [
         'name' => 'Pending owner',
@@ -172,7 +176,7 @@ it('defaults owner_id to the creator when storing an API key', function (): void
         PermissionEnum::CanManageApiKeys->value,
         PermissionEnum::CanShowCollections->value,
     ]);
-    $creator->syncRoles([$managerRole]);
+    $creator->syncRoles([$managerRole, $role]);
 
     $this->actingAs($creator)
         ->post(route('api-keys.store'), [

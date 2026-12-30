@@ -97,6 +97,14 @@ final class McpOAuthServerService
         return rtrim((string) config('app.url'), '/');
     }
 
+    /**
+     * Discovery and authorization callbacks must identify the same issuer (RFC 9207 §2.3).
+     */
+    public function discoveryIssuer(): string
+    {
+        return (string) (config('mcp.authorization_server') ?? $this->issuer());
+    }
+
     /** Allow plaintext only for the explicit loopback development hosts. */
     public function hasValidIssuer(): bool
     {
@@ -116,6 +124,8 @@ final class McpOAuthServerService
     /**
      * RFC 8707 resource identifier of the MCP endpoint: the audience every access token is issued
      * for and checked against on every call.
+     *
+     * @return non-empty-string
      */
     public function resourceIdentifier(): string
     {

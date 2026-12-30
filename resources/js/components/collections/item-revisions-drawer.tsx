@@ -30,6 +30,7 @@ import {
     TooltipTrigger,
 } from '@/components/ui/tooltip';
 import { jsonRequestHeaders } from '@/lib/csrf';
+import { formatDateTime } from '@/lib/format';
 
 type RevisionsMeta = {
     current_page: number;
@@ -349,9 +350,9 @@ export function ItemRevisionsDrawer({
                                                 </ItemTitle>
                                                 <ItemDescription>
                                                     {revision.created_at
-                                                        ? new Date(
+                                                        ? formatDateTime(
                                                               revision.created_at,
-                                                          ).toLocaleString()
+                                                          )
                                                         : '—'}{' '}
                                                     ·{' '}
                                                     {revision.user?.name ??

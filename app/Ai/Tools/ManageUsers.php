@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Ai\Tools;
 
+use App\Actions\SendProvisionedUserVerificationAction;
+use App\Actions\Users\UpdateOwnProfileAction;
 use App\Ai\Concerns\ChecksAiPermissionsTrait;
 use App\Ai\Concerns\LogsAiToolUseTrait;
 use App\Ai\Concerns\RequiresDestructiveApprovalTrait;
@@ -13,18 +15,22 @@ use App\Enums\PermissionEnum;
 use App\Models\Role;
 use App\Models\User;
 use App\Services\Auth\OidcBreakGlassContinuityService;
+use App\Services\Authorization\DelegatedAccessMutationService;
+use App\Services\Authorization\EffectivePermissionResolverService;
 use App\Services\Authorization\OrganisationScopeService;
 use App\Services\Authorization\SuperAdminGuardService;
+use App\Services\Users\UserErasureService;
 use App\Services\Users\UsernameUniquenessService;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
-use Illuminate\Validation\Rules\Password;
 use Illuminate\Validation\ValidationException;
 use Laravel\Ai\Contracts\Approvable;
 use Laravel\Ai\Contracts\Tool;
 use Laravel\Ai\Tools\Request;
 use Stringable;
+use Throwable;
 
 /**
  * AI tool for listing and mutating application users (CRUD, restore, force-delete).
@@ -61,7 +67,7 @@ class ManageUsers implements Approvable, ClassifiesToolActionsContract, Tool
      */
     public function description(): Stringable|string
     {
-        return 'List, get, create, update, or soft-delete application users. Creating users requires can-create-users.';
+        return 'List, get, create, update, or soft-delete application users. Creating users requires can-create-users. This tool never sets passwords: a created user sets one with Forgot password, or an administrator sets one in the Users page.';
     }
 
     /**
@@ -79,14 +85,30 @@ class ManageUsers implements Approvable, ClassifiesToolActionsContract, Tool
             return match ($action) {
                 'list' => $this->listUsers($request),
                 'get' => $this->getUser($request->integer('user_id')),
-                'create' => $this->createUser($request),
-                'update' => $this->updateUser($request),
+                'create' => $this->guardAccountChange($request, true, fn () => $this->createUser($request)),
+                'update' => $this->guardAccountChange($request, false, fn () => $this->updateUser($request)),
                 'delete' => $this->deleteUser($request->integer('user_id')),
                 'restore' => $this->restoreUser($request->integer('user_id')),
                 'force_delete' => $this->forceDeleteUser($request->integer('user_id')),
                 default => 'Error: Unknown action. Use list, get, create, update, delete, restore, or force_delete.',
             };
         });
+    }
+
+    /** @param \Closure(): string $write */
+    private function guardAccountChange(Request $request, bool $isCreating, \Closure $write): string
+    {
+        $affected = function () use ($request, $isCreating): array {
+            if (! $isCreating) {
+                return [$request->integer('user_id')];
+            }
+
+            $email = User::normaliseEmail($request->string('email')->toString());
+
+            return array_values($this->visibleUsers()->where('email', $email)->pluck('id')->all());
+        };
+
+        return app(DelegatedAccessMutationService::class)->execute($this->authenticatedUser(), $affected, $write);
     }
 
     /**
@@ -101,7 +123,6 @@ class ManageUsers implements Approvable, ClassifiesToolActionsContract, Tool
             'last_name' => $schema->string(),
             'email' => $schema->string(),
             'username' => $schema->string(),
-            'password' => $schema->string(),
             'is_active' => $schema->boolean(),
             'role_names_json' => $schema->string()->description('Optional JSON array of role names to sync'),
             'query' => $schema->string(),
@@ -160,10 +181,8 @@ class ManageUsers implements Approvable, ClassifiesToolActionsContract, Tool
 
         $firstName = trim((string) $request->string('first_name'));
         $email = User::normaliseEmail((string) $request->string('email'));
-        $password = (string) $request->string('password');
-
-        if ($firstName === '' || $email === '' || $password === '') {
-            return 'Error: first_name, email, and password are required.';
+        if ($firstName === '' || $email === '') {
+            return 'Error: first_name and email are required.';
         }
 
         if (! filter_var($email, FILTER_VALIDATE_EMAIL)) {
@@ -172,12 +191,6 @@ class ManageUsers implements Approvable, ClassifiesToolActionsContract, Tool
 
         if (User::withTrashed()->where('email', $email)->exists()) {
             return 'Error: A user with this email already exists.';
-        }
-
-        $passwordError = $this->validatePassword($password);
-
-        if ($passwordError !== null) {
-            return $passwordError;
         }
 
         $username = User::normalizeUsername(trim((string) $request->string('username')));
@@ -200,28 +213,34 @@ class ManageUsers implements Approvable, ClassifiesToolActionsContract, Tool
             return 'Error: Unauthenticated.';
         }
 
-        $user = User::query()->forceCreate([
-            'first_name' => $firstName,
-            'last_name' => trim((string) $request->string('last_name')) ?: null,
-            'email' => $email,
-            'username' => $username,
-            'password' => $password,
-            'is_active' => $request->has('is_active') ? $request->boolean('is_active') : true,
-            'organisation_id' => app(OrganisationScopeService::class)->organisation($actor),
-        ]);
+        $user = null;
+        $roleError = $this->committedUnlessError(function () use (&$user, $request, $firstName, $email, $username, $actor): ?string {
+            $organisations = app(OrganisationScopeService::class);
+            $user = $organisations->runInOrganisation($organisations->organisation($actor), fn (): User => User::query()->forceCreate([
+                'first_name' => $firstName,
+                'last_name' => trim((string) $request->string('last_name')) ?: null,
+                'email' => $email,
+                'username' => $username,
+                'password' => null,
+                'is_active' => $request->has('is_active') ? $request->boolean('is_active') : true,
+            ]));
 
-        $roleError = $this->syncRoles($user, $request);
+            return $this->syncRoles($user, $request);
+        });
 
-        if ($roleError !== null) {
-            $user->delete();
-
-            return $roleError;
+        if ($roleError !== null || ! $user instanceof User) {
+            return $roleError ?? 'Error: The user could not be created.';
         }
 
+        app(SendProvisionedUserVerificationAction::class)->execute($user);
         $this->logAiMutation($user, 'create_user');
         $user->load('roles:id,name');
 
-        return json_encode(['ok' => true, 'user' => $this->serializeUser($user)], JSON_PRETTY_PRINT) ?: '{}';
+        return json_encode([
+            'ok' => true,
+            'user' => $this->serializeUser($user),
+            'password_setup' => 'The user has no password yet. They set one with Forgot password, or an administrator sets one in the Users edit drawer.',
+        ], JSON_PRETTY_PRINT) ?: '{}';
     }
 
     private function updateUser(Request $request): string
@@ -296,19 +315,16 @@ class ManageUsers implements Approvable, ClassifiesToolActionsContract, Tool
             $attributes['username'] = $username;
         }
 
-        if ($request->filled('password')) {
-            $password = (string) $request->string('password');
-            $passwordError = $this->validatePassword($password);
-
-            if ($passwordError !== null) {
-                return $passwordError;
-            }
-
-            $attributes['password'] = $password;
-        }
-
         if ($request->has('is_active')) {
             $attributes['is_active'] = $request->boolean('is_active');
+        }
+
+        $actor = $this->authenticatedUser();
+        $isChangingEmail = ($attributes['email'] ?? $user->email) !== $user->email;
+
+        if (($isChangingEmail || ($attributes['is_active'] ?? $user->is_active) !== $user->is_active)
+            && Gate::forUser($actor)->denies('updateCredentials', $user)) {
+            return 'Error: You cannot change credentials for this account.';
         }
 
         if (array_key_exists('is_active', $attributes) && $attributes['is_active'] === false) {
@@ -321,11 +337,19 @@ class ManageUsers implements Approvable, ClassifiesToolActionsContract, Tool
             }
         }
 
-        if ($attributes !== []) {
-            $user->update($attributes);
-        }
+        $isChangingOwnEmail = $isChangingEmail && $user->is($actor);
+        $roleError = null;
+        app(SuperAdminGuardService::class)->preserveActiveSuperAdmin(function () use ($user, $attributes, $request, $isChangingOwnEmail, &$roleError): void {
+            $roleError = $this->committedUnlessError(function () use ($user, $attributes, $request, $isChangingOwnEmail): ?string {
+                if ($isChangingOwnEmail) {
+                    app(UpdateOwnProfileAction::class)->execute($user, $attributes);
+                } elseif ($attributes !== []) {
+                    $user->update($attributes);
+                }
 
-        $roleError = $this->syncRoles($user, $request);
+                return $this->syncRoles($user, $request);
+            });
+        });
 
         if ($roleError !== null) {
             return $roleError;
@@ -370,8 +394,10 @@ class ManageUsers implements Approvable, ClassifiesToolActionsContract, Tool
         }
 
         $summary = $this->serializeUser($user);
-        $this->logAiMutation($user, 'delete_user');
-        $user->delete();
+        app(SuperAdminGuardService::class)->preserveActiveSuperAdmin(function () use ($user): void {
+            $this->logAiMutation($user, 'delete_user');
+            $user->delete();
+        });
 
         return json_encode(['ok' => true, 'deleted' => $summary], JSON_PRETTY_PRINT) ?: '{}';
     }
@@ -428,7 +454,7 @@ class ManageUsers implements Approvable, ClassifiesToolActionsContract, Tool
 
         $summary = $this->serializeUser($user);
         $this->logAiMutation($user, 'force_delete_user');
-        $user->forceDelete();
+        app(UserErasureService::class)->erase($user);
 
         return json_encode(['ok' => true, 'force_deleted' => $summary], JSON_PRETTY_PRINT) ?: '{}';
     }
@@ -436,12 +462,22 @@ class ManageUsers implements Approvable, ClassifiesToolActionsContract, Tool
     /**
      * Only super-admins may modify, delete, or restore a super-admin account (UserPolicy).
      *
-     * Runs after requirePermission() has checked the ability's permission, so a denial
-     * here is the super-admin protection.
+     * Runs after requirePermission() has checked the ability's permission, so a denial here is
+     * the super-admin protection or, for a restore, access the caller does not hold.
      */
     private function superAdminTargetError(string $ability, User $user): ?string
     {
-        if (Gate::forUser($this->authenticatedUser())->inspect($ability, $user)->denied()) {
+        $actor = $this->authenticatedUser();
+
+        if (Gate::forUser($actor)->inspect($ability, $user)->denied()) {
+            if (! app(SuperAdminGuardService::class)->isProtectedFrom($actor, $user)) {
+                return 'Error: You can only '.match ($ability) {
+                    'restore' => 'restore',
+                    'update' => 'change',
+                    default => 'delete',
+                }.' an account whose access you hold.';
+            }
+
             return 'Error: Only a super-admin can modify a super-admin account.';
         }
 
@@ -467,22 +503,6 @@ class ManageUsers implements Approvable, ClassifiesToolActionsContract, Tool
         return null;
     }
 
-    private function validatePassword(string $password): ?string
-    {
-        $rule = Password::defaults() ?? Password::min(8);
-
-        $validator = validator(
-            ['password' => $password],
-            ['password' => ['required', 'string', $rule]],
-        );
-
-        if ($validator->fails()) {
-            return 'Error: '.$validator->errors()->first('password');
-        }
-
-        return null;
-    }
-
     /**
      * Same format gate as Profile and Admin ({@see User::usernameFormatRules()}).
      */
@@ -496,6 +516,35 @@ class ManageUsers implements Approvable, ClassifiesToolActionsContract, Tool
         if ($validator->fails()) {
             return 'Error: '.$validator->errors()->first('username');
         }
+
+        return null;
+    }
+
+    /**
+     * Runs the write and keeps it only when it reports no error, so a rejected role list never
+     * leaves a created user or a half-applied update behind.
+     *
+     * @param  callable(): ?string  $write
+     */
+    private function committedUnlessError(callable $write): ?string
+    {
+        DB::beginTransaction();
+
+        try {
+            $error = $write();
+        } catch (Throwable $exception) {
+            DB::rollBack();
+
+            throw $exception;
+        }
+
+        if ($error !== null) {
+            DB::rollBack();
+
+            return $error;
+        }
+
+        DB::commit();
 
         return null;
     }
@@ -530,6 +579,18 @@ class ManageUsers implements Approvable, ClassifiesToolActionsContract, Tool
             static fn (mixed $roleId): int => (int) $roleId,
             $roles->pluck('id')->all(),
         ));
+
+        $currentRoleIds = $user->roles()->pluck('roles.id')->all();
+        $addedRoleIds = array_values(array_diff($roleIds, $currentRoleIds));
+        $isChangingRoles = $addedRoleIds !== [] || array_diff($currentRoleIds, $roleIds) !== [];
+
+        if ($isChangingRoles && ! $user->wasRecentlyCreated && Gate::forUser($this->authenticatedUser())->denies('updateCredentials', $user)) {
+            return 'Error: You cannot change the roles of this account.';
+        }
+
+        if (! app(EffectivePermissionResolverService::class)->canGrantRoles($this->authenticatedUser(), $addedRoleIds)) {
+            return 'Error: You can only grant roles you hold.';
+        }
 
         $continuityError = $this->breakGlassContinuityError(
             fn (OidcBreakGlassContinuityService $continuity) => $continuity->assertCanSyncRoles($user, $roleIds),

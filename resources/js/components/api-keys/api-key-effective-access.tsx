@@ -1,5 +1,8 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Spinner } from '@/components/ui/spinner';
+import { useScrollRegion } from '@/hooks/use-scroll-region';
+import { cn } from '@/lib/utils';
 
 /** Plain-language sentences computed and localized by the product's authorization service. */
 export type ApiKeyEffectiveAccessData = {
@@ -21,74 +24,114 @@ export function ApiKeyEffectiveAccess({
     );
 }
 
-/** Keep the live region mounted while each selection gets a fresh preview request. */
-export function ApiKeyEffectiveAccessPreview({ url }: { url: string }) {
+/**
+ * The live summary for the current selection, in a box of constant height so the form around
+ * it never moves. The previous text stays, dimmed under a spinner, until the new one arrives.
+ * Pass `url={null}` while there is nothing to preview, instead of unmounting the box.
+ */
+export function ApiKeyEffectiveAccessPreview({
+    url,
+    debounceMilliseconds = 0,
+}: {
+    url: string | null;
+    /** Wait this long after the last change, so quick changes send one request. */
+    debounceMilliseconds?: number;
+}) {
+    const { t } = useTranslation();
+    const scrollRegionRef = useScrollRegion<HTMLDivElement>(
+        t('a11y.scrollableContent'),
+    );
+    const [result, setResult] = useState<{
+        url: string;
+        /** `null` when the check failed. */
+        summary: ApiKeyEffectiveAccessData | null;
+    }>();
+    const isLoading = url !== null && result?.url !== url;
+
+    useEffect(() => {
+        if (url === null) {
+            return;
+        }
+
+        const controller = new AbortController();
+        const timer = window.setTimeout(async () => {
+            const summary = await fetchSummary(url, controller.signal);
+
+            // A changed selection aborts its request, so a late answer never replaces a newer one.
+            if (!controller.signal.aborted) {
+                setResult({ url, summary });
+            }
+        }, debounceMilliseconds);
+
+        return () => {
+            window.clearTimeout(timer);
+            controller.abort();
+        };
+    }, [debounceMilliseconds, url]);
+
     return (
-        <div role="status">
-            <ApiKeyEffectiveAccessRequest key={url} url={url} />
+        <div className="relative rounded-md border">
+            <div
+                ref={scrollRegionRef}
+                className="h-32 overflow-y-auto rounded-md p-3 outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+            >
+                <div
+                    role="status"
+                    aria-live="polite"
+                    aria-busy={isLoading}
+                    className={cn(isLoading && result && 'opacity-50')}
+                >
+                    {url !== null && result?.summary ? (
+                        <ApiKeyEffectiveAccess summary={result.summary} />
+                    ) : (
+                        <p className="text-sm text-muted-foreground">
+                            {url === null
+                                ? t('apiKeys.scopes.none')
+                                : result
+                                  ? t('apiKeys.effectiveAccess.unavailable')
+                                  : t('apiKeys.effectiveAccess.loading')}
+                        </p>
+                    )}
+                </div>
+            </div>
+            {isLoading && (
+                <div
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-0 flex items-center justify-center"
+                >
+                    <Spinner />
+                </div>
+            )}
         </div>
     );
 }
 
-/** A changed selection drops the previous result and cancels its request. */
-function ApiKeyEffectiveAccessRequest({ url }: { url: string }) {
-    const { t } = useTranslation();
-    const [summary, setSummary] = useState<ApiKeyEffectiveAccessData | null>();
+/** The server's summary, or `null` when it cannot be read. */
+async function fetchSummary(
+    url: string,
+    signal: AbortSignal,
+): Promise<ApiKeyEffectiveAccessData | null> {
+    try {
+        const response = await fetch(url, {
+            cache: 'no-store',
+            headers: { Accept: 'application/json' },
+            mode: 'same-origin',
+            signal,
+        });
 
-    useEffect(() => {
-        const controller = new AbortController();
-
-        async function loadSummary() {
-            try {
-                const response = await fetch(url, {
-                    cache: 'no-store',
-                    headers: { Accept: 'application/json' },
-                    mode: 'same-origin',
-                    signal: controller.signal,
-                });
-
-                if (!response.ok) {
-                    throw new Error();
-                }
-
-                const result: Partial<ApiKeyEffectiveAccessData> | null =
-                    await response.json();
-
-                if (controller.signal.aborted) {
-                    return;
-                }
-
-                setSummary(
-                    result &&
-                        typeof result.can === 'string' &&
-                        typeof result.cannot === 'string'
-                        ? { can: result.can, cannot: result.cannot }
-                        : null,
-                );
-            } catch {
-                if (!controller.signal.aborted) {
-                    setSummary(null);
-                }
-            }
+        if (!response.ok) {
+            return null;
         }
 
-        void loadSummary();
+        const result: Partial<ApiKeyEffectiveAccessData> | null =
+            await response.json();
 
-        return () => controller.abort();
-    }, [url]);
-
-    if (summary) {
-        return <ApiKeyEffectiveAccess summary={summary} />;
+        return result &&
+            typeof result.can === 'string' &&
+            typeof result.cannot === 'string'
+            ? { can: result.can, cannot: result.cannot }
+            : null;
+    } catch {
+        return null;
     }
-
-    return (
-        <p
-            className="text-sm text-muted-foreground"
-            aria-hidden={summary === undefined ? true : undefined}
-        >
-            {summary === null
-                ? t('apiKeys.effectiveAccess.unavailable')
-                : t('apiKeys.effectiveAccess.loading')}
-        </p>
-    );
 }

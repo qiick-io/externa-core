@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Enums\CollectionPermissionActionEnum;
 use App\Enums\PermissionEnum;
+use App\Enums\RoleEnum;
 use App\Models\Collection;
 use App\Models\CollectionPermission;
 use App\Models\Role;
@@ -11,6 +12,8 @@ use App\Models\User;
 use App\Models\UserGroup;
 use App\Services\Api\CollectionPermissionGuardService;
 use App\Services\Authorization\EffectivePermissionResolverService;
+use Database\Seeders\PermissionSeeder;
+use Database\Seeders\RoleSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Inertia\Testing\AssertableInertia;
 use Spatie\Permission\Models\Permission;
@@ -51,7 +54,7 @@ test('users without permission cannot manage groups', function () {
     $this->get(route('groups.index'))->assertForbidden();
 });
 
-test('authorized users can list groups with search pagination and member ids', function () {
+test('authorized users can list groups with search pagination and members', function () {
     $this->withoutVite();
 
     $user = User::factory()->create();
@@ -70,9 +73,8 @@ test('authorized users can list groups with search pagination and member ids', f
             ->has('groups.data', 1)
             ->where('groups.data.0.name', 'Editors')
             ->has('groups.data.0.roles')
-            ->has('groups.data.0.user_ids', 1)
-            ->where('groups.data.0.user_ids.0', $member->id)
             ->has('groups.data.0.users', 1)
+            ->where('groups.data.0.users.0.id', $member->id)
             ->where('filters.search', 'editor')
             ->where('filters.trashed', false));
 });
@@ -137,6 +139,7 @@ test('authorized users can create update and delete groups with pivots', functio
         PermissionEnum::CanEditGroups,
         PermissionEnum::CanDeleteGroups,
     ]);
+    $user->assignRole($role);
     $this->actingAs($user);
 
     $this->post(route('groups.store'), [
@@ -332,6 +335,28 @@ test('removing a user from a group removes group-derived permissions', function 
     expect($resolver->hasPermission($user, PermissionEnum::CanShowGroups->value))->toBeFalse();
 });
 
+test('a deleted group grants its prior members permissions again only after restore', function (): void {
+    $permission = Permission::query()->firstOrCreate([
+        'name' => PermissionEnum::CanShowGroups->value,
+        'guard_name' => 'web',
+    ]);
+    $role = Role::factory()->create();
+    $role->givePermissionTo($permission);
+    $group = UserGroup::factory()->create();
+    $group->roles()->attach($role);
+    $member = User::factory()->create();
+    $member->groups()->attach($group);
+
+    $group->delete();
+    $resolver = app(EffectivePermissionResolverService::class);
+    expect($resolver->hasPermission($member, $permission->name))->toBeFalse()
+        ->and($resolver->effectiveRoleIds($member))->not->toContain($role->id);
+
+    $group->restore();
+    $resolver->forget($member);
+    expect($resolver->hasPermission($member, $permission->name))->toBeTrue();
+});
+
 test('collection permission rules use group-inherited roles', function () {
     $editorRole = Role::query()->create(['name' => 'acl-editor', 'guard_name' => 'web']);
 
@@ -386,4 +411,50 @@ test('groups index returns json for multi-select pickers', function () {
         ->assertJsonPath('data.0.id', $group->id)
         ->assertJsonPath('data.0.name', 'Picker Group')
         ->assertJsonStructure(['data', 'links', 'meta']);
+});
+
+test('the group list carries a few members per group and the edit form loads all of them', function () {
+    $this->withoutVite();
+    $user = User::factory()->create();
+    grantGroupPermissions($user, [PermissionEnum::CanShowGroups, PermissionEnum::CanEditGroups]);
+    $groups = UserGroup::factory()->count(2)->create();
+    $groups->each(fn (UserGroup $group) => $group->users()->sync(User::factory()->count(5)->create()->modelKeys()));
+
+    $this->actingAs($user)->get(route('groups.index'))
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->has('groups.data', 2)
+            ->has('groups.data.0.users', 3)
+            ->has('groups.data.1.users', 3)
+            ->where('groups.data.0.users_count', 5));
+
+    $this->getJson(route('groups.show', $groups[0]))
+        ->assertOk()
+        ->assertJsonCount(5, 'data.users')
+        ->assertJsonPath('data.users.0.email', $groups[0]->users()->orderBy('users.id')->first()->email);
+});
+
+test('only people who may edit a group can load its members', function () {
+    $user = User::factory()->create();
+    grantGroupPermissions($user, [PermissionEnum::CanShowGroups]);
+    $group = UserGroup::factory()->create();
+
+    $this->actingAs($user)->getJson(route('groups.show', $group))->assertForbidden();
+
+    $this->seed([PermissionSeeder::class, RoleSeeder::class]);
+    grantGroupPermissions($user, [PermissionEnum::CanShowGroups, PermissionEnum::CanEditGroups]);
+    $group->roles()->attach(Role::query()->where('name', RoleEnum::SuperAdmin->value)->sole());
+
+    $this->getJson(route('groups.show', $group))->assertForbidden();
+});
+
+test('saving a group without members in the request keeps its members', function () {
+    $user = User::factory()->create();
+    grantGroupPermissions($user, [PermissionEnum::CanShowGroups, PermissionEnum::CanEditGroups]);
+    $group = UserGroup::factory()->create();
+    $group->users()->sync([$user->id]);
+
+    $this->actingAs($user)->put(route('groups.update', $group), ['name' => 'Renamed'])->assertSessionHasNoErrors();
+
+    expect($group->refresh()->name)->toBe('Renamed')
+        ->and($group->users()->count())->toBe(1);
 });

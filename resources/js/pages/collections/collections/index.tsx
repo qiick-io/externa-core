@@ -4,8 +4,8 @@ import {
     ArrowUpAZ,
     Box,
     FolderOpen,
-    PackagePlus,
     MoreHorizontal,
+    PackagePlus,
     Pencil,
     Plus,
     RotateCcw,
@@ -16,7 +16,10 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ReactElement } from 'react';
 import { useTranslation } from 'react-i18next';
 import FieldController from '@/actions/App/Http/Controllers/Collections/FieldController';
-import { checkboxTargetClassName } from '@/components/admin/data-table';
+import {
+    checkboxTargetClassName,
+    handleRowPrimaryAction,
+} from '@/components/admin/data-table';
 import { FilterBar, FilterBarNoResults } from '@/components/admin/filter-bar';
 import { HeaderIconButton } from '@/components/admin/header-icon-button';
 import { PageEmptyState } from '@/components/admin/page-empty-state';
@@ -72,6 +75,7 @@ import { seedCollectionPrompt, seedCollectionsBulkPrompt } from '@/lib/ai-open';
 import { filterValuesToParams, parseFilterValues } from '@/lib/filter-bar';
 import { resetFilterParams } from '@/lib/filter-bar-reset';
 import type { FilterDefinition, FilterValues } from '@/lib/filter-bar';
+import { destructiveConfirmVisitOptions } from '@/lib/destructive-confirm-visit-options';
 import { listPerPageQuery } from '@/lib/pagination';
 import { cn } from '@/lib/utils';
 import collectionRoutes from '@/routes/collections';
@@ -124,6 +128,7 @@ export default function CollectionsIndex({
         force: boolean;
     } | null>(null);
     const [confirmingDestructive, setConfirmingDestructive] = useState(false);
+    const [confirmError, setConfirmError] = useState<string | null>(null);
     const hasActiveFilters = search.trim() !== '';
     const clearAllFilters = (): void =>
         visitFilters(resetFilterParams(filterDefinitions));
@@ -153,8 +158,8 @@ export default function CollectionsIndex({
         setOpen,
         editing,
         setEditing,
-        slugManual,
-        setSlugManual,
+        suggestSlug,
+        setHasEditedSlug,
         form,
         title,
         submit,
@@ -388,60 +393,59 @@ export default function CollectionsIndex({
                             onClearAll={clearAllFilters}
                             selectedCount={selected.length}
                             onClearSelection={() => setSelected([])}
-                            bulkActions={
-                                <>
-                                    <AskAiButton
-                                        mode="toolbar"
-                                        prompt={seedCollectionsBulkPrompt(
-                                            selectedRows,
-                                        )}
-                                    />
-                                    {!isTrashed &&
-                                        can(
-                                            PermissionEnum.CanDeleteCollections,
-                                        ) && (
-                                            <Button
-                                                type="button"
-                                                variant="destructive-outline"
-                                                onClick={() =>
-                                                    setPendingBulkAction(
-                                                        'delete',
-                                                    )
-                                                }
-                                            >
-                                                {t('common.delete')}
-                                            </Button>
-                                        )}
-                                    {isTrashed &&
-                                        can(
-                                            PermissionEnum.CanRestoreCollections,
-                                        ) && (
-                                            <Button
-                                                type="button"
-                                                variant="outline"
-                                                onClick={() => bulk('restore')}
-                                            >
-                                                {t('common.restore')}
-                                            </Button>
-                                        )}
-                                    {isTrashed &&
-                                        can(
-                                            PermissionEnum.CanForceDeleteCollections,
-                                        ) && (
-                                            <Button
-                                                type="button"
-                                                variant="destructive-outline"
-                                                onClick={() =>
-                                                    setPendingBulkAction(
-                                                        'force_delete',
-                                                    )
-                                                }
-                                            >
-                                                {t('common.deletePermanently')}
-                                            </Button>
-                                        )}
-                                </>
+                            bulkAiAction={
+                                <AskAiButton
+                                    mode="toolbar"
+                                    prompt={seedCollectionsBulkPrompt(
+                                        selectedRows,
+                                    )}
+                                />
                             }
+                            bulkActions={[
+                                ...(!isTrashed &&
+                                can(PermissionEnum.CanDeleteCollections)
+                                    ? [
+                                          {
+                                              id: 'delete',
+                                              label: t('common.delete'),
+                                              icon: Trash2,
+                                              onSelect: () =>
+                                                  setPendingBulkAction(
+                                                      'delete',
+                                                  ),
+                                              isDestructive: true,
+                                          },
+                                      ]
+                                    : []),
+                                ...(isTrashed &&
+                                can(PermissionEnum.CanRestoreCollections)
+                                    ? [
+                                          {
+                                              id: 'restore',
+                                              label: t('common.restore'),
+                                              icon: RotateCcw,
+                                              onSelect: () => bulk('restore'),
+                                          },
+                                      ]
+                                    : []),
+                                ...(isTrashed &&
+                                can(PermissionEnum.CanForceDeleteCollections)
+                                    ? [
+                                          {
+                                              id: 'force-delete',
+                                              label: t(
+                                                  'common.deletePermanently',
+                                              ),
+                                              icon: Trash2,
+                                              onSelect: () =>
+                                                  setPendingBulkAction(
+                                                      'force_delete',
+                                                  ),
+                                              isDestructive: true,
+                                          },
+                                      ]
+                                    : []),
+                            ]}
                         />
                     }
                 >
@@ -562,33 +566,16 @@ export default function CollectionsIndex({
                                         return (
                                             <TableRow
                                                 key={c.id}
-                                                className="cursor-pointer"
-                                                tabIndex={
-                                                    isTrashed ? undefined : 0
-                                                }
-                                                role={
+                                                className={
                                                     isTrashed
                                                         ? undefined
-                                                        : 'link'
+                                                        : 'cursor-pointer'
                                                 }
-                                                onClick={() => {
-                                                    if (!isTrashed) {
-                                                        router.visit(openUrl);
-                                                    }
-                                                }}
-                                                onKeyDown={(event) => {
-                                                    if (isTrashed) {
-                                                        return;
-                                                    }
-
-                                                    if (
-                                                        event.key === 'Enter' ||
-                                                        event.key === ' '
-                                                    ) {
-                                                        event.preventDefault();
-                                                        router.visit(openUrl);
-                                                    }
-                                                }}
+                                                onClick={
+                                                    isTrashed
+                                                        ? undefined
+                                                        : handleRowPrimaryAction
+                                                }
                                             >
                                                 <TableCell
                                                     onClick={(event) =>
@@ -645,10 +632,23 @@ export default function CollectionsIndex({
                                                                 }
                                                             />
                                                         </span>
-                                                        <TruncatedText
-                                                            text={c.name}
-                                                            className="font-medium"
-                                                        />
+                                                        {isTrashed ? (
+                                                            <TruncatedText
+                                                                text={c.name}
+                                                            />
+                                                        ) : (
+                                                            <Link
+                                                                href={openUrl}
+                                                                data-row-primary-action
+                                                                className="inline-flex min-h-6 min-w-0 items-center rounded-sm focus-visible:outline-2 focus-visible:outline-ring"
+                                                            >
+                                                                <TruncatedText
+                                                                    text={
+                                                                        c.name
+                                                                    }
+                                                                />
+                                                            </Link>
+                                                        )}
                                                     </div>
                                                 </TableCell>
                                                 <TableCell className="max-w-[14rem]">
@@ -832,23 +832,11 @@ export default function CollectionsIndex({
                                                             </>
                                                         ) : (
                                                             <>
-                                                                <HeaderIconButton
-                                                                    type="button"
-                                                                    variant="outline"
-                                                                    size="icon-sm"
-                                                                    label={t(
-                                                                        'collections.collectionPages.edit',
-                                                                    )}
-                                                                    data-test={`collection-row-edit-${c.id}`}
-                                                                    onClick={() =>
-                                                                        openEdit(
-                                                                            c,
-                                                                        )
+                                                                <DropdownMenu
+                                                                    modal={
+                                                                        false
                                                                     }
                                                                 >
-                                                                    <Pencil className="size-3.5" />
-                                                                </HeaderIconButton>
-                                                                <DropdownMenu>
                                                                     <DropdownMenuTrigger
                                                                         asChild
                                                                     >
@@ -865,6 +853,23 @@ export default function CollectionsIndex({
                                                                         </HeaderIconButton>
                                                                     </DropdownMenuTrigger>
                                                                     <DropdownMenuContent align="end">
+                                                                        {can(
+                                                                            PermissionEnum.CanEditCollections,
+                                                                        ) ? (
+                                                                            <DropdownMenuItem
+                                                                                data-test={`collection-row-edit-${c.id}`}
+                                                                                onSelect={() =>
+                                                                                    openEdit(
+                                                                                        c,
+                                                                                    )
+                                                                                }
+                                                                            >
+                                                                                <Pencil aria-hidden="true" />
+                                                                                {t(
+                                                                                    'collections.collectionPages.edit',
+                                                                                )}
+                                                                            </DropdownMenuItem>
+                                                                        ) : null}
                                                                         <DropdownMenuItem
                                                                             asChild
                                                                         >
@@ -920,8 +925,8 @@ export default function CollectionsIndex({
 
                 <CollectionFormDrawer
                     editing={editing}
-                    slugManual={slugManual}
-                    setSlugManual={setSlugManual}
+                    suggestSlug={suggestSlug}
+                    setHasEditedSlug={setHasEditedSlug}
                     form={form}
                     title={title}
                     submit={submit}
@@ -932,22 +937,20 @@ export default function CollectionsIndex({
             <ConfirmDestructiveDialog
                 open={pendingBulkAction !== null}
                 onOpenChange={(open) => {
+                    if (!open && confirmingDestructive) {
+                        return;
+                    }
+
                     if (!open) {
                         setPendingBulkAction(null);
+                        setConfirmError(null);
                     }
                 }}
                 title={
                     pendingBulkAction === 'force_delete'
-                        ? selectedRows.length === 1
-                            ? t(
-                                  'collections.confirm.bulkForceDeleteTitleNamed',
-                                  {
-                                      name: selectedRows[0]?.name ?? '',
-                                  },
-                              )
-                            : t('collections.confirm.bulkForceDeleteTitle', {
-                                  count: selected.length,
-                              })
+                        ? t('collections.confirm.bulkForceDeleteTitle', {
+                              count: selected.length,
+                          })
                         : t('collections.confirm.bulkDeleteTitle', {
                               count: selected.length,
                           })
@@ -963,33 +966,36 @@ export default function CollectionsIndex({
                         : t('common.delete')
                 }
                 typedConfirmation={
-                    pendingBulkAction === 'force_delete' &&
-                    selectedRows.length === 1
-                        ? selectedRows[0]?.name
-                        : pendingBulkAction === 'force_delete' &&
-                            selectedRows.length > 1
-                          ? selectedRows.map((row) => row.name).join(', ')
-                          : undefined
+                    pendingBulkAction === 'force_delete'
+                        ? t('confirmDestructive.bulkForcePhrase', {
+                              count: selected.length,
+                          })
+                        : undefined
                 }
                 confirming={confirmingDestructive}
+                error={confirmError}
                 onConfirm={() => {
                     if (pendingBulkAction === null) {
                         return;
                     }
 
+                    setConfirmError(null);
                     setConfirmingDestructive(true);
                     router.post(
                         collectionRoutes.bulk.url(),
                         { ids: selected, action: pendingBulkAction },
-                        {
-                            preserveScroll: true,
-                            onFinish: () => setConfirmingDestructive(false),
-                            onSuccess: () => {
+                        destructiveConfirmVisitOptions({
+                            setConfirmError,
+                            fallbackMessage: t(
+                                'collections.confirm.actionFailed',
+                            ),
+                            onFinishConfirming: () =>
+                                setConfirmingDestructive(false),
+                            onCleared: () => {
                                 setSelected([]);
                                 setPendingBulkAction(null);
                             },
-                            onError: () => setPendingBulkAction(null),
-                        },
+                        }),
                     );
                 }}
             />
@@ -997,8 +1003,13 @@ export default function CollectionsIndex({
             <ConfirmDestructiveDialog
                 open={pendingRowDelete !== null}
                 onOpenChange={(open) => {
+                    if (!open && confirmingDestructive) {
+                        return;
+                    }
+
                     if (!open) {
                         setPendingRowDelete(null);
+                        setConfirmError(null);
                     }
                 }}
                 title={
@@ -1028,23 +1039,33 @@ export default function CollectionsIndex({
                     pendingRowDelete?.force ? pendingRowDelete.name : undefined
                 }
                 confirming={confirmingDestructive}
+                error={confirmError}
                 onConfirm={() => {
                     if (pendingRowDelete === null) {
                         return;
                     }
 
+                    setConfirmError(null);
                     setConfirmingDestructive(true);
                     const { id, force } = pendingRowDelete;
                     const url = force
                         ? collectionRoutes.forceDelete.url(id)
                         : collectionRoutes.destroy.url(id);
 
-                    router.delete(url, {
-                        preserveScroll: true,
-                        onFinish: () => setConfirmingDestructive(false),
-                        onSuccess: () => setPendingRowDelete(null),
-                        onError: () => setPendingRowDelete(null),
-                    });
+                    router.delete(
+                        url,
+                        destructiveConfirmVisitOptions({
+                            setConfirmError,
+                            fallbackMessage: t(
+                                'collections.confirm.actionFailed',
+                            ),
+                            onFinishConfirming: () =>
+                                setConfirmingDestructive(false),
+                            onCleared: () => {
+                                setPendingRowDelete(null);
+                            },
+                        }),
+                    );
                 }}
             />
         </AppLayout>

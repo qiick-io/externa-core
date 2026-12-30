@@ -22,6 +22,8 @@ export type UserMultiSelectProps = Omit<
     PaginatedMultiSelectProps,
     'fetchUrl' | 'placeholder' | 'showUserDetails'
 > & {
+    /** Another endpoint with the same rows; the user list by default. */
+    fetchUrl?: string;
     placeholder?: string;
     initialUsers?:
         | Pick<AdminUserRow, 'id' | 'first_name' | 'last_name' | 'email'>[]

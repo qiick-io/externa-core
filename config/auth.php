@@ -108,10 +108,12 @@ return [
     |
     | Here you may define the number of seconds before a password confirmation
     | window expires and users are asked to re-enter their password via the
-    | confirmation screen. By default, the timeout lasts for three hours.
+    | confirmation screen. Sensitive settings accept confirmation for at most five minutes.
     |
     */
 
-    'password_timeout' => env('AUTH_PASSWORD_TIMEOUT', 10800),
+    'timebox_duration' => (int) env('AUTH_TIMEBOX_DURATION', 500000),
+
+    'password_timeout' => min(300, max(1, (int) env('AUTH_PASSWORD_TIMEOUT', 300))),
 
 ];

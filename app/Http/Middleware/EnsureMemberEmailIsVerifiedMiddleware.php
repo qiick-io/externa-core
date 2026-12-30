@@ -24,6 +24,15 @@ final class EnsureMemberEmailIsVerifiedMiddleware extends EnsureEmailIsVerified
                 : Redirect::guest(URL::route($redirectToRoute ?: 'verification.notice'));
         }
 
+        if ($user instanceof User && $user->canAccessWithoutEmailVerification()) {
+            return $next($request);
+        }
+
+        if ($user instanceof User && ! $user->hasVerifiedEmail()
+            && $request->routeIs('passport.authorizations.approve', 'passport.authorizations.deny')) {
+            abort(403, __('Your email address is not verified.'));
+        }
+
         return parent::handle($request, $next, $redirectToRoute);
     }
 }

@@ -7,9 +7,13 @@ namespace App\Services\Authorization;
 use App\Enums\ApiKeyScopeEnum;
 use App\Enums\PermissionEnum;
 use App\Enums\RoleEnum;
+use App\Models\Role;
 use App\Models\User;
+use Closure;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\Date;
+use Qiick\Access\Contracts\TeamContextContract;
 use Qiick\Access\EffectivePermissionResolver as AccessPermissionResolver;
 use Spatie\Permission\Models\Permission;
 
@@ -77,6 +81,135 @@ class EffectivePermissionResolverService
         }
 
         return $this->resolve($user)['role_ids'];
+    }
+
+    /** @param array<int> $roleIds */
+    public function canGrantRoles(?User $actor, array $roleIds): bool
+    {
+        if ($actor === null) {
+            return false;
+        }
+
+        $credential = app(RequestActorResolverService::class)->apiAccess();
+        if ($credential !== null && array_diff($roleIds, [$credential->roleId()]) !== []) {
+            return false;
+        }
+
+        if ($roleIds === [] || ($credential === null && $this->isSuperAdmin($actor))) {
+            return true;
+        }
+
+        $roles = Role::query()->whereKey($roleIds)->with('permissions')->get();
+        if ($roles->count() !== count(array_unique($roleIds)) || $roles->contains('name', RoleEnum::SuperAdmin->value)) {
+            return false;
+        }
+
+        $resources = app(DelegatedResourceAccessService::class);
+
+        return $roles->every(function (Role $role) use ($actor, $resources): bool {
+            $permissionNames = array_values($role->permissions->pluck('name')->map(strval(...))->all());
+
+            return $this->canGrantPermissions($actor, $permissionNames)
+                && $resources->canGrant($actor, [(int) $role->id], rolePermissions: $permissionNames);
+        });
+    }
+
+    /** Credential changes and restores must stay within the caller's full effective authority. */
+    public function canGrantAccountAccess(?User $actor, User $target): bool
+    {
+        if ($actor === null) {
+            return false;
+        }
+
+        if (app(RequestActorResolverService::class)->apiAccess() === null && $this->isSuperAdmin($actor)) {
+            return true;
+        }
+
+        return $this->withAssignedAccess($target, function (User $account) use ($actor): bool {
+            $permissions = $this->permissionsFor($account);
+            $roleIds = $this->effectiveRoleIds($account);
+            $resources = app(DelegatedResourceAccessService::class);
+            if (! $this->canGrantPermissions($actor, $permissions) || ! $resources->canGrant($actor, $roleIds, $account)) {
+                return false;
+            }
+
+            $archivedRoles = $this->archivedGroupRoles($account);
+            if ($archivedRoles->isEmpty()) {
+                return true;
+            }
+
+            if ($archivedRoles->contains('name', RoleEnum::SuperAdmin->value)) {
+                return false;
+            }
+
+            // An archived group can restore its grants without a new account assignment.
+            $archivedPermissionNames = $archivedRoles->flatMap(
+                fn (Role $role): array => array_values(array_map(strval(...), $role->permissions->pluck('name')->all())),
+            )->all();
+            $projectedPermissions = [...$permissions, ...array_values($archivedPermissionNames)];
+            $projectedRoleIds = [...$roleIds, ...array_map(intval(...), $archivedRoles->modelKeys())];
+
+            return $this->canGrantPermissions($actor, $projectedPermissions)
+                && $resources->canGrant($actor, $projectedRoleIds, rolePermissions: $projectedPermissions);
+        });
+    }
+
+    /** @return Collection<int, Role> */
+    private function archivedGroupRoles(User $account): Collection
+    {
+        $groupRoles = $account->groups()->getQuery()
+            ->onlyTrashed()
+            ->join('user_group_role', 'user_group_role.user_group_id', '=', 'user_groups.id')
+            ->select('user_group_role.role_id');
+        $this->restrictExpiredMemberships($groupRoles->getQuery());
+
+        $roles = Role::query()->with('permissions');
+        if ($this->legacyCache->hasAccessGroupSchema()) {
+            $teamId = app(TeamContextContract::class)->currentId();
+            $groupRoles->where(fn ($boundary) => $boundary
+                ->whereNull('user_groups.organisation_id')->orWhere('user_groups.organisation_id', $teamId));
+            if (config()->boolean('permission.teams')) {
+                $groupRoles->where(fn ($boundary) => $boundary
+                    ->whereNull('roles.organisation_id')->orWhereColumn('roles.organisation_id', 'user_groups.organisation_id'));
+            }
+        }
+
+        return $roles->whereIn('roles.id', $groupRoles)->get();
+    }
+
+    /**
+     * Read what an account's assignments give it, even while it is deactivated or deleted.
+     *
+     * An inactive account has no effective permissions, but whoever manages it must hold what it
+     * regains on reactivation. The callback receives a copy, so the caller's loaded relations stay.
+     *
+     * @template TResult
+     *
+     * @param  Closure(User): TResult  $read
+     * @return TResult
+     */
+    public function withAssignedAccess(User $account, Closure $read): mixed
+    {
+        $subject = $account->withoutRelations();
+        $this->access->forget($subject);
+
+        try {
+            return app(AccessActiveUsersService::class)->disregardingActivityOf($subject, fn (): mixed => $read($subject));
+        } finally {
+            $this->access->forget($subject);
+        }
+    }
+
+    /** @param array<string> $permissionNames */
+    public function canGrantPermissions(?User $actor, array $permissionNames): bool
+    {
+        $credential = app(RequestActorResolverService::class)->apiAccess();
+        if ($credential !== null && array_diff($permissionNames, $credential->role->permissions()->pluck('name')->all()) !== []) {
+            return false;
+        }
+
+        return $actor !== null && ($this->isSuperAdmin($actor)
+            || array_diff($permissionNames, $this->permissionsFor($actor)) === []);
     }
 
     /**

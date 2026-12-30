@@ -7,12 +7,15 @@ namespace App\Actions\Roles;
 use App\Enums\PermissionEnum;
 use App\Enums\RoleEnum;
 use App\Models\Role;
+use App\Services\Authorization\BuiltInRoleService;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\PermissionRegistrar;
 
 /** Registers application permissions and grants new ones to the existing built-in admin role. */
-final class SyncPermissionsAction
+final readonly class SyncPermissionsAction
 {
+    public function __construct(private BuiltInRoleService $builtInRoles) {}
+
     /** @return list<string> Newly created permissions granted to an existing admin role. */
     public function execute(): array
     {
@@ -35,7 +38,7 @@ final class SyncPermissionsAction
 
         $admin = Role::query()->where('name', RoleEnum::Admin->value)->where('guard_name', $guard)->first();
 
-        if ($admin === null) {
+        if ($admin === null || $this->builtInRoles->isCreatedByPerson($admin)) {
             return [];
         }
 

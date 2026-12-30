@@ -5,11 +5,15 @@ declare(strict_types=1);
 use App\Models\User;
 use Illuminate\Contracts\Console\Kernel as ConsoleKernel;
 use Illuminate\Contracts\Http\Kernel as HttpKernel;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\Session;
+use Illuminate\Support\Facades\URL;
+use Laravel\Fortify\Fortify;
 use Tests\Support\ReleaseUpgradeFixtures;
 
 [, $phase, $evidence, $repository] = $argv;
@@ -109,6 +113,8 @@ if ($phase === 'after') {
     $violations = ReleaseUpgradeFixtures::violations($snapshot, shouldCheckUpgradeWrittenColumns: true);
     array_push($violations, ...verifyGateLegacyTransforms($snapshot['tables']));
     array_push($violations, ...compareGateInventory(readGateJson($evidence.'/inventory-before.json'), $inventory));
+    array_push($violations, ...verifyGatePasswordSignIn($fixture));
+    array_push($violations, ...verifyGateEmailOwnership($application->make(HttpKernel::class), $fixture));
 
     foreach (readGateJson($evidence.'/files-before.json') as $path => $hash) {
         if (($files[$path] ?? null) !== $hash) {
@@ -117,7 +123,7 @@ if ($phase === 'after') {
     }
 }
 
-[$responses, $permissions] = captureGateResponses($application->make(HttpKernel::class), $fixture);
+[$responses, $permissions] = captureGateResponses($application->make(HttpKernel::class), $fixture, basename($evidence));
 writeGateJson("{$evidence}/responses-{$phase}.json", $responses);
 writeGateJson("{$evidence}/permissions-{$phase}.json", $permissions);
 
@@ -370,6 +376,58 @@ function verifyGateLegacyTransforms(array $tables): array
 }
 
 /** @param list<string> $violations */
+/**
+ * Release users keep signing in with their bcrypt passwords through the Fortify
+ * login callback, and the first sign-in moves the stored hash to Argon2id. The
+ * legacy password of 72 bytes or more is refused and its hash is left alone: the
+ * user resets it through Forgot password.
+ *
+ * @param  array{users: array<string, int>}  $fixture
+ * @return list<string>
+ */
+function verifyGatePasswordSignIn(array $fixture): array
+{
+    $violations = [];
+    $accounts = ['admin' => UPGRADE_GATE_PASSWORD, 'reader' => UPGRADE_GATE_PASSWORD, 'long-password' => UPGRADE_GATE_LONG_PASSWORD];
+
+    foreach ($accounts as $name => $password) {
+        $isLong = $name === 'long-password';
+        $user = User::query()->findOrFail($fixture['users'][$name]);
+        $hash = $user->password;
+        $request = Request::create('http://localhost/login', 'POST', ['email' => $user->email, 'password' => $password]);
+        $signedIn = (Fortify::$authenticateUsingCallback)($request);
+
+        if ($isLong) {
+            if ($signedIn !== null) {
+                $violations[] = "Release user {$name} signed in with a bcrypt password of 72 bytes or more.";
+            }
+
+            if (User::query()->whereKey($user->getKey())->value('password') !== $hash) {
+                $violations[] = "A refused sign-in rewrote the stored password hash of release user {$name}.";
+            }
+
+            continue;
+        }
+
+        if (! $signedIn instanceof User || ! $signedIn->is($user)) {
+            $violations[] = "Release user {$name} can no longer sign in with the bcrypt password.";
+        }
+
+        $stored = (string) User::query()->whereKey($user->getKey())->value('password');
+
+        if (password_get_info($stored)['algoName'] !== 'argon2id') {
+            $violations[] = "Signing in left the password hash of release user {$name} as ".password_get_info($stored)['algoName'].'.';
+        }
+
+        $wrong = Request::create('http://localhost/login', 'POST', ['email' => $user->email, 'password' => $password.'x']);
+        if ((Fortify::$authenticateUsingCallback)($wrong) !== null) {
+            $violations[] = "Release user {$name} signed in with a wrong password.";
+        }
+    }
+
+    return $violations;
+}
+
 function reportGateViolations(array $violations): int
 {
     foreach ($violations as $violation) {
@@ -379,4 +437,41 @@ function reportGateViolations(array $violations): int
     printf("%d violation(s).\n", count($violations));
 
     return (int) ($violations !== []);
+}
+
+/**
+ * Exercise the verification link separately from the permission parity probes.
+ * The temporary credential changes roll back before the upgraded users are compared.
+ *
+ * @param  array{users: array<string, int>}  $fixture
+ * @return list<string>
+ */
+function verifyGateEmailOwnership(HttpKernel $kernel, array $fixture): array
+{
+    $admin = User::query()->findOrFail($fixture['users']['admin']);
+    Session::flush();
+    $before = gateRequest($kernel, 'GET', '/dashboard', '127.24.0.1', null, $admin->id, ['HTTP_X_INERTIA' => 'true']);
+
+    if ($before['status'] !== 200 || $admin->hasVerifiedEmail()) {
+        return ['A historical administrator should retain local access without acquiring verified ownership.'];
+    }
+
+    $verificationLink = URL::temporarySignedRoute('verification.verify', now()->addMinutes(10), [
+        'id' => $admin->id,
+        'hash' => sha1($admin->getEmailForVerification()),
+    ]);
+    $verificationPath = substr($verificationLink, strlen('http://localhost'));
+    $level = DB::transactionLevel();
+    DB::beginTransaction();
+
+    try {
+        $response = gateRequest($kernel, 'GET', $verificationPath, '127.24.0.1', null, $admin->id, shouldPersist: true);
+
+        return $admin->refresh()->hasVerifiedEmail()
+            ? []
+            : ['The historical administrator could not complete email verification (HTTP '.$response['status'].').'];
+    } finally {
+        DB::rollBack($level);
+        Session::flush();
+    }
 }

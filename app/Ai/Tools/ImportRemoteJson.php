@@ -3,6 +3,7 @@
 namespace App\Ai\Tools;
 
 use App\Ai\Concerns\ChecksAiPermissionsTrait;
+use App\Ai\Concerns\EnforcesAiCollectionPermissionsTrait;
 use App\Ai\Concerns\ImportsCollectionRecordsTrait;
 use App\Ai\Concerns\LogsAiToolUseTrait;
 use App\Ai\Support\CmsImport\CmsImportProfiles;
@@ -11,6 +12,7 @@ use App\Ai\Support\SafeRemoteUrlValidator;
 use App\Enums\PermissionEnum;
 use App\Jobs\ImportCollectionJob;
 use App\Models\Collection;
+use App\Services\Ai\AiToolArgumentAllowlistService;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Illuminate\Support\Str;
 use Laravel\Ai\Approvals\Approval;
@@ -27,9 +29,23 @@ use Throwable;
 class ImportRemoteJson implements Approvable, Tool
 {
     use ChecksAiPermissionsTrait;
+    use EnforcesAiCollectionPermissionsTrait;
     use ImportsCollectionRecordsTrait;
     use InteractsWithApprovals;
     use LogsAiToolUseTrait;
+
+    /**
+     * Token of a sync source a scheduled ImportCollectionJob runs, read from its encrypted column.
+     * Never a model argument: the assistant handles no credentials, so it imports public URLs only.
+     */
+    private ?string $storedBearer = null;
+
+    public function withStoredBearer(?string $bearer): static
+    {
+        $this->storedBearer = $bearer;
+
+        return $this;
+    }
 
     private const DEFAULT_LIMIT = 200;
 
@@ -54,11 +70,11 @@ class ImportRemoteJson implements Approvable, Tool
      */
     public function description(): Stringable|string
     {
-        return 'Import records from a public (or Bearer-authenticated) JSON/API URL into a collection. '
+        return 'Import records from a public JSON/API URL into a collection. '
             .'Fetches JSON, extracts a list of objects (supports raw arrays, {data:[...]}, {items:[...]}, or a single object), '
             .'optionally reshapes via profile=directus|wordpress, '
             .'flattens first-level keys (nested objects/arrays become JSON strings), creates the collection/fields when needed, then imports items. '
-            .'Use when the user pastes an API URL. Optional auth_bearer or auth_header for Authorization.';
+            .'Use when the user pastes a public API URL. It sends no credentials: URLs that need a token cannot be imported here.';
     }
 
     /**
@@ -66,7 +82,7 @@ class ImportRemoteJson implements Approvable, Tool
      */
     public function handle(Request $request): Stringable|string
     {
-        return $this->withAiToolLogging($request, function () use ($request): string {
+        return $this->withAiToolLogging($request, function (Request $request): string {
             if ($error = $this->requirePermission(PermissionEnum::CanCreateCollections)) {
                 return $error;
             }
@@ -78,8 +94,6 @@ class ImportRemoteJson implements Approvable, Tool
             $url = trim((string) $request->string('url'));
             $collectionId = $request->integer('collection_id');
             $collectionName = trim((string) $request->string('collection_name'));
-            $authBearer = trim((string) $request->string('auth_bearer'));
-            $authHeader = trim((string) $request->string('auth_header'));
             $upsertKey = trim((string) $request->string('upsert_key'));
             $dryRun = $request->boolean('dry_run');
             $profile = CmsImportProfiles::normalize((string) $request->string('profile'));
@@ -103,21 +117,20 @@ class ImportRemoteJson implements Approvable, Tool
                 $collectionName = $this->suggestCollectionName($url);
             }
 
-            if (! $dryRun && ! $request->boolean('force_sync') && $request->boolean('async')) {
+            if (! $dryRun && ! $this->isSyncForced && $request->boolean('async')) {
                 return $this->dispatchImport(
                     $this->authenticatedUser()->id,
                     $url,
                     $collectionId,
                     $collectionName,
                     $upsertKey,
-                    $authBearer !== '' ? $authBearer : $authHeader,
                     null,
                     $profile,
                 );
             }
 
             try {
-                $payload = $this->fetchJson($url, $authBearer, $authHeader);
+                $payload = $this->fetchJson($url);
             } catch (Throwable) {
                 return 'Error: Unable to download JSON.';
             }
@@ -132,7 +145,7 @@ class ImportRemoteJson implements Approvable, Tool
 
             if (
                 ! $dryRun
-                && ! $request->boolean('force_sync')
+                && ! $this->isSyncForced
                 && $totalFound > self::ASYNC_THRESHOLD
             ) {
                 return $this->dispatchImport(
@@ -141,7 +154,6 @@ class ImportRemoteJson implements Approvable, Tool
                     $collectionId,
                     $collectionName,
                     $upsertKey,
-                    $authBearer !== '' ? $authBearer : $authHeader,
                     $totalFound,
                     $profile,
                 );
@@ -178,9 +190,14 @@ class ImportRemoteJson implements Approvable, Tool
                     return 'Error: Collection not found.';
                 }
 
+                if ($collection !== null && ($error = $this->importDenial($collection, $flattened, $upsertKey))) {
+                    return $error;
+                }
+
                 return json_encode([
                     ...$this->previewAssociativeRows($collection, $flattened),
-                    'url' => $url,
+                    // Results are stored and shown like arguments: the URL without its query string.
+                    'url' => app(AiToolArgumentAllowlistService::class)->storedUrl($url),
                     'profile' => $profile,
                     'records_found' => $totalFound,
                 ], JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE) ?: '{}';
@@ -194,8 +211,12 @@ class ImportRemoteJson implements Approvable, Tool
 
             [$collection, $collectionCreated] = $resolved;
 
+            if (! $collectionCreated && ($error = $this->importDenial($collection, $flattened, $upsertKey))) {
+                return $error;
+            }
+
             try {
-                $summary = $this->importAssociativeRows($collection, $flattened, $limit, $upsertKey);
+                $summary = $this->importAssociativeRows($collection, $flattened, $limit, $upsertKey, $collectionCreated ? null : $this->aiPermissionRequest());
             } catch (Throwable $exception) {
                 return 'Error: Unable to import JSON ('.$exception->getMessage().').';
             }
@@ -205,7 +226,7 @@ class ImportRemoteJson implements Approvable, Tool
             return json_encode([
                 'ok' => true,
                 'url' => route('collections.show', $collection),
-                'source_url' => $url,
+                'source_url' => app(AiToolArgumentAllowlistService::class)->storedUrl($url),
                 'profile' => $profile,
                 'collection_id' => $collection->id,
                 'collection_name' => $collection->name,
@@ -232,14 +253,10 @@ class ImportRemoteJson implements Approvable, Tool
     public function schema(JsonSchema $schema): array
     {
         return [
-            'url' => $schema->string()->required()->description('Public or Bearer-authenticated JSON/API URL'),
+            'url' => $schema->string()->required()->description('Public JSON/API URL without credentials: no user:password@ and no token or key query parameter'),
             'collection_id' => $schema->integer()->description('Target collection id (optional if collection_name is set)'),
             'collection_name' => $schema->string()->description(
                 'Collection name: find existing or create new. If omitted with no collection_id, derived from the URL path'
-            ),
-            'auth_bearer' => $schema->string()->description('Optional Bearer token (sent as Authorization: Bearer …)'),
-            'auth_header' => $schema->string()->description(
-                'Optional full Authorization header value (e.g. "Bearer xxx"). Ignored when auth_bearer is set'
             ),
             'limit' => $schema->integer()->description(
                 'Max records to import (default '.self::DEFAULT_LIMIT.', max '.self::MAX_LIMIT.')'
@@ -259,7 +276,6 @@ class ImportRemoteJson implements Approvable, Tool
         int $collectionId,
         string $collectionName,
         string $upsertKey,
-        string $authBearer,
         ?int $total = null,
         ?string $profile = null,
     ): string {
@@ -271,7 +287,6 @@ class ImportRemoteJson implements Approvable, Tool
             collectionId: $collectionId > 0 ? $collectionId : null,
             collectionName: $collectionName !== '' ? $collectionName : null,
             upsertKey: $upsertKey !== '' ? $upsertKey : null,
-            authBearer: $authBearer !== '' ? $authBearer : null,
             profile: $profile,
         );
         $job->setQueuedTotal($total);
@@ -289,16 +304,14 @@ class ImportRemoteJson implements Approvable, Tool
     /**
      * @return array<string, mixed>|list<mixed>
      */
-    private function fetchJson(string $url, string $authBearer, string $authHeader): array
+    private function fetchJson(string $url): array
     {
         $headers = [
             'Accept' => 'application/json',
         ];
 
-        if ($authBearer !== '') {
-            $headers['Authorization'] = 'Bearer '.$authBearer;
-        } elseif ($authHeader !== '') {
-            $headers['Authorization'] = $authHeader;
+        if ($this->storedBearer !== null && $this->storedBearer !== '') {
+            $headers['Authorization'] = 'Bearer '.$this->storedBearer;
         }
 
         $fetched = SafeRemoteFetcher::get(

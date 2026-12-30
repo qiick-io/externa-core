@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services\Dashboard;
 
 use App\Enums\PermissionEnum;
+use App\Models\Activity;
 use App\Models\Collection;
 use App\Models\CollectionItem;
 use App\Models\File;
@@ -17,7 +18,6 @@ use App\Services\Authorization\ResourceGrantRollbackService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection as ModelCollection;
 use Illuminate\Http\Request;
-use Spatie\Activitylog\Models\Activity;
 
 /**
  * Restricts dashboard queries before ordering, counting or serializing their results.

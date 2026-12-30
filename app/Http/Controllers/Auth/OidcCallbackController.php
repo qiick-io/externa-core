@@ -7,12 +7,17 @@ namespace App\Http\Controllers\Auth;
 use App\Http\Controllers\Controller;
 use App\Http\Middleware\RequireRecentAuthenticationMiddleware;
 use App\Models\User;
+use App\Services\Auth\IdentityConfirmationOidcService;
 use App\Services\Auth\LegacyOidcSubjectBridgeService;
+use App\Services\Auth\OidcEmailOwnershipService;
+use App\Services\Auth\OidcSignInService;
+use App\Services\Auth\SsoRelinkingService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\Date;
 use Laravel\Fortify\Contracts\LoginResponse as LoginResponseContract;
+use Qiick\Access\StepUp\StepUpService;
 use Qiick\Oidc\Contracts\ProviderConfigurationRepositoryContract;
 use Qiick\Oidc\Data\AuthenticatedIdentityData;
 use Qiick\Oidc\Exceptions\InvalidCallbackException;
@@ -41,27 +46,52 @@ final class OidcCallbackController extends Controller
         ProviderConfigurationRepositoryContract $configurationRepository,
         AuthorizationCodeFlowService $authorizationCodeFlow,
         LegacyOidcSubjectBridgeService $legacySubjectBridge,
-        OidcLoginService $oidcLogin,
+        OidcEmailOwnershipService $emailOwnership,
+        OidcSignInService $signIn,
         LoginResponseContract $loginResponse,
+        SsoRelinkingService $links,
     ): Response {
         abort_unless($configurationRepository->isEnabled(), 404);
+
+        if (app(IdentityConfirmationOidcService::class)->hasPendingAttempt($request)) {
+            return app(IdentityConfirmationCallbackController::class)->complete($request, app(StepUpService::class));
+        }
 
         $stepUp = $request->session()->pull(OidcStepUpController::SESSION_KEY);
 
         try {
             $identity = $authorizationCodeFlow->handleCallback($request);
-            $legacySubjectBridge->promoteIfNeeded($identity);
 
-            if (is_array($stepUp)) {
-                return $this->completeStepUp($request, $identity, $stepUp, $oidcLogin, $loginResponse);
+            // Only a signed-in user who started from settings can relink.
+            $actor = $request->user();
+            if (! is_array($stepUp) && $actor instanceof User) {
+                $email = $identity->claim('email');
+                $isVerified = in_array($identity->claim('email_verified'), [true, 'true'], true);
+                $linked = $links->completeSettingsLink(
+                    $request,
+                    $actor,
+                    $identity->issuer,
+                    $configurationRepository->configuration()->clientId,
+                    $identity->subject,
+                    $isVerified && is_string($email) ? $email : null,
+                );
+
+                return match ($linked) {
+                    true => to_route('security.edit'),
+                    false => to_route('security.edit')->withErrors(['email' => __('The SSO link request expired or is no longer available.')]),
+                    null => redirect(Config::string('oidc.home', '/')),
+                };
             }
 
-            // S2: ordinary login while already signed in must not replace the session user.
-            if ($request->user() instanceof User) {
-                return redirect(Config::string('oidc.home', '/'));
-            }
+            $secondFactorChallenge = $emailOwnership->authenticate($identity, function () use ($request, $identity, $stepUp, $signIn, $loginResponse, $legacySubjectBridge): ?Response {
+                $legacySubjectBridge->promoteIfNeeded($identity);
 
-            $secondFactorChallenge = $oidcLogin->login($request, $identity);
+                if (is_array($stepUp)) {
+                    return $this->completeStepUp($request, $identity, $stepUp, app(OidcLoginService::class), $loginResponse);
+                }
+
+                return $signIn->login($request, $identity);
+            });
         } catch (OidcException $exception) {
             return PackageOidcCallbackController::backToLogin($exception);
         }
@@ -120,7 +150,7 @@ final class OidcCallbackController extends Controller
         $currentUser = $request->user();
 
         if ($currentUser instanceof User && (string) $currentUser->id === (string) $stepUpUserId) {
-            $this->stampSsoRecency($request);
+            $this->completeFreshSsoAuthentication($request, (string) $stepUpUserId);
 
             return redirect()->intended(Config::string('oidc.home', '/'));
         }
@@ -136,10 +166,22 @@ final class OidcCallbackController extends Controller
         }
 
         if ($secondFactorChallenge === null && $request->hasSession()) {
-            $this->stampSsoRecency($request);
+            $this->completeFreshSsoAuthentication($request, (string) $stepUpUserId);
         }
 
         return $secondFactorChallenge ?? $loginResponse->toResponse($request);
+    }
+
+    /** A fresh authentication from the linked provider can clear its step-up counter. */
+    private function completeFreshSsoAuthentication(Request $request, string $userId): void
+    {
+        $user = $request->user('web');
+
+        if ($user instanceof User && (string) $user->id === $userId) {
+            app(IdentityConfirmationOidcService::class)->resetProviderAuthenticatorAfterCommit($userId);
+        }
+
+        $this->stampSsoRecency($request);
     }
 
     private function stampSsoRecency(Request $request): void

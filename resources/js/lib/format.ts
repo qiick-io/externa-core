@@ -4,24 +4,46 @@
 import i18n from '@/lib/i18n';
 import { scalarToString } from '@/lib/scalar-to-string';
 
+const FLEET_LANGUAGES = ['en', 'it', 'de'];
+
 /**
  * Resolve the active app locale for Intl formatters (falls back to English).
+ *
+ * The app language only says `en`, `it` or `de`; the browser's preferred languages carry the
+ * user's region. The first preferred tag with the same base wins, so an English interface in a
+ * British browser writes 24/11/2026 instead of the US 11/24/2026. Date pickers use the same
+ * locale, so a typed value, its format example and every displayed date agree.
  */
-export function appLocale(language = i18n.language): string {
-    const raw = (language || 'en').split('-')[0]?.toLowerCase() ?? 'en';
+export function appLocale(
+    language = i18n.language,
+    preferredLanguages: readonly string[] = globalThis.navigator?.languages ??
+        [],
+): string {
+    const baseLanguage =
+        (language || 'en').split('-')[0]?.toLowerCase() ?? 'en';
+    const fleetLanguage = FLEET_LANGUAGES.includes(baseLanguage)
+        ? baseLanguage
+        : 'en';
+    const regionalLanguage = preferredLanguages.find(
+        (preferredLanguage) =>
+            preferredLanguage.split('-')[0]?.toLowerCase() === fleetLanguage,
+    );
 
-    if (raw === 'it' || raw === 'de' || raw === 'en') {
-        return raw;
-    }
-
-    return 'en';
+    return regionalLanguage ?? fleetLanguage;
 }
 
 /**
  * BCP 47 tag for Web Speech Recognition from the app UI locale.
  */
 export function speechRecognitionLang(language = i18n.language): string {
-    switch (appLocale(language)) {
+    const locale = appLocale(language);
+
+    // A regional tag from the browser (en-GB, it-CH) is already what recognition needs.
+    if (locale.includes('-')) {
+        return locale;
+    }
+
+    switch (locale) {
         case 'it':
             return 'it-IT';
         case 'de':
@@ -30,6 +52,15 @@ export function speechRecognitionLang(language = i18n.language): string {
             return 'en-US';
     }
 }
+
+const DEFAULT_DATE_TIME_FIELDS = {
+    year: 'numeric',
+    month: 'numeric',
+    day: 'numeric',
+    hour: 'numeric',
+    minute: 'numeric',
+    second: 'numeric',
+} as const;
 
 /**
  * Locale-aware date/time formatting using the active i18n language.
@@ -45,7 +76,10 @@ export function formatDateTime(
         return '';
     }
 
-    return date.toLocaleString(appLocale(language), options);
+    return new Intl.DateTimeFormat(
+        appLocale(language),
+        options ?? DEFAULT_DATE_TIME_FIELDS,
+    ).format(date);
 }
 
 /**
@@ -56,7 +90,7 @@ export function formatNumber(
     options?: Intl.NumberFormatOptions,
     language = i18n.language,
 ): string {
-    return value.toLocaleString(appLocale(language), options);
+    return new Intl.NumberFormat(appLocale(language), options).format(value);
 }
 
 /**
@@ -89,10 +123,11 @@ export function initialsFromName(name: string): string {
     }
 
     if (parts.length === 1) {
-        return parts[0]!.slice(0, 2).toUpperCase();
+        return Array.from(parts[0]!).slice(0, 2).join('').toUpperCase();
     }
 
-    return `${parts[0]!.charAt(0)}${parts.at(-1)!.charAt(0)}`.toUpperCase();
+    // Array.from() keeps emoji and other characters of two code units whole.
+    return `${Array.from(parts[0]!)[0]}${Array.from(parts.at(-1)!)[0]}`.toUpperCase();
 }
 
 type DatetimeLocalInput =
@@ -189,4 +224,61 @@ export function formatFileSize(bytes: number | null): string {
     }
 
     return formatBytes(bytes);
+}
+
+/**
+ * Relative time for the instance health card. The shared registry format module
+ * already has this helper; Externa's overridden format.ts did not.
+ *
+ * @param value - Instant as Date, ISO string or epoch milliseconds
+ * @param language - Active UI language (defaults to i18n)
+ * @param now - Reference instant for tests (defaults to Date.now())
+ * @returns Relative string, or empty when the value is invalid
+ */
+export function formatRelativeTime(
+    value: Date | string | number,
+    language = i18n.language,
+    now: number = Date.now(),
+): string {
+    const date = value instanceof Date ? value : new Date(value);
+
+    if (Number.isNaN(date.getTime())) {
+        return '';
+    }
+
+    const seconds = Math.round((date.getTime() - now) / 1000);
+    const absoluteSeconds = Math.abs(seconds);
+    const formatter = new Intl.RelativeTimeFormat(appLocale(language), {
+        numeric: 'always',
+    });
+
+    if (absoluteSeconds < 60) {
+        return formatter.format(seconds, 'second');
+    }
+
+    const minutes = Math.round(seconds / 60);
+
+    if (Math.abs(minutes) < 60) {
+        return formatter.format(minutes, 'minute');
+    }
+
+    const hours = Math.round(minutes / 60);
+
+    if (Math.abs(hours) < 24) {
+        return formatter.format(hours, 'hour');
+    }
+
+    const days = Math.round(hours / 24);
+
+    if (Math.abs(days) < 30) {
+        return formatter.format(days, 'day');
+    }
+
+    const months = Math.round(days / 30);
+
+    if (Math.abs(months) < 12) {
+        return formatter.format(months, 'month');
+    }
+
+    return formatter.format(Math.round(months / 12), 'year');
 }

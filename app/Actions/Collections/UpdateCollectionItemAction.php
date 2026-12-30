@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Actions\Collections;
 
 use App\Data\Collections\CollectionItemWriteData;
+use App\Enums\CollectionPermissionActionEnum;
 use App\Models\Collection;
 use App\Models\CollectionItem;
 use App\Services\Api\CollectionPermissionEnforcerService;
@@ -27,6 +28,9 @@ use RuntimeException;
  */
 final class UpdateCollectionItemAction
 {
+    /** Writes of neighbouring items can still deadlock on MySQL, which then asks to try again. */
+    public const int TRANSACTION_ATTEMPTS = 3;
+
     public function __construct(
         private CollectionItemDataNormalizerService $normalizer,
         private CollectionItemDataRuleBuilderService $ruleBuilder,
@@ -76,15 +80,13 @@ final class UpdateCollectionItemAction
             );
         }
 
-        if ($write->shouldValidate) {
-            $this->validatePayload($collection, $data, $item->id);
-        }
-
         return DB::transaction(function () use ($write, $collection, $item, $version, $data): CollectionItem {
-            $filter = $this->permissionEnforcer->credentialWriteFilter($collection, $write->request);
+            // Writers of one item queue here instead of deadlocking on its value rows. Reading the
+            // item again also lets a retry start from what is stored.
+            $item = $collection->items()->withTrashed()->whereKey($item->id)->lockForUpdate()->firstOrFail();
+            $filter = $this->permissionEnforcer->credentialWriteFilter($collection, $write->request, CollectionPermissionActionEnum::Update);
 
             if ($filter !== null) {
-                $item = $collection->items()->withTrashed()->whereKey($item->id)->lockForUpdate()->firstOrFail();
                 $this->permissionEnforcer->assertCurrentItemMatchesFilter($collection, $item, $filter);
             }
 
@@ -95,6 +97,10 @@ final class UpdateCollectionItemAction
             $merged = $write->shouldMergeIncoming
                 ? $this->normalizer->mergeIncoming($base, $data)
                 : $data;
+
+            if ($write->shouldValidate) {
+                $this->validatePayload($collection, $data, $merged, $item->id);
+            }
 
             $normalized = $this->normalizer->normalize($collection, $merged, false);
 
@@ -138,16 +144,17 @@ final class UpdateCollectionItemAction
             );
 
             return $item->fresh() ?? $item;
-        });
+        }, attempts: self::TRANSACTION_ATTEMPTS);
     }
 
     /**
-     * @param  array<string, mixed>  $data
+     * @param  array<string, mixed>  $data  The fields of the request
+     * @param  array<string, mixed>  $merged  The item as it would be stored
      */
-    private function validatePayload(Collection $collection, array $data, int $excludeItemId): void
+    private function validatePayload(Collection $collection, array $data, array $merged, int $excludeItemId): void
     {
-        $rules = $this->ruleBuilder->rules($collection, false, $excludeItemId, $data);
-        $validator = Validator::make(['data' => $data], $rules);
+        $rules = $this->ruleBuilder->rulesForPartialUpdate($collection, $excludeItemId, $data, $merged);
+        $validator = Validator::make(['data' => $this->ruleBuilder->partialUpdateData($collection, $data, $merged)], $rules);
         $validator->after(function () use ($collection, $data): void {
             $this->ruleBuilder->assertKnownKeysOnly($collection, $data);
         });

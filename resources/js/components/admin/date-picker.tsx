@@ -1,5 +1,5 @@
 import { CalendarIcon } from 'lucide-react';
-import { useId, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import { TZDate } from 'react-day-picker';
 import { de, enGB, enUS, it } from 'react-day-picker/locale';
 import { useTranslation } from 'react-i18next';
@@ -17,15 +17,19 @@ import {
     PopoverContent,
     PopoverTrigger,
 } from '@/components/ui/popover';
+import { appLocale } from '@/lib/format';
 import {
+    DATE_PICKER_POPOVER_CONTENT_CLASS,
+    DATE_PICKER_VIEWPORT_PADDING_PX,
     dateFromWire,
     datePickerDayValue,
     datePickerFormat,
+    isDatePickerPopoverSide,
     isDatePickerTimeZone,
-} from '@/lib/date-picker';
+} from '../../lib/date-picker';
+import type { DatePickerPopoverSide } from '../../lib/date-picker';
 
 type DatePickerProps = {
-    'data-test'?: string;
     label: string;
     value: string | null;
     onChange: (value: string | null) => void;
@@ -70,7 +74,6 @@ function getCalendarLocale(language: string | undefined) {
 
 /** Edit one date or wall-clock date-time while keeping the form value locale-independent. */
 export function DatePicker({
-    'data-test': dataTest,
     label,
     value,
     onChange,
@@ -89,11 +92,17 @@ export function DatePicker({
     const [edit, setEdit] = useState<DatePickerEdit | null>(null);
     const [isValidationVisible, setIsValidationVisible] = useState(false);
     const [today, setToday] = useState<Date>();
-    const locale = getCalendarLocale(i18n.language);
-    const language = locale.code;
+    const [preferredPopoverSide, setPreferredPopoverSide] = useState<
+        DatePickerPopoverSide | undefined
+    >();
+    const contentNodeRef = useRef<HTMLDivElement>(null);
+    // The regional locale orders the typed date; the calendar uses its closest translation.
+    const language = appLocale(i18n.language);
+    const locale = getCalendarLocale(language);
     const { example, format, parse } = datePickerFormat(language, hasTime);
     const formatted = format(value);
     const editContext = JSON.stringify([value, language, hasTime, min, max]);
+    const isOpen = today !== undefined;
 
     // Clear an edit if its value, format, or bounds changed externally.
     if (edit && edit.context !== editContext) {
@@ -162,9 +171,14 @@ export function DatePicker({
     const hintId = `${inputId}-hint`;
     const errorId = `${inputId}-error`;
 
-    const handleOpenChange = (isOpen: boolean): void => {
-        if (!isOpen) {
-            setToday(undefined);
+    const closePopover = (): void => {
+        setToday(undefined);
+        setPreferredPopoverSide(undefined);
+    };
+
+    const handleOpenChange = (isNextOpen: boolean): void => {
+        if (!isNextOpen) {
+            closePopover();
 
             return;
         }
@@ -182,6 +196,15 @@ export function DatePicker({
                 ),
             ),
         );
+    };
+
+    /** Prefer the displayed side before rendering the new month. */
+    const preservePopoverSide = (): void => {
+        const placedSide = contentNodeRef.current?.dataset.side;
+
+        if (isDatePickerPopoverSide(placedSide)) {
+            setPreferredPopoverSide(placedSide);
+        }
     };
 
     const commit = (next: string | null): void => {
@@ -222,13 +245,12 @@ export function DatePicker({
                 {required && <span aria-hidden="true">{' *'}</span>}
             </FieldLabel>
             <Popover
-                open={today !== undefined && canUseCalendar}
+                open={isOpen && canUseCalendar}
                 onOpenChange={handleOpenChange}
             >
                 <div className="flex min-w-0 items-center gap-2">
                     <Input
                         id={inputId}
-                        data-test={dataTest}
                         type="text"
                         autoComplete="off"
                         disabled={disabled}
@@ -265,9 +287,14 @@ export function DatePicker({
                     </PopoverTrigger>
                 </div>
                 <PopoverContent
+                    ref={contentNodeRef}
                     aria-label={pickerLabel}
                     align="end"
-                    className="w-auto p-0"
+                    side={preferredPopoverSide}
+                    collisionPadding={DATE_PICKER_VIEWPORT_PADDING_PX}
+                    sticky="always"
+                    className={DATE_PICKER_POPOVER_CONTENT_CLASS}
+                    data-test="date-picker-popover"
                 >
                     <Calendar
                         {...DAY_PICKER_FOCUS}
@@ -278,6 +305,7 @@ export function DatePicker({
                         today={today}
                         selected={selectedDay}
                         defaultMonth={openingDay}
+                        onMonthChange={preservePopoverSide}
                         startMonth={minimumDay}
                         endMonth={maximumDay}
                         disabled={[
@@ -306,7 +334,7 @@ export function DatePicker({
                                     max,
                                 ),
                             );
-                            setToday(undefined);
+                            closePopover();
                         }}
                     />
                     <div className="flex justify-end gap-2 border-t p-2">
@@ -316,7 +344,7 @@ export function DatePicker({
                                 variant="ghost"
                                 onClick={() => {
                                     commit(null);
-                                    setToday(undefined);
+                                    closePopover();
                                 }}
                             >
                                 {t('datePicker.clear')}
@@ -325,7 +353,7 @@ export function DatePicker({
                         <Button
                             type="button"
                             variant="outline"
-                            onClick={() => setToday(undefined)}
+                            onClick={closePopover}
                         >
                             {t('datePicker.close')}
                         </Button>

@@ -7,14 +7,14 @@ namespace App\Actions\ApiKeys;
 use App\Models\ApiKey;
 use App\Models\User;
 use App\Services\Authorization\ResourceGrantImportContextService;
-use Qiick\Access\Principals\PrincipalDirectory;
+use Qiick\Access\Contracts\PrincipalDirectoryContract;
 use RuntimeException;
 
 /** Binds a credential row and its ceiling to a human without rewriting its token or limits. */
 final readonly class BindHumanApiKeyAction
 {
     public function __construct(
-        private PrincipalDirectory $principals,
+        private PrincipalDirectoryContract $principals,
         private WriteApiKeyCeilingAction $ceilings,
         private ResourceGrantImportContextService $context,
     ) {}
@@ -57,7 +57,7 @@ final readonly class BindHumanApiKeyAction
 
             if ($hasLegacyUnverifiedOwner) {
                 activity('access')->event('api_key_unverified_owner_imported')->withProperties([
-                    'api_key_public_id' => $key->uuid,
+                    'key_public_id' => $key->uuid,
                     'owner_principal_id' => $principal->id,
                     'ceiling_principal_id' => $profile->id,
                 ])->log('Existing API key bound to its unverified owner');

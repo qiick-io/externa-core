@@ -1,9 +1,13 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Services\Webhooks;
 
 use App\Services\Settings\SettingsRepositoryService;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
+use Throwable;
 
 /**
  * Last delivery outcomes for the project webhook (settings-backed, admin visibility only).
@@ -15,6 +19,8 @@ class OutboundWebhookDeliveryLogService
     public const GROUP = 'webhooks';
 
     public const RECENT_LIMIT = 10;
+
+    public const string PAUSED_MESSAGE = 'Webhook paused. Update the webhook URL or signing secret to resume delivery.';
 
     private const MESSAGE_MAX_LENGTH = 500;
 
@@ -52,6 +58,28 @@ class OutboundWebhookDeliveryLogService
 
         $this->settings->set(SettingsRepositoryService::SCOPE_PROJECT, self::GROUP, 'last_error', $entry);
         $this->pushRecent($entry);
+    }
+
+    /** Preserve the error that paused the endpoint while showing the skipped event in recent deliveries. */
+    public function recordSkipped(string $eventId, string $type, string $message, int $attempts): void
+    {
+        try {
+            $this->pushRecent([
+                'event_id' => $eventId,
+                'type' => $type,
+                'outcome' => 'failed',
+                'status' => null,
+                'message' => $message,
+                'attempts' => $attempts,
+                'at' => $this->now(),
+            ]);
+        } catch (Throwable) {
+            Log::warning('Skipped outbound webhook delivery status not recorded', [
+                'event_id' => $eventId,
+                'type' => $type,
+                'reason' => $message,
+            ]);
+        }
     }
 
     /**

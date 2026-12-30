@@ -34,7 +34,7 @@ test('settings table has scope_ref and repository dual-writes scope_id', functio
         ->and($settings->get(SettingsRepositoryService::SCOPE_PROJECT, 'project', 'scope_ref_probe'))->toBe('hello');
 });
 
-test('settings:backfill-scope-ref dry-run works before scope_ref exists and lists drop rows', function (): void {
+test('externa:backfill-settings-scope-ref dry-run works before scope_ref exists and lists drop rows', function (): void {
     Schema::table('settings', function ($table): void {
         if (Schema::hasIndex('settings', 'settings_scope_ref_unique')) {
             $table->dropUnique('settings_scope_ref_unique');
@@ -70,7 +70,7 @@ test('settings:backfill-scope-ref dry-run works before scope_ref exists and list
         ],
     ]);
 
-    expect(Artisan::call('settings:backfill-scope-ref', ['--dry-run' => true]))->toBe(0);
+    expect(Artisan::call('externa:backfill-settings-scope-ref', ['--dry-run' => true]))->toBe(0);
     $output = Artisan::output();
     expect($output)->toContain('[dry-run] settings needing scope_ref backfill:')
         ->and($output)->toContain('[dry-run] duplicate groups:')
@@ -188,7 +188,7 @@ test('scope_ref migration is re-runnable after a partial apply', function (): vo
     expect(Schema::hasIndex('settings', 'settings_scope_ref_unique'))->toBeTrue();
 });
 
-test('settings:backfill-scope-ref without dry-run refuses when the archive table is missing', function (): void {
+test('externa:backfill-settings-scope-ref without dry-run refuses when the archive table is missing', function (): void {
     Schema::table('settings', function ($table): void {
         if (Schema::hasIndex('settings', 'settings_scope_ref_unique')) {
             $table->dropUnique('settings_scope_ref_unique');
@@ -225,7 +225,7 @@ test('settings:backfill-scope-ref without dry-run refuses when the archive table
         ],
     ]);
 
-    expect(Artisan::call('settings:backfill-scope-ref'))->not->toBe(0);
+    expect(Artisan::call('externa:backfill-settings-scope-ref'))->not->toBe(0);
     expect(Artisan::output())->toContain('settings_dedupe_archive is missing');
     expect(DB::table('settings')->where('key', 'refuse_archive_probe')->count())->toBe(2);
 

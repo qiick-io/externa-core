@@ -18,7 +18,7 @@ use Illuminate\Validation\Rules\Password;
  * set, must not be the literal `password` (case-insensitive), and must pass
  * `Password::defaults()`. Normal installation and Docker boot use the browser wizard.
  *
- * An existing user with that email is left untouched.
+ * The seeder skips when an administrator assignment or an account with that email exists.
  */
 class CreateSuperAdminSeeder extends Seeder
 {
@@ -32,6 +32,10 @@ class CreateSuperAdminSeeder extends Seeder
     {
         if (! is_string($password) || $password === '') {
             return 'INITIAL_SUPER_ADMIN_PASSWORD is empty.';
+        }
+
+        if (str_contains($password, "\0")) {
+            return 'INITIAL_SUPER_ADMIN_PASSWORD must contain no null character.';
         }
 
         if (in_array($environment, self::ENVIRONMENTS, true)) {
@@ -93,11 +97,15 @@ class CreateSuperAdminSeeder extends Seeder
             return;
         }
 
-        $createInitialSuperAdmin->execute(new InitialSuperAdminData(
+        $user = $createInitialSuperAdmin->execute(new InitialSuperAdminData(
             firstName: (string) config('super_admin.first_name'),
             lastName: (string) config('super_admin.last_name'),
             email: (string) config('super_admin.email'),
             password: $password,
         ));
+
+        if ($user === null) {
+            $this->command?->warn('Skipped the development super-admin: an administrator assignment or an account with that email already exists.');
+        }
     }
 }

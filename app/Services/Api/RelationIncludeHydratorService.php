@@ -79,7 +79,7 @@ class RelationIncludeHydratorService
                 continue;
             }
             $item->loadMissing('fieldValues');
-            $data = $this->itemDataAccessor->flattenForLocale($item, $locale, $includeAll);
+            $data = $this->permissionEnforcer->stripData($request, $collection, $this->itemDataAccessor->flattenForLocale($item, $locale, $includeAll));
             $idsByCollection = $this->mergeIdsByCollection(
                 $idsByCollection,
                 $this->collectRelatedIds($data, $relationFields),
@@ -249,12 +249,10 @@ class RelationIncludeHydratorService
         $collections = $missingByCollection === [] ? [] : Collection::query()->whereKey(array_keys($missingByCollection))->get();
         $locale = $this->resolveLocale($request);
         foreach ($collections as $relatedCollection) {
-            $userSelect = $this->userRelationColumns->selectList();
             $query = CollectionItem::query()
                 ->whereIn('id', array_keys($missingByCollection[$relatedCollection->id]))
+                ->with($this->userRelationColumns->eagerLoads('userCreated', 'userUpdated'))
                 ->with([
-                    'userCreated:'.$userSelect,
-                    'userUpdated:'.$userSelect,
                     'collection' => fn ($q) => $q->with(['fields' => fn ($fq) => $fq->ordered()]),
                 ]);
             if (! $this->readPerimeter->isEnabled()) {
@@ -416,12 +414,12 @@ class RelationIncludeHydratorService
         $item->loadMissing('collection.fields');
         $data = $this->itemDataAccessor->flattenForLocale($item, $locale, $includeAll);
 
-        if ($wantsFiles && $item->collection !== null) {
-            $data = $this->fileFieldExpander->expand($data, $item->collection, $access);
-        }
-
         if ($item->collection !== null) {
             $data = $this->permissionEnforcer->stripData($request, $item->collection, $data);
+        }
+
+        if ($wantsFiles && $item->collection !== null) {
+            $data = $this->fileFieldExpander->expand($data, $item->collection, $access);
         }
 
         $payload = [

@@ -77,16 +77,3 @@ test('general settings migrate legacy stored name into app_name on read', functi
             ->where('project.app_name', 'Stored Legacy')
             ->where('project.name', 'Stored Legacy'));
 });
-
-test('activity retention days stays absent on externa general', function (): void {
-    $user = grantProjectSettingsPermissions(User::factory()->create(), [
-        PermissionEnum::CanManageProjectSettings->value,
-    ]);
-
-    $this->actingAs($user)
-        ->get(route('project.edit'))
-        ->assertOk()
-        ->assertInertia(fn (AssertableInertia $page) => $page
-            ->component('settings/project')
-            ->missing('project.activity_retention_days'));
-});

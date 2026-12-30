@@ -1,9 +1,12 @@
 {
     "common": {
-        "selectedCount": "{{count}} selected",
+        "loadingTable": "Loading table…",
+        "selectedCount_one": "{{count}} selected",
+        "selectedCount_other": "{{count}} selected",
         "save": "Save",
         "saved": "Saved",
         "cancel": "Cancel",
+        "retry": "Retry",
         "continue": "Continue",
         "back": "Back",
         "close": "Close",
@@ -32,7 +35,8 @@
         "active": "Active",
         "name": "Name",
         "pageRange": "{{from}}–{{to}} of {{total}}",
-        "perPageOption": "{{count}} / page",
+        "perPageOption_one": "{{count}} / page",
+        "perPageOption_other": "{{count}} / page",
         "noResults": "No results.",
         "copy": "Copy",
         "copied": "Copied",
@@ -47,9 +51,11 @@
         "sort": "Sort",
         "collapse": "Collapse",
         "expand": "Expand",
-        "pageOf": "Page {{page}} of {{total}}"
+        "pageOf": "Page {{page}} of {{total}}",
+        "examplePlaceholder": "e.g. {{example}}"
     },
     "picker": {
+        "placeholder": "Select…",
         "search": "Search…",
         "noResults": "No results.",
         "loading": "Loading…",
@@ -131,12 +137,8 @@
             "newRole": "New role"
         },
         "columns": {
-            "name": "Name",
-            "permissions": "Permissions",
-            "actions": "Actions"
+            "name": "Name"
         },
-        "empty": "No roles yet.",
-        "systemBadge": "System",
         "deleteTitle": "Delete role “{{name}}”?",
         "deleteDescription": "This cannot be undone.",
         "deleteFallback": "This cannot be undone.",
@@ -153,8 +155,8 @@
             "create": "Create",
             "adminPermissions": "Admin permissions",
             "createPrivateChats": "Create private chats",
-            "filesAccess": "Files access",
-            "filesAccessDescription": "Public CMS API file permissions. <strong>Read</strong> covers public files; <strong>Read private</strong> is required for files/folders marked private (and their inherited children). Missing grant = deny.",
+            "filesAccess": "Files access (public CMS API)",
+            "filesAccessDescription": "Public CMS API file permissions. <strong>Read</strong> covers public files; <strong>Read private</strong> is required for files/folders marked private (and their inherited children). Missing grant = deny. These settings do not apply to the file manager in the app: everyone who may open it also sees private files.",
             "resource": "Resource",
             "files": "Files",
             "collectionAccess": "Collection access",
@@ -227,7 +229,8 @@
         "appearance": "Appearance",
         "accessibility": "Accessibility",
         "accessibilityOff": "Off",
-        "accessibilityOnCount": "{{count}} on",
+        "accessibilityOnCount_one": "{{count}} on",
+        "accessibilityOnCount_other": "{{count}} on",
         "highContrast": "High contrast",
         "reduceMotion": "Reduce motion",
         "logOut": "Log out",
@@ -235,6 +238,10 @@
         "buildCommit": "Build {{id}}: open the commit"
     },
     "a11y": {
+        "scrollableContent": "Scrollable content",
+        "opensInNewTab": "opens in a new tab",
+        "backTo": "Back to",
+        "pageActions": "Page actions",
         "skipToContent": "Skip to content",
         "mainNav": "Main navigation",
         "breadcrumb": "Breadcrumb",
@@ -250,8 +257,10 @@
         "toggleSidebar": "Toggle sidebar",
         "loading": "Loading",
         "notifications": "Notifications",
-        "notificationsUnread": "Notifications, {{count}} unread",
-        "unreadCount": "{{count}} unread",
+        "notificationsUnread_one": "Notifications, {{count}} unread",
+        "notificationsUnread_other": "Notifications, {{count}} unread",
+        "unreadCount_one": "{{count}} unread",
+        "unreadCount_other": "{{count}} unread",
         "moreActions": "More actions",
         "configureColumns": "Configure columns",
         "columnOptions": "{{label}} column options",
@@ -309,9 +318,13 @@
         "movedOutOfGroup": "Moved out of group, position {{position}}",
         "moveToPreviousColumn": "Move to previous column",
         "moveToNextColumn": "Move to next column",
-        "openTableRow": "Press Enter or Space to open this row."
+        "openTableRow": "Press Enter or Space to open this row.",
+        "fixHighlightedFields": "Fix the highlighted fields"
     },
     "auth": {
+        "ssoLink": {
+            "confirm": "Link SSO"
+        },
         "setup": {
             "title": "Set up Externa",
             "description": "Create the first organisation and its owner.",
@@ -395,6 +408,30 @@
         }
     },
     "settings": {
+        "activityRetention": {
+            "title": "Activity log retention",
+            "description": "How long Externa keeps activity log entries. The purge runs daily at 03:00 UTC.",
+            "keepLatest": "Latest entries kept per log",
+            "keepLatestHint": "The newest entries of each log stay even past the maximum age. Once older than both that age and {{days}} days, they permanently lose the IP address, user agent and sign-in identifier, unless under a legal hold or with AUDIT_KEEP_VISITOR_DETAILS=true. This cannot be undone. Enter 0 to apply the maximum age to every entry.",
+            "maximumAge": "Maximum age (days)",
+            "maximumAgeHint": "Older entries are deleted. At least {{days}} days.",
+            "maximumEntries": "Maximum entries",
+            "maximumEntriesHint": "Optional. Above this total, the purge deletes the oldest entries that no other rule protects. Leave empty for no limit.",
+            "securityMinimum": "Security minimum",
+            "securityMinimumText": "Entries in the security logs ({{logs}}) are kept for at least {{days}} days, whatever the settings above.",
+            "legalHolds": "Legal holds",
+            "legalHoldsText": "Entries under a legal hold stay until the hold ends. Records of user erasures are never deleted.",
+            "lastPurge": "Last purge",
+            "lastPurgeNone": "No purge recorded yet.",
+            "lastPurgeSucceeded": "{{date}}. Entries deleted: {{deleted}}.",
+            "lastPurgeFailed": "{{date}}. The purge failed. Check the readiness below and the application log.",
+            "lastPurgeRemaining": "The purge reached its limit for one run. The next daily run continues.",
+            "lastPurgeOverLimit": "The log is still above the maximum entries, because the remaining entries are protected.",
+            "readiness": "Readiness",
+            "readinessChecking": "Checking…",
+            "readinessReady": "Ready to purge.",
+            "readinessFailed": "Not ready. The purge cannot run until this is fixed:"
+        },
         "layout": {
             "title": "Settings",
             "description": "Manage your account and settings.",
@@ -428,10 +465,12 @@
             "connectedApps": "Connected apps"
         },
         "profile": {
+            "downloadPersonalData": "Download personal data",
             "breadcrumb": "Profile",
             "head": "Profile",
             "title": "Profile",
             "description": "Update your name, username, email, language and timezone",
+            "emailChangeWarning": "Changing your email removes your passkeys, authenticator app setup, and recovery codes. Verify the new address before setting them up again.",
             "unverified": "Your email address is unverified.",
             "resend": "Click here to resend the verification email.",
             "linkSent": "A new verification link has been sent to your email address.",
@@ -475,6 +514,14 @@
                 "collections": "Collections",
                 "files": "Files",
                 "mcp": "MCP"
+            },
+            "resourceDescriptions": {
+                "collections": "No access withholds the Collections scope. Read lists collections, opens their metadata and schema, and lists or reads items. Write includes create, update and delete for items (including batch operations). With MCP write enabled and the relevant permissions, it can also create collections for a key without a collection allowlist, configure fields and publish eligible items, with human approval where configured. Access follows the chosen key role, the owner’s live permissions, collection ACLs and credential restrictions.",
+                "files": "No access withholds Files operations that need this scope. Read includes listing, metadata, downloading and reading variants, with a separate private-file ACL. Write adds upload, editing and deletion. It can also move or tag allowed files via MCP when enabled, with human approval where configured. The selected key role, the owner’s live permissions and file ACLs still apply."
+            },
+            "legacyMcp": {
+                "badge": "MCP only (migrated)",
+                "help": "Kept from 1.5: this key reaches MCP but holds no collection or file scope. To give a client access, issue a new key with the scopes it needs and revoke this one."
             }
         },
         "notificationSounds": {
@@ -538,24 +585,25 @@
             "passwordPolicy": "Password security",
             "passwordPolicies": {
                 "weak": {
-                    "label": "Weak",
-                    "description": "Minimum 6 characters. No mixed case, numbers, or symbols required."
+                    "label": "Weak"
                 },
                 "medium": {
-                    "label": "Medium",
-                    "description": "Minimum 8 characters, with mixed case letters and at least one number."
+                    "label": "Medium"
                 },
                 "strong": {
                     "label": "Strong",
-                    "description": "Minimum 12 characters, mixed case, letters, numbers, symbols, and not found in known data breaches."
+                    "description": "At least 15 and at most 128 characters. Long passphrases are welcome; no mix of character types is required."
                 }
             },
+            "breachCheck": "Check new passwords against known breaches",
+            "breachCheckHint": "Sends the first 5 characters of the password's SHA-1 hash to Have I Been Pwned (k-anonymity); the password itself never leaves the server. Off by default.",
             "loginMaxAttempts": "Max login attempts per minute",
             "twoFactorRequired": "Require two-factor authentication for all users",
             "twoFactorRequiredHint": "When enabled, users must enable TOTP 2FA or register a passkey on the Security page before using the app.",
             "oidcTitle": "SSO / OIDC",
             "oidcDescription": "Optional enterprise login via a standards-compliant OpenID Connect identity provider",
             "oidcEnabled": "Enable OIDC login",
+            "oidcEnabledHint": "Turning this off signs out everyone who signed in through SSO, possibly you too.",
             "oidcIssuer": "Issuer URL",
             "oidcIssuerHint": "Base issuer (discovery at /.well-known/openid-configuration). Example: https://idp.example.com/realms/externa",
             "oidcClientId": "Client ID",
@@ -572,7 +620,7 @@
             "registrationEnabled": "Registration enabled",
             "defaultUserRole": "Default user role",
             "noRole": "No default role",
-            "emailVerificationRequired": "Email verification required",
+            "registrationEmailVerification": "New users must verify their email address before accessing Externa.",
             "allowedDomains": "Allowed email domains",
             "allowedDomainsHint": "Comma-separated. Leave empty to allow any domain.",
             "publicApiTitle": "Public API",
@@ -659,7 +707,8 @@
             "webhookLastSuccess": "Last successful delivery",
             "webhookLastError": "Last failed delivery",
             "webhookDeliveryNone": "None yet.",
-            "webhookDeliveryAttempts": "Attempts: {{count}}",
+            "webhookDeliveryAttempts_one": "Attempts: {{count}}",
+            "webhookDeliveryAttempts_other": "Attempts: {{count}}",
             "webhookDeliveryWhen": "When",
             "webhookDeliveryOutcome": "Outcome",
             "webhookOutcomeSuccess": "Delivered",
@@ -737,7 +786,7 @@
                 "breadcrumb": "Integrations",
                 "head": "Integrations"
             },
-            "deployHookNamePlaceholder": "Production",
+            "deployHookNamePlaceholder": "e.g. Production",
             "oidcAutoLink": "Link existing users by verified email",
             "oidcAutoLinkHint": "When on, an SSO login with a verified email that already exists locally is linked to that account. Turn on only for a trusted IdP where users cannot choose an arbitrary email.",
             "oidcOnly": "SSO-only mode",
@@ -890,11 +939,11 @@
             "killSwitchOn": "enabled (default)",
             "killSwitchOff": "disabled",
             "killSwitchHint": "Set AI_TOOLS_WRITE_ENABLED=false in the environment for a read-only assistant and MCP.",
-            "ttlHint": "MCP approvals expire after {{minutes}} minutes. Tool audit rows are retained for {{days}} days.",
+            "ttlHint": "MCP approvals expire after {{minutes}} minutes. Resolved approvals are kept for {{days}} days. Tool entries follow the activity log retention in General settings.",
             "save": "Save",
             "models": {
                 "title": "Models",
-                "description": "The models this install uses, set in the environment (config/ai.php). Models outside the catalog, such as LOCAL_AI_MODEL, stay allowed and show as unverified. Run php artisan ai:models for the same list.",
+                "description": "The models this install uses, set in the environment (config/ai.php). Models outside the catalog, such as LOCAL_AI_MODEL, stay allowed and show as unverified. Run php artisan externa:list-ai-models for the same list.",
                 "catalogTitle": "Model catalog",
                 "catalogDescription": "Curated models per provider. Prefer a recommended model: small models may report tool calls that never ran.",
                 "deprecatedWarning": "Deprecated AI model in use: {{models}}. Switch to a recommended model.",
@@ -1001,7 +1050,7 @@
             "approvalsRequiredHint": "Editors submit drafts for review. Publish is blocked until a reviewer approves. Requires versioning.",
             "previewUrl": "Live Preview URL",
             "previewUrlHint": "Frontend template with tokens: {{id}}, {{slug}}, {{collection}}, {{locale}}, {{version}}, {{token}}. Leave empty to use Project settings default.",
-            "previewUrlPlaceholder": "https://example.com/preview/{{collection}}/{{id}}?version={{version}}&token={{token}}",
+            "previewUrlPlaceholder": "e.g. https://example.com/preview/{{collection}}/{{id}}?version={{version}}&token={{token}}",
             "revisionRetention": "Revision retention",
             "revisionRetentionHint": "Leave empty to use the project default (Settings → Project → Revision retention). Empty at both levels keeps revisions forever. Limits apply to history snapshots (including when Draft/Publish is off).",
             "revisionRetentionCount": "Max revisions",
@@ -1010,8 +1059,9 @@
             "createDescription": "Create a collection. Slug is generated from the name unless you edit it.",
             "editDescription": "Update collection name, description, status, icon, and color. The singleton setting cannot be changed after creation.",
             "cancel": "Cancel",
-            "save": "Save",
-            "create": "Create"
+            "save": "Save collection",
+            "create": "Create collection",
+            "requiredHint": "Fields marked with * are required."
         },
         "list": {
             "name": "Name",
@@ -1057,7 +1107,8 @@
             "calendarViewList": "List",
             "calendarEmptyDay": "No items on this day.",
             "calendarEmptyList": "No items in this range.",
-            "calendarMore": "+{{count}} more",
+            "calendarMore_one": "+{{count}} more",
+            "calendarMore_other": "+{{count}} more",
             "calendarLoadError": "Could not load calendar items.",
             "calendarTruncated": "Showing {{shown}} of {{total}} items in this month.",
             "activeItems": "Active items",
@@ -1139,6 +1190,7 @@
             "error": "The AI draft could not be generated."
         },
         "itemToolbar": {
+            "version": "Version",
             "previewAs": "Preview as…",
             "livePreview": "Live Preview",
             "livePreviewUnsaved": "Live Preview (unsaved, nothing is created)",
@@ -1173,7 +1225,8 @@
             "revisionApplied": "Revision applied to the form. Save to keep."
         },
         "itemPresence": {
-            "viewing": "{{count}} other editor(s) viewing",
+            "viewing_one": "{{count}} other editor viewing",
+            "viewing_other": "{{count}} other editors viewing",
             "degraded": "Realtime off — presence and live overwrite hints are limited.",
             "lockedBy": "{{name}} is editing (read-only for you).",
             "takeOver": "Take over editing",
@@ -1196,6 +1249,7 @@
             "failedBadge": "Publish failed"
         },
         "itemChat": {
+            "deletedUser": "Deleted user",
             "title": "Chat",
             "notify": "Notify me of new messages in this collection",
             "empty": "No messages yet.",
@@ -1207,12 +1261,12 @@
             "uploading": "Uploading…",
             "dropToAttach": "Drop files to attach",
             "addCaption": "Add a caption…",
-            "sendPhoto": "Send Photo",
-            "sendPhotos": "Send {{count}} Photos",
-            "sendMedia": "Send Media",
-            "sendMediaMany": "Send {{count}} Media",
-            "sendFile": "Send File",
-            "sendFiles": "Send {{count}} Files",
+            "sendPhotos_one": "Send Photo",
+            "sendPhotos_other": "Send {{count}} Photos",
+            "sendMedia_one": "Send Media",
+            "sendMedia_other": "Send {{count}} Media",
+            "sendFiles_one": "Send File",
+            "sendFiles_other": "Send {{count}} Files",
             "mention": "Mention",
             "emoji": "Emoji",
             "attach": "Attach file",
@@ -1224,7 +1278,8 @@
             "noFileFields": "No image or file fields on this item.",
             "typing": {
                 "one": "{{name}} is typing…",
-                "many": "{{name}} +{{count}} are typing…"
+                "many_one": "{{name}} +{{count}} are typing…",
+                "many_other": "{{name}} +{{count}} are typing…"
             },
             "edit": "Edit",
             "more": "More",
@@ -1266,9 +1321,12 @@
             "noFieldPacks": "No field packs are registered.",
             "applying": "Applying…",
             "applyPack": "Apply pack",
-            "previewFields": "Preview — {{count}} fields",
-            "fieldsCount": "Fields — {{count}}",
-            "relationsSuffix": " + {{count}} relation(s)",
+            "previewFields_one": "Preview — {{count}} field",
+            "previewFields_other": "Preview — {{count}} fields",
+            "fieldsCount_one": "Fields — {{count}}",
+            "fieldsCount_other": "Fields — {{count}}",
+            "relationsSuffix_one": " + {{count}} relation",
+            "relationsSuffix_other": " + {{count}} relations",
             "collection": "Collection",
             "requires": "Requires",
             "translatable": "Translatable",
@@ -1376,6 +1434,7 @@
             "incompleteCoordinates": "Enter both latitude and longitude, or clear both."
         },
         "fileField": {
+            "chooseFiles": "Choose files",
             "dragAndDrop": "Drag and drop the file here",
             "uploadFromComputer": "Upload from computer",
             "chooseFromLibrary": "Choose from library",
@@ -1539,11 +1598,14 @@
             "deleteDescription": "This collection will be soft-deleted and moved to trash.",
             "forceDeleteTitle": "Delete collection “{{name}}” permanently?",
             "forceDeleteDescription": "This collection will be permanently removed. This cannot be undone.",
-            "bulkDeleteTitle": "Delete {{count}} selected collections?",
+            "bulkDeleteTitle_one": "Delete {{count}} selected collection?",
+            "bulkDeleteTitle_other": "Delete {{count}} selected collections?",
             "bulkDeleteDescription": "Selected collections will be soft-deleted and moved to trash.",
-            "bulkForceDeleteTitle": "Delete {{count}} selected collections permanently?",
+            "bulkForceDeleteTitle_one": "Delete {{count}} selected collection permanently?",
+            "bulkForceDeleteTitle_other": "Delete {{count}} selected collections permanently?",
             "bulkForceDeleteDescription": "Selected collections will be permanently removed. This cannot be undone.",
-            "bulkForceDeleteTitleNamed": "Delete collection “{{name}}” permanently?"
+            "bulkForceDeleteTitleNamed": "Delete collection “{{name}}” permanently?",
+            "actionFailed": "Action failed"
         },
         "translatableLockedHintConvert": "Locked here because this field already has content. Use Change type / convert to migrate values safely (or create a new field).",
         "convert": {
@@ -1806,7 +1868,7 @@
                 "blockN": "Block {{n}}",
                 "fieldCount_one": "{{count}} field",
                 "fieldCount_other": "{{count}} fields",
-                "labelPlaceholder": "Rich text",
+                "labelPlaceholder": "e.g. Rich text",
                 "i18n": "I18n",
                 "remove": "Remove",
                 "conditions": "Conditions (vs siblings in this block)",
@@ -1918,7 +1980,7 @@
             "edit": "Edit",
             "sort": "Sort",
             "deleteCollection": "Delete collection",
-            "singletonDescription": "<mono>{{slug}}</mono> · Singleton collection. Values for this entry. Define field types and order under <link>Edit fields</link>."
+            "singletonDescription": "<mono>{{slug}}</mono> · Singleton collection. Values for this entry. Define field types and order under <fieldsLink>Edit fields</fieldsLink>."
         },
         "editCollection": "Edit collection"
     },
@@ -2139,7 +2201,8 @@
             "emptyItems": "No readable items found.",
             "emptyFiles": "No files found.",
             "emptyPrompts": "No saved prompts yet.",
-            "selectedCount": "{{count}} selected",
+            "selectedCount_one": "{{count}} selected",
+            "selectedCount_other": "{{count}} selected",
             "cancel": "Cancel",
             "attachSelected": "Attach selected",
             "promptName": "Name",
@@ -2160,7 +2223,8 @@
         "unableDeleteChat": "Unable to delete the chat",
         "unableUpdatePin": "Unable to update pin",
         "unableLoadMoreChats": "Unable to load more chats",
-        "chatsDeleted": "{{count}} chats deleted",
+        "chatsDeleted_one": "Chat deleted",
+        "chatsDeleted_other": "{{count}} chats deleted",
         "unableDeleteSelectedChats": "Unable to delete selected chats",
         "noResponse": "No response from the assistant",
         "responseError": "Error during response",
@@ -2509,7 +2573,8 @@
         "healthHorizonDesc": "Live queue status from Horizon Redis metrics.",
         "healthHorizonUnavailable": "Horizon metrics unavailable",
         "healthHorizonEmpty": "Horizon is not reporting — start horizon when using Redis queues.",
-        "healthHorizonStatus": "Status",
+        "healthServicesTitle": "Services",
+        "healthNotSet": "Not set",
         "healthHorizonRunning": "Running",
         "healthHorizonStopped": "Stopped",
         "healthHorizonPending": "Pending",
@@ -2523,13 +2588,15 @@
         "healthWorkloadLength": "Length",
         "healthWorkloadWait": "Wait",
         "healthWorkloadProcesses": "Procs",
-        "statFilesHeadline": "Folders: {{count}}",
+        "statFilesHeadline_one": "Folders: {{count}}",
+        "statFilesHeadline_other": "Folders: {{count}}",
         "statSizeContext": "All files, on every disk",
         "statUploadsInProgress": "Uploads in progress",
         "statInProgressContext": "Chunked uploads not finished yet",
         "statStaleUploads": "Stale uploads",
         "statStaleContext": "Expired before they finished",
-        "statFailedJobsHeadline": "Failed jobs: {{count}}",
+        "statFailedJobsHeadline_one": "Failed jobs: {{count}}",
+        "statFailedJobsHeadline_other": "Failed jobs: {{count}}",
         "healthWorkloadWaitSeconds": "{{seconds}}s",
         "chartDataSummary": "Chart data",
         "chartCategory": "Category",
@@ -2565,10 +2632,12 @@
         "emptyItems": "No items.",
         "loadMore": "Load more",
         "loading": "Loading…",
-        "selectedCount": "{{count}} selected",
+        "selectedCount_one": "{{count}} selected",
+        "selectedCount_other": "{{count}} selected",
         "noCreatePrivate": "You cannot start private chats.",
         "photo": "Photo",
-        "unreadCount": "{{count}} unread",
+        "unreadCount_one": "{{count}} unread",
+        "unreadCount_other": "{{count}} unread",
         "addPeople": "Add people",
         "addPeopleConfirm": "Add",
         "archiveChat": "Archive",
@@ -2645,7 +2714,9 @@
         "selected": "Selected",
         "sheetDescription": "Pick a field, then its values. Changes apply right away.",
         "timeRange": "Time range",
-        "to": "To"
+        "to": "To",
+        "selectedValues_one": "{{count}} selected",
+        "selectedValues_other": "{{count}} selected"
     },
     "unsavedChanges": {
         "title": "Unsaved changes",
@@ -2659,6 +2730,8 @@
         "uploadLeave": "Leave anyway"
     },
     "activityLog": {
+        "unknownEvent": "Unknown event",
+        "exportFailed": "Activity log export failed",
         "title": "Activity Log",
         "searchPlaceholder": "Search description or subject…",
         "allUsers": "All users",
@@ -2676,6 +2749,7 @@
         "collapse": "Collapse changes",
         "logName": "Log name",
         "columns": {
+            "details": "Details",
             "date": "Date",
             "user": "User",
             "action": "Action",
@@ -2696,6 +2770,7 @@
             "ai_tool": "AI tool",
             "ai_mutation": "AI mutation",
             "settings_updated": "Settings updated",
+            "activity_purged": "Activity log purged",
             "chat_message": "Chat message",
             "chat_message_deleted": "Chat message deleted",
             "chat_message_edited": "Chat message edited",
@@ -2710,7 +2785,65 @@
             "collection_permissions_synced": "Collection permissions synced",
             "file_permissions_synced": "File permissions synced",
             "oauth_authorized": "MCP client authorized",
-            "oauth_revoked": "MCP client access revoked"
+            "oauth_revoked": "MCP client access revoked",
+            "access_assignment_archived": "Access assignment archived",
+            "access_assignment_restored": "Access assignment restored",
+            "access_group_split": "Access group split",
+            "activity_exported": "Activity log exported",
+            "second_factors_reset": "Second factors reset",
+            "ai_sync_source_repaired": "AI sync source repaired",
+            "ai_tool_arguments_scrubbed": "AI tool arguments cleaned up",
+            "anonymised": "Activity anonymised",
+            "api_key_revoked": "API key revoked",
+            "api_key_service_owner_imported": "API key imported with a service owner",
+            "api_key_service_principal_replaced": "API key service identity replaced",
+            "api_key_spatie_fallback_imported": "Legacy API key access imported",
+            "api_key_spatie_fallback_revoked": "Legacy API key access revoked",
+            "api_key_unverified_owner_imported": "API key imported with an unverified owner",
+            "legacy_mcp_only_marked": "Legacy MCP-only API key marked",
+            "begin": {
+                "authenticator_locked": "Identity confirmation could not start because the authenticator is locked",
+                "caller_denied": "Request to start identity confirmation denied",
+                "context_denied": "Identity confirmation blocked for this action",
+                "method_unavailable": "Identity confirmation method unavailable",
+                "succeeded": "Identity confirmation started",
+                "throttled": "Too many attempts to start identity confirmation",
+                "validation_failed": "Identity confirmation could not start because the request was invalid"
+            },
+            "deploy_triggered": "Deployment triggered",
+            "email_ownership_verified_by_operator": "Email ownership verified by an operator",
+            "erasure_completed": "User erased",
+            "identity_confirmation_session_ended": "Browser session ended during identity confirmation",
+            "mcp_oauth_disabled": "MCP OAuth connections disabled",
+            "mcp_oauth_enabled": "MCP OAuth connections enabled",
+            "oauth_client_blocked": "OAuth client blocked",
+            "oauth_redirect_host_blocked": "OAuth redirect host blocked",
+            "oauth_redirect_host_unblocked": "OAuth redirect host unblocked",
+            "protected": {
+                "caller_denied": "Protected action denied for this caller",
+                "proof_denied": "Protected action denied because confirmation was invalid"
+            },
+            "public_api_cache_flushed": "Public API cache cleared",
+            "resource_grant_imported": "Resource access grant imported",
+            "resource_grant_rebound": "Resource access grant reassigned",
+            "revoked": "API key revoked",
+            "rotated": "API key rotated",
+            "sign_in": {
+                "otp_replay": "Reused sign-in code rejected"
+            },
+            "verify": {
+                "authenticator_locked": "Identity confirmation blocked because the authenticator is locked",
+                "caller_denied": "Identity confirmation request denied",
+                "context_denied": "Identity confirmation denied for this action",
+                "expired": "Identity confirmation expired",
+                "otp_replay": "Reused identity confirmation code rejected",
+                "replay_or_expiry": "Identity confirmation rejected because it was reused or expired",
+                "session_terminated": "Session ended after identity confirmation",
+                "succeeded": "Identity confirmed",
+                "throttled": "Too many attempts to confirm identity",
+                "validation_failed": "Identity confirmation failed"
+            },
+            "webhook_token_rotated": "Webhook token rotated"
         },
         "logs": {
             "default": "Application",
@@ -2760,12 +2893,18 @@
             "sortDesc": "Sort descending",
             "activeFiles": "Active files",
             "trash": "Trash",
-            "selectedCount": "{{count}} selected",
+            "selectedCount_one": "{{count}} selected",
+            "selectedCount_other": "{{count}} selected",
             "clearSelection": "Clear selection",
             "emptyTrash": "Empty trash",
-            "emptyTrashTitle": "Empty the trash?",
-            "emptyTrashDescription": "Every item in the trash, including its stored files, will be permanently deleted. This can’t be undone. It runs in the background and you’ll get a notification when it’s done.",
-            "uploadOptions": "More upload options"
+            "emptyTrashTitle_one": "Empty the trash ({{count}} item)?",
+            "emptyTrashTitle_other": "Empty the trash ({{count}} items)?",
+            "emptyTrashDescription_one": "{{count}} item in the trash, including its stored files, will be permanently deleted. This can’t be undone. It runs in the background and you’ll get a notification when it’s done.",
+            "emptyTrashDescription_other": "{{count}} items in the trash, including their stored files, will be permanently deleted. This can’t be undone. It runs in the background and you’ll get a notification when it’s done.",
+            "uploadOptions": "More upload options",
+            "emptyTrashPhrase_one": "empty {{count}} from trash",
+            "emptyTrashPhrase_other": "empty {{count}} from trash",
+            "emptyTrashCountUnavailable": "Couldn't refresh the trash count. Cancel or retry."
         },
         "sort": {
             "name": "Name",
@@ -2798,16 +2937,17 @@
             "moving": "Moving…"
         },
         "delete": {
-            "titleOne": "Delete this file?",
-            "titleMany": "Delete {{count}} selected files?",
-            "titleForceOne": "Delete this file permanently?",
-            "titleForceMany": "Delete {{count}} selected files permanently?",
-            "descOne": "This file will be moved to trash.",
-            "descMany": "Selected files will be moved to trash.",
-            "descForceOne": "This file will be permanently removed. This cannot be undone.",
-            "descForceMany": "Selected files will be permanently removed. This cannot be undone.",
+            "title_one": "Delete this file?",
+            "title_other": "Delete {{count}} selected files?",
+            "titleForce_one": "Delete this file permanently?",
+            "titleForce_other": "Delete {{count}} selected files permanently?",
+            "desc_one": "This file will be moved to trash.",
+            "desc_other": "Selected files will be moved to trash.",
+            "descForce_one": "This file will be permanently removed. This cannot be undone.",
+            "descForce_other": "Selected files will be permanently removed. This cannot be undone.",
             "scanningRefs": "Scanning item references…",
-            "referencedBy": "Referenced by {{count}} collection item(s) — open the detail panel for links. You can still delete anyway.",
+            "referencedBy_one": "Referenced by {{count}} collection item — open the detail panel for links. You can still delete anyway.",
+            "referencedBy_other": "Referenced by {{count}} collection items — open the detail panel for links. You can still delete anyway.",
             "confirmAnyway": "Delete anyway",
             "confirmPermanent": "Delete permanently",
             "confirmPermanentAnyway": "Delete permanently anyway"
@@ -2824,7 +2964,7 @@
             "public": "Public",
             "private": "Private",
             "folderVisibilityHint": "Private folders make children inherit private access unless overridden.",
-            "fileVisibilityHint": "Effective: {{access}}. Public CMS API hides private files without Read private.",
+            "fileVisibilityHint": "Effective: {{access}}. The public CMS API hides private files without Read private. The file manager shows them to everyone who may open it.",
             "titleLabel": "Title",
             "descriptionLabel": "Description",
             "tagsLabel": "Tags",
@@ -2835,9 +2975,10 @@
             "whereUsed": "Where used",
             "scanningCollections": "Scanning collections…",
             "notReferenced": "Not referenced by any collection items.",
-            "referenceCount": "{{count}} reference",
-            "referenceCountPlural": "{{count}} references",
-            "moreRefs": "+{{count}} more",
+            "referenceCount_one": "{{count}} reference",
+            "referenceCount_other": "{{count}} references",
+            "moreRefs_one": "+{{count}} more",
+            "moreRefs_other": "+{{count}} more",
             "fileNaming": "File naming",
             "diskName": "Disk name",
             "downloadName": "Download name",
@@ -2861,7 +3002,6 @@
             "placeholder": "Type a tag and press Enter",
             "exactMatch": "Exact match — will reuse existing tag “{{name}}”",
             "existing": "Existing tags",
-            "moreTags": "{{count}} more tags",
             "create": "Create “{{name}}”",
             "remove": "Remove tag {{name}}"
         },
@@ -2878,12 +3018,14 @@
             "failed": "Upload failed",
             "complete": "Complete",
             "batchProgress": "{{percent}}% · {{uploaded}}/{{total}} files",
-            "uploading": "{{count}} uploading",
+            "uploading_one": "{{count}} uploading",
+            "uploading_other": "{{count}} uploading",
             "uploadingWithCompleted": "{{active}} uploading · {{completed}} completed",
             "completedWithFailed": "{{completed}} completed · {{failed}} failed",
-            "failedCount": "{{count}} failed",
-            "oneComplete": "1 upload complete",
-            "manyComplete": "{{count}} uploads complete",
+            "failedCount_one": "{{count}} failed",
+            "failedCount_other": "{{count}} failed",
+            "completeCount_one": "1 upload complete",
+            "completeCount_other": "{{count}} uploads complete",
             "minimize": "Minimize upload panel",
             "expand": "Expand upload panel",
             "close": "Close upload panel"
@@ -2921,7 +3063,8 @@
             "description": "Browse folders or upload a new file",
             "empty": "No files in this folder",
             "chooseFiles": "Choose files",
-            "chooseCount": "Choose {{count}}"
+            "chooseCount_one": "Choose {{count}}",
+            "chooseCount_other": "Choose {{count}}"
         },
         "dropzone": {
             "dropToUpload": "Drop files here to upload",
@@ -2940,16 +3083,22 @@
         "deleteMessageTitle": "Delete this message?",
         "deleteMessageDescription": "The message will be removed from the chat for everyone.",
         "deleteDirectChatTitle": "Delete this chat?",
-        "deleteDirectChatDescription": "The chat will be removed from your chats."
+        "deleteDirectChatDescription": "The chat will be removed from your chats.",
+        "bulkForcePhrase_one": "delete {{count}} permanently",
+        "bulkForcePhrase_other": "delete {{count}} permanently",
+        "actionFailed": "Action failed"
     },
     "itemConfirm": {
+        "actionFailed": "Action failed",
         "deleteTitle": "Delete item “{{name}}”?",
         "deleteDescription": "This item will be soft-deleted and removed from the active list.",
         "forceDeleteTitle": "Delete item “{{name}}” permanently?",
         "forceDeleteDescription": "This item will be permanently removed. This cannot be undone.",
-        "bulkDeleteTitle": "Delete {{count}} selected items?",
+        "bulkDeleteTitle_one": "Delete {{count}} selected item?",
+        "bulkDeleteTitle_other": "Delete {{count}} selected items?",
         "bulkDeleteDescription": "Selected items will be soft-deleted and removed from the active list.",
-        "bulkForceDeleteTitle": "Delete {{count}} selected items permanently?",
+        "bulkForceDeleteTitle_one": "Delete {{count}} selected item permanently?",
+        "bulkForceDeleteTitle_other": "Delete {{count}} selected items permanently?",
         "bulkForceDeleteDescription": "Selected items will be permanently removed. This cannot be undone.",
         "rejectDraftTitle": "Reject draft for “{{name}}”?",
         "publishDraftTitle": "Publish draft for “{{name}}”?",
@@ -2967,10 +3116,13 @@
     },
     "users": {
         "confirm": {
-            "bulkDeleteTitle": "Delete {{count}} selected users?",
+            "bulkDeleteTitle_one": "Delete {{count}} selected user?",
+            "bulkDeleteTitle_other": "Delete {{count}} selected users?",
             "bulkDeleteDescription": "Selected users will be soft-deleted.",
-            "bulkForceDeleteTitle": "Delete {{count}} selected users permanently?",
-            "bulkForceDeleteDescription": "Selected users will be permanently removed. This cannot be undone."
+            "bulkForceDeleteTitle_one": "Delete {{count}} selected user permanently?",
+            "bulkForceDeleteTitle_other": "Delete {{count}} selected users permanently?",
+            "bulkForceDeleteDescription": "Selected users will be permanently removed. This cannot be undone.",
+            "actionFailed": "Action failed"
         },
         "title": "Users",
         "newUser": "New user",
@@ -3003,20 +3155,25 @@
             "emailHint": "Use a valid email address, for example",
             "username": "Username",
             "newPasswordOptional": "New password (optional)",
+            "ownPasswordHint": "Change your own password in Settings → Security.",
             "selectAtLeastOneRole": "Select at least one role",
             "selectRoles": "Select roles…",
             "groupsHint": "Group roles are unioned with direct roles for admin permissions and collection/file access.",
-            "create": "Create"
+            "create": "Create user",
+            "save": "Save user"
         }
     },
     "groups": {
         "confirm": {
-            "bulkDeleteTitle": "Delete {{count}} selected groups?",
+            "bulkDeleteTitle_one": "Delete {{count}} selected group?",
+            "bulkDeleteTitle_other": "Delete {{count}} selected groups?",
             "bulkDeleteDescription": "Selected groups will be soft-deleted.",
-            "bulkForceDeleteTitle": "Delete {{count}} selected groups permanently?",
+            "bulkForceDeleteTitle_one": "Delete {{count}} selected group permanently?",
+            "bulkForceDeleteTitle_other": "Delete {{count}} selected groups permanently?",
             "bulkForceDeleteDescription": "Selected groups will be permanently removed. This cannot be undone.",
             "forceDeleteTitle": "Delete group “{{name}}” permanently?",
-            "forceDeleteDescription": "This group will be permanently removed. This cannot be undone."
+            "forceDeleteDescription": "This group will be permanently removed. This cannot be undone.",
+            "actionFailed": "Action failed"
         },
         "title": "Groups",
         "newGroup": "New group",
@@ -3038,9 +3195,12 @@
             "editTitle": "Edit group",
             "description": "Attach Spatie roles to this group so members inherit admin permissions and any collection/file ACL tied to those roles. Prefer groups for large memberships instead of assigning roles user-by-user.",
             "descriptionLabel": "Description",
+            "membersFailed": "The members could not be loaded. Saving keeps them as they are.",
             "rolesHint": "Members inherit these roles’ Spatie permissions and collection/file access matrices.",
             "users": "Users",
-            "create": "Create"
+            "create": "Create group",
+            "save": "Save group",
+            "requiredHint": "Fields marked with * are required."
         }
     },
     "pendingToolCalls": {
@@ -3106,14 +3266,22 @@
         "description": "Permissions are defined in <code>PermissionEnum</code> and synced to the database. Assign them to roles on the role edit page."
     },
     "passwordInput": {
+        "show": "Show password",
+        "hide": "Hide password",
+        "generate": "Generate a random password",
         "strength": "Password strength",
-        "meetsPolicy": "Meets project password policy.",
-        "keepGoing": "Keep going to meet project password policy.",
-        "generate": "Generate secure password"
+        "levels": {
+            "weak": "Weak",
+            "medium": "Medium",
+            "strong": "Strong"
+        },
+        "meetsPolicy": "Meets the password policy.",
+        "belowPolicy": "Keep going to meet the password policy."
     },
     "jobs": {
         "title": "Jobs",
-        "pendingCount": "Pending in queue: {{count}}",
+        "pendingCount_one": "Pending in queue: {{count}}",
+        "pendingCount_other": "Pending in queue: {{count}}",
         "pendingTitle": "Pending (sample)",
         "failedTitle": "Failed jobs",
         "pendingEmpty": "No pending jobs.",
@@ -3235,7 +3403,8 @@
             "confirm": "Revoke access"
         },
         "tabApps": "Apps",
-        "tabClients": "Clients"
+        "tabClients": "Clients",
+        "tabsLabel": "Connected apps views"
     },
     "apiKeys": {
         "form": {
@@ -3249,23 +3418,39 @@
             "expiresAtDescription": "The key stops working at this time. Choose an expiry within {{maximum}} days.",
             "ipAllowlist": "Allowed IP addresses",
             "ipAllowlistDescription": "Addresses or CIDR ranges, separated by commas. Requests from anywhere else are refused.",
-            "ipAllowlistPlaceholder": "203.0.113.4, 10.0.0.0/8",
+            "ipAllowlistPlaceholder": "e.g. 203.0.113.4, 10.0.0.0/8",
             "rateLimit": "Requests per minute",
             "rateLimitDescription": "Requests above this limit are refused with 429 until the minute is over.",
             "role": "Role",
             "selectRole": "Choose a role",
             "create": "Create API key",
             "createDescription": "Name the key after the client that uses it, pick what it may do, and set a required expiry within {{maximum}} days.",
-            "expiryUnavailableTime": "This time does not exist in your time zone. Choose another time."
+            "expiryUnavailableTime": "This time does not exist in your time zone. Choose another time.",
+            "sections": {
+                "keyDetails": "Key details",
+                "permissions": "Permissions",
+                "expiry": "Expiry",
+                "restrictions": "Restrictions"
+            },
+            "nameHelpLabel": "About the key name",
+            "expiresAtHelpLabel": "About the expiry",
+            "ipAllowlistHelpLabel": "About allowed IP addresses",
+            "rateLimitHelpLabel": "About the request rate limit"
         },
         "scopes": {
             "legend": "Permissions",
-            "description": "What the key can do with each resource. Write includes read.",
+            "description": "Each row names one resource. No access withholds that row’s permission. Read allows the resource’s view operations where they exist. Write includes those Read operations where they exist, and allows the resource’s change operations. The line under each label matches what the server allows for that resource; some rows are write-only.",
             "none": "No access",
             "unavailable": "Your account cannot grant access to this resource.",
             "unavailableLevel": "The selected access level is unavailable. Choose another level.",
             "read": "Read",
-            "write": "Write"
+            "write": "Write",
+            "helpLabel": "About permissions",
+            "setAll": "Set all to",
+            "setAllPlaceholder": "Choose a level",
+            "maximum": "Maximum available",
+            "maximumAvailable": "Highest you can grant: {{level}}.",
+            "missingDescription": "No product description was provided for this permission. Confirm what the server allows before granting it."
         },
         "secret": {
             "createdTitle": "Copy the key for “{{name}}”",
@@ -3307,8 +3492,8 @@
             "confirm": "Revoke"
         },
         "effectiveAccess": {
-            "loading": "Checking what this key can do…",
-            "unavailable": "Could not check what this key can do."
+            "loading": "Checking access…",
+            "unavailable": "Could not check access."
         },
         "detail": {
             "title": "API key details"
@@ -3381,6 +3566,12 @@
             "mail": "Mail"
         }
     },
+    "rolesPage": {
+        "name": "Name",
+        "permissions": "Permissions",
+        "actions": "Actions",
+        "system": "System"
+    },
     "setupClosed": {
         "title": "Already set up",
         "description": "This install already has an owner. Sign in to continue.",
@@ -3399,7 +3590,18 @@
         "setPassword": "Set password",
         "setPasskey": "Use a passkey instead"
     },
+    "pageLoad": {
+        "retry": "Try again"
+    },
     "commandPalette": {
+        "description": "Search pages, records and actions.",
+        "empty": "No results.",
+        "placeholder": "Search or jump to…",
+        "recent": "Recent",
+        "searchFailed": "Search failed. Showing local results only.",
+        "searching": "Searching…",
+        "title": "Command palette",
+        "trigger": "Search",
         "pages": "Pages",
         "open": "Open command palette",
         "groups": {
@@ -3424,5 +3626,102 @@
         "groupGeneral": "General",
         "groupNavigation": "Navigation",
         "groupList": "List"
+    },
+    "dataTable": {
+        "selectedRows_one": "{{count}} selected",
+        "selectedRows_other": "{{count}} selected"
+    },
+    "managePasskeys": {
+        "title": "Passkeys",
+        "description": "Manage your passkeys for passwordless sign-in.",
+        "empty": "No passkeys yet",
+        "name": "Passkey name",
+        "namePlaceholder": "e.g. MacBook Pro",
+        "created": "Added {{date}}",
+        "lastUsed": "Last used {{date}}",
+        "add": "Add passkey",
+        "delete": "Delete",
+        "deleteConfirmTitle": "Remove passkey",
+        "deleteConfirmDescription": "Remove the \"{{name}}\" passkey? You will no longer be able to use it to sign in.",
+        "deleteConfirm": "Remove passkey",
+        "unsupported": "Passkeys are not supported in this browser.",
+        "needHttps": "Passkeys need HTTPS."
+    },
+    "instanceHealth": {
+        "privateOidcHost": "Private-network SSO is enabled",
+        "privateOidcHostWarning": "Plain HTTP is allowed for every provider, including public hosts. Credentials can be exposed in transit. Use HTTPS with a trusted provider.",
+        "title": "Instance health",
+        "status": {
+            "ok": "OK",
+            "warning": "Warning",
+            "failing": "Failing"
+        },
+        "queue": "Queue",
+        "scheduler": "Scheduler",
+        "database": "Database",
+        "cache": "Cache",
+        "disk": "Disk",
+        "version": "Version",
+        "queueDetail": "{{pending}} pending, {{failed}} failed",
+        "failedCapped": "{{failed}}+",
+        "schedulerNever": "Never ran",
+        "schedulerLastRun": "Last run {{time}}",
+        "schedulerLate": "Late, last run {{time}}",
+        "reachable": "Reachable",
+        "unreachable": "Unreachable",
+        "unavailable": "Unavailable",
+        "diskDetail": "{{percent}} used, {{free}} free",
+        "versionDetail": "{{version}} · {{build}}",
+        "detailsInExcubia": "Details in Excubia",
+        "readFailed": "Health could not be read. The rest of the dashboard is unchanged."
+    },
+    "stepUp": {
+        "deleteAccountDescription": "Confirm to delete your account and its data permanently.",
+        "changeEmailDescription": "Confirm to change the email address on your account.",
+        "changePasswordDescription": "Confirm to change your local password.",
+        "removePasskeyDescription": "Confirm to remove this passkey from your account.",
+        "connectAppDescription": "Confirm to grant the app the selected access.",
+        "revokeSessionsDescription": "The selected browsers will need to sign in again.",
+        "continueDescription": "Confirm your identity to continue.",
+        "replacePasskey": "Replace a lost passkey",
+        "replacePasskeyDescription": "Use a saved recovery code to register a replacement passkey.",
+        "recovery": {
+            "title": "Account recovery",
+            "restore": "Restore an authenticator app or add a passkey to make sensitive changes again.",
+            "useTotp": "Set up an authenticator app",
+            "totpCode": "Six-digit authentication code",
+            "localSetup": "Open Security to set up a passkey or an authenticator app.",
+            "operatorHelp": "Contact your Excubia administrator to restore a confirmation method or configure multifactor authentication at your sign-in provider.",
+            "restored": "Your confirmation method was restored. Save these new recovery codes. Previous codes are no longer valid."
+        },
+        "passkeyName": "Passkey name",
+        "title": "Confirm it’s you",
+        "passkey": "Passkey",
+        "totp": "Authenticator code",
+        "passwordAndTotp": "Password and authenticator code",
+        "identityProvider": "Sign in again at your provider",
+        "recoveryCode": "Recovery code",
+        "code": "Enter your authenticator code",
+        "password": "Current password",
+        "methodPassword": "Password",
+        "confirm": "Confirm",
+        "anotherMethod": "Use another method",
+        "methodChoice": "Confirmation method",
+        "continue": "Continue",
+        "passkeyDescription": "Confirm with the passkey on this device.",
+        "totpDescription": "Enter a code from your authenticator app.",
+        "passwordDescription": "Enter the password for this account.",
+        "passwordAndTotpDescription": "Enter your password and an authenticator code.",
+        "identityProviderDescription": "Sign in again at your linked provider.",
+        "recoveryCodeDescription": "Use a saved recovery code.",
+        "loading": "Checking available methods…",
+        "loadFailed": "Could not check the available confirmation methods.",
+        "blocked": "No eligible confirmation method is available for this action.",
+        "enrolMethod": "Add a confirmation method in your security settings to continue.",
+        "setUpMethod": "Set up passkey or 2FA",
+        "expired": "Your confirmation expired. Confirm again to continue.",
+        "invalid": "We couldn’t verify your credentials. Try again.",
+        "sessionEnded": "Your session ended. Sign in again to continue.",
+        "throttled": "Too many requests. Wait a minute before trying again."
     }
 }

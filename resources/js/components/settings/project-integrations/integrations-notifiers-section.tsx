@@ -21,6 +21,7 @@ import {
     telegramNotifierTest,
 } from '@/routes/project/integrations';
 import type { WebhookEventCatalogEntry } from '@/types';
+import { examplePlaceholder } from '@/lib/example-placeholder';
 
 /**
  * Slack and Telegram notifiers: which events they receive, their credentials and a
@@ -154,7 +155,9 @@ export function IntegrationsNotifiersSection({
                                 notifier_slack_webhook_url: event.target.value,
                             }))
                         }
-                        placeholder="https://hooks.slack.com/services/…"
+                        placeholder={examplePlaceholder(
+                            'https://hooks.slack.com/services/…',
+                        )}
                         data-test="project-notifier-slack-url"
                         aria-invalid={
                             errors.notifier_slack_webhook_url ? true : undefined
@@ -214,7 +217,7 @@ export function IntegrationsNotifiersSection({
                                 notifier_telegram_chat_id: event.target.value,
                             }))
                         }
-                        placeholder="-1001234567890"
+                        placeholder={examplePlaceholder('-1001234567890')}
                         data-test="project-notifier-telegram-chat-id"
                         aria-invalid={
                             errors.notifier_telegram_chat_id ? true : undefined

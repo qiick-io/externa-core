@@ -9,6 +9,7 @@ use App\Enums\RoleEnum;
 use App\Models\Role;
 use App\Models\User;
 use App\Models\UserGroup;
+use App\Services\Authorization\SuperAdminGuardService;
 use Database\Seeders\PermissionSeeder;
 use Database\Seeders\RoleSeeder;
 use Laravel\Ai\Tools\Request;
@@ -131,6 +132,7 @@ test('group manager cannot restore a group that grants super-admin, on the web o
 
 test('user manager can still assign ordinary roles', function () {
     $target = User::factory()->create();
+    $this->userManager->assignRole($this->readerRole);
     $this->actingAs($this->userManager);
 
     $this->put(route('users.update', $target), ['role_ids' => [$this->readerRole->id]])
@@ -185,3 +187,22 @@ test('AI tools refuse super-admin grants and super-admin targets for non super-a
         ->and($superAdmin->fresh()->email)->not->toBe('taken-over@example.com')
         ->and($this->superAdminGroup->users()->count())->toBe(0);
 });
+
+test('an id that is not an integer is never left out of the access checks', function (mixed $id) {
+    $guard = app(SuperAdminGuardService::class);
+
+    expect($guard->hasSuperAdminRole([$this->readerRole->id, $id]))->toBeTrue()
+        ->and($guard->hasSuperAdminGroup([$id]))->toBeTrue()
+        ->and($guard->hasSuperAdminUser([$id]))->toBeTrue()
+        ->and($guard->hasSuperAdminRole([(string) $this->readerRole->id]))->toBeFalse();
+
+    $this->actingAs($this->userManager);
+    $group = UserGroup::query()->create(['name' => 'Editors']);
+
+    // The delegated access check reads these ids before the form request validates them.
+    $this->postJson(route('groups.bulk-actions'), ['action' => 'delete', 'ids' => [$group->id, $id]])
+        ->assertJsonValidationErrors('ids.1');
+    $this->postJson(route('users.bulk-actions'), ['action' => 'delete', 'ids' => [$id]])->assertUnprocessable();
+
+    expect($group->fresh()?->trashed())->toBeFalse();
+})->with(['true' => [true], 'decimal string' => ['1.0'], 'nested array' => [[1]], 'null' => [null]]);

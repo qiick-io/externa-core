@@ -7,6 +7,7 @@ use App\Enums\FieldTypeEnum;
 use App\Enums\PermissionEnum;
 use App\Events\ChatThreadUpsertedEvent;
 use App\Events\ChatUnreadUpdatedEvent;
+use App\Models\Activity;
 use App\Models\Chat;
 use App\Models\ChatParticipant;
 use App\Models\Collection;
@@ -19,7 +20,6 @@ use App\Services\Collections\CollectionItemValuesWriterService;
 use Database\Seeders\PermissionSeeder;
 use Illuminate\Support\Facades\Event;
 use Inertia\Testing\AssertableInertia;
-use Spatie\Activitylog\Models\Activity;
 
 beforeEach(function () {
     $this->seed(PermissionSeeder::class);

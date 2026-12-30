@@ -35,12 +35,12 @@ class CollectionPackController extends Controller
         $skippedFields = count($result['skipped_fields']) + count($result['skipped_relations']);
 
         $message = $result['collection']['created']
-            ? __('Collection pack applied: :name created with :created field(s) (:skipped skipped).', [
+            ? trans_choice('Collection pack applied: :name created with :created field (:skipped skipped).|Collection pack applied: :name created with :created fields (:skipped skipped).', $createdFields, [
                 'name' => $collection->name,
                 'created' => $createdFields,
                 'skipped' => $skippedFields,
             ])
-            : __('Collection pack applied on existing :name: :created field(s) created, :skipped skipped.', [
+            : trans_choice('Collection pack applied on existing :name: :created field created, :skipped skipped.|Collection pack applied on existing :name: :created fields created, :skipped skipped.', $createdFields, [
                 'name' => $collection->name,
                 'created' => $createdFields,
                 'skipped' => $skippedFields,

@@ -22,22 +22,33 @@ final readonly class FileAccessPropagationService
      */
     public function compute(File $file): FileAccessEnum
     {
-        $node = $file;
-        $guard = 0;
+        return $file->access ?? $this->inherited($file->parent_id);
+    }
 
-        while ($node !== null && $guard < 64) {
-            if ($node->access instanceof FileAccessEnum) {
-                return $node->access;
+    /**
+     * The access a node without its own gets from the folders above it: the one decision behind the
+     * stored value and the disk of the bytes. In a transaction, `$shouldLock` keeps those folders
+     * as they are until it ends. A chain that cannot be followed to its end counts as private.
+     */
+    public function inherited(?int $parentId, bool $shouldLock = false): FileAccessEnum
+    {
+        $seen = [];
+
+        while ($parentId !== null) {
+            $folder = isset($seen[$parentId]) ? null : File::query()->withTrashed()->without('currentVersion')
+                ->when($shouldLock, fn ($folders) => $folders->sharedLock())
+                ->find($parentId, ['id', 'parent_id', 'access']);
+
+            if ($folder === null) {
+                return FileAccessEnum::Private;
             }
 
-            if ($node->parent_id === null) {
-                break;
+            if ($folder->access !== null) {
+                return $folder->access;
             }
 
-            $node = $node->relationLoaded('parent')
-                ? $node->parent
-                : File::query()->find($node->parent_id);
-            $guard++;
+            $seen[$parentId] = true;
+            $parentId = $folder->parent_id;
         }
 
         return FileAccessEnum::Public;
@@ -70,7 +81,9 @@ final readonly class FileAccessPropagationService
 
             foreach (array_chunk(array_keys($effectiveByParent), 500) as $parentIds) {
                 // Partial select: skip the default currentVersion eager load, it needs current_version_id.
+                // In the trash too: a restored file must not come back with the access it had before.
                 $children = File::query()
+                    ->withTrashed()
                     ->without('currentVersion')
                     ->whereIn('parent_id', $parentIds)
                     ->get(['id', 'parent_id', 'access', 'type', 'effective_access']);

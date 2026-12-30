@@ -53,8 +53,13 @@ import type {
     StringFieldSettings,
 } from '@/lib/collection-field-types';
 import type { FieldConditions } from '@/lib/field-conditions';
-import { FIELD_KEY_PATTERN, slugify, slugifyInput } from '@/lib/slugify';
+import {
+    FIELD_KEY_PATTERN,
+    fieldKeyFinalize,
+    fieldKeyInput,
+} from '@/lib/slugify';
 import type { CollectionFieldRow } from '@/types';
+import { examplePlaceholder } from '@/lib/example-placeholder';
 
 type FieldConfigPanelProps = {
     mode: 'create' | 'edit';
@@ -313,17 +318,18 @@ export function FieldConfigPanel({
                             required
                             value={fieldKey}
                             onChange={(event) =>
-                                setFieldKey(slugifyInput(event.target.value))
+                                setFieldKey(fieldKeyInput(event.target.value))
                             }
                             onBlur={() =>
                                 setFieldKey((current) =>
-                                    // Keep legacy underscore keys until the user edits them.
+                                    // Keep complete keys; otherwise drop a draft trailing
+                                    // separator without rewriting internal underscores.
                                     FIELD_KEY_PATTERN.test(current)
                                         ? current
-                                        : slugify(current),
+                                        : fieldKeyFinalize(current),
                                 )
                             }
-                            placeholder="my-field"
+                            placeholder={examplePlaceholder('my-field')}
                             pattern="[a-z0-9]+(?:[-_][a-z0-9]+)*"
                             className="w-full"
                             aria-invalid={Boolean(keyError)}

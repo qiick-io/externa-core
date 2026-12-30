@@ -1,3 +1,4 @@
+import { KeyRound } from 'lucide-react';
 import type { Dispatch, SetStateAction } from 'react';
 import { useTranslation } from 'react-i18next';
 import Heading from '@/components/heading';
@@ -18,6 +19,7 @@ import type {
 } from '@/components/settings/project-integrations/integrations-form-state';
 import { webhookTest } from '@/routes/project/integrations';
 import type { WebhookDeliverySummary } from '@/types';
+import { examplePlaceholder } from '@/lib/example-placeholder';
 
 /**
  * Outgoing webhook URL and signing secret, the "send test" action and the recent
@@ -42,9 +44,7 @@ export function IntegrationsWebhookSection({
     const generateWebhookSecret = (): void => {
         const bytes = new Uint8Array(32);
         crypto.getRandomValues(bytes);
-        const secret = Array.from(bytes, (byte) =>
-            byte.toString(16).padStart(2, '0'),
-        ).join('');
+        const secret = `whsec_${btoa(String.fromCharCode(...bytes))}`;
         setForm((current) => ({ ...current, webhook_secret: secret }));
     };
 
@@ -75,7 +75,9 @@ export function IntegrationsWebhookSection({
                                 webhook_url: event.target.value,
                             }))
                         }
-                        placeholder="https://example.com/webhooks/externa"
+                        placeholder={examplePlaceholder(
+                            'https://example.com/webhooks/externa',
+                        )}
                         aria-invalid={errors.webhook_url ? true : undefined}
                         aria-describedby={
                             errors.webhook_url
@@ -125,9 +127,10 @@ export function IntegrationsWebhookSection({
                         />
                         <Button
                             type="button"
-                            variant="outline"
+                            variant="primary-outline"
                             onClick={generateWebhookSecret}
                         >
+                            <KeyRound aria-hidden="true" />
                             {t('settings.project.webhookSecretGenerate')}
                         </Button>
                     </div>

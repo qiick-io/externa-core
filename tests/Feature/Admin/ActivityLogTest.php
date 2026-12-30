@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Ai\Support\AiActivityLogger;
 use App\Enums\PermissionEnum;
+use App\Models\Activity;
 use App\Models\Role;
 use App\Models\User;
 use App\Models\UserGroup;
@@ -12,7 +13,9 @@ use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Inertia\Testing\AssertableInertia;
-use Spatie\Activitylog\Models\Activity;
+use Qiick\Access\Contracts\StepUpProductContract;
+use Qiick\Access\Enums\StepUpMethodEnum;
+use Qiick\Audit\Audit;
 use Spatie\Permission\Models\Permission;
 
 function grantActivityLogPermissions(User $user, array $permissions): User
@@ -220,7 +223,12 @@ test('user password is excluded from activity log properties', function () {
 
     $user = User::factory()->create();
     // A logged field changes too: a password-only change is excluded entirely, so it logs nothing.
-    $user->update(['first_name' => 'Renamed', 'password' => Hash::make('new-secret-password')]);
+    $user->forceFill([
+        'first_name' => 'Renamed',
+        'password' => Hash::make('new-secret-password'),
+        'browser_session_version' => '918c0552-0694-4f20-9bcd-e3060219598c',
+        'is_password_set_by_email_reset' => true,
+    ])->save();
 
     $activity = Activity::query()
         ->where('subject_type', User::class)
@@ -234,7 +242,8 @@ test('user password is excluded from activity log properties', function () {
     $encoded = json_encode($activity->attribute_changes?->toArray() ?? []);
 
     expect($encoded)->not->toContain('new-secret-password')
-        ->and($encoded)->not->toContain('password');
+        ->and($encoded)->not->toContain('password')
+        ->and($encoded)->not->toContain('browser_session_version');
 });
 
 test('project settings update writes settings_updated activity', function () {
@@ -314,6 +323,7 @@ test('role permission sync writes permissions_synced activity', function () {
         PermissionEnum::CanShowActivityLogs->value,
         PermissionEnum::CanCreateRoles->value,
         PermissionEnum::CanEditRoles->value,
+        PermissionEnum::CanShowUsers->value,
     ]);
     $this->actingAs($actor);
 
@@ -383,6 +393,62 @@ test('authorized users can export activity logs as csv and json with filters', f
         ->and($decoded[0]['causer_id'])->toBe($actor->public_id);
 });
 
+test('activity log csv export keeps untrusted text in its cell and runs none of it', function () {
+    $actor = grantActivityLogPermissions(User::factory()->create(), [
+        PermissionEnum::CanShowActivityLogs->value,
+    ]);
+    Activity::query()->delete();
+    $userAgent = 'Mozilla",=2+cmd|\' /C calc\'!A0,"';
+
+    // Anyone can write this row: a failed sign-in, without an account.
+    $this->withHeader('User-Agent', $userAgent)->post(route('login'), ['email' => 'nobody@example.test', 'password' => 'wrong']);
+    activity()->causedBy($actor)->event('created')->log('=1+1');
+
+    $body = $this->actingAs($actor)->get(route('activity-logs.export', ['format' => 'csv']))->assertOk()->streamedContent();
+    $stream = fopen('php://memory', 'r+');
+    fwrite($stream, substr($body, 3));
+    rewind($stream);
+    $headers = fgetcsv($stream, escape: '');
+    $rows = [];
+
+    // Read as a spreadsheet does: RFC 4180 has no escape character.
+    while (($row = fgetcsv($stream, escape: '')) !== false) {
+        expect($row)->toHaveCount(count($headers))
+            ->and(preg_grep('/^[=+\-@\t\r\n]/', $row))->toBe([]);
+        $rows[] = array_combine($headers, $row);
+    }
+
+    $userAgents = array_map(fn (array $row): ?string => json_decode($row['properties'], true)['user_agent'] ?? null, $rows);
+
+    expect($userAgents)->toContain($userAgent)
+        ->and(array_column($rows, 'description'))->toContain("'=1+1");
+});
+
+test('activity log csv export runs no formula in a spreadsheet that splits on semicolons', function () {
+    $actor = grantActivityLogPermissions(User::factory()->create(), [
+        PermissionEnum::CanShowActivityLogs->value,
+    ]);
+    Activity::query()->delete();
+
+    foreach (["x;=cmd|' /C calc'!A0;y", 'x;=1+1;y', ';@SUM(1+1);', 'x; "-1+1'] as $userAgent) {
+        $this->withHeader('User-Agent', $userAgent)->post(route('login'), ['email' => 'nobody@example.test', 'password' => 'wrong']);
+    }
+
+    $body = $this->actingAs($actor)->get(route('activity-logs.export', ['format' => 'csv']))->assertOk()->streamedContent();
+    $stream = fopen('php://memory', 'r+');
+    fwrite($stream, substr($body, 3));
+    rewind($stream);
+    $cells = [];
+
+    // Excel in Italian or German: `;` separates, and a quote counts only at the start of a cell.
+    while (($row = fgetcsv($stream, separator: ';', escape: '')) !== false) {
+        array_push($cells, ...$row);
+    }
+
+    expect(count($cells))->toBeGreaterThan(8)
+        ->and(preg_grep('/^["\s]*[=+\-@]/', $cells))->toBe([]);
+});
+
 test('activity log export pages by id so a row logged between chunks is neither duplicated nor skipped', function (string $format) {
     $actor = grantActivityLogPermissions(User::factory()->create(), [
         PermissionEnum::CanShowActivityLogs->value,
@@ -416,12 +482,12 @@ test('activity log export pages by id so a row logged between chunks is neither 
         ]);
     });
 
-    $body = $this->get(route('activity-logs.export', ['format' => $format]))->assertOk()->streamedContent();
+    $body = $this->get(route('activity-logs.export', ['format' => $format, 'log_name' => 'default']))->assertOk()->streamedContent();
 
     $exportedIds = $format === 'json'
         ? array_column(json_decode($body, true), 'id')
         : array_map(
-            fn (string $line): int => (int) str_getcsv($line, escape: '\\')[0],
+            fn (string $line): int => (int) str_getcsv($line, escape: '')[0],
             array_slice(array_filter(explode("\n", $body)), 1),
         );
 
@@ -435,3 +501,23 @@ test('activity log export pages by id so a row logged between chunks is neither 
     expect($hasInsertedBetweenChunks)->toBeTrue()
         ->and($exportedWithoutAudit)->toBe($seededIds);
 })->with(['csv', 'json']);
+
+it('logs a package erasure proof with a translated event type', function (): void {
+    $entry = activity()->event('updated')->log('Audit label fixture');
+
+    expect($entry)->not->toBeNull();
+
+    $entry->getConnection()->transaction(fn () => Audit::recordErasure([$entry->public_id]));
+
+    $proofEvent = Activity::query()->where('is_erasure_record', true)->sole()->event;
+
+    expect($this->recordedActivityEvents)->toHaveKey($proofEvent);
+});
+
+it('logs the identity confirmation outcome as an activity event', function (): void {
+    $outcome = 'verify.succeeded';
+
+    app(StepUpProductContract::class)->audit(request(), $outcome, StepUpMethodEnum::Password);
+
+    expect(Activity::query()->where('event', $outcome)->exists())->toBeTrue();
+});

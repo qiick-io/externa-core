@@ -36,3 +36,29 @@ it('translates the items breadcrumb and page title', function (): void {
         ->assertScript('() => document.title.startsWith("Item — Events")', true)
         ->assertNoJavaScriptErrors();
 });
+
+it('starts every settings page trail at a linked Settings crumb', function (string $scheme): void {
+    $paths = [
+        '/settings/profile',
+        '/settings/project',
+        '/settings/project/localization',
+        '/settings/project/security',
+        '/settings/project/content',
+        '/settings/project/files',
+        '/settings/project/api',
+        '/settings/project/integrations',
+        '/settings/appearance',
+        '/settings/appearance/sidebar',
+        '/settings/performance',
+    ];
+
+    foreach ($paths as $path) {
+        $pending = visit($path);
+        $page = $scheme === 'dark' ? $pending->inDarkMode() : $pending->inLightMode();
+
+        $page->assertPathIs($path)
+            ->assertSeeIn('[data-slot="breadcrumb"] li:first-child a[href="/settings/profile"]', 'Impostazioni')
+            ->assertPresent('[data-slot="breadcrumb"] li:last-child [aria-current="page"]')
+            ->assertNoJavaScriptErrors();
+    }
+})->with(['light', 'dark']);

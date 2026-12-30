@@ -6,6 +6,7 @@ use App\Console\Commands\InstallCommand;
 use App\Http\Exceptions\RenderNotFoundResponse;
 use App\Http\Middleware\AssignRequestIdMiddleware;
 use App\Http\Middleware\ConfigurePublicApiCorsMiddleware;
+use App\Http\Middleware\EnforcePublicApiOriginMiddleware;
 use App\Http\Middleware\EnsureCanManageFilesMiddleware;
 use App\Http\Middleware\EnsureMemberEmailIsVerifiedMiddleware;
 use App\Http\Middleware\EnsureSidebarModuleEnabledMiddleware;
@@ -14,6 +15,9 @@ use App\Http\Middleware\EnsureUserHasPermissionMiddleware;
 use App\Http\Middleware\FenceResourceRollbackMiddleware;
 use App\Http\Middleware\HandleAppearance;
 use App\Http\Middleware\HandleInertiaRequests;
+use App\Http\Middleware\IgnoreArrayQueryParametersMiddleware;
+use App\Http\Middleware\RequireVerifiedEmailForFactorEnrollmentMiddleware;
+use App\Http\Middleware\ResolveApiAccessMiddleware;
 use App\Http\Middleware\SelectMemberOrganisationMiddleware;
 use App\Http\Middleware\SetLocaleMiddleware;
 use App\Http\Middleware\SetSecurityHeadersMiddleware;
@@ -26,9 +30,10 @@ use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Middleware\AddLinkHeadersForPreloadedAssets;
 use Illuminate\Http\Request;
+use Illuminate\Routing\Middleware\ThrottleRequests;
+use Illuminate\Routing\Middleware\ThrottleRequestsWithRedis;
 use Illuminate\Support\Env;
 use Symfony\Component\HttpFoundation\Response;
-use Symfony\Component\HttpKernel\Exception\HttpException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
 $application = Application::configure(basePath: dirname(__DIR__))
@@ -45,6 +50,12 @@ $application = Application::configure(basePath: dirname(__DIR__))
         },
     )
     ->withMiddleware(function (Middleware $middleware): void {
+        $middleware->prependToPriorityList(
+            [ThrottleRequests::class, ThrottleRequestsWithRedis::class],
+            ResolveApiAccessMiddleware::class,
+        );
+        $middleware->prependToPriorityList(ResolveApiAccessMiddleware::class, EnforcePublicApiOriginMiddleware::class);
+
         $middleware->alias([
             'verified' => EnsureMemberEmailIsVerifiedMiddleware::class,
             'permission' => EnsureUserHasPermissionMiddleware::class,
@@ -80,18 +91,24 @@ $application = Application::configure(basePath: dirname(__DIR__))
 
         $middleware->api(prepend: [FenceResourceRollbackMiddleware::class]);
         $middleware->web(prepend: [FenceResourceRollbackMiddleware::class], append: [
+            IgnoreArrayQueryParametersMiddleware::class,
+            'active-browser-user',
+            'auth.session',
             HandleAppearance::class,
             SetLocaleMiddleware::class,
             SelectMemberOrganisationMiddleware::class,
             HandleInertiaRequests::class,
             AddLinkHeadersForPreloadedAssets::class,
+            RequireVerifiedEmailForFactorEnrollmentMiddleware::class,
             EnsureTwoFactorIsEnabledMiddleware::class,
             ThrottleAuthSensitiveMiddleware::class,
             SetSecurityHeadersMiddleware::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
-        $exceptions->dontFlash(['setup_token']);
+        $exceptions->dontFlash(['setup_token', 'webhook_secret']);
+
+        $exceptions->shouldRenderJsonWhen(ErrorPageResponse::isMachineRequest(...));
 
         $exceptions->renderable(
             fn (NotFoundHttpException $exception, Request $request) => RenderNotFoundResponse::render(
@@ -99,13 +116,13 @@ $application = Application::configure(basePath: dirname(__DIR__))
                 $request,
             ),
         );
-        // A policy's denyAsNotFound() reaches the handler as a plain HttpException(404)
-        // (prepareException runs before these callbacks), so render it like any other 404.
-        $exceptions->renderable(
-            fn (HttpException $exception, Request $request) => $exception->getStatusCode() === 404
-                && $exception->getPrevious() instanceof AuthorizationException
-                    ? RenderNotFoundResponse::render($exception, $request)
-                    : null,
+        // A policy's denyAsNotFound() renders like abort(404): the answer for a hidden record must
+        // not differ from the one for a missing record, not even in its message.
+        $exceptions->map(
+            AuthorizationException::class,
+            fn (AuthorizationException $exception): Throwable => $exception->status() === 404
+                ? new NotFoundHttpException((string) $exception->response()?->message(), $exception)
+                : $exception,
         );
 
         $exceptions->respond(function (Response $response, Throwable $exception, Request $request) {

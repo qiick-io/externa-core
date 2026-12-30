@@ -9,10 +9,10 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
+use Qiick\Access\AccessAuthorityLockService;
 use Qiick\Access\Data\PrincipalData;
 use Qiick\Access\Events\PrincipalCreatedEvent;
 use Qiick\Access\Events\ResourceGrantCreatedEvent;
-use Qiick\Access\SuperAdminMutex;
 use RuntimeException;
 use stdClass;
 
@@ -27,7 +27,7 @@ final readonly class ReleasedOwnerlessKeyImportAction
     public function execute(): int
     {
         $database = DB::connection();
-        SuperAdminMutex::assertCommittedIsolation($database);
+        AccessAuthorityLockService::assertCommittedIsolation($database);
         $organisations = $this->selector->pendingKeys()->whereNotNull('organisation_id')->distinct()->orderBy('organisation_id')->pluck('organisation_id');
         $imported = 0;
 
@@ -47,7 +47,7 @@ final readonly class ReleasedOwnerlessKeyImportAction
 
         foreach ((clone $keys)->select('id')->lazyById(100) as $record) {
             $imported += $database->transaction(function () use ($database, $keys, $record, $organisation, $candidateId): int {
-                SuperAdminMutex::acquire($database);
+                AccessAuthorityLockService::acquire($database);
                 $key = (clone $keys)->where('id', $record->id)->lockForUpdate()->first();
                 if ($key === null) {
                     return 0;
@@ -173,7 +173,7 @@ final readonly class ReleasedOwnerlessKeyImportAction
     /** @param array<string, array{version: int, mode: string, values: list<string>}> $constraints */
     private function writeGrant(Connection $database, string $organisation, string $ceiling, string $keyPublicId, string $resource, string $action, array $constraints, int $slot): void
     {
-        SuperAdminMutex::acquire($database);
+        AccessAuthorityLockService::acquire($database);
         if (! $database->table('resource_grant_registry')->where('id', 1)->where('revision', 1)->exists()) {
             throw new RuntimeException('The historical API key import requires resource registry revision 1.');
         }
@@ -198,12 +198,12 @@ final readonly class ReleasedOwnerlessKeyImportAction
             ...$source, 'source_revision' => 1, 'public_id' => $publicId, 'organisation_id' => $organisation,
             'subject_kind' => 'principal', 'principal_id' => $ceiling, 'resource_type' => $resource, 'scope_kind' => 'boundary',
             'action_kind' => 'single', 'action_key' => $action, 'action_version' => 1, 'effect' => 'allow',
-            'schema_version' => 1, 'constraints' => $canonical, 'term_count' => count($terms), 'predicate_digest' => hash('sha256', $canonical),
+            'schema_version' => 1, 'constraints' => $canonical, 'term_count' => count($terms), 'predicate_digest' => 'sha256:v1:'.hash('sha256', $canonical),
             'created_at' => $instant, 'updated_at' => $instant,
         ]);
         $database->table('resource_grant_terms')->insert(array_map(fn (array $term): array => ['grant_id' => $grantId, ...$term], $terms));
         $sourceSlot->update(['highest_applied_revision' => 1]);
-        $epoch = ['boundary_key' => $organisation, 'subject_key' => hash('sha256', "principal:{$ceiling}")];
+        $epoch = ['boundary_key' => $organisation, 'subject_key' => 'sha256:v1:'.hash('sha256', "principal:{$ceiling}")];
         $database->table('resource_grant_epochs')->insertOrIgnore($epoch);
         $database->table('resource_grant_epochs')->where($epoch)->increment('version');
         $this->audit($database, $organisation, 'resource_grant_imported', 'Resource grant imported', [

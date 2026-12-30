@@ -4,6 +4,7 @@ import { GripVertical } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { ReorderButtons } from '@/components/reorder-buttons';
 import { Badge } from '@/components/ui/badge';
+import { formatDateTime } from '@/lib/format';
 import { itemRowTitle } from '@/lib/item-list-views';
 import { currentPathWithQuery, withReturnParam } from '@/lib/safe-return-url';
 import collections from '@/routes/collections';
@@ -21,7 +22,7 @@ function formatUpdatedAt(value: string | null | undefined): string | null {
         return value;
     }
 
-    return date.toLocaleDateString(undefined, {
+    return formatDateTime(date, {
         year: 'numeric',
         month: 'short',
         day: 'numeric',

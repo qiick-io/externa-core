@@ -1,9 +1,11 @@
+import { FormValidationFocus } from '@/hooks/use-focus-first-invalid';
 import { Form, Head } from '@inertiajs/react';
 import { useMemo } from 'react';
 import type {} from 'react';
 import { useTranslation } from 'react-i18next';
 import ProjectSettingsController from '@/actions/App/Http/Controllers/Settings/ProjectSettingsController';
 import Heading from '@/components/heading';
+import { ActivityRetentionSection } from '@/components/settings/activity-retention-section';
 import { SettingsFormActions } from '@/components/settings-form-actions';
 import {
     Field,
@@ -18,7 +20,14 @@ import { useSettingsFormState } from '@/hooks/use-settings-form-state';
 import AppLayout from '@/layouts/app-layout';
 import SettingsLayout from '@/layouts/settings/layout';
 import { edit as editProject } from '@/routes/project';
-import type { BreadcrumbItem, ProjectSettingsForm } from '@/types';
+import { edit as editProfile } from '@/routes/profile';
+import type {
+    ActivityRetention,
+    ActivityRetentionReadiness,
+    BreadcrumbItem,
+    ProjectSettingsForm,
+} from '@/types';
+import { examplePlaceholder } from '@/lib/example-placeholder';
 
 type GeneralProjectSettings = Pick<
     ProjectSettingsForm,
@@ -29,11 +38,16 @@ type GeneralProjectSettings = Pick<
     | 'report_issue_url'
     | 'report_bug_url'
     | 'report_error_url'
+    | 'activity_keep_latest'
+    | 'activity_retention_days'
+    | 'activity_max_rows'
 >;
 
 type Props = {
     project: GeneralProjectSettings;
     organisationName: string;
+    activityRetention: ActivityRetention;
+    activityRetentionReadiness?: ActivityRetentionReadiness;
 };
 
 function buildFormState(
@@ -48,15 +62,20 @@ function buildFormState(
         report_issue_url: project.report_issue_url ?? '',
         report_bug_url: project.report_bug_url ?? '',
         report_error_url: project.report_error_url ?? '',
+        activity_keep_latest: String(project.activity_keep_latest),
+        activity_retention_days: String(project.activity_retention_days),
+        activity_max_rows: String(project.activity_max_rows ?? ''),
     };
 }
 
 /**
- * General project settings (identity + reporting links).
+ * General project settings (identity, reporting links, activity log retention).
  */
 export default function ProjectSettingsPage({
     project,
     organisationName,
+    activityRetention,
+    activityRetentionReadiness,
 }: Props) {
     const { t } = useTranslation();
     const initialForm = useMemo(
@@ -67,6 +86,7 @@ export default function ProjectSettingsPage({
         useSettingsFormState(initialForm);
 
     const breadcrumbs: BreadcrumbItem[] = [
+        { title: t('settings.layout.title'), href: editProfile() },
         {
             title: t('settings.project.breadcrumb'),
             href: editProject(),
@@ -76,8 +96,6 @@ export default function ProjectSettingsPage({
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
             <Head title={t('settings.project.head')} />
-
-            <h1 className="sr-only">{t('settings.project.head')}</h1>
 
             <SettingsLayout>
                 <Form
@@ -89,6 +107,11 @@ export default function ProjectSettingsPage({
                 >
                     {({ processing, recentlySuccessful, errors }) => (
                         <>
+                            <FormValidationFocus
+                                summary={t('a11y.fixHighlightedFields')}
+                                errors={errors}
+                                isProcessing={processing}
+                            />
                             <div className="space-y-6">
                                 <Heading
                                     variant="small"
@@ -231,7 +254,9 @@ export default function ProjectSettingsPage({
                                                     url: event.target.value,
                                                 }))
                                             }
-                                            placeholder="https://example.com"
+                                            placeholder={examplePlaceholder(
+                                                'https://example.com',
+                                            )}
                                             aria-invalid={
                                                 errors.url ? true : undefined
                                             }
@@ -324,6 +349,21 @@ export default function ProjectSettingsPage({
                                     ))}
                                 </FieldGroup>
                             </div>
+
+                            <Separator />
+
+                            <ActivityRetentionSection
+                                values={form}
+                                onChange={(field, value) =>
+                                    setForm((current) => ({
+                                        ...current,
+                                        [field]: value,
+                                    }))
+                                }
+                                retention={activityRetention}
+                                readiness={activityRetentionReadiness}
+                                errors={errors}
+                            />
 
                             <SettingsFormActions
                                 processing={processing}

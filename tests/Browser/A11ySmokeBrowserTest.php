@@ -6,6 +6,7 @@ use App\Enums\FieldTypeEnum;
 use App\Enums\RoleEnum;
 use App\Models\Collection;
 use App\Models\CollectionField;
+use App\Models\Role;
 use App\Models\User;
 use App\Services\Collections\CollectionItemValuesAssemblerService;
 use App\Services\Collections\CollectionItemValuesWriterService;
@@ -115,6 +116,41 @@ it('has no critical/serious axe issues on key authenticated routes in light and 
     }
 });
 
+it('opens the role forms from the Access settings list', function (string $mode, int $width): void {
+    $user = User::factory()->create(['locale' => 'en']);
+    $user->assignRole(RoleEnum::SuperAdmin->value);
+    $role = Role::factory()->create(['name' => 'content-reviewer']);
+    $this->actingAs($user);
+
+    $index = route('roles.index', absolute: false);
+    $edit = route('roles.edit', $role, false);
+    $create = route('roles.create', absolute: false);
+    $page = visitA11y($index, $mode);
+
+    $page->resize($width, 900)
+        ->assertPresent('nav a[href="'.$index.'"][aria-current="page"]')
+        ->assertSeeIn('tbody tr:has-text("super-admin")', 'System')
+        ->assertScript(<<<'JS'
+() => {
+    const nameCell = document.querySelector('tbody tr:has([data-pinned="left"]) [data-pinned="left"]');
+    const nameContent = nameCell.firstElementChild;
+    return nameContent.scrollWidth <= nameContent.clientWidth
+        && nameContent.getBoundingClientRect().right <= nameCell.getBoundingClientRect().right;
+}
+JS, true)
+        ->assertNoAccessibilityIssues(1)
+        ->click('tbody tr:has-text("content-reviewer") a[href="'.$edit.'"][aria-label="Edit"]')
+        ->assertPathIs($edit)
+        ->back()
+        ->click('a[href="'.$create.'"]')
+        ->assertPathIs($create)
+        ->assertNoJavaScriptErrors();
+})->with([
+    'light' => ['light', 1440],
+    'dark' => ['dark', 1440],
+    'phone' => ['light', 390],
+]);
+
 it('focuses an empty required time zone and saves the selected profile preferences', function (string $mode): void {
     $user = User::factory()->create(['locale' => 'en', 'timezone' => '']);
     $this->actingAs($user);
@@ -122,7 +158,10 @@ it('focuses an empty required time zone and saves the selected profile preferenc
     $page = visitA11y('/settings/profile', $mode);
     $save = '[data-test="update-profile-button"]';
 
-    $page->assertAttribute('#timezone', 'aria-required', 'true')
+    $page->assertAttribute('#email', 'aria-describedby', 'email-change-warning')
+        ->assertSeeIn('#email-change-warning', 'Changing your email removes your passkeys, authenticator app setup, and recovery codes.')
+        ->assertSeeIn('#email-change-warning', 'Verify the new address before setting them up again.')
+        ->assertAttribute('#timezone', 'aria-required', 'true')
         ->click($save)
         ->assertPresent('#timezone:focus')
         ->assertMissing('#timezone-error')
@@ -510,8 +549,29 @@ it('names dashboard chart summaries and keeps reorder focus with a live announce
   const unique = new Set(labels);
   const named = labels.every((label) => label.startsWith('Chart data:') && label.length > 'Chart data:'.length);
   const rowsOk = regions.every((region) => region.querySelectorAll('tbody tr').length > 0);
+  const stickyOk = regions.every((region) => {
+    const thead = region.querySelector('thead');
+    const firstBodyCell = region.querySelector('tbody tr td');
 
-  return named && unique.size === labels.length && rowsOk;
+    if (!thead || !firstBodyCell || region.scrollHeight <= region.clientHeight) {
+      return rowsOk;
+    }
+
+    const beforeHeader = thead.getBoundingClientRect().top;
+    const beforeRow = firstBodyCell.getBoundingClientRect().top;
+    region.scrollTop = region.scrollHeight;
+    const afterHeader = thead.getBoundingClientRect().top;
+    const afterRow = firstBodyCell.getBoundingClientRect().top;
+    const boxTop = region.getBoundingClientRect().top;
+    const headerPinned = Math.abs(afterHeader - beforeHeader) < 2
+      && afterHeader >= boxTop - 1
+      && afterHeader <= boxTop + thead.getBoundingClientRect().height + 1;
+    const firstRowMoved = afterRow < beforeRow - 8;
+
+    return region.scrollTop > 0 && headerPinned && firstRowMoved;
+  });
+
+  return named && unique.size === labels.length && rowsOk && stickyOk;
 }
 JS,
             true,

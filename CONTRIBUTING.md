@@ -45,7 +45,7 @@ composer test
 npm run lint:check && npm run format:check && npm run types:check
 ```
 
-New PHPStan findings outside the baseline fail CI (`lint` workflow). Regenerate only intentionally: `composer analyse:baseline`.
+New PHPStan findings outside the baseline fail CI (`lint` workflow). Regenerate only intentionally: `composer analyse:baseline`. CI pulls Docker Hub service and build images through `mirror.gcr.io`.
 
 ## Commit messages
 

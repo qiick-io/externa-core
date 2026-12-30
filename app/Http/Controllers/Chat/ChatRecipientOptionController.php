@@ -4,11 +4,13 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Chat;
 
+use App\Database\StablePaginationScope;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Chat\ListChatDirectoryRequest;
 use App\Models\Chat;
 use App\Models\User;
 use App\Models\UserGroup;
+use App\Services\Chat\ChatUserLabelService;
 use App\Traits\PaginatesChatOptionRowsTrait;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -22,33 +24,37 @@ class ChatRecipientOptionController extends Controller
 {
     use PaginatesChatOptionRowsTrait;
 
+    public function __construct(private readonly ChatUserLabelService $labels) {}
+
     public function users(Request $request): JsonResponse
     {
         $user = $request->user();
         abort_unless($user instanceof User, 401);
         abort_unless(Gate::forUser($user)->allows('createDirect', Chat::class), 403);
 
+        $canSeeEmails = $this->labels->canSeeEmails($user);
         $q = trim((string) $request->query('q', ''));
         $rows = User::query()
             ->where('is_active', true)
             ->whereKeyNot($user->id)
-            ->when($q !== '', function ($query) use ($q): void {
+            ->when($q !== '', function ($query) use ($q, $canSeeEmails): void {
                 $like = '%'.$q.'%';
-                $query->where(function ($inner) use ($like): void {
+                $query->where(function ($inner) use ($like, $canSeeEmails): void {
                     $inner->where('first_name', 'like', $like)
                         ->orWhere('last_name', 'like', $like)
-                        ->orWhere('email', 'like', $like);
+                        ->when($canSeeEmails, fn ($visible) => $visible->orWhere('email', 'like', $like));
                 });
             })
             ->orderBy('first_name')
+            ->tap(new StablePaginationScope)
             ->limit(20)
             ->get(['id', 'first_name', 'last_name', 'email']);
 
         return response()->json([
             'users' => $rows->map(fn (User $row): array => [
                 'id' => $row->id,
-                'name' => trim($row->name) !== '' ? $row->name : $row->email,
-                'email' => $row->email,
+                'name' => $this->labels->label($row, $user),
+                ...($canSeeEmails ? ['email' => $row->email] : []),
             ])->all(),
         ]);
     }
@@ -63,6 +69,7 @@ class ChatRecipientOptionController extends Controller
         $rows = UserGroup::query()
             ->when($q !== '', fn ($query) => $query->where('name', 'like', '%'.$q.'%'))
             ->orderBy('name')
+            ->tap(new StablePaginationScope)
             ->limit(20)
             ->get(['id', 'name']);
 
@@ -85,27 +92,28 @@ class ChatRecipientOptionController extends Controller
         $page = (int) ($validated['page'] ?? 1);
         $perPage = (int) ($validated['per_page'] ?? 25);
 
+        $canSeeEmails = $this->labels->canSeeEmails($user);
         $users = User::query()
             ->where('is_active', true)
             ->whereKeyNot($user->id)
-            ->when($q !== '', function ($query) use ($q): void {
+            ->when($q !== '', function ($query) use ($q, $canSeeEmails): void {
                 $like = '%'.$q.'%';
-                $query->where(function ($inner) use ($like): void {
+                $query->where(function ($inner) use ($like, $canSeeEmails): void {
                     $inner->where('first_name', 'like', $like)
                         ->orWhere('last_name', 'like', $like)
-                        ->orWhere('email', 'like', $like);
+                        ->when($canSeeEmails, fn ($visible) => $visible->orWhere('email', 'like', $like));
                 });
             })
             ->orderBy('first_name')
             ->get(['id', 'first_name', 'last_name', 'email'])
-            ->map(function (User $row): array {
-                $name = trim($row->name) !== '' ? $row->name : $row->email;
+            ->map(function (User $row) use ($canSeeEmails, $user): array {
+                $name = $this->labels->label($row, $user);
 
                 return [
                     'type' => 'user',
                     'id' => (int) $row->id,
                     'name' => $name,
-                    'email' => $row->email,
+                    ...($canSeeEmails ? ['email' => $row->email] : []),
                     'first_name' => (string) $row->first_name,
                     'last_name' => (string) ($row->last_name ?? ''),
                     'sort' => mb_strtolower($name),
@@ -124,8 +132,9 @@ class ChatRecipientOptionController extends Controller
             ]);
 
         // ponytail: merge users+groups in memory. Ceiling: large directories; upgrade: SQL UNION + paginate.
+        // Keep users before groups on matching names. IDs are unique only within each type.
         $rows = $users->concat($groups)
-            ->sortBy('sort')
+            ->sortBy([['sort', 'asc'], ['type', 'desc'], ['id', 'asc']])
             ->values()
             ->map(function (array $row): array {
                 unset($row['sort']);
@@ -134,6 +143,6 @@ class ChatRecipientOptionController extends Controller
             })
             ->all();
 
-        return response()->json($this->paginateRows($rows, $page, $perPage));
+        return response()->json($this->paginateRows(array_values($rows), $page, $perPage));
     }
 }

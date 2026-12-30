@@ -62,7 +62,8 @@ class FieldValidationRuleEvaluatorService
             'max_length' => is_numeric($value) ? ['max:'.(int) $value] : [],
             'min' => is_numeric($value) ? ['min:'.$value] : [],
             'max' => is_numeric($value) ? ['max:'.$value] : [],
-            'regex' => is_string($value) && $value !== '' ? ['regex:'.$value] : [],
+            // A stored pattern that cannot run refuses every value instead of raising an error.
+            'regex' => is_string($value) && $value !== '' ? ['regex:'.($this->regexPattern($value) ?? '/(*FAIL)/')] : [],
             'contains' => is_string($value) && $value !== ''
                 ? [new FieldValueContainsRule($value, true)]
                 : [],
@@ -77,6 +78,26 @@ class FieldValidationRuleEvaluatorService
                 : [],
             default => [],
         };
+    }
+
+    /**
+     * The pattern of a regex rule as PHP can run it, or null when it is not valid. People type it with
+     * or without delimiters. A leading `[` or `.` belongs to the pattern, although PHP would accept both
+     * as delimiters.
+     */
+    public function regexPattern(string $value): ?string
+    {
+        $candidates = in_array($value[0] ?? '', ['[', '.'], true) ? [] : [$value];
+        // No one types this control character, so the pattern needs no escaping.
+        $candidates[] = "\x01{$value}\x01u";
+
+        foreach ($candidates as $pattern) {
+            if (@preg_match($pattern, '') !== false) {
+                return $pattern;
+            }
+        }
+
+        return null;
     }
 
     /**

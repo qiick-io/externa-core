@@ -12,7 +12,7 @@ use App\Models\User;
 use App\Services\SetupTokenService;
 use Database\Seeders\RoleSeeder;
 use LogicException;
-use Qiick\Access\Principals\PrincipalDirectory;
+use Qiick\Access\Contracts\PrincipalDirectoryContract;
 
 /** Provisions the first owner and their access principal in the installation organisation. */
 final readonly class CreateFirstOwnerAction
@@ -22,7 +22,7 @@ final readonly class CreateFirstOwnerAction
         private SyncPermissionsAction $syncPermissions,
         private RoleSeeder $seedRoles,
         private CreateInitialSuperAdminAction $createSuperAdmin,
-        private PrincipalDirectory $principals,
+        private PrincipalDirectoryContract $principals,
         private RenameInstallationOrganisationAction $renameOrganisation,
     ) {}
 

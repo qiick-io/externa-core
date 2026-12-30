@@ -6,7 +6,7 @@ use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\Artisan;
 
 /**
- * Seed Spatie permissions from application enums via the `permissions:sync` command.
+ * Seed Spatie permissions from application enums via the `externa:sync-permissions` command.
  */
 class PermissionSeeder extends Seeder
 {
@@ -15,6 +15,6 @@ class PermissionSeeder extends Seeder
      */
     public function run(): void
     {
-        Artisan::call('permissions:sync');
+        Artisan::call('externa:sync-permissions');
     }
 }

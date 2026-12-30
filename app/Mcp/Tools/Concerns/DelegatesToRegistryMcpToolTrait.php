@@ -19,6 +19,8 @@ use App\Mcp\Adapters\RegistryMcpToolAdapter;
 use App\Models\Collection;
 use App\Models\CollectionItem;
 use App\Models\User;
+use App\Services\Ai\AiToolArgumentAllowlistService;
+use App\Traits\ValidatesMcpArgumentsTrait;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Laravel\Ai\Contracts\Tool as LaravelAiTool;
 use Laravel\Ai\Tools\Request as AiToolRequest;
@@ -38,6 +40,7 @@ trait DelegatesToRegistryMcpToolTrait
 {
     use EnforcesAiCollectionPermissionsTrait;
     use EnforcesAiFileAccessTrait;
+    use ValidatesMcpArgumentsTrait;
 
     /**
      * Registry / AppAssistant tool class basename (e.g. QueryCollectionItems).
@@ -75,9 +78,16 @@ trait DelegatesToRegistryMcpToolTrait
     public function shouldRegister(): bool
     {
         $apiKey = $this->aiRequestApiAccess()?->apiKey;
+        $isWriteEnabled = (bool) config('ai.tools.write_enabled', true) && (bool) config('ai.mcp.write_enabled', true);
+
+        // 1.5.x offered every read tool, and write tools with mcp:write; each tool's resource check then refused.
+        if ($apiKey?->isLegacyMcpOnly() === true) {
+            return ! $this->isWriteTool()
+                || ($isWriteEnabled && in_array(ApiKeyScopeEnum::LEGACY_MCP_WRITE, $apiKey->scopes ?? [], true));
+        }
 
         return $apiKey?->allowsMcpScope($this->requiredScope()) === true
-            && (! $this->isWriteTool() || ((bool) config('ai.tools.write_enabled', true) && (bool) config('ai.mcp.write_enabled', true)));
+            && (! $this->isWriteTool() || $isWriteEnabled);
     }
 
     public function handle(Request $request): Response|ResponseFactory
@@ -85,6 +95,8 @@ trait DelegatesToRegistryMcpToolTrait
         if (! $this->shouldRegister()) {
             return Response::error('The key cannot use this tool on that resource.');
         }
+
+        $this->validateArgumentTypes($request);
 
         $actor = auth()->user();
         $actor = $actor instanceof Authenticatable ? $actor : null;
@@ -147,8 +159,7 @@ trait DelegatesToRegistryMcpToolTrait
                 return 'Error: Item not found.';
             }
 
-            return $this->guardAiCollectionAction($collection, CollectionPermissionActionEnum::Update)
-                ?? $this->guardAiItemWritable($collection, $item);
+            return $this->guardAiItemAction($collection, $item, CollectionPermissionActionEnum::Update);
         }
 
         $collection = Collection::query()->find((int) ($arguments['collection_id'] ?? 0));
@@ -201,7 +212,7 @@ trait DelegatesToRegistryMcpToolTrait
             AiActivityLogger::toolDecision(
                 actor: $actor,
                 tool: $this->name(),
-                arguments: $arguments,
+                arguments: app(AiToolArgumentAllowlistService::class)->arguments($this->registryToolName(), $arguments),
                 decision: $failed ? 'denied' : 'executed',
                 status: $failed ? 'denied' : 'ok',
                 surface: 'mcp',

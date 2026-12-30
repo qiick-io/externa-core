@@ -19,7 +19,10 @@ export default function AppSidebarLayout({
     children,
     breadcrumbs = [],
     headerActions,
+    hasOwnHeading = false,
 }: AppLayoutProps) {
+    const title = breadcrumbs.at(-1)?.title;
+
     return (
         <ShortcutsProvider>
             <AppShell variant="sidebar">
@@ -43,6 +46,10 @@ export default function AppSidebarLayout({
                             </>
                         }
                     />
+                    {/* The breadcrumbs show the page title; screen readers also need it as a heading. */}
+                    {title && !hasOwnHeading ? (
+                        <h1 className="sr-only">{title}</h1>
+                    ) : null}
                     <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
                         {children}
                     </div>

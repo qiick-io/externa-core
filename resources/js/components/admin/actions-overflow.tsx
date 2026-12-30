@@ -212,7 +212,7 @@ export function ActionsOverflow({
                                 size="icon"
                                 variant={
                                     action.destructive
-                                        ? 'destructive'
+                                        ? 'destructive-outline'
                                         : 'outline'
                                 }
                                 label={action.label}
@@ -232,7 +232,9 @@ export function ActionsOverflow({
                             ref={setActionButtonRef(action.key)}
                             type="button"
                             variant={
-                                action.destructive ? 'destructive' : 'outline'
+                                action.destructive
+                                    ? 'destructive-outline'
+                                    : 'outline'
                             }
                             data-testid={`files-action-${action.key}`}
                             onClick={() => onAction(action.key)}

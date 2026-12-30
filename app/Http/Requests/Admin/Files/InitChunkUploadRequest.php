@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Requests\Admin\Files;
 
 use App\Http\Requests\Concerns\ValidatesFileManagerFieldsTrait;
+use App\Services\FileChunkUploadService;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 
@@ -33,7 +34,7 @@ class InitChunkUploadRequest extends FormRequest
         return [
             'file_name' => ['required', 'string', 'max:255'],
             'total_size' => ['required', 'integer', 'min:1'],
-            'total_chunks' => ['required', 'integer', 'min:1'],
+            'total_chunks' => ['required', 'integer', 'min:1', 'max:'.FileChunkUploadService::MAX_CHUNKS, 'lte:total_size'],
             'mime_type' => ['nullable', 'string', 'max:255'],
             'parent_id' => $this->parentIdRules(),
             'disk' => $this->diskRules(),

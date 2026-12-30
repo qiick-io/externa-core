@@ -9,10 +9,14 @@ use App\Ai\Concerns\LogsAiToolUseTrait;
 use App\Ai\Concerns\RequiresDestructiveApprovalTrait;
 use App\Ai\Support\AiToolJsonDecoder;
 use App\Contracts\Ai\ClassifiesToolActionsContract;
+use App\Enums\AiToolKindEnum;
 use App\Enums\PermissionEnum;
 use App\Models\Role;
 use App\Models\User;
 use App\Models\UserGroup;
+use App\Services\Authorization\AffectedAccessAccountsService;
+use App\Services\Authorization\DelegatedAccessMutationService;
+use App\Services\Authorization\EffectivePermissionResolverService;
 use App\Services\Authorization\OrganisationScopeService;
 use App\Services\Authorization\SuperAdminGuardService;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
@@ -73,17 +77,34 @@ class ManageGroups implements Approvable, ClassifiesToolActionsContract, Tool
 
             $action = (string) $request->string('action');
 
-            return match ($action) {
+            $execute = fn (): string => match ($action) {
                 'list' => $this->listGroups($request),
                 'get' => $this->getGroup($request->integer('group_id')),
                 'create' => $this->createGroup($request),
-                'update' => $this->updateGroup($request),
-                'delete' => $this->deleteGroup($request->integer('group_id')),
+                'update' => $this->preserveAdministrators(fn (): string => $this->updateGroup($request)),
+                'delete' => $this->preserveAdministrators(fn (): string => $this->deleteGroup($request->integer('group_id'))),
                 'restore' => $this->restoreGroup($request->integer('group_id')),
                 'force_delete' => $this->forceDeleteGroup($request->integer('group_id')),
                 default => 'Error: Unknown action. Use list, get, create, update, delete, restore, or force_delete.',
             };
+
+            return $this->kindOfAction($action) === AiToolKindEnum::Read
+                ? $execute()
+                : $this->guardGroupChange($request, $execute);
         });
+    }
+
+    /** @param \Closure(): string $write */
+    private function guardGroupChange(Request $request, \Closure $write): string
+    {
+        $affected = function () use ($request): array {
+            $members = AiToolJsonDecoder::optionalArrayFrom($request, 'user_ids_json');
+            $memberIds = is_array($members) ? array_map(intval(...), array_filter($members, 'is_numeric')) : [];
+
+            return [...app(AffectedAccessAccountsService::class)->forGroups([$request->integer('group_id')]), ...array_values($memberIds)];
+        };
+
+        return app(DelegatedAccessMutationService::class)->execute($this->authenticatedUser(), $affected, $write);
     }
 
     /**
@@ -104,6 +125,17 @@ class ManageGroups implements Approvable, ClassifiesToolActionsContract, Tool
             'limit' => $schema->integer(),
             'include_trashed' => $schema->boolean(),
         ];
+    }
+
+    /** @param callable(): string $change */
+    private function preserveAdministrators(callable $change): string
+    {
+        $result = '';
+        app(SuperAdminGuardService::class)->preserveActiveSuperAdmin(function () use ($change, &$result): void {
+            $result = $change();
+        });
+
+        return $result;
     }
 
     private function listGroups(Request $request): string
@@ -323,15 +355,15 @@ class ManageGroups implements Approvable, ClassifiesToolActionsContract, Tool
     }
 
     /**
-     * Groups that grant super-admin are managed by super-admins only (UserGroupPolicy).
-     *
-     * Runs after requirePermission() has checked the ability's permission, so a denial
-     * here is the super-admin protection.
+     * Groups that grant super-admin are managed by super-admins only, and deleting or restoring a
+     * group needs the access it grants (UserGroupPolicy). Runs after requirePermission().
      */
     private function superAdminGroupError(string $ability, UserGroup $group): ?string
     {
         if (Gate::forUser($this->authenticatedUser())->inspect($ability, $group)->denied()) {
-            return 'Error: Only a super-admin can change a group that grants super-admin.';
+            return app(SuperAdminGuardService::class)->hasSuperAdminGroup([$group->id])
+                ? 'Error: Only a super-admin can change a group that grants super-admin.'
+                : 'Error: You can only do this to a group within your own access.';
         }
 
         return null;
@@ -378,10 +410,22 @@ class ManageGroups implements Approvable, ClassifiesToolActionsContract, Tool
             return 'Error: user_ids_json must contain only integer user ids.';
         }
 
-        $found = User::query()->when($group->organisation_id !== null, fn (Builder $users) => $users->where('organisation_id', $group->organisation_id))->whereIn('id', $ids->all())->pluck('id');
+        $found = User::query()->when($group->organisation_id !== null, fn (Builder $users) => app(OrganisationScopeService::class)->whereMember($users, $group->organisation_id))->whereIn('id', $ids->all())->pluck('id');
 
         if ($found->count() !== $ids->count()) {
             return 'Error: One or more user ids are invalid.';
+        }
+
+        if ($ids->diff($group->users()->pluck('users.id'))->isNotEmpty()
+            && ! app(EffectivePermissionResolverService::class)->canGrantRoles(
+                $this->authenticatedUser(),
+                $group->roles()->pluck('roles.id')->map(intval(...))->all(),
+            )) {
+            return 'Error: You can only grant groups whose roles you hold.';
+        }
+
+        if ($group->users()->whereNotIn('users.id', $ids)->exists() && ! $this->canTakeAway($group->roles()->pluck('roles.id')->all())) {
+            return 'Error: You can only take away roles you hold.';
         }
 
         $group->users()->sync($ids->all());
@@ -416,9 +460,24 @@ class ManageGroups implements Approvable, ClassifiesToolActionsContract, Tool
             return 'Error: One or more role names are invalid: '.implode(', ', $missing);
         }
 
+        $addedRoleIds = $roles->pluck('id')->map(intval(...))->diff($group->roles()->pluck('roles.id'))->values()->all();
+        if (! app(EffectivePermissionResolverService::class)->canGrantRoles($this->authenticatedUser(), $addedRoleIds)) {
+            return 'Error: You can only grant roles you hold.';
+        }
+
+        if (! $this->canTakeAway($group->roles()->whereNotIn('roles.id', $roles->modelKeys())->pluck('roles.id')->all())) {
+            return 'Error: You can only take away roles you hold.';
+        }
+
         $group->roles()->sync($roles->modelKeys());
 
         return null;
+    }
+
+    /** @param array<array-key, mixed> $roleIds */
+    private function canTakeAway(array $roleIds): bool
+    {
+        return app(EffectivePermissionResolverService::class)->canGrantRoles($this->authenticatedUser(), array_map(intval(...), $roleIds));
     }
 
     /** @return Builder<UserGroup> */

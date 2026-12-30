@@ -14,6 +14,7 @@ import type {
     SecurityFormState,
     SecurityProjectSettings,
 } from '@/components/settings/project-security/security-form-state';
+import { examplePlaceholder } from '@/lib/example-placeholder';
 
 /**
  * OpenID Connect single sign-on: issuer, client credentials, button label, just-in-time
@@ -62,13 +63,16 @@ export function SecurityOidcSection({
                             aria-describedby={
                                 errors.oidc_enabled
                                     ? 'oidc-enabled-error'
-                                    : undefined
+                                    : 'oidc-enabled-hint'
                             }
                         />
                         <FieldLabel htmlFor="oidc_enabled">
                             {t('settings.project.oidcEnabled')}
                         </FieldLabel>
                     </div>
+                    <FieldDescription id="oidc-enabled-hint" className="pl-8">
+                        {t('settings.project.oidcEnabledHint')}
+                    </FieldDescription>
                     <FieldError id="oidc-enabled-error">
                         {errors.oidc_enabled}
                     </FieldError>
@@ -82,7 +86,9 @@ export function SecurityOidcSection({
                         id="oidc_issuer"
                         name="oidc_issuer"
                         type="url"
-                        placeholder="https://idp.example.com/realms/externa"
+                        placeholder={examplePlaceholder(
+                            'https://idp.example.com/realms/externa',
+                        )}
                         value={form.oidc_issuer}
                         onChange={(event) =>
                             setForm((current) => ({

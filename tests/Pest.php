@@ -1,6 +1,10 @@
 <?php
 
+use App\Actions\ApiKeys\CreateApiKeyAction;
+use App\Actions\Mcp\GrantMcpClientAccessAction;
 use App\Data\Api\ApiAccessData;
+use App\Data\Api\ApiKeyData;
+use App\Data\Mcp\McpClientGrantData;
 use App\Enums\ApiKeyScopeEnum;
 use App\Enums\CollectionPermissionActionEnum;
 use App\Enums\FilePermissionActionEnum;
@@ -16,11 +20,46 @@ use App\Models\Role;
 use App\Models\User;
 use App\Services\Api\CollectionPermissionGuardService;
 use App\Services\Api\FilePermissionGuardService;
+use App\Services\Authorization\EffectivePermissionResolverService;
 use App\Services\Settings\ProjectSettingsService;
+use App\Services\Webhooks\OutboundWebhookTransportService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
+use Laravel\Passport\ClientRepository;
+use Pest\Browser\Playwright\Page;
+use Qiick\Outbound\Contracts\HostResolverContract;
+use Qiick\Outbound\Http\OutboundHttpStackData;
+use Qiick\Outbound\Testing\FakeHostResolver;
+use Tests\Support\ActivityEventLabelsTestTrait;
 use Tests\TestCase;
+
+// `externa:upgrade` runs `optimize:clear`, which deletes the compiled package manifests. A parallel worker
+// that boots at that moment gets no package providers (so bcrypt, not Argon2id): each process keeps its own.
+foreach (['APP_PACKAGES_CACHE', 'APP_SERVICES_CACHE'] as $manifestVariable) {
+    $manifestPath = sys_get_temp_dir().'/'.uniqid('externa-tests-'.getmypid().'-', true).'.php';
+    $_ENV[$manifestVariable] = $_SERVER[$manifestVariable] = $manifestPath;
+    register_shutdown_function(static fn (): bool => @unlink($manifestPath));
+}
+
+/** Route the webhook's private HTTP client through the test's HTTP fake. */
+function fakeOutboundWebhookTransport(?HostResolverContract $resolver = null, bool $allowPrivateHosts = false): void
+{
+    $stack = OutboundHttpStackData::make(
+        $resolver ?? new FakeHostResolver(['example.com' => ['93.184.216.34']]),
+        allowPrivateHosts: $allowPrivateHosts,
+        httpsOnly: false,
+        httpFactory: Http::preventStrayRequests(),
+    );
+
+    app()->instance(OutboundWebhookTransportService::class, new OutboundWebhookTransportService(
+        $stack->guard,
+        $stack->client,
+    ));
+}
 
 /*
 |--------------------------------------------------------------------------
@@ -34,7 +73,13 @@ use Tests\TestCase;
 */
 
 pest()->extend(TestCase::class)
-    ->use(RefreshDatabase::class)
+    ->use(RefreshDatabase::class, ActivityEventLabelsTestTrait::class)
+    ->beforeEach(function (): void {
+        $this->recordActivityEventsForLabelCheck();
+    })
+    ->afterEach(function (): void {
+        $this->assertRecordedActivityEventLabels();
+    })
     ->in('Feature');
 
 pest()->extend(TestCase::class)
@@ -61,6 +106,37 @@ pest()->extend(TestCase::class)
 pest()->extend(TestCase::class)
     ->in('Upgrade');
 
+// These suites assert the outcome of an operation after a browser has confirmed it.
+uses()->beforeEach(function (): void {
+    $this->confirmSensitiveRequests();
+})->in(
+    'Feature/Admin/AccountMaintenanceTest.php',
+    'Feature/Admin/ActivityLogExportTest.php',
+    'Feature/Admin/ActivityLogTest.php',
+    'Feature/Admin/OrganisationAdministrationTest.php',
+    'Feature/Admin/RoleDeleteWithApiKeysTest.php',
+    'Feature/Admin/RoleDuplicateTest.php',
+    'Feature/Admin/RolePermissionManagementTest.php',
+    'Feature/Admin/SearchInputLimitsTest.php',
+    'Feature/Admin/SuperAdminEscalationGuardTest.php',
+    'Feature/Admin/UserGroupManagementTest.php',
+    'Feature/Admin/UserManagementTest.php',
+    'Feature/Api/ApiKeyOwnerBindingTest.php',
+    'Feature/Api/PublicCollectionApiTest.php',
+    'Feature/Auth/OidcAuthenticationTest.php',
+    'Feature/Auth/RequireTwoFactorTest.php',
+    'Feature/Deploy/DeployHookTest.php',
+    'Feature/Security/PasswordPolicyTest.php',
+    'Feature/Settings/LocaleTest.php',
+    'Feature/Settings/Pr924DeltaFixTest.php',
+    'Feature/Settings/Pr924ReviewFixTest.php',
+    'Feature/Settings/ProfileUpdateTest.php',
+    'Feature/Users/UserPublicIdTest.php',
+    'Feature/Webhooks/OutboundWebhookPinTest.php',
+    'Feature/Webhooks/OutboundWebhookTest.php',
+    'Feature/Webhooks/WebhookSsrfGuardTest.php',
+);
+
 /*
 |--------------------------------------------------------------------------
 | Expectations
@@ -86,6 +162,20 @@ expect()->extend('toBeOne', function () {
 | global functions to help you to reduce the number of lines of code in your test files.
 |
 */
+
+/** The activity log purge and `audit:check` refuse the array store of the test environment. */
+function useSharedLockStore(): void
+{
+    $directory = storage_path('framework/testing/cache-'.(getenv('TEST_TOKEN') ?: getmypid()));
+    config(['cache.default' => 'file', 'cache.stores.file.path' => $directory, 'cache.stores.file.lock_path' => $directory]);
+}
+
+/** Outbound's deploy check needs a store with atomic, owner-checked lock release. */
+function useDatabaseCacheStore(): void
+{
+    config(['cache.default' => 'database']);
+    app()->forgetInstance('cache.store');
+}
 
 function publicRole(): Role
 {
@@ -381,7 +471,8 @@ function baseLocalizationPayload(array $overrides = []): array
 function baseSecurityPayload(array $overrides = []): array
 {
     return array_merge([
-        'password_policy' => 'weak',
+        'password_policy' => 'strong',
+        'breach_check' => false,
         'login_max_attempts' => 5,
         'registration_enabled' => true,
         'email_verification_required' => false,
@@ -468,4 +559,50 @@ function dropUsersEmailLowerIndexBeforeSqliteRebuild(): void
     if (DB::getDriverName() === 'sqlite') {
         DB::statement('DROP INDEX IF EXISTS users_email_lower_unique');
     }
+}
+
+/** Give Pest's acting user the browser session that a normal sign-in creates. */
+function actAsBrowserUserForConfirmation(TestCase $test, User $user): void
+{
+    $test->actingAs($user);
+    $guard = Auth::guard('web');
+    $test->withSession([$guard->getName() => $user->getAuthIdentifier()]);
+}
+
+/** Complete the real identity confirmation dialog for a browser fixture. */
+function confirmBrowserIdentity(Page $page, string $password = 'password'): void
+{
+    $credentials = 'form:has(input[autocomplete="current-password"])';
+    $page->locator($credentials.' input[autocomplete="current-password"]')->fill($password);
+    $page->locator($credentials.' button[type="submit"]')->click();
+    $page->locator($credentials)->waitFor(['state' => 'hidden']);
+}
+
+/**
+ * An API key and an OAuth grant of the person, issued the way the app issues them.
+ *
+ * @return array{key: ApiKey, token: string, grant: ApiKey}
+ */
+function issueKeyAndOAuthGrant(User $owner, Role $role, string $keyName): array
+{
+    $role->givePermissionTo(array_column(ApiKeyScopeEnum::CollectionsRead->requiredCreatorPermissions(), 'value'));
+    app(EffectivePermissionResolverService::class)->forget($owner);
+    $issued = app(CreateApiKeyAction::class)->execute(new ApiKeyData(
+        $keyName, $role->id, $owner->id, $owner, null, [ApiKeyScopeEnum::CollectionsRead], ['127.0.0.1', '192.0.2.1'], null, now()->addMonth()->toImmutable(),
+    ));
+    $client = app(ClientRepository::class)->createAuthorizationCodeGrantClient('Connector', ['https://client.example.test/callback'], false);
+    $grant = app(GrantMcpClientAccessAction::class)->execute(
+        new McpClientGrantData($owner, $client, 'https://client.example.test/callback', $role->id, [ApiKeyScopeEnum::CollectionsRead], null),
+    );
+
+    return ['key' => $issued->apiKey->refresh(), 'token' => $issued->plainTextKey, 'grant' => $grant->refresh()];
+}
+
+/** @return list<string> the tables with a row that holds the text */
+function tablesHolding(string $text): array
+{
+    return array_values(array_filter(
+        Schema::getTableListing(Schema::getCurrentSchemaListing(), schemaQualified: false),
+        fn (string $table): bool => str_contains((string) json_encode(DB::table($table)->get(), JSON_INVALID_UTF8_SUBSTITUTE | JSON_UNESCAPED_SLASHES), $text),
+    ));
 }

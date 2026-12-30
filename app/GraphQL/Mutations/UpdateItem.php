@@ -35,7 +35,7 @@ final class UpdateItem
         $this->authorizeItemWrite('update', $collection, $item);
         $request = request();
 
-        $data = is_array($args['data'] ?? null) ? $args['data'] : [];
+        $data = $this->fieldMap($args['data'] ?? null);
 
         $item = app(UpdateCollectionItemAction::class)->execute(new CollectionItemWriteData(
             collection: $collection,
@@ -50,6 +50,6 @@ final class UpdateItem
 
         $item->load(['collection' => fn ($q) => $q->with(['fields' => fn ($fq) => $fq->ordered()])]);
 
-        return $this->withGraphqlTimestamps((new CollectionItemResource($item))->toArray($request));
+        return $this->withGraphqlTimestamps((new CollectionItemResource($item))->toWriteResponse($request));
     }
 }

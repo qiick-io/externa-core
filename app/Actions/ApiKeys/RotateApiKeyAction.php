@@ -8,6 +8,7 @@ use App\Data\Api\IssuedApiKeyData;
 use App\Models\ApiKey;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
 
 /**
  * Issue a new secret for an existing key: same row, `uuid`, `key_prefix`, scopes and audit
@@ -24,8 +25,9 @@ final class RotateApiKeyAction
     {
         $graceHours = max(0, (int) config('api.key_rotation_grace_hours', 24));
 
-        $issuedApiKey = DB::transaction(function () use ($apiKey, $graceHours): IssuedApiKeyData {
+        $issuedApiKey = DB::transaction(function () use ($apiKey, $actor, $graceHours): IssuedApiKeyData {
             $lockedApiKey = ApiKey::query()->whereKey($apiKey->id)->lockForUpdate()->firstOrFail();
+            Gate::forUser($actor)->authorize('rotate', $lockedApiKey);
             $secret = ApiKey::generateSecretWithPrefix($lockedApiKey->key_prefix);
 
             $lockedApiKey->forceFill([

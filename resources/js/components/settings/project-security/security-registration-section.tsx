@@ -19,6 +19,7 @@ import {
 import { Textarea } from '@/components/ui/textarea';
 import type { SecurityFormState } from '@/components/settings/project-security/security-form-state';
 import type { ProjectRoleOption } from '@/types';
+import { examplePlaceholder } from '@/lib/example-placeholder';
 
 /**
  * Self-registration: whether it is open, the role new users get, email verification and
@@ -129,41 +130,9 @@ export function SecurityRegistrationSection({
                     </FieldError>
                 </Field>
 
-                <Field
-                    data-invalid={
-                        errors.email_verification_required ? true : undefined
-                    }
-                >
-                    <div className="flex items-center gap-3">
-                        <Checkbox
-                            id="email_verification_required"
-                            checked={form.email_verification_required}
-                            onCheckedChange={(checked) =>
-                                setForm((current) => ({
-                                    ...current,
-                                    email_verification_required:
-                                        checked === true,
-                                }))
-                            }
-                            aria-invalid={
-                                errors.email_verification_required
-                                    ? true
-                                    : undefined
-                            }
-                            aria-describedby={
-                                errors.email_verification_required
-                                    ? 'email-verification-required-error'
-                                    : undefined
-                            }
-                        />
-                        <FieldLabel htmlFor="email_verification_required">
-                            {t('settings.project.emailVerificationRequired')}
-                        </FieldLabel>
-                    </div>
-                    <FieldError id="email-verification-required-error">
-                        {errors.email_verification_required}
-                    </FieldError>
-                </Field>
+                <FieldDescription>
+                    {t('settings.project.registrationEmailVerification')}
+                </FieldDescription>
 
                 <Field data-invalid={errors.allowed_domains ? true : undefined}>
                     <FieldLabel htmlFor="allowed_domains">
@@ -179,7 +148,9 @@ export function SecurityRegistrationSection({
                                 allowed_domains: event.target.value,
                             }))
                         }
-                        placeholder="example.com, company.org"
+                        placeholder={examplePlaceholder(
+                            'example.com, company.org',
+                        )}
                         aria-invalid={errors.allowed_domains ? true : undefined}
                         aria-describedby={
                             errors.allowed_domains

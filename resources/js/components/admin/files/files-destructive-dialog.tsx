@@ -17,40 +17,44 @@ export function FilesDestructiveDialog({
         destructiveRefCount,
         isDestructiveRefLoading,
         isConfirmingDestructive,
+        destructiveError,
     } = destructive;
     const destructiveCount = pendingDestructive?.targets.length ?? 0;
     const destructiveIsForce = pendingDestructive?.action === 'force_delete';
+    const typedConfirmation = destructiveIsForce
+        ? destructiveCount === 1
+            ? (pendingDestructive?.targets[0]?.name ?? undefined)
+            : t('confirmDestructive.bulkForcePhrase', {
+                  count: destructiveCount,
+              })
+        : undefined;
 
     return (
         <ConfirmDestructiveDialog
             open={pendingDestructive !== null}
             onOpenChange={(open) => {
+                if (!open && isConfirmingDestructive) {
+                    return;
+                }
+
                 if (!open) {
                     destructive.cancelDestructive();
                 }
             }}
-            title={
+            title={t(
                 destructiveIsForce
-                    ? destructiveCount === 1
-                        ? t('files.delete.titleForceOne')
-                        : t('files.delete.titleForceMany', {
-                              count: destructiveCount,
-                          })
-                    : destructiveCount === 1
-                      ? t('files.delete.titleOne')
-                      : t('files.delete.titleMany', {
-                            count: destructiveCount,
-                        })
-            }
+                    ? 'files.delete.titleForce'
+                    : 'files.delete.title',
+                { count: destructiveCount },
+            )}
             description={
                 <>
-                    {destructiveIsForce
-                        ? destructiveCount === 1
-                            ? t('files.delete.descForceOne')
-                            : t('files.delete.descForceMany')
-                        : destructiveCount === 1
-                          ? t('files.delete.descOne')
-                          : t('files.delete.descMany')}
+                    {t(
+                        destructiveIsForce
+                            ? 'files.delete.descForce'
+                            : 'files.delete.desc',
+                        { count: destructiveCount },
+                    )}
                     {isDestructiveRefLoading && (
                         <> {t('files.delete.scanningRefs')}</>
                     )}
@@ -73,7 +77,9 @@ export function FilesDestructiveDialog({
                       ? t('files.delete.confirmAnyway')
                       : t('common.delete')
             }
+            typedConfirmation={typedConfirmation}
             confirming={isConfirmingDestructive}
+            error={destructiveError}
             onConfirm={() => {
                 void destructive.executePendingDestructive();
             }}

@@ -30,6 +30,7 @@ import {
 } from '@/components/ui/select';
 import { Slider } from '@/components/ui/slider';
 import type { TransformPreset } from '@/types';
+import { examplePlaceholder } from '@/lib/example-placeholder';
 
 type Fit = TransformPreset['fit'];
 type Format = TransformPreset['format'];
@@ -157,8 +158,12 @@ export function TransformPresetsField({
                         {t('settings.project.presetTransformationsHint')}
                     </p>
                 </div>
-                <Button type="button" variant="outline" onClick={openCreate}>
-                    <Plus className="size-4" />
+                <Button
+                    type="button"
+                    variant="primary-outline"
+                    onClick={openCreate}
+                >
+                    <Plus className="size-4" aria-hidden="true" />
                     {t('settings.project.presetAdd')}
                 </Button>
             </div>
@@ -246,7 +251,7 @@ export function TransformPresetsField({
                                         key: event.target.value,
                                     }))
                                 }
-                                placeholder="thumbnail"
+                                placeholder={examplePlaceholder('thumbnail')}
                                 autoComplete="off"
                             />
                         </div>

@@ -80,7 +80,7 @@ class CollectionItemPublisherService
             $locked->published_at = Carbon::now();
             $this->approvals->clearAfterPromote($locked);
             $locked->save();
-        });
+        }, attempts: UpdateCollectionItemAction::TRANSACTION_ATTEMPTS);
 
         $published = $item->fresh();
         if ($published === null) {

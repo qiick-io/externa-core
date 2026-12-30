@@ -3,6 +3,7 @@ import type { ProjectSettingsForm } from '@/types';
 export type SecurityProjectSettings = Pick<
     ProjectSettingsForm,
     | 'password_policy'
+    | 'breach_check'
     | 'login_max_attempts'
     | 'registration_enabled'
     | 'default_user_role'
@@ -26,6 +27,7 @@ export type SecurityProjectSettings = Pick<
 export function buildFormState(project: SecurityProjectSettings) {
     return {
         password_policy: project.password_policy,
+        breach_check: project.breach_check,
         login_max_attempts: project.login_max_attempts,
         registration_enabled: project.registration_enabled,
         default_user_role: project.default_user_role ?? '',

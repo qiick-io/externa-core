@@ -10,6 +10,7 @@ use App\Models\Organisation;
 use App\Models\Role;
 use App\Models\User;
 use App\Models\UserGroup;
+use App\Services\Authorization\OrganisationScopeService;
 use Database\Seeders\PermissionSeeder;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Support\Str;
@@ -19,7 +20,7 @@ use Laravel\Ai\Tools\Request as ToolRequest;
 it('scopes user administration and both activity surfaces to ordinary administrators', function (): void {
     $this->seed([PermissionSeeder::class, RoleSeeder::class]);
     $sibling = Organisation::query()->forceCreate(['name' => 'Second organisation']);
-    $foreignUser = User::factory()->create(['email' => 'member@second.example', 'organisation_id' => $sibling->id]);
+    $foreignUser = app(OrganisationScopeService::class)->runInOrganisation($sibling->id, fn (): User => User::factory()->create(['email' => 'member@second.example']));
     $foreignRole = Role::query()->forceCreate(['name' => 'foreign-reviewers', 'guard_name' => 'web', 'organisation_id' => $sibling->id, 'is_assignable' => true]);
     $foreignGroup = UserGroup::query()->forceCreate([
         'name' => 'Foreign group', 'organisation_id' => $sibling->id, 'public_id' => (string) Str::uuid7(),
@@ -38,6 +39,7 @@ it('scopes user administration and both activity surfaces to ordinary administra
         PermissionEnum::CanShowActivityLogs->value,
     ]);
     $manager = User::factory()->create()->assignRole($managerRole);
+    $this->allowSyntheticActivityEvents('boundary_test');
     activity()->performedOn($localUser)->causedBy($manager)->event('boundary_test')->log('Local boundary entry');
     activity()->performedOn($foreignUser)->causedBy($foreignUser)->event('boundary_test')->log('Foreign boundary entry');
     $this->actingAs($manager);

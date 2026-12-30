@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Admin;
 
 use App\Actions\Roles\SyncRolePermissionsAction;
+use App\Database\StablePaginationScope;
 use App\Enums\PermissionEnum;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\StoreRoleRequest;
@@ -76,13 +77,12 @@ class RoleController extends Controller
         $sortColumn = $request->string('sort')->toString();
         $sortDirection = $request->string('direction', 'asc')->toString() === 'desc' ? 'desc' : 'asc';
 
-        if (in_array($sortColumn, ['name', 'created_at', 'updated_at'], true)) {
-            $query->orderBy($sortColumn, $sortDirection);
-        } else {
-            $query->orderBy('name');
-        }
+        $hasSortableColumn = in_array($sortColumn, ['name', 'created_at', 'updated_at'], true);
+        $orderDirection = $hasSortableColumn ? $sortDirection : 'asc';
 
         $roles = $query
+            ->orderBy($hasSortableColumn ? $sortColumn : 'name', $orderDirection)
+            ->tap(new StablePaginationScope($orderDirection))
             ->paginate($this->validatedListPerPage($request))
             ->withQueryString();
 
@@ -94,7 +94,7 @@ class RoleController extends Controller
             'roles' => RoleResource::collection($roles),
             'filters' => [
                 'search' => $search,
-                'sort' => in_array($sortColumn, ['name', 'created_at', 'updated_at'], true) ? $sortColumn : 'name',
+                'sort' => $hasSortableColumn ? $sortColumn : 'name',
                 'direction' => $sortDirection,
             ],
         ]);

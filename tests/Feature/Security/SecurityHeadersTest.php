@@ -1,7 +1,13 @@
 <?php
 
+declare(strict_types=1);
+
+use App\Enums\RoleEnum;
 use App\Http\Middleware\SetSecurityHeadersMiddleware;
 use App\Http\Responses\UserContentResponse;
+use App\Models\User;
+use Database\Seeders\PermissionSeeder;
+use Database\Seeders\RoleSeeder;
 use Illuminate\Support\Facades\Vite;
 use Symfony\Component\HttpFoundation\ResponseHeaderBag;
 
@@ -46,6 +52,43 @@ it('sets defense headers on web HTML responses', function (): void {
     expect($response->headers->get('Permissions-Policy'))->toContain('camera=()')
         ->and($response->headers->get('Content-Security-Policy'))->toContain("default-src 'self'")
         ->and($response->headers->get('Content-Security-Policy'))->toContain("frame-ancestors 'none'");
+});
+
+it('sends one-year HSTS only on production HTTPS when enabled', function (): void {
+    $this->withoutVite();
+    app()->instance('env', 'production');
+
+    $this->get('https://externa.test/login')
+        ->assertOk()
+        ->assertHeader('Strict-Transport-Security', 'max-age=31536000');
+
+    $this->get('http://externa.test/login')
+        ->assertOk()
+        ->assertHeaderMissing('Strict-Transport-Security');
+
+    app()->instance('env', 'local');
+
+    $this->get('https://externa.test/login')
+        ->assertOk()
+        ->assertHeaderMissing('Strict-Transport-Security');
+
+    app()->instance('env', 'production');
+    config(['security.hsts_enabled' => false]);
+
+    $this->get('https://externa.test/login')
+        ->assertOk()
+        ->assertHeaderMissing('Strict-Transport-Security');
+});
+
+it('authorizes the appearance bootstrap with a per-response nonce in production', function (): void {
+    $this->withoutVite();
+    app()->instance('env', 'production');
+
+    $response = $this->withUnencryptedCookie('appearance', 'unknown')->get('/login')->assertOk();
+    $scriptPolicy = contentSecurityPolicyDirective($response->headers, 'script-src');
+    expect($scriptPolicy)->toMatch("/^script-src 'self' 'nonce-[a-zA-Z0-9]+'$/");
+    expect($response->getContent())->toMatch('/<script\s+nonce="'.Vite::cspNonce().'"/');
+    $response->assertDontSee("const appearance = 'unknown';", false);
 });
 
 it('does not apply admin CSP to public API JSON', function (): void {
@@ -148,4 +191,22 @@ it('returns the SECURITY_CSP override verbatim', function (): void {
     config(['security.csp' => "  default-src 'none'  "]);
 
     expect(securityHeadersForAdminPage()->get('Content-Security-Policy'))->toBe("default-src 'none'");
+});
+
+it('keeps production monitoring dashboard scripts compatible with their policies', function (): void {
+    $this->seed([PermissionSeeder::class, RoleSeeder::class]);
+    $administrator = User::factory()->create();
+    $administrator->assignRole(RoleEnum::SuperAdmin->value);
+    app()->instance('env', 'production');
+
+    $horizon = $this->actingAs($administrator)->get(route('horizon.index'))->assertOk();
+    expect(contentSecurityPolicyDirective($horizon->headers, 'script-src'))->toContain(Vite::cspNonce())
+        ->and($horizon->getContent())->toContain('nonce="'.Vite::cspNonce().'"');
+
+    $pulse = $this->get(route('pulse'))->assertOk();
+    expect(contentSecurityPolicyDirective($pulse->headers, 'script-src'))->toContain("'unsafe-inline'");
+
+    $this->withoutVite();
+    $settings = $this->get('/settings/profile')->assertOk();
+    expect(contentSecurityPolicyDirective($settings->headers, 'script-src'))->not->toContain("'unsafe-inline'");
 });

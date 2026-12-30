@@ -1,0 +1,29 @@
+# Fleet conformance suite on PostgreSQL and MySQL. Product hooks: tests/Conformance/hooks.php.
+# Declared exceptions: qiick-standards.json. Check names: `conformance / conformance (pgsql)` and `(mysql)`.
+name: conformance
+
+on:
+  push:
+    branches:
+      - develop
+      - main
+  pull_request:
+    branches:
+      - develop
+      - main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' && github.ref != 'refs/heads/develop' }}
+
+jobs:
+  conformance:
+    uses: qiick-io/app-ui/.github/workflows/conformance.yml@c70d60a50dc3a8af78715ba41aec065e11d435da # app-ui develop after #519
+    with:
+      # .env.example caches in Redis, which this workflow does not start; the migrations clear caches.
+      build-command: npm ci && npm run build && echo CACHE_STORE=array >> "$GITHUB_ENV"
+      # The suite is outside the default test suites of phpunit.xml.
+      pest-arguments: tests/Conformance

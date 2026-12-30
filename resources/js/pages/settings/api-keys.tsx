@@ -3,7 +3,7 @@ import type { ColumnDef } from '@tanstack/react-table';
 import type { TFunction } from 'i18next';
 import { KeyRound, UserRoundCog } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import type { MouseEvent } from 'react';
+import type { ComponentProps, MouseEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ApiKeyCreateDialog } from '@/components/admin/api-key-create-dialog';
 import { ApiKeyServiceReplacementDialog } from '@/components/admin/api-key-service-replacement-dialog';
@@ -38,6 +38,7 @@ type ApiKeyRow = ApiKeyListRow & {
     owner: { id: number; name: string } | null;
     is_owner_unverified: boolean;
     legacy_service: LegacyApiKeyService | null;
+    is_legacy_mcp_only: boolean;
     collection_slugs: string[] | null;
 };
 
@@ -87,6 +88,17 @@ function apiKeyProductColumns(t: TFunction): ColumnDef<ApiKeyRow>[] {
             cell: ({ row }) => {
                 const service = row.original.legacy_service;
 
+                if (row.original.is_legacy_mcp_only) {
+                    return (
+                        <Badge
+                            variant="muted"
+                            title={t('settings.apiKeys.legacyMcp.help')}
+                        >
+                            {t('settings.apiKeys.legacyMcp.badge')}
+                        </Badge>
+                    );
+                }
+
                 return service ? (
                     <div className="flex flex-col items-start gap-1">
                         <Badge
@@ -114,7 +126,7 @@ function apiKeyProductColumns(t: TFunction): ColumnDef<ApiKeyRow>[] {
 export default function ApiKeysSettings({
     apiKeys: apiKeysProp,
     roles,
-    owners,
+    defaultOwner,
     currentUserId,
     grantableScopes,
     statusCheckedAt,
@@ -122,7 +134,7 @@ export default function ApiKeysSettings({
 }: {
     apiKeys: LaravelPaginated<ApiKeyRow> | Paginated<ApiKeyRow>;
     roles: { id: number; name: string }[];
-    owners: { id: number; name: string; email: string }[];
+    defaultOwner: ComponentProps<typeof ApiKeyCreateDialog>['defaultOwner'];
     currentUserId: number | null;
     grantableScopes: string[];
     statusCheckedAt: string;
@@ -195,6 +207,8 @@ export default function ApiKeysSettings({
     };
 
     const baselineColumns = useApiKeyColumns<ApiKeyRow>({
+        canRotate: (key) =>
+            auth.isSuperAdmin || key.owner?.id === currentUserId,
         onRotate: rotateKey,
         onRevoke: setKeyToRevoke,
         now: new Date(statusCheckedAt),
@@ -215,7 +229,10 @@ export default function ApiKeysSettings({
                   {
                       ...actionsColumn,
                       size: apiKeys.data.some(
-                          (key) => key.legacy_service && !key.revoked_at,
+                          (key) =>
+                              auth.isSuperAdmin &&
+                              key.legacy_service &&
+                              !key.revoked_at,
                       )
                           ? 96
                           : actionsColumn.size,
@@ -225,21 +242,23 @@ export default function ApiKeysSettings({
 
                           return (
                               <div className="flex items-center justify-end gap-1">
-                                  {service && !key.revoked_at && (
-                                      <HeaderIconButton
-                                          type="button"
-                                          size="icon-sm"
-                                          label={t(
-                                              'settings.apiKeys.service.replaceKey',
-                                              { name: key.name },
-                                          )}
-                                          onClick={() =>
-                                              setServiceToReplace(service)
-                                          }
-                                      >
-                                          <UserRoundCog className="size-3.5" />
-                                      </HeaderIconButton>
-                                  )}
+                                  {auth.isSuperAdmin &&
+                                      service &&
+                                      !key.revoked_at && (
+                                          <HeaderIconButton
+                                              type="button"
+                                              size="icon-sm"
+                                              label={t(
+                                                  'settings.apiKeys.service.replaceKey',
+                                                  { name: key.name },
+                                              )}
+                                              onClick={() =>
+                                                  setServiceToReplace(service)
+                                              }
+                                          >
+                                              <UserRoundCog className="size-3.5" />
+                                          </HeaderIconButton>
+                                      )}
                                   {renderActions(context)}
                               </div>
                           );
@@ -320,8 +339,7 @@ export default function ApiKeysSettings({
             {isCreateOpen && (
                 <ApiKeyCreateDialog
                     roles={roles}
-                    owners={owners}
-                    currentUserId={currentUserId}
+                    defaultOwner={defaultOwner}
                     grantableScopes={grantableScopes}
                     expiryDays={expiryDays}
                     timeZone={timeZone}
@@ -350,9 +368,16 @@ export default function ApiKeysSettings({
                         : undefined
                 }
                 onAcknowledge={() => {
+                    // Null toast channels too: router.flash merges into the
+                    // current bag and would otherwise re-emit success (FB1).
                     router.flash({
                         plain_text_api_key: null,
                         api_key_issuance: null,
+                        success: null,
+                        error: null,
+                        warning: null,
+                        info: null,
+                        toast: null,
                     });
 
                     const opener = secretReturnFocusRef.current;
@@ -376,7 +401,6 @@ export default function ApiKeysSettings({
             {serviceToReplace && (
                 <ApiKeyServiceReplacementDialog
                     service={serviceToReplace}
-                    owners={owners}
                     onClose={() => setServiceToReplace(null)}
                 />
             )}

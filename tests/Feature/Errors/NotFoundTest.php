@@ -73,3 +73,25 @@ test('api 404 keeps default json response', function () {
         ->assertNotFound()
         ->assertJsonStructure(['message']);
 });
+
+test('an unknown URL shows the 404 page to a signed-in browser session', function () {
+    $this->seed(RoleSeeder::class);
+    $user = User::factory()->create();
+    $user->assignRole(RoleEnum::SuperAdmin->value);
+
+    // The test session is always open; the cookie proves that the request itself started it,
+    // without which a browser is a guest here.
+    $this->actingAs($user)
+        ->get('/this-route-does-not-exist')
+        ->assertNotFound()
+        ->assertCookie(config()->string('session.cookie'))
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->component('errors/error-page')
+            ->where('auth.user.id', $user->id));
+});
+
+test('signing in never returns a guest to an unknown URL', function () {
+    $this->get('/this-route-does-not-exist')
+        ->assertRedirect(route('login'))
+        ->assertSessionMissing('url.intended');
+});

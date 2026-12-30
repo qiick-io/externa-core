@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vite-plus/test';
-import { datePickerFormat, parsePickerTime } from '@/lib/date-picker';
+import { parsePickerTime } from '@/lib/collection-field-types/parsers';
+import { datePickerFormat } from '@/lib/date-picker';
 
 describe('the shared date-picker clock', () => {
     it('round-trips a localized date-time without shifting its wall clock', () => {

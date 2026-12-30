@@ -9,6 +9,7 @@ use App\Models\User;
 use Database\Seeders\PermissionSeeder;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Support\Facades\Route;
+use Inertia\Inertia;
 use Inertia\Testing\AssertableInertia;
 
 beforeEach(function (): void {
@@ -54,3 +55,24 @@ test('authenticated 503 renders the unified error page', function (): void {
             ->component('errors/error-page')
             ->where('status', 503));
 });
+
+test('shared props of one request never reach the next request in the same process', function (string $firstUrl, int $firstStatus): void {
+    // Without a session the error page shares nothing, so it shows whatever the previous request left behind.
+    Route::get('/__test/without-session', static fn () => abort(503));
+    Route::middleware('web')->get('/__test/forbidden-page', static fn () => abort(403));
+    $this->seed(RoleSeeder::class);
+    $user = User::factory()->create();
+    $user->assignRole(RoleEnum::SuperAdmin->value);
+
+    $this->actingAs($user)->get($firstUrl)->assertStatus($firstStatus)
+        ->assertInertia(fn (AssertableInertia $page) => $page->where('auth.user.email', $user->email)->etc());
+
+    expect(Inertia::getShared())->toBe([]);
+
+    $this->get('/__test/without-session')->assertStatus(503)
+        ->assertDontSee($user->email)
+        ->assertInertia(fn (AssertableInertia $page) => $page->component('errors/error-page')->missing('auth')->missing('flash'));
+})->with([
+    'after an error page' => ['/__test/forbidden-page', 403],
+    'after a normal page' => ['/dashboard', 200],
+]);

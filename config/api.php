@@ -22,7 +22,7 @@ return [
     | key_rotation_grace_hours: how long the secret replaced by a rotation keeps
     | working, so an integration can switch without downtime (0 = not at all).
     | key_expiry_notice_days: owners (and issuers) are notified this many days
-    | before a key expires, once, by the daily api-keys:notify-expiring command.
+    | before a key expires, once, by the daily externa:notify-expiring-api-keys command.
     |
     */
 

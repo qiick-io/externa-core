@@ -139,7 +139,7 @@ test('rename with pending draft then scheduled publish keeps the value under the
     renameFieldViaAdmin($collection, $summary, 'excerpt');
 
     $this->travelTo(now()->addHours(2));
-    $this->artisan('collections:process-schedules')->assertSuccessful();
+    $this->artisan('externa:process-collection-item-schedules')->assertSuccessful();
 
     $item->refresh();
     expect($item->draft_data)->toBeNull();

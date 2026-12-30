@@ -9,7 +9,6 @@ use App\Ai\Concerns\EnforcesAiCollectionPermissionsTrait;
 use App\Ai\Concerns\LogsAiToolUseTrait;
 use App\Ai\Concerns\RequiresDestructiveApprovalTrait;
 use App\Contracts\Ai\ClassifiesToolActionsContract;
-use App\Data\Api\ApiAccessData;
 use App\Data\Collections\CollectionItemWriteData;
 use App\Enums\CollectionPermissionActionEnum;
 use App\Enums\PermissionEnum;
@@ -134,6 +133,7 @@ class ManageCollectionItems implements Approvable, ClassifiesToolActionsContract
         $this->applyAiItemFilter($collection, $query);
 
         $items = $query
+            ->with(['collection.fields', 'fieldValues'])
             ->latest('id')
             ->limit($limit)
             ->get()
@@ -187,11 +187,10 @@ class ManageCollectionItems implements Approvable, ClassifiesToolActionsContract
             return 'Error: Collection not found.';
         }
 
-        // Under an API key, also checked here and not only before an MCP call is parked: an
-        // approved call runs this method directly, under a key that may have been narrowed
-        // (collection_slugs, scopes) while it waited.
-        if (request()->attributes->get('apiAccess') instanceof ApiAccessData
-            && ($error = $this->guardAiCollectionAction($collection, CollectionPermissionActionEnum::Create))) {
+        // Also checked here and not only before an MCP call is parked: an approved call runs this
+        // method directly, under a key that may have been narrowed (collection_slugs, scopes) while
+        // it waited. A collection out of reach answers like a missing one.
+        if ($error = $this->guardAiCollectionReach($collection, CollectionPermissionActionEnum::Create)) {
             return $error;
         }
 
@@ -222,8 +221,8 @@ class ManageCollectionItems implements Approvable, ClassifiesToolActionsContract
             'item' => [
                 'id' => $item->id,
                 'collection_id' => $item->collection_id,
-                'data' => $this->stripAiItemData(
-                    $collection,
+                'data' => $this->readableAiItemData(
+                    $collection, $item,
                     app(CollectionItemValuesAssemblerService::class)->assemble($item),
                 ),
             ],
@@ -247,11 +246,7 @@ class ManageCollectionItems implements Approvable, ClassifiesToolActionsContract
             return 'Error: Item not found.';
         }
 
-        if ($error = $this->guardAiCollectionAction($collection, CollectionPermissionActionEnum::Update)) {
-            return $error;
-        }
-
-        if ($error = $this->guardAiItemWritable($collection, $item)) {
+        if ($error = $this->guardAiItemAction($collection, $item, CollectionPermissionActionEnum::Update)) {
             return $error;
         }
 
@@ -278,7 +273,7 @@ class ManageCollectionItems implements Approvable, ClassifiesToolActionsContract
             'item' => [
                 'id' => $item->id,
                 'collection_id' => $item->collection_id,
-                'data' => $this->stripAiItemData($collection, $data),
+                'data' => $this->readableAiItemData($collection, $item, $data),
             ],
         ], JSON_PRETTY_PRINT) ?: '{}';
     }
@@ -300,11 +295,7 @@ class ManageCollectionItems implements Approvable, ClassifiesToolActionsContract
             return 'Error: Item not found.';
         }
 
-        if ($error = $this->guardAiCollectionAction($collection, CollectionPermissionActionEnum::Update)) {
-            return $error;
-        }
-
-        if ($error = $this->guardAiItemWritable($collection, $item)) {
+        if ($error = $this->guardAiItemAction($collection, $item, CollectionPermissionActionEnum::Update)) {
             return $error;
         }
 
@@ -339,6 +330,10 @@ class ManageCollectionItems implements Approvable, ClassifiesToolActionsContract
 
         if ($collection === null) {
             return 'Error: Collection not found.';
+        }
+
+        if ($error = $this->guardAiCollectionReach($collection, CollectionPermissionActionEnum::Update)) {
+            return $error;
         }
 
         if (is_string($incoming)) {
@@ -384,6 +379,10 @@ class ManageCollectionItems implements Approvable, ClassifiesToolActionsContract
             return 'Error: Collection not found.';
         }
 
+        if ($error = $this->guardAiCollectionReach($collection, CollectionPermissionActionEnum::Delete)) {
+            return $error;
+        }
+
         $items = $this->filteredItems($request, $collection);
 
         if (is_string($items)) {
@@ -392,7 +391,7 @@ class ManageCollectionItems implements Approvable, ClassifiesToolActionsContract
 
         $deleted = 0;
         foreach ($items as $item) {
-            if ($this->guardAiItemWritable($collection, $item) !== null) {
+            if ($this->guardAiItemWritable($collection, $item, 'delete') !== null) {
                 continue;
             }
             $this->logAiMutation($item, 'bulk_delete_item');
@@ -417,6 +416,7 @@ class ManageCollectionItems implements Approvable, ClassifiesToolActionsContract
 
         $limit = min(max($request->integer('limit', 20), 1), 100);
         $paginator = app(CollectionItemOptionsService::class)->paginateForField(
+            $this->aiPermissionRequest(),
             $field,
             trim((string) $request->string('search')) ?: null,
             $limit,
@@ -446,7 +446,7 @@ class ManageCollectionItems implements Approvable, ClassifiesToolActionsContract
             return 'Error: Item not found.';
         }
 
-        if ($error = $this->guardAiItemWritable($collection, $item)) {
+        if ($error = $this->guardAiItemWritable($collection, $item, 'delete')) {
             return $error;
         }
 
@@ -467,6 +467,16 @@ class ManageCollectionItems implements Approvable, ClassifiesToolActionsContract
 
         if ($item === null) {
             return 'Error: Trashed item not found.';
+        }
+
+        $collection = Collection::withTrashed()->find($item->collection_id);
+
+        if ($collection === null) {
+            return 'Error: Trashed item not found.';
+        }
+
+        if ($error = $this->guardAiItemWritable($collection, $item)) {
+            return $error === 'Error: Item not found.' ? 'Error: Trashed item not found.' : $error;
         }
 
         $item->restore();
@@ -490,9 +500,10 @@ class ManageCollectionItems implements Approvable, ClassifiesToolActionsContract
             return 'Error: Item not found.';
         }
 
-        $collection = $item->collection;
+        // The collection can be in the trash too; its grants still apply.
+        $collection = Collection::withTrashed()->find($item->collection_id);
         if ($collection !== null) {
-            if ($error = $this->guardAiItemWritable($collection, $item)) {
+            if ($error = $this->guardAiItemWritable($collection, $item, 'delete')) {
                 return $error;
             }
         }

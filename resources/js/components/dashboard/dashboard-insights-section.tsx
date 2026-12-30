@@ -3,6 +3,13 @@ import { Activity, FolderOpen, Inbox } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { PageEmptyState } from '@/components/admin/page-empty-state';
 import { TableCellLine } from '@/components/admin/table-cell-line';
+import { DashboardBarChart } from '@/components/dashboard/dashboard-bar-chart';
+import type {
+    ActivityOverTimeItem,
+    CollectionCountItem,
+    ContentEventBreakdown,
+} from '@/components/dashboard/dashboard-types';
+import { CardTableScroll } from '@/components/layout/card-table-scroll';
 import { Button } from '@/components/ui/button';
 import {
     Card,
@@ -19,12 +26,7 @@ import {
     TableHeader,
     TableRow,
 } from '@/components/ui/table';
-import { DashboardBarChart } from '@/components/dashboard/dashboard-bar-chart';
-import type {
-    ActivityOverTimeItem,
-    CollectionCountItem,
-    ContentEventBreakdown,
-} from '@/components/dashboard/dashboard-types';
+import { formatNumber } from '@/lib/format';
 
 /**
  * Overview insights row: items per collection, activity over the last seven days and the
@@ -57,11 +59,9 @@ export function DashboardInsightsSection({
                     </CardDescription>
                 </CardHeader>
                 <CardContent>
-                    <div
-                        role="region"
-                        aria-label={t('dashboard.insightsCollections')}
-                        className="max-h-64 overflow-auto"
-                        tabIndex={0}
+                    <CardTableScroll
+                        className="max-h-64"
+                        label={t('dashboard.insightsCollections')}
                     >
                         <Table>
                             <TableHeader>
@@ -84,7 +84,7 @@ export function DashboardInsightsSection({
                                             />
                                         </TableCell>
                                         <TableCell className="text-right tabular-nums">
-                                            {row.items_count.toLocaleString()}
+                                            {formatNumber(row.items_count)}
                                         </TableCell>
                                     </TableRow>
                                 ))}
@@ -116,7 +116,7 @@ export function DashboardInsightsSection({
                                 ) : null}
                             </TableBody>
                         </Table>
-                    </div>
+                    </CardTableScroll>
                 </CardContent>
             </Card>
 

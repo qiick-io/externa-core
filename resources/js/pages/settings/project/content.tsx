@@ -1,3 +1,4 @@
+import { FormValidationFocus } from '@/hooks/use-focus-first-invalid';
 import { Form, Head } from '@inertiajs/react';
 import { useMemo } from 'react';
 import type {} from 'react';
@@ -17,7 +18,9 @@ import { useSettingsFormState } from '@/hooks/use-settings-form-state';
 import AppLayout from '@/layouts/app-layout';
 import SettingsLayout from '@/layouts/settings/layout';
 import { edit as editContent } from '@/routes/project/content';
+import { edit as editProfile } from '@/routes/profile';
 import type { BreadcrumbItem, ProjectSettingsForm } from '@/types';
+import { examplePlaceholder } from '@/lib/example-placeholder';
 
 type ContentProjectSettings = Pick<
     ProjectSettingsForm,
@@ -48,6 +51,7 @@ export default function ProjectContentSettingsPage({ project }: Props) {
         useSettingsFormState(initialForm);
 
     const breadcrumbs: BreadcrumbItem[] = [
+        { title: t('settings.layout.title'), href: editProfile() },
         {
             title: t('settings.project.contentNav.breadcrumb'),
             href: editContent(),
@@ -57,8 +61,6 @@ export default function ProjectContentSettingsPage({ project }: Props) {
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
             <Head title={t('settings.project.contentNav.head')} />
-
-            <h1 className="sr-only">{t('settings.project.contentNav.head')}</h1>
 
             <SettingsLayout>
                 <Form
@@ -70,6 +72,11 @@ export default function ProjectContentSettingsPage({ project }: Props) {
                 >
                     {({ processing, recentlySuccessful, errors }) => (
                         <>
+                            <FormValidationFocus
+                                summary={t('a11y.fixHighlightedFields')}
+                                errors={errors}
+                                isProcessing={processing}
+                            />
                             <div className="space-y-6">
                                 <Heading
                                     variant="small"
@@ -231,7 +238,9 @@ export default function ProjectContentSettingsPage({ project }: Props) {
                                                         event.target.value,
                                                 }))
                                             }
-                                            placeholder="https://example.com/preview/{{collection}}/{{id}}?token={{token}}"
+                                            placeholder={examplePlaceholder(
+                                                'https://example.com/preview/{{collection}}/{{id}}?token={{token}}',
+                                            )}
                                             data-test="project-preview-url-default"
                                             aria-invalid={
                                                 errors.preview_url_default

@@ -4,13 +4,18 @@ declare(strict_types=1);
 
 namespace App\Providers;
 
+use App\Console\Commands\PurgeMcpOAuthTokensCommand;
 use App\Http\Controllers\Mcp\AuthorizeMcpClientController;
 use App\Http\Responses\McpOAuthBearerTokenResponse;
+use App\Mcp\Adapters\McpOAuthAuthCodeGrant;
 use App\Models\User;
 use App\Services\Http\ClientThrottleKeyService;
+use App\Services\Mcp\McpAccessTokenAuthenticatorService;
 use App\Services\Mcp\McpClientConsentService;
+use App\Services\Mcp\McpOAuthAccessTokenService;
 use App\Services\Mcp\McpOAuthRefreshTokenRepositoryService;
 use App\Services\Mcp\McpOAuthServerService;
+use DateInterval;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Contracts\Auth\StatefulGuard;
 use Illuminate\Http\Request;
@@ -18,10 +23,13 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
 use Inertia\Inertia;
+use Laravel\Passport\Bridge\AuthCodeRepository;
 use Laravel\Passport\Bridge\RefreshTokenRepository as PassportRefreshTokenRepository;
 use Laravel\Passport\Client;
+use Laravel\Passport\Console\PurgeCommand;
 use Laravel\Passport\Passport;
 use Laravel\Passport\Scope;
+use League\OAuth2\Server\AuthorizationServer;
 use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
 
 /**
@@ -37,12 +45,16 @@ use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
  * - Grants: authorization code with PKCE and refresh tokens (rotated on use, Passport's default).
  *   The token response names the wire `scope` ({@see McpOAuthBearerTokenResponse}).
  *   The device grant is off; the token endpoint refuses client credentials.
+ * - Access tokens: RFC 9068 JWTs ({@see McpOAuthAccessTokenService}), checked at `/mcp` by
+ *   {@see McpAccessTokenAuthenticatorService}.
  * - Consent view: {@see Passport::authorizationView()} → Inertia `oauth/authorize`.
  * - Every issued access token is bound to its grant row and audience by
  *   {@see BindMcpAccessTokenListener}, which event discovery registers (app/Listeners).
  */
 class McpOAuthServiceProvider extends ServiceProvider
 {
+    private const string AUTHORIZATION_CODE_TTL = 'PT10M';
+
     public function register(): void
     {
         Passport::ignoreRoutes();
@@ -55,6 +67,22 @@ class McpOAuthServiceProvider extends ServiceProvider
 
         // RFC 9700 §4.14.2: reused refresh tokens revoke the whole token family.
         $this->app->bind(PassportRefreshTokenRepository::class, McpOAuthRefreshTokenRepositoryService::class);
+
+        // Replace the authorization-code grant under the same identifier and keep Passport's lifetimes.
+        $this->app->extend(AuthorizationServer::class, function (AuthorizationServer $server): AuthorizationServer {
+            $grant = new McpOAuthAuthCodeGrant(
+                $this->app->make(AuthCodeRepository::class),
+                $this->app->make(PassportRefreshTokenRepository::class),
+                new DateInterval(self::AUTHORIZATION_CODE_TTL),
+            );
+            $grant->setRefreshTokenTTL(Passport::refreshTokensExpireIn());
+            $server->enableGrantType($grant, Passport::tokensExpireIn());
+
+            return $server;
+        });
+
+        // `passport:purge` keeps the rows replay detection needs until the refresh token expires.
+        $this->app->bind(PurgeCommand::class, PurgeMcpOAuthTokensCommand::class);
     }
 
     public function boot(McpOAuthServerService $oauthServer): void
@@ -69,6 +97,7 @@ class McpOAuthServiceProvider extends ServiceProvider
         Passport::tokensExpireIn($oauthServer->accessTokenLifetime());
         Passport::refreshTokensExpireIn($oauthServer->refreshTokenLifetime());
         Passport::useAuthorizationServerResponseType(new McpOAuthBearerTokenResponse);
+        Passport::useAccessTokenEntity(McpOAuthAccessTokenService::class);
 
         Passport::authorizationView(static function (array $parameters): SymfonyResponse {
             /** @var Request $request */

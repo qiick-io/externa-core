@@ -39,8 +39,8 @@ class LivePreviewController extends Controller
         CollectionPermissionEnforcerService $permissionEnforcer,
         LivePreviewUnsavedDraftService $unsavedDrafts,
     ): JsonResponse {
-        $token = (string) $request->query('token', '');
-        if ($token === '') {
+        $token = $request->query('token');
+        if (! is_string($token) || $token === '') {
             return response()->json(['message' => 'token query parameter is required.'], 422);
         }
 

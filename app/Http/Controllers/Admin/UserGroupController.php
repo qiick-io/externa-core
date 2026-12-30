@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Admin;
 
+use App\Actions\Users\UpdateUserGroupAction;
+use App\Database\StablePaginationScope;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\StoreUserGroupRequest;
 use App\Http\Requests\Admin\UpdateUserGroupRequest;
@@ -15,6 +17,8 @@ use App\Models\Role;
 use App\Models\User;
 use App\Models\UserGroup;
 use App\Services\Authorization\OrganisationScopeService;
+use App\Services\Authorization\SuperAdminGuardService;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -40,6 +44,9 @@ class UserGroupController extends Controller
      */
     private const SORTABLE_COLUMNS = ['name', 'created_at', 'updated_at'];
 
+    /** Avatars the list shows per group. The form loads all members through show(). */
+    private const int LISTED_MEMBERS = 3;
+
     /**
      * List user groups with search, trash, sort, and role assignment context.
      * JSON Accept returns a paginated resource for multi-select pickers.
@@ -64,7 +71,10 @@ class UserGroupController extends Controller
         if (! $wantsJson) {
             $query->with([
                 'roles:id,name',
-                'users:id,first_name,last_name,email',
+                'users' => fn (BelongsToMany $members) => $members
+                    ->select(['users.id', 'users.first_name', 'users.last_name', 'users.email'])
+                    ->orderBy('users.id')
+                    ->limit(self::LISTED_MEMBERS),
             ]);
         }
 
@@ -82,6 +92,7 @@ class UserGroupController extends Controller
 
         $paginator = $query
             ->orderBy($sort, $direction)
+            ->tap(new StablePaginationScope($direction))
             ->paginate($this->validatedListPerPage($request))
             ->withQueryString();
 
@@ -105,6 +116,20 @@ class UserGroupController extends Controller
             ],
             'roles' => $this->organisations->restrict(Role::query(), $viewer)->where('is_assignable', true)->orderBy('name')->get(['id', 'name']),
         ]);
+    }
+
+    /**
+     * One group with all its members, for the edit form.
+     */
+    public function show(UserGroup $group): UserGroupResource
+    {
+        Gate::authorize('update', $group);
+
+        // Members in a stable order: PostgreSQL returns an unordered join in any order.
+        return new UserGroupResource($group->load([
+            'roles:id,name',
+            'users' => fn ($users) => $users->select(['users.id', 'first_name', 'last_name', 'email'])->orderBy('users.id'),
+        ])->loadCount(['users', 'roles']));
     }
 
     /**
@@ -145,35 +170,17 @@ class UserGroupController extends Controller
      */
     public function update(UpdateUserGroupRequest $request, UserGroup $group): RedirectResponse
     {
-        $validated = $request->validated();
+        $description = $request->validated('description');
+        $ids = fn (string $field): ?array => $request->has($field)
+            ? array_values(array_map('intval', $request->array($field))) : null;
 
-        $group->update([
-            'name' => $validated['name'],
-            'description' => $validated['description'] ?? null,
-        ]);
-
-        // Only sync when the key is present (empty array = intentional clear).
-        if (array_key_exists('user_ids', $validated)) {
-            $userIds = array_values(array_map('intval', $validated['user_ids'] ?? []));
-            $group->users()->sync($userIds);
-
-            activity()
-                ->performedOn($group)
-                ->event('members_synced')
-                ->withProperties(['user_ids' => $userIds])
-                ->log('Group members synced');
-        }
-
-        if (array_key_exists('role_ids', $validated)) {
-            $roleIds = array_values(array_map('intval', $validated['role_ids'] ?? []));
-            $group->roles()->sync($roleIds);
-
-            activity()
-                ->performedOn($group)
-                ->event('roles_synced')
-                ->withProperties(['role_ids' => $roleIds])
-                ->log('Group roles synced');
-        }
+        app(UpdateUserGroupAction::class)->execute(
+            $group,
+            $request->string('name')->toString(),
+            is_string($description) ? $description : null,
+            $ids('user_ids'),
+            $ids('role_ids'),
+        );
 
         return redirect()->route('groups.index')
             ->with('success', __('User group updated.'));
@@ -186,7 +193,7 @@ class UserGroupController extends Controller
     {
         abort_unless(Gate::allows('delete', $group), 403);
 
-        $group->delete();
+        app(SuperAdminGuardService::class)->preserveActiveSuperAdmin(fn () => $group->delete(), 'group');
 
         return redirect()->route('groups.index')
             ->with('success', __('User group deleted.'));

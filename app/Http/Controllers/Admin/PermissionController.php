@@ -1,7 +1,10 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Http\Controllers\Admin;
 
+use App\Database\StablePaginationScope;
 use App\Enums\PermissionEnum;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\StorePermissionRequest;
@@ -34,6 +37,7 @@ class PermissionController extends Controller
 
         $permissions = Permission::query()
             ->orderBy('name')
+            ->tap(new StablePaginationScope)
             ->paginate($this->validatedListPerPage($request))
             ->withQueryString();
 
@@ -82,6 +86,7 @@ class PermissionController extends Controller
     {
         $this->authorizePermission(PermissionEnum::CanDeletePermissions->value);
 
+        abort_if(in_array($permission->name, PermissionEnum::values(), true), 403);
         $permission->delete();
 
         app(PermissionRegistrar::class)->forgetCachedPermissions();
@@ -98,7 +103,7 @@ class PermissionController extends Controller
     {
         $this->authorizePermission(PermissionEnum::CanEditPermissions->value);
 
-        Artisan::call('permissions:sync', [
+        Artisan::call('externa:sync-permissions', [
             '--prune' => $request->boolean('prune'),
         ]);
 

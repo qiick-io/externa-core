@@ -10,12 +10,16 @@ use App\Ai\Concerns\LogsAiToolUseTrait;
 use App\Ai\Concerns\RequiresDestructiveApprovalTrait;
 use App\Ai\Support\AiToolJsonDecoder;
 use App\Contracts\Ai\ClassifiesToolActionsContract;
+use App\Database\StablePaginationScope;
 use App\Enums\PermissionEnum;
 use App\Enums\RoleEnum;
 use App\Http\Controllers\Admin\RoleController;
 use App\Models\Role;
 use App\Services\Api\CollectionPermissionSyncService;
 use App\Services\Api\FilePermissionSyncService;
+use App\Services\Authorization\AffectedAccessAccountsService;
+use App\Services\Authorization\DelegatedAccessMutationService;
+use App\Services\Authorization\DelegatedResourceAccessService;
 use App\Services\Authorization\EffectivePermissionResolverService;
 use App\Services\Authorization\OrganisationScopeService;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
@@ -82,14 +86,32 @@ class ManageRoles implements Approvable, ClassifiesToolActionsContract, Tool
             return match ($action) {
                 'list' => $this->listRoles($request),
                 'get' => $this->getRole($request),
-                'create' => $this->createRole($request),
-                'update' => $this->updateRole($request),
-                'delete' => $this->deleteRole($request->integer('role_id')),
-                'duplicate' => $this->duplicateRole($request),
+                'create' => $this->guardRoleChange($request, $action, fn () => $this->createRole($request)),
+                'update' => $this->guardRoleChange($request, $action, fn () => $this->updateRole($request)),
+                'delete' => $this->guardRoleChange($request, $action, fn () => $this->deleteRole($request->integer('role_id'))),
+                'duplicate' => $this->guardRoleChange($request, $action, fn () => $this->duplicateRole($request)),
                 'list_permissions' => $this->listPermissions($request),
                 default => 'Error: Unknown action. Use list, get, create, update, delete, duplicate, or list_permissions.',
             };
         });
+    }
+
+    /** @param \Closure(): string $write */
+    private function guardRoleChange(Request $request, string $action, \Closure $write): string
+    {
+        $affected = function () use ($request, $action): array {
+            $roleIds = match ($action) {
+                'create' => Role::query()->where('organisation_id', app(TeamContextContract::class)->currentId())
+                    ->where('name', trim($request->string('name')->toString()))
+                    ->where('guard_name', config('auth.defaults.guard', 'web'))->pluck('id')->map(intval(...))->all(),
+                'duplicate' => [],
+                default => [$request->integer('role_id')],
+            };
+
+            return app(AffectedAccessAccountsService::class)->forRoles(array_values($roleIds));
+        };
+
+        return app(DelegatedAccessMutationService::class)->execute($this->authenticatedUser(), $affected, $write);
     }
 
     /**
@@ -138,8 +160,8 @@ class ManageRoles implements Approvable, ClassifiesToolActionsContract, Tool
             $name = RoleController::uniqueDuplicateRoleName($source->name);
         }
 
-        if ($name === RoleEnum::SuperAdmin->value) {
-            return 'Error: You cannot create another super-admin role.';
+        if (RoleEnum::isReservedName($name)) {
+            return 'Error: This name is reserved for a built-in role.';
         }
 
         $guard = config('auth.defaults.guard', 'web');
@@ -213,7 +235,7 @@ class ManageRoles implements Approvable, ClassifiesToolActionsContract, Tool
             $query->where('name', 'like', $term);
         }
 
-        $roles = $query->limit($limit)->get()->map(fn (Role $role): array => $this->serializeRole($role, false));
+        $roles = $query->tap(new StablePaginationScope)->limit($limit)->get()->map(fn (Role $role): array => $this->serializeRole($role, false));
 
         return json_encode(['roles' => $roles], JSON_PRETTY_PRINT) ?: '[]';
     }
@@ -254,6 +276,14 @@ class ManageRoles implements Approvable, ClassifiesToolActionsContract, Tool
         $guard = config('auth.defaults.guard', 'web');
 
         $existing = Role::query()->where('organisation_id', app(TeamContextContract::class)->currentId())->where('name', $name)->where('guard_name', $guard)->first();
+
+        if ($existing !== null && ($error = $this->policyDenialError('update', [$existing, $name]))) {
+            return $error;
+        }
+
+        if ($existing === null && RoleEnum::isReservedName($name)) {
+            return 'Error: This name is reserved for a built-in role.';
+        }
 
         // ponytail: upsert when the model retries create after a partial success
         $role = $existing ?? Role::query()->create([
@@ -309,8 +339,8 @@ class ManageRoles implements Approvable, ClassifiesToolActionsContract, Tool
                 return 'Error: name cannot be empty.';
             }
 
-            if ($name === RoleEnum::SuperAdmin->value && $role->name !== RoleEnum::SuperAdmin->value) {
-                return 'Error: You cannot rename a role to super-admin.';
+            if ($name !== $role->name && RoleEnum::isReservedName($name)) {
+                return 'Error: This name is reserved for a built-in role.';
             }
 
             $guard = $role->guard_name ?: config('auth.defaults.guard', 'web');
@@ -319,7 +349,6 @@ class ManageRoles implements Approvable, ClassifiesToolActionsContract, Tool
                 return 'Error: A role with this name already exists.';
             }
 
-            $role->update(['name' => $name]);
             $renamed = true;
         }
 
@@ -328,6 +357,10 @@ class ManageRoles implements Approvable, ClassifiesToolActionsContract, Tool
 
         if ($syncError !== null) {
             return $syncError;
+        }
+
+        if ($requestedName !== null) {
+            $role->update(['name' => $requestedName]);
         }
 
         if (! $renamed && ! $synced) {
@@ -414,7 +447,7 @@ class ManageRoles implements Approvable, ClassifiesToolActionsContract, Tool
             $query->where('name', 'like', $term);
         }
 
-        $permissions = $query->limit($limit)->get(['id', 'name']);
+        $permissions = $query->tap(new StablePaginationScope)->limit($limit)->get(['id', 'name']);
 
         return json_encode([
             'permissions' => $permissions,
@@ -491,6 +524,21 @@ class ManageRoles implements Approvable, ClassifiesToolActionsContract, Tool
             $missing = $names->diff($found)->values()->all();
 
             return 'Error: One or more permission names are invalid: '.implode(', ', $missing);
+        }
+
+        $addedNames = $permissions->pluck('name')->diff($role->permissions()->pluck('name'))->map(strval(...))->all();
+        $actor = $this->authenticatedUser();
+        if (! app(EffectivePermissionResolverService::class)->canGrantPermissions($actor, $addedNames)) {
+            return 'Error: You can only grant permissions you hold.';
+        }
+
+        $removedNames = $role->permissions()->whereNotIn('name', $names->all())->pluck('name')->map(strval(...))->all();
+        if (! app(EffectivePermissionResolverService::class)->canGrantPermissions($actor, array_values($removedNames))) {
+            return 'Error: You can only remove permissions you hold.';
+        }
+
+        if ($actor === null || ! app(DelegatedResourceAccessService::class)->canAddPermissionsToRole($actor, $role, array_values($addedNames))) {
+            return 'Error: '.__('You can only grant resource access you hold.');
         }
 
         $role->syncPermissions($permissions);

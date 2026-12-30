@@ -19,7 +19,8 @@ it('issues, rotates and revokes a scoped key using the fleet settings flow', fun
         PermissionEnum::CanManageProjectSettings->value,
     ]);
     $role = Role::factory()->create(['name' => 'website-build']);
-    $this->actingAs($manager);
+    $manager->assignRole($role);
+    actAsBrowserUserForConfirmation($this, $manager);
 
     $calendar = '[role="dialog"] button[aria-haspopup="dialog"]:not([role="combobox"])';
     $secret = '[data-test="api-key-secret-value"]';
@@ -64,6 +65,7 @@ it('issues, rotates and revokes a scoped key using the fleet settings flow', fun
         ->assertPresent('input[placeholder*="2026"]:invalid')
         ->type('input[placeholder*="2026"]', $expiry->format($expiryFormat))
         ->click('[data-testid="api-key-create-submit"]');
+    confirmBrowserIdentity($browserPage);
     $browserPage->locator($secret)->waitFor();
     $page->assertPresent($secret)
         ->assertDisabled($done)
@@ -97,8 +99,10 @@ it('issues, rotates and revokes a scoped key using the fleet settings flow', fun
         ->assertSeeIn($panel, $deniedAction)
         ->keys($panel, 'Escape')
         ->assertMissing($panel)
-        ->click('[data-test="api-key-rotate"]')
-        ->assertPresent($secret)
+        ->click('[data-test="api-key-rotate"]');
+    confirmBrowserIdentity($browserPage);
+
+    $page->assertPresent($secret)
         ->assertDisabled($done)
         ->click($acknowledge)
         ->click($done)
@@ -108,8 +112,10 @@ it('issues, rotates and revokes a scoped key using the fleet settings flow', fun
 
     $page->click('[data-test="api-key-revoke"]')
         ->assertPresent('[role="alertdialog"]')
-        ->click('[data-test="confirm-destructive"]')
-        ->assertSee($revoked)
+        ->click('[data-test="confirm-destructive"]');
+    confirmBrowserIdentity($browserPage);
+
+    $page->assertSee($revoked)
         ->assertMissing('[data-test="api-key-rotate"]')
         ->assertMissing('[data-test="api-key-revoke"]')
         ->assertNoJavaScriptErrors();

@@ -4,21 +4,23 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Admin;
 
+use App\Database\StablePaginationScope;
 use App\Enums\PermissionEnum;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Concerns\AuthorizesWithPermissionTrait;
 use App\Http\Requests\Concerns\ValidatesListPerPageTrait;
 use App\Http\Requests\Concerns\ValidatesSearchQueryTrait;
 use App\Http\Resources\Admin\ActivityLogResource;
+use App\Models\Activity;
 use App\Models\User;
 use App\Services\Activity\ActivityLogPublicIdentifierService;
 use App\Services\Activity\FilterableActivityEventsService;
 use App\Services\Authorization\OrganisationScopeService;
+use App\Services\Exports\SafeCsvService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
-use Spatie\Activitylog\Models\Activity;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
@@ -62,6 +64,7 @@ class ActivityLogController extends Controller
         $users = $this->organisations->restrict(User::query(), $viewer)
             ->orderBy('first_name')
             ->orderBy('last_name')
+            ->tap(new StablePaginationScope)
             ->limit(100)
             ->get(['id', 'first_name', 'last_name', 'email'])
             ->map(fn (User $user): array => [
@@ -92,9 +95,9 @@ class ActivityLogController extends Controller
      * Chunks are keyed on the id, not an offset, so an activity logged while the export
      * streams can neither duplicate a row nor push one past the row limit.
      *
-     * Side effects: writes an `activity_exported` audit row before streaming starts
-     * (who, filters, format); `row_count` is filled when the stream finishes. `ignore_user_abort`
-     * keeps that update running if the client disconnects mid-download.
+     * Side effects: writes an `activity_exported` audit row before streaming starts (who, filters,
+     * format, row count), so a client disconnect cannot skip it. Audit rows are written once, so the
+     * export covers the rows that existed when it was requested, which the count describes.
      */
     public function export(Request $request): StreamedResponse
     {
@@ -109,41 +112,27 @@ class ActivityLogController extends Controller
 
         $filters = $this->resolvedFilters($request);
 
-        // Audit before the stream so a client disconnect cannot skip the activity_exported row.
-        // Row count is filled when the stream finishes (ignore_user_abort keeps that update running).
-        ignore_user_abort(true);
-        /** @var Activity $exportAudit */
-        $exportAudit = activity()
+        $activities = $this->filteredQuery($filters, $viewer)->where('id', '<=', (int) Activity::query()->max('id'));
+
+        activity()
             ->causedBy($viewer)
             ->event('activity_exported')
             ->withProperties([
                 'format' => $format,
                 'filters' => $filters,
-                'row_count' => null,
+                'row_count' => min((clone $activities)->count(), self::EXPORT_ROW_LIMIT),
             ])
             ->useLog('default')
             ->log('Activity log exported');
 
-        $activities = $this->filteredQuery($filters, $viewer)
-            ->limit(self::EXPORT_ROW_LIMIT)
-            ->lazyByIdDesc(200);
+        $activities = $activities->limit(self::EXPORT_ROW_LIMIT)->lazyByIdDesc(200);
         $stamp = now('UTC')->format('Y-m-d-His');
         $filename = "activity-logs-{$stamp}.{$format}";
 
-        $finishAudit = function (int $rowCount) use ($exportAudit, $format, $filters): void {
-            $exportAudit->properties = collect([
-                'format' => $format,
-                'filters' => $filters,
-                'row_count' => $rowCount,
-            ]);
-            $exportAudit->save();
-        };
-
         if ($format === 'json') {
-            return response()->streamDownload(function () use ($activities, $finishAudit): void {
+            return response()->streamDownload(function () use ($activities): void {
                 echo '[';
                 $isFirst = true;
-                $rowCount = 0;
 
                 foreach ($activities as $activity) {
                     /** @var Activity $activity */
@@ -152,29 +141,25 @@ class ActivityLogController extends Controller
                     }
 
                     $isFirst = false;
-                    $rowCount++;
                     echo json_encode($this->exportRow($activity), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
                 }
 
                 echo ']';
-                $finishAudit($rowCount);
             }, $filename, [
                 'Content-Type' => 'application/json; charset=UTF-8',
             ]);
         }
 
-        return response()->streamDownload(function () use ($activities, $finishAudit): void {
+        return response()->streamDownload(function () use ($activities): void {
             $output = fopen('php://output', 'w');
 
             if ($output === false) {
-                $finishAudit(0);
-
                 return;
             }
 
             // UTF-8 BOM for Excel
             fwrite($output, "\xEF\xBB\xBF");
-            fputcsv($output, [
+            SafeCsvService::writeRow($output, [
                 'id',
                 'created_at',
                 'log_name',
@@ -187,28 +172,24 @@ class ActivityLogController extends Controller
                 'properties',
             ]);
 
-            $rowCount = 0;
-
             foreach ($activities as $activity) {
                 /** @var Activity $activity */
                 $row = $this->exportRow($activity);
-                $rowCount++;
-                fputcsv($output, [
-                    $this->csvSafeCell($row['id']),
-                    $this->csvSafeCell($row['created_at']),
-                    $this->csvSafeCell($row['log_name']),
-                    $this->csvSafeCell($row['event']),
-                    $this->csvSafeCell($row['description']),
-                    $this->csvSafeCell($row['causer_id']),
-                    $this->csvSafeCell($row['causer_email']),
-                    $this->csvSafeCell($row['subject_type']),
-                    $this->csvSafeCell($row['subject_id']),
-                    $this->csvSafeCell($row['properties']),
+                SafeCsvService::writeRow($output, [
+                    $row['id'],
+                    $row['created_at'],
+                    $row['log_name'],
+                    $row['event'],
+                    $row['description'],
+                    $row['causer_id'],
+                    $row['causer_email'],
+                    $row['subject_type'],
+                    $row['subject_id'],
+                    $row['properties'],
                 ]);
             }
 
             fclose($output);
-            $finishAudit($rowCount);
         }, $filename, [
             'Content-Type' => 'text/csv; charset=UTF-8',
         ]);
@@ -341,25 +322,6 @@ class ActivityLogController extends Controller
             'subject_id' => $this->publicIdentifiers->for($subject),
             'properties' => json_encode($activity->properties?->toArray() ?? [], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?: '{}',
         ];
-    }
-
-    /**
-     * Neutralise Excel / LibreOffice CSV formula injection (=, +, -, @, tab, CR).
-     */
-    private function csvSafeCell(mixed $value): string
-    {
-        $string = match (true) {
-            $value === null => '',
-            is_string($value) => $value,
-            is_scalar($value) => (string) $value,
-            default => '',
-        };
-
-        if ($string !== '' && preg_match('/^[=+\-@\t\r]/', $string) === 1) {
-            return "'{$string}";
-        }
-
-        return $string;
     }
 
     /**

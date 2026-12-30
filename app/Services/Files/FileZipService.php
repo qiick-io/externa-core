@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services\Files;
 
 use App\Models\File;
+use Illuminate\Support\Facades\File as Filesystem;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use ZipArchive;
@@ -15,6 +16,9 @@ use ZipArchive;
  */
 class FileZipService
 {
+    /** One try for each folder below `storage/app` that another export can create first, and a last one. */
+    private const int DIRECTORY_ATTEMPTS = 3;
+
     /**
      * Absolute path where a user's async zip job should be written.
      */
@@ -36,9 +40,9 @@ class FileZipService
         $zipPath = $destinationPath ?? storage_path('app/tmp/files-'.Str::uuid().'.zip');
         $maxBytes ??= (int) config('files.zip_max_bytes', 104_857_600);
 
-        if (! is_dir(dirname($zipPath))) {
-            mkdir(dirname($zipPath), 0755, true);
-        }
+        // makeDirectory() fails when another export creates the folder or its parent first.
+        $directory = dirname($zipPath);
+        retry(self::DIRECTORY_ATTEMPTS, static fn (): bool => Filesystem::isDirectory($directory) || Filesystem::makeDirectory($directory, 0755, true));
 
         $zip = new ZipArchive;
         if ($zip->open($zipPath, ZipArchive::CREATE | ZipArchive::OVERWRITE) !== true) {
@@ -46,9 +50,11 @@ class FileZipService
         }
 
         $totalBytes = 0;
+        /** @var array<string, true> $usedNames */
+        $usedNames = [];
 
         foreach ($files as $file) {
-            $totalBytes = $this->addFileToZip($zip, $file, $file->name, $totalBytes, $maxBytes);
+            $totalBytes = $this->addFileToZip($zip, $file, $this->uniqueEntryName($usedNames, '', $file->name), $totalBytes, $maxBytes, $usedNames);
         }
 
         $zip->close();
@@ -57,9 +63,9 @@ class FileZipService
     }
 
     /**
-     * Delete zip files older than the configured TTL. Returns count removed.
+     * Delete zip files older than the configured TTL. Returns count removed, or found on a dry run.
      */
-    public function cleanupExpiredZips(): int
+    public function cleanupExpiredZips(bool $isDryRun = false): int
     {
         $ttlMinutes = (int) config('files.zip_ttl_minutes', 60);
         $cutoff = now()->subMinutes($ttlMinutes)->getTimestamp();
@@ -78,7 +84,7 @@ class FileZipService
                 continue;
             }
 
-            if (@unlink($zipPath)) {
+            if ($isDryRun || @unlink($zipPath)) {
                 $cleanedCount++;
             }
         }
@@ -89,20 +95,23 @@ class FileZipService
     /**
      * Add a file (or a folder recursively) and return the running byte total.
      *
+     * @param  array<string, true>  $usedNames  Entry names so far, folded for comparison
+     *
      * @throws \RuntimeException When the running total would exceed `$maxBytes`
      */
-    private function addFileToZip(ZipArchive $zip, File $file, string $entryName, int $totalBytes, int $maxBytes): int
+    private function addFileToZip(ZipArchive $zip, File $file, string $entryName, int $totalBytes, int $maxBytes, array &$usedNames): int
     {
         if ($file->isFolder()) {
             $zip->addEmptyDir($entryName);
 
-            foreach ($file->children as $child) {
+            foreach ($file->children()->get() as $child) {
                 $totalBytes = $this->addFileToZip(
                     $zip,
                     $child,
-                    $entryName.'/'.$child->name,
+                    $this->uniqueEntryName($usedNames, $entryName.'/', $child->name),
                     $totalBytes,
                     $maxBytes,
+                    $usedNames,
                 );
             }
 
@@ -126,5 +135,33 @@ class FileZipService
         $zip->addFromString($entryName, $contents);
 
         return $totalBytes + strlen($contents);
+    }
+
+    /**
+     * A second entry of the same name would replace the first, so it gets a number: `report (2).txt`.
+     * Names that differ only in case or Unicode form are the same file on Windows and macOS.
+     *
+     * @param  array<string, true>  $usedNames
+     */
+    private function uniqueEntryName(array &$usedNames, string $parent, string $name): string
+    {
+        $segment = SafeFileNameService::archiveSegment($name);
+        $extension = pathinfo($segment, PATHINFO_EXTENSION);
+        $extension = $extension === '' || $segment === '.'.$extension ? '' : '.'.$extension;
+        $base = $extension === '' ? $segment : substr($segment, 0, -strlen($extension));
+        $candidate = $segment;
+
+        for ($number = 2; isset($usedNames[$this->foldedName($parent.$candidate)]); $number++) {
+            $candidate = "{$base} ({$number}){$extension}";
+        }
+
+        $usedNames[$this->foldedName($parent.$candidate)] = true;
+
+        return $parent.$candidate;
+    }
+
+    private function foldedName(string $name): string
+    {
+        return mb_strtolower(Str::isAscii($name) ? $name : (\Normalizer::normalize($name) ?: $name));
     }
 }

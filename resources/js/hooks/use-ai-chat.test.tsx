@@ -356,6 +356,34 @@ describe('useAiChat', () => {
         expect(result.current.messages[2]?.content).toBe('Deleted.');
     });
 
+    it('keeps the paused turn available after identity confirmation is cancelled', async () => {
+        const calls = scriptStream((handlers) => {
+            if (calls.length > 1) {
+                throw new DOMException('Confirmation cancelled', 'AbortError');
+            }
+
+            handlers.onApprovalRequest?.([
+                { id: 'approval-1', tool: 'ManageUsers', arguments: {} },
+            ]);
+            handlers.onDone?.('');
+        });
+        const { result } = renderAiChat();
+
+        await typeAndSend(result, 'Update this user.');
+        const pausedTurn = result.current.messages[1];
+
+        await act(async () => {
+            await result.current.handleResolveApprovals(
+                pausedTurn?.id ?? '',
+                true,
+            );
+        });
+
+        expect(result.current.messages).toHaveLength(2);
+        expect(result.current.messages[1]).toEqual(pausedTurn);
+        expect(result.current.isStreaming).toBe(false);
+    });
+
     it('regenerates a stored answer after truncating the server copy', async () => {
         const calls = scriptStream((handlers) =>
             handlers.onDone?.('Better answer'),

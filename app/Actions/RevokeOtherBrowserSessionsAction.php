@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Actions;
 
 use App\Models\User;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 /**
@@ -14,13 +13,11 @@ use Illuminate\Support\Str;
  */
 final class RevokeOtherBrowserSessionsAction
 {
+    public function __construct(private readonly DeleteBrowserSessionsAction $deleteSessions) {}
+
     public function execute(User $user, string $currentSessionId): void
     {
-        DB::connection(config('session.connection'))
-            ->table((string) config('session.table'))
-            ->where('user_id', $user->getKey())
-            ->where('id', '!=', $currentSessionId)
-            ->delete();
+        $this->deleteSessions->execute($user, $currentSessionId);
 
         $user->setRememberToken(Str::random(60));
         $user->save();

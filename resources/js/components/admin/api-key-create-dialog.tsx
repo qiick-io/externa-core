@@ -1,8 +1,9 @@
+import { FormValidationFocus } from '@/hooks/use-focus-first-invalid';
 import { useForm } from '@inertiajs/react';
 import { KeyRound } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Combobox } from '@/components/admin/combobox';
+import { UserMultiSelect } from '@/components/admin/user-multi-select';
 import { ApiKeyEffectiveAccessPreview } from '@/components/api-keys/api-key-effective-access';
 import {
     ApiKeyForm,
@@ -30,15 +31,19 @@ import { Input } from '@/components/ui/input';
 import { useReturnFocus } from '@/hooks/use-return-focus';
 import type { ApiKeyScopeAction } from '@/lib/api-key-scopes';
 import apiKeys from '@/routes/api-keys';
+import type { AdminUserRow } from '@/types/admin';
 
 const FORM_ID = 'api-key-create-form';
+const READER_ROLE = 'reader';
 const SCOPE_RESOURCES = ['collections', 'files'] as const;
 const SCOPE_ACTIONS: readonly ApiKeyScopeAction[] = ['read', 'write'];
 
 type ApiKeyCreateDialogProps = {
     roles: { id: number; name: string }[];
-    owners: { id: number; name: string; email: string }[];
-    currentUserId: number | null;
+    defaultOwner: Pick<
+        AdminUserRow,
+        'id' | 'first_name' | 'last_name' | 'email'
+    > | null;
     grantableScopes: string[];
     expiryDays: { default: number; maximum: number };
     timeZone: string;
@@ -48,14 +53,14 @@ type ApiKeyCreateDialogProps = {
 /** Issue a key through the shared form and Externa's role, owner and collection perimeter. */
 export function ApiKeyCreateDialog({
     roles,
-    owners,
-    currentUserId,
+    defaultOwner,
     grantableScopes,
     expiryDays,
     timeZone,
     onClose,
 }: ApiKeyCreateDialogProps) {
     const { t } = useTranslation();
+
     const returnFocus = useReturnFocus();
     const hasIssuedKey = useRef(false);
     const [expiry] = useState(() =>
@@ -65,8 +70,9 @@ export function ApiKeyCreateDialog({
             maximumDays: expiryDays.maximum,
         }),
     );
-    const defaultOwner =
-        owners.find(({ id }) => id === currentUserId) ?? owners[0];
+    // Roles are sorted by name, so the first one is usually "admin". Only the read-only role is
+    // safe to preselect; without it the person has to choose.
+    const leastPrivilegedRole = roles.find(({ name }) => name === READER_ROLE);
     const form = useForm<
         ApiKeyFormValues & {
             role_id: string;
@@ -79,7 +85,7 @@ export function ApiKeyCreateDialog({
         expires_at: expiry.initialValue,
         ip_allowlist: '',
         rate_limit_per_minute: '',
-        role_id: roles[0] ? String(roles[0].id) : '',
+        role_id: leastPrivilegedRole ? String(leastPrivilegedRole.id) : '',
         owner_id: defaultOwner ? String(defaultOwner.id) : '',
         collection_slugs: '',
     });
@@ -104,6 +110,7 @@ export function ApiKeyCreateDialog({
     const resources = SCOPE_RESOURCES.map((resource) => ({
         resource,
         label: t(`settings.apiKeys.resources.${resource}`),
+        description: t(`settings.apiKeys.resourceDescriptions.${resource}`),
         availableActions: SCOPE_ACTIONS.filter((action) =>
             grantableScopes.includes(`${resource}:${action}`),
         ),
@@ -241,9 +248,11 @@ export function ApiKeyCreateDialog({
                                                 {collectionError}
                                             </FieldError>
                                         </Field>
-                                        <ApiKeyEffectiveAccessPreview
-                                            url={`${apiKeys.effectiveAccess.url()}?${previewQuery}`}
-                                        />
+                                        {form.data.role_id !== '' && (
+                                            <ApiKeyEffectiveAccessPreview
+                                                url={`${apiKeys.effectiveAccess.url()}?${previewQuery}`}
+                                            />
+                                        )}
                                     </>
                                 }
                                 expiry={{
@@ -262,6 +271,11 @@ export function ApiKeyCreateDialog({
                                     error: form.errors.role_id,
                                 }}
                             >
+                                <FormValidationFocus
+                                    errors={form.errors}
+                                    isProcessing={form.processing}
+                                    summary={t('a11y.fixHighlightedFields')}
+                                />
                                 <Field
                                     data-invalid={
                                         Boolean(ownerError) || undefined
@@ -270,24 +284,28 @@ export function ApiKeyCreateDialog({
                                     <FieldLabel htmlFor="api-key-owner">
                                         {t('settings.apiKeys.owner')}
                                     </FieldLabel>
-                                    <Combobox
+                                    <UserMultiSelect
                                         id="api-key-owner"
-                                        name="owner_id"
-                                        required
-                                        value={form.data.owner_id}
-                                        options={owners.map((owner) => ({
-                                            value: String(owner.id),
-                                            label: t(
-                                                'settings.apiKeys.ownerOption',
-                                                {
-                                                    name: owner.name,
-                                                    email: owner.email,
-                                                },
-                                            ),
-                                        }))}
+                                        multiple={false}
+                                        shouldCloseOnSelect
+                                        fetchUrl={apiKeys.owners.url()}
+                                        placeholder={t('picker.placeholder')}
+                                        aria-label={t('settings.apiKeys.owner')}
+                                        aria-required
+                                        value={
+                                            form.data.owner_id
+                                                ? [Number(form.data.owner_id)]
+                                                : []
+                                        }
+                                        initialUsers={
+                                            defaultOwner ? [defaultOwner] : []
+                                        }
                                         disabled={form.processing}
-                                        onValueChange={(value) =>
-                                            form.setData('owner_id', value)
+                                        onChange={([ownerId]) =>
+                                            form.setData(
+                                                'owner_id',
+                                                ownerId ? String(ownerId) : '',
+                                            )
                                         }
                                         aria-invalid={Boolean(ownerError)}
                                         aria-describedby={
