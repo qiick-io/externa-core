@@ -1,6 +1,6 @@
 ## Externa Core `vX.Y.Z`
 
-<!-- Fill before publishing. Keep sections even if empty with "None." -->
+_Fill before publishing. Keep sections even if empty with "None."_
 
 ### Highlights
 
