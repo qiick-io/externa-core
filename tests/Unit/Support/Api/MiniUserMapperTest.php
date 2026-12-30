@@ -2,6 +2,7 @@
 
 use App\Models\User;
 use App\Services\Api\MiniUserMapperService;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\Request;
 
 test('mini user mapper returns null for missing user', function () {
@@ -16,6 +17,7 @@ test('mini user mapper maps id public_id name and hides the email from a caller 
     ]);
     $user->id = 42;
     $user->public_id = '018f3a6c-0000-7000-8000-000000000042';
+    $user->setRelation('organisations', new Collection);
 
     expect(app(MiniUserMapperService::class)->toArray($user, new Request))->toBe([
         'id' => 42,
@@ -33,6 +35,7 @@ test('mini user mapper falls back to the id, never the hidden email, when name e
     ]);
     $withEmail->id = 7;
     $withEmail->public_id = '018f3a6c-0000-7000-8000-000000000007';
+    $withEmail->setRelation('organisations', new Collection);
 
     expect(app(MiniUserMapperService::class)->toArray($withEmail, new Request))->toBe([
         'id' => 7,
@@ -48,6 +51,7 @@ test('mini user mapper falls back to the id, never the hidden email, when name e
     ]);
     $bare->id = 9;
     $bare->public_id = '018f3a6c-0000-7000-8000-000000000009';
+    $bare->setRelation('organisations', new Collection);
 
     expect(app(MiniUserMapperService::class)->toArray($bare, new Request))->toBe([
         'id' => 9,

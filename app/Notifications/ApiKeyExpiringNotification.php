@@ -27,6 +27,12 @@ class ApiKeyExpiringNotification extends Notification implements ShouldQueue
         public readonly ApiKey $apiKey,
     ) {}
 
+    /** The worker loads the key again: a notice still in the queue is dropped once the key is revoked, also by an erasure. */
+    public function shouldSend(object $notifiable, string $channel): bool
+    {
+        return $this->apiKey->revoked_at === null;
+    }
+
     /**
      * @return list<string>
      */

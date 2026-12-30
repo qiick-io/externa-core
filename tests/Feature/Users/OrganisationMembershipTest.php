@@ -6,6 +6,7 @@ use App\Models\Activity;
 use App\Models\Organisation;
 use App\Models\User;
 use App\Services\Authorization\OrganisationScopeService;
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -40,6 +41,32 @@ test('a new user joins the current organisation, and one without a membership co
         ->and($accepts($foreign, $sibling->id))->toBeTrue()
         ->and($accepts($local, $sibling->id))->toBeFalse()
         ->and($foreign->fresh()->load('organisations')->toArray())->not->toHaveKey('organisations');
+});
+
+test('the oldest of two memberships decides, for the user and for every list', function (): void {
+    $scope = app(OrganisationScopeService::class);
+    $sibling = Organisation::query()->forceCreate(['name' => 'Second']);
+    $joinedDefaultFirst = User::factory()->create();
+    $joinedDefaultFirst->organisations()->attach($sibling->id);
+    $joinedSiblingFirst = createUserInOrganisation($sibling->id);
+    $joinedSiblingFirst->organisations()->attach(Organisation::DEFAULT_ID);
+
+    foreach ([[$joinedDefaultFirst, Organisation::DEFAULT_ID], [$joinedSiblingFirst, $sibling->id]] as [$user, $organisation]) {
+        expect($scope->organisation($user->fresh()))->toBe($organisation)
+            ->and($scope->restrict(User::query(), $user->fresh())->pluck('id')->all())->toBe([$user->id]);
+    }
+});
+
+test('a signed-in request reads the membership of the user once', function (): void {
+    $user = User::factory()->create()->fresh();
+    $queries = [];
+    DB::listen(function (QueryExecuted $query) use (&$queries): void {
+        $queries[] = $query->sql;
+    });
+
+    $this->withoutVite()->actingAs($user)->get(route('profile.edit'))->assertOk();
+
+    expect(array_filter($queries, fn (string $sql): bool => str_contains($sql, 'organisation_user')))->toHaveCount(1);
 });
 
 test('the log entries of a deleted user stay in the organisation of the user', function (): void {

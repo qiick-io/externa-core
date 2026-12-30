@@ -157,9 +157,7 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
         return $this->getConnection()->transaction(function () use ($query, $attributes): bool {
             $isRefreshed = parent::insertAndSetId($query, $attributes);
 
-            if (app(UserRelationColumnService::class)->hasMembershipTable()) {
-                $this->organisations()->attach(app(TeamContextContract::class)->currentId() ?? Organisation::DEFAULT_ID);
-            }
+            $this->organisations()->attach(app(TeamContextContract::class)->currentId() ?? Organisation::DEFAULT_ID);
 
             return $isRefreshed;
         });

@@ -15,6 +15,7 @@ use App\Models\User;
 use App\Services\Authorization\EffectivePermissionResolverService;
 use App\Services\Authorization\OrganisationScopeService;
 use Illuminate\Database\Eloquent\Collection as ModelCollection;
+use Illuminate\Support\Facades\Schema;
 
 /** Finds the key-role permissions that depended on the released Spatie-only owner fallback. */
 final readonly class LegacyApiKeyCollectionGrantsService
@@ -34,7 +35,11 @@ final readonly class LegacyApiKeyCollectionGrantsService
         }
 
         $organisation = $key->getRawOriginal('organisation_id') ?? Organisation::DEFAULT_ID;
-        if ($organisation !== app(OrganisationScopeService::class)->organisation($owner)
+        // The upgrade report runs before the migrations, when only the default organisation exists.
+        $ownerOrganisation = Schema::hasTable('organisation_user')
+            ? app(OrganisationScopeService::class)->organisation($owner)
+            : Organisation::DEFAULT_ID;
+        if ($organisation !== $ownerOrganisation
             || $organisation !== ($key->role->getRawOriginal('organisation_id') ?? Organisation::DEFAULT_ID)) {
             return new ModelCollection;
         }

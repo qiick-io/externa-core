@@ -7,7 +7,6 @@ namespace App\Services\Authorization;
 use App\Models\Activity;
 use App\Models\Organisation;
 use App\Models\User;
-use App\Services\Api\UserRelationColumnService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
@@ -23,24 +22,21 @@ final class OrganisationScopeService implements OrganisationResolverContract
     public function __construct(private readonly EffectivePermissionResolverService $permissions) {}
 
     /**
-     * A user without a membership belongs to the default organisation: an older release can still
-     * create users while the upgrade runs.
+     * The oldest membership counts, and the user model keeps it for the rest of the request. A user
+     * without a membership belongs to the default organisation: an older release can still create
+     * users while the upgrade runs.
      *
-     * shortcut: one organisation per user, until members can switch between organisations.
+     * shortcut: the oldest membership, use the selected one when members can switch organisation.
      */
     public function organisation(User $user): string
     {
-        if (! app(UserRelationColumnService::class)->hasMembershipTable()) {
-            return Organisation::DEFAULT_ID;
-        }
-
         $user->loadMissing('organisations');
 
         return $user->organisations->first()->id ?? Organisation::DEFAULT_ID;
     }
 
     /**
-     * Limit a query on the users table to one organisation, with the same default as organisation().
+     * Limit a query on the users table to one organisation, by the same rule as organisation().
      *
      * @param  Builder<User>|QueryBuilder  $users
      */
@@ -49,7 +45,10 @@ final class OrganisationScopeService implements OrganisationResolverContract
         $users->where(function (Builder|QueryBuilder $boundary) use ($organisation): void {
             $boundary->whereExists(fn (QueryBuilder $membership) => $membership->from('organisation_user')
                 ->whereColumn('organisation_user.user_id', 'users.id')
-                ->where('organisation_user.organisation_id', $organisation));
+                ->where('organisation_user.organisation_id', $organisation)
+                ->whereNotExists(fn (QueryBuilder $older) => $older->from('organisation_user', 'older_membership')
+                    ->whereColumn('older_membership.user_id', 'organisation_user.user_id')
+                    ->whereColumn('older_membership.id', '<', 'organisation_user.id')));
 
             if ($organisation === Organisation::DEFAULT_ID) {
                 $boundary->orWhereNotExists(fn (QueryBuilder $membership) => $membership->from('organisation_user')
