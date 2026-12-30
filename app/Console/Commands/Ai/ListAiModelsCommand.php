@@ -14,7 +14,10 @@ use Illuminate\Console\Command;
  */
 class ListAiModelsCommand extends Command
 {
-    protected $signature = 'ai:models';
+    protected $signature = 'externa:list-ai-models';
+
+    /** The released name, kept until 2.0 so cron entries and scripts keep working. */
+    protected $aliases = ['ai:models'];
 
     protected $description = 'List the AI model catalog and the configured models with their status';
 

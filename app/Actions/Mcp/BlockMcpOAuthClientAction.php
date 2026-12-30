@@ -37,7 +37,7 @@ final class BlockMcpOAuthClientAction
                 ->causedBy($actor)
                 ->event('oauth_client_blocked')
                 ->withProperties([
-                    'oauth_client_id' => (string) $client->getKey(),
+                    'client_id' => (string) $client->getKey(),
                     'name' => $client->name,
                 ])
                 ->log('MCP OAuth client blocked');

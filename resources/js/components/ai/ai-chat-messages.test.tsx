@@ -341,10 +341,9 @@ describe('AiChatMessages', () => {
             screen.getByRole('button', { name: /ai.sources.used/ }),
         );
 
-        expect(screen.getByRole('link', { name: 'Doc' })).toHaveAttribute(
-            'href',
-            'https://example.test/doc',
-        );
+        expect(
+            screen.getByRole('link', { name: 'Doc (a11y.opensInNewTab)' }),
+        ).toHaveAttribute('href', 'https://example.test/doc');
         expect(
             screen.getByRole('button', { name: /ai.usage.trigger/ }),
         ).toHaveTextContent('25%');

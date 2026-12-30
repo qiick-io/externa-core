@@ -1,5 +1,12 @@
 import { Head, Link } from '@inertiajs/react';
-import { Download, FolderOpen, Plus, Rows3, Trash2 } from 'lucide-react';
+import {
+    Download,
+    FolderOpen,
+    Plus,
+    RotateCcw,
+    Rows3,
+    Trash2,
+} from 'lucide-react';
 import { useMemo, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import FieldController from '@/actions/App/Http/Controllers/Collections/FieldController';
@@ -369,65 +376,62 @@ export default function ItemsIndex({
                         }}
                         selectedCount={selected.length}
                         onClearSelection={() => setSelected([])}
-                        bulkActions={
-                            <>
-                                <AskAiButton
-                                    mode="toolbar"
-                                    prompt={seedItemsBulkPrompt(
-                                        {
-                                            id: collection.id,
-                                            name: collection.name,
-                                        },
-                                        selectedRows.map((row) => ({
-                                            id: row.id,
-                                            label: itemLabel(row),
-                                        })),
-                                    )}
-                                />
-                                {!isTrashed &&
-                                    can(
-                                        PermissionEnum.CanDeleteCollections,
-                                    ) && (
-                                        <Button
-                                            type="button"
-                                            variant="destructive-outline"
-                                            onClick={() =>
-                                                setPendingBulkAction('delete')
-                                            }
-                                        >
-                                            {t('common.delete')}
-                                        </Button>
-                                    )}
-                                {isTrashed &&
-                                    can(
-                                        PermissionEnum.CanRestoreCollections,
-                                    ) && (
-                                        <Button
-                                            type="button"
-                                            variant="outline"
-                                            onClick={() => bulk('restore')}
-                                        >
-                                            {t('common.restore')}
-                                        </Button>
-                                    )}
-                                {isTrashed &&
-                                    can(
-                                        PermissionEnum.CanForceDeleteCollections,
-                                    ) && (
-                                        <Button
-                                            type="button"
-                                            variant="destructive-outline"
-                                            onClick={() =>
-                                                setPendingBulkAction(
-                                                    'force_delete',
-                                                )
-                                            }
-                                        >
-                                            {t('common.deletePermanently')}
-                                        </Button>
-                                    )}
-                            </>
+                        bulkAiAction={
+                            <AskAiButton
+                                mode="toolbar"
+                                prompt={seedItemsBulkPrompt(
+                                    {
+                                        id: collection.id,
+                                        name: collection.name,
+                                    },
+                                    selectedRows.map((row) => ({
+                                        id: row.id,
+                                        label: itemLabel(row),
+                                    })),
+                                )}
+                            />
                         }
+                        bulkActions={[
+                            ...(!isTrashed &&
+                            can(PermissionEnum.CanDeleteCollections)
+                                ? [
+                                      {
+                                          id: 'delete',
+                                          label: t('common.delete'),
+                                          icon: Trash2,
+                                          onSelect: () =>
+                                              setPendingBulkAction('delete'),
+                                          isDestructive: true,
+                                      },
+                                  ]
+                                : []),
+                            ...(isTrashed &&
+                            can(PermissionEnum.CanRestoreCollections)
+                                ? [
+                                      {
+                                          id: 'restore',
+                                          label: t('common.restore'),
+                                          icon: RotateCcw,
+                                          onSelect: () => bulk('restore'),
+                                      },
+                                  ]
+                                : []),
+                            ...(isTrashed &&
+                            can(PermissionEnum.CanForceDeleteCollections)
+                                ? [
+                                      {
+                                          id: 'force-delete',
+                                          label: t('common.deletePermanently'),
+                                          icon: Trash2,
+                                          onSelect: () =>
+                                              setPendingBulkAction(
+                                                  'force_delete',
+                                              ),
+                                          isDestructive: true,
+                                      },
+                                  ]
+                                : []),
+                        ]}
                         viewMenu={
                             hasSelection ? undefined : (
                                 <ItemsLayoutControls

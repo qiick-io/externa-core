@@ -8,13 +8,13 @@ use App\Services\Users\UserPublicIdBackfillService;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Schema;
 
-test('users:backfill-public-id dry-run reports zero when every user has a public_id', function (): void {
+test('externa:backfill-user-public-id dry-run reports zero when every user has a public_id', function (): void {
     expect(app(UserPublicIdBackfillService::class)->missingCount())->toBe(0);
-    expect(Artisan::call('users:backfill-public-id', ['--dry-run' => true]))->toBe(0);
+    expect(Artisan::call('externa:backfill-user-public-id', ['--dry-run' => true]))->toBe(0);
     expect(Artisan::output())->toContain('[dry-run] users missing public_id: 0');
 });
 
-test('users:backfill-public-id dry-run counts every user when the column is missing', function (): void {
+test('externa:backfill-user-public-id dry-run counts every user when the column is missing', function (): void {
     User::factory()->count(3)->create();
 
     Schema::table('users', function ($table): void {
@@ -31,7 +31,7 @@ test('users:backfill-public-id dry-run counts every user when the column is miss
     $expected = (int) User::query()->count();
 
     expect(app(UserPublicIdBackfillService::class)->missingCount())->toBe($expected);
-    expect(Artisan::call('users:backfill-public-id', ['--dry-run' => true]))->toBe(0);
+    expect(Artisan::call('externa:backfill-user-public-id', ['--dry-run' => true]))->toBe(0);
     expect(Artisan::output())->toContain("[dry-run] users missing public_id: {$expected}");
 
     /** @var object{up(): void} $migration */

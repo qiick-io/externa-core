@@ -28,7 +28,7 @@ class HandleAppearance
 
         View::share(
             'appearance',
-            is_string($cookie) && $cookie !== ''
+            in_array($cookie, ['light', 'dark', 'system'], true)
                 ? $cookie
                 : $projectAppearance['defaultAppearance'],
         );

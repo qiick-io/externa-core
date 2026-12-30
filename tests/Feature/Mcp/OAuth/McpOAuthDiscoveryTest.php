@@ -3,8 +3,10 @@
 declare(strict_types=1);
 
 use App\Models\OAuthBlockedRedirectHost;
+use App\Models\User;
 use Laravel\Mcp\Facades\Mcp;
 use Laravel\Passport\Client;
+use Laravel\Passport\Passport;
 use Tests\Support\McpOAuthTestHelpers as OAuth;
 
 /**
@@ -13,6 +15,8 @@ use Tests\Support\McpOAuthTestHelpers as OAuth;
  * on the wire); registration adds governance the package cannot express.
  */
 beforeEach(function (): void {
+    // Client registration opens with the first account of the install.
+    User::factory()->create();
     OAuth::enableOAuth();
 });
 
@@ -29,10 +33,10 @@ it('publishes the protected resource metadata of /mcp (RFC 9728) via laravel/mcp
     'root' => '/.well-known/oauth-protected-resource',
 ]);
 
-it('publishes the authorization server metadata (RFC 8414) with mcp:use', function (): void {
+it('publishes the authorization server metadata (RFC 8414) with mcp:use', function (string $metadataPath): void {
     $origin = rtrim(url('/'), '/');
 
-    $this->getJson('/.well-known/oauth-authorization-server')->assertOk()->assertJson([
+    $this->getJson($metadataPath)->assertOk()->assertJsonPath('authorization_response_iss_parameter_supported', true)->assertJson([
         'issuer' => $origin,
         'authorization_endpoint' => $origin.'/oauth/authorize',
         'token_endpoint' => $origin.'/oauth/token',
@@ -42,7 +46,10 @@ it('publishes the authorization server metadata (RFC 8414) with mcp:use', functi
         'grant_types_supported' => ['authorization_code', 'refresh_token'],
         'code_challenge_methods_supported' => ['S256'],
     ]);
-});
+})->with([
+    'root' => '/.well-known/oauth-authorization-server',
+    'path-inserted' => '/.well-known/oauth-authorization-server/mcp',
+]);
 
 it('points an unauthenticated MCP request at the metadata it can then fetch', function (): void {
     $challenge = (string) $this->postJson('/mcp', [], ['Accept' => 'application/json, text/event-stream'])
@@ -133,4 +140,27 @@ it('refuses registration for a blocked redirect host', function (): void {
         'client_name' => 'Claude',
         'redirect_uris' => [OAuth::REDIRECT_URI],
     ])->assertStatus(400)->assertJsonPath('error', 'invalid_redirect_uri');
+});
+
+it('answers OAuth and MCP clients in JSON when they send no Accept header', function (): void {
+    $this->post('/mcp')->assertUnauthorized()->assertJsonPath('message', 'MCP authentication required.');
+
+    foreach (range(1, 11) as $attempt) {
+        $registration = $this->post('/oauth/register');
+    }
+
+    $registration->assertTooManyRequests()->assertJsonStructure(['message']);
+});
+
+it('does not tell visitors how the server signs tokens', function (): void {
+    config()->set('passport.private_key');
+    config()->set('passport.public_key');
+    $keyPath = Passport::$keyPath;
+    Passport::loadKeysFrom(sys_get_temp_dir().'/no-passport-keys');
+    $answer = $this->get('/.well-known/oauth-authorization-server');
+    Passport::$keyPath = $keyPath;
+
+    $answer->assertStatus(503)->assertJsonPath('error', 'temporarily_unavailable');
+
+    expect($answer->getContent())->not->toContain('passport')->not->toContain('PASSPORT');
 });

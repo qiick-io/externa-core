@@ -1,4 +1,5 @@
 [
+    "app_name",
     "name",
     "description",
     "url",
@@ -8,6 +9,7 @@
     "fallback_content_locales",
     "sidebar_modules",
     "password_policy",
+    "breach_check",
     "login_max_attempts",
     "registration_enabled",
     "default_user_role",
@@ -20,6 +22,9 @@
     "report_issue_url",
     "report_bug_url",
     "report_error_url",
+    "activity_keep_latest",
+    "activity_retention_days",
+    "activity_max_rows",
     "webhook_url",
     "webhook_secret",
     "notifier_slack_webhook_url",

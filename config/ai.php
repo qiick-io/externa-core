@@ -97,9 +97,9 @@ return [
     ],
 
     'mcp' => [
-        'enabled' => (bool) env('AI_MCP_ENABLED', false),
+        'enabled' => (bool) env('AI_MCP_ENABLED', true),
         // When false, write/mutating MCP tools are not registered (even if AI_WRITE_TOOLS is on).
-        // On by default (#766): an `mcp:write` key is the user's consent to MCP writes.
+        // On by default (#766): a resource write scope is the user's consent to MCP writes.
         'write_enabled' => (bool) env('AI_MCP_WRITE_ENABLED', true),
         // Stricter opt-in: park every MCP write for in-app approval, not only destructive ones.
         // For installs whose keys drive headless agents, where no MCP client asks before a call.
@@ -109,10 +109,9 @@ return [
         'auth_failures_per_minute' => (int) env('AI_MCP_AUTH_FAILURES_PER_MINUTE', 20),
         // OAuth for remote MCP clients (#802): externa as its own authorization server, so a
         // connector registers itself (RFC 7591) and a user grants it narrow, revocable access on
-        // a consent screen instead of pasting an API key. Off by default: until it is on, every
-        // OAuth and discovery route answers 404 and `/mcp` accepts API keys only, as before.
+        // a consent screen. The project integrations setting controls OAuth at request time.
         'oauth' => [
-            'enabled' => (bool) env('AI_MCP_OAUTH_ENABLED', false),
+            'enabled' => (bool) env('AI_MCP_OAUTH_ENABLED', true),
             'access_token_ttl_minutes' => (int) env('AI_MCP_OAUTH_ACCESS_TOKEN_TTL_MINUTES', 60),
             'refresh_token_ttl_days' => (int) env('AI_MCP_OAUTH_REFRESH_TOKEN_TTL_DAYS', 30),
             // Unauthenticated client registrations per IP (IPv6: /64) per minute.
@@ -138,7 +137,7 @@ return [
     | emptying the trash, rolling back an AI turn, and every change to users,
     | roles or groups) are off by default (AI_TOOLS_DESTRUCTIVE_ENABLED) and,
     | once on, approved one call at a time. In-app writes ask the user first;
-    | MCP writes run for an `mcp:write` key unless ai.mcp.write_requires_approval
+    | MCP writes run for a resource write scope unless ai.mcp.write_requires_approval
     | is on, and destructive MCP calls always wait for approval (PendingToolCall).
     |
     */

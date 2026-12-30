@@ -102,6 +102,7 @@ export function AiAssistantPanel() {
         <>
             <Drawer open={open} onOpenChange={setOpen} direction="right">
                 <DrawerContent
+                    showCloseButton={false}
                     onOpenAutoFocus={(event) => {
                         // Land in the composer (⌘J then type), never on the header button;
                         // offline (composer disabled) focus stays on the panel itself.

@@ -15,7 +15,6 @@ namespace App\Enums;
  *
  * - `collections`: the public collections and items API (REST, GraphQL) and the MCP item tools;
  * - `files`: the public files API, file fields expanded in item payloads and the MCP file tools;
- * - `mcp`: the MCP endpoint itself, `read` for the read tools and `write` for the write tools.
  */
 enum ApiKeyScopeEnum: string
 {
@@ -23,8 +22,11 @@ enum ApiKeyScopeEnum: string
     case CollectionsWrite = 'collections:write';
     case FilesRead = 'files:read';
     case FilesWrite = 'files:write';
-    case McpRead = 'mcp:read';
-    case McpWrite = 'mcp:write';
+
+    // Frozen migrations and issued 1.x keys can still contain these historical values.
+    public const string LEGACY_MCP_READ = 'mcp:read';
+
+    public const string LEGACY_MCP_WRITE = 'mcp:write';
 
     public const string PATTERN = '/^[a-z][a-z0-9-]*:(read|write)$/D';
 
@@ -92,7 +94,6 @@ enum ApiKeyScopeEnum: string
             self::CollectionsWrite => [PermissionEnum::CanShowCollections, PermissionEnum::CanEditCollections],
             self::FilesRead => [PermissionEnum::CanShowFiles],
             self::FilesWrite => [PermissionEnum::CanShowFiles, PermissionEnum::CanEditFiles],
-            self::McpRead, self::McpWrite => [PermissionEnum::CanUseAi],
         };
     }
 
@@ -112,6 +113,10 @@ enum ApiKeyScopeEnum: string
         $parsedScopes = [];
 
         foreach ($storedScopes as $storedScope) {
+            if (in_array($storedScope, [self::LEGACY_MCP_READ, self::LEGACY_MCP_WRITE], true)) {
+                continue;
+            }
+
             $scope = is_string($storedScope) ? self::tryFrom($storedScope) : null;
 
             if ($scope === null) {

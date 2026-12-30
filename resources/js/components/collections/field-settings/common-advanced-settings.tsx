@@ -2,7 +2,13 @@ import { useTranslation } from 'react-i18next';
 import { SettingCheckbox } from '@/components/collections/field-settings/settings-layout';
 import { Field, FieldDescription, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
-import { NativeSelect } from '@/components/ui/native-select';
+import {
+    Select,
+    SelectContent,
+    SelectItem,
+    SelectTrigger,
+    SelectValue,
+} from '@/components/ui/select';
 import { isLayoutGroupType } from '@/lib/collection-field-groups';
 import {
     supportsDefaultValue,
@@ -44,24 +50,30 @@ export function CommonAdvancedSettings({
                     <FieldDescription>
                         {t('collections.fieldSettings.common.fieldWidthHint')}
                     </FieldDescription>
-                    <NativeSelect
-                        id="field_layout_width"
+                    <Select
                         value={settings.layoutWidth}
-                        onChange={(event) =>
+                        onValueChange={(value) =>
                             onChange((current) => ({
                                 ...current,
-                                layoutWidth: event.target
-                                    .value as typeof current.layoutWidth,
+                                layoutWidth:
+                                    value as typeof current.layoutWidth,
                             }))
                         }
-                        className="w-full"
                     >
-                        {FIELD_LAYOUT_WIDTH_OPTIONS.map((width) => (
-                            <option key={width} value={width}>
-                                {fieldLayoutWidthLabel(width, t)}
-                            </option>
-                        ))}
-                    </NativeSelect>
+                        <SelectTrigger
+                            id="field_layout_width"
+                            className="w-full"
+                        >
+                            <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                            {FIELD_LAYOUT_WIDTH_OPTIONS.map((width) => (
+                                <SelectItem key={width} value={width}>
+                                    {fieldLayoutWidthLabel(width, t)}
+                                </SelectItem>
+                            ))}
+                        </SelectContent>
+                    </Select>
                 </Field>
             )}
             {!isGroup && (

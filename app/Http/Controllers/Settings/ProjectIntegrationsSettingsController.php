@@ -5,14 +5,16 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Settings;
 
 use App\Actions\Deploy\TriggerDeployHooksAction;
+use App\Actions\UpdateProjectIntegrationsAction;
 use App\Http\Controllers\Controller;
 use App\Http\Controllers\Settings\Concerns\LogsProjectSettingsUpdateTrait;
 use App\Http\Requests\Settings\TriggerDeployHooksRequest;
 use App\Http\Requests\Settings\UpdateProjectIntegrationsSettingsRequest;
 use App\Services\Deploy\DeployHookDispatcherService;
 use App\Services\Deploy\DeployHookStatusService;
+use App\Services\Mcp\McpOAuthServerService;
+use App\Services\Mcp\McpOAuthSettingsService;
 use App\Services\Settings\ProjectSettingsService;
-use App\Services\Settings\SettingsRepositoryService;
 use App\Services\Webhooks\OutboundWebhookCatalogService;
 use App\Services\Webhooks\OutboundWebhookDeliveryLogService;
 use Illuminate\Http\RedirectResponse;
@@ -30,7 +32,6 @@ class ProjectIntegrationsSettingsController extends Controller
 
     public function __construct(
         private readonly ProjectSettingsService $projectSettings,
-        private readonly SettingsRepositoryService $settings,
     ) {}
 
     /**
@@ -39,6 +40,8 @@ class ProjectIntegrationsSettingsController extends Controller
     public function edit(
         OutboundWebhookDeliveryLogService $deliveryLog,
         DeployHookStatusService $deployStatus,
+        McpOAuthServerService $oauthServer,
+        McpOAuthSettingsService $oauthSettings,
     ): Response {
         return Inertia::render('settings/project/integrations', [
             'project' => $this->projectSettings->forEditOnly([
@@ -54,21 +57,22 @@ class ProjectIntegrationsSettingsController extends Controller
             'webhookEvents' => OutboundWebhookCatalogService::all(),
             'webhookDeliveries' => $deliveryLog->summary(),
             'deployLastRun' => $deployStatus->lastRun(),
+            'mcpOAuth' => [
+                'isEnabled' => $oauthSettings->isEnabled(),
+                'hasValidIssuer' => $oauthServer->hasValidIssuer(),
+                'url' => $oauthServer->resourceIdentifier(),
+            ],
         ]);
     }
 
     /**
      * Persist integrations settings.
      */
-    public function update(UpdateProjectIntegrationsSettingsRequest $request): RedirectResponse
+    public function update(UpdateProjectIntegrationsSettingsRequest $request, UpdateProjectIntegrationsAction $action): RedirectResponse
     {
         $values = $request->projectValues();
 
-        $this->settings->setMany(
-            SettingsRepositoryService::SCOPE_PROJECT,
-            'project',
-            $values,
-        );
+        $action->execute($values);
 
         $this->logProjectSettingsUpdate(
             $request,
@@ -95,7 +99,7 @@ class ProjectIntegrationsSettingsController extends Controller
             return back()->with('error', __('Configure at least one deploy hook before triggering a deploy.'));
         }
 
-        return back()->with('success', __('Deploy queued for :count hook(s).', [
+        return back()->with('success', trans_choice('Deploy queued for :count hook.|Deploy queued for :count hooks.', count($hookIds), [
             'count' => count($hookIds),
         ]));
     }

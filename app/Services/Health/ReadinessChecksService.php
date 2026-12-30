@@ -29,8 +29,9 @@ class ReadinessChecksService
 
         $oauthServer = app(McpOAuthServerService::class);
 
-        if ($oauthServer->isEnabled()) {
-            $checks['passport_keys'] = $oauthServer->hasPassportKeys() ? 'ok' : 'fail';
+        if ($checks['database'] === 'ok' && $oauthServer->isEnabled()) {
+            // Missing OAuth keys must not take the CMS or the API key door out of rotation.
+            $checks['passport_keys'] = $oauthServer->hasPassportKeys() ? 'ok' : 'missing';
         }
 
         return $checks;

@@ -26,9 +26,15 @@ use App\Contracts\Ai\ClassifiesToolActionsContract;
 use App\Contracts\Ai\ToolDefinitionContract;
 use App\Enums\AiToolKindEnum;
 use App\Enums\PermissionEnum;
+use App\Models\Collection;
+use App\Models\CollectionField;
+use App\Models\CollectionItem;
 use App\Models\User;
+use App\Services\Api\CollectionPermissionEnforcerService;
 use App\Services\Authorization\EffectivePermissionResolverService;
+use App\Services\Authorization\OrganisationScopeService;
 use Illuminate\Contracts\Auth\Authenticatable;
+use Illuminate\Http\Request;
 use Laravel\Ai\Contracts\Tool;
 use RuntimeException;
 
@@ -263,6 +269,78 @@ class AiToolRegistryService
         $callback = $definition->requiredAbilities();
 
         return (bool) $callback($actor, $arguments);
+    }
+
+    /**
+     * Resolve recorded collection references before exposing an approval row to its reviewer.
+     *
+     * @param  array<string, mixed>  $arguments
+     */
+    public function canInspectArguments(string $tool, User $actor, array $arguments): bool
+    {
+        if (! in_array($tool, ['ManageCollections', 'ManageCollectionItems'], true)) {
+            return true;
+        }
+
+        $collectionIds = [];
+        $item = null;
+        if (array_key_exists('collection_id', $arguments)) {
+            $collectionIds[] = $arguments['collection_id'];
+        }
+
+        if (array_key_exists('item_id', $arguments)) {
+            $itemId = $arguments['item_id'];
+            if (! is_int($itemId) && ! (is_string($itemId) && ctype_digit($itemId))) {
+                return false;
+            }
+
+            $item = CollectionItem::withTrashed()->find($itemId);
+            if ($item === null) {
+                return false;
+            }
+
+            $collectionIds[] = $item->collection_id;
+        }
+
+        if (array_key_exists('field_id', $arguments)) {
+            $fieldId = $arguments['field_id'];
+            if (! is_int($fieldId) && ! (is_string($fieldId) && ctype_digit($fieldId))) {
+                return false;
+            }
+
+            $field = CollectionField::query()->find($fieldId);
+            if ($field === null) {
+                return false;
+            }
+
+            $collectionIds[] = $field->collection_id;
+        }
+
+        $request = Request::create('/');
+        $request->setUserResolver(static fn (): User => $actor);
+        $permissions = app(CollectionPermissionEnforcerService::class);
+        $organisations = app(OrganisationScopeService::class);
+        foreach (array_unique($collectionIds, SORT_REGULAR) as $collectionId) {
+            if (! is_int($collectionId) && ! (is_string($collectionId) && ctype_digit($collectionId))) {
+                return false;
+            }
+
+            $collection = Collection::withTrashed()->find($collectionId);
+            if ($collection === null || ! $organisations->canAccess($actor, $collection->organisation_id)
+                || ! $permissions->isCollectionReadable($request, $collection)) {
+                return false;
+            }
+
+            if ($item !== null && $item->collection_id === $collection->id) {
+                $query = CollectionItem::withTrashed()->whereKey($item->id);
+                $permissions->constrainReadableItems($request, $collection, $query);
+                if (! $query->exists()) {
+                    return false;
+                }
+            }
+        }
+
+        return true;
     }
 
     /**

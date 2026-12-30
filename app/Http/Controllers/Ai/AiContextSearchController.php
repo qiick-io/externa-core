@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Ai;
 
+use App\Database\StablePaginationScope;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Ai\SearchAiContextFilesRequest;
 use App\Http\Requests\Ai\SearchAiContextItemsRequest;
@@ -43,6 +44,7 @@ class AiContextSearchController extends Controller
                 });
             })
             ->orderBy('name')
+            ->tap(new StablePaginationScope)
             ->limit(100)
             ->get(['id', 'name', 'slug']);
 

@@ -1,3 +1,10 @@
+<!--
+Externa Codex override (deliberate): this file is not the fleet Copilot skill.
+Fleet source of truth: .github/skills/testing-best-practices/SKILL.md
+Difference: this copy requires tests/Browser + assertNoJavaScriptErrors() for
+JS-only behaviour; the shared Copilot skill does not, because it assumes no
+browser plugin unless the user asks.
+-->
 ---
 name: testing-best-practices
 description: "Laravel test design and review. Use when selecting coverage, naming or structuring tests, choosing assertions or test data, isolating dependencies, testing HTTP or security boundaries, improving suite performance, or reviewing test value. Use framework guidance or search-docs for Pest and PHPUnit syntax."

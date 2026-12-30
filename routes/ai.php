@@ -31,7 +31,7 @@ Route::middleware([
     'auth',
     'verified',
     'permission:'.PermissionEnum::CanUseAi->value,
-])->prefix('ai')->name('ai.')->group(function (): void {
+])->prefix('ai')->name('ai.')->whereUuid('conversation')->group(function (): void {
     Route::get('/', [AiPageController::class, 'index'])->name('index');
     Route::get('/status', AiStatusController::class)->name('status');
     Route::post('/translate-fields', AiTranslateFieldsController::class)
@@ -70,9 +70,11 @@ Route::middleware([
         ->middleware('throttle:30,1')
         ->name('prompts.store');
     Route::put('/prompts/{prompt}', [AiPromptController::class, 'update'])
+        ->whereNumber('prompt')
         ->middleware('throttle:30,1')
         ->name('prompts.update');
     Route::delete('/prompts/{prompt}', [AiPromptController::class, 'destroy'])
+        ->whereNumber('prompt')
         ->middleware('throttle:30,1')
         ->name('prompts.destroy');
 

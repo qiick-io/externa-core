@@ -19,7 +19,7 @@ use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
  */
 #[Name('update_field')]
 #[Title('Update field')]
-#[Description('Change a field: name, type, per-locale flag or settings. A type or per-locale change is refused once the field has content. Needs an mcp:write key with collections:write.')]
+#[Description('Change a field: name, type, per-locale flag or settings. A type or per-locale change is refused once the field has content. Needs collections:write.')]
 #[IsReadOnly(false)]
 #[IsDestructive(false)]
 class UpdateField extends Tool

@@ -114,7 +114,7 @@ test('field rules strip unreadables and item_filter hides non-matching items', f
 
     $this->patchJson('/api/v1/collections/articles/items/'.$draft->id, [
         'data' => ['title' => 'Nope'],
-    ])->assertForbidden();
+    ])->assertNotFound();
 });
 
 test('empty field map leaves all fields readable', function () {

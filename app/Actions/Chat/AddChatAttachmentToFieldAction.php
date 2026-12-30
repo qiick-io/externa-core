@@ -79,7 +79,7 @@ class AddChatAttachmentToFieldAction
         return [
             'file' => $file,
             'field' => $field->name,
-            'value' => $assembled[$field->name],
+            'value' => $this->permissionEnforcer->readableItemData($request, $collection, $item, $assembled)[$field->name] ?? null,
         ];
     }
 

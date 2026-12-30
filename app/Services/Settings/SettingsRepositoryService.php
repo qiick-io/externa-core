@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Settings;
 
+use App\Models\Organisation;
 use App\Models\Setting;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
@@ -34,13 +35,16 @@ class SettingsRepositoryService
     /**
      * Read a single setting value.
      */
-    public function get(string $scope, string $group, string $key, ?int $scopeId = null, mixed $default = null): mixed
+    public function get(string $scope, string $group, string $key, ?int $scopeId = null, mixed $default = null, bool $isPrimaryRead = false): mixed
     {
-        return $this->scopeRefService->runWithScopeRefFallback(function () use ($scope, $group, $key, $scopeId, $default): mixed {
-            $row = $this->scopedQuery($scope, $scopeId)
-                ->where('group', $group)
-                ->where('key', $key)
-                ->first();
+        return $this->scopeRefService->runWithScopeRefFallback(function () use ($scope, $group, $key, $scopeId, $default, $isPrimaryRead): mixed {
+            $query = $this->scopedQuery($scope, $scopeId)->where('group', $group)->where('key', $key);
+
+            if ($isPrimaryRead) {
+                $query->useWritePdo();
+            }
+
+            $row = $query->first();
 
             return $row?->value ?? $default;
         });
@@ -96,12 +100,13 @@ class SettingsRepositoryService
      * @param  array<string, mixed>  $defaults
      * @return array<string, mixed>
      */
-    public function project(string $group, array $defaults = []): array
+    public function project(string $group, array $defaults = [], bool $shouldLock = false): array
     {
         /** @var array<string, mixed> $stored */
-        $stored = $this->scopeRefService->runWithScopeRefFallback(function () use ($group): array {
+        $stored = $this->scopeRefService->runWithScopeRefFallback(function () use ($group, $shouldLock): array {
             return $this->scopedQuery(self::SCOPE_PROJECT, null)
                 ->where('group', $group)
+                ->when($shouldLock, fn (Builder $query) => $query->lockForUpdate())
                 ->pluck('value', 'key')
                 ->all();
         });
@@ -157,5 +162,11 @@ class SettingsRepositoryService
         }
 
         app(ProjectSettingsService::class)->forgetRawCache();
+    }
+
+    /** The name is stored on the installation organisation, outside the settings bag. */
+    public function installationOrganisationName(): string
+    {
+        return Organisation::query()->findOrFail(Organisation::DEFAULT_ID)->name;
     }
 }

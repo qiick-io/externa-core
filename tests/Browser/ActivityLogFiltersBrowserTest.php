@@ -23,7 +23,7 @@ beforeEach(function () {
 
     activity()->causedBy($user)->event('created')->log('Filter layout activity');
 
-    $this->actingAs($user);
+    actAsBrowserUserForConfirmation($this, $user);
 });
 
 /**
@@ -93,11 +93,29 @@ it('filters log name from the Filters menu and shows the active chip', function 
 it('offers JSON and CSV export from the header dropdown with the current filters', function () {
     $page = visit('/activity-logs?log_name=auth');
 
+    $page->script(<<<'JS'
+(() => {
+    const originalFetch = window.fetch;
+    window.activityExportUrls = [];
+    window.fetch = async (...args) => {
+        const response = await originalFetch(...args);
+        const url = new URL(response.url, window.location.origin);
+        if (response.ok && url.pathname === '/activity-logs/export') {
+            window.activityExportUrls.push(url.searchParams.toString());
+        }
+        return response;
+    };
+})()
+JS);
+
     $page->assertNoJavaScriptErrors()
         ->click('Export')
         ->assertSee('Export JSON')
         ->assertSee('Export CSV')
-        ->assertAttributeContains('a[href*="format=json"]', 'href', 'log_name=auth')
-        ->assertAttributeContains('a[href*="format=csv"]', 'href', 'log_name=auth')
-        ->assertNoJavaScriptErrors();
+        ->click('Export JSON');
+    confirmBrowserIdentity($page->page());
+    $page->assertScript("window.activityExportUrls.some((url) => new URLSearchParams(url).get('format') === 'json' && new URLSearchParams(url).get('log_name') === 'auth')");
+    $page->click('Export')->click('Export CSV');
+    $page->assertScript("window.activityExportUrls.some((url) => new URLSearchParams(url).get('format') === 'csv' && new URLSearchParams(url).get('log_name') === 'auth')");
+    $page->assertNoJavaScriptErrors();
 });

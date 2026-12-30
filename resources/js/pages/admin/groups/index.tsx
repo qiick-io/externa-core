@@ -1,6 +1,6 @@
 import { Head, router } from '@inertiajs/react';
 import type { ColumnDef, RowSelectionState } from '@tanstack/react-table';
-import { Plus } from 'lucide-react';
+import { Plus, RotateCcw, Trash2 } from 'lucide-react';
 import { useCallback, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
@@ -38,6 +38,7 @@ import { avatarToneClass } from '@/lib/avatar-tone';
 import { filterValuesToParams, parseFilterValues } from '@/lib/filter-bar';
 import { resetFilterParams } from '@/lib/filter-bar-reset';
 import type { FilterDefinition, FilterValues } from '@/lib/filter-bar';
+import { destructiveConfirmVisitOptions } from '@/lib/destructive-confirm-visit-options';
 import { listPerPageQuery, normalizePaginated } from '@/lib/pagination';
 import type { LaravelPaginated } from '@/lib/pagination';
 import { cn } from '@/lib/utils';
@@ -121,6 +122,7 @@ export default function AdminGroupsIndex({
         number | null
     >(null);
     const [confirmingDestructive, setConfirmingDestructive] = useState(false);
+    const [confirmError, setConfirmError] = useState<string | null>(null);
 
     const deepLink = useDrawerDeepLink({
         onEdit: (id) => {
@@ -301,7 +303,7 @@ export default function AdminGroupsIndex({
                 />
             ),
             cell: ({ row }) => (
-                <span className="inline-flex min-w-0 items-center gap-2">
+                <span className="flex min-w-0 items-center gap-2">
                     <Avatar size="sm" data-test="group-avatar" aria-hidden>
                         <AvatarFallback
                             className={cn(
@@ -486,63 +488,66 @@ export default function AdminGroupsIndex({
                             }
                             selectedCount={selected.length}
                             onClearSelection={() => setRowSelection({})}
-                            bulkActions={
-                                <>
-                                    <AskAiButton
-                                        mode="toolbar"
-                                        prompt={seedGroupsBulkPrompt(
-                                            selectedRows,
-                                        )}
-                                    />
-                                    {!isTrashed &&
-                                        can(PermissionEnum.CanDeleteGroups) && (
-                                            <Button
-                                                type="button"
-                                                variant="destructive-outline"
-                                                onClick={() =>
-                                                    setPendingBulkAction(
-                                                        'delete',
-                                                    )
-                                                }
-                                            >
-                                                {t('common.delete')}
-                                            </Button>
-                                        )}
-                                    {isTrashed &&
-                                        can(
-                                            PermissionEnum.CanRestoreGroups,
-                                        ) && (
-                                            <Button
-                                                type="button"
-                                                variant="outline"
-                                                onClick={() => bulk('restore')}
-                                            >
-                                                {t('common.restore')}
-                                            </Button>
-                                        )}
-                                    {isTrashed &&
-                                        can(
-                                            PermissionEnum.CanForceDeleteGroups,
-                                        ) && (
-                                            <Button
-                                                type="button"
-                                                variant="destructive-outline"
-                                                onClick={() =>
-                                                    setPendingBulkAction(
-                                                        'force_delete',
-                                                    )
-                                                }
-                                            >
-                                                {t('common.deletePermanently')}
-                                            </Button>
-                                        )}
-                                </>
+                            bulkAiAction={
+                                <AskAiButton
+                                    mode="toolbar"
+                                    prompt={seedGroupsBulkPrompt(selectedRows)}
+                                />
                             }
+                            bulkActions={[
+                                ...(!isTrashed &&
+                                can(PermissionEnum.CanDeleteGroups)
+                                    ? [
+                                          {
+                                              id: 'delete',
+                                              label: t('common.delete'),
+                                              icon: Trash2,
+                                              onSelect: () =>
+                                                  setPendingBulkAction(
+                                                      'delete',
+                                                  ),
+                                              isDestructive: true,
+                                          },
+                                      ]
+                                    : []),
+                                ...(isTrashed &&
+                                can(PermissionEnum.CanRestoreGroups)
+                                    ? [
+                                          {
+                                              id: 'restore',
+                                              label: t('common.restore'),
+                                              icon: RotateCcw,
+                                              onSelect: () => bulk('restore'),
+                                          },
+                                      ]
+                                    : []),
+                                ...(isTrashed &&
+                                can(PermissionEnum.CanForceDeleteGroups)
+                                    ? [
+                                          {
+                                              id: 'force-delete',
+                                              label: t(
+                                                  'common.deletePermanently',
+                                              ),
+                                              icon: Trash2,
+                                              onSelect: () =>
+                                                  setPendingBulkAction(
+                                                      'force_delete',
+                                                  ),
+                                              isDestructive: true,
+                                          },
+                                      ]
+                                    : []),
+                            ]}
                         />
                     }
                 >
                     <DataTable
                         columns={columns}
+                        columnPinning={{
+                            left: ['select', 'name'],
+                            right: ['actions'],
+                        }}
                         data={groups.data}
                         getRowId={(group) => String(group.id)}
                         sort={{ id: sort, direction }}
@@ -583,8 +588,13 @@ export default function AdminGroupsIndex({
             <ConfirmDestructiveDialog
                 open={pendingBulkAction !== null}
                 onOpenChange={(open) => {
+                    if (!open && confirmingDestructive) {
+                        return;
+                    }
+
                     if (!open) {
                         setPendingBulkAction(null);
+                        setConfirmError(null);
                     }
                 }}
                 title={
@@ -606,25 +616,35 @@ export default function AdminGroupsIndex({
                         ? t('confirmDestructive.deletePermanently')
                         : t('common.delete')
                 }
+                typedConfirmation={
+                    pendingBulkAction === 'force_delete'
+                        ? t('confirmDestructive.bulkForcePhrase', {
+                              count: selected.length,
+                          })
+                        : undefined
+                }
                 confirming={confirmingDestructive}
+                error={confirmError}
                 onConfirm={() => {
                     if (pendingBulkAction === null) {
                         return;
                     }
 
+                    setConfirmError(null);
                     setConfirmingDestructive(true);
                     router.post(
                         groupsRoutes.bulkActions.url(),
                         { ids: selected, action: pendingBulkAction },
-                        {
-                            preserveScroll: true,
-                            onFinish: () => setConfirmingDestructive(false),
-                            onSuccess: () => {
+                        destructiveConfirmVisitOptions({
+                            setConfirmError,
+                            fallbackMessage: t('groups.confirm.actionFailed'),
+                            onFinishConfirming: () =>
+                                setConfirmingDestructive(false),
+                            onCleared: () => {
                                 setRowSelection({});
                                 setPendingBulkAction(null);
                             },
-                            onError: () => setPendingBulkAction(null),
-                        },
+                        }),
                     );
                 }}
             />
@@ -632,8 +652,13 @@ export default function AdminGroupsIndex({
             <ConfirmDestructiveDialog
                 open={pendingForceDeleteGroupId !== null}
                 onOpenChange={(open) => {
+                    if (!open && confirmingDestructive) {
+                        return;
+                    }
+
                     if (!open) {
                         setPendingForceDeleteGroupId(null);
+                        setConfirmError(null);
                     }
                 }}
                 title={
@@ -647,20 +672,25 @@ export default function AdminGroupsIndex({
                 confirmLabel={t('confirmDestructive.deletePermanently')}
                 typedConfirmation={pendingForceDeleteGroup?.name}
                 confirming={confirmingDestructive}
+                error={confirmError}
                 onConfirm={() => {
                     if (pendingForceDeleteGroupId === null) {
                         return;
                     }
 
+                    setConfirmError(null);
                     setConfirmingDestructive(true);
                     router.delete(
                         groupsRoutes.forceDelete.url(pendingForceDeleteGroupId),
-                        {
-                            preserveScroll: true,
-                            onFinish: () => setConfirmingDestructive(false),
-                            onSuccess: () => setPendingForceDeleteGroupId(null),
-                            onError: () => setPendingForceDeleteGroupId(null),
-                        },
+                        destructiveConfirmVisitOptions({
+                            setConfirmError,
+                            fallbackMessage: t('groups.confirm.actionFailed'),
+                            onFinishConfirming: () =>
+                                setConfirmingDestructive(false),
+                            onCleared: () => {
+                                setPendingForceDeleteGroupId(null);
+                            },
+                        }),
                     );
                 }}
             />

@@ -5,6 +5,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { AppErrorBoundary } from '@/components/app-error-boundary';
 import { FocusAfterNavigation } from '@/components/focus-after-navigation';
+import { IdentityConfirmation } from '@/components/identity-confirmation';
 import { Toaster } from '@/components/ui/sonner';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { UnsavedChangesProvider } from '@/components/unsaved-changes-provider';
@@ -14,6 +15,8 @@ import type { Appearance } from '@/hooks/use-appearance';
 import { initializeTheme, useAppearance } from '@/hooks/use-appearance';
 import { ensureEcho, isRealtimeEnabled } from '@/lib/echo';
 import { initI18n } from '@/lib/i18n';
+import { identityHttpClient } from '@/lib/identity-confirmation';
+import { routeProgress } from '@/lib/route-progress';
 import type { ProjectAppearance } from '@/types/appearance';
 
 const appName = import.meta.env.VITE_APP_NAME || 'Laravel';
@@ -48,6 +51,7 @@ const resolveProjectDefaultAppearance = (
 };
 
 void createInertiaApp({
+    http: identityHttpClient(),
     title: (title) => (title ? `${title} - ${appName}` : appName),
     resolve: (name) =>
         resolvePageComponent(
@@ -88,6 +92,7 @@ void createInertiaApp({
                         <UnsavedChangesProvider>
                             <FocusAfterNavigation />
                             <App {...props} />
+                            <IdentityConfirmation />
                         </UnsavedChangesProvider>
                         <AppToaster />
                     </TooltipProvider>
@@ -95,8 +100,5 @@ void createInertiaApp({
             </StrictMode>,
         );
     },
-    progress: {
-        // Theme token, so the bar follows the brand and dark mode.
-        color: 'var(--primary)',
-    },
+    progress: routeProgress,
 });

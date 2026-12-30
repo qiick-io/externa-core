@@ -18,6 +18,7 @@ import SettingsLayout from '@/layouts/settings/layout';
 import { createSortableList } from '@/lib/create-sortable-list';
 import { cn } from '@/lib/utils';
 import { edit as editSidebar } from '@/routes/appearance/sidebar';
+import { edit as editProfile } from '@/routes/profile';
 import type {
     BreadcrumbItem,
     ProjectSettingsForm,
@@ -227,6 +228,7 @@ export default function AppearanceSidebarSettingsPage({ project }: Props) {
     });
 
     const breadcrumbs: BreadcrumbItem[] = [
+        { title: t('settings.layout.title'), href: editProfile() },
         {
             title: t('settings.appearance.sidebar.breadcrumb'),
             href: editSidebar(),
@@ -316,8 +318,6 @@ export default function AppearanceSidebarSettingsPage({ project }: Props) {
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
             <Head title={t('settings.appearance.sidebar.head')} />
-
-            <h1 className="sr-only">{t('settings.appearance.sidebar.head')}</h1>
 
             <SettingsLayout>
                 <Form

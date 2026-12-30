@@ -60,11 +60,6 @@ class UserGroupResource extends JsonResource
                     ->all(),
                 [],
             ),
-            'user_ids' => $this->whenLoaded(
-                'users',
-                fn () => $group->users->pluck('id')->values()->all(),
-                [],
-            ),
             'role_ids' => $this->whenLoaded(
                 'roles',
                 fn () => $group->roles->pluck('id')->values()->all(),

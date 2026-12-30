@@ -23,15 +23,14 @@ test('write satisfies read on the same resource, and nothing else crosses', func
     'write for read' => [ApiKeyScopeEnum::CollectionsWrite, ApiKeyScopeEnum::CollectionsRead, true],
     'write for write' => [ApiKeyScopeEnum::FilesWrite, ApiKeyScopeEnum::FilesWrite, true],
     'read for write' => [ApiKeyScopeEnum::FilesRead, ApiKeyScopeEnum::FilesWrite, false],
-    'mcp:read for mcp:write' => [ApiKeyScopeEnum::McpRead, ApiKeyScopeEnum::McpWrite, false],
     'other resource, write for read' => [ApiKeyScopeEnum::CollectionsWrite, ApiKeyScopeEnum::FilesRead, false],
-    'mcp:write for collections:write' => [ApiKeyScopeEnum::McpWrite, ApiKeyScopeEnum::CollectionsWrite, false],
 ]);
 
 test('a stored list parses only when every entry is a known scope', function (mixed $storedScopes, array $expectedScopes): void {
     expect(ApiKeyScopeEnum::parseStored($storedScopes))->toBe($expectedScopes);
 })->with([
-    'known scopes' => [['files:read', 'mcp:write'], [ApiKeyScopeEnum::FilesRead, ApiKeyScopeEnum::McpWrite]],
+    'historical channel values do not grant any resource' => [['files:read', 'mcp:write'], [ApiKeyScopeEnum::FilesRead]],
+    'channel values alone' => [['mcp:read'], []],
     'empty list' => [[], []],
     'null' => [null, []],
     'a string' => ['collections:write', []],
@@ -44,10 +43,9 @@ test('a stored list parses only when every entry is a known scope', function (mi
 test('only the highest scope per resource is kept', function (): void {
     expect(ApiKeyScopeEnum::highestPerResource([
         ApiKeyScopeEnum::FilesRead,
-        ApiKeyScopeEnum::McpRead,
         ApiKeyScopeEnum::FilesWrite,
         ApiKeyScopeEnum::CollectionsRead,
-    ]))->toBe([ApiKeyScopeEnum::CollectionsRead, ApiKeyScopeEnum::FilesWrite, ApiKeyScopeEnum::McpRead]);
+    ]))->toBe([ApiKeyScopeEnum::CollectionsRead, ApiKeyScopeEnum::FilesWrite]);
 });
 
 test('reads need the read scope and every other action the write scope', function (): void {

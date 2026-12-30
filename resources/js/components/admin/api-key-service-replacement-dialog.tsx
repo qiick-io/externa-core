@@ -2,6 +2,7 @@ import { router, useHttp } from '@inertiajs/react';
 import { useId, useState } from 'react';
 import type { FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
+import { UserMultiSelect } from '@/components/admin/user-multi-select';
 import { Button } from '@/components/ui/button';
 import {
     Dialog,
@@ -12,14 +13,8 @@ import {
     DialogTitle,
 } from '@/components/ui/dialog';
 import { Field, FieldError, FieldLabel } from '@/components/ui/field';
-import {
-    Select,
-    SelectContent,
-    SelectItem,
-    SelectTrigger,
-    SelectValue,
-} from '@/components/ui/select';
 import { Spinner } from '@/components/ui/spinner';
+import { owners } from '@/routes/api-keys';
 import { replace } from '@/routes/api-keys/service-principal';
 
 export type LegacyApiKeyService = {
@@ -48,11 +43,9 @@ type ReplacementPreview = {
 /** Reviews the affected rows before sending the confirmed service-account replacement. */
 export function ApiKeyServiceReplacementDialog({
     service,
-    owners,
     onClose,
 }: {
     service: LegacyApiKeyService;
-    owners: { id: number; name: string }[];
     onClose: () => void;
 }) {
     const { t } = useTranslation();
@@ -107,41 +100,36 @@ export function ApiKeyServiceReplacementDialog({
                         <FieldLabel htmlFor={ownerFieldId}>
                             {t('settings.apiKeys.service.responsibleAdmin')}
                         </FieldLabel>
-                        <Select
-                            value={form.data.root_user_id}
-                            onValueChange={(value) => {
-                                form.setData('root_user_id', value);
+                        <UserMultiSelect
+                            id={ownerFieldId}
+                            multiple={false}
+                            shouldCloseOnSelect
+                            fetchUrl={owners.url({
+                                query: { except: service.responsible_user_id },
+                            })}
+                            placeholder={t('picker.placeholder')}
+                            aria-label={t(
+                                'settings.apiKeys.service.responsibleAdmin',
+                            )}
+                            value={
+                                form.data.root_user_id
+                                    ? [Number(form.data.root_user_id)]
+                                    : []
+                            }
+                            onChange={([ownerId]) => {
+                                form.setData(
+                                    'root_user_id',
+                                    ownerId ? String(ownerId) : '',
+                                );
                                 setPreview(null);
                                 setHasRequestError(false);
                             }}
                             disabled={form.processing}
-                        >
-                            <SelectTrigger
-                                id={ownerFieldId}
-                                aria-invalid={Boolean(ownerError)}
-                                aria-describedby={
-                                    ownerError ? errorFieldId : undefined
-                                }
-                            >
-                                <SelectValue />
-                            </SelectTrigger>
-                            <SelectContent>
-                                {owners
-                                    .filter(
-                                        (owner) =>
-                                            owner.id !==
-                                            service.responsible_user_id,
-                                    )
-                                    .map((owner) => (
-                                        <SelectItem
-                                            key={owner.id}
-                                            value={String(owner.id)}
-                                        >
-                                            {owner.name}
-                                        </SelectItem>
-                                    ))}
-                            </SelectContent>
-                        </Select>
+                            aria-invalid={Boolean(ownerError)}
+                            aria-describedby={
+                                ownerError ? errorFieldId : undefined
+                            }
+                        />
                         <FieldError id={errorFieldId}>{ownerError}</FieldError>
                     </Field>
                     <div aria-live="polite">

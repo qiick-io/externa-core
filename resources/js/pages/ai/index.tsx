@@ -184,11 +184,7 @@ export default function AiIndexPage({
 
         try {
             await bulkDeleteAiConversations(ids);
-            toast.success(
-                ids.length === 1
-                    ? t('ai.chatDeleted')
-                    : t('ai.chatsDeleted', { count: ids.length }),
-            );
+            toast.success(t('ai.chatsDeleted', { count: ids.length }));
 
             removeConversationsFromSidebar(ids);
             setConfirmBulkDeleteOpen(false);

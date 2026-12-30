@@ -1,43 +1,56 @@
+import { getInitials } from '@/components/admin/user-avatar';
 import { ConnectionDot } from '@/components/realtime/connection-dot';
+import type { ConnectionState } from '@/components/realtime/connection-dot';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { avatarToneClass } from '@/lib/avatar-tone';
-import { formatUserDisplayName, initialsFromName } from '@/lib/format';
+import type { RecordId } from '@/lib/record-id';
 import { cn } from '@/lib/utils';
-import type { User } from '@/types';
+
+/** The signed-in user, as the sidebar user menu shows it. */
+export type NavUserData = {
+    id: RecordId;
+    /** Display name (externa-core: `formatUserDisplayName(first, last)`). */
+    name: string;
+    email: string;
+    avatar?: string | null;
+};
 
 /**
- * Avatar plus display name (and optional email) for the authenticated user.
- * @param {{ user: User, showEmail?: boolean, showConnectionStatus?: boolean }} props
+ * Avatar plus display name (and optional email) for the signed-in user. With
+ * `connectionState`, the realtime connection badge sits bottom-right.
  */
 export function UserInfo({
     user,
     showEmail = false,
-    showConnectionStatus = false,
+    connectionState,
 }: {
-    user: User;
+    user: NavUserData;
     showEmail?: boolean;
-    showConnectionStatus?: boolean;
+    connectionState?: ConnectionState;
 }) {
-    const displayName = formatUserDisplayName(user.first_name, user.last_name);
-
     return (
         <>
             <Avatar>
-                <AvatarImage src={user.avatar} alt={displayName} />
+                {user.avatar ? (
+                    <AvatarImage src={user.avatar} alt={user.name} />
+                ) : null}
                 <AvatarFallback
                     className={cn(
                         avatarToneClass(user.id),
                         'text-xs font-medium',
                     )}
                 >
-                    {initialsFromName(displayName)}
+                    {getInitials(user.name, user.email)}
                 </AvatarFallback>
-                {showConnectionStatus ? (
-                    <ConnectionDot className="ring-sidebar" />
+                {connectionState ? (
+                    <ConnectionDot
+                        state={connectionState}
+                        className="ring-sidebar"
+                    />
                 ) : null}
             </Avatar>
             <div className="grid flex-1 text-left text-sm leading-tight">
-                <span className="truncate font-medium">{displayName}</span>
+                <span className="truncate font-medium">{user.name}</span>
                 {showEmail && (
                     <span className="truncate text-xs text-muted-foreground">
                         {user.email}

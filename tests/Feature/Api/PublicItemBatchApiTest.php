@@ -3,6 +3,7 @@
 use App\Enums\CollectionPermissionActionEnum;
 use App\Enums\FieldTypeEnum;
 use App\Jobs\DeliverOutboundWebhookJob;
+use App\Models\Activity;
 use App\Models\Collection;
 use App\Models\CollectionField;
 use App\Models\CollectionItem;
@@ -11,7 +12,6 @@ use App\Services\Settings\SettingsRepositoryService;
 use Database\Seeders\PermissionSeeder;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Support\Facades\Queue;
-use Spatie\Activitylog\Models\Activity;
 
 beforeEach(function (): void {
     $this->seed(PermissionSeeder::class);

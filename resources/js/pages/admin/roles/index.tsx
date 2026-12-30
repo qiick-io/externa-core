@@ -1,15 +1,12 @@
 import { Head, Link, router, usePage } from '@inertiajs/react';
-import type { ColumnDef } from '@tanstack/react-table';
 import { Copy, Pencil, Plus, Trash2 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { DataTable } from '@/components/admin/data-table';
+import { DataTableRowActions } from '@/components/admin/data-table';
 import { HeaderIconButton } from '@/components/admin/header-icon-button';
+import { RolesPage } from '@/components/admin/roles-page';
 import { ConfirmDestructiveDialog } from '@/components/confirm-destructive-dialog';
-import { PageLayout } from '@/components/layout/page-layout';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { ButtonGroup } from '@/components/ui/button-group';
 import {
     Dialog,
     DialogContent,
@@ -30,9 +27,7 @@ import { edit as editProfile } from '@/routes/profile';
 import rolesRoutes from '@/routes/roles';
 import type { AdminRoleRow, BreadcrumbItem, Paginated } from '@/types';
 
-/**
- * Admin roles list with permissions overview and icon row actions.
- */
+/** Connect the shared Roles list to Externa's role routes and action permissions. */
 export default function AdminRolesIndex({
     roles: rolesProp,
 }: {
@@ -135,86 +130,12 @@ export default function AdminRolesIndex({
         );
     };
 
-    const columns: ColumnDef<AdminRoleRow>[] = [
-        {
-            id: 'name',
-            header: t('roles.columns.name'),
-            meta: { cellClassName: 'font-medium' },
-            cell: ({ row }) => (
-                <span className="inline-flex items-center gap-2">
-                    {row.original.name}
-                    {row.original.is_system && (
-                        <Badge variant="muted">{t('roles.systemBadge')}</Badge>
-                    )}
-                </span>
-            ),
-        },
-        {
-            id: 'permissions',
-            header: t('roles.columns.permissions'),
-            meta: {
-                headerClassName: 'text-right',
-                cellClassName: 'text-right text-muted-foreground tabular-nums',
-            },
-            cell: ({ row }) => row.original.permissions_count ?? '—',
-        },
-        {
-            id: 'actions',
-            header: t('roles.columns.actions'),
-            meta: {
-                headerClassName: 'text-right',
-                cellClassName: 'text-right',
-            },
-            cell: ({ row }) => {
-                const role = row.original;
-
-                return (
-                    <ButtonGroup
-                        aria-label={t('roles.columns.actions')}
-                        className="ml-auto"
-                    >
-                        {can(PermissionEnum.CanEditRoles) && (
-                            <HeaderIconButton
-                                variant="outline"
-                                size="icon-sm"
-                                label={t('roles.actions.edit')}
-                                asChild
-                            >
-                                <Link href={rolesRoutes.edit.url(role.id)}>
-                                    <Pencil className="size-3.5" />
-                                </Link>
-                            </HeaderIconButton>
-                        )}
-                        {canDuplicateRole(role) && (
-                            <HeaderIconButton
-                                type="button"
-                                variant="outline"
-                                size="icon-sm"
-                                label={t('roles.actions.duplicate')}
-                                onClick={() => openDuplicateDialog(role)}
-                            >
-                                <Copy className="size-3.5" />
-                            </HeaderIconButton>
-                        )}
-                        {can(PermissionEnum.CanDeleteRoles) &&
-                            !role.is_system &&
-                            role.name !== 'super-admin' && (
-                                <HeaderIconButton
-                                    type="button"
-                                    variant="outline"
-                                    size="icon-sm"
-                                    className="text-destructive hover:text-destructive"
-                                    label={t('roles.actions.delete')}
-                                    onClick={() => setPendingRoleId(role.id)}
-                                >
-                                    <Trash2 className="size-3.5" />
-                                </HeaderIconButton>
-                            )}
-                    </ButtonGroup>
-                );
-            },
-        },
-    ];
+    const roleRows = rows.map((role) => ({
+        id: String(role.id),
+        name: role.name,
+        permissionsCount: role.permissions_count ?? 0,
+        isSystem: role.is_system,
+    }));
 
     return (
         <AppLayout
@@ -233,19 +154,65 @@ export default function AdminRolesIndex({
             <Head title={t('settings.layout.roles')} />
 
             <SettingsLayout wide>
-                <PageLayout className="p-0">
-                    <DataTable
-                        columns={columns}
-                        data={rows}
-                        getRowId={(role) => String(role.id)}
-                        pagination={roles}
-                        emptyState={
-                            <span className="text-muted-foreground">
-                                {t('roles.empty')}
-                            </span>
+                <RolesPage
+                    roles={roleRows}
+                    toolbar={null}
+                    pagination={roles}
+                    rowActions={(roleRow) => {
+                        const role = rows.find(
+                            (row) => row.id === Number(roleRow.id),
+                        );
+
+                        if (!role) {
+                            return null;
                         }
-                    />
-                </PageLayout>
+
+                        return (
+                            <DataTableRowActions label={t('rolesPage.actions')}>
+                                {can(PermissionEnum.CanEditRoles) && (
+                                    <HeaderIconButton
+                                        size="icon-sm"
+                                        label={t('roles.actions.edit')}
+                                        asChild
+                                    >
+                                        <Link
+                                            href={rolesRoutes.edit.url(role.id)}
+                                        >
+                                            <Pencil className="size-3.5" />
+                                        </Link>
+                                    </HeaderIconButton>
+                                )}
+                                {canDuplicateRole(role) && (
+                                    <HeaderIconButton
+                                        type="button"
+                                        size="icon-sm"
+                                        label={t('roles.actions.duplicate')}
+                                        onClick={() =>
+                                            openDuplicateDialog(role)
+                                        }
+                                    >
+                                        <Copy className="size-3.5" />
+                                    </HeaderIconButton>
+                                )}
+                                {can(PermissionEnum.CanDeleteRoles) &&
+                                    !role.is_system &&
+                                    role.name !== 'super-admin' && (
+                                        <HeaderIconButton
+                                            type="button"
+                                            size="icon-sm"
+                                            className="text-destructive hover:text-destructive"
+                                            label={t('roles.actions.delete')}
+                                            onClick={() =>
+                                                setPendingRoleId(role.id)
+                                            }
+                                        >
+                                            <Trash2 className="size-3.5" />
+                                        </HeaderIconButton>
+                                    )}
+                            </DataTableRowActions>
+                        );
+                    }}
+                />
             </SettingsLayout>
 
             <ConfirmDestructiveDialog

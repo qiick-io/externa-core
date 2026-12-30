@@ -3,17 +3,21 @@
 declare(strict_types=1);
 
 use App\Enums\PermissionEnum;
+use App\Enums\RoleEnum;
+use App\Models\Organisation;
 use App\Models\Role;
 use App\Models\User;
 use App\Services\Settings\ProjectSettingsService;
 use App\Services\Settings\SettingsRepositoryService;
 use Database\Seeders\PermissionSeeder;
+use Database\Seeders\RoleSeeder;
 use Illuminate\Support\Facades\Http;
 use Inertia\Testing\AssertableInertia;
 use Laravel\Fortify\Features;
 
 beforeEach(function () {
-    $this->seed(PermissionSeeder::class);
+    $this->seed([PermissionSeeder::class, RoleSeeder::class]);
+    $this->confirmSensitiveRequests();
     $this->withoutVite();
 });
 
@@ -33,10 +37,20 @@ test('users without permission receive 403 on project get and put', function () 
         ->assertForbidden();
 });
 
+test('renames the installation organisation without replacing it', function (): void {
+    $manager = grantProjectSettingsPermissions(User::factory()->create(), [PermissionEnum::CanManageProjectSettings->value]);
+    $this->actingAs($manager)->put(route('project.update'), baseProjectPayload(['organisation_name' => 'Renamed Studio']))
+        ->assertRedirect(route('project.edit'));
+    $this->actingAs($manager)->put(route('project.update'), baseProjectPayload())
+        ->assertRedirect(route('project.edit'));
+
+    $this->assertDatabaseHas('organisations', ['id' => Organisation::DEFAULT_ID, 'name' => 'Renamed Studio']);
+    $this->actingAs($manager)->get(route('project.edit'))
+        ->assertInertia(fn (AssertableInertia $page) => $page->where('organisationName', 'Renamed Studio'));
+});
+
 test('authorized users can view and update project settings', function () {
-    $user = grantProjectSettingsPermissions(User::factory()->create(), [
-        PermissionEnum::CanManageProjectSettings->value,
-    ]);
+    $user = User::factory()->create()->assignRole(RoleEnum::SuperAdmin->value);
 
     $role = Role::query()->firstOrCreate([
         'name' => 'member',
@@ -49,6 +63,7 @@ test('authorized users can view and update project settings', function () {
         ->assertInertia(fn (AssertableInertia $page) => $page
             ->component('settings/project')
             ->has('project')
+            ->where('project.app_name', null)
             ->where('project.name', null)
         );
 
@@ -92,7 +107,7 @@ test('authorized users can view and update project settings', function () {
 
     $this->actingAs($user)
         ->put(route('project.update'), baseProjectPayload([
-            'name' => 'Externa HQ',
+            'app_name' => 'Externa HQ',
             'description' => 'Project description',
             'url' => 'https://example.com',
             'report_issue_url' => 'https://example.com/issues',
@@ -155,7 +170,9 @@ test('authorized users can view and update project settings', function () {
 
     $repository = app(SettingsRepositoryService::class);
 
-    expect($repository->get(SettingsRepositoryService::SCOPE_PROJECT, 'project', 'name'))
+    expect($repository->get(SettingsRepositoryService::SCOPE_PROJECT, 'project', 'app_name'))
+        ->toBe('Externa HQ')
+        ->and($repository->get(SettingsRepositoryService::SCOPE_PROJECT, 'project', 'name'))
         ->toBe('Externa HQ')
         ->and($repository->get(SettingsRepositoryService::SCOPE_PROJECT, 'project', 'default_language'))
         ->toBe('it')
@@ -193,6 +210,7 @@ test('authorized users can view and update project settings', function () {
         ->get(route('project.edit'))
         ->assertOk()
         ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('project.app_name', 'Externa HQ')
             ->where('project.name', 'Externa HQ')
             ->where('name', 'Externa HQ')
             ->where('projectSettings.name', 'Externa HQ')
@@ -396,9 +414,7 @@ test('deprecated telegram notifier test alias still works', function () {
 test('registration is blocked when disabled in project settings', function () {
     $this->skipUnlessFortifyFeature(Features::registration());
 
-    $admin = grantProjectSettingsPermissions(User::factory()->create(), [
-        PermissionEnum::CanManageProjectSettings->value,
-    ]);
+    $admin = User::factory()->create()->assignRole(RoleEnum::SuperAdmin->value);
 
     $this->actingAs($admin)
         ->put(route('project.security.update'), baseSecurityPayload([

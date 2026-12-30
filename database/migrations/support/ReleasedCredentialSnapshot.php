@@ -6,6 +6,7 @@ namespace Database\Migrations\Support;
 
 use App\Data\Api\CredentialCeilingData;
 use Carbon\CarbonInterface;
+use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Model;
 
 /**
@@ -37,6 +38,29 @@ final class ReleasedCredentialSnapshot extends Model
             'revoked_at' => 'datetime',
             'expires_at' => 'datetime',
         ];
+    }
+
+    /**
+     * Only SQL NULL means every collection. A stored value that does not decode to a list limits
+     * the imported ceiling to none.
+     *
+     * @return list<mixed>|null
+     */
+    public static function storedCollectionSlugs(?string $stored): ?array
+    {
+        if ($stored === null) {
+            return null;
+        }
+
+        $slugs = json_decode($stored, true);
+
+        return is_array($slugs) ? array_values($slugs) : [];
+    }
+
+    /** @return Attribute<list<mixed>|null, never> */
+    protected function collectionSlugs(): Attribute
+    {
+        return Attribute::get(self::storedCollectionSlugs(...));
     }
 
     /** The historical import attributes its audit rows to the same credential type. */

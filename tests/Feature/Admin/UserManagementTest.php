@@ -4,11 +4,15 @@ declare(strict_types=1);
 
 use App\Enums\PermissionEnum;
 use App\Enums\RoleEnum;
+use App\Http\Middleware\RequireSensitiveIdentityMiddleware;
 use App\Models\Role;
 use App\Models\User;
 use App\Models\UserGroup;
 use Database\Seeders\PermissionSeeder;
+use Database\Seeders\RoleSeeder;
+use Illuminate\Auth\Notifications\VerifyEmail;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Notification;
 use Inertia\Testing\AssertableInertia;
 
 function grantUserPermissions(User $user, array $permissions): User
@@ -40,7 +44,11 @@ test('users without permission cannot list users', function () {
 });
 
 test('authorized users can list users with filters and relationships', function () {
-    $actor = grantUserPermissions(User::factory()->create(), [
+    // Pin the actor's name so sort=name desc is deterministic (faker can produce Zora/Zola after Zelda).
+    $actor = grantUserPermissions(User::factory()->create([
+        'first_name' => 'Aaron',
+        'last_name' => 'Actor',
+    ]), [
         PermissionEnum::CanShowUsers->value,
     ]);
     $this->actingAs($actor);
@@ -72,6 +80,16 @@ test('authorized users can list users with filters and relationships', function 
             ->where('filters.direction', 'asc'));
 
     $this->get(route('users.index', [
+        'sort' => 'name',
+        'direction' => 'desc',
+    ]))
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('filters.sort', 'name')
+            ->where('filters.direction', 'desc')
+            ->where('users.data.0.name', $target->name));
+
+    $this->get(route('users.index', [
         'sort' => 'first_name',
         'direction' => 'desc',
     ]))
@@ -99,7 +117,36 @@ test('authorized users can list users with filters and relationships', function 
             ->has('users.data'));
 });
 
+test('user forms reject deleted groups and restoration leaves membership unchanged', function (): void {
+    $this->seed(RoleSeeder::class);
+    $this->confirmSensitiveRequests();
+    $administrator = User::factory()->create();
+    $administrator->assignRole(RoleEnum::SuperAdmin->value);
+    $this->actingAs($administrator);
+
+    $member = User::factory()->create();
+    $group = UserGroup::factory()->create();
+    $group->delete();
+
+    $this->postJson(route('users.store'), [
+        'first_name' => 'Example',
+        'email' => 'example.member@example.test',
+        'password' => 'harbour-lantern-copper',
+        'role_ids' => [Role::factory()->create()->id],
+        'group_ids' => [$group->id],
+    ])->assertUnprocessable()->assertJsonValidationErrors('group_ids.0');
+
+    $this->putJson(route('users.update', $member), ['group_ids' => [$group->id]])
+        ->assertUnprocessable()->assertJsonValidationErrors('group_ids.0');
+
+    $group->restore();
+
+    expect($group->users()->exists())->toBeFalse();
+    $this->assertDatabaseMissing('users', ['email' => 'example.member@example.test']);
+});
+
 test('authorized users can create update and sync roles and groups', function () {
+    Notification::fake();
     $actor = grantUserPermissions(User::factory()->create(), [
         PermissionEnum::CanCreateUsers->value,
         PermissionEnum::CanEditUsers->value,
@@ -111,13 +158,14 @@ test('authorized users can create update and sync roles and groups', function ()
         'guard_name' => config('auth.defaults.guard', 'web'),
     ]);
     $group = UserGroup::query()->create(['name' => 'Editors']);
+    $actor->assignRole($role);
 
     $this->post(route('users.store'), [
         'first_name' => 'New',
         'last_name' => 'Person',
         'email' => 'new.person@example.com',
         'username' => 'newperson',
-        'password' => 'password',
+        'password' => 'harbour-lantern-copper',
         'is_active' => true,
         'role_ids' => [$role->id],
         'group_ids' => [$group->id],
@@ -126,12 +174,15 @@ test('authorized users can create update and sync roles and groups', function ()
     $created = User::query()->where('email', 'new.person@example.com')->first();
 
     expect($created)->not->toBeNull()
+        ->and($created->hasVerifiedEmail())->toBeFalse()
         ->and($created->hasRole('editor'))->toBeTrue()
         ->and($created->groups()->pluck('user_groups.id')->all())->toBe([$group->id]);
 
+    Notification::assertSentTo($created, VerifyEmail::class);
+
     $this->put(route('users.update', $created), [
         'first_name' => 'Updated',
-        'password' => 'new-password',
+        'password' => 'new-harbour-lantern-copper',
         'role_ids' => [],
         'group_ids' => [],
     ])->assertRedirect(route('users.index'));
@@ -141,7 +192,53 @@ test('authorized users can create update and sync roles and groups', function ()
     expect($created->first_name)->toBe('Updated')
         ->and($created->roles)->toBeEmpty()
         ->and($created->groups)->toBeEmpty()
-        ->and(Hash::check('new-password', $created->password))->toBeTrue();
+        ->and(Hash::check('new-harbour-lantern-copper', $created->password))->toBeTrue();
+});
+
+test('admin email changes retain confirmed factors and discard unfinished authenticator setup', function (bool $isConfirmed) {
+    $this->seed(RoleSeeder::class);
+    $administrator = User::factory()->create()->assignRole(RoleEnum::SuperAdmin->value);
+    $user = User::factory()->withTwoFactor()->create($isConfirmed ? [] : ['two_factor_confirmed_at' => null]);
+    $previousSecret = $user->two_factor_secret;
+    $previousRecoveryCodes = $user->two_factor_recovery_codes;
+    $passkey = $user->passkeys()->create([
+        'name' => 'Member key',
+        'credential_id' => 'admin-email-change-key',
+        'credential' => ['publicKeyCredentialId' => 'admin-email-change-key'],
+    ]);
+
+    $this->actingAs($administrator)->put(route('users.update', $user), [
+        'email' => 'updated@example.test',
+    ])->assertSessionHasNoErrors()->assertRedirect(route('users.index'));
+
+    expect($user->refresh()->hasVerifiedEmail())->toBeFalse()
+        ->and($user->two_factor_secret)->toBe($isConfirmed ? $previousSecret : null)
+        ->and($user->two_factor_recovery_codes)->toBe($isConfirmed ? $previousRecoveryCodes : null)
+        ->and($user->hasEnabledTwoFactorAuthentication())->toBe($isConfirmed)
+        ->and($passkey->fresh())->not->toBeNull();
+})->with([true, false]);
+
+test('an administrator changing their own email from user administration retires their previous factors', function () {
+    $this->seed(RoleSeeder::class);
+    $this->withoutMiddleware(RequireSensitiveIdentityMiddleware::class);
+    $administrator = User::factory()->withTwoFactor()->create()->assignRole(RoleEnum::SuperAdmin->value);
+    $passkey = $administrator->passkeys()->create([
+        'name' => 'Administrator key',
+        'credential_id' => 'admin-own-email-change-key',
+        'credential' => ['publicKeyCredentialId' => 'admin-own-email-change-key'],
+    ]);
+
+    $this->actingAs($administrator)->put(route('users.update', $administrator), [
+        'email' => 'updated@example.test',
+    ])->assertSessionHasNoErrors()->assertRedirect(route('users.index'));
+
+    expect($administrator->refresh()->email)->toBe('updated@example.test')
+        ->and($administrator->hasVerifiedEmail())->toBeFalse()
+        ->and($administrator->two_factor_secret)->toBeNull()
+        ->and($administrator->two_factor_confirmed_at)->toBeNull()
+        ->and($administrator->two_factor_recovery_codes)->toBeNull()
+        ->and($passkey->fresh())->toBeNull();
+    $this->get(route('profile.edit'))->assertOk();
 });
 
 test('creating user requires role and valid email', function () {
@@ -247,11 +344,12 @@ test('the admin form stores the email lower-cased and reports a case variant as 
         'name' => 'editor',
         'guard_name' => config('auth.defaults.guard', 'web'),
     ]);
+    $actor->assignRole($role);
 
     $this->post(route('users.store'), [
         'first_name' => 'Mixed',
         'email' => ' Mixed.Case@Example.COM ',
-        'password' => 'password',
+        'password' => 'harbour-lantern-copper',
         'is_active' => true,
         'role_ids' => [$role->id],
     ])->assertRedirect(route('users.index'));
@@ -261,7 +359,7 @@ test('the admin form stores the email lower-cased and reports a case variant as 
     $this->post(route('users.store'), [
         'first_name' => 'Twin',
         'email' => 'MIXED.case@example.com',
-        'password' => 'password',
+        'password' => 'harbour-lantern-copper',
         'is_active' => true,
         'role_ids' => [$role->id],
     ])->assertSessionHasErrors('email');

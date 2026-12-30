@@ -4,12 +4,18 @@ declare(strict_types=1);
 
 namespace App\Providers;
 
+use App\Console\Commands\PurgeMcpOAuthTokensCommand;
 use App\Http\Controllers\Mcp\AuthorizeMcpClientController;
 use App\Http\Responses\McpOAuthBearerTokenResponse;
+use App\Mcp\Adapters\McpOAuthAuthCodeGrant;
 use App\Models\User;
+use App\Services\Http\ClientThrottleKeyService;
+use App\Services\Mcp\McpAccessTokenAuthenticatorService;
 use App\Services\Mcp\McpClientConsentService;
+use App\Services\Mcp\McpOAuthAccessTokenService;
 use App\Services\Mcp\McpOAuthRefreshTokenRepositoryService;
 use App\Services\Mcp\McpOAuthServerService;
+use DateInterval;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Contracts\Auth\StatefulGuard;
 use Illuminate\Http\Request;
@@ -17,10 +23,13 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
 use Inertia\Inertia;
+use Laravel\Passport\Bridge\AuthCodeRepository;
 use Laravel\Passport\Bridge\RefreshTokenRepository as PassportRefreshTokenRepository;
 use Laravel\Passport\Client;
+use Laravel\Passport\Console\PurgeCommand;
 use Laravel\Passport\Passport;
 use Laravel\Passport\Scope;
+use League\OAuth2\Server\AuthorizationServer;
 use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
 
 /**
@@ -36,12 +45,16 @@ use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
  * - Grants: authorization code with PKCE and refresh tokens (rotated on use, Passport's default).
  *   The token response names the wire `scope` ({@see McpOAuthBearerTokenResponse}).
  *   The device grant is off; the token endpoint refuses client credentials.
+ * - Access tokens: RFC 9068 JWTs ({@see McpOAuthAccessTokenService}), checked at `/mcp` by
+ *   {@see McpAccessTokenAuthenticatorService}.
  * - Consent view: {@see Passport::authorizationView()} → Inertia `oauth/authorize`.
  * - Every issued access token is bound to its grant row and audience by
  *   {@see BindMcpAccessTokenListener}, which event discovery registers (app/Listeners).
  */
 class McpOAuthServiceProvider extends ServiceProvider
 {
+    private const string AUTHORIZATION_CODE_TTL = 'PT10M';
+
     public function register(): void
     {
         Passport::ignoreRoutes();
@@ -54,6 +67,22 @@ class McpOAuthServiceProvider extends ServiceProvider
 
         // RFC 9700 §4.14.2: reused refresh tokens revoke the whole token family.
         $this->app->bind(PassportRefreshTokenRepository::class, McpOAuthRefreshTokenRepositoryService::class);
+
+        // Replace the authorization-code grant under the same identifier and keep Passport's lifetimes.
+        $this->app->extend(AuthorizationServer::class, function (AuthorizationServer $server): AuthorizationServer {
+            $grant = new McpOAuthAuthCodeGrant(
+                $this->app->make(AuthCodeRepository::class),
+                $this->app->make(PassportRefreshTokenRepository::class),
+                new DateInterval(self::AUTHORIZATION_CODE_TTL),
+            );
+            $grant->setRefreshTokenTTL(Passport::refreshTokensExpireIn());
+            $server->enableGrantType($grant, Passport::tokensExpireIn());
+
+            return $server;
+        });
+
+        // `passport:purge` keeps the rows replay detection needs until the refresh token expires.
+        $this->app->bind(PurgeCommand::class, PurgeMcpOAuthTokensCommand::class);
     }
 
     public function boot(McpOAuthServerService $oauthServer): void
@@ -68,6 +97,7 @@ class McpOAuthServiceProvider extends ServiceProvider
         Passport::tokensExpireIn($oauthServer->accessTokenLifetime());
         Passport::refreshTokensExpireIn($oauthServer->refreshTokenLifetime());
         Passport::useAuthorizationServerResponseType(new McpOAuthBearerTokenResponse);
+        Passport::useAccessTokenEntity(McpOAuthAccessTokenService::class);
 
         Passport::authorizationView(static function (array $parameters): SymfonyResponse {
             /** @var Request $request */
@@ -98,49 +128,9 @@ class McpOAuthServiceProvider extends ServiceProvider
             ->by('mcp-oauth-token:'.self::clientThrottleKey($request)));
     }
 
-    /**
-     * Rate-limit identity for registration, token and MCP auth failures.
-     *
-     * IPv4: the address. IPv4-mapped (`::ffff:a.b.c.d`), IPv4-compatible (`::a.b.c.d`) and
-     * NAT64 well-known (`64:ff9b::/96`) unmap to the embedded IPv4 so dual-stack / translated
-     * clients share one budget. Other IPv6: the /64 network prefix.
-     */
+    /** Rate-limit identity for registration, token and MCP auth failures. */
     public static function clientThrottleKey(Request $request): string
     {
-        $ipAddress = $request->ip() ?? 'unknown';
-        $packed = @inet_pton($ipAddress);
-
-        if ($packed === false) {
-            return $ipAddress;
-        }
-
-        if (strlen($packed) === 16) {
-            $embeddedIpv4 = self::embeddedIpv4FromMappedOrTranslated($packed);
-
-            if ($embeddedIpv4 !== null) {
-                return $embeddedIpv4;
-            }
-
-            return 'v6:'.bin2hex(substr($packed, 0, 8));
-        }
-
-        return $ipAddress;
-    }
-
-    /**
-     * Embedded IPv4 from ::ffff:/96, ::/96 (IPv4-compatible) or 64:ff9b::/96 (NAT64), else null.
-     */
-    private static function embeddedIpv4FromMappedOrTranslated(string $packed): ?string
-    {
-        $prefix = substr($packed, 0, 12);
-        $isIpv4Mapped = $prefix === "\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\xff\xff";
-        $isIpv4Compatible = $prefix === "\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00";
-        $isNat64WellKnown = $prefix === "\x00\x64\xff\x9b\x00\x00\x00\x00\x00\x00\x00\x00";
-
-        if (! $isIpv4Mapped && ! $isIpv4Compatible && ! $isNat64WellKnown) {
-            return null;
-        }
-
-        return inet_ntop(substr($packed, 12)) ?: null;
+        return ClientThrottleKeyService::forRequest($request);
     }
 }

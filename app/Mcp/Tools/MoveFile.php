@@ -16,7 +16,7 @@ use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
 
 #[Name('move_file')]
 #[Title('Move file')]
-#[Description('Move a file into another folder. Requires AI_MCP_WRITE_ENABLED and mcp:write.')]
+#[Description('Move a file into another folder. Requires AI_MCP_WRITE_ENABLED and files:write.')]
 #[IsReadOnly(false)]
 #[IsDestructive(false)]
 class MoveFile extends Tool

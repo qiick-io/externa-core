@@ -37,7 +37,7 @@ class EnsureMcpOAuthEnabledMiddleware
 
     private function missingKeysResponse(Request $request): Response
     {
-        $message = __('OAuth for MCP is enabled but Passport signing keys are missing. Run `php artisan passport:keys`, or set PASSPORT_PRIVATE_KEY and PASSPORT_PUBLIC_KEY.');
+        $message = __('OAuth is not available on this server right now. Please contact its administrator.');
 
         if ($request->expectsJson() || ! $request->is('oauth/authorize')) {
             return response()->json([

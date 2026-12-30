@@ -12,9 +12,9 @@ use App\Services\Authorization\OrganisationScopeService;
 use App\Services\Authorization\ResourceGrantImportContextService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
+use Qiick\Access\AccessAuthorityLockService;
+use Qiick\Access\Contracts\PrincipalDirectoryContract;
 use Qiick\Access\Principals\Principal;
-use Qiick\Access\Principals\PrincipalDirectory;
-use Qiick\Access\SuperAdminMutex;
 use RuntimeException;
 
 /** Imports active released keys with an auditable owner and separate enumerated ceiling for each key. */
@@ -24,7 +24,7 @@ final readonly class ImportOwnerlessApiKeysAction
         private ApiKeyUpgradeReportService $report,
         private EffectivePermissionResolverService $permissions,
         private OrganisationScopeService $organisations,
-        private PrincipalDirectory $principals,
+        private PrincipalDirectoryContract $principals,
         private ResourceGrantImportContextService $context,
         private WriteApiKeyCeilingAction $writeCeiling,
     ) {}
@@ -33,7 +33,7 @@ final readonly class ImportOwnerlessApiKeysAction
     public function execute(): int
     {
         $database = DB::connection();
-        SuperAdminMutex::assertCommittedIsolation($database);
+        AccessAuthorityLockService::assertCommittedIsolation($database);
         $organisationIds = $this->pendingKeys()->whereNotNull('organisation_id')->distinct()->orderBy('organisation_id')->pluck('organisation_id');
         $imported = 0;
 
@@ -58,7 +58,7 @@ final readonly class ImportOwnerlessApiKeysAction
 
         foreach ($keys->lazyById(100) as $record) {
             $imported += $database->transaction(function () use ($database, $record, $organisation, $proposedRootId): int {
-                SuperAdminMutex::acquire($database);
+                AccessAuthorityLockService::acquire($database);
                 $key = $this->pendingKeys()->where('organisation_id', $organisation)->lockForUpdate()->find($record->id);
 
                 if ($key === null) {
@@ -83,7 +83,7 @@ final readonly class ImportOwnerlessApiKeysAction
                     ]);
 
                     activity('access')->event('api_key_service_owner_imported')->withProperties([
-                        'api_key_public_id' => $key->uuid,
+                        'key_public_id' => $key->uuid,
                         'service_principal_id' => $owner->id,
                         'ceiling_principal_id' => $ceiling->id,
                         'organisation_id' => $organisation,

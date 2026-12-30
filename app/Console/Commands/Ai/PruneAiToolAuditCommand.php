@@ -8,44 +8,61 @@ use App\Enums\PendingToolCallStatusEnum;
 use App\Models\PendingToolCall;
 use App\Services\Ai\AiToolApprovalService;
 use Illuminate\Console\Command;
-use Spatie\Activitylog\Models\Activity;
 
 /**
- * Expire overdue PendingToolCall rows and prune aged AI tool audit entries.
+ * Expire overdue PendingToolCall rows and prune resolved ones. Their activity log entries follow the
+ * activity log retention (Settings → General).
  */
 class PruneAiToolAuditCommand extends Command
 {
-    protected $signature = 'ai:prune-tool-audit';
+    /** Rows deleted per statement, so a large backlog never locks the table for long. */
+    private const int DELETE_BATCH_SIZE = 1000;
 
-    protected $description = 'Expire overdue AI tool approvals and prune aged ai_tool audit log rows';
+    protected $signature = 'externa:prune-ai-tool-audit
+                            {--dry-run : Count what would be expired and pruned without changing it}';
+
+    /** The released name, kept until 2.0 so cron entries and scripts keep working. */
+    protected $aliases = ['ai:prune-tool-audit'];
+
+    protected $description = 'Expire overdue AI tool approvals and prune aged resolved ones';
 
     public function handle(AiToolApprovalService $approvals): int
     {
-        $expired = $approvals->expireOverdue();
+        $isDryRun = (bool) $this->option('dry-run');
+        $expired = $approvals->expireOverdue(isDryRun: $isDryRun);
 
         $retentionDays = max(1, (int) config('ai.tools.audit_retention_days', 90));
         $cutoff = now()->subDays($retentionDays);
 
-        $prunedActivities = Activity::query()
-            ->inLog('ai')
-            ->forEvent('ai_tool')
-            ->where('created_at', '<', $cutoff)
-            ->delete();
-
-        $prunedPending = PendingToolCall::query()
+        $prunedPending = 0;
+        $resolved = PendingToolCall::query()
+            ->select('id')
             ->whereIn('status', [
                 PendingToolCallStatusEnum::Rejected,
                 PendingToolCallStatusEnum::Expired,
                 PendingToolCallStatusEnum::Executed,
                 PendingToolCallStatusEnum::Failed,
             ])
-            ->where('updated_at', '<', $cutoff)
-            ->delete();
+            ->where('updated_at', '<', $cutoff);
+
+        if ($isDryRun) {
+            $this->info(sprintf(
+                '%d pending approval(s) would expire; %d resolved pending_tool_calls older than %d day(s) would be pruned.',
+                $expired,
+                $resolved->count(),
+                $retentionDays,
+            ));
+
+            return self::SUCCESS;
+        }
+
+        $resolved->chunkById(self::DELETE_BATCH_SIZE, function ($calls) use (&$prunedPending): void {
+            $prunedPending += PendingToolCall::query()->whereKey($calls->modelKeys())->delete();
+        });
 
         $this->info(sprintf(
-            'Expired %d pending approval(s); pruned %d ai_tool audit row(s) and %d resolved pending_tool_calls older than %d day(s).',
+            'Expired %d pending approval(s); pruned %d resolved pending_tool_calls older than %d day(s).',
             $expired,
-            $prunedActivities,
             $prunedPending,
             $retentionDays,
         ));

@@ -12,8 +12,10 @@
  */
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
-const repositoryRoot = new URL('..', import.meta.url).pathname;
+// fileURLToPath decodes %20, so checkouts under a path with spaces work.
+const repositoryRoot = fileURLToPath(new URL('..', import.meta.url));
 
 /** @param {string} directory @returns {string[]} */
 function listPhpFiles(directory) {

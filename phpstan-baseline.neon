@@ -187,30 +187,6 @@ parameters:
 			path: app/Console/Commands/GitExportSyncCommand.php
 
 		-
-			message: '#^Parameter \#1 \$connection of method App\\Console\\Commands\\InstallCommand\:\:runArtisanProcess\(\) expects string, int\|string given\.$#'
-			identifier: argument.type
-			count: 1
-			path: app/Console/Commands/InstallCommand.php
-
-		-
-			message: '#^Parameter \#1 \$db of method App\\Console\\Commands\\InstallCommand\:\:applyRuntimeConfig\(\) expects string, int\|string given\.$#'
-			identifier: argument.type
-			count: 1
-			path: app/Console/Commands/InstallCommand.php
-
-		-
-			message: '#^Parameter \#1 \$db of method App\\Console\\Commands\\InstallCommand\:\:runMigrate\(\) expects string, int\|string given\.$#'
-			identifier: argument.type
-			count: 1
-			path: app/Console/Commands/InstallCommand.php
-
-		-
-			message: '#^Parameter \#2 \$db of method App\\Console\\Commands\\InstallCommand\:\:applyDatabase\(\) expects string, int\|string given\.$#'
-			identifier: argument.type
-			count: 1
-			path: app/Console/Commands/InstallCommand.php
-
-		-
 			message: '#^Parameter \#2 \$stack of method App\\Console\\Commands\\InstallCommand\:\:applyRuntimeConfig\(\) expects string, int\|string given\.$#'
 			identifier: argument.type
 			count: 1
@@ -239,12 +215,6 @@ parameters:
 			identifier: return.type
 			count: 1
 			path: app/GraphQL/Queries/ItemsQuery.php
-
-		-
-			message: '#^Parameter \#2 \$validated of static method App\\Data\\Api\\ApiKeyData\:\:fromValidated\(\) expects array\{name\: string, role_id\: int\|string, owner_id\?\: int\|string\|null, collection_slugs\?\: list\<string\>\|null, scopes\: list\<string\>, ip_allowlist\?\: list\<string\>\|null, rate_limit_per_minute\?\: int\|string\|null, expires_at\?\: string\|null\}, array\<string, mixed\> given\.$#'
-			identifier: argument.type
-			count: 1
-			path: app/Http/Controllers/Admin/ApiKeyController.php
 
 		-
 			message: '#^Method App\\Http\\Controllers\\Admin\\FileController\:\:resolveTagFilters\(\) should return array\{list\<int\>, list\<string\>\} but returns array\{array\<int, int\<1, max\>\>, array\<int, non\-empty\-string\>\}\.$#'
@@ -355,12 +325,6 @@ parameters:
 			path: app/Http/Controllers/Chat/ChatHubController.php
 
 		-
-			message: '#^Parameter \#1 \$rows of method App\\Http\\Controllers\\Chat\\ChatRecipientOptionController\:\:paginateRows\(\) expects list\<array\<string, mixed\>\>, array\<int, array\{type\: string, id\: int, name\: string, email\: string, first_name\: string, last_name\: string\}\|array\{type\: string, id\: int, name\: string\}\> given\.$#'
-			identifier: argument.type
-			count: 1
-			path: app/Http/Controllers/Chat/ChatRecipientOptionController.php
-
-		-
 			message: '#^Parameter \#2 \$ids of method App\\Actions\\Collections\\ReorderCollectionFieldsAction\:\:execute\(\) expects list\<int\>, array\<int\> given\.$#'
 			identifier: argument.type
 			count: 1
@@ -389,18 +353,6 @@ parameters:
 			identifier: property.notFound
 			count: 1
 			path: app/Http/Requests/Collections/UpdateCollectionItemRequest.php
-
-		-
-			message: '#^Negated boolean expression is always true\.$#'
-			identifier: booleanNot.alwaysTrue
-			count: 1
-			path: app/Http/Requests/Collections/UpdateContentCollectionRequest.php
-
-		-
-			message: '#^Access to an undefined property App\\Models\\File\|Illuminate\\Database\\Eloquent\\Collection\<int, App\\Models\\File\>\:\:\$type\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Http/Requests/Settings/UpdateAppearanceSettingsRequest.php
 
 		-
 			message: '#^Parameter \#1 \$modules of method App\\Http\\Requests\\Settings\\UpdateAppearanceSidebarSettingsRequest\:\:pinSidebarModules\(\) expects list\<array\{id\: string, enabled\: bool, locked\: bool\}\>, array\<int, array\{id\: mixed, enabled\: bool, locked\: bool\}\> given\.$#'
@@ -457,24 +409,6 @@ parameters:
 			path: app/Http/Requests/Settings/UpdateProjectSecuritySettingsRequest.php
 
 		-
-			message: '#^Parameter \#1 \$file of method App\\Services\\FileService\:\:forceDelete\(\) expects App\\Models\\File, App\\Models\\File\|Illuminate\\Database\\Eloquent\\Collection\<int, App\\Models\\File\> given\.$#'
-			identifier: argument.type
-			count: 1
-			path: app/Jobs/EmptyFilesTrashJob.php
-
-		-
-			message: '#^Unable to resolve the template type TKey in call to function collect$#'
-			identifier: argument.templateType
-			count: 1
-			path: app/Providers/AppServiceProvider.php
-
-		-
-			message: '#^Unable to resolve the template type TValue in call to function collect$#'
-			identifier: argument.templateType
-			count: 1
-			path: app/Providers/AppServiceProvider.php
-
-		-
 			message: '#^Method App\\Services\\Admin\\JobMonitorQueryService\:\:snapshot\(\) should return array\{pending_count\: int, pending\: list\<array\<string, mixed\>\>, failed\: list\<array\<string, mixed\>\>\} but returns array\{pending_count\: int\<0, max\>, pending\: array\<int, array\{id\: mixed, queue\: mixed, display_name\: string, attempts\: mixed, available_at\: mixed, created_at\: mixed\}\>, failed\: array\<int, array\{id\: mixed, uuid\: mixed, queue\: mixed, display_name\: string, exception\: string, failed_at\: mixed\}\>\}\.$#'
 			identifier: return.type
 			count: 1
@@ -485,18 +419,6 @@ parameters:
 			identifier: return.type
 			count: 1
 			path: app/Services/Ai/AiConversationContextService.php
-
-		-
-			message: '#^Method App\\Services\\Ai\\AiConversationMessagePresenterService\:\:present\(\) should return array\{id\: string, role\: string, content\: string, attachments\: list\<array\{id\: string\|null, name\: string, mime\: string\|null, size\: int\|null\}\>, tool_calls\: list\<array\<string, mixed\>\>, tool_results\: list\<array\<string, mixed\>\>, pending_approvals\: list\<array\<string, mixed\>\>, steps\: list\<array\{reasoning\: string, content\: string, tools\: list\<array\<string, mixed\>\>, provider_tools\: list\<array\<string, mixed\>\>\}\>, \.\.\.\} but returns array\{id\: string, role\: string, content\: string, attachments\: list\<array\{id\: string\|null, name\: string, mime\: string\|null, size\: int\|null\}\>, tool_calls\: array, tool_results\: array, pending_approvals\: list\<array\{id\: string, tool\: string, arguments\: array\<string, mixed\>, reason\: string\|null\}\>, steps\: list\<array\{reasoning\: string, content\: string, tools\: list\<array\<string, mixed\>\>, provider_tools\: list\<array\<string, mixed\>\>\}\>, \.\.\.\}\.$#'
-			identifier: return.type
-			count: 1
-			path: app/Services/Ai/AiConversationMessagePresenterService.php
-
-		-
-			message: '#^Method App\\Services\\Ai\\AiConversationMessagePresenterService\:\:presentToolCall\(\) should return array\{id\: string, name\: string, arguments\: mixed, state\: string, result\: mixed, error\: string\|null\} but returns array\{id\: string, name\: string, arguments\: mixed, state\: ''approval\-requested''\|''input\-available''\|''output\-available''\|''output\-denied''\|''output\-error'', result\: mixed, error\: string\|false\|null\}\.$#'
-			identifier: return.type
-			count: 1
-			path: app/Services/Ai/AiConversationMessagePresenterService.php
 
 		-
 			message: '#^Parameter \#2 \$permissions of method App\\Services\\Ai\\AiToolRegistryService\:\:userCanAny\(\) expects list\<App\\Enums\\PermissionEnum\>, array given\.$#'
@@ -577,12 +499,6 @@ parameters:
 			path: app/Services/Chat/ChatMentionService.php
 
 		-
-			message: '#^Method App\\Services\\Chat\\ChatMentionService\:\:mentionUsers\(\) should return list\<array\{id\: int, name\: string, email\: string\}\> but returns array\<int, array\{id\: int, name\: string, email\: string\}\>\.$#'
-			identifier: return.type
-			count: 1
-			path: app/Services/Chat/ChatMentionService.php
-
-		-
 			message: '#^Method App\\Services\\Chat\\ChatMessageFeedService\:\:page\(\) should return array\{messages\: list\<array\<string, mixed\>\>, pinned\: list\<array\<string, mixed\>\>, meta\: array\<string, mixed\>\} but returns array\{messages\: array\<int, array\<string, mixed\>\>, pinned\: array\<int, array\<string, mixed\>\>, meta\: array\{total\: int\<0, max\>, has_more\: bool, per_page\: int, notify\: bool, chat_id\: string, kind\: string, visibility_hint\: bool\}\}\.$#'
 			identifier: return.type
 			count: 1
@@ -617,12 +533,6 @@ parameters:
 			identifier: return.type
 			count: 1
 			path: app/Services/Chat/ChatUnreadService.php
-
-		-
-			message: '#^Parameter \$error of class App\\Data\\Collections\\FieldConvertResultData constructor expects string\|null, array\|string\|null given\.$#'
-			identifier: argument.type
-			count: 1
-			path: app/Services/Collections/CollectionFieldConvertService.php
 
 		-
 			message: '#^Parameter \$items of class App\\Data\\Collections\\FieldConvertResultData constructor expects list\<array\{item_id\: int, status\: ''failed''\|''ok''\|''skipped''\|''unchanged'', reason\: string\|null, has_draft\: bool, published_before\: mixed, published_after\: mixed, draft_before\: mixed, draft_after\: mixed\}\>, list\<array\{item_id\: int, status\: string, reason\: string\|null, has_draft\: bool, published_before\: mixed, published_after\: mixed, draft_before\: mixed, draft_after\: mixed\}\> given\.$#'
@@ -857,30 +767,6 @@ parameters:
 			identifier: return.type
 			count: 1
 			path: app/Services/Files/FileMetadataService.php
-
-		-
-			message: '#^Parameter \#1 \$paths of method Illuminate\\Filesystem\\FilesystemAdapter\:\:delete\(\) expects array\|string, string\|false given\.$#'
-			identifier: argument.type
-			count: 2
-			path: app/Services/Files/FileUploadService.php
-
-		-
-			message: '#^Parameter \#2 \$path of method App\\Services\\Files\\FileUploadService\:\:extractImageMeta\(\) expects string, string\|false given\.$#'
-			identifier: argument.type
-			count: 2
-			path: app/Services/Files/FileUploadService.php
-
-		-
-			message: '#^Parameter \#2 \$path of method App\\Services\\Files\\FileUploadService\:\:imageMetaContent\(\) expects string, string\|false given\.$#'
-			identifier: argument.type
-			count: 2
-			path: app/Services/Files/FileUploadService.php
-
-		-
-			message: '#^Parameter \#2 \$storagePath of method App\\Services\\Files\\FileUploadService\:\:resolveOrCreateVersion\(\) expects string, string\|false given\.$#'
-			identifier: argument.type
-			count: 2
-			path: app/Services/Files/FileUploadService.php
 
 		-
 			message: '#^If condition is always false\.$#'

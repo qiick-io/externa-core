@@ -9,6 +9,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Collections\BulkCollectionActionRequest;
 use App\Models\Collection;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Support\Facades\Gate;
 
 /**
  * Collection trash: restore and permanently delete soft-deleted collections, plus the
@@ -45,7 +46,15 @@ class CollectionTrashController extends Controller
         BulkCollectionActionRequest $request,
         ApplyCollectionBulkAction $applyCollectionBulk,
     ): RedirectResponse {
-        $applyCollectionBulk->execute($request->validated('action'), $request->validated('ids'));
+        $action = $request->validated('action');
+        $ids = $request->validated('ids');
+        $ability = $action === 'restore' ? 'updateDefinition' : 'deleteDefinition';
+
+        foreach (Collection::query()->withTrashed()->whereKey($ids)->get() as $collection) {
+            Gate::forUser($request->user())->authorize($ability, $collection);
+        }
+
+        $applyCollectionBulk->execute($action, $ids);
 
         return redirect()
             ->back()

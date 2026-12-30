@@ -1,10 +1,11 @@
 <?php
 
 use App\Http\Controllers\Ai\CollectionImportWebhookController;
+use App\Models\Activity;
 use App\Models\Collection;
 use Database\Seeders\PermissionSeeder;
 use Illuminate\Support\Facades\File;
-use Spatie\Activitylog\Models\Activity;
+use Illuminate\Support\Str;
 
 beforeEach(function (): void {
     $this->seed(PermissionSeeder::class);
@@ -12,7 +13,7 @@ beforeEach(function (): void {
 });
 
 it('requires --show or --write-env', function (): void {
-    $this->artisan('ai:rotate-webhook-token')
+    $this->artisan('externa:rotate-ai-webhook-token')
         ->assertFailed()
         ->expectsOutputToContain('--show');
 });
@@ -20,7 +21,7 @@ it('requires --show or --write-env', function (): void {
 it('generates a 64-hex token and prints it with --show', function (): void {
     config(['ai.webhook_token' => 'old-secret']);
 
-    $this->artisan('ai:rotate-webhook-token', ['--show' => true, '--grace' => '1h'])
+    $this->artisan('externa:rotate-ai-webhook-token', ['--show' => true, '--grace' => '1h'])
         ->assertSuccessful();
 
     $new = (string) config('ai.webhook_token');
@@ -33,7 +34,7 @@ it('generates a 64-hex token and prints it with --show', function (): void {
 it('accepts old and new tokens during grace after rotate', function (): void {
     config(['ai.webhook_token' => 'old-secret']);
 
-    $this->artisan('ai:rotate-webhook-token', ['--show' => true, '--grace' => '2h'])
+    $this->artisan('externa:rotate-ai-webhook-token', ['--show' => true, '--grace' => '2h'])
         ->assertSuccessful();
 
     $new = (string) config('ai.webhook_token');
@@ -69,7 +70,7 @@ it('rejects the previous token after grace expiry (time travel)', function (): v
     $this->travelTo(now());
     config(['ai.webhook_token' => 'old-secret']);
 
-    $this->artisan('ai:rotate-webhook-token', ['--show' => true, '--grace' => '1h'])
+    $this->artisan('externa:rotate-ai-webhook-token', ['--show' => true, '--grace' => '1h'])
         ->assertSuccessful();
 
     $this->travel(2)->hours();
@@ -101,7 +102,7 @@ it('rejects the previous token after grace expiry (time travel)', function (): v
 it('logs rotation without embedding the token', function (): void {
     config(['ai.webhook_token' => 'old-secret']);
 
-    $this->artisan('ai:rotate-webhook-token', ['--show' => true, '--grace' => '24h'])
+    $this->artisan('externa:rotate-ai-webhook-token', ['--show' => true, '--grace' => '24h'])
         ->assertSuccessful();
 
     $new = (string) config('ai.webhook_token');
@@ -116,14 +117,17 @@ it('logs rotation without embedding the token', function (): void {
 });
 
 it('writes token keys into a temporary .env with --write-env', function (): void {
+    // The repository's own .env would leave a parallel worker that boots meanwhile without an APP_KEY.
+    $directory = storage_path('framework/testing/rotate-webhook-token-'.Str::random(12));
+    File::ensureDirectoryExists($directory);
+    app()->setBasePath($directory);
     $envPath = base_path('.env');
-    $backup = File::exists($envPath) ? File::get($envPath) : null;
 
     try {
         File::put($envPath, "APP_ENV=testing\nAI_WEBHOOK_TOKEN=old-secret\n");
         config(['ai.webhook_token' => 'old-secret']);
 
-        $this->artisan('ai:rotate-webhook-token', [
+        $this->artisan('externa:rotate-ai-webhook-token', [
             '--write-env' => true,
             '--grace' => '30m',
         ])->assertSuccessful();
@@ -136,10 +140,6 @@ it('writes token keys into a temporary .env with --write-env', function (): void
             ->and($contents)->toContain('AI_WEBHOOK_TOKEN_PREVIOUS_EXPIRES_AT=')
             ->and($contents)->not->toContain('AI_WEBHOOK_TOKEN=old-secret');
     } finally {
-        if ($backup === null) {
-            File::delete($envPath);
-        } else {
-            File::put($envPath, $backup);
-        }
+        File::deleteDirectory($directory);
     }
 });

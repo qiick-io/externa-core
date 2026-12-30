@@ -15,6 +15,7 @@ export type TransformPreset = {
 };
 
 export type ProjectSettingsForm = {
+    app_name?: string | null;
     name: string | null;
     description: string | null;
     url: string | null;
@@ -23,7 +24,8 @@ export type ProjectSettingsForm = {
     default_content_locale: string;
     fallback_content_locales: string[];
     sidebar_modules: SidebarModuleSetting[];
-    password_policy: 'weak' | 'medium' | 'strong';
+    password_policy: 'strong';
+    breach_check: boolean;
     login_max_attempts: number;
     registration_enabled: boolean;
     default_user_role: string | null;
@@ -36,6 +38,9 @@ export type ProjectSettingsForm = {
     report_issue_url: string | null;
     report_bug_url: string | null;
     report_error_url: string | null;
+    activity_keep_latest: number;
+    activity_retention_days: number;
+    activity_max_rows: number | null;
     webhook_url: string | null;
     webhook_secret_configured: boolean;
     notifier_slack_webhook_url: string | null;
@@ -112,7 +117,7 @@ export type SharedProjectSettings = {
     defaultLanguage: string;
     isRegistrationEnabled: boolean;
     isEmailVerificationRequired: boolean;
-    passwordPolicy: 'weak' | 'medium' | 'strong';
+    passwordPolicy: 'strong';
     sidebarModules: SidebarModuleSetting[];
     reportIssueUrl: string | null;
     reportBugUrl: string | null;
@@ -125,3 +130,20 @@ export type ProjectRoleOption = {
     id: number;
     name: string;
 };
+
+/** The activity log purge as Settings → General shows it (ActivityRetentionService). */
+export type ActivityRetention = {
+    minimumAgeDays: number;
+    securityMinimumAgeDays: number;
+    securityLogNames: string[];
+    lastPurge: {
+        at: string | null;
+        isSuccessful: boolean;
+        deletedRows: number | null;
+        hasRemainingWork: boolean;
+        isOverLimit: boolean;
+    } | null;
+};
+
+/** The result of `audit:check --quick`. */
+export type ActivityRetentionReadiness = { isReady: boolean; message: string };

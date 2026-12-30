@@ -64,7 +64,7 @@ class FileDownloadController extends Controller
             abort(404);
         }
 
-        return Storage::disk($file->disk)->response($cachePath, null, [
+        return Storage::disk($this->fileTransformService->cacheDisk($file))->response($cachePath, null, [
             'Content-Type' => $this->fileTransformService->mimeForPath($cachePath),
             'Cache-Control' => 'private, max-age=86400',
         ]);

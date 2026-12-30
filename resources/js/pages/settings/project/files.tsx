@@ -1,3 +1,4 @@
+import { FormValidationFocus } from '@/hooks/use-focus-first-invalid';
 import { Form, Head } from '@inertiajs/react';
 import { useMemo } from 'react';
 import type {} from 'react';
@@ -20,11 +21,13 @@ import { useSettingsFormState } from '@/hooks/use-settings-form-state';
 import AppLayout from '@/layouts/app-layout';
 import SettingsLayout from '@/layouts/settings/layout';
 import { edit as editFiles } from '@/routes/project/files';
+import { edit as editProfile } from '@/routes/profile';
 import type {
     BreadcrumbItem,
     ProjectSettingsForm,
     TransformPreset,
 } from '@/types';
+import { examplePlaceholder } from '@/lib/example-placeholder';
 
 type FilesProjectSettings = Pick<
     ProjectSettingsForm,
@@ -99,6 +102,7 @@ export default function ProjectFilesSettingsPage({
         useSettingsFormState(initialForm);
 
     const breadcrumbs: BreadcrumbItem[] = [
+        { title: t('settings.layout.title'), href: editProfile() },
         {
             title: t('settings.project.filesNav.breadcrumb'),
             href: editFiles(),
@@ -108,8 +112,6 @@ export default function ProjectFilesSettingsPage({
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
             <Head title={t('settings.project.filesNav.head')} />
-
-            <h1 className="sr-only">{t('settings.project.filesNav.head')}</h1>
 
             <SettingsLayout>
                 <Form
@@ -121,6 +123,11 @@ export default function ProjectFilesSettingsPage({
                 >
                     {({ processing, recentlySuccessful, errors }) => (
                         <>
+                            <FormValidationFocus
+                                summary={t('a11y.fixHighlightedFields')}
+                                errors={errors}
+                                isProcessing={processing}
+                            />
                             <input
                                 type="hidden"
                                 name="allowed_transformations"
@@ -346,7 +353,9 @@ export default function ProjectFilesSettingsPage({
                                                         event.target.value,
                                                 }))
                                             }
-                                            placeholder="png, jpg, pdf"
+                                            placeholder={examplePlaceholder(
+                                                'png, jpg, pdf',
+                                            )}
                                             aria-invalid={
                                                 errors.upload_allowed_extensions
                                                     ? true

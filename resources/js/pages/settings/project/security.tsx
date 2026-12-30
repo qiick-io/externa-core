@@ -1,3 +1,4 @@
+import { FormValidationFocus } from '@/hooks/use-focus-first-invalid';
 import { Form, Head } from '@inertiajs/react';
 import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -13,12 +14,12 @@ import { useSettingsFormState } from '@/hooks/use-settings-form-state';
 import AppLayout from '@/layouts/app-layout';
 import SettingsLayout from '@/layouts/settings/layout';
 import { edit as editSecurity } from '@/routes/project/security';
+import { edit as editProfile } from '@/routes/profile';
 import type { BreadcrumbItem, ProjectRoleOption } from '@/types';
 
 type Props = {
     project: SecurityProjectSettings;
     roles: ProjectRoleOption[];
-    passwordPolicies: Array<'weak' | 'medium' | 'strong'>;
     oidcCallbackUrl: string;
     oidcBackchannelLogoutUrl: string;
 };
@@ -29,7 +30,6 @@ type Props = {
 export default function ProjectSecuritySettingsPage({
     project,
     roles,
-    passwordPolicies,
     oidcCallbackUrl,
     oidcBackchannelLogoutUrl,
 }: Props) {
@@ -39,6 +39,7 @@ export default function ProjectSecuritySettingsPage({
         useSettingsFormState(initialForm);
 
     const breadcrumbs: BreadcrumbItem[] = [
+        { title: t('settings.layout.title'), href: editProfile() },
         {
             title: t('settings.project.securityNav.breadcrumb'),
             href: editSecurity(),
@@ -48,10 +49,6 @@ export default function ProjectSecuritySettingsPage({
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
             <Head title={t('settings.project.securityNav.head')} />
-
-            <h1 className="sr-only">
-                {t('settings.project.securityNav.head')}
-            </h1>
 
             <SettingsLayout>
                 <Form
@@ -63,6 +60,11 @@ export default function ProjectSecuritySettingsPage({
                 >
                     {({ processing, recentlySuccessful, errors }) => (
                         <>
+                            <FormValidationFocus
+                                summary={t('a11y.fixHighlightedFields')}
+                                errors={errors}
+                                isProcessing={processing}
+                            />
                             <input
                                 type="hidden"
                                 name="registration_enabled"
@@ -84,6 +86,11 @@ export default function ProjectSecuritySettingsPage({
                                 type="hidden"
                                 name="password_policy"
                                 value={form.password_policy}
+                            />
+                            <input
+                                type="hidden"
+                                name="breach_check"
+                                value={form.breach_check ? '1' : '0'}
                             />
                             <input
                                 type="hidden"
@@ -115,7 +122,6 @@ export default function ProjectSecuritySettingsPage({
                                 form={form}
                                 setForm={setForm}
                                 errors={errors}
-                                passwordPolicies={passwordPolicies}
                             />
 
                             <Separator />

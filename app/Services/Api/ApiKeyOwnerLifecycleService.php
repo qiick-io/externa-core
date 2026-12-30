@@ -9,16 +9,16 @@ use App\Models\User;
 use App\Services\Mcp\McpClientCredentialsService;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use Qiick\Access\Contracts\PrincipalDirectoryContract;
 use Qiick\Access\Enums\DeactivationReasonEnum;
 use Qiick\Access\Principals\Principal;
-use Qiick\Access\Principals\PrincipalDirectory;
 
 /**
  * Keeps existing credentials and principals in step with their owner’s lifecycle.
  */
 final class ApiKeyOwnerLifecycleService
 {
-    public function __construct(private readonly PrincipalDirectory $principals) {}
+    public function __construct(private readonly PrincipalDirectoryContract $principals) {}
 
     /**
      * Revoke every active key owned by the user, and every OAuth grant with its tokens, and log
@@ -26,9 +26,9 @@ final class ApiKeyOwnerLifecycleService
      *
      * @return int Number of keys revoked
      */
-    public function revokeForOwner(User $owner, string $reason): int
+    public function revokeForOwner(User $owner, string $reason, bool $shouldDeactivatePrincipal = true): int
     {
-        return (int) DB::transaction(function () use ($owner, $reason): int {
+        return (int) DB::transaction(function () use ($owner, $reason, $shouldDeactivatePrincipal): int {
             $keys = ApiKey::query()
                 ->where('owner_id', $owner->id)
                 ->whereNull('revoked_at')
@@ -58,7 +58,7 @@ final class ApiKeyOwnerLifecycleService
                 $count++;
             }
 
-            if (Schema::hasTable('principals')) {
+            if ($shouldDeactivatePrincipal && Schema::hasTable('principals')) {
                 Principal::query()->where('type', 'user')->where('user_id', $owner->id)->whereNull('deactivated_at')->get()
                     ->each(fn (Principal $principal) => $this->principals->deactivate($principal, DeactivationReasonEnum::Offboarded));
             }

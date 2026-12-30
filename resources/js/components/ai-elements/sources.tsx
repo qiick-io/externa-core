@@ -1,5 +1,6 @@
 import { GlobeIcon } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import { withOpensInNewTabNotice } from '@/components/external-link';
 import {
     Trace,
     TraceCollapsible,
@@ -55,20 +56,27 @@ export const Sources = ({ sources }: SourcesProps) => {
             </TraceCollapsibleTrigger>
             <TraceCollapsibleContent>
                 <Trace>
-                    {uniqueSources.map((source) => (
-                        <a
-                            key={source.url}
-                            href={source.url}
-                            target="_blank"
-                            rel="noreferrer"
-                        >
-                            <TraceLine>
-                                <TraceTitle>
-                                    {source.title ?? hostName(source.url)}
-                                </TraceTitle>
-                            </TraceLine>
-                        </a>
-                    ))}
+                    {uniqueSources.map((source) => {
+                        const sourceLabel =
+                            source.title ?? hostName(source.url);
+
+                        return (
+                            <a
+                                key={source.url}
+                                href={source.url}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                aria-label={withOpensInNewTabNotice(
+                                    sourceLabel,
+                                    t('a11y.opensInNewTab'),
+                                )}
+                            >
+                                <TraceLine>
+                                    <TraceTitle>{sourceLabel}</TraceTitle>
+                                </TraceLine>
+                            </a>
+                        );
+                    })}
                 </Trace>
             </TraceCollapsibleContent>
         </TraceCollapsible>

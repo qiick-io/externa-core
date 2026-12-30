@@ -11,7 +11,7 @@ declare(strict_types=1);
  * Settings → Authentication & Security (AppServiceProvider::registerOidcBindings()). Only the
  * Docker and lab variables of `http` are env vars.
  *
- * Package route registration is off: `routes/web.php` registers the same three paths so the
+ * Package route registration is off: `routes/web.php` registers the same paths so the
  * callback can dual-read `users.oidc_sub` for one release (LegacyOidcSubjectBridgeService)
  * before the package links the identity. While SSO is off the routes still answer 404 through
  * OidcSettingsRepositoryService::isEnabled().
@@ -25,18 +25,21 @@ return [
     'home' => '/',
 
     /*
-     * 1.5 parity: SSO logins keep Laravel's remember-me cookie. The package default is off
-     * (a remember cookie can outlive a back-channel logout); Externa keeps the previous behaviour.
-     */
-    'remember' => true,
-
-    /*
      * Algorithms accepted for the signed id_token (asymmetric only). Wider than the package
      * default (RS256 alone) so IdPs that sign with PS256 / ES256 / ES384 keep working.
      */
     'id_token' => [
 
         'algorithms' => ['RS256', 'PS256', 'ES256', 'ES384'],
+
+    ],
+
+    /*
+     * Where `/auth/oidc/logged-out` sends the browser once the IdP has ended its session.
+     */
+    'logout' => [
+
+        'redirect_to' => '/login',
 
     ],
 
@@ -64,17 +67,17 @@ return [
     /*
      * The package defaults, listed so .env.example documents their env vars. `discovery_base` and
      * `server_origin` serve Docker setups where the app reaches the IdP under another host than
-     * the browser; `allow_private_hosts` lets the SSRF guard accept a private-network IdP.
+     * the browser. Private-network access is an explicit Externa operator opt-in.
      */
     'http' => [
 
-        'timeout' => 10,
+        'timeout_seconds' => 10,
 
         'discovery_base' => env('OIDC_DISCOVERY_BASE'),
 
         'server_origin' => env('OIDC_SERVER_ORIGIN'),
 
-        'allow_private_hosts' => (bool) env('OIDC_ALLOW_PRIVATE_HOSTS', false),
+        'allow_private_hosts' => filter_var(env('EXTERNA_OIDC_ALLOW_PRIVATE_HOSTS', false), FILTER_VALIDATE_BOOL),
 
     ],
 

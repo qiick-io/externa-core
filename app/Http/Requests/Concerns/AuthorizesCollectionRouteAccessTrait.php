@@ -67,7 +67,8 @@ trait AuthorizesCollectionRouteAccessTrait
     }
 
     /**
-     * Collection update grant (403), item in the collection (404) and item inside the write filter (403).
+     * Collection update grant (403), item in the collection (404) and item inside the write filter
+     * (403, or 404 when it cannot be read either).
      *
      * The collection membership check stays an `abort_if` for the same empty 404 message.
      */

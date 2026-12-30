@@ -134,7 +134,8 @@ describe('useFilesDestructiveAction', () => {
             await result.current.executePendingDestructive();
         });
 
-        expect(mocks.toastError).toHaveBeenCalledWith('Locked');
+        expect(result.current.destructiveError).toBe('Locked');
+        expect(mocks.toastError).not.toHaveBeenCalled();
         expect(onDeleted).not.toHaveBeenCalled();
         expect(result.current.pendingDestructive).not.toBeNull();
     });

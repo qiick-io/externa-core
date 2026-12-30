@@ -16,7 +16,7 @@ use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
 
 #[Name('tag_file')]
 #[Title('Tag file')]
-#[Description('Replace tags on a file. Requires AI_MCP_WRITE_ENABLED, mcp:write, and human approval when gated.')]
+#[Description('Replace tags on a file. Requires AI_MCP_WRITE_ENABLED, files:write, and human approval when gated.')]
 #[IsReadOnly(false)]
 #[IsDestructive(false)]
 class TagFile extends Tool

@@ -47,7 +47,7 @@ class PinChatMessageAction
 
         $message->load($this->serializer->messageRelations());
         $payload = $this->serializer->serializeMessage($message, $viewer);
-        event(new ItemChatMessageUpdatedEvent($chat->id, $payload));
+        event(new ItemChatMessageUpdatedEvent($chat->id, $this->serializer->serializeMessage($message, $viewer, isShared: true)));
 
         return $payload;
     }

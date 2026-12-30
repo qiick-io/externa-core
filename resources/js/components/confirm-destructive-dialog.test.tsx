@@ -18,6 +18,10 @@ vi.mock('react-i18next', () => ({
                 return 'Delete';
             }
 
+            if (key === 'common.retry') {
+                return 'Retry';
+            }
+
             return key;
         },
     }),
@@ -85,5 +89,149 @@ describe('ConfirmDestructiveDialog', () => {
 
         await user.click(confirm);
         expect(onConfirm).toHaveBeenCalledTimes(1);
+    });
+
+    it('requires an exact bulk phrase match and clears input when closed (M2)', async () => {
+        const user = userEvent.setup();
+        const onConfirm = vi.fn();
+        const onOpenChange = vi.fn();
+
+        const { rerender } = render(
+            <ConfirmDestructiveDialog
+                open
+                onOpenChange={onOpenChange}
+                title="Delete 3 selected items permanently?"
+                description="Selected items will be permanently removed."
+                typedConfirmation="delete 3 permanently"
+                confirmLabel="Delete permanently"
+                onConfirm={onConfirm}
+            />,
+        );
+
+        const dialog = screen.getByRole('alertdialog');
+        const confirm = within(dialog).getByRole('button', {
+            name: 'Delete permanently',
+        });
+        const typedInput = within(dialog).getByLabelText(
+            'Type "delete 3 permanently" to confirm',
+        );
+
+        await user.type(typedInput, 'Delete 3 permanently');
+        expect(confirm).toBeDisabled();
+
+        await user.clear(typedInput);
+        await user.type(typedInput, 'delete 3 permanently');
+        expect(confirm).toBeEnabled();
+
+        rerender(
+            <ConfirmDestructiveDialog
+                open={false}
+                onOpenChange={onOpenChange}
+                title="Delete 3 selected items permanently?"
+                description="Selected items will be permanently removed."
+                typedConfirmation="delete 3 permanently"
+                confirmLabel="Delete permanently"
+                onConfirm={onConfirm}
+            />,
+        );
+
+        rerender(
+            <ConfirmDestructiveDialog
+                open
+                onOpenChange={onOpenChange}
+                title="Delete 3 selected items permanently?"
+                description="Selected items will be permanently removed."
+                typedConfirmation="delete 3 permanently"
+                confirmLabel="Delete permanently"
+                onConfirm={onConfirm}
+            />,
+        );
+
+        const reopened = screen.getByRole('alertdialog');
+        expect(
+            within(reopened).getByLabelText(
+                'Type "delete 3 permanently" to confirm',
+            ),
+        ).toHaveValue('');
+        expect(
+            within(reopened).getByRole('button', {
+                name: 'Delete permanently',
+            }),
+        ).toBeDisabled();
+        expect(onConfirm).not.toHaveBeenCalled();
+    });
+
+    it('keeps an accessible error inside the open dialog for retry or cancel (M1)', () => {
+        render(
+            <ConfirmDestructiveDialog
+                open
+                onOpenChange={() => undefined}
+                title="Delete selected users?"
+                description="Selected users will be soft-deleted."
+                error="You cannot delete yourself."
+                onConfirm={() => undefined}
+            />,
+        );
+
+        expect(
+            screen.getByText('You cannot delete yourself.'),
+        ).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Cancel' })).toBeEnabled();
+    });
+
+    it('keeps Cancel enabled when only confirmDisabled is set', () => {
+        render(
+            <ConfirmDestructiveDialog
+                open
+                onOpenChange={() => undefined}
+                title="Empty trash?"
+                description="Loading…"
+                confirmDisabled
+                onConfirm={() => undefined}
+            />,
+        );
+
+        expect(screen.getByRole('button', { name: 'Cancel' })).toBeEnabled();
+        expect(screen.getByRole('button', { name: 'Delete' })).toBeDisabled();
+    });
+
+    it('disables Cancel and Confirm buttons while confirming is set', () => {
+        render(
+            <ConfirmDestructiveDialog
+                open
+                onOpenChange={() => undefined}
+                title="Empty trash?"
+                description="Queueing…"
+                confirming
+                onConfirm={() => undefined}
+            />,
+        );
+
+        expect(screen.getByRole('button', { name: 'Cancel' })).toBeDisabled();
+        expect(screen.getByRole('button', { name: 'Delete' })).toBeDisabled();
+    });
+
+    it('renders an outline Retry slot that does not run onConfirm', async () => {
+        const user = userEvent.setup();
+        const onConfirm = vi.fn();
+        const onRetry = vi.fn();
+
+        render(
+            <ConfirmDestructiveDialog
+                open
+                onOpenChange={() => undefined}
+                title="Empty trash?"
+                description="Could not refresh the count."
+                confirmDisabled
+                error="Request failed."
+                onRetry={onRetry}
+                onConfirm={onConfirm}
+            />,
+        );
+
+        expect(screen.getByRole('button', { name: 'Cancel' })).toBeEnabled();
+        await user.click(screen.getByRole('button', { name: 'Retry' }));
+        expect(onRetry).toHaveBeenCalledTimes(1);
+        expect(onConfirm).not.toHaveBeenCalled();
     });
 });

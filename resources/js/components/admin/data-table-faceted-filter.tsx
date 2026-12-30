@@ -103,7 +103,7 @@ export function DataTableFacetedFilter({
                                         variant="secondary"
                                         className="rounded-sm px-1 font-normal"
                                     >
-                                        {t('common.selectedCount', {
+                                        {t('filterBar.selectedValues', {
                                             count: selected.size,
                                         })}
                                     </Badge>
@@ -127,7 +127,11 @@ export function DataTableFacetedFilter({
                     ) : null}
                 </Button>
             </PopoverTrigger>
-            <PopoverContent className="w-[12.5rem] p-0" align="start">
+            <PopoverContent
+                className="w-[12.5rem] p-0"
+                align="start"
+                aria-label={title}
+            >
                 <Command>
                     <CommandInput placeholder={title} />
                     <CommandList>

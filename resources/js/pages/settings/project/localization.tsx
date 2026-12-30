@@ -1,3 +1,4 @@
+import { FormValidationFocus } from '@/hooks/use-focus-first-invalid';
 import { Form, Head } from '@inertiajs/react';
 import { useMemo } from 'react';
 import type {} from 'react';
@@ -25,6 +26,7 @@ import AppLayout from '@/layouts/app-layout';
 import SettingsLayout from '@/layouts/settings/layout';
 import type { ContentLocaleCatalogEntry } from '@/lib/content-locales-catalog';
 import { edit as editLocalization } from '@/routes/project/localization';
+import { edit as editProfile } from '@/routes/profile';
 import type { BreadcrumbItem, ProjectSettingsForm } from '@/types';
 
 type LocalizationProjectSettings = Pick<
@@ -68,6 +70,7 @@ export default function ProjectLocalizationSettingsPage({
         useSettingsFormState(initialForm);
 
     const breadcrumbs: BreadcrumbItem[] = [
+        { title: t('settings.layout.title'), href: editProfile() },
         {
             title: t('settings.project.localization.breadcrumb'),
             href: editLocalization(),
@@ -77,10 +80,6 @@ export default function ProjectLocalizationSettingsPage({
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
             <Head title={t('settings.project.localization.head')} />
-
-            <h1 className="sr-only">
-                {t('settings.project.localization.head')}
-            </h1>
 
             <SettingsLayout>
                 <Form
@@ -98,6 +97,11 @@ export default function ProjectLocalizationSettingsPage({
 
                         return (
                             <>
+                                <FormValidationFocus
+                                    summary={t('a11y.fixHighlightedFields')}
+                                    errors={errors}
+                                    isProcessing={processing}
+                                />
                                 <input
                                     type="hidden"
                                     name="default_language"

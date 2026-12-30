@@ -6,7 +6,10 @@ namespace App\Services\Settings\Project;
 
 use App\Services\Settings\ProjectSettingsService;
 use App\Traits\NormalizesProjectSettingValuesTrait;
+use Closure;
 use Illuminate\Validation\Rules\Password;
+use Qiick\Access\Enums\PasswordPolicyEnum;
+use Qiick\Access\Passwords\PasswordPolicyService;
 
 /**
  * Reads the Authentication & Security project settings: password policy, login
@@ -29,11 +32,6 @@ class ProjectSecuritySettingsService
     public function isRegistrationEnabled(): bool
     {
         return (bool) $this->projectSettings->raw()['registration_enabled'];
-    }
-
-    public function isEmailVerificationRequired(): bool
-    {
-        return (bool) $this->projectSettings->raw()['email_verification_required'];
     }
 
     public function isTwoFactorRequired(): bool
@@ -61,26 +59,40 @@ class ProjectSecuritySettingsService
         return max(1, (int) $this->projectSettings->raw()['login_max_attempts']);
     }
 
+    /**
+     * Always `strong`: a password can be the only factor (a user with a passkey and
+     * no TOTP signs in with the password alone), so no shorter policy applies.
+     */
     public function passwordPolicy(): string
     {
         return $this->projectSettings->raw()['password_policy'];
     }
 
+    /** Have I Been Pwned range check (k-anonymity); off by default, as it calls an outside service. */
+    public function isBreachCheckEnabled(): bool
+    {
+        return (bool) $this->projectSettings->raw()['breach_check'];
+    }
+
     /**
-     * Password rule driven by project password_policy.
+     * The fleet password rule: length, common passwords and words of this app or the account,
+     * plus the breach check when the operator turns it on.
      */
     public function passwordRule(): Password
     {
-        return match ($this->passwordPolicy()) {
-            'weak' => Password::min(6),
-            'strong' => Password::min(12)
-                ->mixedCase()
-                ->letters()
-                ->numbers()
-                ->symbols()
-                ->uncompromised(),
-            default => Password::min(8)->mixedCase()->numbers(),
-        };
+        $appName = $this->projectSettings->raw()['app_name'] ?? null;
+        $rule = app(PasswordPolicyService::class)->rule(
+            PasswordPolicyEnum::Strong,
+            $this->isBreachCheckEnabled(),
+            contextWords: is_string($appName) && $appName !== '' ? [$appName] : [],
+        );
+
+        // rules() replaces the list, so the rules of the policy are passed again.
+        return $rule->rules([...$rule->appliedRules()['customRules'], function (string $attribute, mixed $value, Closure $fail): void {
+            if (is_string($value) && str_contains($value, "\0")) {
+                $fail('validation.password.null_byte')->translate();
+            }
+        }]);
     }
 
     public function isOidcEnabled(): bool
@@ -159,17 +171,18 @@ class ProjectSecuritySettingsService
      */
     public function normalize(array $raw): array
     {
-        $policy = is_string($raw['password_policy'] ?? null) ? $raw['password_policy'] : 'weak';
-        if (! in_array($policy, config('settings.project.password_policies', ['weak']), true)) {
-            $policy = 'weak';
-        }
 
         $attempts = is_numeric($raw['login_max_attempts'] ?? null)
             ? (int) $raw['login_max_attempts']
             : 5;
 
         return [
-            'password_policy' => $policy,
+            // A stored weak or medium value from 1.5 reads as strong; the row is not rewritten.
+            'password_policy' => 'strong',
+            // Off by default; a 1.5 install that saved strong (which ran the check) keeps it on.
+            'breach_check' => array_key_exists('breach_check', $raw) && $raw['breach_check'] !== null
+                ? (bool) $raw['breach_check']
+                : ($raw['password_policy'] ?? null) === 'strong',
             'login_max_attempts' => max(1, min(100, $attempts)),
             'registration_enabled' => (bool) ($raw['registration_enabled'] ?? false),
             'default_user_role' => is_string($raw['default_user_role'] ?? null) && $raw['default_user_role'] !== ''

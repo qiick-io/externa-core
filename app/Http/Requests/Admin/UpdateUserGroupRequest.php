@@ -49,7 +49,7 @@ class UpdateUserGroupRequest extends FormRequest
         /** @var UserGroup $group */
         $group = $this->route('group');
         $organisations = app(OrganisationScopeService::class);
-        $members = $group->is_instance ? Rule::exists('users', 'id') : $organisations->existsInOrganisation('users', $group->organisation_id);
+        $members = $group->is_instance ? Rule::exists('users', 'id') : $organisations->userExistsInOrganisation($group->organisation_id);
 
         return [
             'name' => ['required', 'string', 'max:'.StringLimitsService::NAME, Rule::unique('user_groups', 'name')->ignore($group->id)],

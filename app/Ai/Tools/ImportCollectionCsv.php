@@ -3,12 +3,14 @@
 namespace App\Ai\Tools;
 
 use App\Ai\Concerns\ChecksAiPermissionsTrait;
+use App\Ai\Concerns\EnforcesAiCollectionPermissionsTrait;
 use App\Ai\Concerns\ImportsCollectionRecordsTrait;
 use App\Ai\Concerns\LogsAiToolUseTrait;
 use App\Enums\PermissionEnum;
 use App\Jobs\ImportCollectionJob;
 use App\Models\AiChatAttachment;
 use App\Models\Collection;
+use App\Services\Exports\SafeCsvService;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Laravel\Ai\Approvals\Approval;
 use Laravel\Ai\Concerns\InteractsWithApprovals;
@@ -25,6 +27,7 @@ use Throwable;
 class ImportCollectionCsv implements Approvable, Tool
 {
     use ChecksAiPermissionsTrait;
+    use EnforcesAiCollectionPermissionsTrait;
     use ImportsCollectionRecordsTrait;
     use InteractsWithApprovals;
     use LogsAiToolUseTrait;
@@ -110,7 +113,7 @@ class ImportCollectionCsv implements Approvable, Tool
 
             if (
                 ! $dryRun
-                && ! $request->boolean('force_sync')
+                && ! $this->isSyncForced
                 && ($request->boolean('async') || count($rows) > self::ASYNC_THRESHOLD)
             ) {
                 $job = new ImportCollectionJob(
@@ -145,6 +148,10 @@ class ImportCollectionCsv implements Approvable, Tool
                     return 'Error: Collection not found.';
                 }
 
+                if ($collection !== null && ($error = $this->importDenial($collection, $rows, $upsertKey))) {
+                    return $error;
+                }
+
                 return json_encode(
                     $this->previewAssociativeRows($collection, $rows),
                     JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE,
@@ -159,8 +166,12 @@ class ImportCollectionCsv implements Approvable, Tool
 
             [$collection, $collectionCreated] = $resolved;
 
+            if (! $collectionCreated && ($error = $this->importDenial($collection, $rows, $upsertKey))) {
+                return $error;
+            }
+
             try {
-                $summary = $this->importAssociativeRows($collection, $rows, self::MAX_ROWS, $upsertKey);
+                $summary = $this->importAssociativeRows($collection, $rows, self::MAX_ROWS, $upsertKey, $collectionCreated ? null : $this->aiPermissionRequest());
             } catch (Throwable $exception) {
                 return 'Error: Unable to import the file ('.$exception->getMessage().').';
             }
@@ -221,7 +232,7 @@ class ImportCollectionCsv implements Approvable, Tool
         }
 
         try {
-            $headerRow = fgetcsv($handle, null, ',', '"', '\\');
+            $headerRow = fgetcsv($handle, escape: '');
 
             if ($headerRow === false || $headerRow === [null] || $headerRow === []) {
                 throw new \RuntimeException('CSV is empty or has no headers');
@@ -229,7 +240,7 @@ class ImportCollectionCsv implements Approvable, Tool
 
             $matrix = [$headerRow];
 
-            while (($row = fgetcsv($handle, null, ',', '"', '\\')) !== false) {
+            while (($row = fgetcsv($handle, escape: '')) !== false) {
                 if (count($matrix) > self::MAX_ROWS) {
                     break;
                 }
@@ -249,7 +260,7 @@ class ImportCollectionCsv implements Approvable, Tool
      */
     private function rowsFromMatrix(array $matrix): array
     {
-        $headers = array_map(fn (mixed $header): string => trim((string) $header), array_shift($matrix) ?? []);
+        $headers = array_map(fn (mixed $header): string => trim(SafeCsvService::restore((string) $header)), array_shift($matrix) ?? []);
 
         if ($headers === [] || array_filter($headers) === []) {
             throw new \RuntimeException('File is empty or has no headers');
@@ -262,7 +273,7 @@ class ImportCollectionCsv implements Approvable, Tool
 
             foreach ($headers as $columnIndex => $header) {
                 if ($header !== '') {
-                    $row[$header] = trim((string) ($matrixRow[$columnIndex] ?? ''));
+                    $row[$header] = trim(SafeCsvService::restore((string) ($matrixRow[$columnIndex] ?? '')));
                 }
             }
 

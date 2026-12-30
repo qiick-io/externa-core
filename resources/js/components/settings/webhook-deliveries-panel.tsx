@@ -15,10 +15,11 @@ import {
     TooltipContent,
     TooltipTrigger,
 } from '@/components/ui/tooltip';
+import { formatDateTime } from '@/lib/format';
 import type { WebhookDeliveryEntry, WebhookDeliverySummary } from '@/types';
 
 function formatAt(value: string): string {
-    return new Date(value).toLocaleString();
+    return formatDateTime(value);
 }
 
 function DeliveryCard({

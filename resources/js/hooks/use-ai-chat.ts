@@ -89,6 +89,7 @@ type RunStreamOptions = {
     attachments?: AiChatAttachment[];
     contextAttachments?: AiPendingContextAttachment[];
     approvals?: AiApprovalDecision[];
+    approvalMessageId?: string;
 };
 
 export type UseAiChatOptions = {
@@ -415,7 +416,11 @@ export function useAiChat(options: UseAiChatOptions = {}) {
               };
 
         setMessages([
-            ...streamOptions.baseMessages,
+            ...streamOptions.baseMessages.map((entry) =>
+                entry.id === streamOptions.approvalMessageId
+                    ? { ...entry, pending_approvals: [] }
+                    : entry,
+            ),
             ...(isResume
                 ? []
                 : [
@@ -755,6 +760,10 @@ export function useAiChat(options: UseAiChatOptions = {}) {
 
             if (isAbortError(error) || abortController.signal.aborted) {
                 // handleStop owns rollback and composer restore; no error toast.
+                if (isResume && !abortController.signal.aborted) {
+                    setMessages(streamOptions.baseMessages);
+                }
+
                 return false;
             }
 
@@ -816,11 +825,8 @@ export function useAiChat(options: UseAiChatOptions = {}) {
         }
 
         await runStream('', {
-            baseMessages: messages.map((entry) =>
-                entry.id === messageId
-                    ? { ...entry, pending_approvals: [] }
-                    : entry,
-            ),
+            baseMessages: messages,
+            approvalMessageId: messageId,
             approvals: pending.map((approval) => ({
                 id: approval.id,
                 approved,

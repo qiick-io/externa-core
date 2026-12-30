@@ -1,7 +1,9 @@
-import { Head, Link, useForm } from '@inertiajs/react';
-import { Check, FolderOpen, Search, SearchX, X } from 'lucide-react';
+import { FormValidationFocus } from '@/hooks/use-focus-first-invalid';
+import { Head, Link, useForm, usePage } from '@inertiajs/react';
+import { Plus, Check, FolderOpen, Search, SearchX, X } from 'lucide-react';
 import { Fragment, useEffect, useMemo, useState } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
+import { Combobox } from '@/components/admin/combobox';
 import { PageEmptyState } from '@/components/admin/page-empty-state';
 import { EmptyStatus } from '@/components/empty-status';
 import { Button } from '@/components/ui/button';
@@ -17,7 +19,13 @@ import {
 } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { NativeSelect } from '@/components/ui/native-select';
+import {
+    Select,
+    SelectContent,
+    SelectItem,
+    SelectTrigger,
+    SelectValue,
+} from '@/components/ui/select';
 import {
     Table,
     TableBody,
@@ -152,9 +160,13 @@ export default function AdminRoleForm({
             : (roleProp as RoleFormRole | null | undefined);
 
     const { t } = useTranslation();
+    const { auth } = usePage().props;
     const isEdit = Boolean(role?.id);
     const isSystem = Boolean(role?.is_system);
     const isPublic = role?.name === 'public';
+    const isNameLocked =
+        isSystem ||
+        ['super-admin', 'admin', 'reader', 'public'].includes(role?.name ?? '');
 
     const emptyMatrix = (): Record<string, CollectionActions> => {
         const matrix: Record<string, CollectionActions> = {};
@@ -359,6 +371,21 @@ export default function AdminRoleForm({
 
     const submit = (): void => {
         const opts = { preserveScroll: true };
+        form.transform(
+            ({
+                name,
+                permission_ids,
+                collection_permissions,
+                file_permissions,
+            }) => ({
+                name,
+                permission_ids,
+                ...(auth.isSuperAdmin && {
+                    collection_permissions,
+                    file_permissions,
+                }),
+            }),
+        );
 
         if (isEdit) {
             form.put(rolesRoutes.update.url(role!.id), opts);
@@ -368,7 +395,7 @@ export default function AdminRoleForm({
     };
 
     return (
-        <AppLayout breadcrumbs={breadcrumbs}>
+        <AppLayout breadcrumbs={breadcrumbs} hasOwnHeading>
             <Head
                 title={
                     isEdit
@@ -387,6 +414,11 @@ export default function AdminRoleForm({
                             submit();
                         }}
                     >
+                        <FormValidationFocus
+                            errors={form.errors}
+                            isProcessing={form.processing}
+                            summary={t('a11y.fixHighlightedFields')}
+                        />
                         <div className="flex flex-wrap items-center justify-between gap-4">
                             <div>
                                 <h1 className="text-xl font-semibold tracking-tight">
@@ -437,7 +469,7 @@ export default function AdminRoleForm({
                                         form.setData('name', e.target.value)
                                     }
                                     required
-                                    disabled={isSystem}
+                                    disabled={isNameLocked}
                                     aria-invalid={
                                         form.errors.name ? true : undefined
                                     }
@@ -589,7 +621,10 @@ export default function AdminRoleForm({
                             </div>
                         )}
 
-                        <section className="space-y-3">
+                        <section
+                            hidden={!auth.isSuperAdmin}
+                            className="space-y-3"
+                        >
                             <div>
                                 <h2 className="text-lg font-medium">
                                     {t('roles.form.filesAccess')}
@@ -708,7 +743,10 @@ export default function AdminRoleForm({
                             </FieldError>
                         </section>
 
-                        <section className="space-y-3">
+                        <section
+                            hidden={!auth.isSuperAdmin}
+                            className="space-y-3"
+                        >
                             <div className="flex flex-wrap items-end justify-between gap-4">
                                 <div>
                                     <h2 className="text-lg font-medium">
@@ -1048,13 +1086,24 @@ export default function AdminRoleForm({
                                                                                         }
                                                                                         className="flex flex-wrap items-center gap-2"
                                                                                     >
-                                                                                        <NativeSelect
+                                                                                        <Combobox
+                                                                                            aria-label={t(
+                                                                                                'a11y.filterField',
+                                                                                            )}
                                                                                             className="min-w-28 flex-1"
                                                                                             value={
                                                                                                 rule.field
                                                                                             }
-                                                                                            onChange={(
-                                                                                                e,
+                                                                                            options={fieldOptions.map(
+                                                                                                (
+                                                                                                    field,
+                                                                                                ) => ({
+                                                                                                    value: field.name,
+                                                                                                    label: field.name,
+                                                                                                }),
+                                                                                            )}
+                                                                                            onValueChange={(
+                                                                                                field,
                                                                                             ) => {
                                                                                                 const next =
                                                                                                     [
@@ -1065,42 +1114,20 @@ export default function AdminRoleForm({
                                                                                                 ] =
                                                                                                     {
                                                                                                         ...rule,
-                                                                                                        field: e
-                                                                                                            .target
-                                                                                                            .value,
+                                                                                                        field,
                                                                                                     };
                                                                                                 setItemFilterRules(
                                                                                                     collection.id,
                                                                                                     next,
                                                                                                 );
                                                                                             }}
-                                                                                        >
-                                                                                            {fieldOptions.map(
-                                                                                                (
-                                                                                                    f,
-                                                                                                ) => (
-                                                                                                    <option
-                                                                                                        key={
-                                                                                                            f.name
-                                                                                                        }
-                                                                                                        value={
-                                                                                                            f.name
-                                                                                                        }
-                                                                                                    >
-                                                                                                        {
-                                                                                                            f.name
-                                                                                                        }
-                                                                                                    </option>
-                                                                                                ),
-                                                                                            )}
-                                                                                        </NativeSelect>
-                                                                                        <NativeSelect
-                                                                                            className="min-w-28"
+                                                                                        />
+                                                                                        <Select
                                                                                             value={
                                                                                                 rule.operator
                                                                                             }
-                                                                                            onChange={(
-                                                                                                e,
+                                                                                            onValueChange={(
+                                                                                                value,
                                                                                             ) => {
                                                                                                 const next =
                                                                                                     [
@@ -1112,9 +1139,7 @@ export default function AdminRoleForm({
                                                                                                     {
                                                                                                         ...rule,
                                                                                                         operator:
-                                                                                                            e
-                                                                                                                .target
-                                                                                                                .value as ItemFilterRule['operator'],
+                                                                                                            value as ItemFilterRule['operator'],
                                                                                                     };
                                                                                                 setItemFilterRules(
                                                                                                     collection.id,
@@ -1122,39 +1147,52 @@ export default function AdminRoleForm({
                                                                                                 );
                                                                                             }}
                                                                                         >
-                                                                                            <option value="equals">
-                                                                                                {t(
-                                                                                                    'roles.form.operators.equals',
+                                                                                            <SelectTrigger
+                                                                                                className="min-w-28"
+                                                                                                aria-label={t(
+                                                                                                    'a11y.filterOperator',
                                                                                                 )}
-                                                                                            </option>
-                                                                                            <option value="not_equals">
-                                                                                                {t(
-                                                                                                    'roles.form.operators.notEquals',
-                                                                                                )}
-                                                                                            </option>
-                                                                                            <option value="empty">
-                                                                                                {t(
-                                                                                                    'roles.form.operators.empty',
-                                                                                                )}
-                                                                                            </option>
-                                                                                            <option value="not_empty">
-                                                                                                {t(
-                                                                                                    'roles.form.operators.notEmpty',
-                                                                                                )}
-                                                                                            </option>
-                                                                                        </NativeSelect>
+                                                                                            >
+                                                                                                <SelectValue />
+                                                                                            </SelectTrigger>
+                                                                                            <SelectContent>
+                                                                                                <SelectItem value="equals">
+                                                                                                    {t(
+                                                                                                        'roles.form.operators.equals',
+                                                                                                    )}
+                                                                                                </SelectItem>
+                                                                                                <SelectItem value="not_equals">
+                                                                                                    {t(
+                                                                                                        'roles.form.operators.notEquals',
+                                                                                                    )}
+                                                                                                </SelectItem>
+                                                                                                <SelectItem value="empty">
+                                                                                                    {t(
+                                                                                                        'roles.form.operators.empty',
+                                                                                                    )}
+                                                                                                </SelectItem>
+                                                                                                <SelectItem value="not_empty">
+                                                                                                    {t(
+                                                                                                        'roles.form.operators.notEmpty',
+                                                                                                    )}
+                                                                                                </SelectItem>
+                                                                                            </SelectContent>
+                                                                                        </Select>
                                                                                         {rule.operator !==
                                                                                             'empty' &&
                                                                                         rule.operator !==
                                                                                             'not_empty' ? (
                                                                                             <Input
                                                                                                 className="max-w-40"
+                                                                                                aria-label={t(
+                                                                                                    'a11y.filterValue',
+                                                                                                )}
                                                                                                 value={
                                                                                                     rule.value ??
                                                                                                     ''
                                                                                                 }
                                                                                                 onChange={(
-                                                                                                    e,
+                                                                                                    event,
                                                                                                 ) => {
                                                                                                     const next =
                                                                                                         [
@@ -1165,7 +1203,7 @@ export default function AdminRoleForm({
                                                                                                     ] =
                                                                                                         {
                                                                                                             ...rule,
-                                                                                                            value: e
+                                                                                                            value: event
                                                                                                                 .target
                                                                                                                 .value,
                                                                                                         };
@@ -1203,7 +1241,7 @@ export default function AdminRoleForm({
                                                                             )}
                                                                             <Button
                                                                                 type="button"
-                                                                                variant="outline"
+                                                                                variant="primary-outline"
                                                                                 onClick={() =>
                                                                                     setItemFilterRules(
                                                                                         collection.id,
@@ -1222,6 +1260,7 @@ export default function AdminRoleForm({
                                                                                     )
                                                                                 }
                                                                             >
+                                                                                <Plus aria-hidden="true" />
                                                                                 {t(
                                                                                     'roles.form.addFilterRule',
                                                                                 )}

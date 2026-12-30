@@ -1,61 +1,43 @@
-export type PasswordPolicy = 'weak' | 'medium' | 'strong';
+/** Lengths of the meter's steps: NIST SP 800-63B-4 asks 15 for a single-factor password. */
+const STRONG_PASSWORD_LENGTH = 15;
+const MEDIUM_PASSWORD_LENGTH = 12;
+
+type PasswordStrengthLevel = 'weak' | 'medium' | 'strong';
 
 export type PasswordStrength = {
+    level: PasswordStrengthLevel;
+    /** Fill of the meter, 0–100; full at the strong length. */
     progress: number;
-    level: PasswordPolicy;
+    /** Whether the value is long enough for the product's password policy. */
     meetsPolicy: boolean;
 };
 
+/**
+ * Advisory meter for a new password. NIST SP 800-63B-4 §3.1.1.2 counts length
+ * only and forbids composition rules, so mixing character classes earns
+ * nothing here either. Length is in code points, like the server's
+ * `mb_strlen()`, not UTF-16 units. The server's policy (qiick/laravel-access)
+ * stays the only check that accepts or rejects the password.
+ */
 export function evaluatePasswordStrength(
     value: string,
-    policy: PasswordPolicy,
+    policyMinimumLength: number,
 ): PasswordStrength {
-    const hasLower = /[a-z]/.test(value);
-    const hasUpper = /[A-Z]/.test(value);
-    const hasLetter = /[A-Za-z]/.test(value);
-    const hasNumber = /\d/.test(value);
-    const hasSymbol = /[^A-Za-z0-9]/.test(value);
-    const hasMixedCase = hasLower && hasUpper;
-
-    const checksByPolicy = {
-        weak: [value.length >= 6],
-        medium: [value.length >= 8, hasMixedCase, hasNumber],
-        strong: [
-            value.length >= 12,
-            hasLetter,
-            hasMixedCase,
-            hasNumber,
-            hasSymbol,
-        ],
-    } satisfies Record<PasswordPolicy, boolean[]>;
-
-    const policyChecks = checksByPolicy[policy];
-    const meetsPolicy = policyChecks.every(Boolean);
-
-    const level: PasswordPolicy =
-        value.length >= 12 &&
-        hasLetter &&
-        hasMixedCase &&
-        hasNumber &&
-        hasSymbol
+    const length = Array.from(value).length;
+    const level: PasswordStrengthLevel =
+        length >= STRONG_PASSWORD_LENGTH
             ? 'strong'
-            : value.length >= 8 && hasMixedCase && hasNumber
+            : length >= MEDIUM_PASSWORD_LENGTH
               ? 'medium'
               : 'weak';
 
-    const entropyChecks = [
-        value.length >= 6,
-        value.length >= 8,
-        hasMixedCase,
-        hasNumber,
-        hasSymbol,
-        value.length >= 12,
-    ];
-    const metEntropy = entropyChecks.filter(Boolean).length;
-    const progress =
-        value.length === 0
-            ? 0
-            : Math.round((metEntropy / entropyChecks.length) * 100);
-
-    return { progress, level, meetsPolicy };
+    return {
+        level,
+        progress: Math.round(
+            (Math.min(length, STRONG_PASSWORD_LENGTH) /
+                STRONG_PASSWORD_LENGTH) *
+                100,
+        ),
+        meetsPolicy: length >= policyMinimumLength,
+    };
 }

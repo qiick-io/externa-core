@@ -12,7 +12,7 @@ use League\Uri\UriString;
 use Throwable;
 
 /**
- * Redirect URI and blocked-host rules for MCP OAuth (#815): exact match, no fragments,
+ * Redirect URI and blocked-host rules for MCP OAuth: exact match except HTTP loopback ports, no fragments,
  * dangerous schemes denylisted even when listed in custom schemes, and blocked hosts that
  * match the registered host or any subdomain.
  *
@@ -23,6 +23,8 @@ use Throwable;
  */
 final class McpOAuthRedirectUriService
 {
+    private const int MAX_HTTP_PORT = 65535;
+
     /** @var list<string> */
     private const array DANGEROUS_SCHEMES = [
         'javascript',
@@ -30,6 +32,50 @@ final class McpOAuthRedirectUriService
         'vbscript',
         'file',
     ];
+
+    /** The first 12 bytes of an IPv4-mapped IPv6 address (`::ffff:0:0/96`, RFC 4291 §2.5.5.2). */
+    private const string IPV4_MAPPED_PREFIX = "\0\0\0\0\0\0\0\0\0\0\xff\xff";
+
+    /**
+     * RFC 8252 §§7.3 and 8.4 allow an OS-assigned port for an HTTP loopback redirect.
+     * Compare the rest of the URI verbatim, including the host, path and query.
+     *
+     * @param  array<string>  $registeredRedirectUris
+     */
+    public static function hasRegisteredRedirectUri(array $registeredRedirectUris, string $redirectUri): bool
+    {
+        if (in_array($redirectUri, $registeredRedirectUris, true)) {
+            return true;
+        }
+
+        $loopbackUri = self::withoutLoopbackPort($redirectUri);
+
+        if ($loopbackUri === null) {
+            return false;
+        }
+
+        foreach ($registeredRedirectUris as $registeredUri) {
+            if ($loopbackUri === self::withoutLoopbackPort($registeredUri)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /** Match the literal authority before dropping the decimal port, without normalizing the URI. */
+    private static function withoutLoopbackPort(string $redirectUri): ?string
+    {
+        if (preg_match('~\A(http://(?:localhost|127\.0\.0\.1|\[::1\]))(?::([0-9]+))?(?=[/?]|\z)~i', $redirectUri, $matches) !== 1) {
+            return null;
+        }
+
+        if (isset($matches[2]) && (int) $matches[2] > self::MAX_HTTP_PORT) {
+            return null;
+        }
+
+        return $matches[1].substr($redirectUri, strlen($matches[0]));
+    }
 
     /**
      * Whether the URI is acceptable for DCR before the package's own checks.
@@ -41,8 +87,8 @@ final class McpOAuthRedirectUriService
         }
 
         try {
-            $parts = UriString::parse($redirectUri);
-        } catch (Throwable) {
+            $parts = $this->parse($redirectUri);
+        } catch (InvalidArgumentException) {
             return false;
         }
 
@@ -88,8 +134,16 @@ final class McpOAuthRedirectUriService
             throw new InvalidArgumentException('Host is empty.');
         }
 
-        if (filter_var($normalizedHost, FILTER_VALIDATE_IP) !== false) {
-            return $normalizedHost;
+        $packedAddress = filter_var($normalizedHost, FILTER_VALIDATE_IP) !== false ? inet_pton($normalizedHost) : false;
+
+        if ($packedAddress !== false) {
+            // One spelling per address: `2001:0db8:0:0::1` is `2001:db8::1`, `::ffff:1.2.3.4` is `1.2.3.4`.
+            return (string) inet_ntop(str_starts_with($packedAddress, self::IPV4_MAPPED_PREFIX) ? substr($packedAddress, 12) : $packedAddress);
+        }
+
+        // Browsers read a host whose last label is a number as an IPv4 address: `16909060` is `1.2.3.4`.
+        if (preg_match('/(?:^|\.)(?:[0-9]+|0x[0-9a-f]*)$/', $normalizedHost) === 1) {
+            throw new InvalidArgumentException('IPv4 addresses must be in dotted decimal form.');
         }
 
         $idnaInfo = [];
@@ -116,17 +170,11 @@ final class McpOAuthRedirectUriService
      * Host of a redirect URI, or null when the URI has none (private-use schemes).
      * Non-ASCII hosts are refused: clients must register the punycode form.
      *
-     * @throws InvalidArgumentException when the host is non-ASCII or fails IDN conversion
+     * @throws InvalidArgumentException when browsers and this parser could read different hosts
      */
     public function hostOf(string $redirectUri): ?string
     {
-        try {
-            $parts = UriString::parse($redirectUri);
-        } catch (Throwable $exception) {
-            throw new InvalidArgumentException('Redirect URI could not be parsed.', 0, $exception);
-        }
-
-        $rawHost = $parts['host'] ?? null;
+        $rawHost = $this->parse($redirectUri)['host'] ?? null;
 
         if (! is_string($rawHost) || $rawHost === '') {
             return null;
@@ -221,6 +269,31 @@ final class McpOAuthRedirectUriService
         }
 
         return $this->unwrapIpv6Host($rawHost);
+    }
+
+    /**
+     * Browsers read a backslash as a slash and send `https:evil.com` to evil.com, so both forms
+     * would hide the real host from the block list.
+     *
+     * @return array<string, int|string|null>
+     *
+     * @throws InvalidArgumentException
+     */
+    private function parse(string $redirectUri): array
+    {
+        try {
+            $parts = UriString::parse($redirectUri);
+        } catch (Throwable $exception) {
+            throw new InvalidArgumentException('Redirect URI could not be parsed.', 0, $exception);
+        }
+
+        $hasHttpScheme = in_array(Str::lower((string) ($parts['scheme'] ?? '')), ['http', 'https'], true);
+
+        if ($hasHttpScheme && (($parts['host'] ?? '') === '' || str_contains($redirectUri, '\\'))) {
+            throw new InvalidArgumentException('Redirect URI must name its host.');
+        }
+
+        return $parts;
     }
 
     /**

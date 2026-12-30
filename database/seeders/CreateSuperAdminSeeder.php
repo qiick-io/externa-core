@@ -11,15 +11,14 @@ use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rules\Password;
 
 /**
- * Creates the initial super-admin from config/super_admin.php (#821).
+ * Creates an explicitly requested super-admin from config/super_admin.php (#821).
  *
  * In `local` and `testing`, any non-empty `INITIAL_SUPER_ADMIN_PASSWORD` is enough
  * (`.env.example` keeps `password`). Outside those environments the password must be
  * set, must not be the literal `password` (case-insensitive), and must pass
- * `Password::defaults()` — so Docker `RUN_SEED=true` with a strong env password still
- * creates the first admin, while the known default cannot.
+ * `Password::defaults()`. Normal installation and Docker boot use the browser wizard.
  *
- * An existing user with that email is left untouched.
+ * The seeder skips when an administrator assignment or an account with that email exists.
  */
 class CreateSuperAdminSeeder extends Seeder
 {
@@ -33,6 +32,10 @@ class CreateSuperAdminSeeder extends Seeder
     {
         if (! is_string($password) || $password === '') {
             return 'INITIAL_SUPER_ADMIN_PASSWORD is empty.';
+        }
+
+        if (str_contains($password, "\0")) {
+            return 'INITIAL_SUPER_ADMIN_PASSWORD must contain no null character.';
         }
 
         if (in_array($environment, self::ENVIRONMENTS, true)) {
@@ -94,11 +97,15 @@ class CreateSuperAdminSeeder extends Seeder
             return;
         }
 
-        $createInitialSuperAdmin->execute(new InitialSuperAdminData(
+        $user = $createInitialSuperAdmin->execute(new InitialSuperAdminData(
             firstName: (string) config('super_admin.first_name'),
             lastName: (string) config('super_admin.last_name'),
             email: (string) config('super_admin.email'),
             password: $password,
         ));
+
+        if ($user === null) {
+            $this->command?->warn('Skipped the development super-admin: an administrator assignment or an account with that email already exists.');
+        }
     }
 }

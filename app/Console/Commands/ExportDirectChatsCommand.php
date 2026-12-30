@@ -14,10 +14,10 @@ use Illuminate\Support\Str;
 use RuntimeException;
 use Throwable;
 
-#[Signature('chat:export-direct
+#[Signature('externa:export-direct-chats
     {--user= : Only the chats of this user (id, public id or email)}
     {--all : Every direct and group chat of the install}
-    {--path= : Output file (default: storage/app/private/chat-exports/<timestamp>.json)}')]
+    {--path= : Output file (default: storage/app/private/chat-exports/<timestamp>.json)}', aliases: ['chat:export-direct'])]
 #[Description('Export standalone direct and group chats to JSON before they are removed in 2.0')]
 /**
  * Keep standalone direct and group chat data before 2.0 removes the feature (deprecated in 1.6).
@@ -144,13 +144,15 @@ class ExportDirectChatsCommand extends Command
         $userQuery = User::withTrashed();
 
         if (ctype_digit($identifier)) {
-            return $userQuery->whereKey((int) $identifier)->first();
+            $userId = filter_var(ltrim($identifier, '0') ?: '0', FILTER_VALIDATE_INT);
+
+            return $userId === false ? null : $userQuery->whereKey($userId)->first();
         }
 
         if (str_contains($identifier, '@')) {
             return $userQuery->where('email', mb_strtolower(trim($identifier)))->first();
         }
 
-        return $userQuery->where('public_id', $identifier)->first();
+        return Str::isUuid($identifier) ? $userQuery->where('public_id', $identifier)->first() : null;
     }
 }

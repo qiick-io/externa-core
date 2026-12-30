@@ -71,6 +71,7 @@ test('file manager index renders grid props for authorized users', function () {
             ->has('files.data')
             ->has('files.current_page')
             ->has('breadcrumbs')
+            ->has('trashTotal')
             ->where('parentId', null)
             ->where('filters.sort', 'name')
             ->where('filters.direction', 'asc'));
@@ -320,7 +321,8 @@ test('file manager index can filter trashed files only', function () {
             ->component('admin/files/index')
             ->where('filters.trashed', 'only')
             ->has('files.data', 1)
-            ->where('files.data.0.name', 'deleted.txt'));
+            ->where('files.data.0.name', 'deleted.txt')
+            ->where('trashTotal', 1));
 
     $this->get(route('files.index'))
         ->assertOk()
@@ -480,6 +482,7 @@ test('authorized users can complete chunked file uploads', function () {
 });
 
 test('stale file uploads cleanup command removes expired uploads and chunks', function () {
+    Storage::fake('private_assets');
     $user = grantFilePermissions(User::factory()->create(), [
         PermissionEnum::CanShowFiles->value,
         PermissionEnum::CanCreateFiles->value,
@@ -506,13 +509,13 @@ test('stale file uploads cleanup command removes expired uploads and chunks', fu
 
     $fileUpload->update(['expires_at' => now()->subHour()]);
 
-    Storage::disk('assets')->assertExists("chunks/{$uploadId}/chunk_0");
+    Storage::disk('private_assets')->assertExists("chunks/{$uploadId}/chunk_0");
 
-    $this->artisan('files:cleanup-uploads')
+    $this->artisan('externa:cleanup-stale-file-uploads')
         ->assertSuccessful();
 
     expect(FileUpload::query()->where('upload_id', $uploadId)->exists())->toBeFalse();
-    Storage::disk('assets')->assertMissing("chunks/{$uploadId}/chunk_0");
+    Storage::disk('private_assets')->assertMissing("chunks/{$uploadId}/chunk_0");
 });
 
 test('collection item can store image file id field', function () {

@@ -1,9 +1,12 @@
 import { Link, router } from '@inertiajs/react';
-import { GripVertical, MoreHorizontal, Pencil, RotateCcw } from 'lucide-react';
+import { GripVertical, MoreHorizontal, RotateCcw } from 'lucide-react';
 import type { RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
 import ItemTrashController from '@/actions/App/Http/Controllers/Collections/ItemTrashController';
-import { checkboxTargetClassName } from '@/components/admin/data-table';
+import {
+    checkboxTargetClassName,
+    handleRowPrimaryAction,
+} from '@/components/admin/data-table';
 import { HeaderIconButton } from '@/components/admin/header-icon-button';
 import { AskAiButton } from '@/components/ai/ask-ai-button';
 import { TablePanel } from '@/components/layout/page-layout';
@@ -122,8 +125,8 @@ type ItemsTableProps = {
 /**
  * Table layout of a collection's items: sortable, reorderable and hideable
  * column headers, the row checkboxes, draft / approval / schedule badges and
- * the per-row edit, restore and delete actions. Rows open the item on click,
- * Enter or Space (outside the trash).
+ * the per-row restore and delete actions. Outside the trash, the named item
+ * link opens the editor on Enter and receives pointer clicks from the row.
  */
 export function ItemsTable({
     collection,
@@ -229,7 +232,23 @@ export function ItemsTable({
                 </TableHeader>
                 <TableBody className="[&_td]:h-10">
                     {items.data.map((row) => {
-                        const editUrl = itemEditUrl(row.id);
+                        const title = listColumns.includes('title')
+                            ? itemLabel(row)
+                            : null;
+                        const editorColumn = title ? 'title' : 'id';
+                        const editorLink = isTrashed ? null : (
+                            <Link
+                                href={itemEditUrl(row.id)}
+                                data-row-primary-action
+                                data-test={`item-row-edit-${row.id}`}
+                                className="inline-flex min-h-6 max-w-48 min-w-6 items-center rounded-sm font-medium underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-ring"
+                            >
+                                <span className="truncate">
+                                    {title ??
+                                        t('nav.itemNumber', { id: row.id })}
+                                </span>
+                            </Link>
+                        );
 
                         return (
                             <TableRow
@@ -237,26 +256,11 @@ export function ItemsTable({
                                 className={
                                     isTrashed ? undefined : 'cursor-pointer'
                                 }
-                                tabIndex={isTrashed ? undefined : 0}
-                                role={isTrashed ? undefined : 'link'}
-                                onClick={() => {
-                                    if (!isTrashed) {
-                                        router.visit(editUrl);
-                                    }
-                                }}
-                                onKeyDown={(event) => {
-                                    if (isTrashed) {
-                                        return;
-                                    }
-
-                                    if (
-                                        event.key === 'Enter' ||
-                                        event.key === ' '
-                                    ) {
-                                        event.preventDefault();
-                                        router.visit(editUrl);
-                                    }
-                                }}
+                                onClick={
+                                    isTrashed
+                                        ? undefined
+                                        : handleRowPrimaryAction
+                                }
                             >
                                 <TableCell
                                     onClick={(event) => event.stopPropagation()}
@@ -282,11 +286,15 @@ export function ItemsTable({
                                             columnAligns[path] ?? 'left',
                                         )}
                                     >
-                                        <ItemTableCell
-                                            path={path}
-                                            row={row}
-                                            fieldsByName={fieldsByName}
-                                        />
+                                        {path === editorColumn && editorLink ? (
+                                            editorLink
+                                        ) : (
+                                            <ItemTableCell
+                                                path={path}
+                                                row={row}
+                                                fieldsByName={fieldsByName}
+                                            />
+                                        )}
                                     </TableCell>
                                 ))}
                                 <TableCell className="w-[1%] text-right whitespace-nowrap">
@@ -420,24 +428,11 @@ export function ItemsTable({
                                             </>
                                         ) : (
                                             <>
-                                                <HeaderIconButton
-                                                    variant="outline"
-                                                    size="icon-sm"
-                                                    label={t(
-                                                        'collections.collectionPages.edit',
-                                                    )}
-                                                    asChild
-                                                    data-test={`item-row-edit-${row.id}`}
-                                                >
-                                                    <Link
-                                                        href={editUrl}
-                                                        onClick={(event) =>
-                                                            event.stopPropagation()
-                                                        }
-                                                    >
-                                                        <Pencil className="size-3.5" />
-                                                    </Link>
-                                                </HeaderIconButton>
+                                                {listColumns.includes(
+                                                    editorColumn,
+                                                )
+                                                    ? null
+                                                    : editorLink}
                                                 {can(
                                                     PermissionEnum.CanDeleteCollections,
                                                 ) && (

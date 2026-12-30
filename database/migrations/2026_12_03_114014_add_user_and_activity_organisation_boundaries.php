@@ -9,29 +9,29 @@ use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
-/** Assigns the released installation's users and history to its stable default organisation. */
+/** Assigns the released installation's history to its stable default organisation. The file keeps its name: development databases ran it. */
 return new class extends Migration
 {
     public function up(): void
     {
-        foreach (['users', config()->string('activitylog.table_name', 'activity_log')] as $name) {
-            if (DB::getDriverName() === 'sqlite') {
-                $this->expandSqlite($name);
+        $name = config()->string('activitylog.table_name', 'activity_log');
 
-                continue;
-            }
+        if (DB::getDriverName() === 'sqlite') {
+            $this->expandSqlite($name);
 
-            if (! Schema::hasColumn($name, 'organisation_id')) {
-                Schema::table($name, fn (Blueprint $table) => $table->uuid('organisation_id')->default(ReleasedAccessDefaults::ORGANISATION_ID));
-            }
+            return;
+        }
 
-            if (! Schema::hasIndex($name, ['organisation_id'])) {
-                Schema::table($name, fn (Blueprint $table) => $table->index('organisation_id'));
-            }
+        if (! Schema::hasColumn($name, 'organisation_id')) {
+            Schema::table($name, fn (Blueprint $table) => $table->uuid('organisation_id')->default(ReleasedAccessDefaults::ORGANISATION_ID));
+        }
 
-            if (! in_array(['organisation_id'], array_column(Schema::getForeignKeys($name), 'columns'), true)) {
-                Schema::table($name, fn (Blueprint $table) => $table->foreign('organisation_id')->references('id')->on('organisations')->restrictOnDelete());
-            }
+        if (! Schema::hasIndex($name, ['organisation_id'])) {
+            Schema::table($name, fn (Blueprint $table) => $table->index('organisation_id'));
+        }
+
+        if (! in_array(['organisation_id'], array_column(Schema::getForeignKeys($name), 'columns'), true)) {
+            Schema::table($name, fn (Blueprint $table) => $table->foreign('organisation_id')->references('id')->on('organisations')->restrictOnDelete());
         }
     }
 
@@ -72,6 +72,6 @@ return new class extends Migration
 
     public function down(): void
     {
-        throw new IrreversibleMigrationException('Keep user and activity organisation boundaries on application rollback.');
+        throw new IrreversibleMigrationException('Keep activity organisation boundaries on application rollback.');
     }
 };

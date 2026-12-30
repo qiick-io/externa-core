@@ -54,7 +54,7 @@ class StoreUserGroupRequest extends FormRequest
             'name' => ['required', 'string', 'max:'.StringLimitsService::NAME, 'unique:user_groups,name'],
             'description' => ['nullable', 'string', 'max:'.StringLimitsService::DESCRIPTION],
             'user_ids' => ['sometimes', 'array'],
-            'user_ids.*' => ['integer', $organisations->existsInOrganisation('users', $organisation)],
+            'user_ids.*' => ['integer', $organisations->userExistsInOrganisation($organisation)],
             'role_ids' => ['sometimes', 'array'],
             'role_ids.*' => ['integer', $organisations->existsInOrganisation('roles', $organisation, $isInstanceAdmin)->where('is_assignable', true)],
         ];

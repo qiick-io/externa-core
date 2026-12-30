@@ -6,17 +6,20 @@ use App\Ai\Tools\ImportCollectionCsv;
 use App\Ai\Tools\ImportRemoteJson;
 use App\Models\AiSyncSource;
 use Illuminate\Auth\AuthManager;
+use Illuminate\Contracts\Queue\ShouldBeEncrypted;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
+use Illuminate\JsonSchema\JsonSchemaTypeFactory;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
 use Laravel\Ai\Tools\Request;
 use Throwable;
 
 /**
- * Queued collection import from CSV, Excel, or remote JSON with cache-backed status.
+ * Queued collection import from CSV, Excel, or remote JSON with cache-backed status. Encrypted
+ * on the queue, because a remote import carries its Bearer token.
  */
-class ImportCollectionJob implements ShouldQueue
+class ImportCollectionJob implements ShouldBeEncrypted, ShouldQueue
 {
     use Queueable;
 
@@ -164,17 +167,26 @@ class ImportCollectionJob implements ShouldQueue
             'collection_name' => $this->collectionName,
             'upsert_key' => $this->upsertKey,
             'dry_run' => $this->dryRun,
-            'auth_bearer' => $this->authBearer,
             'profile' => $this->profile,
             'limit' => 500,
-            'force_sync' => true,
         ];
 
-        return match ($this->sourceType) {
-            'csv', 'excel' => (string) (new ImportCollectionCsv)->handle(new Request($payload)),
-            'remote_json' => (string) (new ImportRemoteJson)->handle(new Request($payload)),
-            default => 'Error: Tipo sorgente non supportato.',
+        $tool = match ($this->sourceType) {
+            'csv', 'excel' => new ImportCollectionCsv,
+            'remote_json' => new ImportRemoteJson,
+            default => null,
         };
+
+        if ($tool === null) {
+            return 'Error: Tipo sorgente non supportato.';
+        }
+
+        if ($tool instanceof ImportRemoteJson) {
+            $tool->withStoredBearer($this->authBearer);
+        }
+
+        // Tools refuse arguments their schema does not declare, so pass only this tool's own.
+        return (string) $tool->withSyncForced()->handle(new Request(array_intersect_key($payload, $tool->schema(new JsonSchemaTypeFactory))));
     }
 
     /**

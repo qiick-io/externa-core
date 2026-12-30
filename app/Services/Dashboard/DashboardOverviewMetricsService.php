@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace App\Services\Dashboard;
 
+use App\Database\StablePaginationScope;
 use App\Enums\FileTypeEnum;
 use App\Enums\PermissionEnum;
+use App\Models\Activity;
 use App\Models\Collection;
 use App\Models\File;
 use App\Models\FileUpload;
@@ -14,7 +16,6 @@ use Carbon\CarbonInterface;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Gate;
-use Spatie\Activitylog\Models\Activity;
 
 /**
  * Activity, file, upload, storage and content metrics for the dashboard page.
@@ -122,6 +123,7 @@ class DashboardOverviewMetricsService
             ->selectRaw('causer_id, COUNT(*) as activity_count')
             ->groupBy('causer_id')
             ->orderByDesc('activity_count')
+            ->orderByDesc('causer_id')
             ->limit(5)
             ->get();
 
@@ -245,6 +247,7 @@ class DashboardOverviewMetricsService
             ->where('type', FileTypeEnum::File)
             ->whereNotNull('size')
             ->orderByDesc('size')
+            ->tap(new StablePaginationScope('desc'))
             ->limit(10)
             ->get(['id', 'name', 'path', 'disk', 'size', 'created_at'])
             ->map(fn (File $file): array => [

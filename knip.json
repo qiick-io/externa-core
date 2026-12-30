@@ -12,7 +12,6 @@
         "resources/js/enums/permission-enum.ts",
         "resources/js/components/admin/data-table-faceted-filter.tsx",
         "resources/js/components/layout/page-header.tsx",
-        "resources/js/components/stat-card.tsx",
         "resources/js/lib/ai-message-parts.ts",
         "resources/js/lib/live-announcer.ts",
         "resources/js/lib/toast.ts",
@@ -20,7 +19,12 @@
         "resources/js/components/layout/chat-layout.tsx",
         "resources/js/components/admin/filter-bar.tsx",
         "resources/js/components/admin/filter-bar-fields.tsx",
-        "resources/js/lib/filter-bar.ts"
+        "resources/js/lib/filter-bar.ts",
+        "resources/js/components/unsaved-changes-guard.tsx",
+        "resources/js/components/keyboard-shortcuts.tsx",
+        "resources/js/lib/shortcut-keys.ts",
+        "resources/js/components/auth/invitation-flow.tsx",
+        "resources/js/lib/list-per-page.ts"
     ],
     "ignoreDependencies": [
         "@codemirror/language",
@@ -31,5 +35,23 @@
     ],
     "ignoreBinaries": [
         "oxlint"
-    ]
+    ],
+    "ignoreIssues": {
+        "resources/js/components/user-menu-content.tsx": [
+            "types"
+        ],
+        "resources/js/components/form-footer-actions.tsx": [
+            "types"
+        ],
+        "resources/js/components/charts/kpi-tile.tsx": [
+            "exports",
+            "types"
+        ],
+        "resources/js/components/instance-health-card.tsx": [
+            "types"
+        ],
+        "resources/js/components/admin/data-table-content.tsx": [
+            "exports"
+        ]
+    }
 }

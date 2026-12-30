@@ -5,6 +5,7 @@ namespace App\Services\Collections;
 use App\Models\Collection;
 use App\Models\CollectionItem;
 use App\Services\Api\CollectionPermissionEnforcerService;
+use App\Services\Exports\SafeCsvService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -46,7 +47,7 @@ class CollectionItemExportService
             $this->permissionEnforcer->applyItemFilterToQuery($request, $collection, $query);
         }
 
-        $this->itemQueryService->applySort($query, $collection, $sort, $direction);
+        $this->itemQueryService->applySort($query, $collection, $sort, $direction, request: $request);
 
         $totalMatched = (clone $query)->count();
         $items = $query->limit($maxRows)->get();
@@ -86,15 +87,15 @@ class CollectionItemExportService
         }
 
         $headers = ['id', ...$collection->fields->pluck('name')->all()];
-        fputcsv($stream, $headers, ',', '"', '\\');
+        SafeCsvService::writeRow($stream, $headers);
 
         foreach ($rows as $row) {
-            fputcsv($stream, array_map(
+            SafeCsvService::writeRow($stream, array_map(
                 fn (string $header): string => is_scalar($row[$header] ?? null)
                     ? (string) $row[$header]
                     : (json_encode($row[$header] ?? null, JSON_UNESCAPED_UNICODE) ?: ''),
                 $headers,
-            ), ',', '"', '\\');
+            ));
         }
 
         rewind($stream);

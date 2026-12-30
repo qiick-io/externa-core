@@ -8,7 +8,7 @@ import {
     Plus,
     Trash2,
 } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 // Tailwind v4 @import of leaflet.css in app.css is dropped from the Vite CSS
@@ -99,9 +99,13 @@ export function MapCoordinateInput({
     const isMultiRef = useRef(isMulti);
     const toolRef = useRef<MapTool>(tool);
     const readonlyRef = useRef(readonly);
-    isMultiRef.current = isMulti;
-    toolRef.current = tool;
-    readonlyRef.current = readonly;
+
+    // Keep latest props in refs for Leaflet listeners created once on mount.
+    useLayoutEffect(() => {
+        isMultiRef.current = isMulti;
+        toolRef.current = tool;
+        readonlyRef.current = readonly;
+    }, [isMulti, tool, readonly]);
 
     const centerLat =
         completePositions[0]?.lat ?? mapSettings.defaultLat ?? 45.4642;

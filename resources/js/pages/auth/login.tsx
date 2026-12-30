@@ -3,7 +3,7 @@ import { UserCancelledError } from '@laravel/passkeys';
 import { usePasskeyVerify } from '@laravel/passkeys/react';
 import { CircleCheck, KeyRound } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import PasswordInput from '@/components/password-input';
+import { PasswordInput } from '@/components/password-input';
 import TextLink from '@/components/text-link';
 import { Alert, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -26,6 +26,7 @@ import AuthLayout from '@/layouts/auth-layout';
 import { register } from '@/routes';
 import { store } from '@/routes/login';
 import { request } from '@/routes/password';
+import { examplePlaceholder } from '@/lib/example-placeholder';
 
 type Props = {
     status?: string;
@@ -201,7 +202,9 @@ export default function Login({
                                         // oxlint-disable-next-line jsx-a11y/no-autofocus -- focus primary field when surface opens
                                         autoFocus
                                         autoComplete="email"
-                                        placeholder="email@example.com"
+                                        placeholder={examplePlaceholder(
+                                            'email@example.com',
+                                        )}
                                         aria-invalid={
                                             errors.email ? true : undefined
                                         }

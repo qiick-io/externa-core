@@ -37,6 +37,7 @@ return [
 
     'project' => [
         'keys' => [
+            'app_name',
             'name',
             'description',
             'url',
@@ -46,6 +47,7 @@ return [
             'fallback_content_locales',
             'sidebar_modules',
             'password_policy',
+            'breach_check',
             'login_max_attempts',
             'registration_enabled',
             'default_user_role',
@@ -58,6 +60,9 @@ return [
             'report_issue_url',
             'report_bug_url',
             'report_error_url',
+            'activity_keep_latest',
+            'activity_retention_days',
+            'activity_max_rows',
             'webhook_url',
             'webhook_secret',
             'notifier_slack_webhook_url',
@@ -81,6 +86,7 @@ return [
             'chat_max_upload_bytes',
         ],
         'defaults' => [
+            'app_name' => null,
             'name' => null,
             'description' => null,
             'url' => null,
@@ -101,8 +107,11 @@ return [
                 ['id' => 'groups', 'enabled' => true, 'locked' => false],
                 ['id' => 'settings', 'enabled' => true, 'locked' => false],
             ],
-            // ponytail: weak matches prior non-prod Password::defaults(null); tighten via settings UI
-            'password_policy' => 'weak',
+            // Read as strong (ProjectSecuritySettingsService). Null means never saved, which keeps
+            // breach_check off unless a 1.5 install had saved strong, the policy that included it.
+            'password_policy' => null,
+            // Null until saved; see ProjectSecuritySettingsService::normalize().
+            'breach_check' => null,
             'login_max_attempts' => 5,
             // Secure-by-default for fresh installs; existing DB-stored values win (#272).
             'registration_enabled' => false,
@@ -156,6 +165,10 @@ return [
             // Fallback for settings nav + Project settings form; empty/null overrides stay empty
             'report_bug_url' => 'https://github.com/qiick-io/externa-core/issues/new?template=bug_report.yml',
             'report_error_url' => null,
+            // Activity log retention: the defaults of qiick/laravel-audit.
+            'activity_keep_latest' => 10000,
+            'activity_retention_days' => 365,
+            'activity_max_rows' => null,
             'webhook_url' => null,
             // Stored encrypted via Crypt; never share plaintext on Inertia shared()
             'webhook_secret' => null,
@@ -207,7 +220,7 @@ return [
         'sidebar_pinned_module_ids' => [
             'ai',
         ],
-        'password_policies' => ['weak', 'medium', 'strong'],
+        'password_policies' => ['strong'],
         'allowed_transformations' => ['thumbnail'],
         // Fits mapped in FileTransformService (GD). Formats limited to what GD can encode.
         'transform_fits' => ['contain', 'cover', 'inside', 'outside'],

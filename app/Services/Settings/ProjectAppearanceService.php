@@ -9,12 +9,29 @@ use App\Models\File;
 use App\Services\Css\ContrastingForegroundService;
 use App\Services\FileTransformService;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Storage;
 
 /**
  * Resolves project appearance settings into public Inertia / Blade payloads.
  */
 class ProjectAppearanceService
 {
+    /** File-pool MIME types come from the upload pipeline. Match them to the stored URL's suffix. */
+    private const array BRANDING_MIME_TYPES = [
+        'png' => ['image/png'],
+        'jpg' => ['image/jpeg'],
+        'jpeg' => ['image/jpeg'],
+        'webp' => ['image/webp'],
+        'ico' => ['image/x-icon', 'image/vnd.microsoft.icon'],
+    ];
+
+    public static function isBrandingImage(File $file): bool
+    {
+        $extension = strtolower(pathinfo($file->storage_path ?? '', PATHINFO_EXTENSION));
+
+        return $file->isFile() && in_array($file->mime_type, self::BRANDING_MIME_TYPES[$extension] ?? [], true);
+    }
+
     public function __construct(
         private readonly SettingsRepositoryService $settings,
         private readonly FileTransformService $fileTransform,
@@ -187,12 +204,14 @@ class ProjectAppearanceService
     /**
      * Light-theme branding for transactional mail (reset / verify / MailMessage).
      *
-     * Logo URL is whatever the assets (or FILE_PUBLIC_URL_BASE) disk exposes — must be
-     * an absolute URL reachable by email clients (public disk / CDN / S3), not localhost in prod.
+     * The logo URL is a public absolute HTTPS PNG or JPEG that mail clients can fetch.
+     * WebP and SVG stay in the UI. When no usable logo is stored, including after a
+     * settings reset or when the media record outlives the file, the shipped
+     * `apple-touch-icon.png` is used.
      *
      * @return array{
      *     name: string,
-     *     logoUrl: string|null,
+     *     logoUrl: string,
      *     primaryColor: string,
      *     primaryForeground: string
      * }
@@ -208,10 +227,131 @@ class ProjectAppearanceService
 
         return [
             'name' => app(ProjectSettingsService::class)->general()->displayName(),
-            'logoUrl' => $this->absolutePublicUrl($shared['logoUrl'] ?? null),
+            'logoUrl' => $this->mailLogoUrl(),
             'primaryColor' => $primary,
             'primaryForeground' => $foreground,
         ];
+    }
+
+    /**
+     * Public HTTPS URL of the stored PNG or JPEG logo, or the shipped default PNG.
+     */
+    private function mailLogoUrl(): string
+    {
+        $fileId = $this->intOrNull($this->raw()['project_logo'] ?? null);
+        $file = $fileId === null ? null : File::query()->find($fileId);
+
+        if ($file instanceof File && $file->isFile() && ! $file->isEffectivelyPrivate()) {
+            $mimeType = is_string($file->mime_type) ? strtolower($file->mime_type) : '';
+            $storagePath = is_string($file->storage_path) ? $file->storage_path : '';
+            $mailPath = $this->mailLogoPath($file);
+
+            if (
+                in_array($mimeType, ['image/png', 'image/jpeg'], true)
+                && $storagePath !== ''
+                && Storage::disk($file->disk)->exists($storagePath)
+                && is_string($mailPath)
+                && $mailPath !== ''
+            ) {
+                return $this->publicHttpsUrl($mailPath);
+            }
+        }
+
+        return $this->publicHttpsUrl('/apple-touch-icon.png');
+    }
+
+    /**
+     * App path of a public branding file, or null when mail cannot fetch it from APP_URL.
+     *
+     * Local disks are served by the app, so the path is kept and FILE_PUBLIC_URL_BASE's host
+     * is discarded. A remote disk is used only when its public host is already APP_URL.
+     */
+    private function mailLogoPath(File $file): ?string
+    {
+        $diskConfig = config('filesystems.disks.'.$file->disk);
+
+        if (! is_array($diskConfig)) {
+            return null;
+        }
+
+        $diskUrl = $diskConfig['url'] ?? null;
+        $storagePath = is_string($file->storage_path) ? $file->storage_path : '';
+
+        if (! is_string($diskUrl) || $diskUrl === '' || $storagePath === '') {
+            return null;
+        }
+
+        $driver = $diskConfig['driver'] ?? null;
+        $diskHost = parse_url($diskUrl, PHP_URL_HOST);
+        $appHost = parse_url((string) config('app.url'), PHP_URL_HOST);
+
+        if ($driver !== 'local' && (! is_string($diskHost) || $diskHost !== $appHost)) {
+            return null;
+        }
+
+        $basePath = parse_url($diskUrl, PHP_URL_PATH);
+        $basePath = is_string($basePath) ? $basePath : '';
+
+        return $this->pathWithoutAppUrlPrefix(
+            rtrim($basePath, '/').'/'.ltrim($storagePath, '/'),
+        );
+    }
+
+    /**
+     * Root a path in the configured public HTTPS origin. Mail clients fetch this URL
+     * with no cookies, so the host must be APP_URL, never FILE_PUBLIC_URL_BASE.
+     *
+     * The APP_URL path is applied here once. Disk URLs inherit that path from
+     * FILE_PUBLIC_URL_BASE, so mailLogoPath strips it before this join.
+     */
+    private function publicHttpsUrl(string $path): string
+    {
+        $origin = rtrim((string) config('app.url'), '/');
+
+        if (str_starts_with($origin, 'http://')) {
+            $origin = 'https://'.substr($origin, 7);
+        } elseif (! str_starts_with($origin, 'https://')) {
+            $origin = 'https://'.$origin;
+        }
+
+        return $origin.'/'.ltrim($path, '/');
+    }
+
+    /**
+     * Whether this file is currently assigned as a project logo, dark logo or favicon.
+     */
+    public function isAssignedBrandingFile(File $file): bool
+    {
+        $raw = $this->raw();
+
+        foreach (['project_logo', 'project_logo_dark', 'public_favicon'] as $appearanceKey) {
+            if ($this->intOrNull($raw[$appearanceKey] ?? null) === $file->id) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Disk URLs copy the APP_URL path. Strip it so publicHttpsUrl can add APP_URL once.
+     */
+    private function pathWithoutAppUrlPrefix(string $diskPath): string
+    {
+        $appPath = parse_url((string) config('app.url'), PHP_URL_PATH);
+        $prefix = is_string($appPath) ? rtrim($appPath, '/') : '';
+
+        if ($prefix === '' || $prefix === '/') {
+            return $diskPath;
+        }
+
+        if ($diskPath === $prefix || str_starts_with($diskPath, $prefix.'/')) {
+            $relativePath = substr($diskPath, strlen($prefix));
+
+            return $relativePath === '' ? '/' : $relativePath;
+        }
+
+        return $diskPath;
     }
 
     /**
@@ -225,23 +365,10 @@ class ProjectAppearanceService
 
         foreach ($idsByKey as $key => $id) {
             $file = $files->get($this->intOrNull($id));
-            $urls[$key] = $file ? $this->fileTransform->publicUrl($file) : null;
+            $urls[$key] = $file instanceof File && self::isBrandingImage($file) ? $this->fileTransform->publicUrl($file) : null;
         }
 
         return $urls;
-    }
-
-    private function absolutePublicUrl(?string $url): ?string
-    {
-        if ($url === null || $url === '') {
-            return null;
-        }
-
-        if (str_starts_with($url, 'http://') || str_starts_with($url, 'https://')) {
-            return $url;
-        }
-
-        return url($url);
     }
 
     /**
@@ -276,7 +403,7 @@ class ProjectAppearanceService
         return [
             'id' => $file->id,
             'name' => $file->name,
-            'url' => $this->fileTransform->publicUrl($file),
+            'url' => self::isBrandingImage($file) ? $this->fileTransform->publicUrl($file) : null,
         ];
     }
 

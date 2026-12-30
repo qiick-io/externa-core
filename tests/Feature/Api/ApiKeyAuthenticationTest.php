@@ -7,12 +7,18 @@ use App\Actions\ApiKeys\RotateApiKeyAction;
 use App\Enums\ApiKeyScopeEnum;
 use App\Enums\CollectionPermissionActionEnum;
 use App\Enums\FilePermissionActionEnum;
+use App\Enums\PermissionEnum;
+use App\Enums\RoleEnum;
 use App\Models\ApiKey;
 use App\Models\CollectionItem;
 use App\Models\Role;
 use App\Models\User;
+use App\Services\Api\ApiKeyAuthenticatorService;
+use App\Services\Settings\ProjectSettingsService;
+use App\Services\Settings\SettingsRepositoryService;
 use Database\Seeders\PermissionSeeder;
 use Database\Seeders\RoleSeeder;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 
@@ -43,6 +49,7 @@ beforeEach(function (): void {
 function makeAuthenticationMcpKey(array $scopes): array
 {
     $owner = User::factory()->create(['is_active' => true]);
+    $owner->givePermissionTo(PermissionEnum::CanUseAi->value);
     $secret = ApiKey::generateSecret();
     $key = ApiKey::factory()->withSecret($secret)->create([
         'role_id' => Role::factory()->create()->id,
@@ -157,13 +164,13 @@ describe('invalid_token', function (): void {
     });
 
     it('refuses revoked and expired keys with the same shape on MCP', function (string $state): void {
-        $mcpKey = makeAuthenticationMcpKey([ApiKeyScopeEnum::McpRead->value]);
+        $mcpKey = makeAuthenticationMcpKey([ApiKeyScopeEnum::CollectionsRead->value]);
         $mcpKey['key']->forceFill([$state === 'expired' ? 'expires_at' : 'revoked_at' => now()->subMinute()])->save();
 
-        // laravel/mcp adds its realm to the challenge; the error code is the shared one.
+        // OAuth discovery adds the resource metadata link to the same API key error.
         discoverMcpWithToken($mcpKey['plain'])
             ->assertUnauthorized()
-            ->assertHeader('WWW-Authenticate', 'Bearer realm="mcp", error="invalid_token"')
+            ->assertHeader('WWW-Authenticate', 'Bearer realm="mcp", resource_metadata="'.rtrim((string) config('app.url'), '/').'/.well-known/oauth-protected-resource/mcp", error="invalid_token"')
             ->assertJsonPath('error', 'invalid_token');
     })->with(['expired', 'revoked']);
 
@@ -204,7 +211,7 @@ describe('insufficient_scope', function (): void {
 
     it('refuses every request from a key whose scopes are empty or no longer parse', function (mixed $storedScopes): void {
         $this->auth['key']->forceFill(['scopes' => $storedScopes])->save();
-        $mcpKey = makeAuthenticationMcpKey([ApiKeyScopeEnum::McpWrite->value]);
+        $mcpKey = makeAuthenticationMcpKey([ApiKeyScopeEnum::CollectionsWrite->value]);
         $mcpKey['key']->forceFill(['scopes' => $storedScopes])->save();
 
         $this->withToken($this->auth['plain'])->getJson('/api/v1/collections')
@@ -221,26 +228,75 @@ describe('insufficient_scope', function (): void {
         'not a list' => [['collections' => 'write']],
     ]);
 
-    it('refuses MCP to a key without an mcp scope', function (): void {
+    it('allows MCP for a key with only a resource scope', function (): void {
         $mcpKey = makeAuthenticationMcpKey([ApiKeyScopeEnum::CollectionsWrite->value]);
 
-        discoverMcpWithToken($mcpKey['plain'])
-            ->assertForbidden()
-            ->assertJsonPath('error', 'insufficient_scope')
-            ->assertJsonPath('scope', 'mcp:read');
+        discoverMcpWithToken($mcpKey['plain'])->assertOk();
     });
 
-    it('lets mcp:write stand in for mcp:read', function (): void {
-        $mcpKey = makeAuthenticationMcpKey([ApiKeyScopeEnum::McpWrite->value]);
+    it('accepts a file resource scope without a collection scope', function (): void {
+        $mcpKey = makeAuthenticationMcpKey([ApiKeyScopeEnum::FilesRead->value]);
 
         discoverMcpWithToken($mcpKey['plain'])->assertOk();
     });
 });
 
 describe('rotation', function (): void {
+    beforeEach(function (): void {
+        $this->keyAdministrator = User::factory()->create()->assignRole(RoleEnum::SuperAdmin->value);
+    });
+
+    it('refuses a key whose stored allowlist is unusable, without changing the row', function (): void {
+        DB::table('api_keys')->where('id', $this->auth['key']->id)->update(['ip_allowlist' => 'null']);
+
+        $this->withToken($this->auth['plain'])->getJson('/api/v1/collections')->assertUnauthorized();
+        expect(DB::table('api_keys')->where('id', $this->auth['key']->id)->value('ip_allowlist'))->toBe('null');
+    });
+
+    it('answers a disallowed address like an unknown key before and after the previous secret is retired', function (bool $hasOriginGate): void {
+        if ($hasOriginGate) {
+            app(SettingsRepositoryService::class)->set(
+                SettingsRepositoryService::SCOPE_PROJECT, 'project', 'public_api_allowed_origins', ['https://app.example'],
+            );
+            app(ProjectSettingsService::class)->api()->forgetPublicApiAllowedOriginsCache();
+        }
+
+        $key = $this->auth['key'];
+        $key->forceFill(['ip_allowlist' => ['203.0.113.10']])->save();
+        $actor = $this->keyAdministrator;
+        $initialToken = $this->auth['plain'];
+        $rotatedToken = app(RotateApiKeyAction::class)->execute($key, $actor)->plainTextKey;
+
+        $answer = function (string $token): array {
+            $response = $this->withToken($token)->getJson('/api/v1/collections');
+
+            return [$response->status(), $response->json(), $response->headers->get('WWW-Authenticate')];
+        };
+        // Whatever the key state or secret, the answer must not tell an existing prefix from an unknown one.
+        $unknownKeyAnswer = $answer(ApiKey::generateSecret()['plain']);
+        expect($unknownKeyAnswer[0])->toBe($hasOriginGate ? 403 : 401);
+        $assertDenied = fn (string $token) => expect($answer($token))->toBe($unknownKeyAnswer);
+
+        $assertDenied($initialToken);
+        $assertDenied($rotatedToken);
+        $this->travel(25)->hours();
+        $assertDenied($initialToken);
+
+        $currentToken = app(RotateApiKeyAction::class)->execute($key->fresh(), $actor)->plainTextKey;
+        $assertDenied($initialToken);
+
+        $key->refresh()->forceFill(['expires_at' => now()->subSecond()])->save();
+        $assertDenied($currentToken);
+        $key->forceFill(['expires_at' => null])->save();
+
+        app(RevokeApiKeyAction::class)->execute($key->fresh(), $actor);
+        $assertDenied($rotatedToken);
+        $assertDenied($currentToken);
+    })->with(['default API' => false, 'origin gate' => true]);
+
     it('keeps the previous secret working inside the grace window only', function (): void {
         $originalToken = $this->auth['plain'];
-        $issuedApiKey = app(RotateApiKeyAction::class)->execute($this->auth['key'], User::factory()->create());
+        $issuedApiKey = app(RotateApiKeyAction::class)->execute($this->auth['key'], $this->keyAdministrator);
 
         $this->withToken($issuedApiKey->plainTextKey)->getJson('/api/v1/collections')->assertOk();
         $this->withToken($originalToken)->getJson('/api/v1/collections')->assertOk();
@@ -256,7 +312,7 @@ describe('rotation', function (): void {
 
     it('keeps the key id, prefix and scopes, and never stores the new secret', function (): void {
         $keyBefore = $this->auth['key']->fresh();
-        $issuedApiKey = app(RotateApiKeyAction::class)->execute($keyBefore, User::factory()->create());
+        $issuedApiKey = app(RotateApiKeyAction::class)->execute($keyBefore, $this->keyAdministrator);
         $keyAfter = $keyBefore->fresh();
 
         expect($keyAfter->id)->toBe($keyBefore->id)
@@ -276,7 +332,7 @@ describe('rotation', function (): void {
             'key_hash' => hash('sha256', $legacyToken),
         ]);
 
-        $issuedApiKey = app(RotateApiKeyAction::class)->execute($legacyKey, User::factory()->create());
+        $issuedApiKey = app(RotateApiKeyAction::class)->execute($legacyKey, $this->keyAdministrator);
 
         expect($issuedApiKey->plainTextKey)->toMatch(ApiKey::LEGACY_TOKEN_PATTERN)
             ->and($issuedApiKey->plainTextKey)->not->toBe($legacyToken);
@@ -286,7 +342,7 @@ describe('rotation', function (): void {
 
     it('ends the grace window when the key is revoked', function (): void {
         $originalToken = $this->auth['plain'];
-        $actor = User::factory()->create();
+        $actor = $this->keyAdministrator;
         $issuedApiKey = app(RotateApiKeyAction::class)->execute($this->auth['key'], $actor);
 
         app(RevokeApiKeyAction::class)->execute($this->auth['key']->fresh(), $actor);
@@ -305,12 +361,40 @@ describe('limits and usage', function (): void {
         $this->withToken($this->auth['plain'])->getJson('/api/v1/collections')->assertTooManyRequests();
     });
 
-    it('refuses an address outside the allowlist with 403', function (): void {
+    it('honors a configured key limit above the public request limit', function (): void {
+        $this->auth['key']->forceFill(['rate_limit_per_minute' => 61])->save();
+
+        $this->withToken($this->auth['plain']);
+        for ($requestNumber = 1; $requestNumber <= 61; $requestNumber++) {
+            $this->getJson('/api/v1/collections')->assertOk();
+        }
+
+        $this->getJson('/api/v1/collections')->assertTooManyRequests();
+    });
+
+    it('runs the same queries for a disallowed address as for an unknown prefix', function (): void {
+        $this->auth['key']->forceFill(['ip_allowlist' => ['203.0.113.10']])->save();
+        $queriesOf = function (string $token): array {
+            DB::flushQueryLog();
+            DB::enableQueryLog();
+            expect(app(ApiKeyAuthenticatorService::class)->findByToken($token, '198.51.100.7'))->toBeNull();
+            DB::disableQueryLog();
+
+            return array_column(DB::getQueryLog(), 'query');
+        };
+
+        // No role or owner is loaded for a key the address may not use.
+        expect($queriesOf($this->auth['plain']))->toBe($queriesOf(ApiKey::generateSecret()['plain']));
+        expect(app(ApiKeyAuthenticatorService::class)->findByToken($this->auth['plain'], '203.0.113.10')?->relationLoaded('owner'))->toBeTrue();
+    });
+
+    it('refuses an address outside the allowlist with the unknown-key 401', function (): void {
         $this->auth['key']->forceFill(['ip_allowlist' => ['203.0.113.10']])->save();
 
         $this->withToken($this->auth['plain'])->getJson('/api/v1/collections')
-            ->assertForbidden()
-            ->assertExactJson(['message' => 'API key is not allowed from this IP address.', 'error' => 'ip_not_allowed']);
+            ->assertUnauthorized()
+            ->assertHeader('WWW-Authenticate', 'Bearer error="invalid_token"')
+            ->assertExactJson(['message' => 'The API key is not valid.', 'error' => 'invalid_token']);
     });
 
     it('records the last use at most once a minute, but a new address straight away', function (): void {
@@ -331,7 +415,7 @@ describe('limits and usage', function (): void {
 
     it('does not record a use the key was refused for', function (): void {
         $this->auth['key']->forceFill(['scopes' => [ApiKeyScopeEnum::CollectionsRead->value]])->save();
-        $mcpKey = makeAuthenticationMcpKey([ApiKeyScopeEnum::CollectionsRead->value]);
+        $mcpKey = makeAuthenticationMcpKey([]);
 
         discoverMcpWithToken($mcpKey['plain'])->assertForbidden();
 
@@ -341,7 +425,7 @@ describe('limits and usage', function (): void {
 
 describe('sessions', function (): void {
     it('never starts a session for an API key request', function (string $surface): void {
-        $mcpKey = makeAuthenticationMcpKey([ApiKeyScopeEnum::McpRead->value]);
+        $mcpKey = makeAuthenticationMcpKey([ApiKeyScopeEnum::CollectionsRead->value]);
 
         $response = $surface === 'mcp'
             ? discoverMcpWithToken($mcpKey['plain'])
@@ -354,3 +438,17 @@ describe('sessions', function (): void {
         $this->withToken($this->auth['plain'])->get(route('api-keys.index'))->assertRedirect(route('login'));
     });
 });
+
+it('shares a bounded failed authentication budget across API surfaces', function (bool $hasOriginAllowlist): void {
+    if ($hasOriginAllowlist) {
+        app(SettingsRepositoryService::class)->set(
+            SettingsRepositoryService::SCOPE_PROJECT, 'project', 'public_api_allowed_origins', ['https://app.example'],
+        );
+    }
+
+    for ($attempt = 0; $attempt < 60; $attempt++) {
+        $this->withToken('invalid-credential')->getJson('/api/v1/collections')->assertStatus($hasOriginAllowlist ? 403 : 401);
+    }
+
+    $this->withToken('invalid-credential')->postJson('/api/graphql', ['query' => '{ __typename }'])->assertTooManyRequests();
+})->with([true, false]);

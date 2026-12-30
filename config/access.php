@@ -8,6 +8,7 @@ return [
     'permission_enum' => PermissionEnum::class,
     'web_guards' => ['web'],
     'api_guards' => [],
+    'step_up' => ['enabled' => true],
     'migrations' => [
         'groups' => false,
     ],

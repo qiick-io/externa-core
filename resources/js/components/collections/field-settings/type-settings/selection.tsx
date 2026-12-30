@@ -1,9 +1,17 @@
+import { useState } from 'react';
+import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { SettingCheckbox } from '@/components/collections/field-settings/settings-layout';
 import { TranslatedInput } from '@/components/collections/field-settings/translated-input';
 import { Field, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
-import { NativeSelect } from '@/components/ui/native-select';
+import {
+    Select,
+    SelectContent,
+    SelectItem,
+    SelectTrigger,
+    SelectValue,
+} from '@/components/ui/select';
 import {
     parseBooleanFieldSettings,
     parseColorFieldSettings,
@@ -12,6 +20,34 @@ import {
 } from '@/lib/collection-field-types';
 import type { TranslatedText } from '@/lib/collection-field-types';
 import { scalarToString } from '@/lib/scalar-to-string';
+
+function NamedSelectField({
+    id,
+    name,
+    defaultValue,
+    className,
+    children,
+}: {
+    id: string;
+    name: string;
+    defaultValue: string;
+    className?: string;
+    children: ReactNode;
+}) {
+    const [value, setValue] = useState(defaultValue);
+
+    return (
+        <>
+            <input type="hidden" name={name} value={value} />
+            <Select value={value} onValueChange={setValue}>
+                <SelectTrigger id={id} className={className}>
+                    <SelectValue />
+                </SelectTrigger>
+                <SelectContent>{children}</SelectContent>
+            </Select>
+        </>
+    );
+}
 
 type SelectionSettingsProps = {
     fieldType: string;
@@ -67,7 +103,7 @@ export function SelectionSettings({
                     <FieldLabel htmlFor="date_mode">
                         {t('collections.fieldSettings.selection.dateMode')}
                     </FieldLabel>
-                    <NativeSelect
+                    <NamedSelectField
                         id="date_mode"
                         name="settings[date_mode]"
                         defaultValue={
@@ -77,18 +113,18 @@ export function SelectionSettings({
                         }
                         className="w-full"
                     >
-                        <option value="date">
+                        <SelectItem value="date">
                             {t('collections.fieldSettings.selection.dateOnly')}
-                        </option>
-                        <option value="time">
+                        </SelectItem>
+                        <SelectItem value="time">
                             {t('collections.fieldSettings.selection.timeOnly')}
-                        </option>
-                        <option value="datetime">
+                        </SelectItem>
+                        <SelectItem value="datetime">
                             {t(
                                 'collections.fieldSettings.selection.dateAndTime',
                             )}
-                        </option>
-                    </NativeSelect>
+                        </SelectItem>
+                    </NamedSelectField>
                 </Field>
                 <SettingCheckbox
                     id="date_include_seconds"
@@ -117,21 +153,21 @@ export function SelectionSettings({
                     <FieldLabel htmlFor="geometry_mode">
                         {t('collections.fieldSettings.selection.geometryMode')}
                     </FieldLabel>
-                    <NativeSelect
+                    <NamedSelectField
                         id="geometry_mode"
                         name="settings[geometry_mode]"
                         defaultValue={mapSettings.geometryMode}
                         className="w-full"
                     >
-                        <option value="point">
+                        <SelectItem value="point">
                             {t('collections.fieldSettings.selection.point')}
-                        </option>
-                        <option value="multipoint">
+                        </SelectItem>
+                        <SelectItem value="multipoint">
                             {t(
                                 'collections.fieldSettings.selection.multiPoint',
                             )}
-                        </option>
-                    </NativeSelect>
+                        </SelectItem>
+                    </NamedSelectField>
                 </Field>
                 <div className="grid gap-4 sm:grid-cols-3">
                     <Field>
@@ -249,7 +285,7 @@ export function SelectionSettings({
                 <FieldLabel htmlFor="value_combining">
                     {t('collections.fieldSettings.selection.valueCombining')}
                 </FieldLabel>
-                <NativeSelect
+                <NamedSelectField
                     id="value_combining"
                     name="settings[value_combining]"
                     defaultValue={scalarToString(
@@ -258,15 +294,15 @@ export function SelectionSettings({
                     )}
                     className="w-full"
                 >
-                    <option value="all">
+                    <SelectItem value="all">
                         {t(
                             'collections.fieldSettings.selection.allSelectedNodes',
                         )}
-                    </option>
-                    <option value="leaf">
+                    </SelectItem>
+                    <SelectItem value="leaf">
                         {t('collections.fieldSettings.selection.leafNodesOnly')}
-                    </option>
-                </NativeSelect>
+                    </SelectItem>
+                </NamedSelectField>
             </Field>
         );
     }

@@ -82,6 +82,7 @@ export default function PendingToolCallsIndex({
         },
         {
             id: 'actions',
+            size: 145,
             header: t('pendingToolCalls.colActions'),
             meta: {
                 headerClassName: 'text-right',
@@ -128,6 +129,7 @@ export default function PendingToolCallsIndex({
                 <PageLayout description={t('pendingToolCalls.description')}>
                     <DataTable
                         columns={columns}
+                        columnPinning={{ left: ['tool'], right: ['actions'] }}
                         data={pending}
                         getRowId={(row) => row.uuid}
                         getRowProps={() => ({ className: 'align-top' })}

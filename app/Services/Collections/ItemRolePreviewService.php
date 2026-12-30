@@ -27,6 +27,7 @@ class ItemRolePreviewService
     ) {}
 
     /**
+     * @param  list<string>|null  $viewerReadableKeys  fields the person looking at the preview may read; null when unrestricted
      * @return array{
      *     readable: bool,
      *     role: array{id: int, name: string, is_public: bool},
@@ -34,7 +35,7 @@ class ItemRolePreviewService
      *     message: string|null
      * }
      */
-    public function preview(Request $request, Collection $collection, CollectionItem $item, Role $role): array
+    public function preview(Request $request, Collection $collection, CollectionItem $item, Role $role, ?array $viewerReadableKeys): array
     {
         $access = new ApiAccessData(
             actor: $role->isPublic() ? 'public' : 'api_key',
@@ -73,8 +74,14 @@ class ItemRolePreviewService
         $locale = $this->localeResolver->resolve($override);
 
         $data = $this->dataAccessor->flattenForLocale($item, $locale, false);
-        $data = $this->fileFieldExpander->expand($data, $collection, $access);
         $data = $this->enforcer->stripData($request, $collection, $data);
+
+        // A role can see fields the viewer cannot: those leave too, before their files are looked up.
+        if ($viewerReadableKeys !== null) {
+            $data = array_intersect_key($data, array_flip($viewerReadableKeys));
+        }
+
+        $data = $this->fileFieldExpander->expand($data, $collection, $access);
 
         return [
             'readable' => true,

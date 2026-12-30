@@ -16,7 +16,8 @@ use Symfony\Component\HttpKernel\Exception\HttpException;
  * - `401` `invalid_token`: unknown, expired or revoked key or token, a token issued for another
  *   resource, or an owner who can no longer act;
  * - `403` `insufficient_scope`: the key lacks the scope the request needs (named in `scope`);
- * - `403` `ip_not_allowed`: the caller's address is outside the key's `ip_allowlist`.
+ * - `403` `ip_not_allowed`: the caller's address is outside an OAuth grant's `ip_allowlist`. An API
+ *   key token from such an address gets `401` `invalid_token`, like an unknown prefix.
  *
  * Both RFC 6750 cases carry a `WWW-Authenticate: Bearer error="…"` header. The message never
  * echoes the presented token.
@@ -97,6 +98,11 @@ final class ApiKeyRejectedException extends HttpException
             $isAccessToken ? __('The access token holds no scopes.') : __('The API key holds no scopes.'),
             'insufficient_scope',
         );
+    }
+
+    public static function mcpNotEnabled(): self
+    {
+        return new self(403, __('This API key is restricted to the public API.'), 'insufficient_scope');
     }
 
     public static function ipNotAllowed(): self

@@ -10,6 +10,7 @@ use App\Enums\PermissionEnum;
 use App\Models\File;
 use App\Models\User;
 use App\Services\Authorization\EffectivePermissionResolverService;
+use App\Traits\ValidatesMcpArgumentsTrait;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Illuminate\JsonSchema\Types\Type;
 use Laravel\Mcp\Request;
@@ -28,6 +29,7 @@ use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
 class GetFile extends Tool
 {
     use EnforcesAiFileAccessTrait;
+    use ValidatesMcpArgumentsTrait;
 
     /**
      * @return array<string, Type>
@@ -50,6 +52,8 @@ class GetFile extends Tool
         if (! app(EffectivePermissionResolverService::class)->hasPermission($user, PermissionEnum::CanShowFiles->value)) {
             return Response::error('Missing permission (CanShowFiles).');
         }
+
+        $this->validateArgumentTypes($request);
 
         $fileId = (int) $request->get('file_id');
         $file = File::query()->with('tags')->find($fileId);

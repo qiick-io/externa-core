@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Uploads;
 
+use App\Services\Files\SafeFileNameService;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -102,9 +103,10 @@ final class SafeUploadMimeService
         return in_array($mime, self::INLINE_IMAGE_MIMES, true);
     }
 
+    /** The extension the stored file gets: invisible characters do not count ({@see SafeFileNameService::visibleName()}). */
     public static function extensionOf(string $fileName): string
     {
-        return strtolower((string) pathinfo($fileName, PATHINFO_EXTENSION));
+        return strtolower((string) pathinfo(SafeFileNameService::visibleName($fileName), PATHINFO_EXTENSION));
     }
 
     /**

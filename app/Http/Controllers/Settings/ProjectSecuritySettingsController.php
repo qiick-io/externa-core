@@ -1,7 +1,10 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Http\Controllers\Settings;
 
+use App\Enums\RoleEnum;
 use App\Http\Controllers\Controller;
 use App\Http\Controllers\Settings\Concerns\LogsProjectSettingsUpdateTrait;
 use App\Http\Requests\Settings\UpdateProjectSecuritySettingsRequest;
@@ -34,6 +37,7 @@ class ProjectSecuritySettingsController extends Controller
         return Inertia::render('settings/project/security', [
             'project' => $this->projectSettings->forEditOnly([
                 'password_policy',
+                'breach_check',
                 'login_max_attempts',
                 'registration_enabled',
                 'default_user_role',
@@ -52,6 +56,7 @@ class ProjectSecuritySettingsController extends Controller
             'roles' => Role::query()
                 ->where('guard_name', $guard)
                 ->where('is_assignable', true)
+                ->where('name', '!=', RoleEnum::SuperAdmin->value)
                 ->orderBy('name')
                 ->get(['id', 'name'])
                 ->map(fn (Role $role): array => [
@@ -60,7 +65,6 @@ class ProjectSecuritySettingsController extends Controller
                 ])
                 ->values()
                 ->all(),
-            'passwordPolicies' => config('settings.project.password_policies', ['medium']),
             'oidcCallbackUrl' => url('/auth/oidc/callback'),
             'oidcBackchannelLogoutUrl' => url('/auth/oidc/backchannel-logout'),
         ]);
@@ -72,6 +76,7 @@ class ProjectSecuritySettingsController extends Controller
     public function update(UpdateProjectSecuritySettingsRequest $request): RedirectResponse
     {
         $values = $request->projectValues();
+        $wasBreachCheckEnabled = $this->projectSettings->security()->isBreachCheckEnabled();
 
         $this->settings->setMany(
             SettingsRepositoryService::SCOPE_PROJECT,
@@ -84,6 +89,10 @@ class ProjectSecuritySettingsController extends Controller
             'security',
             $values,
             ['oidc_client_secret'],
+            // The breach check sends hash prefixes to an outside service: record when it changes.
+            $values['breach_check'] === $wasBreachCheckEnabled
+                ? []
+                : ['breach_check' => ['old' => $wasBreachCheckEnabled, 'new' => $values['breach_check']]],
         );
 
         return to_route('project.security.edit');

@@ -15,13 +15,13 @@ use Illuminate\Database\Connection;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Qiick\Access\AccessAuthorityLockService;
 use Qiick\Access\Contracts\TeamContextContract;
 use Qiick\Access\Data\ResourceGrantData;
 use Qiick\Access\Data\ResourceScopeData;
 use Qiick\Access\Enums\GrantEffectEnum;
 use Qiick\Access\Enums\GrantSubjectEnum;
 use Qiick\Access\Resources\WriteResourceGrantAction;
-use Qiick\Access\SuperAdminMutex;
 use RuntimeException;
 
 /** Captures a released key's fallback arms in the owner's lane without granting the session those arms. */
@@ -38,14 +38,14 @@ final readonly class ImportSpatieFallbackGrantsAction
     public function execute(): int
     {
         $database = DB::connection();
-        SuperAdminMutex::assertCommittedIsolation($database);
+        AccessAuthorityLockService::assertCommittedIsolation($database);
         $imported = 0;
 
         foreach (ReleasedCredentialSnapshot::query()->whereNull('oauth_client_id')->whereNotNull('owner_id')->whereNotNull('owner_principal_id')
             ->whereNull('revoked_at')->where(fn (Builder $window) => $window->whereNull('expires_at')->orWhere('expires_at', '>=', now()))
             ->lazyById(250) as $key) {
             $imported += $database->transaction(function () use ($database, $key): int {
-                SuperAdminMutex::acquire($database);
+                AccessAuthorityLockService::acquire($database);
 
                 return $this->importKey($database, ReleasedCredentialSnapshot::query()->lockForUpdate()->findOrFail($key->id));
             });
@@ -114,7 +114,7 @@ final readonly class ImportSpatieFallbackGrantsAction
 
             if ($grantIds !== []) {
                 activity('access')->event('api_key_spatie_fallback_imported')->performedOn($key)->withProperties([
-                    'api_key_public_id' => $key->uuid,
+                    'key_public_id' => $key->uuid,
                     'owner_principal_id' => $owner,
                     'grant_public_ids' => $grantIds,
                     'source' => $source,
@@ -148,7 +148,7 @@ final readonly class ImportSpatieFallbackGrantsAction
         $organisation = $key->organisation_id ?? ReleasedAccessDefaults::ORGANISATION_ID;
 
         if ($authority['isSuperAdmin'] || ! in_array('can-show-collections', $authority['permissionNames'], true)
-            || $organisation !== ($owner->organisation_id ?? ReleasedAccessDefaults::ORGANISATION_ID)
+            || $organisation !== (DB::table('organisation_user')->where('user_id', $owner->id)->value('organisation_id') ?? ReleasedAccessDefaults::ORGANISATION_ID)
             || $organisation !== ($role->organisation_id ?? ReleasedAccessDefaults::ORGANISATION_ID)
             || DB::table('collection_permissions')->whereIn('role_id', $authority['roleIds'])->where('allowed', true)->exists()) {
             return collect();

@@ -3,7 +3,8 @@
 #   cp .env.docker.prod.example .env
 #   docker compose -f compose.prod.yaml up --build -d
 #
-# Put TLS / reverse proxy in front (Caddy/Traefik/nginx). Set TRUSTED_PROXIES.
+# Put a TLS reverse proxy in front (Caddy/Traefik/nginx) and trust only its addresses.
+# For a proxy on the same container network, remove the app's host port mapping.
 # Reverb WebSockets: proxy Upgrade headers to reverb:8080 (or publish REVERB_HOST_PORT).
 
 name: externa-prod

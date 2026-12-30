@@ -1,6 +1,6 @@
 import { Head, router } from '@inertiajs/react';
 import type { ColumnDef, RowSelectionState } from '@tanstack/react-table';
-import { Trash2, UserPlus, Users } from 'lucide-react';
+import { RotateCcw, Trash2, UserPlus, Users } from 'lucide-react';
 import { useCallback, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
@@ -32,12 +32,14 @@ import { seedUserPrompt, seedUsersBulkPrompt } from '@/lib/ai-open';
 import { filterValuesToParams, parseFilterValues } from '@/lib/filter-bar';
 import { resetFilterParams } from '@/lib/filter-bar-reset';
 import type { FilterDefinition, FilterValues } from '@/lib/filter-bar';
+import { destructiveConfirmVisitOptions } from '@/lib/destructive-confirm-visit-options';
 import { listPerPageQuery, normalizePaginated } from '@/lib/pagination';
 import type { LaravelPaginated } from '@/lib/pagination';
 import usersRoutes from '@/routes/users';
 import type { AdminUserRow, BreadcrumbItem, Paginated } from '@/types';
 
 type UserSortField =
+    | 'name'
     | 'first_name'
     | 'last_name'
     | 'email'
@@ -46,6 +48,7 @@ type UserSortField =
 type UserSortDirection = 'asc' | 'desc';
 
 const USER_SORT_FIELDS: readonly UserSortField[] = [
+    'name',
     'first_name',
     'last_name',
     'email',
@@ -121,6 +124,7 @@ export default function AdminUsersIndex({
         'delete' | 'force_delete' | null
     >(null);
     const [confirmingBulk, setConfirmingBulk] = useState(false);
+    const [confirmError, setConfirmError] = useState<string | null>(null);
 
     const deepLink = useDrawerDeepLink({
         onEdit: (id) => {
@@ -287,6 +291,7 @@ export default function AdminUsersIndex({
     const isListEmpty = users.data.length === 0;
 
     const userDisplayName = (user: AdminUserRow): string =>
+        user.name?.trim() ||
         [user.first_name, user.last_name].filter(Boolean).join(' ') ||
         user.email;
 
@@ -301,7 +306,8 @@ export default function AdminUsersIndex({
                 t('a11y.selectRow', { name: userDisplayName(user) }),
         }),
         {
-            accessorKey: 'first_name',
+            id: 'name',
+            accessorKey: 'name',
             enableSorting: true,
             meta: { cellClassName: 'max-w-[12rem] font-medium' },
             header: ({ column }) => (
@@ -311,7 +317,7 @@ export default function AdminUsersIndex({
                 />
             ),
             cell: ({ row }) => (
-                <span className="inline-flex min-w-0 items-center gap-2">
+                <span className="flex min-w-0 items-center gap-2">
                     <UserAvatar
                         user={row.original}
                         isOnline={onlineUsers.has(row.original.id)}
@@ -324,7 +330,12 @@ export default function AdminUsersIndex({
         {
             accessorKey: 'email',
             enableSorting: true,
-            meta: { cellClassName: 'max-w-[12rem] text-muted-foreground' },
+            // Clear the sticky Name edge shadow/overlap so the Email sort
+            // control keeps a 24px target on mobile (axe target-size).
+            meta: {
+                headerClassName: 'pl-4',
+                cellClassName: 'max-w-[12rem] pl-4 text-muted-foreground',
+            },
             header: ({ column }) => (
                 <DataTableColumnHeader
                     column={column}
@@ -437,60 +448,63 @@ export default function AdminUsersIndex({
                             onClearAll={clearAllFilters}
                             selectedCount={selected.length}
                             onClearSelection={() => setRowSelection({})}
-                            bulkActions={
-                                <>
-                                    <AskAiButton
-                                        mode="toolbar"
-                                        prompt={seedUsersBulkPrompt(
-                                            selectedRows.map((user) => ({
-                                                id: user.id,
-                                                name: userDisplayName(user),
-                                                email: user.email,
-                                            })),
-                                        )}
-                                    />
-                                    {!isTrashed &&
-                                        can(PermissionEnum.CanDeleteUsers) && (
-                                            <Button
-                                                type="button"
-                                                variant="destructive-outline"
-                                                onClick={() =>
-                                                    setPendingBulkAction(
-                                                        'delete',
-                                                    )
-                                                }
-                                            >
-                                                {t('common.delete')}
-                                            </Button>
-                                        )}
-                                    {isTrashed &&
-                                        can(PermissionEnum.CanRestoreUsers) && (
-                                            <Button
-                                                type="button"
-                                                variant="outline"
-                                                onClick={() => bulk('restore')}
-                                            >
-                                                {t('common.restore')}
-                                            </Button>
-                                        )}
-                                    {isTrashed &&
-                                        can(
-                                            PermissionEnum.CanForceDeleteUsers,
-                                        ) && (
-                                            <Button
-                                                type="button"
-                                                variant="destructive-outline"
-                                                onClick={() =>
-                                                    setPendingBulkAction(
-                                                        'force_delete',
-                                                    )
-                                                }
-                                            >
-                                                {t('common.deletePermanently')}
-                                            </Button>
-                                        )}
-                                </>
+                            bulkAiAction={
+                                <AskAiButton
+                                    mode="toolbar"
+                                    prompt={seedUsersBulkPrompt(
+                                        selectedRows.map((user) => ({
+                                            id: user.id,
+                                            name: userDisplayName(user),
+                                            email: user.email,
+                                        })),
+                                    )}
+                                />
                             }
+                            bulkActions={[
+                                ...(!isTrashed &&
+                                can(PermissionEnum.CanDeleteUsers)
+                                    ? [
+                                          {
+                                              id: 'delete',
+                                              label: t('common.delete'),
+                                              icon: Trash2,
+                                              onSelect: () =>
+                                                  setPendingBulkAction(
+                                                      'delete',
+                                                  ),
+                                              isDestructive: true,
+                                          },
+                                      ]
+                                    : []),
+                                ...(isTrashed &&
+                                can(PermissionEnum.CanRestoreUsers)
+                                    ? [
+                                          {
+                                              id: 'restore',
+                                              label: t('common.restore'),
+                                              icon: RotateCcw,
+                                              onSelect: () => bulk('restore'),
+                                          },
+                                      ]
+                                    : []),
+                                ...(isTrashed &&
+                                can(PermissionEnum.CanForceDeleteUsers)
+                                    ? [
+                                          {
+                                              id: 'force-delete',
+                                              label: t(
+                                                  'common.deletePermanently',
+                                              ),
+                                              icon: Trash2,
+                                              onSelect: () =>
+                                                  setPendingBulkAction(
+                                                      'force_delete',
+                                                  ),
+                                              isDestructive: true,
+                                          },
+                                      ]
+                                    : []),
+                            ]}
                         />
                     }
                 >
@@ -530,9 +544,16 @@ export default function AdminUsersIndex({
                     ) : (
                         <DataTable
                             columns={columns}
+                            columnPinning={{
+                                left: ['select', 'name'],
+                                right: ['actions'],
+                            }}
                             data={users.data}
                             getRowId={(user) => String(user.id)}
-                            sort={{ id: sort, direction }}
+                            sort={{
+                                id: sort,
+                                direction,
+                            }}
                             onSortChange={changeSort}
                             rowSelection={rowSelection}
                             onRowSelectionChange={setRowSelection}
@@ -566,8 +587,13 @@ export default function AdminUsersIndex({
             <ConfirmDestructiveDialog
                 open={pendingBulkAction !== null}
                 onOpenChange={(open) => {
+                    if (!open && confirmingBulk) {
+                        return;
+                    }
+
                     if (!open) {
                         setPendingBulkAction(null);
+                        setConfirmError(null);
                     }
                 }}
                 title={
@@ -589,25 +615,34 @@ export default function AdminUsersIndex({
                         ? t('confirmDestructive.deletePermanently')
                         : t('common.delete')
                 }
+                typedConfirmation={
+                    pendingBulkAction === 'force_delete'
+                        ? t('confirmDestructive.bulkForcePhrase', {
+                              count: selected.length,
+                          })
+                        : undefined
+                }
                 confirming={confirmingBulk}
+                error={confirmError}
                 onConfirm={() => {
                     if (pendingBulkAction === null) {
                         return;
                     }
 
+                    setConfirmError(null);
                     setConfirmingBulk(true);
                     router.post(
                         usersRoutes.bulkActions.url(),
                         { ids: selected, action: pendingBulkAction },
-                        {
-                            preserveScroll: true,
-                            onFinish: () => setConfirmingBulk(false),
-                            onSuccess: () => {
+                        destructiveConfirmVisitOptions({
+                            setConfirmError,
+                            fallbackMessage: t('users.confirm.actionFailed'),
+                            onFinishConfirming: () => setConfirmingBulk(false),
+                            onCleared: () => {
                                 setRowSelection({});
                                 setPendingBulkAction(null);
                             },
-                            onError: () => setPendingBulkAction(null),
-                        },
+                        }),
                     );
                 }}
             />

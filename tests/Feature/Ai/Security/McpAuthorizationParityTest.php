@@ -7,6 +7,7 @@ use App\Enums\CollectionPermissionActionEnum;
 use App\Enums\FileAccessEnum;
 use App\Enums\FilePermissionActionEnum;
 use App\Enums\PermissionEnum;
+use App\Models\Activity;
 use App\Models\ApiKey;
 use App\Models\Collection;
 use App\Models\CollectionField;
@@ -23,7 +24,6 @@ use Database\Seeders\PermissionSeeder;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Support\Facades\Storage;
 use Laravel\Passport\Token;
-use Spatie\Activitylog\Models\Activity;
 use Tests\Support\McpOAuthTestHelpers;
 
 /**
@@ -154,7 +154,6 @@ function mcpParityKey(string $door, User $owner, Role $role, array $attributes =
 {
     if ($door === 'oauth') {
         $scopes = $attributes['scopes'] ?? [
-            ApiKeyScopeEnum::McpWrite->value,
             ApiKeyScopeEnum::CollectionsWrite->value,
             ApiKeyScopeEnum::FilesWrite->value,
         ];
@@ -176,7 +175,6 @@ function mcpParityKey(string $door, User $owner, Role $role, array $attributes =
         'owner_id' => $owner->id,
         'created_by' => $owner->id,
         'scopes' => [
-            ApiKeyScopeEnum::McpWrite->value,
             ApiKeyScopeEnum::CollectionsWrite->value,
             ApiKeyScopeEnum::FilesWrite->value,
         ],
@@ -353,7 +351,7 @@ describe('through both doors', function (): void {
 
         it('denies every file surface without a files scope', function (string $door): void {
             $key = mcpParityKey($door, $this->owner, $this->role, [
-                'scopes' => [ApiKeyScopeEnum::McpWrite->value, ApiKeyScopeEnum::CollectionsWrite->value],
+                'scopes' => [ApiKeyScopeEnum::CollectionsWrite->value],
             ]);
             $fileId = $this->publicFile->id;
 
@@ -380,7 +378,7 @@ describe('through both doors', function (): void {
             config(['ai.mcp.write_requires_approval' => true]);
         });
 
-        it('runs in-scope publish_item and tag_file directly for an mcp:write key by default', function (string $door): void {
+        it('runs in-scope publish_item and tag_file directly with the respective resource write scopes by default', function (string $door): void {
             config(['ai.mcp.write_requires_approval' => false]);
             $key = mcpParityKey($door, $this->owner, $this->role);
 
@@ -438,7 +436,8 @@ describe('through both doors', function (): void {
             $outcome = app(AiToolExecutorService::class)->approveAndExecute($pending, $this->owner);
 
             // The tool runs, and the key's collection scope refuses it: the draft stays unpublished.
-            expect($outcome->result)->toContain('unauthorized for the collection')
+            expect($outcome->isOk())->toBeFalse()
+                ->and($outcome->message)->toContain('Item not found')
                 ->and($this->newsItem->fresh()->draft_data)->not->toBeNull();
         });
 
@@ -516,7 +515,6 @@ describe('through both doors', function (): void {
         it('does not expose or run write tools for a read-only key', function (string $door): void {
             $key = mcpParityKey($door, $this->owner, $this->role, [
                 'scopes' => [
-                    ApiKeyScopeEnum::McpRead->value,
                     ApiKeyScopeEnum::CollectionsRead->value,
                     ApiKeyScopeEnum::FilesRead->value,
                 ],
@@ -559,8 +557,8 @@ describe('through both doors', function (): void {
             expect($toolDecisions->map(fn (Activity $activity): mixed => $activity->properties->get('decision'))->unique()->values()->all())
                 ->toContain('pending')
                 ->and($toolDecisions->count())->toBeGreaterThanOrEqual(3)
-                ->and($toolDecisions->map(fn (Activity $activity): mixed => $activity->properties->get('api_key_id'))->unique()->all())
-                ->toBe([$apiKeyId]);
+                ->and($toolDecisions->map(fn (Activity $activity): mixed => $activity->properties->get('authorising_key_id'))->unique()->all())
+                ->toBe([ApiKey::query()->whereKey($apiKeyId)->value('uuid')]);
         });
 
         it('records who approved a call, when, and whether the requester approved it (#441)', function (string $door): void {

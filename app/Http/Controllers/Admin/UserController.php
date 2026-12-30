@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Admin;
 
+use App\Actions\SendProvisionedUserVerificationAction;
+use App\Actions\Users\UpdateOwnProfileAction;
+use App\Database\StablePaginationScope;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\StoreUserRequest;
 use App\Http\Requests\Admin\UpdateUserRequest;
@@ -14,10 +17,12 @@ use App\Models\Role;
 use App\Models\User;
 use App\Services\Auth\OidcBreakGlassContinuityService;
 use App\Services\Authorization\OrganisationScopeService;
+use App\Services\Authorization\SuperAdminGuardService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Hash;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -37,6 +42,7 @@ class UserController extends Controller
      * @var list<string>
      */
     private const SORTABLE_COLUMNS = [
+        'name',
         'first_name',
         'last_name',
         'email',
@@ -82,14 +88,17 @@ class UserController extends Controller
 
         $sortColumn = $request->string('sort')->toString();
         $sortDirection = $request->string('direction', 'desc')->toString() === 'asc' ? 'asc' : 'desc';
+        $hasSortableColumn = in_array($sortColumn, self::SORTABLE_COLUMNS, true);
 
-        if (in_array($sortColumn, self::SORTABLE_COLUMNS, true)) {
+        if ($sortColumn === 'name') {
+            // Fleet list column id is `name`; Externa stores given/family names separately.
+            $query->orderBy('first_name', $sortDirection)->orderBy('last_name', $sortDirection);
+        } elseif ($hasSortableColumn) {
             $query->orderBy($sortColumn, $sortDirection);
-        } else {
-            $query->latest('id');
         }
 
         $users = $query
+            ->tap(new StablePaginationScope($hasSortableColumn ? $sortDirection : 'desc'))
             ->paginate($this->validatedListPerPage($request))
             ->withQueryString();
 
@@ -102,7 +111,7 @@ class UserController extends Controller
             'filters' => [
                 'search' => $search,
                 'trashed' => $request->boolean('trashed'),
-                'sort' => in_array($sortColumn, self::SORTABLE_COLUMNS, true) ? $sortColumn : 'created_at',
+                'sort' => $hasSortableColumn ? $sortColumn : 'created_at',
                 'direction' => $sortDirection,
             ],
         ]);
@@ -117,17 +126,18 @@ class UserController extends Controller
         $actor = $request->user();
         abort_unless($actor instanceof User, 403);
 
-        $user = User::query()->forceCreate([
+        $organisation = $this->organisations->organisation($actor);
+        $user = $this->organisations->runInOrganisation($organisation, fn (): User => User::query()->forceCreate([
             'first_name' => $data['first_name'],
             'last_name' => $data['last_name'] ?? null,
             'email' => $data['email'],
             'username' => $data['username'] ?? null,
-            'password' => $data['password'],
+            'password' => Hash::make($data['password']),
             'is_active' => $data['is_active'] ?? true,
-            'organisation_id' => $this->organisations->organisation($actor),
-        ]);
+        ]));
 
-        $this->organisations->runInOrganisation($this->organisations->organisation($user), fn () => $this->syncRolesAndGroups($user, $data));
+        $this->organisations->runInOrganisation($organisation, fn () => $this->syncRolesAndGroups($user, $data));
+        app(SendProvisionedUserVerificationAction::class)->execute($user);
 
         return redirect()
             ->route('users.index')
@@ -137,9 +147,11 @@ class UserController extends Controller
     /**
      * Update a user and sync optional role and group assignments.
      */
-    public function update(UpdateUserRequest $request, User $user): RedirectResponse
+    public function update(UpdateUserRequest $request, User $user, UpdateOwnProfileAction $updateOwnProfile): RedirectResponse
     {
         $data = $request->validated();
+        $actor = $request->user();
+        abort_unless($actor instanceof User, 403);
 
         $attributes = collect($data)->only([
             'first_name',
@@ -150,12 +162,27 @@ class UserController extends Controller
         ])->filter(fn ($value) => $value !== null)->all();
 
         if (! empty($data['password'] ?? null)) {
-            $attributes['password'] = $data['password'];
+            $attributes['password'] = Hash::make($data['password']);
         }
 
-        $user->update($attributes);
+        $isChangingOwnEmail = $actor->is($user) && ($attributes['email'] ?? $user->email) !== $user->email;
 
-        $this->organisations->runInOrganisation($this->organisations->organisation($user), fn () => $this->syncRolesAndGroups($user, $data));
+        $apply = function () use ($actor, $user, $attributes, $data, $isChangingOwnEmail, $updateOwnProfile): void {
+            if ($isChangingOwnEmail) {
+                $updateOwnProfile->execute($actor, $attributes);
+                $user = $actor;
+            } else {
+                $user->update($attributes);
+            }
+
+            $this->organisations->runInOrganisation($this->organisations->organisation($user), fn () => $this->syncRolesAndGroups($user, $data));
+        };
+
+        if (array_key_exists('is_active', $attributes) || array_key_exists('role_ids', $data) || array_key_exists('group_ids', $data)) {
+            app(SuperAdminGuardService::class)->preserveActiveSuperAdmin($apply, $request->has('role_ids') ? 'role_ids' : 'is_active');
+        } else {
+            $apply();
+        }
 
         return redirect()
             ->route('users.index')
@@ -169,9 +196,10 @@ class UserController extends Controller
     {
         abort_unless(Gate::allows('delete', $user), 403);
 
-        app(OidcBreakGlassContinuityService::class)->assertCanDeactivateOrDelete($user);
-
-        $user->delete();
+        app(SuperAdminGuardService::class)->preserveActiveSuperAdmin(function () use ($user): void {
+            app(OidcBreakGlassContinuityService::class)->assertCanDeactivateOrDelete($user);
+            $user->delete();
+        });
 
         return redirect()
             ->route('users.index')

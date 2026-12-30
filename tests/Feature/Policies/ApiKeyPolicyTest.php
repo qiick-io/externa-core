@@ -41,12 +41,16 @@ test('create and delete need can-manage-api-keys', function () {
 });
 
 test('rotate needs can-manage-api-keys and an active key', function () {
+    $ownedKey = makeApiKeyForRole()['key'];
+    $ownedKey->forceFill(['owner_id' => $this->keyManager->id])->save();
     $revokedKey = makeApiKeyForRole()['key'];
+    $revokedKey->forceFill(['owner_id' => $this->keyManager->id])->save();
     $revokedKey->forceFill(['revoked_at' => now()])->save();
     $expiredKey = makeApiKeyForRole()['key'];
     $expiredKey->forceFill(['expires_at' => now()->subMinute()])->save();
 
-    expect(Gate::forUser($this->keyManager)->allows('rotate', $this->apiKey))->toBeTrue()
+    expect(Gate::forUser($this->keyManager)->allows('rotate', $ownedKey))->toBeTrue()
+        ->and(Gate::forUser($this->keyManager)->allows('rotate', $this->apiKey))->toBeFalse()
         ->and(Gate::forUser($this->superAdmin)->allows('rotate', $this->apiKey))->toBeTrue()
         ->and(Gate::forUser($this->viewer)->allows('rotate', $this->apiKey))->toBeFalse()
         ->and(Gate::forUser($this->outsider)->allows('rotate', $this->apiKey))->toBeFalse()

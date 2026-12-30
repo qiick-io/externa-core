@@ -77,29 +77,13 @@ class ApproveMcpClientRequest extends FormRequest
     }
 
     /**
-     * A grant without an `mcp` scope could never reach the MCP endpoint. An empty collection
-     * list without `all_collections` is refused: silence must not mean every collection.
+     * An empty collection list without `all_collections` is refused: silence must not mean every collection.
      *
      * @return list<Closure(Validator): void>
      */
     public function after(): array
     {
         return [
-            function (Validator $validator): void {
-                $approvedScopes = $this->input('scopes');
-
-                if (! is_array($approvedScopes)) {
-                    return;
-                }
-
-                foreach ($approvedScopes as $approvedScope) {
-                    if (is_string($approvedScope) && ApiKeyScopeEnum::tryFrom($approvedScope)?->resource() === 'mcp') {
-                        return;
-                    }
-                }
-
-                $validator->errors()->add('scopes', __('Select mcp:read or mcp:write: without one the client cannot use MCP.'));
-            },
             function (Validator $validator): void {
                 $consentService = app(McpClientConsentService::class);
                 $readableCount = $consentService->readableCollections($this)->count();

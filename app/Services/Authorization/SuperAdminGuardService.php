@@ -8,7 +8,11 @@ use App\Enums\RoleEnum;
 use App\Models\Role;
 use App\Models\User;
 use App\Models\UserGroup;
+use App\Services\Auth\OidcBreakGlassContinuityService;
+use App\Services\RecordIdParserService;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Validation\ValidationException;
+use Qiick\Access\SuperAdminGuard;
 
 /**
  * Keeps the super-admin role out of reach of delegated administrators.
@@ -17,10 +21,28 @@ use Illuminate\Database\Eloquent\Builder;
  * granting super-admin (directly or through a group), or editing / deleting an
  * existing super-admin, requires the acting user to be a super-admin. Without
  * this guard any user manager could promote themselves past `Gate::before`.
+ *
+ * A list with an unreadable id counts as one that touches super-admin access.
  */
 class SuperAdminGuardService
 {
     public function __construct(private EffectivePermissionResolverService $permissionResolver) {}
+
+    /**
+     * Every account, role and group change that can cost a super-admin runs through here. In SSO-only
+     * mode it must also leave a break-glass account. That is checked again under the locks of this
+     * transaction: two requests can each have seen the other's account as the one that remains.
+     *
+     * @param  callable(): mixed  $change
+     */
+    public function preserveActiveSuperAdmin(callable $change, string $errorField = 'is_active'): void
+    {
+        $change = fn () => app(OidcBreakGlassContinuityService::class)->preserveBreakGlassAccount($change, $errorField);
+
+        if (app(SuperAdminGuard::class)->wouldLeaveNoActiveSuperAdmin($change)) {
+            throw ValidationException::withMessages([$errorField => __('Keep at least one active super-admin.')]);
+        }
+    }
 
     /**
      * Whether the actor may grant, revoke, or manage super-admin access.
@@ -31,11 +53,12 @@ class SuperAdminGuardService
     }
 
     /**
-     * Whether the actor is blocked from editing or deleting the target account.
+     * Whether the actor is blocked from editing or deleting the target account. The package reads
+     * the role assignment, so a deactivated or deleted super-admin stays protected.
      */
     public function isProtectedFrom(?User $actor, User $target): bool
     {
-        return ! $this->canManageSuperAdmins($actor) && $this->permissionResolver->isSuperAdmin($target);
+        return ! $this->canManageSuperAdmins($actor) && app(SuperAdminGuard::class)->isProtectedFrom($actor, $target);
     }
 
     /**
@@ -45,8 +68,10 @@ class SuperAdminGuardService
      */
     public function hasSuperAdminRole(array $roleIds): bool
     {
-        return Role::query()
-            ->whereIn('id', $this->integerIds($roleIds))
+        $ids = $this->integerIds($roleIds);
+
+        return $ids === null || Role::query()
+            ->whereIn('id', $ids)
             ->where('name', RoleEnum::SuperAdmin->value)
             ->exists();
     }
@@ -68,8 +93,10 @@ class SuperAdminGuardService
      */
     public function hasSuperAdminGroup(array $groupIds): bool
     {
-        return UserGroup::withTrashed()
-            ->whereIn('id', $this->integerIds($groupIds))
+        $ids = $this->integerIds($groupIds);
+
+        return $ids === null || UserGroup::withTrashed()
+            ->whereIn('id', $ids)
             ->whereHas('roles', fn (Builder $roleQuery) => $roleQuery->where('name', RoleEnum::SuperAdmin->value))
             ->exists();
     }
@@ -83,8 +110,10 @@ class SuperAdminGuardService
     {
         $isSuperAdminRole = fn (Builder $roleQuery) => $roleQuery->where('name', RoleEnum::SuperAdmin->value);
 
-        return User::withTrashed()
-            ->whereIn('id', $this->integerIds($userIds))
+        $ids = $this->integerIds($userIds);
+
+        return $ids === null || User::withTrashed()
+            ->whereIn('id', $ids)
             ->where(fn (Builder $userQuery) => $userQuery
                 ->whereHas('roles', $isSuperAdminRole)
                 ->orWhereHas('groups.roles', $isSuperAdminRole))
@@ -93,10 +122,12 @@ class SuperAdminGuardService
 
     /**
      * @param  array<int, mixed>  $ids
-     * @return list<int>
+     * @return list<int>|null null when an ID is unreadable
      */
-    private function integerIds(array $ids): array
+    private function integerIds(array $ids): ?array
     {
-        return array_values(array_map('intval', array_filter($ids, 'is_numeric')));
+        $readableIds = array_values(array_filter(array_map(RecordIdParserService::parse(...), $ids)));
+
+        return count($readableIds) === count($ids) ? $readableIds : null;
     }
 }

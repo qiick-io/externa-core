@@ -15,6 +15,7 @@ import { Input } from '@/components/ui/input';
 import { Spinner } from '@/components/ui/spinner';
 import { importFileFromUrl, isImageFile } from '@/lib/files-api';
 import type { AdminFileRow } from '@/types/files';
+import { examplePlaceholder } from '@/lib/example-placeholder';
 
 /**
  * Download a remote file into the library (Import from URL).
@@ -96,7 +97,9 @@ export function FileUrlImportDialog({
                 <Input
                     type="url"
                     value={url}
-                    placeholder="https://"
+                    placeholder={examplePlaceholder(
+                        'https://example.com/file.pdf',
+                    )}
                     aria-label={t('collections.fileField.importFromUrl')}
                     // oxlint-disable-next-line jsx-a11y/no-autofocus -- focus primary field when surface opens
                     autoFocus

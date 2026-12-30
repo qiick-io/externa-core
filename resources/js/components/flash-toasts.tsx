@@ -1,50 +1,21 @@
-import { usePage } from '@inertiajs/react';
-import { useEffect, useRef } from 'react';
-import { toast } from '@/lib/toast';
-
-type FlashBag = {
-    success?: string | null;
-    error?: string | null;
-    warning?: string | null;
-};
+import { router } from '@inertiajs/react';
+import { useEffect } from 'react';
+import { announceFlashDelivery } from '@/lib/flash-delivery';
 
 /**
- * Surfaces session flash success/error/warning as toasts after Inertia redirects.
+ * Surfaces Inertia flash deliveries through `@/lib/toast`.
+ *
+ * Each `router.on('flash')` delivery announces once (structured `toast` and
+ * legacy success/error/warning strings), so two operations with the same copy
+ * both toast and a remount or history restore cannot replay a spent delivery
+ * (docs/notifications.md FB1). API-key secret flash keys stay for the page.
  */
 export function FlashToasts() {
-    const flash = (usePage().props as { flash?: FlashBag }).flash;
-    const last = useRef<string>('');
-
     useEffect(() => {
-        const success =
-            typeof flash?.success === 'string' ? flash.success : null;
-        const error = typeof flash?.error === 'string' ? flash.error : null;
-        const warning =
-            typeof flash?.warning === 'string' ? flash.warning : null;
-        const key = `${success ?? ''}|${error ?? ''}|${warning ?? ''}`;
-
-        if (!success && !error && !warning) {
-            return;
-        }
-
-        if (key === last.current) {
-            return;
-        }
-
-        last.current = key;
-
-        if (success) {
-            toast.success(success);
-        }
-
-        if (error) {
-            toast.error(error);
-        }
-
-        if (warning) {
-            toast.warning(warning);
-        }
-    }, [flash?.success, flash?.error, flash?.warning]);
+        return router.on('flash', (event) => {
+            announceFlashDelivery((event as CustomEvent).detail);
+        });
+    }, []);
 
     return null;
 }

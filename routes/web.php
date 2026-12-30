@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 /**
  * Application web routes: home redirect, authenticated shell, and domain route composition.
  *
@@ -9,13 +11,17 @@
 
 use App\Enums\PermissionEnum;
 use App\Http\Controllers\Auth\OidcCallbackController;
+use App\Http\Controllers\Auth\OidcStepUpController;
+use App\Http\Controllers\Auth\SetupController;
 use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\GlobalSearchController;
 use App\Http\Controllers\NotificationController;
 use App\Services\Auth\HomePathService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 use Qiick\Oidc\Http\Controllers\BackChannelLogoutController;
 use Qiick\Oidc\Http\Controllers\OidcRedirectController;
+use Qiick\Oidc\Http\Controllers\PostLogoutReturnController;
 
 Route::get('/', function () {
     return auth()->check()
@@ -23,23 +29,51 @@ Route::get('/', function () {
         : redirect()->route('login');
 })->name('home');
 
+Route::get('setup', [SetupController::class, 'show'])->name('setup.show');
+
+Route::middleware('throttle:setup')->prefix('setup')->name('setup.')->group(function (): void {
+    Route::post('validate', [SetupController::class, 'validateLink'])->name('validate');
+    Route::post('/', [SetupController::class, 'store'])->name('store');
+});
+
 /*
  * qiick/laravel-oidc paths (package route registration is off so the callback can dual-read
  * users.oidc_sub for one release). Same URLs the IdP already has registered. Redirect is
  * throttled at 60/min per IP; the callback is not (a shared office NAT must finish logins).
+ * Callback stays outside `guest` so an authenticated SSO step-up can finish. Step-up sits
+ * behind `auth` so Sessions/Security re-auth never hits the guest bounce (H1).
  */
 Route::middleware(['guest'])->prefix('auth/oidc')->group(function (): void {
     Route::get('redirect', OidcRedirectController::class)
         ->middleware('throttle:60,1')
         ->name('oidc.redirect');
+});
+
+Route::prefix('auth/oidc')->group(function (): void {
     Route::get('callback', OidcCallbackController::class)->name('oidc.callback');
+});
+
+Route::middleware(['auth'])->prefix('auth/oidc')->group(function (): void {
+    Route::get('step-up', OidcStepUpController::class)
+        ->middleware('throttle:60,1')
+        ->name('oidc.step-up');
 });
 
 // IdP server-to-server POST: no CSRF (see bootstrap/app.php). No guest — the IdP has no session.
 Route::post('auth/oidc/backchannel-logout', BackChannelLogoutController::class)
     ->name('oidc.backchannel-logout');
 
+// The browser returns here from the IdP after logout. Throttled because every unmatched state is logged.
+Route::get('auth/oidc/logged-out', PostLogoutReturnController::class)
+    ->middleware('throttle:60,1,oidc-logged-out:')
+    ->name('oidc.logged-out');
+
 Route::middleware(['auth', 'verified'])->group(function () {
+    // Command palette record search (app-ui command-palette provider contract).
+    Route::get('search', GlobalSearchController::class)
+        ->middleware('throttle:60,1')
+        ->name('search');
+
     Route::get('dashboard', [DashboardController::class, 'index'])
         ->middleware('permission:'.PermissionEnum::CanShowDashboard->value)
         ->name('dashboard');
@@ -97,3 +131,6 @@ require __DIR__.'/settings.php';
 require __DIR__.'/collections.php';
 require __DIR__.'/ai.php';
 require __DIR__.'/chat.php';
+
+// RenderNotFoundResponse answers unknown URLs with this route: the web middleware tells it who is signed in.
+Route::get('not-found', fn () => abort(404))->name('not-found');

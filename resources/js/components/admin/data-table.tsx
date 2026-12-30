@@ -1,20 +1,16 @@
-import {
-    flexRender,
-    getCoreRowModel,
-    useReactTable,
-} from '@tanstack/react-table';
+import { getCoreRowModel, useReactTable } from '@tanstack/react-table';
 import type {
     ColumnDef,
+    ColumnPinningState,
     OnChangeFn,
-    Row,
     RowData,
     RowSelectionState,
     SortingState,
 } from '@tanstack/react-table';
 import { ChevronDown, ChevronRight } from 'lucide-react';
-import { Fragment } from 'react';
+import { useId } from 'react';
 import type { HTMLAttributes, ReactNode } from 'react';
-import { useTranslation } from 'react-i18next';
+import { DataTableContent } from '@/components/admin/data-table-content';
 import {
     TablePaginationFooter,
     TablePanel,
@@ -23,16 +19,9 @@ import {
 import type { TablePaginationState } from '@/components/layout/page-layout';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
-import { Empty, EmptyHeader, EmptyTitle } from '@/components/ui/empty';
-import {
-    Table,
-    TableBody,
-    TableCell,
-    TableHead,
-    TableHeader,
-    TableRow,
-} from '@/components/ui/table';
 import { cn } from '@/lib/utils';
+
+export { handleRowPrimaryAction } from '@/components/admin/data-table-content';
 
 declare module '@tanstack/react-table' {
     // Type parameters are required by the declaration merge.
@@ -42,7 +31,7 @@ declare module '@tanstack/react-table' {
         headerClassName?: string;
         /** Classes for each of the column's `<td>`. */
         cellClassName?: string;
-        /** Clicks inside the cell do not reach `onRowClick` (checkboxes, row actions). */
+        /** Clicks inside the cell do not activate the row (checkboxes, row actions). */
         isRowClickIgnored?: boolean;
     }
 }
@@ -68,7 +57,7 @@ export type DataTableProps<TData> = {
     onRowSelectionChange?: OnChangeFn<RowSelectionState>;
     /** Server paginator; renders the shared pagination footer when it is needed. */
     pagination?: TablePaginationState;
-    /** Opens a row (edit drawer, detail page). */
+    /** Opens a row by click or by pressing Enter or Space on the focused row. For navigation, use a link marked `data-row-primary-action` instead. */
     onRowClick?: (row: TData) => void;
     /** Extra props per `<tr>` (`data-test`, classes). */
     getRowProps?: (row: TData) => HTMLAttributes<HTMLTableRowElement> & {
@@ -78,15 +67,35 @@ export type DataTableProps<TData> = {
     renderExpandedRow?: (row: TData) => ReactNode;
     /** Shown in the table body when `data` is empty. */
     emptyState?: ReactNode;
+    /** Show skeletons while rows are unavailable. Keep existing rows on a refresh. */
+    isLoading?: boolean;
+    /**
+     * Columns that stay in view while a wide table scrolls sideways, by column id.
+     * Defaults to `name` on the left and `actions` on the right when present.
+     * (`{ left: ['select', 'name'], right: ['actions'] }`). Left offsets add up the `size` of
+     * the pinned columns before each one, so every left-pinned column but the last needs a
+     * fixed width equal to its `size` (the select and expand columns set both).
+     */
+    columnPinning?: ColumnPinningState;
+    /**
+     * When true, skip `TablePanel` and render the table for a parent scroll box
+     * (`CardTableScroll`). Nested `TablePanel` overflow breaks sticky headers
+     * (docs/dashboard.md, internally scrolling tables).
+     */
+    isEmbedded?: boolean;
     className?: string;
 };
+
+const DEFAULT_COLUMN_PINNING = { left: ['name'], right: ['actions'] };
 
 /**
  * Server-driven data table: the shadcn data-table pattern on TanStack Table,
  * with sorting, pagination and filtering done by the server (`manual*`). The
  * page owns the query (Inertia visits, URL params, `per_page`); the table
  * renders the rows, reports header sort and selection changes, and puts the
- * shared pagination footer under the rows inside a `TablePanel`.
+ * shared pagination footer under the rows inside a `TablePanel`. Pass
+ * `isEmbedded` inside `CardTableScroll` so the card owns scroll and sticky
+ * headers (docs/dashboard.md).
  *
  * Generic on purpose: no app types here, so it can become a registry item.
  *
@@ -106,9 +115,12 @@ export function DataTable<TData>({
     getRowProps,
     renderExpandedRow,
     emptyState,
+    isLoading = false,
+    columnPinning,
+    isEmbedded = false,
     className,
 }: DataTableProps<TData>) {
-    const { t } = useTranslation();
+    const rowActionHintId = useId();
     const sorting: SortingState = sort
         ? [{ id: sort.id, desc: sort.direction === 'desc' }]
         : [];
@@ -147,136 +159,63 @@ export function DataTable<TData>({
         state: {
             sorting,
             rowSelection: rowSelection ?? {},
+            columnPinning: columnPinning ?? DEFAULT_COLUMN_PINNING,
         },
         onSortingChange: handleSortingChange,
         onRowSelectionChange,
     });
 
-    const handleRowClick = (row: Row<TData>): void => {
-        onRowClick?.(row.original);
-    };
+    const rightPinnedWidth = table
+        .getRightLeafColumns()
+        .reduce(
+            (total, pinnedColumn) =>
+                total +
+                (pinnedColumn.id === 'actions' &&
+                pinnedColumn.columnDef.size === undefined
+                    ? 72
+                    : pinnedColumn.getSize()),
+            0,
+        );
+
+    const paginationFooter =
+        pagination && hasTablePaginationFooter(pagination) ? (
+            <TablePaginationFooter pagination={pagination} />
+        ) : undefined;
+
+    const tableMarkup = (
+        <DataTableContent
+            table={table}
+            sorting={sorting}
+            columnCount={columns.length}
+            rightPinnedWidth={rightPinnedWidth}
+            rowActionHintId={rowActionHintId}
+            isLoading={isLoading}
+            emptyState={emptyState}
+            onRowClick={onRowClick}
+            getRowProps={getRowProps}
+            renderExpandedRow={renderExpandedRow}
+        />
+    );
+
+    if (isEmbedded) {
+        return (
+            <div
+                data-slot="data-table-embedded"
+                className={cn('min-h-0', className)}
+            >
+                {tableMarkup}
+                {paginationFooter ? (
+                    <div className="flex shrink-0 justify-center border-t px-2 pt-3">
+                        {paginationFooter}
+                    </div>
+                ) : null}
+            </div>
+        );
+    }
 
     return (
-        <TablePanel
-            className={className}
-            footer={
-                pagination && hasTablePaginationFooter(pagination) ? (
-                    <TablePaginationFooter pagination={pagination} />
-                ) : undefined
-            }
-        >
-            <Table>
-                <TableHeader>
-                    {table.getHeaderGroups().map((headerGroup) => (
-                        <TableRow key={headerGroup.id}>
-                            {headerGroup.headers.map((header) => (
-                                <TableHead
-                                    key={header.id}
-                                    colSpan={header.colSpan}
-                                    className={
-                                        header.column.columnDef.meta
-                                            ?.headerClassName
-                                    }
-                                >
-                                    {header.isPlaceholder
-                                        ? null
-                                        : flexRender(
-                                              header.column.columnDef.header,
-                                              header.getContext(),
-                                          )}
-                                </TableHead>
-                            ))}
-                        </TableRow>
-                    ))}
-                </TableHeader>
-                <TableBody>
-                    {table.getRowModel().rows.length > 0 ? (
-                        table.getRowModel().rows.map((row) => {
-                            const rowProps = getRowProps?.(row.original);
-
-                            return (
-                                <Fragment key={row.id}>
-                                    <TableRow
-                                        data-state={
-                                            row.getIsSelected()
-                                                ? 'selected'
-                                                : undefined
-                                        }
-                                        {...rowProps}
-                                        className={cn(
-                                            onRowClick && 'cursor-pointer',
-                                            rowProps?.className,
-                                        )}
-                                        onClick={
-                                            onRowClick
-                                                ? () => handleRowClick(row)
-                                                : undefined
-                                        }
-                                    >
-                                        {row.getVisibleCells().map((cell) => {
-                                            const meta =
-                                                cell.column.columnDef.meta;
-
-                                            return (
-                                                <TableCell
-                                                    key={cell.id}
-                                                    // h-10 is a minimum for table cells: text-only rows
-                                                    // reach the shared 41px row (40 + border), like rows
-                                                    // with a 24px avatar or icon-sm control.
-                                                    className={cn(
-                                                        'h-10',
-                                                        meta?.cellClassName,
-                                                    )}
-                                                    onClick={
-                                                        meta?.isRowClickIgnored
-                                                            ? (event) =>
-                                                                  event.stopPropagation()
-                                                            : undefined
-                                                    }
-                                                >
-                                                    {flexRender(
-                                                        cell.column.columnDef
-                                                            .cell,
-                                                        cell.getContext(),
-                                                    )}
-                                                </TableCell>
-                                            );
-                                        })}
-                                    </TableRow>
-                                    {row.getIsExpanded() &&
-                                    renderExpandedRow ? (
-                                        <TableRow className="hover:bg-transparent">
-                                            <TableCell
-                                                colSpan={
-                                                    row.getVisibleCells().length
-                                                }
-                                            >
-                                                {renderExpandedRow(
-                                                    row.original,
-                                                )}
-                                            </TableCell>
-                                        </TableRow>
-                                    ) : null}
-                                </Fragment>
-                            );
-                        })
-                    ) : (
-                        <TableRow className="hover:bg-transparent">
-                            <TableCell colSpan={columns.length}>
-                                {emptyState ?? (
-                                    <Empty className="p-6 md:p-6">
-                                        <EmptyHeader>
-                                            <EmptyTitle className="text-sm font-normal text-muted-foreground">
-                                                {t('common.noResults')}
-                                            </EmptyTitle>
-                                        </EmptyHeader>
-                                    </Empty>
-                                )}
-                            </TableCell>
-                        </TableRow>
-                    )}
-                </TableBody>
-            </Table>
+        <TablePanel className={className} footer={paginationFooter}>
+            {tableMarkup}
         </TablePanel>
     );
 }
@@ -307,7 +246,14 @@ export function dataTableSelectColumn<TData>({
 }): ColumnDef<TData, unknown> {
     return {
         id: 'select',
-        meta: { headerClassName: 'w-10', isRowClickIgnored: true },
+        // 40px: the 24px hit area plus the cell padding; `size` matches it for column pinning,
+        // and pinned cells render at exactly this width (see data-table-content pinnedCellProps).
+        size: 40,
+        meta: {
+            headerClassName: 'w-10',
+            cellClassName: 'w-10',
+            isRowClickIgnored: true,
+        },
         header: ({ table }) => (
             <Checkbox
                 checked={
@@ -350,6 +296,7 @@ export function dataTableExpandColumn<TData>({
 }): ColumnDef<TData, unknown> {
     return {
         id: 'expand',
+        size: 32,
         meta: { headerClassName: 'w-8', isRowClickIgnored: true },
         header: () => null,
         cell: ({ row }) => {
@@ -374,4 +321,35 @@ export function dataTableExpandColumn<TData>({
             );
         },
     };
+}
+
+/**
+ * Row actions in the last column (docs/list-page.md, "Row actions"): ghost icon-only
+ * `HeaderIconButton`s at `size="icon-sm"` (24px, WCAG 2.5.8), each with a tooltip and an
+ * `aria-label`. Always visible: actions revealed only on hover cannot be found by looking,
+ * and touch screens have no hover.
+ *
+ * @param props.label - Accessible name of the group: the column name ("Actions").
+ */
+export function DataTableRowActions({
+    label,
+    children,
+    className,
+}: {
+    label: string;
+    children: ReactNode;
+    className?: string;
+}) {
+    return (
+        <div
+            role="group"
+            aria-label={label}
+            className={cn(
+                'ml-auto flex w-fit items-center justify-end gap-0.5',
+                className,
+            )}
+        >
+            {children}
+        </div>
+    );
 }

@@ -6,6 +6,7 @@ use App\Ai\Agents\AppAssistant;
 use App\Ai\Agents\ContentTranslator;
 use App\Ai\Support\AiActivityLogger;
 use App\Enums\PermissionEnum;
+use App\Models\Activity;
 use App\Models\User;
 use App\Services\Ai\AiDailyBudgetService;
 use Carbon\CarbonInterface;
@@ -13,7 +14,6 @@ use Database\Seeders\PermissionSeeder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
-use Spatie\Activitylog\Models\Activity;
 
 beforeEach(function () {
     $this->seed(PermissionSeeder::class);

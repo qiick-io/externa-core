@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 use App\Console\Commands\InstallCommand;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\File;
@@ -8,20 +10,14 @@ it('registers externa:install', function () {
     expect(Artisan::all())->toHaveKey('externa:install');
 });
 
-it('refuses production-looking env without --force', function () {
-    $path = base_path('.env');
-    $backup = File::exists($path) ? File::get($path) : null;
-    File::put($path, "APP_ENV=production\nAPP_KEY=\n");
+it('refuses a production dotenv file before making changes', function (): void {
+    $path = app()->environmentFilePath();
+    app()->instance(InstallCommand::RUNTIME_CONFIGURATION_BINDING, false);
+    File::partialMock()->shouldReceive('exists')->with($path)->andReturnTrue();
+    File::shouldReceive('get')->with($path)->andReturn("APP_ENV=\"production\" # runtime site\nAPP_KEY=\n");
+    File::shouldReceive('put')->never();
 
-    try {
-        $this->artisan(InstallCommand::class)
-            ->expectsOutputToContain('Refusing: APP_ENV looks like production')
-            ->assertFailed();
-    } finally {
-        if ($backup === null) {
-            File::delete($path);
-        } else {
-            File::put($path, $backup);
-        }
-    }
+    $this->artisan(InstallCommand::class)
+        ->expectsOutputToContain('Refusing to write .env')
+        ->assertFailed();
 });

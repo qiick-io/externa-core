@@ -13,7 +13,8 @@ use App\Models\CollectionItem;
  */
 class MeilisearchSyncDispatcherService
 {
-    private static int $suppressDepth = 0;
+    /** Bound scoped, so the depth starts at zero in every request and queued job. */
+    private int $suppressDepth = 0;
 
     public function __construct(
         private readonly MeilisearchClientService $client,
@@ -27,18 +28,19 @@ class MeilisearchSyncDispatcherService
      */
     public static function withoutMeilisearch(callable $callback): mixed
     {
-        self::$suppressDepth++;
+        $dispatcher = app(self::class);
+        $dispatcher->suppressDepth++;
 
         try {
             return $callback();
         } finally {
-            self::$suppressDepth--;
+            $dispatcher->suppressDepth--;
         }
     }
 
     public static function suppressed(): bool
     {
-        return self::$suppressDepth > 0;
+        return app(self::class)->suppressDepth > 0;
     }
 
     public function dispatchUpsert(CollectionItem $item): void

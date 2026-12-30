@@ -16,17 +16,21 @@ Policy (#32): fail on **high+** for Composer (`composer audit --locked`, low/med
 
 ## Code scanning & secrets (maintainers)
 
-- **CodeQL** — `.github/workflows/codeql.yml` runs on PRs, `develop`/`main`, and weekly (**JavaScript/TypeScript**). PHP not in the current Actions language pack yet — re-enable when GitHub ships it. Review alerts under **Security → Code scanning**; fix or dismiss with reason.
+- **CodeQL** — `.github/workflows/security.yml` checks GitHub Actions and JavaScript/TypeScript. PHP is covered by PHPStan. Review alerts under **Security → Code scanning**; fix or dismiss with reason.
 - **Secret scanning** and **push protection** — enabled on `qiick-io/externa-core`. Org owners: **Settings → Code security** (repo or org defaults). If a push is blocked, rotate the secret and scrub history if needed.
 
 Reporting app vulnerabilities is below; dependency audits are separate (#32).
 
 ## Supported versions
 
-| Version | Security fixes |
-| --- | --- |
-| `1.x`, latest minor | Yes, as a patch release of that minor. |
-| `1.x`, older minors | No. Upgrade to the latest `1.x` minor (`php artisan externa:upgrade`). |
+| Version | Security fixes | Supported until |
+| --- | --- | --- |
+| `1.x`, latest minor (`1.5.x` today) | Yes, as a patch release of that minor. | 6 months after the next major version ships |
+| `1.x`, older minors | No. Upgrade to the latest `1.x` minor (`php artisan externa:upgrade`). | Ended when the next minor ships |
+
+One major line supports several Laravel versions for as long as that is easy. Externa 1.x runs on Laravel 13 today, and Laravel 14 is added in a minor release when it ships. When keeping the oldest Laravel version becomes a burden, a new major version requires a newer one. There are never two full lines.
+
+The current major version gets every fix. When the next one ships, the previous major version gets security fixes only, for 6 months and never past the end of [security support](https://laravel.com/docs/releases#support-policy) of the newest Laravel version it supports. The table then gives that end as a calendar date, which is never moved to an earlier day.
 
 ## Reporting a vulnerability
 
@@ -36,6 +40,10 @@ Please **do not** open a public GitHub issue for security bugs.
 2. Include: Externa version (`composer.json`), deploy shape (SQLite/Postgres, reverse proxy), steps to reproduce, and impact.
 
 We aim to acknowledge reports within **72 hours**. Fixes ship as a patch release of the latest minor, announced with a GitHub security advisory and on the [Qiick blog](https://qiick.io/en/blog/tag/security). Please keep the report private until the advisory is published.
+
+## Security updates
+
+A security fix ships free of charge as a separate release: a patch of the latest minor, without new features, with a `Security` entry in the [changelog](CHANGELOG.md). A previous major version that is still supported gets the same fix as a patch. Each fix is published in a GitHub security advisory with a CVE ID, requested before the advisory is published, and announced on the [Qiick blog](https://qiick.io/en/blog/tag/security). To hear of a fix on the day it ships, watch the releases and security advisories of this repository.
 
 ## Threat model (summary)
 
@@ -61,7 +69,7 @@ We aim to acknowledge reports within **72 hours**. Fixes ship as a patch release
 | Sync bearer tokens | Laravel `encrypted` cast (server-side) |
 | Chat message bodies | Plaintext in `chat_messages` (needed for search, hub, admin) |
 | Activity log | Plaintext properties; chat entries store a short `body_preview` (≤120 chars), not full ciphertext |
-| Activity retention | `config/activitylog.php` → `clean_after_days` (default **365**), cleaned by scheduler |
+| Activity retention | 365 days, 730 for the security logs, and the newest 10,000 entries of each log. **Settings → General** changes it, a daily purge applies it. See [Activity log](docs/activity-log.md#retention) |
 
 ## Deploy checklist (host)
 
@@ -70,27 +78,20 @@ Use this when shipping a production instance. App-level gates: [Security checkli
 - [ ] AI tool AuthZ / prompt-injection regression: `php artisan test --compact tests/Feature/Ai/Security` (threat map in [`tests/Feature/Ai/Security/README.md`](tests/Feature/Ai/Security/README.md), #204)
 - [ ] `APP_ENV=production`, `APP_DEBUG=false`, unique `APP_KEY` (never reuse across envs)
 - [ ] **HTTPS** for the public origin (`APP_URL`); required for passkeys / secure cookies
-- [ ] Strong `INITIAL_SUPER_ADMIN_*` before first seed; rotate after bootstrap if needed
+- [ ] Create the first owner with the link of `php artisan externa:setup-link`. Keep the link private: whoever uses it first becomes the owner. It expires after one hour
 - [ ] Production DB (Postgres/MySQL preferred); enable **storage/volume encryption** and encrypted backups
 - [ ] Restrict who can open `/activity-logs` (permission `can-show-activity-logs`)
 - [ ] Keep `.env` and backups off world-readable paths; limit shell access to operators
-- [ ] Queue + scheduler running (`activitylog:clean`, file/AI jobs) — see [Operations](https://docs.qiick.io/externa/operations)
+- [ ] Queue + scheduler running (activity log purge, file/AI jobs) — see [Operations](https://docs.qiick.io/externa/operations)
 - [ ] Review Public API CORS / API keys / IP allowlists — [Public CMS API](https://docs.qiick.io/externa/public-cms-api) / [Deployment](https://docs.qiick.io/externa/deployment)
 - [ ] Optional: require MFA project-wide (`two_factor_required`) — [Passkeys](https://docs.qiick.io/externa/passkeys)
-- [ ] Keep `AI_MCP_ENABLED` / `AI_MCP_WRITE_ENABLED` off unless needed; MCP keys need an **owner** and `mcp:read` (writes also need `mcp:write`)
+- [ ] Disable remote MCP OAuth in Settings → Integrations when the instance only uses API keys. Use `AI_MCP_WRITE_ENABLED=false` for read-only access. MCP credentials require an active owner and the appropriate tool scopes.
 
-## MCP server (optional, #121)
+## MCP server
 
-Streamable HTTP endpoint `/mcp` (`laravel/mcp` **1.x**, protocol **`2026-07-28`** only). Disabled by default.
+The Streamable HTTP endpoint `/mcp` is on by default from 1.6. `AI_MCP_ENABLED=false` turns it off. It supports protocol `2026-07-28`, and clients that start with `initialize` (`2025-11-25`, `2025-06-18` and `2025-03-26`).
 
-| Client | Expected outcome with laravel/mcp 1.x |
-| --- | --- |
-| MCP Inspector | Works with protocol `2026-07-28` + Bearer API key |
-| Cursor (`.cursor/mcp.json` remote HTTP) | Works when the client speaks `2026-07-28` |
-| Claude Desktop / Claude.ai connector | Requires client support for `2026-07-28` (`server/discover`); legacy `initialize` → `-32601` |
-| ChatGPT connector | Same protocol constraint; verify against current OpenAI MCP developer mode |
-
-Auth MVP: owned API key + `mcp:read` / `mcp:write`. **OAuth / Passport** is not wired yet (no `laravel/passport` in this app). Prefer read-only keys in production.
+A client connects with an API key that has an owner, or with OAuth (Laravel Passport, on by default). Each tool checks the scopes of the credential and the permissions of its owner. An administrator can turn OAuth off in **Settings → Integrations → AI clients**. Prefer read-only access in production. See the [upgrade notes](UPGRADING.md#remote-mcp-oauth-is-on-by-default).
 
 ## What we do not provide by default
 

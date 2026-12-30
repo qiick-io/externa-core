@@ -30,8 +30,8 @@ class FieldPackController extends Controller
         $skippedCount = count($result['skipped']);
 
         $message = $createdCount === 0 && $skippedCount > 0
-            ? __(':skipped field(s) already existed — nothing created.', ['skipped' => $skippedCount])
-            : __(':created field(s) created, :skipped skipped.', [
+            ? trans_choice(':skipped field already existed — nothing created.|:skipped fields already existed — nothing created.', $skippedCount, ['skipped' => $skippedCount])
+            : trans_choice(':created field created, :skipped skipped.|:created fields created, :skipped skipped.', $createdCount, [
                 'created' => $createdCount,
                 'skipped' => $skippedCount,
             ]);

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Chat;
 
+use App\Database\StablePaginationScope;
 use App\Enums\CollectionPermissionActionEnum;
 use App\Enums\PermissionEnum;
 use App\Events\ChatThreadUpsertedEvent;
@@ -20,6 +21,7 @@ use App\Policies\CollectionPolicy;
 use App\Services\Api\CollectionPermissionEnforcerService;
 use App\Services\Api\CollectionPermissionGuardService;
 use App\Services\Authorization\EffectivePermissionResolverService;
+use App\Services\Authorization\PolicyRequestResolverService;
 use App\Services\Collections\CollectionItemDataAccessorService;
 use App\Services\Collections\CollectionItemValuesAssemblerService;
 use Illuminate\Database\Eloquent\Builder;
@@ -42,6 +44,7 @@ class ChatService
         private ChatParticipantSyncService $participantSync,
         private CollectionItemDataAccessorService $itemDataAccessor,
         private StandaloneChatService $standaloneChat,
+        private ChatUserLabelService $labels,
     ) {}
 
     public function findItemChat(CollectionItem $item): ?Chat
@@ -295,7 +298,8 @@ class ChatService
                 'item.fieldValues',
                 'item.collection.fields',
             ])
-            ->orderByDesc('updated_at');
+            ->orderByDesc('updated_at')
+            ->tap(new StablePaginationScope('desc'));
 
         $scope = $this->readableCollectionScope($user);
         if (! $scope['unrestricted']) {
@@ -323,17 +327,19 @@ class ChatService
         $like = '%'.$escaped.'%';
         $likeOp = DB::getDriverName() === 'pgsql' ? 'ilike' : 'like';
 
-        return $query->where(function (Builder $outer) use ($like, $likeOp, $viewer): void {
+        $canSeeEmails = $this->labels->canSeeEmails($viewer);
+
+        return $query->where(function (Builder $outer) use ($like, $likeOp, $viewer, $canSeeEmails): void {
             $outer->whereHas('collection', function (Builder $collection) use ($like, $likeOp): void {
                 $collection->where('name', $likeOp, $like);
             })->orWhereHas('messages', function (Builder $messages) use ($like, $likeOp): void {
                 $messages->where('body', $likeOp, $like);
-            })->orWhereHas('participants.user', function (Builder $users) use ($like, $likeOp, $viewer): void {
+            })->orWhereHas('participants.user', function (Builder $users) use ($like, $likeOp, $viewer, $canSeeEmails): void {
                 $users->where('users.id', '!=', $viewer->id)
-                    ->where(function (Builder $name) use ($like, $likeOp): void {
+                    ->where(function (Builder $name) use ($like, $likeOp, $canSeeEmails): void {
                         $name->where('first_name', $likeOp, $like)
                             ->orWhere('last_name', $likeOp, $like)
-                            ->orWhere('email', $likeOp, $like);
+                            ->when($canSeeEmails, fn (Builder $visible) => $visible->orWhere('email', $likeOp, $like));
                     });
             })->orWhereHas('participants.group', function (Builder $groups) use ($like, $likeOp): void {
                 $groups->where('name', $likeOp, $like);
@@ -362,7 +368,8 @@ class ChatService
                 'participants.user:id,first_name,last_name,email',
                 'participants.group:id,name',
             ])
-            ->orderByDesc('updated_at');
+            ->orderByDesc('updated_at')
+            ->tap(new StablePaginationScope('desc'));
     }
 
     public function archiveDirectChat(Chat $chat, User $user): void
@@ -458,9 +465,9 @@ class ChatService
             'collection_icon' => $chat->isItem() ? ($chat->collection?->icon) : null,
             'collection_color' => $chat->isItem() ? ($chat->collection?->color) : null,
             'item_label' => $chat->isItem() && $chat->item instanceof CollectionItem
-                ? $this->itemLabel($chat->item)
+                ? $this->itemLabel($chat->item, $viewer)
                 : null,
-            'participants' => $chat->isDirect() ? $this->serializeParticipants($chat) : [],
+            'participants' => $chat->isDirect() ? $this->serializeParticipants($chat, $viewer) : [],
             'last_message' => $last instanceof CollectionItemChatMessage
                 ? [
                     'id' => $last->id,
@@ -478,16 +485,21 @@ class ChatService
         ];
     }
 
-    public function itemLabel(CollectionItem $item): string
+    /** The item's title or name as far as the viewer may read it, or its number. */
+    public function itemLabel(CollectionItem $item, User $viewer): string
     {
-        $title = $this->itemDataAccessor->getTranslated($item, 'title');
+        $item->loadMissing('collection');
+        $labelFields = array_fill_keys(['title', 'name', 'label', 'heading'], true);
+        $readable = $item->collection === null ? [] : app(CollectionPermissionEnforcerService::class)
+            ->stripData(app(PolicyRequestResolverService::class)->forUser($viewer), $item->collection, $labelFields);
+        $title = isset($readable['title']) ? $this->itemDataAccessor->getTranslated($item, 'title') : null;
         if (is_string($title) && trim($title) !== '') {
             return trim($title);
         }
 
         $assembled = app(CollectionItemValuesAssemblerService::class)->assemble($item);
         foreach (['name', 'label', 'heading'] as $field) {
-            $value = $assembled[$field] ?? null;
+            $value = isset($readable[$field]) ? $assembled[$field] ?? null : null;
             if (is_string($value) && trim($value) !== '') {
                 return trim($value);
             }
@@ -500,7 +512,7 @@ class ChatService
     {
         if ($chat->isItem()) {
             $collection = $chat->collection?->name ?? 'Collection';
-            $item = $chat->item instanceof CollectionItem ? $this->itemLabel($chat->item) : '';
+            $item = $chat->item instanceof CollectionItem ? $this->itemLabel($chat->item, $viewer) : '';
 
             return $item !== '' ? $collection.' · '.$item : $collection;
         }
@@ -509,7 +521,7 @@ class ChatService
             ->filter(fn (ChatParticipant $row): bool => $row->user_id !== null)
             ->map(fn (ChatParticipant $row): ?User => $row->user)
             ->filter(fn (?User $user): bool => $user instanceof User && (int) $user->id !== (int) $viewer->id)
-            ->map(fn (User $user): string => trim($user->name) !== '' ? $user->name : $user->email)
+            ->map(fn (User $user): string => $this->labels->label($user, $viewer))
             ->unique()
             ->values();
 
@@ -528,18 +540,16 @@ class ChatService
     /**
      * @return list<array{type: string, id: int, name: string}>
      */
-    public function serializeParticipants(Chat $chat): array
+    public function serializeParticipants(Chat $chat, User $viewer): array
     {
         $out = [];
 
         foreach ($chat->participants as $row) {
             if ($row->user_id !== null && $row->user instanceof User) {
-                $name = trim($row->user->name);
-
                 $out[] = [
                     'type' => 'user',
                     'id' => (int) $row->user->id,
-                    'name' => $name !== '' ? $name : $row->user->email,
+                    'name' => $this->labels->label($row->user, $viewer),
                 ];
             }
 
@@ -575,7 +585,7 @@ class ChatService
         }
 
         if ($chat->isDirect()) {
-            foreach ($this->serializeParticipants($chat) as $participant) {
+            foreach ($this->serializeParticipants($chat, $viewer) as $participant) {
                 if (str_contains(mb_strtolower($participant['name']), $needle)) {
                     return true;
                 }

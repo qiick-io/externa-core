@@ -40,6 +40,7 @@ class ItemFieldOptionController extends Controller
             : null;
 
         $paginator = $this->collectionItemOptionsService->paginateForField(
+            $request,
             $field,
             $validated['search'] ?? null,
             $validated['per_page'] ?? 20,

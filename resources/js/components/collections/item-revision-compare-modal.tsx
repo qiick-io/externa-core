@@ -20,6 +20,7 @@ import {
 } from '@/components/ui/select';
 import { isLayoutGroupType } from '@/lib/collection-field-groups';
 import type { RelatedCollectionOption } from '@/lib/collection-field-types';
+import { formatDateTime } from '@/lib/format';
 import { differingFieldNames, stableJson } from '@/lib/revision-diff';
 import type { CollectionFieldRow } from '@/types';
 
@@ -178,7 +179,7 @@ export function ItemRevisionCompareModal({
 
     const editedBy = revision?.user?.name ?? t('common.system');
     const editedAt = revision?.created_at
-        ? new Date(revision.created_at).toLocaleString()
+        ? formatDateTime(revision.created_at)
         : '—';
 
     return (

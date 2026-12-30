@@ -14,8 +14,9 @@ PHPStan at `max` runs as an advisory check for PHP alongside the existing PHP qu
 
 [![Docs](https://img.shields.io/badge/docs-docs.qiick.io%2Fexterna-0f766e)](https://docs.qiick.io/externa)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
+[![GitHub release](https://img.shields.io/github/v/release/qiick-io/externa-core?include_prereleases)](https://github.com/qiick-io/externa-core/releases)
 
-**Version:** `1.6.0-dev` (from `composer.json`; mirrored in `package.json`). See [CHANGELOG.md](./CHANGELOG.md) and [Releasing docs](https://docs.qiick.io/externa/releasing).
+See [CHANGELOG.md](./CHANGELOG.md) and [Releasing docs](https://docs.qiick.io/externa/releasing). The working version lives in `composer.json` and `package.json`.
 
 Externa is a **Laravel-native headless CMS**: operators manage structured content in a full admin UI; websites and apps consume it through the **Public CMS API** (`/api/v1`) and **GraphQL** (`/api/graphql`). Optional in-app AI tools respect the signed-in user’s permissions — you own the code, so automation is Jobs/listeners, not a locked Flow canvas.
 
@@ -24,7 +25,7 @@ Externa is a **Laravel-native headless CMS**: operators manage structured conten
 | | |
 | --- | --- |
 | **Docs** | [docs.qiick.io/externa](https://docs.qiick.io/externa) |
-| **Install** | `composer create-project qiick/externa-core` · [Installation](https://docs.qiick.io/externa/installation) · [Upgrade](https://docs.qiick.io/externa/upgrade) · [Minimal vs full stack](https://docs.qiick.io/externa/minimal-vs-full-stack) |
+| **Install** | `composer create-project --no-dev qiick/externa-core` · [Installation](https://docs.qiick.io/externa/installation) · [Upgrade](https://docs.qiick.io/externa/upgrade) · [Minimal vs full stack](https://docs.qiick.io/externa/minimal-vs-full-stack) |
 | **API** | [Public CMS API](https://docs.qiick.io/externa/public-cms-api) · [GraphQL](https://docs.qiick.io/externa/graphql) · [Headless starter (Next.js + Nuxt)](https://docs.qiick.io/externa/headless-starter) · [Starter conventions](./docs/starters.md) · [1.x compatibility](https://docs.qiick.io/externa/api-compatibility) |
 | **Security** | [SECURITY.md](./SECURITY.md) · [Threat model](https://docs.qiick.io/externa/threat-model) |
 | **Issues** | [GitHub Issues](https://github.com/qiick-io/externa-core/issues) |
@@ -61,15 +62,16 @@ Optional: a local PHP environment that serves `<app>.test` hosts and runs Postgr
 **Operators (recommended):** create a new site from Packagist (no git clone):
 
 ```bash
-composer create-project qiick/externa-core my-externa
+composer create-project --no-dev qiick/externa-core my-externa
 cd my-externa
 nvm use   # Node 24
 php artisan externa:install
+php artisan externa:setup-link
 ```
 
-Pin a release if needed: `qiick/externa-core:1.5.0`. Pre-tag smoke from git: `composer create-project qiick/externa-core:dev-develop my-externa`.
+Pin a release if needed: `qiick/externa-core:^1.5`. Pre-tag smoke from git: `composer create-project --no-dev qiick/externa-core:dev-develop my-externa`.
 
-`create-project` only copies `.env` (if missing) and runs `key:generate` — **no** migrate, seed, or SQLite assumption. Interactive first-run is `externa:install` (DB, APP_NAME/URL, stack profile, optional seed / AI URL, npm build).
+`create-project` copies `.env` if missing and runs `key:generate`. The installer configures the app, migrates the database and can seed the roles and build the frontend. Open the link printed by `externa:setup-link` to name the organisation and create its first owner in the browser. See [First-run setup](docs/installation.md).
 
 > **Install only — not the update channel.** `composer create-project` copies the app tree once. After you push that tree to **your** git remote, Packagist / Composer will **not** pull newer Externa releases into it. To stay current, track Git tags (or add `upstream` and merge `vX.Y.Z`), then run `php artisan externa:upgrade` for migrate / permissions / cache — optional opt-in code sync: `php artisan externa:upgrade --sync-upstream=vX.Y.Z` (dry-run first; on a create-project tree the first sync links it to upstream's history at the installed version's tag). See **[Upgrade](https://docs.qiick.io/externa/upgrade)**. Docker operators: pull a newer GHCR image tag — same guide.
 
@@ -162,28 +164,22 @@ Pull the multi-arch image from **GHCR** (`ghcr.io/qiick-io/externa-core`) — no
 
 ```bash
 cp .env.docker.quick.example .env
-# Set APP_KEY, DB_PASSWORD, APP_URL; for first admin set RUN_SEED=true + INITIAL_SUPER_ADMIN_*
-# (a strong INITIAL_SUPER_ADMIN_PASSWORD — the default "password" is refused outside local/testing)
+# Set APP_KEY, DB_PASSWORD and the browser-facing APP_URL.
 docker compose -f compose.quick.yaml up -d
-# App: http://localhost:8080  · health: GET /health/ready
+docker compose -f compose.quick.yaml exec app php artisan externa:setup-link
 ```
 
 Build-from-source prod path: `compose.prod.yaml` + `.env.docker.prod.example`. Managed DB/Redis overlay: `compose.prod.managed.yaml`. Multi-arch bake/push: `docker-bake.hcl`, `./scripts/docker-buildx.sh` (CI publishes on `v*` tags).
 
-First boot is **gated**: `RUN_MIGRATIONS` / `RUN_SEED` (entrypoint defaults both off; Compose samples enable migrate for bring-up; seed stays opt-in). After bootstrap set `RUN_SEED=false`.
+The daily purge permanently removes the IP address, user agent and sign-in identifier from old activity log entries. To keep them, set `AUDIT_KEEP_VISITOR_DETAILS=true` in `.env` before `up -d` ([Activity log](docs/activity-log.md#visitor-details-of-old-entries)).
 
-Probes: `GET /health/live`, `GET /health/ready` (+ Laravel `/up`). Docs: [Deploy with Docker](https://docs.qiick.io/externa/deploy-with-docker) · [Installation](https://docs.qiick.io/externa/installation) · [Deployment](https://docs.qiick.io/externa/deployment) · [Reverse proxy](https://docs.qiick.io/externa/reverse-proxy).
+The Compose samples enable migrations on first boot. `RUN_SEED` is optional and seeds permissions and roles. The setup wizard also prepares them when it provisions the owner.
 
-### First login (local / testing; Docker with a strong password)
+Probes: `GET /health/live`, `GET /health/ready` (+ Laravel `/up`). Docs: [Deploy with Docker](https://docs.qiick.io/externa/deploy-with-docker) · [Installation](https://docs.qiick.io/externa/installation) · [Deployment](https://docs.qiick.io/externa/deployment) · [Trusted reverse proxies](UPGRADING.md#reverse-proxy-trust-on-15x-docker-installations).
 
-`php artisan db:seed` creates permissions, roles (`super-admin`, `admin`, `reader`, `public`), and a super admin from `config/super_admin.php` when `INITIAL_SUPER_ADMIN_PASSWORD` is set:
+### First login
 
-| | Default (local / testing only) |
-| --- | --- |
-| Email | `superadmin@example.com` |
-| Password | `password` (from `.env.example` only — not a config default) |
-
-Override with `INITIAL_SUPER_ADMIN_*` in `.env` **before** seeding. Outside local/testing the seeder creates the admin only when the password is set, is not the literal `password`, and meets the app password rules — so Docker `RUN_SEED=true` still works with a strong env password. `externa:install` prompts when credentials are missing or not allowed, and `--no-interaction` fails closed.
+On a fresh local or self-hosted instance, run `php artisan externa:setup-link` and open the one-time link in the browser. It expires in one hour. For an existing installation, sign in with your current account.
 
 ## Product UI
 
@@ -269,7 +265,7 @@ Copy from `.env.example` and tune. Full reference: [Environment variables](https
 | --- | --- | --- |
 | **App** | `APP_NAME`, `APP_ENV`, `APP_KEY`, `APP_DEBUG`, `APP_URL` | `APP_URL` must match how you browse. **HTTP is fine** for password login, TOTP 2FA, and the rest of the CMS. **Passkeys / WebAuthn** need a [secure context](https://developer.mozilla.org/en-US/docs/Web/Security/Secure_Contexts): HTTPS, or `http://localhost` / `http://*.localhost`. Plain `http://*.test` hosts are not secure — browsers hide `PublicKeyCredential`. Local HTTPS: secure the site in your local environment, set a matching `APP_URL=https://…`, and `VITE_DEV_SERVER_KEY` / `VITE_DEV_SERVER_CERT` for Vite. After switching back to HTTP, clear **http + https** cookies for the site or browsers may keep Secure session cookies → **419 Page Expired** on login. Docs: [Passkeys](https://docs.qiick.io/externa/passkeys). |
 | **Database** | `DB_CONNECTION` (+ `DB_*` if not SQLite) | Default `sqlite`. Also `pgsql`, `mysql`, `mariadb` — see [Supported databases](https://docs.qiick.io/externa/supported-databases). |
-| **Session / cache** | `SESSION_DRIVER`, `CACHE_STORE` | Default `database`. |
+| **Session / cache** | `SESSION_DRIVER`, `CACHE_STORE` | Default `database`. The [activity log purge](docs/activity-log.md) needs `redis` or `database`. |
 | **Queue** | `QUEUE_CONNECTION` | Full: `redis` + Horizon. Minimal: `database` + `queue:listen`. |
 | **Redis** | `REDIS_CLIENT`, `REDIS_HOST`, `REDIS_PORT`, `REDIS_PASSWORD` | Required for Horizon / Pulse redis ingest. |
 | **Broadcast / Reverb** | `BROADCAST_CONNECTION`, `REVERB_*`, `VITE_REVERB_*` | Full: `reverb`. Minimal: `log` (60s notification poll). Restart Vite after `VITE_REVERB_*` changes. |

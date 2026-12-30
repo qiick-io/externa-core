@@ -20,23 +20,40 @@ beforeEach(function (): void {
 });
 
 it('groups the AI settings pages under an AI label', function (): void {
-    $page = visit('/settings/ai-tools');
+    $page = visit('/settings/ai/tools');
 
     $page->assertScript(<<<'JS'
 (() => {
   const group = [...document.querySelectorAll('[data-sidebar="group"]')]
     .find((element) => element.querySelector('[data-sidebar="group-label"]')?.textContent.trim() === 'AI');
 
-  return Boolean(group?.querySelector('a[href="/settings/ai-tools"]') && group?.querySelector('a[href="/settings/pending-tool-calls"]'));
+  return Boolean(
+    group?.querySelector('a[href="/settings/ai/models"]')
+    && group?.querySelector('a[href="/settings/ai/tools"]')
+    && !group?.querySelector('a[href="/settings/pending-tool-calls"]')
+  );
 })()
 JS)
         ->assertNoJavaScriptErrors();
 });
 
+it('keeps the personal colour mode in Account Profile', function (): void {
+    $page = visit('/settings/profile')->inLightMode();
+    $browserPage = $page->page();
+    $browserPage->locator('#personal-appearance')->click();
+    $browserPage->getByRole('option', ['name' => 'Dark', 'exact' => true])->click();
+    $page->assertPresent('html.dark')
+        ->click('nav a[href="/settings/appearance"]')
+        ->assertPathIs('/settings/appearance')
+        ->assertPresent('html.dark')
+        ->assertMissing('#personal-appearance');
+});
+
 it('uses the sticky save bar and aligns each checkbox with its tool title', function (): void {
-    $page = visit('/settings/ai-tools');
+    $page = visit('/settings/ai/tools');
 
     $page->assertPresent('[data-test="ai-tools-settings-save"] svg')
+        ->assertPresent('a[href="/settings/pending-tool-calls"]')
         ->assertScript(<<<'JS'
 (() => {
   const bar = document.querySelector('[data-test="ai-tools-settings-save"]').closest('.sticky');

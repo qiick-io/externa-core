@@ -9,15 +9,15 @@ use Database\Migrations\Support\ReleasedCredentialSnapshot;
 use Database\Migrations\Support\ReleasedMemberSnapshot;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
-use Qiick\Access\Principals\PrincipalDirectory;
-use Qiick\Access\SuperAdminMutex;
+use Qiick\Access\AccessAuthorityLockService;
+use Qiick\Access\Contracts\PrincipalDirectoryContract;
 use RuntimeException;
 
 /** Backfills existing active API keys with their unchanged human owners and ceilings. */
 final readonly class ImportOwnedApiKeysAction
 {
     public function __construct(
-        private PrincipalDirectory $principals,
+        private PrincipalDirectoryContract $principals,
         private WriteCredentialCeilingAction $ceilings,
         private ResourceGrantImportContextService $context,
     ) {}
@@ -26,7 +26,7 @@ final readonly class ImportOwnedApiKeysAction
     public function execute(): int
     {
         $database = DB::connection();
-        SuperAdminMutex::assertCommittedIsolation($database);
+        AccessAuthorityLockService::assertCommittedIsolation($database);
         $imported = 0;
         DB::table('api_keys')->whereNotNull('owner_id')->whereNull('owner_principal_id')->whereNull('revoked_at')
             ->where(fn (Builder $window) => $window->whereNull('expires_at')->orWhere('expires_at', '>=', now()))
@@ -35,7 +35,7 @@ final readonly class ImportOwnedApiKeysAction
             ->whereExists(fn (Builder $roles) => $roles->from('roles')->whereColumn('roles.id', 'api_keys.role_id')->where('name', '!=', 'super-admin'))
             ->select('id')->lazyById(250)->each(function (object $record) use ($database, &$imported): void {
                 $imported += $database->transaction(function () use ($database, $record): int {
-                    SuperAdminMutex::acquire($database);
+                    AccessAuthorityLockService::acquire($database);
                     $key = ReleasedCredentialSnapshot::query()->whereKey($record->id)->lockForUpdate()->firstOrFail();
 
                     if ($key->owner_principal_id !== null || ! $key->isActive()) {
@@ -97,7 +97,7 @@ final readonly class ImportOwnedApiKeysAction
 
             if ($hasLegacyUnverifiedOwner) {
                 activity('access')->event('api_key_unverified_owner_imported')->withProperties([
-                    'api_key_public_id' => $key->uuid,
+                    'key_public_id' => $key->uuid,
                     'owner_principal_id' => $principal->id,
                     'ceiling_principal_id' => $ceiling->id,
                 ])->log('Existing API key bound to its unverified owner');

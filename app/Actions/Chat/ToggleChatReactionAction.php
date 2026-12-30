@@ -10,6 +10,7 @@ use App\Models\CollectionItemChatMessage;
 use App\Models\CollectionItemChatReaction;
 use App\Models\User;
 use App\Services\Chat\ChatMessageSerializerService;
+use App\Services\Chat\ChatUserLabelService;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -19,6 +20,7 @@ class ToggleChatReactionAction
 {
     public function __construct(
         private ChatMessageSerializerService $serializer,
+        private ChatUserLabelService $labels,
     ) {}
 
     /**
@@ -59,7 +61,7 @@ class ToggleChatReactionAction
             $chat->id,
             (int) $message->id,
             (int) $user->id,
-            $this->serializer->displayName($user),
+            $this->labels->label($user, null),
             $emoji,
             $added,
         ))->toOthers();

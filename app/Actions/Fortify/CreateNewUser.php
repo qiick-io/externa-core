@@ -1,12 +1,16 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Actions\Fortify;
 
 use App\Concerns\PasswordValidationRules;
 use App\Concerns\ProfileValidationRules;
+use App\Enums\RoleEnum;
 use App\Models\Role;
 use App\Models\User;
 use App\Services\Settings\ProjectSettingsService;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ValidationException;
 use Laravel\Fortify\Contracts\CreatesNewUsers;
@@ -38,8 +42,8 @@ class CreateNewUser implements CreatesNewUsers
         }
 
         Validator::make($input, [
-            ...$this->profileRules(),
-            'password' => $this->passwordRules(),
+            ...$this->profileIdentityRules(),
+            'password' => $this->passwordRules($input),
         ])->after(function ($validator) use ($input, $securitySettings): void {
             $domains = $securitySettings->allowedDomains();
             if ($domains === []) {
@@ -60,19 +64,16 @@ class CreateNewUser implements CreatesNewUsers
 
         $user = User::create([
             'first_name' => $input['first_name'],
-            'last_name' => $input['last_name'],
+            'last_name' => $input['last_name'] ?? null,
             'email' => $input['email'],
-            'password' => $input['password'],
+            'password' => Hash::make($input['password']),
         ]);
-
-        if (! $securitySettings->isEmailVerificationRequired()) {
-            $user->forceFill(['email_verified_at' => now()])->save();
-        }
 
         $roleName = $securitySettings->defaultUserRole();
         if ($roleName !== null) {
             $role = Role::query()
                 ->where('name', $roleName)
+                ->where('name', '!=', RoleEnum::SuperAdmin->value)
                 ->where('guard_name', config('auth.defaults.guard', 'web'))
                 ->where('is_assignable', true)
                 ->first();

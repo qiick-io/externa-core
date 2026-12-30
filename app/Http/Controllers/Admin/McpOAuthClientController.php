@@ -29,12 +29,12 @@ class McpOAuthClientController extends Controller
         McpOAuthServerService $oauthServer,
         McpOAuthClientAdminService $adminService,
     ): Response {
-        abort_unless($oauthServer->isEnabled(), 404);
-
+        // The administration page stays reachable so integrations can be reviewed while OAuth is off.
         return Inertia::render('admin/mcp-oauth-clients/index', [
             'clients' => $adminService->clients(),
             'blockedHosts' => $adminService->blockedHosts(),
             'hasPassportKeys' => $oauthServer->hasPassportKeys(),
+            'isMcpOAuthEnabled' => $oauthServer->isEnabled(),
         ]);
     }
 

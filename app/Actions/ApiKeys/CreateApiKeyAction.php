@@ -7,11 +7,14 @@ namespace App\Actions\ApiKeys;
 use App\Data\Api\ApiKeyData;
 use App\Data\Api\IssuedApiKeyData;
 use App\Enums\ApiKeyScopeEnum;
+use App\Enums\RoleEnum;
 use App\Models\ApiKey;
+use App\Models\Role;
 use App\Models\User;
+use App\Services\Authorization\EffectivePermissionResolverService;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
-use Qiick\Access\SuperAdminMutex;
+use Qiick\Access\AccessAuthorityLockService;
 
 /**
  * Issue a new API key. Only the SHA-256 of the token is stored; the plain token is returned
@@ -22,20 +25,40 @@ use Qiick\Access\SuperAdminMutex;
  */
 final class CreateApiKeyAction
 {
-    public function __construct(private readonly BindHumanApiKeyAction $bind) {}
+    public function __construct(
+        private readonly BindHumanApiKeyAction $bind,
+        private readonly EffectivePermissionResolverService $permissions,
+    ) {}
 
     public function execute(ApiKeyData $apiKeyData): IssuedApiKeyData
     {
         $database = DB::connection();
-        SuperAdminMutex::assertCommittedIsolation($database);
+        AccessAuthorityLockService::assertCommittedIsolation($database);
 
         return $database->transaction(function () use ($apiKeyData, $database): IssuedApiKeyData {
-            SuperAdminMutex::acquire($database);
+            AccessAuthorityLockService::acquire($database);
             $owner = User::query()->where('is_active', true)->whereNotNull('email_verified_at')->lockForUpdate()
                 ->find($apiKeyData->ownerId ?? $apiKeyData->creator->id);
 
             if ($owner === null) {
                 throw ValidationException::withMessages(['owner_id' => __('Select an active owner with a verified email address.')]);
+            }
+
+            $actor = $apiKeyData->creator;
+            $this->permissions->forget($actor);
+            if ($owner->id !== $actor->id && ! $this->permissions->isSuperAdmin($actor)) {
+                throw ValidationException::withMessages(['owner_id' => __('Select your own account as the key owner.')]);
+            }
+
+            if (! $this->permissions->canGrantRoles($actor, [$apiKeyData->roleId])
+                || ! Role::query()->whereKey($apiKeyData->roleId)->where('name', '!=', RoleEnum::SuperAdmin->value)->exists()) {
+                throw ValidationException::withMessages(['role_id' => __('Select a role you can grant.')]);
+            }
+
+            foreach ($apiKeyData->scopes as $scope) {
+                if (! $this->permissions->canGrantScope($actor, $scope)) {
+                    throw ValidationException::withMessages(['scopes' => __('Select scopes you can grant.')]);
+                }
             }
 
             return $this->issue($apiKeyData, $owner);

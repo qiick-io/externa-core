@@ -1,9 +1,16 @@
+import { Plus } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { TranslatedInput } from '@/components/collections/field-settings/translated-input';
 import { Button } from '@/components/ui/button';
 import { Field, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
-import { NativeSelect } from '@/components/ui/native-select';
+import {
+    Select,
+    SelectContent,
+    SelectItem,
+    SelectTrigger,
+    SelectValue,
+} from '@/components/ui/select';
 import { FIELD_VALIDATION_OPERATORS } from '@/lib/collection-field-types';
 import type {
     FieldValidationRule,
@@ -49,35 +56,41 @@ export function ValidationRuleBuilder({
                                         'collections.fieldSettings.rules.operator',
                                     )}
                                 </FieldLabel>
-                                <NativeSelect
-                                    id={`validation_operator_${index}`}
+                                <Select
                                     value={rule.operator}
-                                    onChange={(event) => {
-                                        const operator = event.target
-                                            .value as FieldValidationRule['operator'];
+                                    onValueChange={(value) => {
+                                        const operator =
+                                            value as FieldValidationRule['operator'];
                                         const next = [...rules];
                                         next[index] = { operator };
                                         onRulesChange(next);
                                     }}
-                                    className="w-full"
                                 >
-                                    {FIELD_VALIDATION_OPERATORS.map(
-                                        (option) => (
-                                            <option
-                                                key={option.value}
-                                                value={option.value}
-                                            >
-                                                {t(
-                                                    `collections.fieldSettings.rules.operators.${option.value}`,
-                                                    {
-                                                        defaultValue:
-                                                            option.label,
-                                                    },
-                                                )}
-                                            </option>
-                                        ),
-                                    )}
-                                </NativeSelect>
+                                    <SelectTrigger
+                                        id={`validation_operator_${index}`}
+                                        className="w-full"
+                                    >
+                                        <SelectValue />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                        {FIELD_VALIDATION_OPERATORS.map(
+                                            (option) => (
+                                                <SelectItem
+                                                    key={option.value}
+                                                    value={option.value}
+                                                >
+                                                    {t(
+                                                        `collections.fieldSettings.rules.operators.${option.value}`,
+                                                        {
+                                                            defaultValue:
+                                                                option.label,
+                                                        },
+                                                    )}
+                                                </SelectItem>
+                                            ),
+                                        )}
+                                    </SelectContent>
+                                </Select>
                             </Field>
                             {meta?.needsValue ? (
                                 <Field>
@@ -133,7 +146,7 @@ export function ValidationRuleBuilder({
 
             <Button
                 type="button"
-                variant="outline"
+                variant="primary-outline"
                 onClick={() =>
                     onRulesChange([
                         ...rules,
@@ -141,6 +154,7 @@ export function ValidationRuleBuilder({
                     ])
                 }
             >
+                <Plus aria-hidden="true" />
                 {t('collections.fieldSettings.rules.addRule')}
             </Button>
 

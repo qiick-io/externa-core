@@ -29,7 +29,7 @@ final class McpOAuthTestHelpers
     private static ?array $keyPair = null;
 
     /**
-     * Turn MCP and OAuth on, with an RSA key pair generated once per test process.
+     * Provide an RSA key pair generated once per test process.
      */
     public static function enableOAuth(): void
     {
@@ -37,7 +37,6 @@ final class McpOAuthTestHelpers
 
         config([
             'ai.mcp.enabled' => true,
-            'ai.mcp.oauth.enabled' => true,
             'ai.mcp.rate_limit_per_minute' => 1000,
             'passport.private_key' => self::$keyPair['private'],
             'passport.public_key' => self::$keyPair['public'],
@@ -126,6 +125,8 @@ final class McpOAuthTestHelpers
         if (! array_key_exists('all_collections', $payload)) {
             $payload['all_collections'] = ! array_key_exists('collection_slugs', $payload);
         }
+
+        $test->confirmSensitiveRequests();
 
         return $test->post('/oauth/authorize', $payload);
     }

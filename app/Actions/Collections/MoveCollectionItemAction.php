@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Actions\Collections;
 
 use App\Data\Collections\CollectionItemWriteData;
+use App\Enums\CollectionPermissionActionEnum;
 use App\Enums\FieldTypeEnum;
 use App\Models\Collection;
 use App\Models\CollectionField;
@@ -57,7 +58,7 @@ final class MoveCollectionItemAction
         ?int $afterItemId = null,
         ?int $beforeItemId = null,
     ): CollectionItem {
-        $filter = $this->permissionEnforcer->credentialWriteFilter($collection, $request);
+        $filter = $this->permissionEnforcer->credentialWriteFilter($collection, $request, CollectionPermissionActionEnum::Update);
 
         if ($filter === null) {
             return $this->move($request, $collection, $item, $incoming, $source, $afterItemId, $beforeItemId, null);
@@ -67,7 +68,7 @@ final class MoveCollectionItemAction
             $lockedItem = $collection->items()->whereKey($item->id)->lockForUpdate()->firstOrFail();
 
             return $this->move($request, $collection, $lockedItem, $incoming, $source, $afterItemId, $beforeItemId, $filter);
-        });
+        }, attempts: UpdateCollectionItemAction::TRANSACTION_ATTEMPTS);
     }
 
     /**

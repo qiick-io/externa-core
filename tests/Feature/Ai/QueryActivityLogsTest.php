@@ -3,10 +3,10 @@
 use App\Ai\Agents\AppAssistant;
 use App\Ai\Tools\QueryActivityLogs;
 use App\Enums\PermissionEnum;
+use App\Models\Activity;
 use App\Models\User;
 use Database\Seeders\PermissionSeeder;
 use Laravel\Ai\Tools\Request;
-use Spatie\Activitylog\Models\Activity;
 
 beforeEach(function () {
     $this->seed(PermissionSeeder::class);

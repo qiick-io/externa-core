@@ -108,3 +108,32 @@ it('saves fields on hidden group tabs and in collapsed accordion sections', func
     expect(app(CollectionItemValuesAssemblerService::class)->assemble($item))
         ->toMatchArray(['alpha' => 'A', 'beta' => 'B', 'gamma' => 'G', 'delta' => 'D']);
 });
+
+it('reveals and focuses a required field in a collapsed section on an inactive tab', function (string $mode): void {
+    $collection = createTabsCollection('invalid-layout-tabs', [
+        ['title', FieldTypeEnum::String, null],
+        ['subtitle', FieldTypeEnum::String, ['required' => true]],
+    ]);
+    [$title, $subtitle] = $collection->fields()->orderBy('sort_order')->get()->all();
+    $collection->update(['form_layout' => [
+        'version' => 1,
+        'tabs' => [['id' => 'main', 'label' => ['en' => 'Main']], ['id' => 'extra', 'label' => ['en' => 'Extra']]],
+        'sections' => [
+            ['id' => 'main-fields', 'tab_id' => 'main', 'label' => ['en' => 'Main fields'], 'collapsible' => false, 'collapsed' => false, 'field_ids' => [$title->id]],
+            ['id' => 'extra-fields', 'tab_id' => 'extra', 'label' => ['en' => 'Extra fields'], 'collapsible' => true, 'collapsed' => true, 'field_ids' => [$subtitle->id]],
+        ],
+    ]]);
+
+    $pending = visit(route('collections.items.new', $collection, false));
+    $page = $mode === 'dark' ? $pending->inDarkMode() : $pending->inLightMode();
+    $page->resize(390, 700)
+        ->assertMissing('#data_subtitle:visible')
+        ->click('[data-test="item-save-split"] button[type="submit"]')
+        ->assertVisible('#data_subtitle:focus')
+        ->assertAttribute('#data_subtitle', 'aria-describedby', 'data_subtitle-error')
+        ->click('[role="tab"]:has-text("Main")')
+        ->assertMissing('#data_subtitle:visible')
+        ->click('[data-test="item-save-split"] button[type="submit"]')
+        ->assertVisible('#data_subtitle:focus')
+        ->assertNoJavaScriptErrors();
+})->with(['light', 'dark']);

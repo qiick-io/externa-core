@@ -91,7 +91,7 @@ it('keeps the oauth authorize query string after password login and reaches cons
 
     $consent = OAuth::openConsent($this, $this->user, $clientId, $pkce['challenge'], 'mcp:use');
     $redirect = OAuth::approve($this, $consent, [
-        'scopes' => ['mcp:read'],
+        'scopes' => ['collections:read'],
         'role_id' => $this->role->id,
     ])->assertRedirect();
 
@@ -124,7 +124,7 @@ it('keeps the oauth authorize query string after passkey login', function (): vo
 
 it('refuses a demoted owner after consent', function (): void {
     $issued = OAuth::issueAccessToken($this, $this->user, [
-        'scopes' => ['mcp:read'],
+        'scopes' => ['collections:read'],
         'role_id' => $this->role->id,
     ]);
 
@@ -137,7 +137,7 @@ it('refuses a demoted owner after consent', function (): void {
 
 it('revokes the token family when a used refresh token is presented again', function (): void {
     $issued = OAuth::issueAccessToken($this, $this->user, [
-        'scopes' => ['mcp:read'],
+        'scopes' => ['collections:read'],
         'role_id' => $this->role->id,
     ]);
     $oldRefresh = $issued['refresh_token'];
@@ -166,6 +166,35 @@ it('revokes the token family when a used refresh token is presented again', func
         )->count())->toBe(0);
 
     OAuth::mcpRequest($this, $refreshed['access_token'])->assertUnauthorized();
+});
+
+it('still revokes the token family on replay after passport:purge, and purges the rows once expired', function (): void {
+    $issued = OAuth::issueAccessToken($this, $this->user, [
+        'scopes' => ['collections:read'],
+        'role_id' => $this->role->id,
+    ]);
+    $refresh = static fn (object $test, string $refreshToken) => $test->post('/oauth/token', [
+        'grant_type' => 'refresh_token',
+        'refresh_token' => $refreshToken,
+        'client_id' => $issued['client_id'],
+        'resource' => OAuth::resource(),
+    ]);
+    $refreshed = $refresh($this, $issued['refresh_token'])->assertOk()->json();
+
+    // Passport's purge would delete the rotated refresh row and its access row here.
+    $this->artisan('passport:purge')->assertSuccessful();
+    expect(RefreshToken::query()->where('revoked', true)->count())->toBe(1);
+
+    $refresh($this, $issued['refresh_token'])->assertStatus(400);
+
+    expect($issued['grant']->fresh()->isRevoked())->toBeTrue();
+    OAuth::mcpRequest($this, $refreshed['access_token'])->assertUnauthorized();
+
+    $this->travel((int) config('ai.mcp.oauth.refresh_token_ttl_days', 30) + 1)->days();
+    $this->artisan('passport:purge')->assertSuccessful();
+
+    expect(RefreshToken::query()->count())->toBe(0)
+        ->and(Token::query()->where('api_key_id', $issued['grant']->id)->count())->toBe(0);
 });
 
 it('refuses redirect URIs with fragments and dangerous schemes', function (): void {
@@ -203,7 +232,7 @@ it('requires the resource parameter on authorize and token', function (): void {
 
 it('blocks existing clients when their redirect host is blocked', function (): void {
     $issued = OAuth::issueAccessToken($this, $this->user, [
-        'scopes' => ['mcp:read'],
+        'scopes' => ['collections:read'],
         'role_id' => $this->role->id,
     ]);
 
@@ -216,6 +245,8 @@ it('blocks existing clients when their redirect host is blocked', function (): v
     $adminRole->syncPermissions([PermissionEnum::CanManageApiKeys->value, PermissionEnum::CanUseAi->value]);
     $admin = User::factory()->create(['is_active' => true, 'email_verified_at' => now()]);
     $admin->syncRoles([$adminRole]);
+
+    $this->flushSession();
 
     $this->actingAs($admin)
         ->post('/settings/mcp-oauth-clients/blocked-hosts', ['host' => 'claude.ai.'])

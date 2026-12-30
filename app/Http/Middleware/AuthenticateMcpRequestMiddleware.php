@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Http\Middleware;
 
 use App\Data\Api\ApiAccessData;
-use App\Enums\ApiKeyScopeEnum;
 use App\Exceptions\MissingPassportKeysException;
 use App\Models\ApiKey;
 use App\Models\Organisation;
@@ -24,12 +23,10 @@ use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 
 /**
- * Authenticate MCP requests with a Bearer credential holding `mcp:read` (or `mcp:write`, which
- * implies it): an owned API key, or, when OAuth for remote MCP clients is on (#802), an OAuth
- * access token. Write tools additionally need `mcp:write`.
+ * Authenticate an owned API key or OAuth access token with a usable resource scope.
+ * The individual tools and resources check the scope for their operation.
  *
- * Two doors, one decision. A token shaped like an API key (`ext_…`, `ek_…`) is checked by
- * {@see ApiKeyAuthenticatorService}; anything else, with OAuth on, by
+ * With OAuth ready, non-API-key tokens are checked by
  * {@see McpAccessTokenAuthenticatorService}, which resolves the token to its grant row and runs
  * that row through the same checks. Both end here with the same `ApiAccessData`, the same
  * request attributes and the same guard user, so every tool, scope, `collection_slugs`, owner
@@ -46,6 +43,8 @@ use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
  */
 class AuthenticateMcpRequestMiddleware
 {
+    private const int JWT_SEGMENT_SEPARATORS = 2;
+
     public function __construct(
         private readonly ApiKeyAuthenticatorService $apiKeyAuthenticator,
         private readonly McpAccessTokenAuthenticatorService $accessTokenAuthenticator,
@@ -92,26 +91,25 @@ class AuthenticateMcpRequestMiddleware
      * The API key, or the OAuth grant row, the bearer token acts as.
      *
      * OAuth door only when ready (keys present): `isEnabled()` alone would let league throw when
-     * keys are missing. A non-key bearer while OAuth is on but keys are absent answers 503 here
+     * keys are missing. A JWT-shaped bearer while OAuth is on but keys are absent answers 503 here
      * so connectors get a clear signal — never `error=invalid_token`.
      */
     private function authenticateCredential(Request $request, string $bearer): ApiKey
     {
-        $isApiKeyShaped = ApiKey::publicPrefixOf($bearer) !== null;
+        if (ApiKey::publicPrefixOf($bearer) === null && $this->oauthServer->isEnabled()) {
+            if ($this->oauthServer->hasPassportKeys()) {
+                return $this->accessTokenAuthenticator->authenticate($request);
+            }
 
-        if (! $isApiKeyShaped && $this->oauthServer->isEnabled() && ! $this->oauthServer->hasPassportKeys()) {
-            throw MissingPassportKeysException::make();
-        }
-
-        if (! $isApiKeyShaped && $this->oauthServer->isReady()) {
-            return $this->accessTokenAuthenticator->authenticate($request);
+            if (substr_count($bearer, '.') === self::JWT_SEGMENT_SEPARATORS) {
+                throw MissingPassportKeysException::make();
+            }
         }
 
         return $this->apiKeyAuthenticator->authenticate(
             $request,
             $bearer,
-            isOwnerRequired: true,
-            requiredScope: ApiKeyScopeEnum::McpRead,
+            isMcpRequest: true,
         );
     }
 
@@ -126,9 +124,6 @@ class AuthenticateMcpRequestMiddleware
         $owner = $apiKey->owner;
         /** @var Role $role checked by the authenticator */
         $role = $apiKey->role;
-
-        $canWrite = (bool) config('ai.mcp.write_enabled', true)
-            && $apiKey->hasScope(ApiKeyScopeEnum::McpWrite);
 
         // Declared divergence (#781): the owner is set on the default (session) guard for this
         // request only, not on a separate `api-key` guard. Spatie resolves roles and permissions
@@ -148,7 +143,6 @@ class AuthenticateMcpRequestMiddleware
 
         $request->attributes->set('apiAccess', $access);
         $request->attributes->set('mcp_api_key', $apiKey);
-        $request->attributes->set('mcp_can_write', $canWrite);
 
         $previousTeam = $this->teams->currentId();
         $requestTeam = $apiKey->organisation_id ?? Organisation::DEFAULT_ID;

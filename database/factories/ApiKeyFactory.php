@@ -51,7 +51,7 @@ class ApiKeyFactory extends Factory
     }
 
     /**
-     * Replace the scopes, e.g. `withScopes(ApiKeyScopeEnum::McpRead)` for a key that may only
+     * Replace the scopes, e.g. `withScopes(ApiKeyScopeEnum::CollectionsRead)` for a key that may only
      * list the MCP tools.
      */
     public function withScopes(ApiKeyScopeEnum ...$scopes): static

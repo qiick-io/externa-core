@@ -1,8 +1,19 @@
 <?php
 
+declare(strict_types=1);
+
+use App\Jobs\SendPasswordResetLinkJob;
+use App\Models\ApiKey;
 use App\Models\User;
 use Illuminate\Auth\Notifications\ResetPassword;
+use Illuminate\Contracts\Queue\ShouldBeEncrypted;
+use Illuminate\Notifications\Events\NotificationSending;
+use Illuminate\Support\Facades\App;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Facades\Password;
+use Illuminate\Support\Facades\Queue;
+use Inertia\Testing\AssertableInertia as Assert;
 use Laravel\Fortify\Features;
 
 beforeEach(function () {
@@ -25,6 +36,54 @@ test('reset password link can be requested', function () {
     Notification::assertSentTo($user, ResetPassword::class);
 });
 
+test('a reset request answers the same for known, throttled and unknown addresses', function () {
+    Notification::fake();
+    $user = User::factory()->create();
+
+    foreach ([$user->email, $user->email, 'nobody@example.com'] as $email) {
+        $this->from(route('password.request'))
+            ->post(route('password.email'), ['email' => $email])
+            ->assertRedirect(route('password.request'))
+            ->assertSessionHasNoErrors()
+            ->assertSessionHas('status', __('passwords.sent'))
+            ->assertSessionMissing('_old_input');
+    }
+
+    foreach ([$user->email, 'nobody@example.com'] as $email) {
+        $this->postJson(route('password.email'), ['email' => $email])
+            ->assertOk()
+            ->assertExactJson(['message' => __('passwords.sent')]);
+    }
+
+    Notification::assertSentToTimes($user, ResetPassword::class, 1);
+});
+
+test('a reset request leaves the account lookup, token and mail to an encrypted job', function () {
+    Queue::fake();
+    $user = User::factory()->create(['email' => 'known@example.com']);
+
+    foreach (['Known@example.com', 'nobody@example.com'] as $email) {
+        $this->post(route('password.email'), ['email' => $email])->assertSessionHasNoErrors();
+    }
+
+    expect(Queue::pushed(SendPasswordResetLinkJob::class)->pluck('email')->all())
+        ->toBe([$user->email, 'nobody@example.com'])
+        ->and(Queue::pushed(SendPasswordResetLinkJob::class)->first())->toBeInstanceOf(ShouldBeEncrypted::class);
+    $this->assertDatabaseEmpty('password_reset_tokens');
+});
+
+test('the queued reset mail keeps the language of the request', function () {
+    $user = User::factory()->create();
+    $locales = [];
+    Event::listen(NotificationSending::class, function () use (&$locales): void {
+        $locales[] = App::getLocale();
+    });
+
+    (new SendPasswordResetLinkJob($user->email, 'it'))->handle();
+
+    expect($locales)->toBe(['it'])->and(App::getLocale())->toBe('en');
+});
+
 test('reset password screen can be rendered', function () {
     Notification::fake();
 
@@ -41,6 +100,15 @@ test('reset password screen can be rendered', function () {
     });
 });
 
+test('reset password screen shares the password guidance and its minimum', function () {
+    // @qiick/password-input reads both top-level props under every new-password field.
+    $this->get(route('password.reset', ['token' => 'any-token']))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('passwordGuidance', 'Use at least 15 characters, up to 128. A few unrelated words make a strong password; you do not need symbols or numbers.')
+            ->where('passwordMinLength', 15));
+});
+
 test('password can be reset with valid token', function () {
     Notification::fake();
 
@@ -52,8 +120,8 @@ test('password can be reset with valid token', function () {
         $response = $this->post(route('password.update'), [
             'token' => $notification->token,
             'email' => $user->email,
-            'password' => 'password',
-            'password_confirmation' => 'password',
+            'password' => 'harbour-lantern-copper',
+            'password_confirmation' => 'harbour-lantern-copper',
         ]);
 
         $response
@@ -63,6 +131,62 @@ test('password can be reset with valid token', function () {
         return true;
     });
 });
+
+test('mailbox recovery keeps sign-in factors and revokes older access credentials', function () {
+    $user = User::factory()->unverified()->withTwoFactor()->create();
+    $passkey = $user->passkeys()->create([
+        'name' => 'Old security key',
+        'credential_id' => 'credential-before-recovery',
+        'credential' => ['publicKeyCredentialId' => 'credential-before-recovery'],
+    ]);
+    $key = ApiKey::factory()->create(['owner_id' => $user->id]);
+
+    $this->post(route('password.update'), [
+        'token' => Password::broker()->createToken($user),
+        'email' => $user->email,
+        'password' => 'harbour-lantern-copper',
+        'password_confirmation' => 'harbour-lantern-copper',
+    ])->assertSessionHasNoErrors()->assertRedirect(route('login'));
+
+    $user->refresh();
+    expect($user->is_password_set_by_email_reset)->toBeTrue()
+        ->and($user->hasVerifiedEmail())->toBeFalse()
+        ->and($user->hasEnabledTwoFactorAuthentication())->toBeTrue()
+        ->and($user->canSignInWithPasskey())->toBeFalse()
+        ->and((bool) $passkey->fresh()->getRawOriginal('is_pending_sso_link_revocation'))->toBeTrue()
+        ->and($key->fresh()->revoked_at)->not->toBeNull();
+
+    // An authenticated request from before recovery has no current session version.
+    $this->actingAs($user)->getJson(route('profile.edit'))->assertUnauthorized();
+
+    expect($user->markEmailAsVerified())->toBeTrue()
+        ->and($user->canSignInWithPasskey())->toBeTrue()
+        ->and($passkey->fresh())->toBeNull();
+});
+
+test('the new password still requires the enrolled TOTP factor', function (bool $hasVerifiedEmail) {
+    $this->skipUnlessFortifyFeature(Features::twoFactorAuthentication());
+    $factory = User::factory()->withTwoFactor();
+    $user = ($hasVerifiedEmail ? $factory : $factory->unverified())->create();
+    $secret = $user->two_factor_secret;
+    $codes = $user->two_factor_recovery_codes;
+    $confirmedAt = $user->two_factor_confirmed_at;
+
+    $this->post(route('password.update'), [
+        'token' => Password::broker()->createToken($user),
+        'email' => $user->email,
+        'password' => 'harbour-lantern-copper',
+        'password_confirmation' => 'harbour-lantern-copper',
+    ])->assertSessionHasNoErrors();
+
+    $this->post(route('login.store'), ['email' => $user->email, 'password' => 'harbour-lantern-copper'])
+        ->assertRedirect(route('two-factor.login'));
+
+    $this->assertGuest();
+    expect($user->refresh()->two_factor_secret)->toBe($secret)
+        ->and($user->two_factor_recovery_codes)->toBe($codes)
+        ->and($user->two_factor_confirmed_at->equalTo($confirmedAt))->toBeTrue();
+})->with([true, false]);
 
 test('password cannot be reset with invalid token', function () {
     $user = User::factory()->create();

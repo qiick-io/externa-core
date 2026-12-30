@@ -48,8 +48,11 @@ class CollectionItemValuesWriterService
         $collection->loadMissing('fields');
 
         // Delete + reinsert must be atomic: a failed insert would otherwise leave the item without values.
-        DB::transaction(function () use ($item, $collection, $normalizedData, $revisionMeta): void {
-            CollectionItemValue::query()->where('item_id', $item->id)->delete();
+        DB::transaction(function () use ($item, $collection, $normalizedData, $created, $revisionMeta): void {
+            // A new item has no values, and on MySQL the empty delete would lock the gap other new items need.
+            if ($created !== true) {
+                CollectionItemValue::query()->where('item_id', $item->id)->delete();
+            }
 
             $this->pendingRows = [];
 

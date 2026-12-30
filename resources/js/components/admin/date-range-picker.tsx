@@ -1,18 +1,24 @@
 import { CalendarIcon } from 'lucide-react';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import type { DateRange } from 'react-day-picker';
 import { de, enUS, it } from 'react-day-picker/locale';
 import { useTranslation } from 'react-i18next';
+import { TimePicker } from '@/components/admin/time-picker';
 import { Button } from '@/components/ui/button';
 import { Calendar } from '@/components/ui/calendar';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 import {
     Popover,
     PopoverContent,
     PopoverTrigger,
 } from '@/components/ui/popover';
 import { cn } from '@/lib/utils';
+import {
+    DATE_PICKER_POPOVER_CONTENT_CLASS,
+    DATE_PICKER_VIEWPORT_PADDING_PX,
+    isDatePickerPopoverSide,
+    isTimePickerValue,
+} from '../../lib/date-picker';
+import type { DatePickerPopoverSide } from '../../lib/date-picker';
 
 /**
  * The bounds of the range as wire strings: `YYYY-MM-DD`, or `YYYY-MM-DDTHH:mm` (local time)
@@ -117,6 +123,10 @@ export function DateRangePicker({
     const [draft, setDraft] = useState<DateRange | undefined>();
     const [startTime, setStartTime] = useState(DEFAULT_START_TIME);
     const [endTime, setEndTime] = useState(DEFAULT_END_TIME);
+    const [preferredPopoverSide, setPreferredPopoverSide] = useState<
+        DatePickerPopoverSide | undefined
+    >();
+    const contentNodeRef = useRef<HTMLDivElement>(null);
 
     const locale = appLocale(i18n.language);
     const from = parseWireDate(value.from);
@@ -143,7 +153,12 @@ export function DateRangePicker({
         ...(min ? [{ before: min }] : []),
         ...(max ? [{ after: max }] : []),
     ];
-    const canApply = draft?.from !== undefined && draft.to !== undefined;
+    const startTimeValue = startTime || DEFAULT_START_TIME;
+    const endTimeValue = endTime || DEFAULT_END_TIME;
+    const hasValidTimes =
+        isTimePickerValue(startTimeValue) && isTimePickerValue(endTimeValue);
+    const canApply =
+        draft?.from !== undefined && draft.to !== undefined && hasValidTimes;
 
     const resetPending = (): void => {
         setPendingStart(undefined);
@@ -154,10 +169,23 @@ export function DateRangePicker({
         setIsOpen(isNextOpen);
         resetPending();
 
+        if (!isNextOpen) {
+            setPreferredPopoverSide(undefined);
+        }
+
         if (isNextOpen && withTime) {
             setDraft(hasValue ? { from, to } : undefined);
             setStartTime(from ? toWireTime(from) : DEFAULT_START_TIME);
             setEndTime(to ? toWireTime(to) : DEFAULT_END_TIME);
+        }
+    };
+
+    /** Prefer the displayed side before rendering the new month. */
+    const preservePopoverSide = (): void => {
+        const placedSide = contentNodeRef.current?.dataset.side;
+
+        if (isDatePickerPopoverSide(placedSide)) {
+            setPreferredPopoverSide(placedSide);
         }
     };
 
@@ -180,25 +208,24 @@ export function DateRangePicker({
             return;
         }
 
-        setIsOpen(false);
+        openChange(false);
         onChange({ from: toWireDate(start), to: toWireDate(end) });
     };
 
     const apply = (): void => {
-        if (!draft?.from || !draft.to) {
+        if (!draft?.from || !draft.to || !hasValidTimes) {
             return;
         }
 
-        setIsOpen(false);
+        openChange(false);
         onChange({
-            from: `${toWireDate(draft.from)}T${startTime}`,
-            to: `${toWireDate(draft.to)}T${endTime}`,
+            from: `${toWireDate(draft.from)}T${startTimeValue}`,
+            to: `${toWireDate(draft.to)}T${endTimeValue}`,
         });
     };
 
     const clear = (): void => {
-        setIsOpen(false);
-        resetPending();
+        openChange(false);
         setDraft(undefined);
         onChange({ from: '', to: '' });
     };
@@ -224,13 +251,23 @@ export function DateRangePicker({
                     <CalendarIcon className="size-4 shrink-0 opacity-50" />
                 </Button>
             </PopoverTrigger>
-            <PopoverContent className="w-auto overflow-hidden p-0" align="end">
+            <PopoverContent
+                ref={contentNodeRef}
+                aria-label={ariaLabel}
+                className={DATE_PICKER_POPOVER_CONTENT_CLASS}
+                align="end"
+                side={preferredPopoverSide}
+                collisionPadding={DATE_PICKER_VIEWPORT_PADDING_PX}
+                sticky="always"
+                data-test="date-range-picker-popover"
+            >
                 <Calendar
                     mode="range"
                     numberOfMonths={2}
                     locale={DAY_PICKER_LOCALES[locale]}
                     selected={selected}
                     defaultMonth={pendingStart ?? from ?? to ?? max}
+                    onMonthChange={preservePopoverSide}
                     // Navigation stops at the bounds, so two months never show an empty one.
                     startMonth={min}
                     endMonth={max}
@@ -241,37 +278,16 @@ export function DateRangePicker({
                 />
                 {withTime ? (
                     <div className="grid grid-cols-2 gap-3 border-t p-3">
-                        <div className="grid gap-1.5">
-                            <Label htmlFor="date-range-picker-start-time">
-                                {t('dateRangePicker.startTime')}
-                            </Label>
-                            <Input
-                                id="date-range-picker-start-time"
-                                type="time"
-                                value={startTime}
-                                onChange={(event) =>
-                                    setStartTime(
-                                        event.target.value ||
-                                            DEFAULT_START_TIME,
-                                    )
-                                }
-                            />
-                        </div>
-                        <div className="grid gap-1.5">
-                            <Label htmlFor="date-range-picker-end-time">
-                                {t('dateRangePicker.endTime')}
-                            </Label>
-                            <Input
-                                id="date-range-picker-end-time"
-                                type="time"
-                                value={endTime}
-                                onChange={(event) =>
-                                    setEndTime(
-                                        event.target.value || DEFAULT_END_TIME,
-                                    )
-                                }
-                            />
-                        </div>
+                        <TimePicker
+                            label={t('dateRangePicker.startTime')}
+                            value={startTime}
+                            onChange={setStartTime}
+                        />
+                        <TimePicker
+                            label={t('dateRangePicker.endTime')}
+                            value={endTime}
+                            onChange={setEndTime}
+                        />
                     </div>
                 ) : null}
                 {hasValue || withTime ? (

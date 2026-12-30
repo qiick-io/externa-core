@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Console\Concerns;
 
 use Illuminate\Support\Facades\File;
@@ -9,19 +11,21 @@ use Illuminate\Support\Facades\File;
  */
 trait ManagesDotEnvTrait
 {
-    private function looksLikeProduction(): bool
+    private function looksLikeProduction(?string $envPath = null): bool
     {
         if (app()->environment('production')) {
             return true;
         }
 
-        if (! File::exists(base_path('.env'))) {
+        $envPath ??= base_path('.env');
+
+        if (! File::exists($envPath)) {
             return false;
         }
 
-        $env = File::get(base_path('.env'));
+        $env = File::get($envPath);
 
-        return (bool) preg_match('/^APP_ENV\s*=\s*production\s*$/mi', $env);
+        return (bool) preg_match('/^\h*(?:export\h+)?APP_ENV\h*=\h*["\']?production["\']?\h*(?:#.*)?$/mi', $env);
     }
 
     private function setEnv(string $env, string $key, string $value): string

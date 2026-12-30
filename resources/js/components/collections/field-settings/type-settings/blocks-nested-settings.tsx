@@ -1,5 +1,6 @@
 import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Combobox } from '@/components/admin/combobox';
 import { Checkbox } from '@/components/ui/checkbox';
 import {
     Field,
@@ -8,11 +9,11 @@ import {
     FieldSet,
 } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
-import { NativeSelect } from '@/components/ui/native-select';
 import { Textarea } from '@/components/ui/textarea';
 import { parseAllowedCollectionIds } from '@/lib/collection-field-types';
 import type { RelatedCollectionOption } from '@/lib/collection-field-types';
 import { scalarToString } from '@/lib/scalar-to-string';
+import { examplePlaceholder } from '@/lib/example-placeholder';
 
 /** Relation settings of a many-to-many / one-to-many field nested in a block type. */
 export function NestedRelationSettings({
@@ -49,32 +50,30 @@ export function NestedRelationSettings({
                         'collections.fieldSettings.relational.relatedCollection',
                     )}
                 </FieldLabel>
-                <NativeSelect
+                <Combobox
+                    aria-label={t(
+                        'collections.fieldSettings.relational.relatedCollection',
+                    )}
                     value={relatedCollectionId}
-                    onChange={(event) =>
+                    options={[
+                        {
+                            value: '',
+                            label: t(
+                                'collections.fieldSettings.relational.selectCollection',
+                            ),
+                        },
+                        ...relatedCollections.map((collection) => ({
+                            value: String(collection.id),
+                            label: collection.name,
+                        })),
+                    ]}
+                    onValueChange={(value) =>
                         onChange({
                             ...settings,
-                            related_collection_id: event.target.value
-                                ? Number(event.target.value)
-                                : null,
+                            related_collection_id: value ? Number(value) : null,
                         })
                     }
-                    className="w-full"
-                >
-                    <option value="">
-                        {t(
-                            'collections.fieldSettings.relational.selectCollection',
-                        )}
-                    </option>
-                    {relatedCollections.map((relatedCollection) => (
-                        <option
-                            key={relatedCollection.id}
-                            value={String(relatedCollection.id)}
-                        >
-                            {relatedCollection.name}
-                        </option>
-                    ))}
-                </NativeSelect>
+                />
             </Field>
             <Field>
                 <FieldLabel>
@@ -88,7 +87,7 @@ export function NestedRelationSettings({
                             display_field: event.target.value,
                         })
                     }
-                    placeholder="title"
+                    placeholder={examplePlaceholder('title')}
                 />
             </Field>
             {showJunctionFields ? (
@@ -117,7 +116,9 @@ export function NestedRelationSettings({
                             }
                         }}
                         className="min-h-18 font-mono text-xs md:text-xs"
-                        placeholder='[{"name":"caption","type":"string"}]'
+                        placeholder={examplePlaceholder(
+                            '[{"name":"caption","type":"string"}]',
+                        )}
                     />
                 </Field>
             ) : null}

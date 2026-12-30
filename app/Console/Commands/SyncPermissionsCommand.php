@@ -1,55 +1,66 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Console\Commands;
 
+use App\Actions\Roles\SyncPermissionsAction;
 use App\Enums\PermissionEnum;
 use App\Enums\RoleEnum;
-use App\Models\Role;
-use Database\Seeders\RoleSeeder;
+use App\Services\Authorization\BuiltInRoleService;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\File;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\PermissionRegistrar;
 
 /**
- * Artisan command that syncs PermissionEnum definitions into the database.
- */
-/**
  * Artisan command to sync PermissionEnum cases to the database and TypeScript enum.
  */
 class SyncPermissionsCommand extends Command
 {
-    protected $signature = 'permissions:sync {--prune : Remove permissions that are no longer defined in PermissionEnum}';
+    protected $signature = 'externa:sync-permissions
+                            {--prune : Remove permissions that are no longer defined in PermissionEnum}
+                            {--dry-run : Count the permissions to create and, with --prune, to remove, and change nothing}';
+
+    /** The released name, kept until 2.0 so cron entries and scripts keep working. */
+    protected $aliases = ['permissions:sync'];
 
     protected $description = 'Sync PermissionEnum cases to the database and generate TypeScript enum';
 
-    /**
-     * Execute the command.
-     */
-
-    /**
-     * Sync PermissionEnum cases to the database and regenerate the TypeScript enum.
-     */
-    public function handle(): int
+    /** Sync permission cases and regenerate the TypeScript enum. */
+    public function handle(SyncPermissionsAction $syncPermissions, BuiltInRoleService $builtInRoles): int
     {
-        app(PermissionRegistrar::class)->forgetCachedPermissions();
-
-        $guard = config('auth.defaults.guard', 'web');
+        $guard = (string) config('auth.defaults.guard', 'web');
         $enumValues = PermissionEnum::values();
-        $createdNames = [];
 
-        foreach ($enumValues as $name) {
-            $permission = Permission::query()->firstOrCreate(
-                ['name' => $name, 'guard_name' => $guard],
-            );
+        if ($this->option('dry-run')) {
+            $existing = Permission::query()->where('guard_name', $guard)->pluck('name')->all();
+            $this->info(sprintf('%d permission(s) would be created.', count(array_diff($enumValues, $existing))));
 
-            if ($permission->wasRecentlyCreated) {
-                $createdNames[] = $name;
+            if ($this->option('prune')) {
+                $this->info(sprintf('%d stale permission(s) would be pruned.', count(array_diff($existing, $enumValues))));
             }
+
+            return self::SUCCESS;
         }
 
+        $grantedNames = $syncPermissions->execute();
+
         $this->info(sprintf('Synced %d permissions.', count($enumValues)));
-        $this->grantCreatedPermissionsToAdmin($createdNames, $guard);
+
+        if ($grantedNames !== []) {
+            $this->info(sprintf('Granted %d new permission(s) to %s: %s', count($grantedNames), RoleEnum::Admin->value, implode(', ', $grantedNames)));
+        }
+
+        $takenRole = $builtInRoles->takenAdminRole();
+
+        if ($takenRole !== null) {
+            $this->warn(sprintf(
+                'The role named "%s" (ID %d) was created by a person and is not the built-in role. It receives no new permissions. Check who holds it, delete it, and run `php artisan db:seed --class=RoleSeeder` to create the built-in role again.',
+                $takenRole->name,
+                $takenRole->id,
+            ));
+        }
 
         if ($this->option('prune')) {
             $deleted = Permission::query()
@@ -67,44 +78,13 @@ class SyncPermissionsCommand extends Command
     }
 
     /**
-     * Give the built-in `admin` role every permission this sync just created.
-     *
-     * Matches {@see RoleSeeder} (admin holds every permission) on upgraded installs,
-     * e.g. `deploy.trigger` and `ai.prompts.manage` after 1.3.0 (#439). Only new rows
-     * are granted, so permissions an operator removed from admin stay removed.
-     * Super-admin needs no grant: it bypasses permission checks. On a fresh install
-     * the role does not exist yet and RoleSeeder grants everything.
-     *
-     * @param  list<string>  $createdNames
-     */
-    private function grantCreatedPermissionsToAdmin(array $createdNames, string $guard): void
-    {
-        if ($createdNames === []) {
-            return;
-        }
-
-        $admin = Role::query()
-            ->where('name', RoleEnum::Admin->value)
-            ->where('guard_name', $guard)
-            ->first();
-
-        if ($admin === null) {
-            return;
-        }
-
-        $admin->givePermissionTo($createdNames);
-
-        $this->info(sprintf('Granted %d new permission(s) to %s: %s', count($createdNames), RoleEnum::Admin->value, implode(', ', $createdNames)));
-    }
-
-    /**
      * Write the generated PermissionEnum TypeScript file to resources/js/enums.
      */
     protected function generateTypeScriptEnum(): void
     {
         $lines = [
             '/**',
-            ' * Auto-generated by `php artisan permissions:sync`. Do not edit manually.',
+            ' * Auto-generated by `php artisan externa:sync-permissions`. Do not edit manually.',
             ' */',
             'export enum PermissionEnum {',
         ];
@@ -116,7 +96,7 @@ class SyncPermissionsCommand extends Command
         $lines[] = '}';
         $lines[] = '';
         $lines[] = '/** @deprecated Use PermissionEnum — kept for backwards compatibility */';
-        // ponytail: match the Oxfmt printWidth (80) so permissions:sync does not fail format:check
+        // ponytail: match the Oxfmt printWidth (80) so externa:sync-permissions does not fail format:check
         $lines[] = 'export const PermissionEnumValues = Object.values(';
         $lines[] = '    PermissionEnum,';
         $lines[] = ') as PermissionEnum[];';

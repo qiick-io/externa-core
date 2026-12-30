@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Chat;
 
+use App\Database\StablePaginationScope;
 use App\Models\Chat;
 use App\Models\Collection;
 use App\Models\User;
@@ -20,7 +21,7 @@ class ChatMentionService
 {
     public function __construct(
         private ChatService $chats,
-        private ChatMessageSerializerService $serializer,
+        private ChatUserLabelService $labels,
     ) {}
 
     /**
@@ -105,10 +106,22 @@ class ChatMentionService
     }
 
     /**
+     * The text with every mention of one user turned into a mention of nobody (`@[user:0]`), which
+     * the chat shows as a deleted user. Clients of the API also write `@[Name](user:<id>)`.
+     * An unterminated token cannot identify the user because the ID may be truncated.
+     */
+    public static function withoutMentionsOf(int $userId, string $text): string
+    {
+        return preg_replace("/@\\[(?:user:{$userId}\\]|[^\\[\\]]*\\]\\(user:{$userId}\\))/", '@[user:0]', $text) ?? $text;
+    }
+
+    /**
      * Mention autocomplete for the thread: matching users, plus readable
      * collections on item chats. Empty when the chat allows no mentions.
      *
-     * @return array{users: list<array{id: int, name: string, email: string}>, collections: list<array{id: int, name: string}>}
+     * Email addresses are matched and returned only for a viewer who may list users.
+     *
+     * @return array{users: list<array{id: int, name: string, email?: string}>, collections: list<array{id: int, name: string}>}
      */
     public function options(Request $request, Chat $chat, string $search): array
     {
@@ -120,16 +133,19 @@ class ChatMentionService
         }
 
         return [
-            'users' => $this->mentionUsers($chat, $search),
+            'users' => $this->mentionUsers($request, $chat, $search),
             'collections' => $chat->isItem() ? $this->mentionCollections($request, $search) : [],
         ];
     }
 
     /**
-     * @return list<array{id: int, name: string, email: string}>
+     * @return list<array{id: int, name: string, email?: string}>
      */
-    private function mentionUsers(Chat $chat, string $q): array
+    private function mentionUsers(Request $request, Chat $chat, string $q): array
     {
+        $viewer = $request->user();
+        $viewer = $viewer instanceof User ? $viewer : null;
+        $canSeeEmails = $this->labels->canSeeEmails($viewer);
         $query = User::query()->where('is_active', true);
 
         if ($chat->isDirect()) {
@@ -138,15 +154,16 @@ class ChatMentionService
         }
 
         $users = $query
-            ->when($q !== '', function ($inner) use ($q): void {
+            ->when($q !== '', function ($inner) use ($q, $canSeeEmails): void {
                 $like = '%'.$q.'%';
-                $inner->where(function ($nested) use ($like): void {
+                $inner->where(function ($nested) use ($like, $canSeeEmails): void {
                     $nested->where('first_name', 'like', $like)
                         ->orWhere('last_name', 'like', $like)
-                        ->orWhere('email', 'like', $like);
+                        ->when($canSeeEmails, fn ($visible) => $visible->orWhere('email', 'like', $like));
                 });
             })
             ->orderBy('first_name')
+            ->tap(new StablePaginationScope)
             ->limit(40)
             ->get(['id', 'first_name', 'last_name', 'email', 'is_active']);
 
@@ -156,15 +173,14 @@ class ChatMentionService
             );
         }
 
-        return $users
+        return array_values($users
             ->take(20)
             ->map(fn (User $candidate): array => [
                 'id' => $candidate->id,
-                'name' => $this->serializer->displayName($candidate),
-                'email' => $candidate->email,
+                'name' => $this->labels->label($candidate, $viewer),
+                ...($canSeeEmails ? ['email' => $candidate->email] : []),
             ])
-            ->values()
-            ->all();
+            ->all());
     }
 
     /**
@@ -178,6 +194,7 @@ class ChatMentionService
         $collections = Collection::query()
             ->when($q !== '', fn ($query) => $query->where('name', 'like', '%'.$q.'%'))
             ->orderBy('name')
+            ->tap(new StablePaginationScope)
             ->limit(40)
             ->get(['id', 'name']);
 

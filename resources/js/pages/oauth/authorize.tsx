@@ -2,6 +2,7 @@ import { Head, useForm } from '@inertiajs/react';
 import { ShieldAlert } from 'lucide-react';
 import type { FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Combobox } from '@/components/admin/combobox';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -15,7 +16,6 @@ import {
     FieldLegend,
     FieldSet,
 } from '@/components/ui/field';
-import { NativeSelect } from '@/components/ui/native-select';
 import { Spinner } from '@/components/ui/spinner';
 import AuthLayout from '@/layouts/auth-layout';
 import { approve, deny } from '@/routes/passport/authorizations';
@@ -64,7 +64,7 @@ type ConsentForm = {
 /**
  * OAuth consent for a remote MCP client (#802), on the auth-card pattern of the login pages.
  *
- * The screen narrows what the client gets: mcp:read is pre-selected (least privilege); the role
+ * The screen narrows what the client gets: at most one read scope is pre-selected; the role
  * it acts with; and an explicit collection choice (all collections, or one or more slugs — empty
  * is refused). The client name is the client's own claim, so the host the approval returns to is
  * always shown next to it. The server re-checks every choice.
@@ -83,9 +83,12 @@ export default function OAuthAuthorize({
     const { t } = useTranslation();
     const approval = useForm<ConsentForm>({
         auth_token: authToken,
-        // Least privilege: only mcp:read is pre-ticked; the user opts into writes.
+        // The user opts into additional resources and every write.
         scopes: scopes
-            .filter((scope) => scope.isGrantable && scope.value === 'mcp:read')
+            .filter(
+                (scope) => scope.isGrantable && scope.value.endsWith(':read'),
+            )
+            .slice(0, 1)
             .map((scope) => scope.value),
         role_id: roles.length === 1 ? roles[0].id : '',
         all_collections: false,
@@ -116,6 +119,14 @@ export default function OAuthAuthorize({
 
     const submitApproval = (event: FormEvent<HTMLFormElement>): void => {
         event.preventDefault();
+        const roleField = event.currentTarget.querySelector<HTMLInputElement>(
+            'input[name="role_id"]',
+        );
+
+        if (roleField?.checkValidity() === false) {
+            return;
+        }
+
         approval.submit(approve());
     };
 
@@ -218,37 +229,42 @@ export default function OAuthAuthorize({
                                 <FieldLabel htmlFor="role_id">
                                     {t('oauth.authorize.roleLabel')}
                                 </FieldLabel>
-                                <NativeSelect
+                                <Combobox
                                     id="role_id"
+                                    name="role_id"
+                                    required
                                     value={String(approval.data.role_id)}
-                                    onChange={(event) =>
+                                    options={[
+                                        {
+                                            value: '',
+                                            label: t(
+                                                'oauth.authorize.rolePlaceholder',
+                                            ),
+                                        },
+                                        ...roles.map((role) => ({
+                                            value: String(role.id),
+                                            label: role.name,
+                                        })),
+                                    ]}
+                                    onValueChange={(value) =>
                                         approval.setData(
                                             'role_id',
-                                            event.target.value === ''
-                                                ? ''
-                                                : Number(event.target.value),
+                                            value === '' ? '' : Number(value),
                                         )
                                     }
-                                    aria-invalid={
+                                    aria-invalid={Boolean(
+                                        approval.errors.role_id,
+                                    )}
+                                    aria-describedby={
                                         approval.errors.role_id
-                                            ? true
-                                            : undefined
+                                            ? 'oauth-role-hint oauth-role-error'
+                                            : 'oauth-role-hint'
                                     }
-                                    data-test="oauth-role"
-                                >
-                                    <option value="">
-                                        {t('oauth.authorize.rolePlaceholder')}
-                                    </option>
-                                    {roles.map((role) => (
-                                        <option key={role.id} value={role.id}>
-                                            {role.name}
-                                        </option>
-                                    ))}
-                                </NativeSelect>
-                                <FieldDescription>
+                                />
+                                <FieldDescription id="oauth-role-hint">
                                     {t('oauth.authorize.roleDescription')}
                                 </FieldDescription>
-                                <FieldError>
+                                <FieldError id="oauth-role-error">
                                     {approval.errors.role_id}
                                 </FieldError>
                             </Field>

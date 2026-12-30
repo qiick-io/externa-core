@@ -10,6 +10,7 @@ use App\Events\ItemChatMessageCreatedEvent;
 use App\Events\ItemChatMessageDeletedEvent;
 use App\Events\ItemChatMessageUpdatedEvent;
 use App\Events\ItemChatReactionToggledEvent;
+use App\Models\Activity;
 use App\Models\Collection;
 use App\Models\CollectionField;
 use App\Models\CollectionItem;
@@ -31,7 +32,6 @@ use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia;
-use Spatie\Activitylog\Models\Activity;
 
 beforeEach(function () {
     $this->seed(PermissionSeeder::class);
@@ -280,6 +280,26 @@ test('add-to-field writes the transferred file id onto an image field', function
 
     expect($fileId)->not->toBeNull()
         ->and($assembled['hero'])->toBe($fileId);
+});
+
+test('add-to-field does not answer with the value of a field the person cannot read', function () {
+    ['user' => $user, 'collection' => $collection, 'item' => $item] = chatKitchen([PermissionEnum::CanCreateFiles->value]);
+    $hero = CollectionField::factory()->create(['collection_id' => $collection->id, 'name' => 'hero', 'type' => FieldTypeEnum::Files]);
+    $item->fieldValues()->create(['field_id' => $hero->id, 'position' => 0, 'value' => 987654]);
+    $role = $user->roles()->firstOrFail();
+    grantRoleActions($role, $collection, [CollectionPermissionActionEnum::Read, CollectionPermissionActionEnum::Update]);
+    CollectionPermission::query()->where('role_id', $role->id)->get()
+        ->each->update(['rules' => ['fields' => ['hero' => ['read' => false, 'create' => false, 'update' => true]]]]);
+    app(CollectionPermissionGuardService::class)->forget($role->id);
+    $this->actingAs($user->fresh());
+
+    $upload = $this->postJson(route('collections.items.chat.attachments.store', [$collection, $item]), ['file' => UploadedFile::fake()->createWithContent('a.pdf', '%PDF-1.4')])
+        ->assertCreated()->json('attachment');
+    $this->postJson(route('collections.items.chat.store', [$collection, $item]), ['body' => 'file', 'attachment_ids' => [$upload['id']]])->assertCreated();
+    $response = $this->postJson(route('collections.items.chat.attachments.add-to-field', [$collection, $item, $upload['id']]), ['field' => 'hero']);
+
+    expect($response->assertOk()->assertJsonPath('field', 'hero')->assertJsonPath('value', null)->getContent())->not->toContain('987654')
+        ->and(app(CollectionItemValuesAssemblerService::class)->assemble($item->fresh())['hero'])->toHaveCount(2)->toContain(987654);
 });
 
 test('add-to-field appends onto a files field', function () {
@@ -718,7 +738,7 @@ test('editing and pinning a chat message write activity log entries', function (
     $edited = Activity::query()->where('log_name', 'chat')->where('event', 'chat_message_edited')->sole();
 
     expect($edited->causer_id)->toBe($user->id)
-        ->and($edited->properties->except(['ip', 'user_agent'])->sortKeys()->all())->toBe([
+        ->and($edited->properties->except(['ip', 'user_agent', 'actor_kind'])->sortKeys()->all())->toBe([
             'body_length' => 14,
             'changed_fields' => ['body'],
             'chat_id' => (string) CollectionItemChatMessage::query()->findOrFail($messageId)->chat_id,

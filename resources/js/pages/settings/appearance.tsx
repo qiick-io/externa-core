@@ -1,3 +1,5 @@
+import { ImageUp } from 'lucide-react';
+import { FormValidationFocus } from '@/hooks/use-focus-first-invalid';
 import { Form, Head, usePage } from '@inertiajs/react';
 import { useEffect, useMemo, useState } from 'react';
 import type { SetStateAction } from 'react';
@@ -35,6 +37,7 @@ import SettingsLayout from '@/layouts/settings/layout';
 import { brandPassesAa } from '@/lib/color-contrast';
 import { applyThemeCss, buildPreviewThemeCss } from '@/lib/theme-css';
 import { edit as editAppearance } from '@/routes/appearance';
+import { edit as editProfile } from '@/routes/profile';
 import type {
     AppearanceFileMeta,
     AppearanceSettings,
@@ -171,6 +174,7 @@ export default function Appearance({
     ]);
 
     const breadcrumbs: BreadcrumbItem[] = [
+        { title: t('settings.layout.title'), href: editProfile() },
         {
             title: t('settings.appearance.breadcrumb'),
             href: editAppearance(),
@@ -222,8 +226,6 @@ export default function Appearance({
         <AppLayout breadcrumbs={breadcrumbs}>
             <Head title={t('settings.appearance.head')} />
 
-            <h1 className="sr-only">{t('settings.appearance.head')}</h1>
-
             <SettingsLayout>
                 <Form
                     {...AppearanceSettingsController.update.form()}
@@ -234,6 +236,11 @@ export default function Appearance({
                 >
                     {({ processing, recentlySuccessful, errors }) => (
                         <>
+                            <FormValidationFocus
+                                summary={t('a11y.fixHighlightedFields')}
+                                errors={errors}
+                                isProcessing={processing}
+                            />
                             <div className="space-y-6">
                                 <Heading
                                     variant="small"
@@ -479,7 +486,7 @@ export default function Appearance({
                                                 <div className="flex gap-2">
                                                     <Button
                                                         type="button"
-                                                        variant="outline"
+                                                        variant="primary-outline"
                                                         onClick={() =>
                                                             setPickerField(
                                                                 field.key,
@@ -500,6 +507,7 @@ export default function Appearance({
                                                                 : undefined
                                                         }
                                                     >
+                                                        <ImageUp aria-hidden="true" />
                                                         {selected
                                                             ? t(
                                                                   'settings.appearance.changeFile',
@@ -640,10 +648,7 @@ export default function Appearance({
                             setPickerField(null);
                         }
                     }}
-                    acceptImagesOnly={
-                        pickerField === 'project_logo' ||
-                        pickerField === 'project_logo_dark'
-                    }
+                    isRasterBrandingOnly
                     title={t('settings.appearance.chooseFile')}
                     onSelect={(files) => {
                         const first = files[0];

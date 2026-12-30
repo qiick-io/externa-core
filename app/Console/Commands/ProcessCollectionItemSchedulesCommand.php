@@ -12,26 +12,66 @@ use Carbon\CarbonInterface;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
+use Illuminate\Contracts\Console\Isolatable;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Notification;
+use Symfony\Component\Console\Input\InputInterface;
+use Symfony\Component\Console\Output\OutputInterface;
 use Throwable;
 
-#[Signature('collections:process-schedules')]
+#[Signature('externa:process-collection-item-schedules {--dry-run : Count the due publishes and unpublishes without running them}', aliases: ['collections:process-schedules'])]
 #[Description('Promote due drafts and soft-delete items past unpublish_at')]
 /**
  * Poll scheduled publish / unpublish timestamps on collection items.
+ *
+ * One run at a time, also when started by hand: a second one would find the same items, and report
+ * those that the first has just published as failed.
  */
-class ProcessCollectionItemSchedulesCommand extends Command
+class ProcessCollectionItemSchedulesCommand extends Command implements Isolatable
 {
+    /** How long the lock of a run that was killed can hold back the next ones. */
+    private const int LOCK_MINUTES = 10;
+
     private const int BATCH_SIZE = 100;
 
     private const int MAX_BATCHES = 50;
+
+    protected $isolated = true;
+
+    /** A dry run writes nothing, not even the isolation lock. */
+    #[\Override]
+    protected function execute(InputInterface $input, OutputInterface $output): int
+    {
+        if ($input->getOption('dry-run')) {
+            $input->setOption('isolated', false);
+        }
+
+        return parent::execute($input, $output);
+    }
+
+    public function isolationLockExpiresAt(): CarbonInterface
+    {
+        return now()->addMinutes(self::LOCK_MINUTES);
+    }
 
     public function handle(
         CollectionItemPublisherService $publisher,
         OutboundWebhookDispatcherService $webhooks,
     ): int {
         $now = now();
+
+        if ($this->option('dry-run')) {
+            $duePublishes = fn () => CollectionItem::query()->whereNotNull('publish_at')->where('publish_at', '<=', $now)->whereNotNull('draft_data');
+            // As the live run: an item whose collection has no versioning only loses its schedule.
+            $toPublish = $duePublishes()->whereHas('collection', fn ($collection) => $collection->where('versioning', true))->count();
+            // Counted on its own, never by subtraction: a live run between two counts could make it negative.
+            $toClear = $duePublishes()->whereDoesntHave('collection', fn ($collection) => $collection->where('versioning', true))->count();
+            $toUnpublish = CollectionItem::query()->whereNotNull('unpublish_at')->where('unpublish_at', '<=', $now)->count();
+            $this->info(sprintf('%d item(s) would be published, %d unpublished; %d schedule(s) without versioning would be cleared.', $toPublish, $toUnpublish, $toClear));
+
+            return self::SUCCESS;
+        }
+
         $published = 0;
         $unpublished = 0;
 

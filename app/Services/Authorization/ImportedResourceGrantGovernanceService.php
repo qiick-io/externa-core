@@ -54,7 +54,7 @@ final readonly class ImportedResourceGrantGovernanceService implements ResourceG
             }
 
             activity('access')->event('api_key_spatie_fallback_revoked')->withProperties([
-                'api_key_public_id' => $compatibilityKey,
+                'key_public_id' => $compatibilityKey,
                 'grant_public_id' => $after['public_id'],
                 'organisation_id' => $organisationId,
             ])->log('Compatibility grant revoked');

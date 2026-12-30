@@ -12,7 +12,7 @@ use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
 use Illuminate\Support\Collection;
 
-#[Signature('api-keys:notify-expiring')]
+#[Signature('externa:notify-expiring-api-keys', aliases: ['api-keys:notify-expiring'])]
 #[Description('Notify owners and issuers of API keys that expire in the coming days')]
 /**
  * Daily: notify the owner of every active key that expires between `api.key_expiry_notice_days`

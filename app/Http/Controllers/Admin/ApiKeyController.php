@@ -7,6 +7,7 @@ namespace App\Http\Controllers\Admin;
 use App\Actions\ApiKeys\CreateApiKeyAction;
 use App\Actions\ApiKeys\RevokeApiKeyAction;
 use App\Data\Api\ApiKeyData;
+use App\Enums\ApiKeyScopeEnum;
 use App\Enums\RoleEnum;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\StoreApiKeyRequest;
@@ -15,8 +16,8 @@ use App\Http\Resources\Admin\ApiKeyResource;
 use App\Models\ApiKey;
 use App\Models\Role;
 use App\Models\User;
+use App\Services\Api\ApiKeyOwnerOptionsService;
 use App\Services\Authorization\EffectivePermissionResolverService;
-use App\Services\Authorization\OrganisationScopeService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -31,7 +32,7 @@ class ApiKeyController extends Controller
 {
     use ValidatesListPerPageTrait;
 
-    public function index(Request $request, TeamContextContract $teams, EffectivePermissionResolverService $permissions, OrganisationScopeService $organisations): Response
+    public function index(Request $request, TeamContextContract $teams, EffectivePermissionResolverService $permissions, ApiKeyOwnerOptionsService $ownerOptions): Response
     {
         abort_unless(Gate::allows('viewAny', ApiKey::class), 403);
         $actor = $request->user();
@@ -41,7 +42,7 @@ class ApiKeyController extends Controller
         $keys = ApiKey::query()
             ->issuedKeys()
             ->when(! $isInstanceAdmin, fn ($query) => $query->where('organisation_id', $teamId))
-            ->with(['role:id,name', 'owner:id,first_name,last_name,email,email_verified_at', 'ownerPrincipal.owner.user'])
+            ->with(['role.permissions', 'owner', 'ownerPrincipal.owner.user'])
             ->latest('id')
             ->paginate($this->validatedListPerPage($request))
             ->withQueryString();
@@ -49,26 +50,29 @@ class ApiKeyController extends Controller
         $roles = Role::query()
             ->where('name', '!=', RoleEnum::SuperAdmin->value)
             ->when(! $isInstanceAdmin, fn ($query) => $query->where('organisation_id', $teamId))
+            ->when(! $isInstanceAdmin && $actor instanceof User, fn ($query) => $query->whereIn('id', $permissions->effectiveRoleIds($actor)))
             ->orderBy('name')
             ->get(['id', 'name', 'is_system', 'is_assignable']);
 
-        $owners = $organisations->restrict(User::query(), $actor instanceof User ? $actor : null)
-            ->where('is_active', true)
-            ->whereNotNull('email_verified_at')
-            ->orderBy('first_name')
-            ->orderBy('last_name')
-            ->get(['id', 'first_name', 'last_name', 'email']);
-
-        return Inertia::render('admin/api-keys/index', [
+        return Inertia::render('settings/api-keys', [
             'apiKeys' => ApiKeyResource::collection($keys),
             'roles' => $roles,
-            'owners' => $owners->map(fn (User $user): array => [
-                'id' => $user->id,
-                'name' => $user->name,
-                'email' => $user->email,
-            ]),
+            // Other owners come from ApiKeyOwnerOptionController, so the page does not carry every account.
+            'defaultOwner' => $actor instanceof User
+                ? $ownerOptions->query($actor)->whereKey($actor->id)->first()?->only(['id', 'first_name', 'last_name', 'email'])
+                : null,
             'currentUserId' => $request->user()?->id,
-            'plainTextKey' => $request->session()->pull('plain_text_api_key'),
+            'statusCheckedAt' => now()->toIso8601String(),
+            'expiryDays' => [
+                'default' => StoreApiKeyRequest::DEFAULT_EXPIRY_DAYS,
+                'maximum' => StoreApiKeyRequest::MAXIMUM_EXPIRY_DAYS,
+            ],
+            'grantableScopes' => $actor instanceof User && Gate::allows('create', ApiKey::class)
+                ? collect(ApiKeyScopeEnum::cases())
+                    ->filter(fn (ApiKeyScopeEnum $scope): bool => $permissions->canGrantScope($actor, $scope))
+                    ->map(fn (ApiKeyScopeEnum $scope): string => $scope->value)
+                    ->values()
+                : [],
         ]);
     }
 
@@ -76,10 +80,12 @@ class ApiKeyController extends Controller
     {
         /** @var User $creator */
         $creator = $request->user();
-        $issuedApiKey = $createApiKeyAction->execute(ApiKeyData::fromValidated($creator, $request->validated()));
+        $issuedApiKey = $createApiKeyAction->execute(ApiKeyData::fromValidated($creator, $request->safe()));
 
-        // Flash then redirect so index can pull the one-time secret into props
-        $request->session()->flash('plain_text_api_key', $issuedApiKey->plainTextKey);
+        Inertia::flash([
+            'plain_text_api_key' => $issuedApiKey->plainTextKey,
+            'api_key_issuance' => ['name' => $issuedApiKey->apiKey->name, 'reason' => 'created'],
+        ]);
 
         return redirect()
             ->route('api-keys.index')

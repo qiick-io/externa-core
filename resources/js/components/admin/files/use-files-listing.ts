@@ -180,9 +180,10 @@ export function useFilesListing({
                 setPage(lastLoadedPage);
                 setLastPage(rest.at(-1)?.last_page ?? first.last_page);
             } catch {
-                // Fallback to Inertia reload if API fetch fails
+                // Fallback to Inertia reload if API fetch fails.
+                // Include trashTotal so Empty trash still matches the live count (M3).
                 router.visit(window.location.href, {
-                    only: ['files'],
+                    only: ['files', 'trashTotal'],
                     preserveScroll: true,
                     preserveState: true,
                 });

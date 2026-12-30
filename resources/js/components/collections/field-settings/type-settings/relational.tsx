@@ -1,4 +1,7 @@
+import { useState } from 'react';
+import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Combobox } from '@/components/admin/combobox';
 import { SettingCheckbox } from '@/components/collections/field-settings/settings-layout';
 import { Checkbox } from '@/components/ui/checkbox';
 import {
@@ -9,7 +12,13 @@ import {
     FieldSet,
 } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
-import { NativeSelect } from '@/components/ui/native-select';
+import {
+    Select,
+    SelectContent,
+    SelectItem,
+    SelectTrigger,
+    SelectValue,
+} from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
 import {
     parseFilesFieldSettings,
@@ -18,6 +27,38 @@ import {
     parseRelationFieldSettings,
 } from '@/lib/collection-field-types';
 import type { RelatedCollectionOption } from '@/lib/collection-field-types';
+import { examplePlaceholder } from '@/lib/example-placeholder';
+
+const FILTER_EXAMPLE = '{"status": "published"}';
+const SORT_FIELDS_EXAMPLE = '[{"name":"sort","type":"number"}]';
+
+function NamedSelectField({
+    id,
+    name,
+    defaultValue,
+    className,
+    children,
+}: {
+    id: string;
+    name: string;
+    defaultValue: string;
+    className?: string;
+    children: ReactNode;
+}) {
+    const [value, setValue] = useState(defaultValue);
+
+    return (
+        <>
+            <input type="hidden" name={name} value={value} />
+            <Select value={value} onValueChange={setValue}>
+                <SelectTrigger id={id} className={className}>
+                    <SelectValue />
+                </SelectTrigger>
+                <SelectContent>{children}</SelectContent>
+            </Select>
+        </>
+    );
+}
 
 type RelationalSettingsProps = {
     fieldType: string;
@@ -214,28 +255,23 @@ export function RelationalSettings({
                                 'collections.fieldSettings.relational.relatedCollection',
                             )}
                         </FieldLabel>
-                        <NativeSelect
+                        <Combobox
                             id="related_collection_id"
                             value={relatedCollectionId}
-                            onChange={(event) =>
-                                onRelatedCollectionIdChange(event.target.value)
-                            }
-                            className="w-full"
-                        >
-                            <option value="">
-                                {t(
-                                    'collections.fieldSettings.relational.selectCollection',
-                                )}
-                            </option>
-                            {relatedCollections.map((relatedCollection) => (
-                                <option
-                                    key={relatedCollection.id}
-                                    value={String(relatedCollection.id)}
-                                >
-                                    {relatedCollection.name}
-                                </option>
-                            ))}
-                        </NativeSelect>
+                            options={[
+                                {
+                                    value: '',
+                                    label: t(
+                                        'collections.fieldSettings.relational.selectCollection',
+                                    ),
+                                },
+                                ...relatedCollections.map((collection) => ({
+                                    value: String(collection.id),
+                                    label: collection.name,
+                                })),
+                            ]}
+                            onValueChange={onRelatedCollectionIdChange}
+                        />
                     </Field>
                     <Field>
                         <FieldLabel htmlFor="display_field">
@@ -249,7 +285,7 @@ export function RelationalSettings({
                             onChange={(event) =>
                                 onDisplayFieldChange(event.target.value)
                             }
-                            placeholder="title"
+                            placeholder={examplePlaceholder('title')}
                         />
                     </Field>
                 </div>
@@ -263,13 +299,14 @@ export function RelationalSettings({
                         id="display_template"
                         name="settings[display_template]"
                         defaultValue={relationSettings.displayTemplate}
-                        placeholder="{{title}} — #{{id}}"
+                        placeholder={examplePlaceholder('{{title}} — #{{id}}')}
                     />
                     <FieldDescription>
                         {t(
                             'collections.fieldSettings.relational.displayTemplateHint',
                             {
-                                placeholder: '{{field_name}}',
+                                placeholder:
+                                    examplePlaceholder('{{field_name}}'),
                             },
                         )}
                     </FieldDescription>
@@ -283,7 +320,7 @@ export function RelationalSettings({
                         name="settings[filter]"
                         className="min-h-18 font-mono"
                         defaultValue={relationSettings.filterJson}
-                        placeholder='{"status": "published"}'
+                        placeholder={examplePlaceholder(FILTER_EXAMPLE)}
                     />
                     <FieldDescription>
                         {t(
@@ -296,23 +333,23 @@ export function RelationalSettings({
                         <FieldLabel htmlFor="relation_layout">
                             {t('collections.fieldSettings.relational.layout')}
                         </FieldLabel>
-                        <NativeSelect
+                        <NamedSelectField
                             id="relation_layout"
                             name="settings[layout]"
                             defaultValue={relationSettings.layout}
                             className="w-full"
                         >
-                            <option value="list">
+                            <SelectItem value="list">
                                 {t(
                                     'collections.fieldSettings.relational.layoutList',
                                 )}
-                            </option>
-                            <option value="table">
+                            </SelectItem>
+                            <SelectItem value="table">
                                 {t(
                                     'collections.fieldSettings.relational.layoutTable',
                                 )}
-                            </option>
-                        </NativeSelect>
+                            </SelectItem>
+                        </NamedSelectField>
                     </Field>
                 ) : null}
                 <SettingCheckbox
@@ -338,7 +375,9 @@ export function RelationalSettings({
                             name="settings[junction_fields]"
                             className="min-h-22 font-mono"
                             defaultValue={relationSettings.junctionFieldsJson}
-                            placeholder='[{"name":"sort","type":"number"}]'
+                            placeholder={examplePlaceholder(
+                                SORT_FIELDS_EXAMPLE,
+                            )}
                         />
                         <FieldDescription>
                             {t(

@@ -10,7 +10,6 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\Pivot;
 use Qiick\Access\Groups\UserGroup as AccessUserGroup;
-use Qiick\Access\Groups\UserGroupAssignmentRelation;
 use Spatie\Permission\PermissionRegistrar;
 
 /**
@@ -55,13 +54,11 @@ class UserGroup extends AccessUserGroup
             return $this->belongsToMany(User::class, 'user_group_user')->using(UserGroupUser::class)->withTimestamps();
         }
 
-        $member = $this->newRelatedInstance(User::class);
-        $users = (new UserGroupAssignmentRelation(
-            $member->newQuery(), $this, 'user_group_user', 'user_group_id', 'user_id', $this->getKeyName(), $member->getKeyName(), 'users',
-        ))->withMembershipDetails();
+        /** @var BelongsToMany<User, $this, covariant Pivot> $users */
+        $users = $this->members();
 
         return config()->boolean('access.resource_grants.enabled')
-            ? $users->withGuardedPivot()
+            ? $users
             : $users->using(UserGroupUser::class);
     }
 

@@ -1,9 +1,13 @@
 {
     "common": {
-        "selectedCount": "{{count}} selezionati",
+        "loadingTable": "Caricamento della tabella…",
+        "selectedCount_one": "{{count}} selezionato",
+        "selectedCount_many": "{{count}} selezionati",
+        "selectedCount_other": "{{count}} selezionati",
         "save": "Salva",
         "saved": "Salvato",
         "cancel": "Annulla",
+        "retry": "Riprova",
         "continue": "Continua",
         "back": "Indietro",
         "close": "Chiudi",
@@ -32,7 +36,9 @@
         "active": "Attivo",
         "name": "Nome",
         "pageRange": "{{from}}–{{to}} di {{total}}",
-        "perPageOption": "{{count}} / pagina",
+        "perPageOption_one": "{{count}} / pagina",
+        "perPageOption_many": "{{count}} / pagina",
+        "perPageOption_other": "{{count}} / pagina",
         "noResults": "Nessun risultato.",
         "copy": "Copia",
         "copied": "Copiato",
@@ -47,9 +53,11 @@
         "sort": "Ordina",
         "collapse": "Comprimi",
         "expand": "Espandi",
-        "pageOf": "Pagina {{page}} di {{total}}"
+        "pageOf": "Pagina {{page}} di {{total}}",
+        "examplePlaceholder": "es. {{example}}"
     },
     "picker": {
+        "placeholder": "Seleziona…",
         "search": "Cerca…",
         "noResults": "Nessun risultato.",
         "loading": "Caricamento…",
@@ -78,9 +86,13 @@
             "trashDescription": "Gli utenti eliminati compariranno qui finché non li ripristini o li rimuovi definitivamente."
         },
         "apiKeys": {
+            "effectiveAccess": {
+                "loading": "Verifica delle autorizzazioni della chiave…",
+                "unavailable": "Impossibile verificare le autorizzazioni di questa chiave."
+            },
             "title": "Nessuna API key ancora",
             "description": "Crea un'API key per consentire alle app esterne di accedere alla Public CMS API.",
-            "cta": "Crea API key"
+            "cta": "Crea chiave API"
         },
         "roleCollections": {
             "title": "Nessuna collection ancora",
@@ -127,12 +139,8 @@
             "newRole": "Nuovo ruolo"
         },
         "columns": {
-            "name": "Nome",
-            "permissions": "Permessi",
-            "actions": "Azioni"
+            "name": "Nome"
         },
-        "empty": "Nessun ruolo.",
-        "systemBadge": "Sistema",
         "deleteTitle": "Eliminare il ruolo “{{name}}”?",
         "deleteDescription": "L’operazione non può essere annullata.",
         "deleteFallback": "L'operazione non può essere annullata.",
@@ -149,8 +157,8 @@
             "create": "Crea",
             "adminPermissions": "Permessi di amministrazione",
             "createPrivateChats": "Crea chat private",
-            "filesAccess": "Accesso ai file",
-            "filesAccessDescription": "Permessi sui file della CMS API pubblica. <strong>Lettura</strong> copre i file pubblici; <strong>Lettura privati</strong> è necessario per file/cartelle contrassegnati come privati (e i relativi figli ereditati). Permesso assente = negato.",
+            "filesAccess": "Accesso ai file (CMS API pubblica)",
+            "filesAccessDescription": "Permessi sui file della CMS API pubblica. <strong>Lettura</strong> copre i file pubblici; <strong>Lettura privati</strong> è necessario per file/cartelle contrassegnati come privati (e i relativi figli ereditati). Permesso assente = negato. Queste impostazioni non valgono per il file manager dell’app: chi può aprirlo vede anche i file privati.",
             "resource": "Risorsa",
             "files": "File",
             "collectionAccess": "Accesso alle collection",
@@ -192,7 +200,7 @@
         "users": "Utenti",
         "groups": "Gruppi",
         "roles": "Ruoli",
-        "apiKeys": "API Keys",
+        "apiKeys": "Chiavi API",
         "permissions": "Permessi",
         "admin": "Admin",
         "assistant": "Assistente",
@@ -223,12 +231,20 @@
         "appearance": "Aspetto",
         "accessibility": "Accessibilità",
         "accessibilityOff": "Off",
-        "accessibilityOnCount": "{{count}} attive",
+        "accessibilityOnCount_one": "{{count}} attiva",
+        "accessibilityOnCount_many": "{{count}} attive",
+        "accessibilityOnCount_other": "{{count}} attive",
         "highContrast": "Alto contrasto",
         "reduceMotion": "Riduci movimento",
-        "logOut": "Esci"
+        "logOut": "Esci",
+        "reportBug": "Segnala un Bug",
+        "buildCommit": "Build {{id}}: apri il commit"
     },
     "a11y": {
+        "scrollableContent": "Contenuto scorrevole",
+        "opensInNewTab": "si apre in una nuova scheda",
+        "backTo": "Torna a",
+        "pageActions": "Azioni della pagina",
         "skipToContent": "Vai al contenuto",
         "mainNav": "Navigazione principale",
         "breadcrumb": "Percorso di navigazione",
@@ -244,8 +260,12 @@
         "toggleSidebar": "Attiva/disattiva barra laterale",
         "loading": "Caricamento",
         "notifications": "Notifiche",
-        "notificationsUnread": "Notifiche, {{count}} non lette",
-        "unreadCount": "{{count}} non lette",
+        "notificationsUnread_one": "Notifiche, {{count}} non letta",
+        "notificationsUnread_many": "Notifiche, {{count}} non lette",
+        "notificationsUnread_other": "Notifiche, {{count}} non lette",
+        "unreadCount_one": "{{count}} non letto",
+        "unreadCount_many": "{{count}} non letti",
+        "unreadCount_other": "{{count}} non letti",
         "moreActions": "Altre azioni",
         "configureColumns": "Configura colonne",
         "columnOptions": "Opzioni colonna {{label}}",
@@ -302,9 +322,29 @@
         "movedIntoGroup": "Spostato in {{group}}, posizione {{position}}",
         "movedOutOfGroup": "Spostato fuori dal gruppo, posizione {{position}}",
         "moveToPreviousColumn": "Sposta alla colonna precedente",
-        "moveToNextColumn": "Sposta alla colonna successiva"
+        "moveToNextColumn": "Sposta alla colonna successiva",
+        "openTableRow": "Premi Invio o Spazio per aprire questa riga.",
+        "fixHighlightedFields": "Correggi i campi evidenziati"
     },
     "auth": {
+        "ssoLink": {
+            "confirm": "Collega SSO"
+        },
+        "setup": {
+            "title": "Configura Externa",
+            "description": "Crea la prima organizzazione e il suo account proprietario.",
+            "checkingLink": "Verifica del link di configurazione…",
+            "getLink": "Sul server, esegui php artisan externa:setup-link e apri il link che stampa. Il link funziona una sola volta e scade dopo un’ora.",
+            "requiredHint": "I campi contrassegnati con * sono obbligatori.",
+            "organisationName": "Nome dell’organizzazione (facoltativo)",
+            "organisationNameHint": "Puoi modificarlo in seguito nelle impostazioni.",
+            "invalidLink": "Il link di configurazione non è valido o è scaduto.",
+            "submit": "Crea organizzazione e account proprietario",
+            "closedTitle": "Externa è già configurata",
+            "closedDescription": "Questa installazione ha già un proprietario. Accedi o apri la dashboard.",
+            "goToDashboard": "Torna alla dashboard",
+            "signIn": "Accedi"
+        },
         "login": {
             "title": "Accedi al tuo account",
             "description": "Inserisci email e password per accedere",
@@ -373,12 +413,35 @@
         }
     },
     "settings": {
+        "activityRetention": {
+            "title": "Conservazione del registro attività",
+            "description": "Per quanto tempo Externa conserva le voci del registro attività. La pulizia viene eseguita ogni giorno alle 03:00 UTC.",
+            "keepLatest": "Ultime voci conservate per registro",
+            "keepLatestHint": "Le voci più recenti di ogni registro restano anche oltre l'età massima. Quando superano sia quell'età sia {{days}} giorni, perdono per sempre l'indirizzo IP, lo user agent e l'identificativo di accesso, salvo un blocco legale o con AUDIT_KEEP_VISITOR_DETAILS=true. L'operazione non si può annullare. Inserisci 0 per applicare l'età massima a tutte le voci.",
+            "maximumAge": "Età massima (giorni)",
+            "maximumAgeHint": "Le voci più vecchie vengono eliminate. Almeno {{days}} giorni.",
+            "maximumEntries": "Numero massimo di voci",
+            "maximumEntriesHint": "Facoltativo. Oltre questo totale, la pulizia elimina le voci più vecchie che nessun'altra regola protegge. Lascia vuoto per nessun limite.",
+            "securityMinimum": "Minimo di sicurezza",
+            "securityMinimumText": "Le voci dei registri di sicurezza ({{logs}}) sono conservate per almeno {{days}} giorni, qualunque sia l'impostazione sopra.",
+            "legalHolds": "Blocchi legali",
+            "legalHoldsText": "Le voci soggette a un blocco legale restano fino alla fine del blocco. Le registrazioni delle cancellazioni di utenti non vengono mai eliminate.",
+            "lastPurge": "Ultima pulizia",
+            "lastPurgeNone": "Nessuna pulizia registrata.",
+            "lastPurgeSucceeded": "{{date}}. Voci eliminate: {{deleted}}.",
+            "lastPurgeFailed": "{{date}}. La pulizia non è riuscita. Controlla lo stato qui sotto e il log dell'applicazione.",
+            "lastPurgeRemaining": "La pulizia ha raggiunto il limite di una singola esecuzione. Continua con la prossima esecuzione giornaliera.",
+            "lastPurgeOverLimit": "Il registro supera ancora il numero massimo di voci, perché le voci rimaste sono protette.",
+            "readiness": "Stato",
+            "readinessChecking": "Verifica in corso…",
+            "readinessReady": "Pronto per la pulizia.",
+            "readinessFailed": "Non pronto. La pulizia non può essere eseguita finché non risolvi questo problema:"
+        },
         "layout": {
             "title": "Impostazioni",
-            "description": "Gestisci il profilo e le impostazioni dell'account",
+            "description": "Gestisci il tuo account e le impostazioni.",
             "navAria": "Impostazioni",
             "sectionAccount": "Account",
-            "sectionProject": "Progetto",
             "sectionAccess": "Accesso",
             "profile": "Profilo",
             "security": "Sicurezza",
@@ -398,7 +461,7 @@
             "integrations": "Integrazioni",
             "sidebar": "Barra laterale",
             "aiTools": "Strumenti AI in scrittura",
-            "pendingToolCalls": "Approvazioni strumenti AI",
+            "pendingToolCalls": "Approvazioni strumenti",
             "sectionAi": "AI",
             "aiToolsNav": "Strumenti in scrittura",
             "pendingToolCallsNav": "Approvazioni strumenti",
@@ -407,32 +470,29 @@
             "connectedApps": "App collegate"
         },
         "profile": {
-            "breadcrumb": "Impostazioni profilo",
-            "head": "Impostazioni profilo",
-            "title": "Informazioni profilo",
-            "description": "Aggiorna i dettagli del profilo e l'indirizzo email",
+            "downloadPersonalData": "Scarica i dati personali",
+            "breadcrumb": "Profilo",
+            "head": "Profilo",
+            "title": "Profilo",
+            "description": "Aggiorna nome, username, email, lingua e fuso orario",
+            "emailChangeWarning": "Cambiare email rimuove le passkey, la configurazione dell’app di autenticazione e i codici di recupero. Verifica il nuovo indirizzo prima di configurarli di nuovo.",
             "unverified": "Il tuo indirizzo email non è verificato.",
             "resend": "Clicca qui per reinviare l'email di verifica.",
-            "linkSent": "Un nuovo link di verifica è stato inviato al tuo indirizzo email."
+            "linkSent": "Un nuovo link di verifica è stato inviato al tuo indirizzo email.",
+            "personalAppearance": "Aspetto personale",
+            "personalAppearanceDescription": "Scegli la modalità colore per questo browser.",
+            "locale": "Lingua",
+            "timezone": "Fuso orario"
         },
         "apiKeys": {
             "description": "Bearer token per /api/v1. I permessi dipendono dal ruolo selezionato (usa Public per accesso equivalente all’anonimo).",
-            "create": "Crea API key",
-            "createTitle": "Crea API key",
-            "createDescription": "Assegna un nome, scegli ruolo e proprietario, poi restringi gli scope se serve.",
-            "secretBanner": "Copia questa chiave ora — non verrà mostrata di nuovo.",
+            "create": "Crea chiave API",
+            "createDescription": "Scegli il ruolo, il proprietario e i permessi della nuova chiave.",
             "collectionSlugs": "Allowlist collezioni (opzionale, slug separati da virgola)",
             "collectionSlugsHelp": "Lascia vuoto per consentire ogni collezione a cui il ruolo ha accesso. Gli scope restringono soltanto.",
             "owner": "Proprietario",
             "ownerHelp": "Il proprietario deve avere un indirizzo email verificato. La chiave non può superare i permessi del proprietario.",
             "ownerUnverified": "Email del proprietario non verificata",
-            "readOnly": "Sola lettura (blocca create, update e delete)",
-            "scopes": "Scope",
-            "filesScope": "Accesso file",
-            "filesScopeHelp": "none = niente Files API; read = solo lista/download; all = lettura+scrittura (soggetto a sola lettura e ruolo).",
-            "filesScopeNone": "Nessuno",
-            "filesScopeRead": "Lettura",
-            "filesScopeAll": "Tutto",
             "service": {
                 "imported": "Account di servizio importato",
                 "assignOrReissue": "Assegna un amministratore responsabile o riemetti la chiave a un proprietario umano.",
@@ -449,30 +509,25 @@
                 "proposedFilter": "Nuovo filtro per i valori proposti {{filter}}.",
                 "files": "File",
                 "review": "Esamina le modifiche",
-                "confirm": "Conferma la sostituzione"
+                "confirm": "Conferma la sostituzione",
+                "source": "Origine"
             },
-            "confirm": {
-                "revokeTitle": "Revocare la API key “{{name}}”?",
-                "revokeDescription": "Questa chiave smetterà di funzionare immediatamente.",
-                "revokeConfirm": "Revoca"
+            "noGrantableScopes": "Chiedi a un amministratore il permesso di concedere accesso ad almeno una risorsa.",
+            "ownerOption": "{{name}} ({{email}})",
+            "collectionAllowlist": "Collezioni consentite",
+            "resources": {
+                "collections": "Collezioni",
+                "files": "File",
+                "mcp": "MCP"
             },
-            "columns": {
-                "name": "Nome",
-                "prefix": "Prefisso",
-                "role": "Ruolo",
-                "status": "Stato",
-                "actions": "Azioni"
+            "resourceDescriptions": {
+                "collections": "Nessun accesso nega l’ambito Collections. Lettura elenca le collection, ne apre metadati e schema ed elenca o legge gli item. Scrittura include creazione, aggiornamento ed eliminazione degli item (anche in batch). Con scrittura MCP abilitata e i permessi rilevanti, può anche creare collection per una chiave senza allowlist di collection, configurare i campi e pubblicare item eleggibili, con approvazione umana dove configurata. L’accesso segue il ruolo della chiave, i permessi live del proprietario, le ACL delle collection e le restrizioni della credenziale.",
+                "files": "Nessun accesso nega le operazioni Files che richiedono questo ambito. Lettura include elenco, metadati, download e lettura delle varianti, con una ACL separata per i file privati. Scrittura aggiunge upload, modifica ed eliminazione. Può anche spostare o taggare file consentiti via MCP quando abilitato, con approvazione umana dove configurata. Restano validi il ruolo della chiave, i permessi live del proprietario e le ACL dei file."
             },
-            "status": {
-                "active": "Attiva",
-                "revoked": "Revocata"
-            },
-            "revoke": "Revoca chiave",
-            "secretValue": "Nuova chiave API",
-            "selectRole": "Seleziona ruolo",
-            "ipAllowlist": "Allowlist IP (opzionale, separati da virgola)",
-            "rateLimit": "Limite di richieste / minuto (opzionale)",
-            "expiresAt": "Scade il"
+            "legacyMcp": {
+                "badge": "Solo MCP (migrata)",
+                "help": "Mantenuta dalla 1.5: questa chiave raggiunge MCP ma non ha scope per collezioni o file. Per dare accesso, emetti una nuova chiave con gli scope necessari e revoca questa."
+            }
         },
         "notificationSounds": {
             "title": "Suoni di notifica",
@@ -484,8 +539,8 @@
             "test": "Prova suono"
         },
         "security": {
-            "breadcrumb": "Impostazioni sicurezza",
-            "head": "Impostazioni sicurezza",
+            "breadcrumb": "Sicurezza",
+            "head": "Sicurezza",
             "passwordTitle": "Aggiorna password",
             "passwordDescription": "Usa una password lunga e casuale per mantenere l'account al sicuro",
             "currentPassword": "Password attuale",
@@ -512,8 +567,9 @@
             "passkeysNeedHttps": "Le passkey richiedono HTTPS."
         },
         "project": {
-            "breadcrumb": "Impostazioni progetto",
-            "head": "Impostazioni progetto",
+            "organisationName": "Nome dell’organizzazione",
+            "breadcrumb": "Generale",
+            "head": "Generale",
             "generalTitle": "Generale",
             "generalDescription": "Identità del progetto e link di supporto",
             "name": "Nome progetto",
@@ -534,24 +590,25 @@
             "passwordPolicy": "Sicurezza password",
             "passwordPolicies": {
                 "weak": {
-                    "label": "Debole",
-                    "description": "Minimo 6 caratteri. Nessun requisito di maiuscole/minuscole, numeri o simboli."
+                    "label": "Debole"
                 },
                 "medium": {
-                    "label": "Media",
-                    "description": "Minimo 8 caratteri, con maiuscole e minuscole e almeno un numero."
+                    "label": "Media"
                 },
                 "strong": {
                     "label": "Forte",
-                    "description": "Minimo 12 caratteri, maiuscole/minuscole, lettere, numeri, simboli e non presente in breach note."
+                    "description": "Almeno 15 e al massimo 128 caratteri. Le passphrase lunghe sono benvenute; non serve mescolare tipi di carattere."
                 }
             },
+            "breachCheck": "Verifica le nuove password nelle violazioni note",
+            "breachCheckHint": "Invia i primi 5 caratteri dell'hash SHA-1 della password a Have I Been Pwned (k-anonimato); la password non lascia mai il server. Disattivato per impostazione predefinita.",
             "loginMaxAttempts": "Tentativi di login massimi al minuto",
             "twoFactorRequired": "Richiedi autenticazione a due fattori per tutti gli utenti",
             "twoFactorRequiredHint": "Se attiva, gli utenti devono abilitare la 2FA TOTP o registrare una passkey nella pagina Sicurezza prima di usare l'app.",
             "oidcTitle": "SSO / OIDC",
             "oidcDescription": "Accesso enterprise opzionale tramite un identity provider OpenID Connect conforme",
             "oidcEnabled": "Abilita login OIDC",
+            "oidcEnabledHint": "Se la disattivi, viene disconnesso chi ha effettuato l'accesso tramite SSO, forse anche tu.",
             "oidcIssuer": "URL issuer",
             "oidcIssuerHint": "Issuer di base (discovery su /.well-known/openid-configuration). Esempio: https://idp.example.com/realms/externa",
             "oidcClientId": "Client ID",
@@ -568,7 +625,7 @@
             "registrationEnabled": "Registrazione abilitata",
             "defaultUserRole": "Ruolo utente predefinito",
             "noRole": "Nessun ruolo predefinito",
-            "emailVerificationRequired": "Verifica email obbligatoria",
+            "registrationEmailVerification": "I nuovi utenti devono verificare il proprio indirizzo email prima di accedere a Externa.",
             "allowedDomains": "Domini email consentiti",
             "allowedDomainsHint": "Separati da virgola. Lascia vuoto per consentire qualsiasi dominio.",
             "publicApiTitle": "API pubblica",
@@ -655,7 +712,9 @@
             "webhookLastSuccess": "Ultima consegna riuscita",
             "webhookLastError": "Ultima consegna fallita",
             "webhookDeliveryNone": "Nessuna finora.",
-            "webhookDeliveryAttempts": "Tentativi: {{count}}",
+            "webhookDeliveryAttempts_one": "Tentativi: {{count}}",
+            "webhookDeliveryAttempts_many": "Tentativi: {{count}}",
+            "webhookDeliveryAttempts_other": "Tentativi: {{count}}",
             "webhookDeliveryWhen": "Quando",
             "webhookDeliveryOutcome": "Esito",
             "webhookOutcomeSuccess": "Consegnato",
@@ -703,13 +762,13 @@
                 "users": "Utenti",
                 "groups": "Gruppi",
                 "roles": "Ruoli",
-                "apiKeys": "API Keys",
+                "apiKeys": "Chiavi API",
                 "permissions": "Permessi",
                 "settings": "Impostazioni"
             },
             "localization": {
-                "breadcrumb": "Impostazioni di localizzazione",
-                "head": "Impostazioni di localizzazione",
+                "breadcrumb": "Localizzazione",
+                "head": "Localizzazione",
                 "title": "Lingua admin",
                 "description": "Lingua predefinita dell’interfaccia admin"
             },
@@ -718,31 +777,51 @@
                 "head": "Autenticazione e sicurezza"
             },
             "contentNav": {
-                "breadcrumb": "Impostazioni contenuti",
-                "head": "Impostazioni contenuti"
+                "breadcrumb": "Contenuti",
+                "head": "Contenuti"
             },
             "filesNav": {
                 "breadcrumb": "File e media",
                 "head": "File e media"
             },
             "apiNav": {
-                "breadcrumb": "Impostazioni API",
-                "head": "Impostazioni API"
+                "breadcrumb": "API",
+                "head": "API"
             },
             "integrationsNav": {
                 "breadcrumb": "Integrazioni",
                 "head": "Integrazioni"
             },
-            "deployHookNamePlaceholder": "Produzione",
+            "deployHookNamePlaceholder": "es. Produzione",
             "oidcAutoLink": "Collega utenti esistenti tramite email verificata",
             "oidcAutoLinkHint": "Se attivo, un accesso SSO con email verificata già presente in locale viene collegato a quell'account. Attivalo solo per un IdP attendibile in cui gli utenti non possono scegliere un'email arbitraria.",
             "oidcOnly": "Modalità solo SSO",
             "oidcOnlyHint": "Nasconde il form password. Un super-admin break-glass con secondo fattore può ancora accedere da /login?local=1 se l'IdP non è disponibile.",
-            "oidcBackchannelHint": "Registra questa URI di back-channel logout sull'IdP: {{url}}"
+            "oidcBackchannelHint": "Registra questa URI di back-channel logout sull'IdP: {{url}}",
+            "integrations": {
+                "mcpOAuth": {
+                    "title": "Client IA",
+                    "allow": "Consenti ai client IA di connettersi con OAuth",
+                    "description": "La disattivazione blocca le nuove connessioni e i token OAuth esistenti. I token non scaduti possono funzionare di nuovo dopo la riattivazione.",
+                    "issuerWarning": "OAuth non è disponibile. Imposta APP_URL su un URL HTTPS. HTTP è consentito solo su localhost, 127.0.0.1 e [::1].",
+                    "url": "URL MCP",
+                    "copy": "Copia URL MCP",
+                    "copyFailed": "Impossibile copiare l'URL MCP. Copia il testo selezionato con la tastiera.",
+                    "claude": "Claude.ai",
+                    "claudeInstructions": "In Personalizza → Connettori, aggiungi un connettore personalizzato. Incolla l’URL MCP, scegli OAuth e la registrazione automatica (DCR), quindi accedi.",
+                    "chatGpt": "ChatGPT",
+                    "chatGptInstructions": "In Plugin, scegli di aggiungere un server MCP personalizzato. Incolla l'URL MCP, seleziona OAuth e accedi.",
+                    "claudeCode": "Claude Code",
+                    "claudeCodeInstructions": "Esegui questo comando, poi apri /mcp in Claude Code e accedi."
+                },
+                "mcpClientsTitle": "Client MCP OAuth",
+                "mcpClientsDescription": "Gestisci le app che si registrano come client MCP OAuth su questa installazione.",
+                "mcpClientsLink": "Apri i client MCP OAuth"
+            }
         },
         "appearance": {
-            "breadcrumb": "Impostazioni aspetto",
-            "head": "Impostazioni aspetto",
+            "breadcrumb": "Aspetto",
+            "head": "Aspetto",
             "title": "Impostazioni aspetto",
             "description": "Aggiorna il branding del progetto e il tema predefinito",
             "brandingTitle": "Branding",
@@ -763,8 +842,8 @@
             "dark": "Scuro",
             "system": "Sistema",
             "sidebar": {
-                "breadcrumb": "Impostazioni barra laterale",
-                "head": "Impostazioni barra laterale"
+                "breadcrumb": "Barra laterale",
+                "head": "Barra laterale"
             },
             "themePresetTitle": "Preset tema",
             "themePresetDescription": "Scegli una palette integrata per l’admin. Un colore brand personalizzato ha comunque priorità sul primary.",
@@ -781,8 +860,8 @@
             "presetPreviewDark": "Scuro"
         },
         "performance": {
-            "breadcrumb": "Impostazioni performance",
-            "head": "Impostazioni performance",
+            "breadcrumb": "Performance",
+            "head": "Performance",
             "statusTitle": "Stato runtime",
             "statusDescription": "Vista in sola lettura della configurazione runtime",
             "cacheStore": "CACHE_STORE",
@@ -858,19 +937,19 @@
             "setupKey": "Chiave di configurazione"
         },
         "aiTools": {
-            "breadcrumb": "Strumenti AI in scrittura",
-            "head": "Strumenti AI in scrittura",
-            "title": "Strumenti AI in scrittura",
+            "breadcrumb": "Strumenti in scrittura",
+            "head": "Strumenti in scrittura",
+            "title": "Strumenti in scrittura",
             "description": "Scegli quali classi di strumenti AI in scrittura possono essere eseguite; per impostazione predefinita sono tutte consentite. Le azioni distruttive (eliminazioni, utenti, ruoli, gruppi) richiedono anche AI_TOOLS_DESTRUCTIVE_ENABLED=true e vengono approvate una chiamata alla volta.",
             "killSwitchLabel": "Kill switch env",
             "killSwitchOn": "abilitato (default)",
             "killSwitchOff": "disabilitato",
             "killSwitchHint": "Imposta AI_TOOLS_WRITE_ENABLED=false nell’ambiente per un assistente e un MCP in sola lettura.",
-            "ttlHint": "Le approvazioni MCP scadono dopo {{minutes}} minuti. Le voci di audit degli strumenti sono conservate per {{days}} giorni.",
+            "ttlHint": "Le approvazioni MCP scadono dopo {{minutes}} minuti. Le approvazioni concluse sono conservate per {{days}} giorni. Le voci degli strumenti seguono la conservazione del registro attività nelle impostazioni generali.",
             "save": "Salva",
             "models": {
                 "title": "Modelli",
-                "description": "I modelli usati da questa installazione, impostati nell'ambiente (config/ai.php). I modelli fuori dal catalogo, come LOCAL_AI_MODEL, restano consentiti e risultano non verificati. Esegui php artisan ai:models per lo stesso elenco.",
+                "description": "I modelli usati da questa installazione, impostati nell'ambiente (config/ai.php). I modelli fuori dal catalogo, come LOCAL_AI_MODEL, restano consentiti e risultano non verificati. Esegui php artisan externa:list-ai-models per lo stesso elenco.",
                 "catalogTitle": "Catalogo dei modelli",
                 "catalogDescription": "Modelli selezionati per provider. Preferisci un modello consigliato: i modelli piccoli possono riportare chiamate a strumenti mai eseguite.",
                 "deprecatedWarning": "Modello AI deprecato in uso: {{models}}. Passa a un modello consigliato.",
@@ -897,7 +976,55 @@
                     "deprecated": "Deprecato",
                     "unverified": "Non verificato"
                 }
+            },
+            "approvalsTitle": "Approvazioni strumenti",
+            "approvalsDescription": "Rivedi le chiamate agli strumenti AI in attesa di approvazione.",
+            "approvalsLink": "Apri le approvazioni"
+        },
+        "sessions": {
+            "browserOnPlatform": "{{browser}} su {{platform}}",
+            "columns": {
+                "browser": "Browser",
+                "ipAddress": "Indirizzo IP",
+                "lastActive": "Ultima attività"
+            },
+            "confirm": {
+                "description": "Il browser dovrà accedere di nuovo per usare il tuo account.",
+                "othersDescription": "Tutti i browser tranne questo dovranno accedere di nuovo. Anche gli accessi memorizzati smettono di funzionare.",
+                "othersTitle": "Uscire da tutti gli altri browser?",
+                "title": "Uscire da questo browser?"
+            },
+            "description": "Browser in cui il tuo account è connesso. Esci da quelli che non riconosci.",
+            "emptyDescription": "Solo questo browser è connesso, oppure il salvataggio delle sessioni non può elencare gli altri.",
+            "emptyTitle": "Nessuna altra sessione",
+            "signOut": "Esci",
+            "signOutOthers": "Esci da tutti gli altri browser",
+            "thisDevice": "Questo dispositivo"
+        },
+        "system": {
+            "description": "Stato di questa installazione: gli stessi controlli di /health/ready, più coda, sessione e cache.",
+            "status": {
+                "ok": "Pronta",
+                "fail": "Non pronta"
+            },
+            "version": "Versione {{version}}",
+            "columns": {
+                "check": "Controllo",
+                "result": "Esito"
+            },
+            "checks": {
+                "database": "Database",
+                "redis": "Redis",
+                "passport_keys": "Chiavi Passport",
+                "queue": "Connessione coda",
+                "session": "Driver di sessione",
+                "cache": "Store cache"
             }
+        },
+        "mail": {
+            "description": "Trasporto SMTP e mittente predefinito per la posta in uscita.",
+            "emptyTitle": "La posta si configura nell’ambiente",
+            "emptyDescription": "Imposta MAIL_MAILER, MAIL_HOST, MAIL_PORT, MAIL_USERNAME, MAIL_PASSWORD, MAIL_FROM_ADDRESS e MAIL_FROM_NAME nell’ambiente del server. Questa installazione usa il mailer {{mailer}} come {{fromName}} <{{fromAddress}}>."
         }
     },
     "collections": {
@@ -929,7 +1056,7 @@
             "approvalsRequiredHint": "Gli editor inviano le bozze in revisione. Pubblica resta bloccato finché un revisore non approva. Richiede versioning.",
             "previewUrl": "URL Live Preview",
             "previewUrlHint": "Template frontend con token: {{id}}, {{slug}}, {{collection}}, {{locale}}, {{version}}, {{token}}. Vuoto = default in Impostazioni progetto.",
-            "previewUrlPlaceholder": "https://example.com/preview/{{collection}}/{{id}}?version={{version}}&token={{token}}",
+            "previewUrlPlaceholder": "es. https://example.com/preview/{{collection}}/{{id}}?version={{version}}&token={{token}}",
             "revisionRetention": "Conservazione revisioni",
             "revisionRetentionHint": "Lascia vuoto per usare il default di progetto (Impostazioni → Progetto → Conservazione revisioni). Vuoto a entrambi i livelli conserva le revisioni per sempre. I limiti valgono sugli snapshot della cronologia (anche se Bozza/Pubblica è disattivato).",
             "revisionRetentionCount": "Revisioni massime",
@@ -938,8 +1065,9 @@
             "createDescription": "Crea una collection. Lo slug è generato dal nome, a meno che non lo modifichi.",
             "editDescription": "Aggiorna nome, descrizione, stato, icona e colore. L’impostazione singleton non si può cambiare dopo la creazione.",
             "cancel": "Annulla",
-            "save": "Salva",
-            "create": "Crea"
+            "save": "Salva collection",
+            "create": "Crea collection",
+            "requiredHint": "I campi contrassegnati con * sono obbligatori."
         },
         "list": {
             "name": "Nome",
@@ -985,7 +1113,9 @@
             "calendarViewList": "Elenco",
             "calendarEmptyDay": "Nessun elemento in questo giorno.",
             "calendarEmptyList": "Nessun elemento in questo intervallo.",
-            "calendarMore": "+{{count}} altri",
+            "calendarMore_one": "+{{count}} altro",
+            "calendarMore_many": "+{{count}} altri",
+            "calendarMore_other": "+{{count}} altri",
             "calendarLoadError": "Impossibile caricare gli elementi del calendario.",
             "calendarTruncated": "Mostro {{shown}} di {{total}} elementi in questo mese.",
             "activeItems": "Elementi attivi",
@@ -1067,6 +1197,7 @@
             "error": "Non è stato possibile generare la bozza AI."
         },
         "itemToolbar": {
+            "version": "Versione",
             "previewAs": "Anteprima come…",
             "livePreview": "Live Preview",
             "livePreviewUnsaved": "Anteprima live (non salvata, non viene creato nulla)",
@@ -1101,7 +1232,9 @@
             "revisionApplied": "Revisione applicata al modulo. Salva per mantenerla."
         },
         "itemPresence": {
-            "viewing": "{{count}} altro/i editor in visualizzazione",
+            "viewing_one": "{{count}} altro editor in visualizzazione",
+            "viewing_many": "{{count}} altri editor in visualizzazione",
+            "viewing_other": "{{count}} altri editor in visualizzazione",
             "degraded": "Realtime disattivato — presenza e avvisi live limitati.",
             "lockedBy": "{{name}} sta modificando (sola lettura per te).",
             "takeOver": "Riprendi la modifica",
@@ -1124,6 +1257,7 @@
             "failedBadge": "Pubblicazione fallita"
         },
         "itemChat": {
+            "deletedUser": "Utente eliminato",
             "title": "Chat",
             "notify": "Notificami i nuovi messaggi in questa collection",
             "empty": "Nessun messaggio ancora.",
@@ -1135,12 +1269,15 @@
             "uploading": "Caricamento…",
             "dropToAttach": "Rilascia per allegare",
             "addCaption": "Aggiungi una didascalia…",
-            "sendPhoto": "Invia foto",
-            "sendPhotos": "Invia {{count}} foto",
-            "sendMedia": "Invia media",
-            "sendMediaMany": "Invia {{count}} media",
-            "sendFile": "Invia file",
-            "sendFiles": "Invia {{count}} file",
+            "sendPhotos_one": "Invia foto",
+            "sendPhotos_many": "Invia {{count}} foto",
+            "sendPhotos_other": "Invia {{count}} foto",
+            "sendMedia_one": "Invia media",
+            "sendMedia_many": "Invia {{count}} media",
+            "sendMedia_other": "Invia {{count}} media",
+            "sendFiles_one": "Invia file",
+            "sendFiles_many": "Invia {{count}} file",
+            "sendFiles_other": "Invia {{count}} file",
             "mention": "Menziona",
             "emoji": "Emoji",
             "attach": "Allega file",
@@ -1152,7 +1289,9 @@
             "noFileFields": "Nessun campo immagine o file su questo item.",
             "typing": {
                 "one": "{{name}} sta scrivendo…",
-                "many": "{{name}} +{{count}} stanno scrivendo…"
+                "many_one": "{{name}} +{{count}} stanno scrivendo…",
+                "many_many": "{{name}} +{{count}} stanno scrivendo…",
+                "many_other": "{{name}} +{{count}} stanno scrivendo…"
             },
             "edit": "Modifica",
             "more": "Altro",
@@ -1194,9 +1333,15 @@
             "noFieldPacks": "Nessun pack di campi registrato.",
             "applying": "Applicazione…",
             "applyPack": "Applica pack",
-            "previewFields": "Anteprima — {{count}} campi",
-            "fieldsCount": "Campi — {{count}}",
-            "relationsSuffix": " + {{count}} relazione/i",
+            "previewFields_one": "Anteprima — {{count}} campo",
+            "previewFields_many": "Anteprima — {{count}} campi",
+            "previewFields_other": "Anteprima — {{count}} campi",
+            "fieldsCount_one": "Campi — {{count}}",
+            "fieldsCount_many": "Campi — {{count}}",
+            "fieldsCount_other": "Campi — {{count}}",
+            "relationsSuffix_one": " + {{count}} relazione",
+            "relationsSuffix_many": " + {{count}} relazioni",
+            "relationsSuffix_other": " + {{count}} relazioni",
             "collection": "Collection",
             "requires": "Richiede",
             "translatable": "Traducibile",
@@ -1304,6 +1449,7 @@
             "incompleteCoordinates": "Inserisci latitudine e longitudine, oppure svuota entrambe."
         },
         "fileField": {
+            "chooseFiles": "Scegli i file",
             "dragAndDrop": "Trascina e rilascia il file qui",
             "uploadFromComputer": "Carica dal computer",
             "chooseFromLibrary": "Scegli dalla libreria",
@@ -1416,14 +1562,6 @@
                 "label": "Costruttore (M2A)",
                 "description": "Contenuto flessibile da più collection correlate"
             },
-            "many_to_many": {
-                "label": "Molti a molti",
-                "description": "Collega questo elemento a molti elementi correlati (M2M)"
-            },
-            "one_to_many": {
-                "label": "Uno a molti",
-                "description": "Collega questo elemento a molti figli in un’altra collection (O2M)"
-            },
             "many_to_one": {
                 "label": "Molti a uno",
                 "description": "Collega questo elemento a un elemento correlato (M2O)"
@@ -1451,6 +1589,14 @@
             "group_tabs": {
                 "label": "Schede",
                 "description": "Figli visualizzati come schede"
+            },
+            "many_to_many": {
+                "label": "Molti a molti",
+                "description": "Collega questo elemento a molti elementi correlati (M2M)"
+            },
+            "one_to_many": {
+                "label": "Uno a molti",
+                "description": "Collega questo elemento a molti figli in un’altra collection (O2M)"
             }
         },
         "fieldTypeGroups": {
@@ -1467,11 +1613,16 @@
             "deleteDescription": "La collection verrà eliminata in modo soft e spostata nel cestino.",
             "forceDeleteTitle": "Eliminare definitivamente la collection “{{name}}”?",
             "forceDeleteDescription": "La collection verrà rimossa definitivamente. L’operazione non può essere annullata.",
-            "bulkDeleteTitle": "Eliminare {{count}} collection selezionate?",
+            "bulkDeleteTitle_one": "Eliminare {{count}} collection selezionata?",
+            "bulkDeleteTitle_many": "Eliminare {{count}} collection selezionate?",
+            "bulkDeleteTitle_other": "Eliminare {{count}} collection selezionate?",
             "bulkDeleteDescription": "Le collection selezionate verranno eliminate in modo soft e spostate nel cestino.",
-            "bulkForceDeleteTitle": "Eliminare definitivamente {{count}} collection selezionate?",
+            "bulkForceDeleteTitle_one": "Eliminare definitivamente {{count}} collection selezionata?",
+            "bulkForceDeleteTitle_many": "Eliminare definitivamente {{count}} collection selezionate?",
+            "bulkForceDeleteTitle_other": "Eliminare definitivamente {{count}} collection selezionate?",
             "bulkForceDeleteDescription": "Le collection selezionate verranno rimosse definitivamente. L’operazione non può essere annullata.",
-            "bulkForceDeleteTitleNamed": "Eliminare definitivamente la collection “{{name}}”?"
+            "bulkForceDeleteTitleNamed": "Eliminare definitivamente la collection “{{name}}”?",
+            "actionFailed": "Azione non riuscita"
         },
         "translatableLockedHintConvert": "Bloccato qui perché il campo ha già contenuti. Usa Cambia tipo / converti per migrare i valori in sicurezza (oppure crea un nuovo campo).",
         "convert": {
@@ -1733,8 +1884,9 @@
                 "collapseBlockType": "Comprimi tipo di blocco",
                 "blockN": "Blocco {{n}}",
                 "fieldCount_one": "{{count}} campo",
+                "fieldCount_many": "{{count}} campi",
                 "fieldCount_other": "{{count}} campi",
-                "labelPlaceholder": "Testo formattato",
+                "labelPlaceholder": "es. Testo formattato",
                 "i18n": "I18n",
                 "remove": "Rimuovi",
                 "conditions": "Condizioni (rispetto agli altri campi del blocco)",
@@ -1797,6 +1949,7 @@
                 "selectAll": "Seleziona tutte le differenze",
                 "deselectAll": "Deseleziona tutte le differenze",
                 "differences_one": "{{count}} differenza",
+                "differences_many": "{{count}} differenze",
                 "differences_other": "{{count}} differenze",
                 "previousRevision": "Revisione precedente",
                 "latest": "Più recente",
@@ -1834,6 +1987,7 @@
             "cell": {
                 "point": "Punto",
                 "points_one": "{{count}} punto",
+                "points_many": "{{count}} punti",
                 "points_other": "{{count}} punti"
             },
             "kanban": {
@@ -1846,7 +2000,7 @@
             "edit": "Modifica",
             "sort": "Ordina",
             "deleteCollection": "Elimina collection",
-            "singletonDescription": "<mono>{{slug}}</mono> · Collection singleton. Valori di questa voce. Definisci tipi e ordine dei campi in <link>Modifica campi</link>."
+            "singletonDescription": "<mono>{{slug}}</mono> · Collection singleton. Valori di questa voce. Definisci tipi e ordine dei campi in <fieldsLink>Modifica campi</fieldsLink>."
         },
         "editCollection": "Modifica collection"
     },
@@ -2067,7 +2221,9 @@
             "emptyItems": "Nessun item leggibile trovato.",
             "emptyFiles": "Nessun file trovato.",
             "emptyPrompts": "Nessun prompt salvato.",
-            "selectedCount": "{{count}} selezionati",
+            "selectedCount_one": "{{count}} selezionato",
+            "selectedCount_many": "{{count}} selezionati",
+            "selectedCount_other": "{{count}} selezionati",
             "cancel": "Annulla",
             "attachSelected": "Allega selezionati",
             "promptName": "Nome",
@@ -2088,7 +2244,9 @@
         "unableDeleteChat": "Impossibile eliminare la chat",
         "unableUpdatePin": "Impossibile aggiornare il pin",
         "unableLoadMoreChats": "Impossibile caricare altre chat",
-        "chatsDeleted": "{{count}} chat eliminate",
+        "chatsDeleted_one": "Chat eliminata",
+        "chatsDeleted_many": "{{count}} chat eliminate",
+        "chatsDeleted_other": "{{count}} chat eliminate",
         "unableDeleteSelectedChats": "Impossibile eliminare le chat selezionate",
         "noResponse": "Nessuna risposta dall’assistente",
         "responseError": "Errore durante la risposta",
@@ -2133,8 +2291,10 @@
                 "web_search": "Ho cercato sul web"
             },
             "steps_one": "Fatto in {{count}} passaggio",
+            "steps_many": "Fatto in {{count}} passaggi",
             "steps_other": "Fatto in {{count}} passaggi",
             "stepsRunning_one": "Al lavoro, {{count}} passaggio finora",
+            "stepsRunning_many": "Al lavoro, {{count}} passaggi finora",
             "stepsRunning_other": "Al lavoro, {{count}} passaggi finora"
         },
         "approval": {
@@ -2207,15 +2367,18 @@
         "selectConversation": "Seleziona {{title}}",
         "bulkDeleteTitle": "Eliminare le chat selezionate?",
         "bulkDeleteDescription_one": "Stai per eliminare {{count}} chat. L’azione non si può annullare.",
+        "bulkDeleteDescription_many": "Stai per eliminare {{count}} chat. L’azione non si può annullare.",
         "bulkDeleteDescription_other": "Stai per eliminare {{count}} chat. L’azione non si può annullare.",
         "reasoning": {
             "thinking": "Sto ragionando…",
             "thoughtFewSeconds": "Ha ragionato per qualche secondo",
             "thoughtFor_one": "Ha ragionato per {{count}} secondo",
+            "thoughtFor_many": "Ha ragionato per {{count}} secondi",
             "thoughtFor_other": "Ha ragionato per {{count}} secondi"
         },
         "sources": {
             "used_one": "{{count}} fonte usata",
+            "used_many": "{{count}} fonti usate",
             "used_other": "{{count}} fonti usate"
         },
         "usage": {
@@ -2301,12 +2464,12 @@
                 "force_delete": "Eliminazione definitiva di un file",
                 "list": "Elenco dei file",
                 "move": "Spostamento di un file",
-                "move_many": "Spostamento di più file",
                 "rename": "Rinomina di un file",
                 "restore": "Ripristino di un file",
                 "save_attachment": "Salvataggio dell’allegato in File",
                 "search": "Ricerca tra i file",
-                "tag": "Assegnazione di tag a un file"
+                "tag": "Assegnazione di tag a un file",
+                "move_many": "Spostamento di più file"
             },
             "ManageGroups": {
                 "create": "Creazione di un gruppo",
@@ -2437,7 +2600,8 @@
         "healthHorizonDesc": "Stato code in tempo reale da metriche Horizon Redis.",
         "healthHorizonUnavailable": "Metriche Horizon non disponibili",
         "healthHorizonEmpty": "Horizon non sta riportando — avvia horizon con code Redis.",
-        "healthHorizonStatus": "Stato",
+        "healthServicesTitle": "Servizi",
+        "healthNotSet": "Non impostato",
         "healthHorizonRunning": "In esecuzione",
         "healthHorizonStopped": "Fermo",
         "healthHorizonPending": "In attesa",
@@ -2451,13 +2615,17 @@
         "healthWorkloadLength": "Lunghezza",
         "healthWorkloadWait": "Attesa",
         "healthWorkloadProcesses": "Proc",
-        "statFilesHeadline": "Cartelle: {{count}}",
+        "statFilesHeadline_one": "Cartelle: {{count}}",
+        "statFilesHeadline_many": "Cartelle: {{count}}",
+        "statFilesHeadline_other": "Cartelle: {{count}}",
         "statSizeContext": "Tutti i file, su ogni disco",
         "statUploadsInProgress": "Upload in corso",
         "statInProgressContext": "Upload a blocchi non ancora completati",
         "statStaleUploads": "Upload stagnanti",
         "statStaleContext": "Scaduti prima di finire",
-        "statFailedJobsHeadline": "Job falliti: {{count}}",
+        "statFailedJobsHeadline_one": "Job falliti: {{count}}",
+        "statFailedJobsHeadline_many": "Job falliti: {{count}}",
+        "statFailedJobsHeadline_other": "Job falliti: {{count}}",
         "healthWorkloadWaitSeconds": "{{seconds}}s",
         "chartDataSummary": "Dati del grafico",
         "chartCategory": "Categoria",
@@ -2466,8 +2634,8 @@
     },
     "realtime": {
         "connected": "Realtime connesso",
-        "connecting": "Connessione…",
-        "disabled": "Realtime off",
+        "connecting": "Realtime in connessione",
+        "disabled": "Realtime disattivato",
         "offline": "Realtime offline"
     },
     "chatHub": {
@@ -2493,10 +2661,14 @@
         "emptyItems": "Nessun item.",
         "loadMore": "Carica altri",
         "loading": "Caricamento…",
-        "selectedCount": "{{count}} selezionati",
+        "selectedCount_one": "{{count}} selezionato",
+        "selectedCount_many": "{{count}} selezionati",
+        "selectedCount_other": "{{count}} selezionati",
         "noCreatePrivate": "Non puoi avviare chat private.",
         "photo": "Foto",
-        "unreadCount": "{{count}} non lette",
+        "unreadCount_one": "{{count}} non letto",
+        "unreadCount_many": "{{count}} non letti",
+        "unreadCount_other": "{{count}} non letti",
         "addPeople": "Aggiungi persone",
         "addPeopleConfirm": "Aggiungi",
         "archiveChat": "Archivia",
@@ -2523,10 +2695,30 @@
             "description": "L’interfaccia ha incontrato un errore imprevisto. Puoi provare a ricaricare la pagina.",
             "tryAgain": "Riprova",
             "reload": "Ricarica la pagina"
-        }
+        },
+        "403": {
+            "title": "Accesso negato",
+            "description": "Non hai i permessi per visualizzare questa pagina."
+        },
+        "404": {
+            "title": "Pagina non trovata",
+            "description": "Questa pagina potrebbe essere stata spostata o rimossa."
+        },
+        "500": {
+            "title": "Si è verificato un problema",
+            "description": "Il server non ha potuto completare la richiesta."
+        },
+        "503": {
+            "title": "Servizio non disponibile",
+            "description": "Il servizio tornerà disponibile a breve."
+        },
+        "dashboard": "Torna alla dashboard",
+        "signIn": "Accedi",
+        "requestId": "ID richiesta: {{id}}"
     },
     "filterBar": {
         "activeCount_one": "{{count}} filtro attivo",
+        "activeCount_many": "{{count}} filtri attivi",
         "activeCount_other": "{{count}} filtri attivi",
         "activeFilters": "Filtri attivi",
         "apply": "Applica",
@@ -2554,7 +2746,10 @@
         "selected": "Selezionato",
         "sheetDescription": "Scegli un campo, poi i suoi valori. Le modifiche si applicano subito.",
         "timeRange": "Periodo",
-        "to": "A"
+        "to": "A",
+        "selectedValues_one": "{{count}} selezionato",
+        "selectedValues_many": "{{count}} selezionati",
+        "selectedValues_other": "{{count}} selezionati"
     },
     "unsavedChanges": {
         "title": "Modifiche non salvate",
@@ -2568,6 +2763,8 @@
         "uploadLeave": "Esci comunque"
     },
     "activityLog": {
+        "unknownEvent": "Evento sconosciuto",
+        "exportFailed": "Esportazione del registro attività non riuscita",
         "title": "Activity Log",
         "searchPlaceholder": "Cerca descrizione o soggetto…",
         "allUsers": "Tutti gli utenti",
@@ -2585,6 +2782,7 @@
         "collapse": "Comprimi modifiche",
         "logName": "Nome log",
         "columns": {
+            "details": "Dettagli",
             "date": "Data",
             "user": "Utente",
             "action": "Azione",
@@ -2605,6 +2803,7 @@
             "ai_tool": "Tool AI",
             "ai_mutation": "Mutazione AI",
             "settings_updated": "Impostazioni aggiornate",
+            "activity_purged": "Registro attività ripulito",
             "chat_message": "Messaggio chat",
             "chat_message_deleted": "Messaggio chat eliminato",
             "chat_message_edited": "Messaggio chat modificato",
@@ -2619,7 +2818,65 @@
             "collection_permissions_synced": "Permessi collection sincronizzati",
             "file_permissions_synced": "Permessi file sincronizzati",
             "oauth_authorized": "Client MCP autorizzato",
-            "oauth_revoked": "Accesso del client MCP revocato"
+            "oauth_revoked": "Accesso del client MCP revocato",
+            "access_assignment_archived": "Assegnazione di accesso archiviata",
+            "access_assignment_restored": "Assegnazione di accesso ripristinata",
+            "access_group_split": "Gruppo di accesso suddiviso",
+            "activity_exported": "Registro attività esportato",
+            "second_factors_reset": "Secondi fattori reimpostati",
+            "ai_sync_source_repaired": "Origine di sincronizzazione IA riparata",
+            "ai_tool_arguments_scrubbed": "Argomenti degli strumenti IA ripuliti",
+            "anonymised": "Attività anonimizzata",
+            "api_key_revoked": "Chiave API revocata",
+            "api_key_service_owner_imported": "Chiave API importata con un servizio come titolare",
+            "api_key_service_principal_replaced": "Identità di servizio della chiave API sostituita",
+            "api_key_spatie_fallback_imported": "Accesso precedente della chiave API importato",
+            "api_key_spatie_fallback_revoked": "Accesso precedente della chiave API revocato",
+            "api_key_unverified_owner_imported": "Chiave API importata con titolare non verificato",
+            "legacy_mcp_only_marked": "Chiave API precedente contrassegnata come solo MCP",
+            "begin": {
+                "authenticator_locked": "Conferma dell’identità non avviata perché l’autenticatore è bloccato",
+                "caller_denied": "Richiesta di avvio della conferma dell’identità negata",
+                "context_denied": "Conferma dell’identità bloccata per questa azione",
+                "method_unavailable": "Metodo di conferma dell’identità non disponibile",
+                "succeeded": "Conferma dell’identità avviata",
+                "throttled": "Troppi tentativi di avviare la conferma dell’identità",
+                "validation_failed": "Conferma dell’identità non avviata perché la richiesta non era valida"
+            },
+            "deploy_triggered": "Distribuzione avviata",
+            "email_ownership_verified_by_operator": "Titolarità dell’indirizzo email verificata da un operatore",
+            "erasure_completed": "Utente cancellato",
+            "identity_confirmation_session_ended": "Sessione del browser terminata durante la conferma dell’identità",
+            "mcp_oauth_disabled": "Connessioni OAuth MCP disattivate",
+            "mcp_oauth_enabled": "Connessioni OAuth MCP attivate",
+            "oauth_client_blocked": "Client OAuth bloccato",
+            "oauth_redirect_host_blocked": "Host di reindirizzamento OAuth bloccato",
+            "oauth_redirect_host_unblocked": "Host di reindirizzamento OAuth sbloccato",
+            "protected": {
+                "caller_denied": "Azione protetta negata per questo richiedente",
+                "proof_denied": "Azione protetta negata perché la conferma non era valida"
+            },
+            "public_api_cache_flushed": "Cache dell’API pubblica svuotata",
+            "resource_grant_imported": "Autorizzazione di accesso alla risorsa importata",
+            "resource_grant_rebound": "Autorizzazione di accesso alla risorsa riassegnata",
+            "revoked": "Chiave API revocata",
+            "rotated": "Chiave API sostituita",
+            "sign_in": {
+                "otp_replay": "Codice di accesso già usato rifiutato"
+            },
+            "verify": {
+                "authenticator_locked": "Conferma dell’identità bloccata perché l’autenticatore è bloccato",
+                "caller_denied": "Richiesta di conferma dell’identità negata",
+                "context_denied": "Conferma dell’identità negata per questa azione",
+                "expired": "Conferma dell’identità scaduta",
+                "otp_replay": "Codice di conferma dell’identità già usato rifiutato",
+                "replay_or_expiry": "Conferma dell’identità rifiutata perché già usata o scaduta",
+                "session_terminated": "Sessione terminata dopo la conferma dell’identità",
+                "succeeded": "Identità confermata",
+                "throttled": "Troppi tentativi di confermare l’identità",
+                "validation_failed": "Conferma dell’identità non riuscita"
+            },
+            "webhook_token_rotated": "Token del webhook sostituito"
         },
         "logs": {
             "default": "Applicazione",
@@ -2669,12 +2926,22 @@
             "sortDesc": "Ordine decrescente",
             "activeFiles": "File attivi",
             "trash": "Cestino",
-            "selectedCount": "{{count}} selezionati",
+            "selectedCount_one": "{{count}} selezionato",
+            "selectedCount_many": "{{count}} selezionati",
+            "selectedCount_other": "{{count}} selezionati",
             "clearSelection": "Deseleziona",
             "emptyTrash": "Svuota cestino",
-            "emptyTrashTitle": "Svuotare il cestino?",
-            "emptyTrashDescription": "Tutti gli elementi nel cestino, compresi i file salvati, verranno eliminati definitivamente. L’operazione non si può annullare. Avviene in background e riceverai una notifica al termine.",
-            "uploadOptions": "Altre opzioni di caricamento"
+            "emptyTrashTitle_one": "Svuotare il cestino ({{count}} elemento)?",
+            "emptyTrashTitle_many": "Svuotare il cestino ({{count}} elementi)?",
+            "emptyTrashTitle_other": "Svuotare il cestino ({{count}} elementi)?",
+            "emptyTrashDescription_one": "{{count}} elemento nel cestino, compresi i file salvati, verrà eliminato definitivamente. L’operazione non si può annullare. Avviene in background e riceverai una notifica al termine.",
+            "emptyTrashDescription_many": "{{count}} elementi nel cestino, compresi i file salvati, verranno eliminati definitivamente. L’operazione non si può annullare. Avviene in background e riceverai una notifica al termine.",
+            "emptyTrashDescription_other": "{{count}} elementi nel cestino, compresi i file salvati, verranno eliminati definitivamente. L’operazione non si può annullare. Avviene in background e riceverai una notifica al termine.",
+            "uploadOptions": "Altre opzioni di caricamento",
+            "emptyTrashPhrase_one": "svuota {{count}} dal cestino",
+            "emptyTrashPhrase_many": "svuota {{count}} dal cestino",
+            "emptyTrashPhrase_other": "svuota {{count}} dal cestino",
+            "emptyTrashCountUnavailable": "Impossibile aggiornare il conteggio del cestino. Annulla o riprova."
         },
         "sort": {
             "name": "Nome",
@@ -2707,16 +2974,22 @@
             "moving": "Spostamento…"
         },
         "delete": {
-            "titleOne": "Eliminare questo file?",
-            "titleMany": "Eliminare {{count}} file selezionati?",
-            "titleForceOne": "Eliminare questo file definitivamente?",
-            "titleForceMany": "Eliminare definitivamente {{count}} file selezionati?",
-            "descOne": "Questo file verrà spostato nel cestino.",
-            "descMany": "I file selezionati verranno spostati nel cestino.",
-            "descForceOne": "Questo file verrà rimosso definitivamente. L'operazione non può essere annullata.",
-            "descForceMany": "I file selezionati verranno rimossi definitivamente. L'operazione non può essere annullata.",
+            "title_one": "Eliminare questo file?",
+            "title_many": "Eliminare {{count}} file selezionati?",
+            "title_other": "Eliminare {{count}} file selezionati?",
+            "titleForce_one": "Eliminare questo file definitivamente?",
+            "titleForce_many": "Eliminare definitivamente {{count}} file selezionati?",
+            "titleForce_other": "Eliminare definitivamente {{count}} file selezionati?",
+            "desc_one": "Questo file verrà spostato nel cestino.",
+            "desc_many": "I file selezionati verranno spostati nel cestino.",
+            "desc_other": "I file selezionati verranno spostati nel cestino.",
+            "descForce_one": "Questo file verrà rimosso definitivamente. L'operazione non può essere annullata.",
+            "descForce_many": "I file selezionati verranno rimossi definitivamente. L'operazione non può essere annullata.",
+            "descForce_other": "I file selezionati verranno rimossi definitivamente. L'operazione non può essere annullata.",
             "scanningRefs": "Scansione riferimenti elementi…",
-            "referencedBy": "Referenziato da {{count}} elemento/i di collection — apri il pannello dettagli per i link. Puoi comunque eliminare.",
+            "referencedBy_one": "Referenziato da {{count}} elemento di collection — apri il pannello dettagli per i link. Puoi comunque eliminare.",
+            "referencedBy_many": "Referenziato da {{count}} elementi di collection — apri il pannello dettagli per i link. Puoi comunque eliminare.",
+            "referencedBy_other": "Referenziato da {{count}} elementi di collection — apri il pannello dettagli per i link. Puoi comunque eliminare.",
             "confirmAnyway": "Elimina comunque",
             "confirmPermanent": "Elimina definitivamente",
             "confirmPermanentAnyway": "Elimina definitivamente comunque"
@@ -2733,7 +3006,7 @@
             "public": "Pubblico",
             "private": "Privato",
             "folderVisibilityHint": "Le cartelle private fanno ereditare l'accesso privato ai figli, salvo override.",
-            "fileVisibilityHint": "Effettivo: {{access}}. L'API CMS pubblica nasconde i file privati senza Read private.",
+            "fileVisibilityHint": "Effettivo: {{access}}. L'API CMS pubblica nasconde i file privati senza Lettura privati. Il file manager li mostra a chiunque possa aprirlo.",
             "titleLabel": "Titolo",
             "descriptionLabel": "Descrizione",
             "tagsLabel": "Tag",
@@ -2744,9 +3017,12 @@
             "whereUsed": "Dove è usato",
             "scanningCollections": "Scansione collection…",
             "notReferenced": "Non referenziato da alcun elemento di collection.",
-            "referenceCount": "{{count}} riferimento",
-            "referenceCountPlural": "{{count}} riferimenti",
-            "moreRefs": "+{{count}} altri",
+            "referenceCount_one": "{{count}} riferimento",
+            "referenceCount_many": "{{count}} riferimenti",
+            "referenceCount_other": "{{count}} riferimenti",
+            "moreRefs_one": "+{{count}} altro",
+            "moreRefs_many": "+{{count}} altri",
+            "moreRefs_other": "+{{count}} altri",
             "fileNaming": "Nome file",
             "diskName": "Nome su disco",
             "downloadName": "Nome download",
@@ -2770,7 +3046,6 @@
             "placeholder": "Digita un tag e premi Invio",
             "exactMatch": "Corrispondenza esatta — verrà riusato il tag “{{name}}”",
             "existing": "Tag esistenti",
-            "moreTags": "{{count}} altri tag",
             "create": "Crea “{{name}}”",
             "remove": "Rimuovi tag {{name}}"
         },
@@ -2787,12 +3062,17 @@
             "failed": "Caricamento non riuscito",
             "complete": "Completato",
             "batchProgress": "{{percent}}% · {{uploaded}}/{{total}} file",
-            "uploading": "{{count}} in caricamento",
+            "uploading_one": "{{count}} in caricamento",
+            "uploading_many": "{{count}} in caricamento",
+            "uploading_other": "{{count}} in caricamento",
             "uploadingWithCompleted": "{{active}} in caricamento · {{completed}} completati",
             "completedWithFailed": "{{completed}} completati · {{failed}} non riusciti",
-            "failedCount": "{{count}} non riusciti",
-            "oneComplete": "1 caricamento completato",
-            "manyComplete": "{{count}} caricamenti completati",
+            "failedCount_one": "{{count}} non riuscito",
+            "failedCount_many": "{{count}} non riusciti",
+            "failedCount_other": "{{count}} non riusciti",
+            "completeCount_one": "1 caricamento completato",
+            "completeCount_many": "{{count}} caricamenti completati",
+            "completeCount_other": "{{count}} caricamenti completati",
             "minimize": "Riduci pannello caricamenti",
             "expand": "Espandi pannello caricamenti",
             "close": "Chiudi pannello caricamenti"
@@ -2822,6 +3102,7 @@
             "privateTitle": "Privato — richiede Read private sui ruoli API",
             "moreActions": "Altre azioni per {{name}}",
             "tagsMenu_one": "{{count}} tag su {{name}}",
+            "tagsMenu_many": "{{count}} tag su {{name}}",
             "tagsMenu_other": "{{count}} tag su {{name}}"
         },
         "picker": {
@@ -2830,7 +3111,9 @@
             "description": "Sfoglia le cartelle o carica un nuovo file",
             "empty": "Nessun file in questa cartella",
             "chooseFiles": "Scegli i file",
-            "chooseCount": "Scegli {{count}}"
+            "chooseCount_one": "Scegli {{count}}",
+            "chooseCount_many": "Scegli {{count}}",
+            "chooseCount_other": "Scegli {{count}}"
         },
         "dropzone": {
             "dropToUpload": "Rilascia qui i file per caricarli",
@@ -2849,16 +3132,25 @@
         "deleteMessageTitle": "Eliminare questo messaggio?",
         "deleteMessageDescription": "Il messaggio verrà rimosso dalla chat per tutti.",
         "deleteDirectChatTitle": "Eliminare questa chat?",
-        "deleteDirectChatDescription": "La chat verrà rimossa dalle tue chat."
+        "deleteDirectChatDescription": "La chat verrà rimossa dalle tue chat.",
+        "bulkForcePhrase_one": "elimina definitivamente {{count}}",
+        "bulkForcePhrase_many": "elimina definitivamente {{count}}",
+        "bulkForcePhrase_other": "elimina definitivamente {{count}}",
+        "actionFailed": "Azione non riuscita"
     },
     "itemConfirm": {
+        "actionFailed": "Azione non riuscita",
         "deleteTitle": "Eliminare l’item “{{name}}”?",
         "deleteDescription": "L’item verrà eliminato in modo soft e rimosso dall’elenco attivo.",
         "forceDeleteTitle": "Eliminare definitivamente l’item “{{name}}”?",
         "forceDeleteDescription": "L’item verrà rimosso definitivamente. L’operazione non può essere annullata.",
-        "bulkDeleteTitle": "Eliminare {{count}} item selezionati?",
+        "bulkDeleteTitle_one": "Eliminare {{count}} item selezionato?",
+        "bulkDeleteTitle_many": "Eliminare {{count}} item selezionati?",
+        "bulkDeleteTitle_other": "Eliminare {{count}} item selezionati?",
         "bulkDeleteDescription": "Gli item selezionati verranno eliminati in modo soft e rimossi dall’elenco attivo.",
-        "bulkForceDeleteTitle": "Eliminare definitivamente {{count}} item selezionati?",
+        "bulkForceDeleteTitle_one": "Eliminare definitivamente {{count}} item selezionato?",
+        "bulkForceDeleteTitle_many": "Eliminare definitivamente {{count}} item selezionati?",
+        "bulkForceDeleteTitle_other": "Eliminare definitivamente {{count}} item selezionati?",
         "bulkForceDeleteDescription": "Gli item selezionati verranno rimossi definitivamente. L’operazione non può essere annullata.",
         "rejectDraftTitle": "Rifiutare la bozza di “{{name}}”?",
         "publishDraftTitle": "Pubblicare la bozza di “{{name}}”?",
@@ -2876,10 +3168,15 @@
     },
     "users": {
         "confirm": {
-            "bulkDeleteTitle": "Eliminare {{count}} utenti selezionati?",
+            "bulkDeleteTitle_one": "Eliminare {{count}} utente selezionato?",
+            "bulkDeleteTitle_many": "Eliminare {{count}} utenti selezionati?",
+            "bulkDeleteTitle_other": "Eliminare {{count}} utenti selezionati?",
             "bulkDeleteDescription": "Gli utenti selezionati verranno eliminati in modo soft.",
-            "bulkForceDeleteTitle": "Eliminare definitivamente {{count}} utenti selezionati?",
-            "bulkForceDeleteDescription": "Gli utenti selezionati verranno rimossi definitivamente. L’operazione non può essere annullata."
+            "bulkForceDeleteTitle_one": "Eliminare definitivamente {{count}} utente selezionato?",
+            "bulkForceDeleteTitle_many": "Eliminare definitivamente {{count}} utenti selezionati?",
+            "bulkForceDeleteTitle_other": "Eliminare definitivamente {{count}} utenti selezionati?",
+            "bulkForceDeleteDescription": "Gli utenti selezionati verranno rimossi definitivamente. L’operazione non può essere annullata.",
+            "actionFailed": "Azione non riuscita"
         },
         "title": "Utenti",
         "newUser": "Nuovo utente",
@@ -2912,20 +3209,27 @@
             "emailHint": "Usa un indirizzo email valido, ad esempio",
             "username": "Nome utente",
             "newPasswordOptional": "Nuova password (facoltativa)",
+            "ownPasswordHint": "Cambia la tua password in Impostazioni → Sicurezza.",
             "selectAtLeastOneRole": "Seleziona almeno un ruolo",
             "selectRoles": "Seleziona ruoli…",
             "groupsHint": "I ruoli dei gruppi si sommano ai ruoli diretti per i permessi di amministrazione e l’accesso a collezioni/file.",
-            "create": "Crea"
+            "create": "Crea utente",
+            "save": "Salva utente"
         }
     },
     "groups": {
         "confirm": {
-            "bulkDeleteTitle": "Eliminare {{count}} gruppi selezionati?",
+            "bulkDeleteTitle_one": "Eliminare {{count}} gruppo selezionato?",
+            "bulkDeleteTitle_many": "Eliminare {{count}} gruppi selezionati?",
+            "bulkDeleteTitle_other": "Eliminare {{count}} gruppi selezionati?",
             "bulkDeleteDescription": "I gruppi selezionati verranno eliminati in modo soft.",
-            "bulkForceDeleteTitle": "Eliminare definitivamente {{count}} gruppi selezionati?",
+            "bulkForceDeleteTitle_one": "Eliminare definitivamente {{count}} gruppo selezionato?",
+            "bulkForceDeleteTitle_many": "Eliminare definitivamente {{count}} gruppi selezionati?",
+            "bulkForceDeleteTitle_other": "Eliminare definitivamente {{count}} gruppi selezionati?",
             "bulkForceDeleteDescription": "I gruppi selezionati verranno rimossi definitivamente. L’operazione non può essere annullata.",
             "forceDeleteTitle": "Eliminare definitivamente il gruppo “{{name}}”?",
-            "forceDeleteDescription": "Il gruppo verrà rimosso definitivamente. L’operazione non può essere annullata."
+            "forceDeleteDescription": "Il gruppo verrà rimosso definitivamente. L’operazione non può essere annullata.",
+            "actionFailed": "Azione non riuscita"
         },
         "title": "Gruppi",
         "newGroup": "Nuovo gruppo",
@@ -2942,18 +3246,22 @@
         },
         "empty": "Ancora nessun gruppo.",
         "membersCount_one": "{{count}} membro",
+        "membersCount_many": "{{count}} membri",
         "membersCount_other": "{{count}} membri",
         "form": {
             "editTitle": "Modifica gruppo",
             "description": "Associa ruoli Spatie a questo gruppo affinché i membri ereditino i permessi di amministrazione e le ACL di collezioni/file legate a quei ruoli. Per gruppi numerosi preferisci i gruppi invece di assegnare i ruoli utente per utente.",
             "descriptionLabel": "Descrizione",
+            "membersFailed": "Impossibile caricare i membri. Il salvataggio li lascia invariati.",
             "rolesHint": "I membri ereditano i permessi Spatie e le matrici di accesso a collezioni/file di questi ruoli.",
             "users": "Utenti",
-            "create": "Crea"
+            "create": "Crea gruppo",
+            "save": "Salva gruppo",
+            "requiredHint": "I campi contrassegnati con * sono obbligatori."
         }
     },
     "pendingToolCalls": {
-        "head": "Approvazioni strumenti AI",
+        "head": "Approvazioni strumenti",
         "description": "Chiamate MCP in attesa di un utente con il permesso corrispondente.",
         "colTool": "Strumento",
         "colArgs": "Argomenti",
@@ -3015,14 +3323,23 @@
         "description": "I permessi sono definiti in <code>PermissionEnum</code> e sincronizzati nel database. Assegnali ai ruoli dalla pagina di modifica del ruolo."
     },
     "passwordInput": {
+        "show": "Mostra password",
+        "hide": "Nascondi password",
+        "generate": "Genera una password casuale",
         "strength": "Robustezza della password",
-        "meetsPolicy": "Rispetta la policy password del progetto.",
-        "keepGoing": "Continua per rispettare la policy password del progetto.",
-        "generate": "Genera una password sicura"
+        "levels": {
+            "weak": "Debole",
+            "medium": "Media",
+            "strong": "Forte"
+        },
+        "meetsPolicy": "Rispetta la policy delle password.",
+        "belowPolicy": "Continua per rispettare la policy delle password."
     },
     "jobs": {
         "title": "Job",
-        "pendingCount": "In coda: {{count}}",
+        "pendingCount_one": "In coda: {{count}}",
+        "pendingCount_many": "In coda: {{count}}",
+        "pendingCount_other": "In coda: {{count}}",
         "pendingTitle": "In attesa (campione)",
         "failedTitle": "Job falliti",
         "pendingEmpty": "Nessun job in attesa.",
@@ -3121,7 +3438,9 @@
             "unused": "Non usato"
         },
         "bulkBlock": "Blocca selezionati",
-        "pruneUnused": "Elimina client inutilizzati"
+        "pruneUnused": "Elimina client inutilizzati",
+        "disabledTitle": "OAuth MCP è disattivato",
+        "disabledDescription": "Puoi comunque visualizzare, bloccare e rimuovere le registrazioni dei client esistenti."
     },
     "connectedApps": {
         "head": "App collegate",
@@ -3140,6 +3459,329 @@
             "title": "Revocare {{name}}?",
             "description": "Il client perde subito l'accesso: la sua prossima richiesta viene rifiutata e non può rinnovare il token. Per usarlo di nuovo, ricollegalo.",
             "confirm": "Revoca accesso"
+        },
+        "tabApps": "App",
+        "tabClients": "Client",
+        "tabsLabel": "Viste app connesse"
+    },
+    "apiKeys": {
+        "form": {
+            "requiredHint": "I campi contrassegnati da * sono obbligatori.",
+            "name": "Nome",
+            "nameRequired": "Inserisci un nome.",
+            "nameDescription": "Indica cosa usa la chiave, così la ritrovi quando va ruotata o revocata.",
+            "restrictions": "Restrizioni",
+            "restrictionsDescription": "Limiti facoltativi all’uso della chiave.",
+            "expiresAt": "Scadenza",
+            "expiresAtDescription": "La chiave smette di funzionare a quest’ora. Scegli una scadenza entro {{maximum}} giorni.",
+            "ipAllowlist": "Indirizzi IP consentiti",
+            "ipAllowlistDescription": "Indirizzi o intervalli CIDR, separati da virgole. Le richieste da qualsiasi altro indirizzo vengono rifiutate.",
+            "ipAllowlistPlaceholder": "es. 203.0.113.4, 10.0.0.0/8",
+            "rateLimit": "Richieste al minuto",
+            "rateLimitDescription": "Le richieste oltre questo limite vengono rifiutate con 429 fino alla fine del minuto.",
+            "role": "Ruolo",
+            "selectRole": "Seleziona un ruolo",
+            "create": "Crea chiave API",
+            "createDescription": "Dai alla chiave il nome del client che la usa, scegli cosa può fare e imposta una scadenza obbligatoria entro {{maximum}} giorni.",
+            "expiryUnavailableTime": "Questo orario non esiste nel tuo fuso orario. Scegli un altro orario.",
+            "sections": {
+                "keyDetails": "Dettagli della chiave",
+                "permissions": "Permessi",
+                "expiry": "Scadenza",
+                "restrictions": "Restrizioni"
+            },
+            "nameHelpLabel": "Informazioni sul nome della chiave",
+            "expiresAtHelpLabel": "Informazioni sulla scadenza",
+            "ipAllowlistHelpLabel": "Informazioni sugli indirizzi IP consentiti",
+            "rateLimitHelpLabel": "Informazioni sul limite di richieste"
+        },
+        "scopes": {
+            "legend": "Permessi",
+            "description": "Ogni riga nomina una risorsa. Nessun accesso nega il permesso di quella riga. Lettura consente le operazioni di visualizzazione della risorsa, se esistono. Scrittura include quelle operazioni di Lettura, se esistono, e consente le operazioni di modifica della risorsa. La riga sotto ogni etichetta corrisponde a ciò che il server consente per quella risorsa; alcune righe sono solo scrittura.",
+            "none": "Nessun accesso",
+            "unavailable": "Il tuo account non può concedere l’accesso a questa risorsa.",
+            "unavailableLevel": "Il livello di accesso selezionato non è disponibile. Scegli un altro livello.",
+            "read": "Lettura",
+            "write": "Scrittura",
+            "helpLabel": "Informazioni sui permessi",
+            "setAll": "Imposta tutti a",
+            "setAllPlaceholder": "Scegli un livello",
+            "maximum": "Massimo disponibile",
+            "maximumAvailable": "Il massimo che puoi concedere: {{level}}.",
+            "missingDescription": "Non è stata fornita una descrizione del prodotto per questo permesso. Verifica cosa consente il server prima di concederlo."
+        },
+        "secret": {
+            "createdTitle": "Copia la chiave per “{{name}}”",
+            "rotatedTitle": "Copia il nuovo segreto per “{{name}}”",
+            "description": "È l’unica volta in cui la chiave viene mostrata. Non viene salvata e non si può più visualizzare: inseriscila ora nel tuo gestore di password o di segreti.",
+            "previousSecretValidUntil": "Il segreto precedente resta valido fino al {{date}}.",
+            "label": "Chiave API",
+            "copy": "Copia la chiave",
+            "copied": "Chiave copiata negli appunti",
+            "copyFailed": "Impossibile copiare la chiave. È selezionata: copiala con la tastiera.",
+            "announcement": "Chiave API per {{name}} creata. Viene mostrata una sola volta.",
+            "acknowledge": "Ho salvato la chiave in un luogo sicuro",
+            "done": "Fatto"
+        },
+        "list": {
+            "name": "Nome",
+            "key": "Chiave",
+            "permissions": "Permessi",
+            "lastUsed": "Ultimo utilizzo",
+            "expires": "Scadenza",
+            "status": "Stato",
+            "actions": "Azioni",
+            "never": "Mai",
+            "neverUsed": "Mai utilizzata",
+            "noPermissions": "Nessun permesso",
+            "rotate": "Ruota {{name}}",
+            "revoke": "Revoca {{name}}",
+            "morePermissions_one": "{{count}} altro permesso",
+            "morePermissions_many": "{{count}} altri permessi",
+            "morePermissions_other": "{{count}} altri permessi"
+        },
+        "status": {
+            "active": "Attiva",
+            "expired": "Scaduta",
+            "revoked": "Revocata"
+        },
+        "revoke": {
+            "title": "Revocare “{{name}}”?",
+            "description": "Da ora ogni richiesta con questa chiave viene rifiutata. La chiave resta nell’elenco e nel registro attività; non può più essere usata.",
+            "confirm": "Revoca"
+        },
+        "effectiveAccess": {
+            "loading": "Verifica dell'accesso…",
+            "unavailable": "Impossibile verificare l'accesso."
+        },
+        "detail": {
+            "title": "Dettagli della chiave API"
         }
+    },
+    "datePicker": {
+        "boundsError": "L’intervallo di date disponibile è configurato in modo errato.",
+        "chooseDate": "Scegli la data per {{label}}",
+        "clear": "Cancella",
+        "close": "Chiudi",
+        "deviceTimeZone": "ora del dispositivo",
+        "empty": "{{label}}: nessun valore.",
+        "format": "Inserisci una data in questo formato: {{example}}.",
+        "formatError": "Inserisci un valore valido in questo formato: {{example}}. Usa un anno di quattro cifre.",
+        "maximumError": "Inserisci un valore uguale o precedente a {{max}}.",
+        "minimumError": "Inserisci un valore uguale o successivo a {{min}}.",
+        "nextMonth": "Vai al mese successivo",
+        "previousMonth": "Vai al mese precedente",
+        "required": "Inserisci un valore.",
+        "selected": "{{label}}: {{value}}.",
+        "timeZoneError": "Il fuso orario non è valido.",
+        "today": "Oggi, {{date}}",
+        "zonedFormat": "Formato: {{example}} ({{timeZone}}).",
+        "timeLabel": "Ora",
+        "timeFormatError": "Inserisci un orario valido nel formato a 24 ore, ad esempio {{example}}.",
+        "timeFormat": "Usa il formato a 24 ore, ad esempio {{example}}."
+    },
+    "secretOnce": {
+        "description": "È l’unica volta in cui il segreto viene mostrato. Non viene salvato in chiaro e non si può più visualizzare: inseriscilo ora nel tuo gestore di password o di segreti.",
+        "label": "Segreto",
+        "copy": "Copia il segreto",
+        "copied": "Segreto copiato negli appunti",
+        "copyFailed": "Impossibile copiare il segreto. È selezionato: copialo con la tastiera.",
+        "acknowledge": "Ho salvato il segreto in un luogo sicuro",
+        "done": "Fatto"
+    },
+    "settingsNavigation": {
+        "title": "Impostazioni",
+        "groups": {
+            "account": "Account",
+            "instance": "Istanza",
+            "access": "Accesso",
+            "ai": "AI",
+            "domain": "CMS",
+            "system": "Sistema"
+        },
+        "items": {
+            "profile": "Profilo",
+            "security": "Sicurezza",
+            "general": "Generale",
+            "localization": "Localizzazione",
+            "authentication-security": "Autenticazione e sicurezza",
+            "appearance": "Aspetto",
+            "sidebar": "Barra laterale",
+            "performance": "Performance",
+            "integrations": "Integrazioni",
+            "roles": "Ruoli",
+            "permissions": "Permessi",
+            "jobs": "Job",
+            "api-keys": "Chiavi API",
+            "connected-apps": "App collegate",
+            "content": "Contenuti",
+            "files-media": "File e media",
+            "api": "API",
+            "report-a-bug": "Segnala un Bug",
+            "system": "Sistema",
+            "sessions": "Sessioni",
+            "models": "Modelli",
+            "tools": "Strumenti",
+            "mail": "Posta"
+        }
+    },
+    "rolesPage": {
+        "name": "Nome",
+        "permissions": "Permessi",
+        "actions": "Azioni",
+        "system": "Sistema"
+    },
+    "setupClosed": {
+        "title": "Già configurato",
+        "description": "Questa installazione ha già un proprietario. Accedi per continuare.",
+        "signIn": "Accedi"
+    },
+    "invitationFlow": {
+        "title": "Invito",
+        "unavailable": "Questo invito non è più valido.",
+        "signInAs": "Accedi come {{email}} per continuare.",
+        "signIn": "Accedi",
+        "join": "Unisciti a {{name}}",
+        "accept": "Accetta l'invito",
+        "email": "Email",
+        "password": "Password",
+        "confirmPassword": "Conferma password",
+        "setPassword": "Imposta password",
+        "setPasskey": "Usa invece una passkey"
+    },
+    "pageLoad": {
+        "retry": "Riprova"
+    },
+    "commandPalette": {
+        "description": "Cerca pagine, record e azioni.",
+        "empty": "Nessun risultato.",
+        "placeholder": "Cerca o vai a…",
+        "recent": "Recenti",
+        "searchFailed": "Ricerca non riuscita. Mostro solo i risultati locali.",
+        "searching": "Ricerca in corso…",
+        "title": "Palette dei comandi",
+        "trigger": "Cerca",
+        "pages": "Pagine",
+        "open": "Apri la palette comandi",
+        "groups": {
+            "actions": "Azioni",
+            "users": "Utenti",
+            "groups": "Gruppi",
+            "collections": "Collezioni",
+            "files": "File",
+            "roles": "Ruoli"
+        },
+        "actions": {
+            "assistantPanel": "Apri il pannello assistente",
+            "darkMode": "Passa alla modalità scura",
+            "lightMode": "Passa alla modalità chiara"
+        }
+    },
+    "shortcuts": {
+        "title": "Scorciatoie da tastiera",
+        "description": "Scorciatoie attive in questa schermata.",
+        "singleKeyOff": "Le scorciatoie a tasto singolo sono disattivate nelle impostazioni di accessibilità.",
+        "showHelp": "Mostra scorciatoie da tastiera",
+        "groupGeneral": "Generale",
+        "groupNavigation": "Navigazione",
+        "groupList": "Elenco"
+    },
+    "dataTable": {
+        "selectedRows_one": "{{count}} selezionato",
+        "selectedRows_many": "{{count}} selezionati",
+        "selectedRows_other": "{{count}} selezionati"
+    },
+    "managePasskeys": {
+        "title": "Passkey",
+        "description": "Gestisci le passkey per l'accesso senza password.",
+        "empty": "Nessuna passkey",
+        "name": "Nome passkey",
+        "namePlaceholder": "es. MacBook Pro",
+        "created": "Aggiunta {{date}}",
+        "lastUsed": "Ultimo uso {{date}}",
+        "add": "Aggiungi passkey",
+        "delete": "Elimina",
+        "deleteConfirmTitle": "Rimuovi passkey",
+        "deleteConfirmDescription": "Rimuovere la passkey \"{{name}}\"? Non potrai più usarla per accedere.",
+        "deleteConfirm": "Rimuovi passkey",
+        "unsupported": "Le passkey non sono supportate in questo browser.",
+        "needHttps": "Le passkey richiedono HTTPS."
+    },
+    "instanceHealth": {
+        "privateOidcHost": "SSO su rete privata attivo",
+        "privateOidcHostWarning": "HTTP senza cifratura è consentito per tutti i provider, inclusi quelli su host pubblici. Le credenziali possono essere esposte durante il transito. Usa HTTPS con un provider di fiducia.",
+        "title": "Salute dell'istanza",
+        "status": {
+            "ok": "OK",
+            "warning": "Avviso",
+            "failing": "In errore"
+        },
+        "queue": "Coda",
+        "scheduler": "Scheduler",
+        "database": "Database",
+        "cache": "Cache",
+        "disk": "Disco",
+        "version": "Versione",
+        "queueDetail": "{{pending}} in attesa, {{failed}} falliti",
+        "failedCapped": "{{failed}}+",
+        "schedulerNever": "Mai eseguito",
+        "schedulerLastRun": "Ultima esecuzione {{time}}",
+        "schedulerLate": "In ritardo, ultima esecuzione {{time}}",
+        "reachable": "Raggiungibile",
+        "unreachable": "Non raggiungibile",
+        "unavailable": "Non disponibile",
+        "diskDetail": "{{percent}} usato, {{free}} liberi",
+        "versionDetail": "{{version}} · {{build}}",
+        "detailsInExcubia": "Dettagli in Excubia",
+        "readFailed": "Impossibile leggere la salute. Il resto della dashboard non cambia."
+    },
+    "stepUp": {
+        "deleteAccountDescription": "Conferma per eliminare definitivamente il tuo account e i suoi dati.",
+        "changeEmailDescription": "Conferma per cambiare l’indirizzo email del tuo account.",
+        "changePasswordDescription": "Conferma per cambiare la password locale.",
+        "removePasskeyDescription": "Conferma per rimuovere questa passkey dal tuo account.",
+        "connectAppDescription": "Conferma per concedere all’app gli accessi selezionati.",
+        "revokeSessionsDescription": "Nei browser selezionati sarà necessario accedere di nuovo.",
+        "continueDescription": "Conferma la tua identità per continuare.",
+        "replacePasskey": "Sostituisci una passkey smarrita",
+        "replacePasskeyDescription": "Usa un codice di recupero per registrare una passkey sostitutiva.",
+        "recovery": {
+            "title": "Recupero dell’account",
+            "restore": "Configura un’app di autenticazione o aggiungi una passkey per poter effettuare di nuovo modifiche sensibili.",
+            "useTotp": "Configura un’app di autenticazione",
+            "totpCode": "Codice di autenticazione a sei cifre",
+            "localSetup": "Apri Sicurezza per configurare una passkey o un’app di autenticazione.",
+            "operatorHelp": "Contatta l’amministratore di Excubia per ripristinare un metodo di conferma o configurare l’autenticazione a più fattori presso il provider di accesso.",
+            "restored": "Il metodo di conferma è stato ripristinato. Salva questi nuovi codici di recupero. I codici precedenti non sono più validi."
+        },
+        "passkeyName": "Nome della passkey",
+        "title": "Conferma la tua identità",
+        "passkey": "Passkey",
+        "totp": "Codice di autenticazione",
+        "passwordAndTotp": "Password e codice di autenticazione",
+        "identityProvider": "Accedi di nuovo tramite il tuo provider",
+        "recoveryCode": "Codice di recupero",
+        "code": "Inserisci il codice di autenticazione",
+        "password": "Password attuale",
+        "methodPassword": "Password",
+        "confirm": "Conferma",
+        "anotherMethod": "Usa un altro metodo",
+        "methodChoice": "Metodo di conferma",
+        "continue": "Continua",
+        "passkeyDescription": "Conferma con la passkey di questo dispositivo.",
+        "totpDescription": "Inserisci un codice dell'app di autenticazione.",
+        "passwordDescription": "Inserisci la password di questo account.",
+        "passwordAndTotpDescription": "Inserisci la password e un codice di autenticazione.",
+        "identityProviderDescription": "Accedi di nuovo tramite il provider collegato.",
+        "recoveryCodeDescription": "Usa un codice di recupero salvato.",
+        "loading": "Verifica dei metodi disponibili…",
+        "loadFailed": "Impossibile verificare i metodi di conferma disponibili.",
+        "blocked": "Non è disponibile un metodo di conferma per questa azione.",
+        "enrolMethod": "Aggiungi un metodo di conferma nelle impostazioni di sicurezza per continuare.",
+        "setUpMethod": "Configura passkey o 2FA",
+        "expired": "La conferma è scaduta. Conferma di nuovo per continuare.",
+        "invalid": "Impossibile verificare le credenziali. Riprova.",
+        "sessionEnded": "La sessione è terminata. Accedi di nuovo per continuare.",
+        "throttled": "Troppe richieste. Attendi un minuto prima di riprovare."
     }
 }

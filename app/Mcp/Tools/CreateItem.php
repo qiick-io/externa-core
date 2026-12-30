@@ -16,7 +16,7 @@ use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
 
 #[Name('create_item')]
 #[Title('Create item')]
-#[Description('Create a collection item. Requires AI_MCP_WRITE_ENABLED, mcp:write, and human approval when gated.')]
+#[Description('Create a collection item. Requires AI_MCP_WRITE_ENABLED, collections:write, and human approval when gated.')]
 #[IsReadOnly(false)]
 #[IsDestructive(false)]
 class CreateItem extends Tool

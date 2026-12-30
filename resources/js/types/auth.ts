@@ -3,10 +3,12 @@ export type User = {
     id: number;
     first_name: string;
     last_name: string | null;
+    username?: string | null;
     email: string;
     avatar?: string;
     email_verified_at: string | null;
     locale?: string;
+    timezone?: string;
     two_factor_enabled?: boolean;
     created_at: string;
     updated_at: string;

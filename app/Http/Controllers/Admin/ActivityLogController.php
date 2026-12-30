@@ -4,24 +4,31 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Admin;
 
+use App\Database\StablePaginationScope;
 use App\Enums\PermissionEnum;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Concerns\AuthorizesWithPermissionTrait;
 use App\Http\Requests\Concerns\ValidatesListPerPageTrait;
 use App\Http\Requests\Concerns\ValidatesSearchQueryTrait;
 use App\Http\Resources\Admin\ActivityLogResource;
+use App\Models\Activity;
 use App\Models\User;
+use App\Services\Activity\ActivityLogPublicIdentifierService;
 use App\Services\Activity\FilterableActivityEventsService;
 use App\Services\Authorization\OrganisationScopeService;
+use App\Services\Exports\SafeCsvService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
-use Spatie\Activitylog\Models\Activity;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
  * Admin activity log browser with user, event, and date filters.
+ *
+ * Export follows the fleet lessons from Excubia/Instituta: newest-first under the
+ * sync cap, CSV formula neutralisation, soft-delete / perimeter masking, public
+ * identifiers for related models, and an `activity_exported` audit row.
  */
 class ActivityLogController extends Controller
 {
@@ -29,7 +36,10 @@ class ActivityLogController extends Controller
     use ValidatesListPerPageTrait;
     use ValidatesSearchQueryTrait;
 
-    public function __construct(private readonly OrganisationScopeService $organisations) {}
+    public function __construct(
+        private readonly OrganisationScopeService $organisations,
+        private readonly ActivityLogPublicIdentifierService $publicIdentifiers,
+    ) {}
 
     /**
      * ponytail: sync stream cap — queue/zip export if product needs >10k rows.
@@ -54,6 +64,7 @@ class ActivityLogController extends Controller
         $users = $this->organisations->restrict(User::query(), $viewer)
             ->orderBy('first_name')
             ->orderBy('last_name')
+            ->tap(new StablePaginationScope)
             ->limit(100)
             ->get(['id', 'first_name', 'last_name', 'email'])
             ->map(fn (User $user): array => [
@@ -83,6 +94,10 @@ class ActivityLogController extends Controller
      * `Model::preventLazyLoading()`, which newer framework releases enforce on cursor rows too).
      * Chunks are keyed on the id, not an offset, so an activity logged while the export
      * streams can neither duplicate a row nor push one past the row limit.
+     *
+     * Side effects: writes an `activity_exported` audit row before streaming starts (who, filters,
+     * format, row count), so a client disconnect cannot skip it. Audit rows are written once, so the
+     * export covers the rows that existed when it was requested, which the count describes.
      */
     public function export(Request $request): StreamedResponse
     {
@@ -96,37 +111,55 @@ class ActivityLogController extends Controller
         }
 
         $filters = $this->resolvedFilters($request);
-        $query = $this->filteredQuery($filters, $viewer)->limit(self::EXPORT_ROW_LIMIT);
-        $stamp = now()->format('Y-m-d-His');
+
+        $activities = $this->filteredQuery($filters, $viewer)->where('id', '<=', (int) Activity::query()->max('id'));
+
+        activity()
+            ->causedBy($viewer)
+            ->event('activity_exported')
+            ->withProperties([
+                'format' => $format,
+                'filters' => $filters,
+                'row_count' => min((clone $activities)->count(), self::EXPORT_ROW_LIMIT),
+            ])
+            ->useLog('default')
+            ->log('Activity log exported');
+
+        $activities = $activities->limit(self::EXPORT_ROW_LIMIT)->lazyByIdDesc(200);
+        $stamp = now('UTC')->format('Y-m-d-His');
         $filename = "activity-logs-{$stamp}.{$format}";
 
         if ($format === 'json') {
-            return response()->streamDownload(function () use ($query): void {
+            return response()->streamDownload(function () use ($activities): void {
                 echo '[';
-                $first = true;
-                foreach ($query->lazyByIdDesc() as $activity) {
+                $isFirst = true;
+
+                foreach ($activities as $activity) {
                     /** @var Activity $activity */
-                    if (! $first) {
+                    if (! $isFirst) {
                         echo ',';
                     }
-                    $first = false;
+
+                    $isFirst = false;
                     echo json_encode($this->exportRow($activity), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
                 }
+
                 echo ']';
             }, $filename, [
                 'Content-Type' => 'application/json; charset=UTF-8',
             ]);
         }
 
-        return response()->streamDownload(function () use ($query): void {
-            $out = fopen('php://output', 'w');
-            if ($out === false) {
+        return response()->streamDownload(function () use ($activities): void {
+            $output = fopen('php://output', 'w');
+
+            if ($output === false) {
                 return;
             }
 
             // UTF-8 BOM for Excel
-            fwrite($out, "\xEF\xBB\xBF");
-            fputcsv($out, [
+            fwrite($output, "\xEF\xBB\xBF");
+            SafeCsvService::writeRow($output, [
                 'id',
                 'created_at',
                 'log_name',
@@ -139,10 +172,10 @@ class ActivityLogController extends Controller
                 'properties',
             ]);
 
-            foreach ($query->lazyByIdDesc() as $activity) {
+            foreach ($activities as $activity) {
                 /** @var Activity $activity */
                 $row = $this->exportRow($activity);
-                fputcsv($out, [
+                SafeCsvService::writeRow($output, [
                     $row['id'],
                     $row['created_at'],
                     $row['log_name'],
@@ -156,7 +189,7 @@ class ActivityLogController extends Controller
                 ]);
             }
 
-            fclose($out);
+            fclose($output);
         }, $filename, [
             'Content-Type' => 'text/csv; charset=UTF-8',
         ]);
@@ -255,23 +288,27 @@ class ActivityLogController extends Controller
     }
 
     /**
+     * Same public fields as {@see ActivityLogResource}: UUIDs for related models,
+     * short subject type names, and a null causer for soft-deleted users.
+     *
      * @return array{
      *     id: int,
      *     created_at: string|null,
      *     log_name: string|null,
      *     event: string|null,
      *     description: string|null,
-     *     causer_id: int|null,
+     *     causer_id: string|null,
      *     causer_email: string|null,
      *     subject_type: string|null,
-     *     subject_id: int|null,
+     *     subject_id: string|null,
      *     properties: string
      * }
      */
     private function exportRow(Activity $activity): array
     {
         $causer = $activity->causer;
-        $email = $causer instanceof User ? $causer->email : null;
+        $subject = $activity->subject;
+        $isVisibleCauser = $causer instanceof User && ! $causer->trashed();
 
         return [
             'id' => $activity->id,
@@ -279,10 +316,10 @@ class ActivityLogController extends Controller
             'log_name' => $activity->log_name,
             'event' => $activity->event,
             'description' => $activity->description,
-            'causer_id' => $causer?->getKey(),
-            'causer_email' => $email,
-            'subject_type' => $activity->subject_type,
-            'subject_id' => $activity->subject_id,
+            'causer_id' => $isVisibleCauser ? $this->publicIdentifiers->for($causer) : null,
+            'causer_email' => $isVisibleCauser ? $causer->email : null,
+            'subject_type' => $subject !== null ? class_basename((string) $activity->subject_type) : null,
+            'subject_id' => $this->publicIdentifiers->for($subject),
             'properties' => json_encode($activity->properties?->toArray() ?? [], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?: '{}',
         ];
     }

@@ -31,6 +31,8 @@ beforeEach(function (): void {
     $this->seed(PermissionSeeder::class);
     $this->seed(RoleSeeder::class);
     $this->withoutVite();
+    // Client registration opens with the first account of the install.
+    User::factory()->create();
     OAuth::enableOAuth();
 });
 
@@ -40,7 +42,7 @@ it('lets an instance super-admin grant a non-super-admin role and call /mcp with
     $superAdmin->syncRoles([RoleEnum::SuperAdmin->value]);
 
     $issued = OAuth::issueAccessToken($this, $superAdmin, [
-        'scopes' => ['mcp:read'],
+        'scopes' => ['collections:read'],
         'role_id' => $adminRole->id,
     ]);
 
@@ -50,10 +52,11 @@ it('lets an instance super-admin grant a non-super-admin role and call /mcp with
     OAuth::mcpRequest($this, $issued['access_token'])->assertOk();
 });
 
-it('keeps a plain mcp:read API key working when the owner cannot grant that scope', function (): void {
+it('keeps a plain resource-scoped API key working when the owner cannot grant that scope', function (): void {
     $owner = User::factory()->create(['is_active' => true]);
+    $owner->givePermissionTo(PermissionEnum::CanUseAi->value);
     $role = Role::query()->create([
-        'name' => 'mcp-key-no-ai-'.uniqid(),
+        'name' => 'mcp-key-with-narrow-scope-'.uniqid(),
         'guard_name' => 'web',
         'is_system' => false,
         'is_assignable' => true,
@@ -66,11 +69,11 @@ it('keeps a plain mcp:read API key working when the owner cannot grant that scop
         'role_id' => $role->id,
         'owner_id' => $owner->id,
         'created_by' => $owner->id,
-        'scopes' => ['mcp:read'],
+        'scopes' => ['collections:read'],
     ]);
 
     expect(app(EffectivePermissionResolverService::class)
-        ->canGrantScope($owner, ApiKeyScopeEnum::McpRead))->toBeFalse();
+        ->canGrantScope($owner, ApiKeyScopeEnum::CollectionsRead))->toBeFalse();
 
     OAuth::mcpRequest($this, $secret['plain'])->assertOk();
 });
@@ -125,10 +128,56 @@ it('stores a blocked Unicode host as ASCII and matches the punycode form', funct
     ])->assertStatus(400)->assertJsonPath('error', 'invalid_redirect_uri');
 });
 
-it('registers an IPv6 loopback client and completes the OAuth flow end to end', function (): void {
-    $redirectUri = 'http://[::1]:3000/cb';
+it('refuses redirect URIs that hide a blocked host behind another spelling', function (string $redirectUri): void {
+    foreach (['evil.com', '1.2.3.4', '2001:db8::1'] as $host) {
+        OAuthBlockedRedirectHost::query()->create(['host' => $host]);
+    }
+
+    expect(app(McpOAuthRedirectUriService::class)->clientHasBlockedRedirectHost(
+        new Client(['redirect_uris' => [$redirectUri]]),
+    ))->toBeTrue();
+})->with([
+    'https:///evil.com/cb',
+    'https:/evil.com/cb',
+    'https:evil.com/cb',
+    'https://evil.com\\@good.com/cb',
+    'https://[2001:0db8:0:0::1]/cb',
+    'https://[::ffff:1.2.3.4]/cb',
+    'https://[::ffff:102:304]/cb',
+    'https://16909060/cb',
+    'https://0x1020304/cb',
+    'https://01.02.03.04/cb',
+    'https://1.2.772/cb',
+]);
+
+it('refuses to register a redirect URI whose host browsers read differently', function (string $redirectUri): void {
+    expect(app(McpOAuthRedirectUriService::class)->isAcceptableForRegistration($redirectUri))->toBeFalse();
+})->with([
+    'https:///evil.com/cb',
+    'https:evil.com/cb',
+    'https://evil.com\\@good.com/cb',
+    'https://16909060/cb',
+    'https://01.02.03.04/cb',
+]);
+
+it('keeps accepting ordinary redirect URIs', function (string $redirectUri): void {
+    $service = app(McpOAuthRedirectUriService::class);
+
+    expect($service->isAcceptableForRegistration($redirectUri))->toBeTrue()
+        ->and($service->clientHasBlockedRedirectHost(new Client(['redirect_uris' => [$redirectUri]])))->toBeFalse();
+})->with([
+    'https://claude.ai/api/mcp/auth_callback',
+    'https://1.2.3.4:8443/cb',
+    'http://127.0.0.1:33418/cb',
+    'http://[::1]:33418/cb',
+    'http://localhost:6274/oauth/callback',
+    'cursor://anysphere.cursor-deeplink/mcp/auth',
+    'com.example.app:/callback',
+]);
+
+it('preserves the requested loopback port through consent and code exchange', function (string $registeredUri, string $redirectUri): void {
     $role = Role::query()->create([
-        'name' => 'mcp-ipv6-loopback-'.uniqid(),
+        'name' => 'mcp-loopback',
         'guard_name' => 'web',
         'is_system' => false,
         'is_assignable' => true,
@@ -137,19 +186,25 @@ it('registers an IPv6 loopback client and completes the OAuth flow end to end', 
     $user = User::factory()->create(['is_active' => true, 'email_verified_at' => now()]);
     $user->syncRoles([$role]);
 
-    $clientId = OAuth::registerClient($this, $redirectUri);
+    $clientId = OAuth::registerClient($this, $registeredUri);
     $pkce = OAuth::pkcePair();
     $consentPage = OAuth::openConsent($this, $user, $clientId, $pkce['challenge'], 'mcp:use', [
         'redirect_uri' => $redirectUri,
     ])->assertOk();
     $clientRedirect = OAuth::approve($this, $consentPage, [
-        'scopes' => ['mcp:read'],
+        'scopes' => ['collections:read'],
         'role_id' => $role->id,
     ])->assertRedirect();
 
-    expect((string) $clientRedirect->headers->get('Location'))->toStartWith($redirectUri.'?');
+    expect((string) $clientRedirect->headers->get('Location'))->toStartWith($redirectUri.(str_contains($redirectUri, '?') ? '&' : '?'));
 
-    $accessToken = (string) OAuth::exchangeCode($this, $clientId, OAuth::codeFrom($clientRedirect), $pkce['verifier'], [
+    $code = OAuth::codeFrom($clientRedirect);
+
+    OAuth::exchangeCode($this, $clientId, $code, $pkce['verifier'], [
+        'redirect_uri' => str_replace(':49152/', ':49153/', $redirectUri),
+    ])->assertBadRequest()->assertJsonPath('error', 'invalid_request');
+
+    $accessToken = (string) OAuth::exchangeCode($this, $clientId, $code, $pkce['verifier'], [
         'redirect_uri' => $redirectUri,
     ])->assertOk()->json('access_token');
     auth()->forgetGuards();
@@ -160,7 +215,34 @@ it('registers an IPv6 loopback client and completes the OAuth flow end to end', 
         ))->toBeFalse();
 
     OAuth::mcpRequest($this, $accessToken)->assertOk();
-});
+})->with([
+    'localhost without a registered port' => ['http://localhost/cb?mode=native', 'http://localhost:49152/cb?mode=native'],
+    'IPv4 with a registered port' => ['http://127.0.0.1:3000/cb', 'http://127.0.0.1:49152/cb'],
+    'IPv6 with a registered port' => ['http://[::1]:3000/cb', 'http://[::1]:49152/cb'],
+    'IPv6 exact match' => ['http://[::1]:49152/cb', 'http://[::1]:49152/cb'],
+]);
+
+it('refuses redirect URIs that do not match a registered redirect', function (string $registeredUri, string $redirectUri): void {
+    config(['mcp.redirect_domains' => ['*']]);
+    $clientId = OAuth::registerClient($this, $registeredUri);
+    $user = User::factory()->create(['is_active' => true, 'email_verified_at' => now()]);
+
+    OAuth::openConsent($this, $user, $clientId, OAuth::pkcePair()['challenge'], 'mcp:use', [
+        'redirect_uri' => $redirectUri,
+    ])->assertClientError()->assertHeaderMissing('Location');
+})->with([
+    'path' => ['http://localhost/cb', 'http://localhost:49152/other'],
+    'query' => ['http://localhost/cb?value=1', 'http://localhost:49152/cb?value=2'],
+    'empty query' => ['http://127.0.0.1/cb', 'http://127.0.0.1:49152/cb?'],
+    'host' => ['http://localhost/cb', 'http://127.0.0.1:49152/cb'],
+    'scheme' => ['http://localhost/cb', 'https://localhost:49152/cb'],
+    'HTTPS loopback port' => ['https://localhost/cb', 'https://localhost:49152/cb'],
+    'remote port' => ['https://app.example.test/cb', 'https://app.example.test:49152/cb'],
+    'userinfo' => ['http://localhost/cb', 'http://user:pass@localhost:49152/cb'],
+    'at sign in authority' => ['http://localhost/cb', 'http://localhost:49152@app.example.test/cb'],
+    'backslash in authority' => ['http://localhost/cb', 'http://localhost:49152\\cb'],
+    'encoded host' => ['http://127.0.0.1/cb', 'http://%31%32%37.0.0.1:49152/cb'],
+]);
 
 it('applies the blocked-host check when the client id arrives only via HTTP Basic', function (): void {
     $clientId = OAuth::registerClient($this);
@@ -219,7 +301,7 @@ it('revokes the token family when concurrent refreshers race on the same refresh
     $user->syncRoles([$role]);
 
     $issued = OAuth::issueAccessToken($this, $user, [
-        'scopes' => ['mcp:read'],
+        'scopes' => ['collections:read'],
         'role_id' => $role->id,
     ]);
 
@@ -251,14 +333,14 @@ it('does not revoke a new grant when an old refresh token from a prior consent i
     $user->syncRoles([$role]);
 
     $first = OAuth::issueAccessToken($this, $user, [
-        'scopes' => ['mcp:read', 'collections:read'],
+        'scopes' => ['collections:read'],
         'role_id' => $role->id,
     ]);
     $oldRefresh = $first['refresh_token'];
 
     $pkce = OAuth::pkcePair();
     $consentPage = OAuth::openConsent($this, $user, $first['client_id'], $pkce['challenge'], 'mcp:read');
-    $clientRedirect = OAuth::approve($this, $consentPage, ['scopes' => ['mcp:read'], 'role_id' => $role->id]);
+    $clientRedirect = OAuth::approve($this, $consentPage, ['scopes' => ['collections:read'], 'role_id' => $role->id]);
     $secondAccess = (string) OAuth::exchangeCode($this, $first['client_id'], OAuth::codeFrom($clientRedirect), $pkce['verifier'])
         ->assertOk()
         ->json('access_token');
@@ -278,7 +360,7 @@ it('does not revoke a new grant when an old refresh token from a prior consent i
 
     expect($first['grant']->fresh()->isRevoked())->toBeTrue()
         ->and($activeGrant->id)->not->toBe($first['grant']->id)
-        ->and($activeGrant->scopes)->toBe(['mcp:read']);
+        ->and($activeGrant->scopes)->toBe(['collections:read']);
 
     OAuth::mcpRequest($this, $secondAccess)->assertOk();
 });

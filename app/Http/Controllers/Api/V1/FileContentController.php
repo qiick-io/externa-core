@@ -69,7 +69,7 @@ class FileContentController extends Controller
         $transformMime = $this->fileTransformService->mimeForPath($cachePath);
 
         return UserContentResponse::fromDisk(
-            Storage::disk($file->disk),
+            Storage::disk($this->fileTransformService->cacheDisk($file)),
             $cachePath,
             basename($cachePath),
             $transformMime,

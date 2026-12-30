@@ -21,7 +21,7 @@ return new class extends Migration
             $table->foreignId('user_id')->constrained('users')->cascadeOnDelete();
             $table->timestamps();
 
-            $table->unique(['user_group_id', 'user_id']);
+            $table->primary(['user_group_id', 'user_id']);
         });
 
         Schema::create('user_group_role', function (Blueprint $table) {
@@ -29,7 +29,7 @@ return new class extends Migration
             $table->unsignedBigInteger('role_id');
             $table->timestamps();
 
-            $table->unique(['user_group_id', 'role_id']);
+            $table->primary(['user_group_id', 'role_id']);
 
             $table->foreign('role_id')
                 ->references('id')

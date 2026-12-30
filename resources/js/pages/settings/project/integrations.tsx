@@ -1,3 +1,4 @@
+import { FormValidationFocus } from '@/hooks/use-focus-first-invalid';
 import { Form, Head } from '@inertiajs/react';
 import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -10,12 +11,14 @@ import type {
 import { IntegrationsDeploySection } from '@/components/settings/project-integrations/integrations-deploy-section';
 import { IntegrationsNotifiersSection } from '@/components/settings/project-integrations/integrations-notifiers-section';
 import { IntegrationsWebhookSection } from '@/components/settings/project-integrations/integrations-webhook-section';
+import { McpOAuthSection } from '@/components/settings/project-integrations/mcp-oauth-section';
 import { SettingsFormActions } from '@/components/settings-form-actions';
 import { Separator } from '@/components/ui/separator';
 import { useSettingsFormState } from '@/hooks/use-settings-form-state';
 import AppLayout from '@/layouts/app-layout';
 import SettingsLayout from '@/layouts/settings/layout';
 import { edit as editIntegrations } from '@/routes/project/integrations';
+import { edit as editProfile } from '@/routes/profile';
 import type {
     BreadcrumbItem,
     DeployLastRun,
@@ -28,6 +31,7 @@ type Props = {
     webhookEvents: WebhookEventCatalogEntry[];
     webhookDeliveries: WebhookDeliverySummary;
     deployLastRun: DeployLastRun | null;
+    mcpOAuth: { isEnabled: boolean; hasValidIssuer: boolean; url: string };
 };
 
 /**
@@ -38,6 +42,7 @@ export default function ProjectIntegrationsSettingsPage({
     webhookEvents,
     webhookDeliveries,
     deployLastRun,
+    mcpOAuth,
 }: Props) {
     const { t } = useTranslation();
     const initialForm = useMemo(() => buildFormState(project), [project]);
@@ -45,6 +50,7 @@ export default function ProjectIntegrationsSettingsPage({
         useSettingsFormState<IntegrationsFormState>(initialForm);
 
     const breadcrumbs: BreadcrumbItem[] = [
+        { title: t('settings.layout.title'), href: editProfile() },
         {
             title: t('settings.project.integrationsNav.breadcrumb'),
             href: editIntegrations(),
@@ -55,11 +61,8 @@ export default function ProjectIntegrationsSettingsPage({
         <AppLayout breadcrumbs={breadcrumbs}>
             <Head title={t('settings.project.integrationsNav.head')} />
 
-            <h1 className="sr-only">
-                {t('settings.project.integrationsNav.head')}
-            </h1>
-
             <SettingsLayout>
+                <McpOAuthSection {...mcpOAuth} />
                 <Form
                     {...ProjectIntegrationsSettingsController.update.form()}
                     options={{ preserveScroll: true }}
@@ -69,6 +72,11 @@ export default function ProjectIntegrationsSettingsPage({
                 >
                     {({ processing, recentlySuccessful, errors }) => (
                         <>
+                            <FormValidationFocus
+                                summary={t('a11y.fixHighlightedFields')}
+                                errors={errors}
+                                isProcessing={processing}
+                            />
                             <input
                                 type="hidden"
                                 name="notifier_event_types"

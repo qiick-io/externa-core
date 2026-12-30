@@ -4,10 +4,11 @@ declare(strict_types=1);
 
 namespace App\Http\Requests\Admin;
 
-use App\Enums\RoleEnum;
 use App\Models\Role;
 use App\Models\User;
+use App\Rules\UnreservedRoleNameRule;
 use App\Services\Authorization\OrganisationScopeService;
+use App\Traits\GuardsRolePermissionsTrait;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Facades\Gate;
@@ -18,6 +19,8 @@ use Illuminate\Validation\Rule;
  */
 class StoreRoleRequest extends FormRequest
 {
+    use GuardsRolePermissionsTrait;
+
     /**
      * Require permission to create roles.
      */
@@ -40,7 +43,7 @@ class StoreRoleRequest extends FormRequest
 
         return [
             'name' => [
-                'required', 'string', 'max:255', Rule::notIn([RoleEnum::SuperAdmin->value]),
+                'required', 'string', 'max:255', new UnreservedRoleNameRule,
                 Rule::unique('roles', 'name')->where('guard_name', $guard)->where('organisation_id', $organisation),
             ],
             'permission_ids' => ['sometimes', 'array'],

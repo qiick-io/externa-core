@@ -33,6 +33,17 @@ class CollectionField extends Model implements Sortable
 
     use SortableTrait;
 
+    /**
+     * Names of the item's own columns and keys. A field with one of them is shadowed: filters, sorts
+     * and list columns read the item instead. `published_at` stays allowed, because the publishing
+     * and content packs ship a field with that name.
+     *
+     * @var list<string>
+     */
+    public const array RESERVED_NAMES = [
+        'id', 'collection_id', 'data', 'created_at', 'updated_at', 'deleted_at', 'user_created', 'user_updated', 'board_sort',
+    ];
+
     protected $table = 'collections_fields';
 
     /**

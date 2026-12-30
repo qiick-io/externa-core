@@ -7,6 +7,7 @@ namespace App\Services\Auth;
 use App\Enums\RoleEnum;
 use App\Models\Role;
 use App\Models\User;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Validation\ValidationException;
 use Laravel\Passkeys\Passkey;
 use Qiick\Oidc\Services\SsoOnlyModeService;
@@ -26,13 +27,27 @@ final readonly class OidcBreakGlassContinuityService
     ) {}
 
     /**
+     * Preserve the existing TOTP when it is the last SSO-only password fallback.
+     */
+    public function isLastPasswordBreakGlassAccount(User $user): bool
+    {
+        return $this->ssoOnlyMode->isActive()
+            && $user->password !== null
+            && $user->hasEnabledTwoFactorAuthentication()
+            && $this->breakGlassPolicy->isBreakGlassAccount($user)
+            && ! User::query()->where('is_active', true)->whereNotNull('password')
+                ->whereKeyNot($user->getKey())->role(RoleEnum::SuperAdmin->value)
+                ->get()->contains(fn (User $candidate): bool => $candidate->hasEnabledTwoFactorAuthentication());
+    }
+
+    /**
      * @throws ValidationException when this would remove the last break-glass account
      */
     public function assertCanDisableTwoFactor(User $user): void
     {
         $this->assertSoleBreakGlassWouldStillQualify(
             $user,
-            fn (User $candidate): bool => $candidate->hasPasskeysEnabled(),
+            fn (User $candidate): bool => $candidate->canSignInWithPasskey() && $candidate->hasPasskeysEnabled(),
         );
     }
 
@@ -45,8 +60,17 @@ final readonly class OidcBreakGlassContinuityService
 
         $this->assertSoleBreakGlassWouldStillQualify(
             $user,
-            fn (User $candidate): bool => $candidate->hasEnabledTwoFactorAuthentication()
-                || $remainingPasskeys > 0,
+            fn (User $candidate): bool => ($candidate->password !== null && $candidate->hasEnabledTwoFactorAuthentication())
+                || ($candidate->canSignInWithPasskey() && $remainingPasskeys > 0),
+        );
+    }
+
+    /** The password path must remain usable when recovery withdraws passkey sign-in. */
+    public function assertCanRevokePasskeyAccess(User $user, bool $hasUsablePasswordAfterChange, bool $shouldKeepTotp = true): void
+    {
+        $this->assertSoleBreakGlassWouldStillQualify(
+            $user,
+            fn (User $candidate): bool => $shouldKeepTotp && $hasUsablePasswordAfterChange && $candidate->hasEnabledTwoFactorAuthentication(),
         );
     }
 
@@ -64,8 +88,7 @@ final readonly class OidcBreakGlassContinuityService
 
         $this->assertSoleBreakGlassWouldStillQualify(
             $user,
-            fn (User $candidate): bool => $keepsSuperAdmin
-                && ($candidate->hasEnabledTwoFactorAuthentication() || $candidate->hasPasskeysEnabled()),
+            fn (): bool => $keepsSuperAdmin,
             'role_ids',
         );
     }
@@ -79,6 +102,44 @@ final readonly class OidcBreakGlassContinuityService
     }
 
     /**
+     * Runs a change and refuses it when it took away the last break-glass account. The caller owns
+     * the transaction that locks the active users, and the exception rolls it back.
+     *
+     * @param  callable(): mixed  $change
+     *
+     * @throws ValidationException
+     */
+    public function preserveBreakGlassAccount(callable $change, string $errorField): void
+    {
+        $hadBreakGlass = $this->ssoOnlyMode->isActive() && $this->hasBreakGlassAccount($this->activeSuperAdmins());
+        $change();
+
+        if ($hadBreakGlass && ! $this->hasBreakGlassAccount($this->activeSuperAdmins())) {
+            $this->refuse($errorField);
+        }
+    }
+
+    /** @return Builder<User> */
+    private function activeSuperAdmins(): Builder
+    {
+        return User::query()->where('is_active', true)->role(RoleEnum::SuperAdmin->value)->orderBy('id');
+    }
+
+    /** @param Builder<User> $superAdmins */
+    private function hasBreakGlassAccount(Builder $superAdmins): bool
+    {
+        return $superAdmins->get()->contains(fn (User $candidate): bool => $this->breakGlassPolicy->isBreakGlassAccount($candidate));
+    }
+
+    /** @throws ValidationException */
+    private function refuse(string $errorField): never
+    {
+        throw ValidationException::withMessages([
+            $errorField => __('SSO-only mode needs an active super-admin with confirmed two-factor authentication or a passkey.'),
+        ]);
+    }
+
+    /**
      * @param  callable(User): bool  $wouldStillQualify  whether `$user` would still be break-glass after the change
      *
      * @throws ValidationException
@@ -88,23 +149,12 @@ final readonly class OidcBreakGlassContinuityService
         callable $wouldStillQualify,
         string $errorField = 'email',
     ): void {
-        if (! $this->ssoOnlyMode->isActive() || ! $this->breakGlassPolicy->isBreakGlassAccount($user)) {
+        if (! $this->ssoOnlyMode->isActive() || ! $this->breakGlassPolicy->isBreakGlassAccount($user) || $wouldStillQualify($user)) {
             return;
         }
 
-        $hasOtherBreakGlass = User::query()
-            ->where('is_active', true)
-            ->whereKeyNot($user->getKey())
-            ->role(RoleEnum::SuperAdmin->value)
-            ->get()
-            ->contains(fn (User $candidate): bool => $this->breakGlassPolicy->isBreakGlassAccount($candidate));
-
-        if ($hasOtherBreakGlass || $wouldStillQualify($user)) {
-            return;
+        if (! $this->hasBreakGlassAccount($this->activeSuperAdmins()->whereKeyNot($user->getKey())->lockForUpdate())) {
+            $this->refuse($errorField);
         }
-
-        throw ValidationException::withMessages([
-            $errorField => __('SSO-only mode needs an active super-admin with confirmed two-factor authentication or a passkey.'),
-        ]);
     }
 }

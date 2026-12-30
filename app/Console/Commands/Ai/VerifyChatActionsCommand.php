@@ -12,6 +12,7 @@ use App\Ai\Tools\ManageGroups;
 use App\Ai\Tools\ManageRoles;
 use App\Ai\Tools\ManageUsers;
 use App\Enums\PermissionEnum;
+use App\Models\Activity;
 use App\Models\Collection;
 use App\Models\File;
 use App\Models\Role;
@@ -21,7 +22,6 @@ use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Str;
 use Laravel\Ai\Tools\Request;
-use Spatie\Activitylog\Models\Activity;
 use Symfony\Component\Process\Process;
 
 /**
@@ -32,12 +32,15 @@ use Symfony\Component\Process\Process;
  */
 class VerifyChatActionsCommand extends Command
 {
-    protected $signature = 'ai:verify-chat-actions
+    protected $signature = 'externa:verify-ai-chat-actions
         {--max-attempts=3 : Retries per scenario}
         {--only= : Comma-separated scenario keys}
         {--browser : Also run Playwright browser smoke after chat checks}
         {--skip-tool-db : Skip deterministic Pest tool+DB suite}
         {--tool-fallback : If the LLM fails/times out, execute the equivalent tool call and verify DB}';
+
+    /** The released name, kept until 2.0 so cron entries and scripts keep working. */
+    protected $aliases = ['ai:verify-chat-actions'];
 
     protected $description = 'Ask the live AI agent to perform actions and verify tool calls + DB state; retry until green';
 
@@ -314,7 +317,7 @@ PROMPT,
                 'key' => 'create-user-with-role',
                 'prompt' => <<<PROMPT
 Usa ManageUsers action=create:
-first_name=E2E last_name=User email="{$userEmail}" password="Password1!x"
+first_name=E2E last_name=User email="{$userEmail}"
 role_names_json=["{$roleName}"]
 Se il ruolo non esiste, crealo prima con ManageRoles.
 PROMPT,
@@ -342,7 +345,6 @@ PROMPT,
                         'first_name' => 'E2E',
                         'last_name' => 'User',
                         'email' => $userEmail,
-                        'password' => 'Password1!x',
                         'role_names_json' => [$roleName],
                     ]));
                 },

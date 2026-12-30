@@ -18,26 +18,32 @@ use Symfony\Component\Console\Attribute\AsCommand;
  * later-revoked grant). Clients that only registered themselves and never received consent
  * are removed so open DCR cannot fill the clients table forever.
  */
-#[AsCommand(name: 'mcp:prune-unused-oauth-clients')]
+#[AsCommand(name: 'externa:prune-unused-oauth-clients|mcp:prune-unused-oauth-clients')]
 class PruneUnusedOAuthClientsCommand extends Command
 {
-    protected $signature = 'mcp:prune-unused-oauth-clients
+    protected $signature = 'externa:prune-unused-oauth-clients
                             {--dry-run : List clients that would be deleted without deleting them}';
 
+    /** The released name, kept until 2.0 so cron entries and scripts keep working. */
+    protected $aliases = ['mcp:prune-unused-oauth-clients'];
+
     protected $description = 'Delete unused MCP OAuth clients with no successful authorisation';
+
+    /** Clients deleted per statement, so open DCR cannot build a backlog that locks the table. */
+    private const int DELETE_BATCH_SIZE = 1000;
 
     public function handle(McpOAuthServerService $oauthServer): int
     {
         $retentionHours = $oauthServer->unusedClientRetentionHours();
         $cutoff = now()->subHours($retentionHours);
-        $authorizedClientIds = ApiKey::query()
-            ->whereNotNull('oauth_client_id')
-            ->distinct()
-            ->pluck('oauth_client_id');
-
-        $query = Client::query()
+        // A correlated anti-join (F9, never NOT IN), run again by every statement: a client
+        // authorised while the run is going is never deleted.
+        $unused = fn () => Client::query()
             ->where('created_at', '<', $cutoff)
-            ->whereNotIn('id', $authorizedClientIds);
+            ->whereNotExists(fn ($grants) => $grants->selectRaw('1')
+                ->from((new ApiKey)->getTable())
+                ->whereColumn('oauth_client_id', (new Client)->getTable().'.id'));
+        $query = $unused();
 
         $count = (clone $query)->count();
 
@@ -51,7 +57,12 @@ class PruneUnusedOAuthClientsCommand extends Command
             return self::SUCCESS;
         }
 
-        $deleted = $query->delete();
+        $deleted = 0;
+
+        $query->select('id')->chunkById(self::DELETE_BATCH_SIZE, function ($clients) use ($unused, &$deleted): void {
+            $deleted += $unused()->whereKey($clients->modelKeys())->delete();
+        });
+
         $this->info(sprintf('Deleted %d unused OAuth client(s).', $deleted));
 
         return self::SUCCESS;

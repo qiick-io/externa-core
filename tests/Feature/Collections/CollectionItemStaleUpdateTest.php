@@ -53,3 +53,17 @@ test('item update accepts matching expected_updated_at', function () {
         'data' => ['title' => 'fresh'],
     ])->assertRedirect();
 });
+
+test('singleton content rejects a save that started before another one', function () {
+    ['user' => $user, 'collection' => $collection] = staleUpdateKitchen();
+    $collection->update(['is_singleton' => true]);
+    $this->actingAs($user);
+    $url = route('collections.singleton-content', $collection);
+    $loaded = $this->get(route('collections.show', $collection))->inertiaProps('singletonUpdatedAt');
+
+    $this->travel(1)->minutes();
+    $this->put($url, ['expected_updated_at' => $loaded, 'data' => ['title' => 'first tab']])->assertSessionHasNoErrors();
+    $this->put($url, ['expected_updated_at' => $loaded, 'data' => ['title' => 'second tab']])->assertSessionHasErrors('expected_updated_at');
+
+    expect($collection->items()->sole()->fieldValues()->value('value'))->toBe('first tab');
+});

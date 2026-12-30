@@ -7,6 +7,7 @@ namespace App\Services\Chat;
 use App\Models\ChatAttachmentUpload;
 use App\Models\CollectionItemChatAttachment;
 use App\Models\User;
+use App\Services\Files\SafeFileNameService;
 use App\Services\FileTransformService;
 use App\Services\Settings\Project\ProjectFilesSettingsService;
 use App\Services\Uploads\ForbiddenUploadExtensionService;
@@ -44,6 +45,7 @@ class ChatAttachmentUploadService
 
         $clientName = $uploaded->getClientOriginalName();
         $originalName = $clientName !== '' ? $clientName : 'attachment.bin';
+        SafeFileNameService::assertAllowed($originalName, 'file');
         $contents = $uploaded->getContent();
         $mimeType = SafeUploadMimeService::assertChatAllowed($originalName, SafeUploadMimeService::sniff($contents), 'file', $contents);
         $extension = SafeUploadMimeService::extensionOf($originalName);
@@ -89,6 +91,8 @@ class ChatAttachmentUploadService
             $totalSize,
             'total_size',
         );
+
+        SafeFileNameService::assertAllowed($fileName, 'file_name');
 
         // Reject forbidden / non-allowlisted names at init (content re-checked on complete).
         $extension = SafeUploadMimeService::extensionOf($fileName);
@@ -261,11 +265,16 @@ class ChatAttachmentUploadService
         ];
     }
 
-    public function cleanupStaleUploads(): int
+    /** Remove expired upload sessions and their chunks. Returns count cleaned, or found on a dry run. */
+    public function cleanupStaleUploads(bool $isDryRun = false): int
     {
-        $stale = ChatAttachmentUpload::query()
-            ->where('expires_at', '<', now())
-            ->get();
+        $staleQuery = ChatAttachmentUpload::query()->where('expires_at', '<', now());
+
+        if ($isDryRun) {
+            return $staleQuery->count();
+        }
+
+        $stale = $staleQuery->get();
 
         $count = 0;
 
@@ -276,6 +285,15 @@ class ChatAttachmentUploadService
         }
 
         return $count;
+    }
+
+    /** Erase interrupted uploads before the account's rows and their storage paths disappear. */
+    public function eraseForUser(int $userId): void
+    {
+        foreach (ChatAttachmentUpload::query()->where('user_id', $userId)->lazyById() as $upload) {
+            $this->deleteChunks($upload->upload_id, $upload->total_chunks);
+            $upload->delete();
+        }
     }
 
     /**

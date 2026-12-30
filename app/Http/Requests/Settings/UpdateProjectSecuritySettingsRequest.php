@@ -1,9 +1,10 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Http\Requests\Settings;
 
 use App\Enums\RoleEnum;
-use App\Http\Requests\Settings\Concerns\AuthorizesProjectSettingsTrait;
 use App\Models\User;
 use App\Services\Auth\OidcBreakGlassPolicyService;
 use App\Services\Settings\ProjectSettingsService;
@@ -11,30 +12,40 @@ use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
+use Qiick\Oidc\Data\ProviderConfigurationData;
+use Qiick\Oidc\Exceptions\OidcException;
+use Qiick\Oidc\Services\AuthorizationCodeFlowService;
 
 /**
  * Validate authentication & security project settings (policy, registration, OIDC).
  */
 class UpdateProjectSecuritySettingsRequest extends FormRequest
 {
-    use AuthorizesProjectSettingsTrait;
+    public function authorize(): bool
+    {
+        return $this->user()?->can('configureAuthentication') ?? false;
+    }
 
     /**
      * @return array<string, ValidationRule|array<mixed>|string>
      */
     public function rules(): array
     {
-        $policies = config('settings.project.password_policies', ['medium']);
+        $policies = config('settings.project.password_policies', ['strong']);
         $guard = config('auth.defaults.guard', 'web');
 
         return [
             'password_policy' => ['required', 'string', Rule::in($policies)],
+            'breach_check' => ['required', 'boolean'],
             'login_max_attempts' => ['required', 'integer', 'min:1', 'max:100'],
             'registration_enabled' => ['required', 'boolean'],
             'default_user_role' => [
                 'nullable',
                 'string',
-                Rule::exists('roles', 'name')->where(fn ($query) => $query->where('guard_name', $guard)),
+                Rule::exists('roles', 'name')->where(fn ($query) => $query
+                    ->where('guard_name', $guard)
+                    ->where('is_assignable', true)
+                    ->where('name', '!=', RoleEnum::SuperAdmin->value)),
             ],
             'email_verification_required' => ['required', 'boolean'],
             'two_factor_required' => ['required', 'boolean'],
@@ -75,7 +86,40 @@ class UpdateProjectSecuritySettingsRequest extends FormRequest
                     __('SSO-only mode needs an active super-admin with confirmed two-factor authentication or a passkey.'),
                 );
             }
+
+            if ($validator->errors()->isEmpty()) {
+                $this->validateIssuerAnswers($validator);
+            }
         });
+    }
+
+    /**
+     * Turning SSO-only mode on, or changing its issuer, needs a provider that answers: otherwise
+     * everyone without a break-glass sign-in is locked out at once.
+     */
+    private function validateIssuerAnswers(Validator $validator): void
+    {
+        $issuer = $this->string('oidc_issuer')->trim()->toString();
+
+        // The mode has no effect while SSO is off or incomplete.
+        if (! $this->boolean('oidc_enabled') || $issuer === '') {
+            return;
+        }
+
+        $settings = app(ProjectSettingsService::class)->security();
+
+        // Other settings stay editable during an outage of the provider the mode already runs on.
+        if ($settings->isOidcLoginAvailable() && $settings->isOidcOnlyEnabled() && $settings->oidcIssuer() === $issuer) {
+            return;
+        }
+
+        $configuration = new ProviderConfigurationData($issuer, $this->string('oidc_client_id')->toString(), null, route('oidc.callback'), ['openid']);
+
+        try {
+            app(AuthorizationCodeFlowService::class)->assertProviderIsUsable($configuration);
+        } catch (OidcException) {
+            $validator->errors()->add('oidc_issuer', __('The identity provider does not answer at this issuer URL. Save SSO without SSO-only mode, check it with “php artisan oidc:check”, then turn SSO-only mode on.'));
+        }
     }
 
     /**
@@ -94,6 +138,7 @@ class UpdateProjectSecuritySettingsRequest extends FormRequest
 
         return [
             'password_policy' => $validated['password_policy'],
+            'breach_check' => (bool) $validated['breach_check'],
             'login_max_attempts' => (int) $validated['login_max_attempts'],
             'registration_enabled' => (bool) $validated['registration_enabled'],
             'default_user_role' => $validated['default_user_role'] ?? null,

@@ -6,19 +6,30 @@ namespace App\Listeners\Ai;
 
 use App\Ai\Support\AiActivityLogger;
 use App\Models\User;
+use App\Services\Ai\AiChatApprovalArgumentsService;
 use Laravel\Ai\Approvals\PendingApproval;
 use Laravel\Ai\Events\ToolApprovalRequested;
 use Laravel\Ai\Events\ToolApprovalResolved;
 use Laravel\Ai\Responses\Data\ToolResult;
 
 /**
- * Audit chat-surface tool approval requests and resolutions.
+ * Audit chat-surface tool approval requests and resolutions, and keep the full URL arguments
+ * of a paused call for its approval (AiChatApprovalArgumentsService).
  */
 class LogAiToolApprovalEventsListener
 {
     public function handleRequested(ToolApprovalRequested $event): void
     {
         $actor = $event->conversationUser instanceof User ? $event->conversationUser : null;
+
+        if ($actor !== null && $event->conversationId !== null) {
+            // The steps keep only the cut copy; the approved calls of this pause run with these.
+            app(AiChatApprovalArgumentsService::class)->rememberPause(
+                $actor->id,
+                $event->conversationId,
+                $event->pendingApprovals->filter(fn (mixed $pending): bool => $pending instanceof PendingApproval),
+            );
+        }
 
         foreach ($event->pendingApprovals as $pending) {
             if (! $pending instanceof PendingApproval) {
@@ -45,9 +56,17 @@ class LogAiToolApprovalEventsListener
     {
         $actor = $event->conversationUser instanceof User ? $event->conversationUser : null;
 
+        // The pause this resume was accepted for, not whichever pause is current by now.
+        $pauseId = request()->attributes->get(AiChatApprovalArgumentsService::PAUSE_ATTRIBUTE);
+
         foreach ($event->toolResults as $result) {
             if (! $result instanceof ToolResult) {
                 continue;
+            }
+
+            if ($actor !== null && $event->conversationId !== null && is_string($pauseId)) {
+                // Already taken if the call ran; a denied call's arguments go here.
+                app(AiChatApprovalArgumentsService::class)->forget($actor->id, $event->conversationId, $pauseId, $result->id);
             }
 
             $decision = $result->denied ? 'rejected' : 'approved';

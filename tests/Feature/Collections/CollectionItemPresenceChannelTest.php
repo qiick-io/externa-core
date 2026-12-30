@@ -81,3 +81,21 @@ test('presence collection-item channel denies users without item read access', f
     expect(fn () => Broadcast::driver('reverb')->auth($request))
         ->toThrow(AccessDeniedHttpException::class);
 });
+
+test('presence collection-item channel refuses non-numeric record identifiers', function (string $collectionId, string $itemId): void {
+    useReverbBroadcasterForItemPresence();
+    ['user' => $user, 'collection' => $collection, 'item' => $item] = itemPresenceKitchen();
+    $this->actingAs($user);
+
+    $request = Request::create('/broadcasting/auth', 'POST', [
+        'channel_name' => sprintf('presence-collection-item.%s.%s', $collectionId ?: $collection->id, $itemId ?: $item->id),
+        'socket_id' => '1234.5678',
+    ]);
+    $request->setUserResolver(fn () => $user);
+
+    expect(fn () => Broadcast::driver('reverb')->auth($request))
+        ->toThrow(AccessDeniedHttpException::class);
+})->with([
+    'collection ID' => ['invalid-id', ''],
+    'item ID' => ['', 'invalid-id'],
+]);

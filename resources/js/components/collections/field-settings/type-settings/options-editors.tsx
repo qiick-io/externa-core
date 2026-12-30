@@ -1,3 +1,4 @@
+import { Plus } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -73,9 +74,10 @@ export function OptionsEditor({
             </div>
             <Button
                 type="button"
-                variant="outline"
+                variant="primary-outline"
                 onClick={() => onChange([...options, { value: '', label: '' }])}
             >
+                <Plus aria-hidden="true" />
                 {t('collections.fieldSettings.form.addChoice')}
             </Button>
         </div>
@@ -171,7 +173,7 @@ export function TreeOptionsEditor({
 
                     <Button
                         type="button"
-                        variant="outline"
+                        variant="primary-outline"
                         onClick={() =>
                             updateNode(index, (node) => ({
                                 ...node,
@@ -182,6 +184,7 @@ export function TreeOptionsEditor({
                             }))
                         }
                     >
+                        <Plus aria-hidden="true" />
                         {t('collections.fieldSettings.form.addChild')}
                     </Button>
                 </div>
@@ -190,7 +193,7 @@ export function TreeOptionsEditor({
             {depth === 0 && (
                 <Button
                     type="button"
-                    variant="outline"
+                    variant="primary-outline"
                     onClick={() =>
                         onChange([
                             ...options,
@@ -198,6 +201,7 @@ export function TreeOptionsEditor({
                         ])
                     }
                 >
+                    <Plus aria-hidden="true" />
                     {t('collections.fieldSettings.form.addRootChoice')}
                 </Button>
             )}

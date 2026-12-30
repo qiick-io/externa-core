@@ -3,10 +3,18 @@
  * `navigator.clipboard` often fails when focus leaves the document (e.g. Radix tooltips)
  * or outside a secure context.
  *
+ * Inside a focus trap (a modal dialog) pass `sourceField`, the field that already shows the
+ * text: the fallback selects and copies from it, because a textarea appended to the body
+ * cannot take focus there and the copy would pick up whatever the trap selects instead.
+ *
  * @param text - Plain text to copy
+ * @param sourceField - Optional field holding `text`, used by the execCommand fallback
  * @returns Whether the copy succeeded
  */
-export async function copyTextToClipboard(text: string): Promise<boolean> {
+export async function copyTextToClipboard(
+    text: string,
+    sourceField?: HTMLInputElement | HTMLTextAreaElement | null,
+): Promise<boolean> {
     try {
         if (navigator.clipboard?.writeText) {
             await navigator.clipboard.writeText(text);
@@ -15,6 +23,17 @@ export async function copyTextToClipboard(text: string): Promise<boolean> {
         }
     } catch {
         /* Clipboard API unavailable — try execCommand fallback */
+    }
+
+    if (sourceField && sourceField.value === text) {
+        try {
+            sourceField.focus();
+            sourceField.select();
+
+            return document.execCommand('copy');
+        } catch {
+            return false;
+        }
     }
 
     try {
@@ -29,10 +48,10 @@ export async function copyTextToClipboard(text: string): Promise<boolean> {
         textarea.focus();
         textarea.select();
         textarea.setSelectionRange(0, textarea.value.length);
-        const copied = document.execCommand('copy');
+        const hasCopied = document.execCommand('copy');
         document.body.removeChild(textarea);
 
-        return copied;
+        return hasCopied;
     } catch {
         return false;
     }
@@ -53,4 +72,37 @@ export async function readTextFromClipboard(): Promise<string | null> {
     }
 
     return null;
+}
+
+type CopyTextWithFeedbackOptions = {
+    text: string;
+    sourceField?: HTMLInputElement | HTMLTextAreaElement | null;
+    /** Called on success; use `toast.success('Copied')` or a transient control label, not both. */
+    onSuccess: () => void;
+    /** Called on failure; keep the text selected and announce the failure. */
+    onFailure: () => void;
+};
+
+/**
+ * Copy helper for product UI: one success surface (toast **or** transient label) and an
+ * explicit failure path. Never claim success when the copy failed.
+ *
+ * @param options - Text, optional source field, and success / failure handlers
+ * @returns Whether the copy succeeded
+ */
+export async function copyTextWithFeedback(
+    options: CopyTextWithFeedbackOptions,
+): Promise<boolean> {
+    const hasCopied = await copyTextToClipboard(
+        options.text,
+        options.sourceField,
+    );
+
+    if (hasCopied) {
+        options.onSuccess();
+    } else {
+        options.onFailure();
+    }
+
+    return hasCopied;
 }

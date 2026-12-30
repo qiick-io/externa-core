@@ -19,7 +19,7 @@ use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
  */
 #[Name('create_collection')]
 #[Title('Create collection')]
-#[Description('Create a collection (a list, or a singleton with one item). Then add its fields with create_field. Needs an mcp:write key with collections:write.')]
+#[Description('Create a collection (a list, or a singleton with one item). Then add its fields with create_field. Needs collections:write.')]
 #[IsReadOnly(false)]
 #[IsDestructive(false)]
 class CreateCollection extends Tool

@@ -39,7 +39,7 @@ it('authorizes the saved and proposed values of filtered API key writes', functi
 
     $outside = CollectionItem::factory()->for($collection)->create();
     app(CollectionItemValuesWriterService::class)->sync($outside, $collection, ['status' => 'draft']);
-    $this->patchJson($path.'/'.$outside->id, ['data' => ['status' => 'ready']])->assertForbidden();
+    $this->patchJson($path.'/'.$outside->id, ['data' => ['status' => 'ready']])->assertNotFound();
     expect(app(CollectionItemValuesAssemblerService::class)->assemble($outside->refresh()))->toBe(['status' => 'draft']);
     $this->patchJson($path.'/'.$itemId, ['data' => ['status' => 'ready']])->assertOk();
 

@@ -19,7 +19,7 @@ use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
  */
 #[Name('reorder_fields')]
 #[Title('Reorder fields')]
-#[Description('Put a collection\'s fields in a new order: list every field id once, in the new order. Needs an mcp:write key with collections:write.')]
+#[Description('Put a collection\'s fields in a new order: list every field id once, in the new order. Needs collections:write.')]
 #[IsReadOnly(false)]
 #[IsDestructive(false)]
 class ReorderFields extends Tool

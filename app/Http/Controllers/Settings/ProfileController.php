@@ -1,11 +1,16 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Http\Controllers\Settings;
 
+use App\Actions\Users\UpdateOwnProfileAction;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Settings\ProfileDeleteRequest;
 use App\Http\Requests\Settings\ProfileUpdateRequest;
+use App\Models\User;
 use App\Services\Settings\UserNotificationPreferencesService;
+use App\Services\Users\UserErasureService;
 use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -31,38 +36,45 @@ class ProfileController extends Controller
         abort_if($user === null, 403);
 
         return Inertia::render('settings/profile', [
-            'mustVerifyEmail' => $user instanceof MustVerifyEmail,
+            'isEmailVerificationPending' => $user instanceof MustVerifyEmail && ! $user->hasVerifiedEmail(),
             'status' => $request->session()->get('status'),
             'notificationSounds' => $this->notificationPreferences->shared($user),
+            'timezones' => timezone_identifiers_list(),
         ]);
     }
 
     /**
      * Persist profile changes and reset email verification when the address changes.
+     *
+     * Side effects: mirrors a changed locale into the `locale` cookie (same as LocaleController).
      */
-    public function update(ProfileUpdateRequest $request): RedirectResponse
+    public function update(ProfileUpdateRequest $request, UpdateOwnProfileAction $updateOwnProfile): RedirectResponse
     {
-        $request->user()->fill($request->validated());
+        $user = $request->user();
+        abort_unless($user instanceof User, 403);
 
-        if ($request->user()->isDirty('email')) {
-            $request->user()->email_verified_at = null;
+        $localeChanged = $updateOwnProfile->execute($user, $request->validated());
+        $locale = $user->locale;
+
+        $redirect = to_route('profile.edit');
+
+        if ($localeChanged && is_string($locale) && $locale !== '') {
+            return $redirect->cookie('locale', $locale, 60 * 24 * 365);
         }
 
-        $request->user()->save();
-
-        return to_route('profile.edit');
+        return $redirect;
     }
 
     /**
      * Delete the account after password confirmation and invalidate the session.
      */
-    public function destroy(ProfileDeleteRequest $request): RedirectResponse
+    public function destroy(ProfileDeleteRequest $request, UserErasureService $erasure): RedirectResponse
     {
         $user = $request->user();
+        abort_unless($user instanceof User, 403);
 
-        Auth::logout();
-
-        $user->delete();
+        $erasure->erase($user);
+        Auth::guard('web')->logoutCurrentDevice();
 
         $request->session()->invalidate();
         $request->session()->regenerateToken();

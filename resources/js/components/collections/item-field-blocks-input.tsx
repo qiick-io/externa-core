@@ -1,4 +1,5 @@
 import {
+    Plus,
     ArrowDown,
     ArrowUp,
     ChevronDown,
@@ -10,6 +11,7 @@ import {
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Combobox } from '@/components/admin/combobox';
 
 import { RequiredMarker } from '@/components/a11y/required-marker';
 import { FieldNoteSlot } from '@/components/collections/item-field-choice-inputs';
@@ -18,7 +20,6 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { ButtonGroup } from '@/components/ui/button-group';
 import { Label } from '@/components/ui/label';
-import { NativeSelect } from '@/components/ui/native-select';
 import {
     getFieldDisplayName,
     getFieldNote,
@@ -426,26 +427,24 @@ export function BlocksFieldInput({
                                         {summary}
                                     </span>
                                 ) : null}
-                                <NativeSelect
+                                <Combobox
+                                    aria-label={t(
+                                        'collections.fieldSettings.blocks.blockTypes',
+                                    )}
                                     className="max-w-xs"
                                     value={block.type}
+                                    options={blockTypes.map((entry) => ({
+                                        value: entry.key,
+                                        label: entry.label,
+                                    }))}
                                     disabled={readonly}
-                                    onChange={(event) =>
+                                    onValueChange={(type) =>
                                         updateBlock(block.id, {
-                                            type: event.target.value,
+                                            type,
                                             data: {},
                                         })
                                     }
-                                >
-                                    {blockTypes.map((entry) => (
-                                        <option
-                                            key={entry.key}
-                                            value={entry.key}
-                                        >
-                                            {entry.label}
-                                        </option>
-                                    ))}
-                                </NativeSelect>
+                                />
                                 {!readonly ? (
                                     <div className="ml-auto flex gap-1">
                                         <ButtonGroup>
@@ -763,9 +762,10 @@ export function BlocksFieldInput({
                         <Button
                             key={blockType.key}
                             type="button"
-                            variant="outline"
+                            variant="primary-outline"
                             onClick={() => addBlock(blockType.key)}
                         >
+                            <Plus aria-hidden="true" />
                             {t('collections.items.blocks.add', {
                                 label: blockType.label,
                             })}

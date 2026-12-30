@@ -16,7 +16,7 @@ if [[ ! "$engine" =~ ^(sqlite|mysql|pgsql)$ || "$evidence" != /* || ! "$mode" =~
 fi
 
 if (( $# == 0 )); then
-    set -- v1.0.0 v1.2.3 v1.3.0 v1.4.0 v1.5.3 v1.5.8
+    set -- v1.0.0 v1.2.3 v1.3.0 v1.4.0 v1.5.3 v1.5.8 v1.5.10 v1.5.18
 fi
 for source in "$@"; do
     [[ "$source" =~ ^v1\.[0-9]+\.[0-9]+$ ]]
@@ -36,7 +36,7 @@ printf 'source\tstage\tstatus\n' >"$evidence/stages.tsv"
 checkout=''
 export DB_HOST=127.0.0.1 DB_URL='' DB_SOCKET=''
 export DB_USERNAME="${UPGRADE_GATE_DB_USER:-root}" DB_PASSWORD="${UPGRADE_GATE_DB_PASSWORD:-}"
-export APP_ENV=local APP_DEBUG=false APP_URL=http://localhost CACHE_STORE=array SESSION_DRIVER=array
+export APP_ENV=local APP_DEBUG=false APP_URL=http://localhost CACHE_STORE=database SESSION_DRIVER=array
 export QUEUE_CONNECTION=database BROADCAST_CONNECTION=null MAIL_MAILER=array PULSE_ENABLED=false
 export LIGHTHOUSE_SCHEMA_CACHE_ENABLE=false TELESCOPE_ENABLED=false INERTIA_SSR_ENABLED=false
 export NIGHTWATCH_ENABLED=false MCP_OAUTH_ENABLED=false BCRYPT_ROUNDS=4 API_KEY_RATE_LIMIT=0
@@ -176,7 +176,8 @@ test_fresh_installation() {
         export LARAVEL_PARALLEL_TESTING_DROP_DATABASES=1
         tests=(--parallel --processes=4)
     fi
-    in_checkout env APP_ENV=testing QUEUE_CONNECTION=sync vendor/bin/pest "${tests[@]}"
+    # The upgrade needs a store with shared locks; a file cache would leak between these tests.
+    in_checkout env APP_ENV=testing QUEUE_CONNECTION=sync CACHE_STORE=array vendor/bin/pest "${tests[@]}"
 }
 
 status=0

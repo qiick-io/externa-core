@@ -34,7 +34,7 @@ it('links collection drawer name errors through aria-describedby', function () {
         ->wait(0.5)
         ->assertSee('Name')
         ->fill('#collection_drawer_name', '')
-        ->click('Create')
+        ->click('[data-test="collection-form-primary"]')
         ->wait(1.5)
         ->assertPresent('#collection-drawer-name-error')
         ->assertScript(

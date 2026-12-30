@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Collections;
 
+use App\Database\StablePaginationScope;
 use App\Enums\FieldTypeEnum;
 use App\Models\Collection;
 use App\Models\CollectionField;
@@ -978,7 +979,8 @@ class CollectionItemQueryService
 
     /**
      * Apply listing sort. Supports system columns and simple scalar field names
-     * (not nested `parent.child` paths). Defaults to latest id.
+     * (not nested `parent.child` paths). Defaults to latest id, also for a field the
+     * request's actor may not read, because the order would reveal its values.
      *
      * @param  Builder<CollectionItem>  $query
      * @return array{sort: string, direction: string}
@@ -989,6 +991,7 @@ class CollectionItemQueryService
         ?string $sort,
         ?string $direction,
         ?string $locale = null,
+        ?Request $request = null,
     ): array {
         $direction = ($direction ?? 'desc') === 'asc' ? 'asc' : 'desc';
         $sort = is_string($sort) ? trim($sort) : '';
@@ -998,11 +1001,13 @@ class CollectionItemQueryService
             if ($sort === 'board_sort') {
                 // Nulls last so untouched cards stay below manually ordered ones.
                 // raw-sql: reviewed — item filters/sort; operands bound; SQL fragments from driver helpers only
-                $query->orderByRaw('board_sort is null asc')
-                    ->orderBy('board_sort', $direction)
-                    ->orderByDesc('id');
-            } else {
-                $query->orderBy($sort, $direction);
+                $query->orderByRaw('board_sort is null asc');
+            }
+
+            $query->orderBy($sort, $direction);
+
+            if ($sort !== 'id') {
+                $query->tap(new StablePaginationScope($direction));
             }
 
             return ['sort' => $sort, 'direction' => $direction];
@@ -1011,7 +1016,8 @@ class CollectionItemQueryService
         if ($sort !== '' && ! str_contains($sort, '.')) {
             $collection->loadMissing('fields');
             $field = $collection->fields->firstWhere('name', $sort);
-            if ($field instanceof CollectionField && $this->isSortableField($field)) {
+            if ($field instanceof CollectionField && $this->isSortableField($field)
+                && ($request === null || app(CollectionPermissionEnforcerService::class)->isFieldReadable($request, $collection, $field->name))) {
                 $valueSql = $this->valueOrderSql();
                 $sub = CollectionItemValue::query()
                     // raw-sql: reviewed — item filters/sort; operands bound; SQL fragments from driver helpers only
@@ -1032,7 +1038,7 @@ class CollectionItemQueryService
                     $perimeter->constrainFieldValues($sub, $collection, $field->name, $locale);
                 }
 
-                $query->orderBy($sub, $direction)->orderBy('id', 'desc');
+                $query->orderBy($sub, $direction)->tap(new StablePaginationScope($direction));
 
                 return ['sort' => $sort, 'direction' => $direction];
             }
@@ -1044,7 +1050,7 @@ class CollectionItemQueryService
     }
 
     /**
-     * Public CMS API multi-key sort. Empty keys → latest(id). Always ends with id tiebreaker.
+     * Public CMS API multi-key sort. The id tiebreaker follows the first sort key's direction.
      * Nulls sort last in both directions.
      *
      * @param  Builder<CollectionItem>  $query
@@ -1103,7 +1109,7 @@ class CollectionItemQueryService
                 ->orderBy($column, $direction);
         }
 
-        $query->orderByDesc('id');
+        $query->tap(new StablePaginationScope($keys[0]['direction']));
     }
 
     /**

@@ -1,8 +1,11 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Http\Middleware;
 
 use App\Data\Api\ApiAccessData;
+use App\Services\Api\GraphqlOperationCostService;
 use App\Services\Api\PublicApiIncludeParserService;
 use App\Services\Validation\FilterQueryLimitsService;
 use Closure;
@@ -18,6 +21,8 @@ use Symfony\Component\HttpFoundation\Response;
  */
 class ApiRequestCostMiddleware
 {
+    public function __construct(private readonly GraphqlOperationCostService $graphqlOperations) {}
+
     public function handle(Request $request, Closure $next): Response
     {
         $bodyLimit = (int) config('api.max_body_bytes', 0);
@@ -30,12 +35,21 @@ class ApiRequestCostMiddleware
             }
         }
 
+        $graphql = $request->routeIs('graphql') ? $this->graphqlOperations->measure($request) : null;
+        if ($graphql !== null && ! $graphql['isWithinLimit']) {
+            return response()->json(['errors' => [['message' => 'GraphQL operation has too many root fields.']]]);
+        }
+
         $limit = (int) config('api.cost_limit', 0);
         if ($limit <= 0) {
             return $next($request);
         }
 
-        $cost = $this->costFor($request);
+        $cost = $graphql === null
+            ? $this->costFor($request)
+            : max(1, (int) config('api.cost.base', 1)) * max(1, $graphql['fields'])
+                + max(0, (int) config('api.cost.mutation', 5)) * $graphql['mutations']
+                + $this->relationalFilterKeyCount($request) * max(0, (int) config('api.cost.filter_relation', 2));
         $key = $this->bucketKey($request);
 
         if (RateLimiter::attempts($key) + $cost > $limit) {
@@ -83,13 +97,6 @@ class ApiRequestCostMiddleware
         $includeCost = (int) config('api.cost.include', 2);
         $relationFilterCost = (int) config('api.cost.filter_relation', 2);
         $mutationCost = (int) config('api.cost.mutation', 5);
-
-        // GraphQL: complexity is not available before Lighthouse validation —
-        // charge base (+ relational filter keys from variables/inline JSON when present);
-        // depth/complexity caps live in config/lighthouse.php.
-        if ($request->is('api/graphql') || $request->routeIs('graphql')) {
-            return max(1, $base) + ($this->relationalFilterKeyCount($request) * max(0, $relationFilterCost));
-        }
 
         $cost = max(1, $base);
 

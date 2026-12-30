@@ -1,5 +1,6 @@
 import { Bar, BarChart, CartesianGrid, XAxis, YAxis } from 'recharts';
 import { useTranslation } from 'react-i18next';
+import { CardTableScroll } from '@/components/layout/card-table-scroll';
 import {
     ChartContainer,
     ChartTooltip,
@@ -14,6 +15,7 @@ import {
     TableHeader,
     TableRow,
 } from '@/components/ui/table';
+import { formatNumber } from '@/lib/format';
 
 /**
  * One-series bar chart on the shadcn ChartContainer: theme-coloured bars and the chart
@@ -69,14 +71,12 @@ export function DashboardBarChart({
                     <Bar dataKey="count" fill="var(--color-count)" radius={4} />
                 </BarChart>
             </ChartContainer>
-            <div
-                role="region"
-                aria-label={t('dashboard.chartDataSummaryNamed', {
+            <CardTableScroll
+                label={t('dashboard.chartDataSummaryNamed', {
                     label: summaryName,
                 })}
                 data-test="dashboard-chart-summary"
-                tabIndex={0}
-                className="max-h-28 shrink-0 overflow-auto rounded-md border"
+                className="max-h-28 shrink-0 rounded-md border"
             >
                 <Table>
                     <TableHeader>
@@ -103,7 +103,7 @@ export function DashboardBarChart({
                             const countRaw = row.count;
                             const countText =
                                 typeof countRaw === 'number'
-                                    ? countRaw.toLocaleString()
+                                    ? formatNumber(countRaw)
                                     : typeof countRaw === 'string'
                                       ? countRaw
                                       : '';
@@ -121,7 +121,7 @@ export function DashboardBarChart({
                         })}
                     </TableBody>
                 </Table>
-            </div>
+            </CardTableScroll>
         </div>
     );
 }

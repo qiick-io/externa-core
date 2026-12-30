@@ -16,7 +16,7 @@ use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
 
 #[Name('publish_item')]
 #[Title('Publish item')]
-#[Description('Promote draft values to published. Requires AI_MCP_WRITE_ENABLED, mcp:write, and human approval when gated.')]
+#[Description('Promote draft values to published. Requires AI_MCP_WRITE_ENABLED, collections:write, and human approval when gated.')]
 #[IsReadOnly(false)]
 #[IsDestructive(false)]
 class PublishItem extends Tool

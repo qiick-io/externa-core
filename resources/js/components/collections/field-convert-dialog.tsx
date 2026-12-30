@@ -1,6 +1,7 @@
 import { router } from '@inertiajs/react';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Combobox } from '@/components/admin/combobox';
 import FieldConvertController from '@/actions/App/Http/Controllers/Collections/FieldConvertController';
 import {
     AlertDialog,
@@ -13,10 +14,6 @@ import {
 } from '@/components/ui/alert-dialog';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
-import {
-    NativeSelect,
-    NativeSelectOption,
-} from '@/components/ui/native-select';
 import { Switch } from '@/components/ui/switch';
 import { fieldTypeLabel } from '@/lib/collection-field-types';
 import { toast } from '@/lib/toast';
@@ -244,26 +241,23 @@ export function FieldConvertDialog({
                         <Label htmlFor="field-convert-type">
                             {t('collections.convert.targetType')}
                         </Label>
-                        <NativeSelect
+                        <Combobox
                             id="field-convert-type"
                             value={toType}
-                            onChange={(event) => {
-                                setToType(event.target.value);
-                                setPreview(null);
-                            }}
-                            className="w-full"
-                        >
-                            {[
+                            options={[
                                 field.type,
                                 ...targets.filter(
                                     (type) => type !== field.type,
                                 ),
-                            ].map((type) => (
-                                <NativeSelectOption key={type} value={type}>
-                                    {fieldTypeLabel(type, t)}
-                                </NativeSelectOption>
-                            ))}
-                        </NativeSelect>
+                            ].map((type) => ({
+                                value: type,
+                                label: fieldTypeLabel(type, t),
+                            }))}
+                            onValueChange={(value) => {
+                                setToType(value);
+                                setPreview(null);
+                            }}
+                        />
                     </div>
 
                     <div className="flex items-center justify-between gap-4">

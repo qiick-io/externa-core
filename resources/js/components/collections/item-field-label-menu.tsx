@@ -26,7 +26,7 @@ import {
     DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { Textarea } from '@/components/ui/textarea';
-import { copyTextToClipboard, readTextFromClipboard } from '@/lib/clipboard';
+import { copyTextWithFeedback, readTextFromClipboard } from '@/lib/clipboard';
 import {
     parseFieldRawValue,
     stringifyFieldRawValue,
@@ -83,15 +83,11 @@ export function ItemFieldLabelMenu({
     };
 
     const handleCopy = async (): Promise<void> => {
-        const ok = await copyTextToClipboard(
-            stringifyFieldRawValue(getCurrentValue?.() ?? null),
-        );
-
-        if (ok) {
-            toast.success(t('collections.fieldMenu.copied'));
-        } else {
-            toast.error(t('collections.fieldMenu.copyFailed'));
-        }
+        await copyTextWithFeedback({
+            text: stringifyFieldRawValue(getCurrentValue?.() ?? null),
+            onSuccess: () => toast.success(t('collections.fieldMenu.copied')),
+            onFailure: () => toast.error(t('collections.fieldMenu.copyFailed')),
+        });
     };
 
     const handlePaste = async (): Promise<void> => {

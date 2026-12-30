@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Policies;
 
+use App\Enums\CollectionPermissionActionEnum;
 use App\Models\Collection;
 use App\Models\CollectionItem;
 use App\Models\User;
@@ -42,30 +43,34 @@ final class CollectionItemPolicy
 
     public function update(?User $user, CollectionItem $item, Collection $collection): Response
     {
-        return $this->decideWrite($user, $item, $collection);
+        return $this->decideWrite($user, $item, $collection, CollectionPermissionActionEnum::Update);
     }
 
     public function delete(?User $user, CollectionItem $item, Collection $collection): Response
     {
-        return $this->decideWrite($user, $item, $collection);
+        return $this->decideWrite($user, $item, $collection, CollectionPermissionActionEnum::Delete);
     }
 
     /**
-     * Mirrors {@see CollectionPermissionEnforcerService::assertItemWritable()} with its exact 403 messages.
+     * Mirrors {@see CollectionPermissionEnforcerService::assertItemWritable()} with its exact 403
+     * messages. An item the actor cannot read either is answered as not found.
      */
-    private function decideWrite(?User $user, CollectionItem $item, Collection $collection): Response
+    private function decideWrite(?User $user, CollectionItem $item, Collection $collection, CollectionPermissionActionEnum $action): Response
     {
         if (! $this->belongsToCollection($item, $collection)) {
             return Response::denyAsNotFound();
         }
 
-        $denialMessage = $this->enforcer->itemWriteDenialMessage(
-            $this->requestResolver->forUser($user),
-            $collection,
-            $item,
-        );
+        $request = $this->requestResolver->forUser($user);
+        $denialMessage = $this->enforcer->itemWriteDenialMessage($request, $collection, $item, $action);
 
-        return $denialMessage === null ? Response::allow() : Response::deny($denialMessage);
+        if ($denialMessage === null) {
+            return Response::allow();
+        }
+
+        return $this->enforcer->isItemHidden($request, $collection, $item)
+            ? Response::denyAsNotFound()
+            : Response::deny($denialMessage);
     }
 
     private function belongsToCollection(CollectionItem $item, Collection $collection): bool

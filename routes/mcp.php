@@ -6,8 +6,8 @@ declare(strict_types=1);
  * Optional first-party MCP streamable HTTP endpoint (#121), and OAuth for remote MCP clients
  * (#802 / #815).
  *
- * `/mcp` is disabled by default (`AI_MCP_ENABLED`). Auth: an owned API key with `mcp:read`, or,
- * when `AI_MCP_OAUTH_ENABLED` is on, an OAuth access token for this endpoint (Bearer); failed
+ * `/mcp` accepts an owned API key with a usable resource scope or, while the instance's OAuth
+ * setting is enabled, an OAuth access token for this endpoint (Bearer). Failed
  * attempts are limited per IP in the auth middleware. laravel/mcp's `WWW-Authenticate` middleware
  * is replaced by {@see AddMcpAuthenticateChallengeMiddleware}, which keeps the RFC 6750 error
  * code and adds the RFC 9728 metadata link when OAuth is on.
@@ -34,6 +34,7 @@ use App\Http\Middleware\AddMcpAuthenticateChallengeMiddleware;
 use App\Http\Middleware\AuthenticateMcpRequestMiddleware;
 use App\Http\Middleware\EnsureMcpEnabledMiddleware;
 use App\Http\Middleware\EnsureMcpOAuthEnabledMiddleware;
+use App\Http\Middleware\EnsureSetupIsCompleteMiddleware;
 use App\Http\Middleware\FenceResourceRollbackMiddleware;
 use App\Http\Middleware\ValidateMcpOAuthAuthorizationRequestMiddleware;
 use App\Http\Middleware\ValidateMcpOAuthTokenRequestMiddleware;
@@ -70,16 +71,18 @@ Route::middleware([EnsureMcpOAuthEnabledMiddleware::class, FenceResourceRollback
 
         return response()->json([
             'resource' => $issuer.$resourcePath,
-            'authorization_servers' => [config('mcp.authorization_server') ?? $issuer],
+            'authorization_servers' => [$oauthServer->discoveryIssuer()],
             'scopes_supported' => [Registrar::OAUTH_SCOPE],
         ]);
     };
 
     $authorizationServerMetadata = static function (): JsonResponse {
-        $issuer = app(McpOAuthServerService::class)->issuer();
+        $oauthServer = app(McpOAuthServerService::class);
+        $issuer = $oauthServer->issuer();
 
         return response()->json(array_filter([
-            'issuer' => config('mcp.authorization_server') ?? $issuer,
+            'issuer' => $oauthServer->discoveryIssuer(),
+            'authorization_response_iss_parameter_supported' => true,
             'authorization_endpoint' => $issuer.'/oauth/authorize',
             'token_endpoint' => $issuer.'/oauth/token',
             'registration_endpoint' => $issuer.'/oauth/register',
@@ -110,7 +113,7 @@ Route::middleware([EnsureMcpOAuthEnabledMiddleware::class, FenceResourceRollback
         ->where('path', '.*')->name('mcp.oauth.authorization-server.nested');
 
     Route::post('oauth/register', RegisterMcpClientController::class)
-        ->middleware('throttle:mcp-oauth-register')
+        ->middleware(['throttle:mcp-oauth-register', EnsureSetupIsCompleteMiddleware::class])
         ->name('mcp.oauth.register');
 
     Route::post('oauth/token', [AccessTokenController::class, 'issueToken'])
