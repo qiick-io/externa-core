@@ -88,7 +88,7 @@ final class ResetFactorsCommand extends Command
             return self::FAILURE;
         }
 
-        $this->info('Factors and password removed. Browser sessions, API keys and connected apps revoked. The person sets a new password with Forgot password and then sets up a factor again.');
+        $this->info('Factors and password removed. Browser sessions, connected apps and personal keys covered by recovery revoked. The person sets a new password with Forgot password and then sets up a factor again.');
 
         return self::SUCCESS;
     }

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Enums\RoleEnum;
 use App\Models\ApiKey;
+use App\Models\Organisation;
 use App\Models\User;
 use App\Notifications\AccountRecoveredNotification;
 use App\Services\Settings\SettingsRepositoryService;
@@ -14,6 +15,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Str;
 use Laravel\Passport\Client;
+use Qiick\Access\Contracts\PrincipalDirectoryContract;
 use Spatie\Activitylog\Models\Activity;
 
 /*
@@ -32,6 +34,12 @@ beforeEach(function (): void {
 it('removes the second factors, signs the account out everywhere and records who did it', function (): void {
     Notification::fake();
     $key = ApiKey::factory()->create(['owner_id' => $this->user->id]);
+    $principals = app(PrincipalDirectoryContract::class);
+    $root = $principals->forMember($this->user, Organisation::DEFAULT_ID);
+    $service = $principals->createService('service', Organisation::DEFAULT_ID, 'Integration', $root);
+    $serviceKey = ApiKey::factory()->create([
+        'owner_principal_id' => $service->id, 'created_by' => $this->user->id, 'organisation_id' => Organisation::DEFAULT_ID,
+    ]);
     $client = Client::factory()->asPublic()->create();
     $grant = ApiKey::factory()->create(['owner_id' => $this->user->id, 'oauth_client_id' => $client->getKey()]);
     $tokenId = (string) Str::uuid();
@@ -56,6 +64,7 @@ it('removes the second factors, signs the account out everywhere and records who
         // A password someone else may know would sign in again without the factors.
         ->and($user->password)->toBeNull()
         ->and($key->fresh()->revoked_at)->not->toBeNull()
+        ->and($serviceKey->fresh()->revoked_at)->toBeNull()
         ->and($grant->fresh()->revoked_at)->not->toBeNull();
     $this->assertDatabaseHas('oauth_access_tokens', ['id' => $tokenId, 'revoked' => true]);
     $this->assertDatabaseHas('activity_log', ['event' => 'api_key_revoked', 'subject_id' => $key->id]);

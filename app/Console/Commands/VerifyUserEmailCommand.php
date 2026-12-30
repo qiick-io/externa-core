@@ -34,7 +34,7 @@ final class VerifyUserEmailCommand extends Command
             return self::SUCCESS;
         }
 
-        if (! $this->option('force') && ! $this->confirm('Have you confirmed control of the current mailbox and approved clearing its earlier factors?')) {
+        if (! $this->option('force') && ! $this->confirm('Have you confirmed control of the current mailbox and approved clearing earlier factors, ending sessions, and revoking personal API keys and connected apps covered by recovery?')) {
             return self::FAILURE;
         }
 

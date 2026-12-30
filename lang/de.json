@@ -36,7 +36,7 @@
     "API key created.": "API-Schlüssel erstellt.",
     "API key expires soon": "API-Schlüssel läuft bald ab",
     "Your account was recovered": "Ihr Konto wurde wiederhergestellt",
-    "Account recovery ended your previous sessions and revoked your API keys and connected apps.": "Bei der Kontowiederherstellung wurden Ihre bisherigen Sitzungen beendet und Ihre API-Schlüssel sowie verbundenen Apps widerrufen.",
+    "Account recovery ended your previous sessions and revoked your connected apps and eligible personal API keys. Legacy keys awaiting ownership review may remain active.": "Bei der Kontowiederherstellung wurden Ihre bisherigen Sitzungen beendet und Ihre verbundenen Apps sowie die betroffenen persönlichen API-Schlüssel widerrufen. Ältere Schlüssel können bis zur Prüfung ihrer Inhaberschaft aktiv bleiben.",
     "If you did not expect this recovery, contact your administrator.": "Wenden Sie sich an Ihre Administration, wenn Sie diese Wiederherstellung nicht erwartet haben.",
     "API key is not allowed from this IP address.": "API-Schlüssel von dieser IP-Adresse nicht erlaubt.",
     "API key rate limit exceeded.": "Rate-Limit des API-Schlüssels überschritten.",

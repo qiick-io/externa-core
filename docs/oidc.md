@@ -27,3 +27,5 @@ php artisan externa:relink-sso
 ```
 
 The command uses the configured provider and refuses an inactive account, an unproven email change, an already linked account for that provider, or a subject already linked to another account. The user can then sign in through SSO.
+
+An operator relink ends previous browser sessions, disconnects OAuth apps, and revokes personal API keys covered by [the account recovery policy](../UPGRADING.md#api-keys-after-account-recovery).

@@ -49,7 +49,7 @@ class ApiKeyResource extends JsonResource
             'legacy_service' => $this->whenLoaded('ownerPrincipal', function (): ?array {
                 $service = $this->ownerPrincipal;
 
-                if ($service?->type !== 'service' || ($service->metadata['provenance'] ?? null) !== ReplaceApiKeyServicePrincipalAction::PROVENANCE) {
+                if ($service === null || ! ReplaceApiKeyServicePrincipalAction::isManagedService($service)) {
                     return null;
                 }
 

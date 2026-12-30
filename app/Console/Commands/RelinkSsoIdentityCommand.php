@@ -28,6 +28,7 @@ final class RelinkSsoIdentityCommand extends Command
             return self::FAILURE;
         }
 
+        $this->warn('Relinking ends existing browser sessions and revokes personal API keys and connected apps covered by recovery.');
         $email = $this->argument('email') ?? $this->ask('Local account email');
         $subject = $this->argument('subject') ?? $this->ask('Verified provider subject');
         $user = is_string($email) ? User::query()->where('email', trim($email))->first() : null;
@@ -39,7 +40,7 @@ final class RelinkSsoIdentityCommand extends Command
             return self::FAILURE;
         }
 
-        $this->info('SSO identity linked.');
+        $this->info('SSO identity linked. Previous browser sessions, connected apps and personal keys covered by recovery have been revoked.');
 
         return self::SUCCESS;
     }

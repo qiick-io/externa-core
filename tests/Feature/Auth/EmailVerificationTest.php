@@ -45,7 +45,7 @@ test('operator verification clears earlier passkeys, TOTP and recovery codes', f
     ]);
 
     $this->artisan('externa:verify-user-email', ['email' => $user->email])
-        ->expectsConfirmation('Have you confirmed control of the current mailbox and approved clearing its earlier factors?', 'no')
+        ->expectsConfirmation('Have you confirmed control of the current mailbox and approved clearing earlier factors, ending sessions, and revoking personal API keys and connected apps covered by recovery?', 'no')
         ->assertFailed();
     expect($user->fresh()->hasVerifiedEmail())->toBeFalse();
 

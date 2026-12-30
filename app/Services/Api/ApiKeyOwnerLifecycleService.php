@@ -9,6 +9,7 @@ use App\Models\User;
 use App\Services\Mcp\McpClientCredentialsService;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
 use Qiick\Access\Contracts\PrincipalDirectoryContract;
 use Qiick\Access\Enums\DeactivationReasonEnum;
@@ -20,7 +21,10 @@ use RuntimeException;
  */
 final class ApiKeyOwnerLifecycleService
 {
-    public function __construct(private readonly PrincipalDirectoryContract $principals) {}
+    public function __construct(
+        private readonly PrincipalDirectoryContract $principals,
+        private readonly LegacyApiKeyReviewService $legacyReview,
+    ) {}
 
     /**
      * Revoke every active key owned by the user, and every OAuth grant with its tokens, and log
@@ -43,8 +47,16 @@ final class ApiKeyOwnerLifecycleService
                 ->get();
 
             $count = 0;
+            $skippedLegacyKeys = 0;
+            $shouldReviewLegacyKeys = $shouldRequireAudit && ! $this->legacyReview->isComplete();
 
             foreach ($keys as $key) {
+                if ($shouldReviewLegacyKeys && $key->isLegacyReviewCandidate()) {
+                    $skippedLegacyKeys++;
+
+                    continue;
+                }
+
                 if (! $key->forceFill(['revoked_at' => now()])->save()) {
                     throw new RuntimeException('Unable to revoke a credential owned by the account.');
                 }
@@ -81,6 +93,13 @@ final class ApiKeyOwnerLifecycleService
                 }
 
                 $count++;
+            }
+
+            if ($skippedLegacyKeys > 0) {
+                DB::afterCommit(static fn () => Log::warning('Account recovery kept legacy API keys pending the ownership review.', [
+                    'user_public_id' => $owner->public_id,
+                    'pending_legacy_keys' => $skippedLegacyKeys,
+                ]));
             }
 
             if ($shouldDeactivatePrincipal && Schema::hasTable('principals')) {

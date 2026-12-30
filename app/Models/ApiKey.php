@@ -11,6 +11,7 @@ use App\Services\Api\ApiKeyAuthenticatorService;
 use App\Services\Api\CollectionPermissionEnforcerService;
 use App\Traits\LogsApplicationActivityTrait;
 use Database\Factories\ApiKeyFactory;
+use Illuminate\Database\Eloquent\Attributes\Scope;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -355,6 +356,24 @@ class ApiKey extends Model
     public function scopeIssuedKeys(Builder $query): Builder
     {
         return $query->whereNull('oauth_client_id');
+    }
+
+    /** The old token format identifies candidates, including keys issued directly in 1.4. */
+    public function isLegacyReviewCandidate(): bool
+    {
+        return $this->owner_id !== null && ! $this->isOAuthGrant()
+            && str_starts_with($this->key_prefix, self::LEGACY_TOKEN_PRODUCT_PREFIX);
+    }
+
+    /**
+     * SQL narrows the search. Callers check the literal prefix because LIKE treats underscores as wildcards.
+     *
+     * @param  Builder<self>  $query
+     */
+    #[Scope]
+    protected function legacyReviewCandidates(Builder $query): void
+    {
+        $query->issuedKeys()->whereNotNull('owner_id')->whereLike('key_prefix', self::LEGACY_TOKEN_PRODUCT_PREFIX.'%');
     }
 
     /**
