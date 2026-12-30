@@ -299,6 +299,9 @@ export default defineConfig({
                 },
             ],
             'vite-plus/prefer-vite-plus-imports': 'error',
+            // Vite+ 1.12 / Oxlint 1.99 reports existing setState-in-effect sites that 1.5.1 did not.
+            // Keep the rule off so this security bump does not rewrite those components (#671).
+            'react/set-state-in-effect': 'off',
             // ponytail: rules ESLint never ran here, new with Oxlint's type-aware and React Compiler
             // checks (204 findings at the switch). Off until fixed and turned on one by one in
             // externa-core#671, so this PR changes the toolchain and not the code.
