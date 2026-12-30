@@ -3,7 +3,7 @@ description: Never release, tag or merge to main without the maintainer
 alwaysApply: true
 ---
 
-<!-- Generated from qiick-io/app-ui standards: do not edit, run the sync. Repo-only rules go in AGENTS.md or another .mdc file. -->
+> **Managed file.** Generated from qiick-io/app-ui standards. Do not edit; run the sync. Repo-only rules go in `AGENTS.md` or another `.mdc` file.
 
 # Releases: never without the maintainer
 

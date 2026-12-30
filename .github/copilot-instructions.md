@@ -1,4 +1,4 @@
-<!-- qiick-standards:begin. Generated from qiick-io/app-ui standards: do not edit inside this block, run the sync (see qiick-standards.json). -->
+> **qiick-standards:begin.** Generated from qiick-io/app-ui standards. Do not edit inside this block; run the sync (see `qiick-standards.json`).
 
 # qiick standards
 
@@ -74,4 +74,4 @@ Products use the official Laravel React starter kit (Laravel, Inertia, React, Ty
 
 Read the repository-specific rules in [AGENTS.md](../AGENTS.md).
 
-<!-- qiick-standards:end -->
+> **qiick-standards:end.**

@@ -1,4 +1,4 @@
-<!-- qiick-standards:begin. Generated from qiick-io/app-ui standards: do not edit inside this block, run the sync (see qiick-standards.json). -->
+> **qiick-standards:begin.** Generated from qiick-io/app-ui standards. Do not edit inside this block; run the sync (see `qiick-standards.json`).
 
 # qiick standards
 
@@ -72,7 +72,7 @@ Products use the official Laravel React starter kit (Laravel, Inertia, React, Ty
 - Read [docs/agents/distribution.md](docs/agents/distribution.md) before changing install, upgrade, the Docker image, the release workflow, the docs pages or Packagist metadata.
 - Read [docs/agents/ui.md](docs/agents/ui.md) before changing UI layouts, controls, themes, icons or registry components, or editing Blade, Livewire, React or CSS.
 
-<!-- qiick-standards:end -->
+> **qiick-standards:end.**
 
 # Externa Core
 

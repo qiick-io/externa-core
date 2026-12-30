@@ -3,7 +3,7 @@ description: qiick code standard: names, suffixes, architecture, docs, contracts
 alwaysApply: true
 ---
 
-<!-- Generated from qiick-io/app-ui standards: do not edit, run the sync. Repo-only rules go in AGENTS.md or another .mdc file. -->
+> **Managed file.** Generated from qiick-io/app-ui standards. Do not edit; run the sync. Repo-only rules go in `AGENTS.md` or another `.mdc` file.
 
 # Code standard
 
