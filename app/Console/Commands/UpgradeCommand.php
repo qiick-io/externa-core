@@ -4,20 +4,30 @@ declare(strict_types=1);
 
 namespace App\Console\Commands;
 
+use App\Actions\Upgrade\ReencryptLegacyOutboundAction;
 use App\Services\Activity\ActivityRetentionService;
 use App\Services\Api\UserRelationColumnService;
 use App\Services\AppVersionService;
 use App\Services\Mcp\McpOAuthServerService;
 use App\Services\Settings\SettingsScopeRefService;
+use App\Services\Upgrade\UpgradeCacheWorkflow;
 use App\Services\Upgrade\UpgradeGitService;
 use App\Services\Users\UserIdentifierDatesService;
 use App\Traits\EnsuresFreshConfigurationForUpgradeTrait;
+use Illuminate\Cache\DatabaseStore;
+use Illuminate\Cache\RedisStore;
 use Illuminate\Console\Command;
+use Illuminate\Console\OutputStyle;
 use Illuminate\Contracts\Process\ProcessResult;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Redis;
 use Illuminate\Support\Facades\Schema;
 use Symfony\Component\Console\Attribute\AsCommand;
+use Symfony\Component\Console\Input\ArrayInput;
+use Symfony\Component\Console\Output\BufferedOutput;
+use Throwable;
 
 /**
  * Safe automated subset of an Externa upgrade (migrate + permission sync + cache clear).
@@ -36,18 +46,22 @@ class UpgradeCommand extends Command
 
     public const UPSTREAM_REMOTE = 'upstream';
 
+    /** The follow-up `audit:verify` reads the whole activity log, which takes minutes on a large one. */
+    private const int FOLLOW_UP_VERIFY_TIMEOUT_SECONDS = 1800;
+
     public const UPSTREAM_URL = 'https://github.com/qiick-io/externa-core.git';
 
     protected $signature = 'externa:upgrade
         {--force : Allow production APP_ENV and/or a dirty git working tree}
         {--no-migrate : Skip php artisan migrate --force}
-        {--no-permissions : Skip permissions:sync}
-        {--prune-permissions : Pass --prune to permissions:sync}
+        {--no-permissions : Skip externa:sync-permissions}
+        {--prune-permissions : Pass --prune to externa:sync-permissions}
+        {--reencrypt-legacy-outbound : Re-encrypt custom Outbound rows once while in maintenance mode}
         {--sync-upstream= : Opt-in: fetch official upstream and merge a release tag (e.g. v1.0.0). WARNING: may overwrite customized files}
         {--dry-run : With --sync-upstream: list files that would change; do not merge or migrate}
         {--yes : Skip confirmation when applying --sync-upstream}';
 
-    protected $description = 'Run post-fetch upgrade steps (migrate, permissions:sync, cache clear, queue restart); optional opt-in --sync-upstream';
+    protected $description = 'Run post-fetch upgrade steps (migrate, externa:sync-permissions, cache clear, queue restart); optional opt-in --sync-upstream';
 
     public function handle(): int
     {
@@ -96,10 +110,24 @@ class UpgradeCommand extends Command
         // After --sync-upstream (code final), before migrate: never trust a config cache
         // this process did not build (F35 / app-ui #301).
         if (($exitCode = $this->beginUpgradeWithFreshConfiguration()) !== null) {
-            return $exitCode;
+            return $this->withActivityReviewOfFreshProcess($exitCode);
+        }
+
+        $shouldReencryptLegacyOutbound = (bool) $this->option('reencrypt-legacy-outbound');
+        if ($shouldReencryptLegacyOutbound && ! app()->isDownForMaintenance()) {
+            $this->error('Stop web traffic and workers and put the application into maintenance mode before re-encrypting legacy Outbound rows.');
+
+            return self::FAILURE;
         }
 
         // Before the first migration, so a failure here leaves the database as it was.
+        $cacheStore = Cache::getStore();
+        if (! $cacheStore instanceof DatabaseStore && ! $cacheStore instanceof RedisStore) {
+            $this->error('No migration was applied. Outbound requires a database or Redis cache. Set CACHE_STORE to database or redis before upgrading.');
+
+            return self::FAILURE;
+        }
+
         if (! app(ActivityRetentionService::class)->hasSharedLock()) {
             $this->error('No migration was applied. The activity log purge needs a cache store with shared locks: set CACHE_STORE to redis or database and check its connection.');
 
@@ -117,19 +145,21 @@ class UpgradeCommand extends Command
         $this->ensurePassportKeys();
 
         if (! $this->option('no-permissions')) {
-            $this->info('Running permissions:sync…');
+            $this->info('Running externa:sync-permissions…');
             $args = [];
             if ($this->option('prune-permissions')) {
                 $args['--prune'] = true;
             }
-            $code = $this->call('permissions:sync', $args);
+            $code = $this->call('externa:sync-permissions', $args);
             if ($code !== self::SUCCESS) {
                 return $code;
             }
         }
 
         $this->info('Clearing caches…');
-        $this->call('optimize:clear');
+        // The default cache can share the maintenance store, even under a different store name.
+        $hasCachedMaintenance = config('app.maintenance.driver') === 'cache' && app()->isDownForMaintenance();
+        $this->call('optimize:clear', $hasCachedMaintenance ? ['--except' => 'cache'] : []);
         // optimize:clear leaves Lighthouse's schema file; a stale one hides new GraphQL arguments and fields.
         if (array_key_exists('lighthouse:clear-cache', Artisan::all())) {
             $this->call('lighthouse:clear-cache');
@@ -137,8 +167,20 @@ class UpgradeCommand extends Command
 
         $this->keepUserIdentifierDates(app(UserIdentifierDatesService::class));
 
-        if ($this->call('audit:check') !== self::SUCCESS) {
+        if ($this->call('audit:check') !== self::SUCCESS || ! $this->verifyActivityChains()) {
             return self::FAILURE;
+        }
+
+        $exitCode = $shouldReencryptLegacyOutbound
+            ? app(ReencryptLegacyOutboundAction::class)->execute($this->output)
+            : $this->call('outbound:check');
+        if ($exitCode !== self::SUCCESS) {
+            return $exitCode;
+        }
+
+        if (! $this->option('no-migrate') && ! $shouldReencryptLegacyOutbound) {
+            $this->info('Bringing the application back up…');
+            $this->call('up');
         }
 
         // Signal queue workers after upgrade steps. Do not rebuild config:cache here —
@@ -150,6 +192,150 @@ class UpgradeCommand extends Command
         $this->line('Full checklist: https://docs.qiick.io/externa/upgrade');
 
         return self::SUCCESS;
+    }
+
+    /**
+     * A break fails the upgrade. Gaps that purges before 1.6.0 left await a review that needs a person,
+     * so the upgrade finishes and prints that step: `audit:verify` keeps failing until it is done.
+     */
+    private function verifyActivityChains(): bool
+    {
+        $output = new BufferedOutput;
+        // An OutputStyle is used as it is, so the report reaches the buffer also under a console test.
+        $verifyExitCode = $this->runCommand('audit:verify', ['--json' => true], new OutputStyle(new ArrayInput([]), $output));
+        $report = $this->verifyReport($output->fetch());
+
+        if ($report === null || ! $this->reportMatchesExitCode($report, $verifyExitCode)) {
+            $this->error('audit:verify did not return a report that matches its exit code '.$verifyExitCode.'. Keep the application down, run php artisan audit:verify --json and fix the problem it reports.');
+
+            return false;
+        }
+
+        foreach ($report['breaks'] as $chain => $break) {
+            $this->error('Activity log chain '.$chain.': '.(is_string($break) ? $break : json_encode($break)));
+        }
+
+        if ($report['breaks'] !== []) {
+            $this->error('The activity log does not verify. Keep the application down and investigate with php artisan audit:verify --json.');
+
+            return false;
+        }
+
+        if ($report['reviews'] !== []) {
+            $this->printHistoricalGapReview($report['reviews']);
+        }
+
+        return true;
+    }
+
+    /**
+     * The fresh process that ran the upgrade after a cached configuration does not relay its output,
+     * so its review step would stay hidden: ask a fresh `audit:verify` and print the step here.
+     */
+    private function withActivityReviewOfFreshProcess(int $exitCode): int
+    {
+        if ($exitCode !== self::SUCCESS || UpgradeCacheWorkflow::isCacheWorker()) {
+            return $exitCode;
+        }
+
+        $targetEnvironment = $this->targetEnvironmentForUpgrade();
+        $command = [PHP_BINARY, 'artisan', 'audit:verify', '--json', '--no-interaction'];
+        if ($targetEnvironment !== null) {
+            $command[] = '--env='.$targetEnvironment;
+        }
+        try {
+            $result = Process::path(base_path())->timeout(self::FOLLOW_UP_VERIFY_TIMEOUT_SECONDS)
+                ->env(UpgradeCacheWorkflow::clearChildEnvironment($targetEnvironment))->run($command);
+            $report = $this->verifyReport($result->output());
+            $verifyExitCode = $result->exitCode();
+        } catch (Throwable $failure) {
+            // The upgrade itself finished: report the check that could not run instead of failing it.
+            $report = null;
+            $verifyExitCode = null;
+            report($failure);
+        }
+
+        if ($report === null) {
+            $this->warn('The upgrade finished, but its activity log check could not run. Run php artisan audit:verify --json and complete any review step it lists.');
+
+            return $exitCode;
+        }
+
+        // A crash or a signal can leave a report that does not say everything: check it again by hand.
+        if (! $this->reportMatchesExitCode($report, $verifyExitCode)) {
+            $this->warn('The upgrade finished, but audit:verify exited '.($verifyExitCode ?? 'without a code').', which does not match its report. Run php artisan audit:verify --json and complete any review step it lists.');
+        }
+
+        foreach ($report['breaks'] as $chain => $break) {
+            $this->error('Activity log chain '.$chain.': '.(is_string($break) ? $break : json_encode($break)));
+        }
+
+        if ($report['reviews'] !== []) {
+            $this->printHistoricalGapReview($report['reviews']);
+        }
+
+        if ($report['breaks'] !== []) {
+            $this->error('The activity log does not verify. The application is back up: investigate with php artisan audit:verify --json.');
+
+            return self::FAILURE;
+        }
+
+        return $exitCode;
+    }
+
+    /**
+     * `audit:verify` exits 1 exactly when it reports a break or a gap awaiting review.
+     *
+     * @param  array{breaks: array<array-key, mixed>, reviews: array<array-key, mixed>}  $report
+     */
+    private function reportMatchesExitCode(array $report, ?int $exitCode): bool
+    {
+        $hasFindings = $report['breaks'] !== [] || $report['reviews'] !== [];
+
+        return $exitCode === ($hasFindings ? self::FAILURE : self::SUCCESS);
+    }
+
+    /** @return array{breaks: array<array-key, mixed>, reviews: array<array-key, mixed>}|null the report of `audit:verify --json` */
+    private function verifyReport(string $json): ?array
+    {
+        $report = json_decode($json, true);
+
+        if (! is_array($report) || ! is_array($report['breaks'] ?? null) || ! is_array($report['reviews'] ?? null)) {
+            return null;
+        }
+
+        return ['breaks' => $report['breaks'], 'reviews' => $report['reviews']];
+    }
+
+    /** @param  array<array-key, mixed>  $reviews  the `reviews` of `audit:verify --json`, by chain */
+    private function printHistoricalGapReview(array $reviews): void
+    {
+        $this->newLine();
+        $this->warn('Review step: the activity log has gaps from purges before 1.6.0. audit:verify fails until they are reviewed.');
+
+        foreach ($reviews as $gaps) {
+            $organisationId = null;
+            $firstPositions = [];
+
+            foreach (is_array($gaps) ? $gaps : [] as $gap) {
+                $gap = is_array($gap) ? $gap : [];
+                $organisationId = is_string($gap['organisation_id'] ?? null) ? $gap['organisation_id'] : null;
+                $firstPosition = is_numeric($gap['first_position'] ?? null) ? (int) $gap['first_position'] : 0;
+                $lastPosition = is_numeric($gap['last_position'] ?? null) ? (int) $gap['last_position'] : 0;
+                $firstPositions[] = $firstPosition;
+                $hint = ($gap['predates_retention_floors'] ?? false) === true ? ' (predates every retention floor)' : '';
+                $this->line(sprintf('  chain %s: seal positions %d-%d%s', $organisationId ?? 'instance', $firstPosition, $lastPosition, $hint));
+            }
+
+            $this->line(sprintf(
+                "  php artisan tinker --execute \"Qiick\\Audit\\Audit::acknowledgeHistoricalGaps(%s, [%s], '', App\\Models\\User::findOrFail(<your user id>));\"",
+                $organisationId === null ? 'null' : "'{$organisationId}'",
+                implode(', ', $firstPositions),
+            ));
+        }
+
+        $this->line('Compare each range with the backups, exports or purge records from before the upgrade. Then complete the command above for each chain: write your reason between the empty quotes and replace <your user id> with your own user id. The call refuses an empty reason. Run php artisan audit:verify --json again afterwards.');
+        $this->newLine();
     }
 
     /**
@@ -172,6 +358,7 @@ class UpgradeCommand extends Command
             'no-migrate',
             'no-permissions',
             'prune-permissions',
+            'reencrypt-legacy-outbound',
             'yes',
         ];
     }
@@ -457,14 +644,16 @@ class UpgradeCommand extends Command
 
     /**
      * Maintenance around migrate: queue restart before (stop old workers) and after, Horizon
-     * terminate when Redis is up, then `up`. On migrate failure the app stays DOWN.
+     * terminate when Redis is up. The app stays down until the upgrade checks pass.
      *
      * @return self::SUCCESS|self::FAILURE
      */
     private function runMigrateUnderMaintenance(): int
     {
         $this->info('Putting the application into maintenance mode…');
-        $this->call('down', ['--retry' => 60]);
+        if ($this->call('down', ['--retry' => 60]) !== self::SUCCESS) {
+            return self::FAILURE;
+        }
 
         $this->info('Restarting queue workers (before migrate)…');
         $this->call('queue:restart');
@@ -473,7 +662,7 @@ class UpgradeCommand extends Command
 
         try {
             $migrateCode = $this->call('migrate', ['--force' => true]);
-        } catch (\Throwable $migrateException) {
+        } catch (Throwable $migrateException) {
             $this->error('Migrate failed; leaving the application in maintenance mode.');
             $this->error($migrateException->getMessage());
 
@@ -499,13 +688,10 @@ class UpgradeCommand extends Command
 
             try {
                 $this->call('horizon:terminate');
-            } catch (\Throwable $horizonException) {
+            } catch (Throwable $horizonException) {
                 $this->warn('horizon:terminate skipped: '.$horizonException->getMessage());
             }
         }
-
-        $this->info('Bringing the application back up…');
-        $this->call('up');
 
         return self::SUCCESS;
     }
@@ -519,7 +705,7 @@ class UpgradeCommand extends Command
             Redis::connection()->client()->ping();
 
             return true;
-        } catch (\Throwable) {
+        } catch (Throwable) {
             return false;
         }
     }

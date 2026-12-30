@@ -8,6 +8,7 @@ use App\Ai\Concerns\LogsAiToolUseTrait;
 use App\Ai\Concerns\RequiresDestructiveApprovalTrait;
 use App\Ai\Support\AiToolJsonDecoder;
 use App\Contracts\Ai\ClassifiesToolActionsContract;
+use App\Database\StablePaginationScope;
 use App\Enums\FilePermissionActionEnum;
 use App\Enums\FileTypeEnum;
 use App\Enums\PermissionEnum;
@@ -143,6 +144,7 @@ class ManageFiles implements Approvable, ClassifiesToolActionsContract, Tool
         $files = $query
             ->orderBy('type')
             ->orderBy('name')
+            ->tap(new StablePaginationScope)
             ->limit($limit)
             ->get([
                 'id',

@@ -139,12 +139,8 @@
             "newRole": "Nuovo ruolo"
         },
         "columns": {
-            "name": "Nome",
-            "permissions": "Permessi",
-            "actions": "Azioni"
+            "name": "Nome"
         },
-        "empty": "Nessun ruolo.",
-        "systemBadge": "Sistema",
         "deleteTitle": "Eliminare il ruolo “{{name}}”?",
         "deleteDescription": "L’operazione non può essere annullata.",
         "deleteFallback": "L'operazione non può essere annullata.",
@@ -953,7 +949,7 @@
             "save": "Salva",
             "models": {
                 "title": "Modelli",
-                "description": "I modelli usati da questa installazione, impostati nell'ambiente (config/ai.php). I modelli fuori dal catalogo, come LOCAL_AI_MODEL, restano consentiti e risultano non verificati. Esegui php artisan ai:models per lo stesso elenco.",
+                "description": "I modelli usati da questa installazione, impostati nell'ambiente (config/ai.php). I modelli fuori dal catalogo, come LOCAL_AI_MODEL, restano consentiti e risultano non verificati. Esegui php artisan externa:list-ai-models per lo stesso elenco.",
                 "catalogTitle": "Catalogo dei modelli",
                 "catalogDescription": "Modelli selezionati per provider. Preferisci un modello consigliato: i modelli piccoli possono riportare chiamate a strumenti mai eseguite.",
                 "deprecatedWarning": "Modello AI deprecato in uso: {{models}}. Passa a un modello consigliato.",
@@ -2767,6 +2763,7 @@
         "uploadLeave": "Esci comunque"
     },
     "activityLog": {
+        "unknownEvent": "Evento sconosciuto",
         "exportFailed": "Esportazione del registro attività non riuscita",
         "title": "Activity Log",
         "searchPlaceholder": "Cerca descrizione o soggetto…",
@@ -2821,7 +2818,65 @@
             "collection_permissions_synced": "Permessi collection sincronizzati",
             "file_permissions_synced": "Permessi file sincronizzati",
             "oauth_authorized": "Client MCP autorizzato",
-            "oauth_revoked": "Accesso del client MCP revocato"
+            "oauth_revoked": "Accesso del client MCP revocato",
+            "access_assignment_archived": "Assegnazione di accesso archiviata",
+            "access_assignment_restored": "Assegnazione di accesso ripristinata",
+            "access_group_split": "Gruppo di accesso suddiviso",
+            "activity_exported": "Registro attività esportato",
+            "second_factors_reset": "Secondi fattori reimpostati",
+            "ai_sync_source_repaired": "Origine di sincronizzazione IA riparata",
+            "ai_tool_arguments_scrubbed": "Argomenti degli strumenti IA ripuliti",
+            "anonymised": "Attività anonimizzata",
+            "api_key_revoked": "Chiave API revocata",
+            "api_key_service_owner_imported": "Chiave API importata con un servizio come titolare",
+            "api_key_service_principal_replaced": "Identità di servizio della chiave API sostituita",
+            "api_key_spatie_fallback_imported": "Accesso precedente della chiave API importato",
+            "api_key_spatie_fallback_revoked": "Accesso precedente della chiave API revocato",
+            "api_key_unverified_owner_imported": "Chiave API importata con titolare non verificato",
+            "legacy_mcp_only_marked": "Chiave API precedente contrassegnata come solo MCP",
+            "begin": {
+                "authenticator_locked": "Conferma dell’identità non avviata perché l’autenticatore è bloccato",
+                "caller_denied": "Richiesta di avvio della conferma dell’identità negata",
+                "context_denied": "Conferma dell’identità bloccata per questa azione",
+                "method_unavailable": "Metodo di conferma dell’identità non disponibile",
+                "succeeded": "Conferma dell’identità avviata",
+                "throttled": "Troppi tentativi di avviare la conferma dell’identità",
+                "validation_failed": "Conferma dell’identità non avviata perché la richiesta non era valida"
+            },
+            "deploy_triggered": "Distribuzione avviata",
+            "email_ownership_verified_by_operator": "Titolarità dell’indirizzo email verificata da un operatore",
+            "erasure_completed": "Utente cancellato",
+            "identity_confirmation_session_ended": "Sessione del browser terminata durante la conferma dell’identità",
+            "mcp_oauth_disabled": "Connessioni OAuth MCP disattivate",
+            "mcp_oauth_enabled": "Connessioni OAuth MCP attivate",
+            "oauth_client_blocked": "Client OAuth bloccato",
+            "oauth_redirect_host_blocked": "Host di reindirizzamento OAuth bloccato",
+            "oauth_redirect_host_unblocked": "Host di reindirizzamento OAuth sbloccato",
+            "protected": {
+                "caller_denied": "Azione protetta negata per questo richiedente",
+                "proof_denied": "Azione protetta negata perché la conferma non era valida"
+            },
+            "public_api_cache_flushed": "Cache dell’API pubblica svuotata",
+            "resource_grant_imported": "Autorizzazione di accesso alla risorsa importata",
+            "resource_grant_rebound": "Autorizzazione di accesso alla risorsa riassegnata",
+            "revoked": "Chiave API revocata",
+            "rotated": "Chiave API sostituita",
+            "sign_in": {
+                "otp_replay": "Codice di accesso già usato rifiutato"
+            },
+            "verify": {
+                "authenticator_locked": "Conferma dell’identità bloccata perché l’autenticatore è bloccato",
+                "caller_denied": "Richiesta di conferma dell’identità negata",
+                "context_denied": "Conferma dell’identità negata per questa azione",
+                "expired": "Conferma dell’identità scaduta",
+                "otp_replay": "Codice di conferma dell’identità già usato rifiutato",
+                "replay_or_expiry": "Conferma dell’identità rifiutata perché già usata o scaduta",
+                "session_terminated": "Sessione terminata dopo la conferma dell’identità",
+                "succeeded": "Identità confermata",
+                "throttled": "Troppi tentativi di confermare l’identità",
+                "validation_failed": "Conferma dell’identità non riuscita"
+            },
+            "webhook_token_rotated": "Token del webhook sostituito"
         },
         "logs": {
             "default": "Applicazione",
@@ -3154,6 +3209,7 @@
             "emailHint": "Usa un indirizzo email valido, ad esempio",
             "username": "Nome utente",
             "newPasswordOptional": "Nuova password (facoltativa)",
+            "ownPasswordHint": "Cambia la tua password in Impostazioni → Sicurezza.",
             "selectAtLeastOneRole": "Seleziona almeno un ruolo",
             "selectRoles": "Seleziona ruoli…",
             "groupsHint": "I ruoli dei gruppi si sommano ai ruoli diretti per i permessi di amministrazione e l’accesso a collezioni/file.",
@@ -3568,6 +3624,12 @@
             "tools": "Strumenti",
             "mail": "Posta"
         }
+    },
+    "rolesPage": {
+        "name": "Nome",
+        "permissions": "Permessi",
+        "actions": "Azioni",
+        "system": "Sistema"
     },
     "setupClosed": {
         "title": "Già configurato",

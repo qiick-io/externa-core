@@ -15,9 +15,11 @@ use Illuminate\Console\Command;
 use Illuminate\Contracts\Console\Isolatable;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Notification;
+use Symfony\Component\Console\Input\InputInterface;
+use Symfony\Component\Console\Output\OutputInterface;
 use Throwable;
 
-#[Signature('collections:process-schedules')]
+#[Signature('externa:process-collection-item-schedules {--dry-run : Count the due publishes and unpublishes without running them}', aliases: ['collections:process-schedules'])]
 #[Description('Promote due drafts and soft-delete items past unpublish_at')]
 /**
  * Poll scheduled publish / unpublish timestamps on collection items.
@@ -36,6 +38,17 @@ class ProcessCollectionItemSchedulesCommand extends Command implements Isolatabl
 
     protected $isolated = true;
 
+    /** A dry run writes nothing, not even the isolation lock. */
+    #[\Override]
+    protected function execute(InputInterface $input, OutputInterface $output): int
+    {
+        if ($input->getOption('dry-run')) {
+            $input->setOption('isolated', false);
+        }
+
+        return parent::execute($input, $output);
+    }
+
     public function isolationLockExpiresAt(): CarbonInterface
     {
         return now()->addMinutes(self::LOCK_MINUTES);
@@ -46,6 +59,19 @@ class ProcessCollectionItemSchedulesCommand extends Command implements Isolatabl
         OutboundWebhookDispatcherService $webhooks,
     ): int {
         $now = now();
+
+        if ($this->option('dry-run')) {
+            $duePublishes = fn () => CollectionItem::query()->whereNotNull('publish_at')->where('publish_at', '<=', $now)->whereNotNull('draft_data');
+            // As the live run: an item whose collection has no versioning only loses its schedule.
+            $toPublish = $duePublishes()->whereHas('collection', fn ($collection) => $collection->where('versioning', true))->count();
+            // Counted on its own, never by subtraction: a live run between two counts could make it negative.
+            $toClear = $duePublishes()->whereDoesntHave('collection', fn ($collection) => $collection->where('versioning', true))->count();
+            $toUnpublish = CollectionItem::query()->whereNotNull('unpublish_at')->where('unpublish_at', '<=', $now)->count();
+            $this->info(sprintf('%d item(s) would be published, %d unpublished; %d schedule(s) without versioning would be cleared.', $toPublish, $toUnpublish, $toClear));
+
+            return self::SUCCESS;
+        }
+
         $published = 0;
         $unpublished = 0;
 

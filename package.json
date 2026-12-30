@@ -17,7 +17,7 @@
         "knip": "knip",
         "lint": "vp lint . --fix && node scripts/check-ui-tokens.mjs",
         "lint:check": "vp lint . --max-warnings=0 && node scripts/check-ui-tokens.mjs",
-        "lint:i18n": "oxlint -c .oxlintrc.i18n.json -A all -f json resources/js | node scripts/qiick-ratchet.mjs lint --rule i18next/no-literal-string --baseline i18n-literal-baseline.json && node scripts/check-i18n-plurals.mjs",
+        "lint:i18n": "oxlint -c .oxlintrc.i18n.json -A all -f json resources/js | node scripts/qiick-ratchet.mjs lint --rule i18next/no-literal-string --baseline i18n-literal-baseline.json && node scripts/check-i18n-plurals.mjs && node --test scripts/activity-event-label.node-test.mjs",
         "lint:legacy": "node scripts/check-legacy-web.mjs resources/js",
         "lint:env": "node scripts/check-env-example.mjs",
         "lint:standards": "oxlint -c .oxlintrc.standards.json -f json resources/js | node scripts/qiick-ratchet.mjs lint --rule eslint/no-restricted-imports,eslint/no-restricted-properties,eslint/id-length,eslint/max-lines,eslint/max-lines-per-function --baseline qiick-lint-baseline.json",
@@ -46,9 +46,9 @@
         "laravel-vite-plugin": "^3.2.1",
         "lefthook": "^2.2.2",
         "playwright": "^1.64.1",
-        "vite": "npm:@voidzero-dev/vite-plus-core@1.5.1",
-        "vite-plus": "1.5.1",
-        "vitest": "5.1.0"
+        "vite": "npm:@voidzero-dev/vite-plus-core@8.4.5000",
+        "vite-plus": "1.12.0",
+        "vitest": "5.1.2"
     },
     "dependencies": {
         "@codemirror/lang-css": "^6.3.1",
@@ -116,7 +116,7 @@
         "lightningcss-win32-x64-msvc": "^1.33.0"
     },
     "overrides": {
-        "vite": "npm:@voidzero-dev/vite-plus-core@1.5.1",
-        "vitest": "5.1.0"
+        "vite": "npm:@voidzero-dev/vite-plus-core@8.4.5000",
+        "vitest": "5.1.2"
     }
 }

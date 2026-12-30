@@ -13,9 +13,12 @@ use Illuminate\Console\Command;
  */
 class GitExportSyncCommand extends Command
 {
-    protected $signature = 'git-export:sync
+    protected $signature = 'externa:sync-git-export
                             {--dry-run : Write files and commit locally but skip push}
                             {--collection= : Limit to one collection slug}';
+
+    /** The released name, kept until 2.0 so cron entries and scripts keep working. */
+    protected $aliases = ['git-export:sync'];
 
     protected $description = 'Export published collection items into the configured git-export repository';
 

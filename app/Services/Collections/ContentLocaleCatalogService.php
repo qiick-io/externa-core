@@ -10,23 +10,23 @@ namespace App\Services\Collections;
 class ContentLocaleCatalogService
 {
     /**
-     * @var list<array{code: string, name: string, flag: string}>|null
-     */
-    private static ?array $entries = null;
-
-    /**
      * @return list<array{code: string, name: string, flag: string}>
      */
     public static function all(): array
     {
-        if (self::$entries !== null) {
-            return self::$entries;
-        }
+        // once() memoises the file read; Octane flushes it between requests.
+        return once(static fn (): array => self::readCatalog());
+    }
 
+    /**
+     * @return list<array{code: string, name: string, flag: string}>
+     */
+    private static function readCatalog(): array
+    {
         $path = resource_path('data/content-locales-catalog.json');
         $decoded = json_decode((string) file_get_contents($path), true);
         if (! is_array($decoded)) {
-            return self::$entries = [];
+            return [];
         }
 
         $entries = [];
@@ -46,7 +46,7 @@ class ContentLocaleCatalogService
             ];
         }
 
-        return self::$entries = $entries;
+        return $entries;
     }
 
     /**

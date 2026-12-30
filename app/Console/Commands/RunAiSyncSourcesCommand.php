@@ -10,7 +10,7 @@ use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Log;
 
-#[Signature('ai:run-sync-sources')]
+#[Signature('externa:run-ai-sync-sources', aliases: ['ai:run-sync-sources'])]
 #[Description('Queue due AI remote collection sync sources')]
 /**
  * Artisan command that runs configured AI sync sources on a schedule or demand.

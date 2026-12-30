@@ -197,7 +197,7 @@ test('sync source can be created and the command queues it', function () {
     expect($result)->toContain('"ok": true')
         ->and(AiSyncSource::query()->where('user_id', $user->id)->exists())->toBeTrue();
 
-    $this->artisan('ai:run-sync-sources')->assertSuccessful();
+    $this->artisan('externa:run-ai-sync-sources')->assertSuccessful();
 
     Queue::assertPushed(ImportCollectionJob::class, fn (ImportCollectionJob $job): bool => (
         $job->userId === $user->id && $job->collectionId === $collection->id
@@ -266,7 +266,7 @@ test('a sync source whose stored URL holds credentials is hidden from the assist
     expect($listed)->not->toContain('legacy-url-secret')->toContain('The URL of source #'.$leaky->id.' contains credentials')
         ->and(Activity::query()->where('event', 'ai_tool')->pluck('properties')->toJson())->not->toContain('legacy-url-secret');
 
-    $this->artisan('ai:run-sync-sources')
+    $this->artisan('externa:run-ai-sync-sources')
         ->expectsOutputToContain('Sync source #'.$leaky->id.' skipped: its URL contains credentials')
         ->assertSuccessful();
 
@@ -289,16 +289,16 @@ test('the repair command lists blocked sources by id and stores a hidden token w
         'url' => 'https://93.184.216.34/clean',
     ]);
 
-    $this->artisan('ai:repair-sync-source')
+    $this->artisan('externa:repair-ai-sync-source')
         ->expectsTable(['ID', 'User', 'Collection', 'Enabled', 'Last status'], [[$leaky->id, $user->id, $collection->id, 'yes', RunAiSyncSourcesCommand::CREDENTIAL_URL_STATUS]])
         ->doesntExpectOutputToContain('legacy-url-secret')
         ->assertSuccessful();
 
-    $this->artisan('ai:repair-sync-source', ['source' => $leaky->id])
+    $this->artisan('externa:repair-ai-sync-source', ['source' => $leaky->id])
         ->expectsQuestion('Public URL without credentials', 'https://93.184.216.34/products?key=still-secret')
         ->assertFailed();
 
-    $this->artisan('ai:repair-sync-source', ['source' => $leaky->id])
+    $this->artisan('externa:repair-ai-sync-source', ['source' => $leaky->id])
         ->expectsQuestion('Public URL without credentials', 'https://93.184.216.34/products')
         ->expectsQuestion('Bearer token (input is hidden; leave empty for none)', 'moved-token')
         ->doesntExpectOutputToContain('moved-token')
@@ -307,7 +307,7 @@ test('the repair command lists blocked sources by id and stores a hidden token w
     expect($leaky->fresh()->only(['url', 'auth_bearer', 'last_status']))->toBe(['url' => 'https://93.184.216.34/products', 'auth_bearer' => 'moved-token', 'last_status' => null])
         ->and(Activity::query()->where('event', 'ai_sync_source_repaired')->sole()->properties->toJson())->not->toContain('moved-token');
 
-    $this->artisan('ai:repair-sync-source')->expectsOutput('No sync source has credentials in its URL.')->assertSuccessful();
+    $this->artisan('externa:repair-ai-sync-source')->expectsOutput('No sync source has credentials in its URL.')->assertSuccessful();
 });
 
 test('the repair command refuses to read the token where input cannot be hidden', function () {
@@ -325,7 +325,7 @@ test('the repair command refuses to read the token where input cannot be hidden'
     });
     app()->bind(OutputStyle::class, fn () => $output);
 
-    expect(Artisan::call('ai:repair-sync-source', ['source' => $source->id]))->toBe(1)
+    expect(Artisan::call('externa:repair-ai-sync-source', ['source' => $source->id]))->toBe(1)
         ->and($source->fresh()->only(['url', 'auth_bearer']))->toBe(['url' => 'https://93.184.216.34/products?api_key=legacy-url-secret', 'auth_bearer' => null]);
 });
 
@@ -362,7 +362,7 @@ test('a repair and an assistant URL edit that overlap never pair the token with 
     });
     app()->bind(OutputStyle::class, fn () => $output);
 
-    expect(Artisan::call('ai:repair-sync-source', ['source' => $source->id]))->toBe(1)
+    expect(Artisan::call('externa:repair-ai-sync-source', ['source' => $source->id]))->toBe(1)
         ->and($source->fresh()->only(['url', 'auth_bearer']))->toBe(['url' => 'https://93.184.216.35/assistant', 'auth_bearer' => null]);
 });
 
@@ -406,7 +406,7 @@ test('a failed sync source write reports no query bindings', function () {
     expect($result)->toBe('Error: The sync source could not be saved. Nothing was changed.')
         ->and(Activity::query()->pluck('properties')->toJson())->not->toContain('legacy-url-secret');
 
-    $this->artisan('ai:repair-sync-source', ['source' => $source->id])
+    $this->artisan('externa:repair-ai-sync-source', ['source' => $source->id])
         ->expectsQuestion('Public URL without credentials', 'https://93.184.216.34/products')
         ->expectsQuestion('Bearer token (input is hidden; leave empty for none)', '')
         ->expectsOutputToContain('could not be saved')

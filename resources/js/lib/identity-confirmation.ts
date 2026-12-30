@@ -306,8 +306,39 @@ export function identityHttpClient(): ReturnType<typeof http.getClient> {
     };
 }
 
-/** Uses the same confirmation flow for JSON consumers outside Inertia. */
-async function identityFetch(
+/**
+ * Confirms a challenged request without repeating it and returns the proof headers for the
+ * caller's own request, such as the passkey client's. `{}` when no confirmation is needed.
+ */
+export async function identityProofHeaders(
+    url: string,
+    options: RequestInit = {},
+): Promise<Record<string, string> | null> {
+    const response = await fetch(url, options);
+
+    if (response.status !== 423) {
+        return response.ok ? {} : null;
+    }
+
+    const challenge = identityChallenge(
+        await response.json().catch(() => null),
+    );
+
+    if (!challenge) {
+        return null;
+    }
+
+    const confirmation = await confirmIdentity(
+        challenge,
+        false,
+        options.signal ?? undefined,
+    );
+
+    return proofHeaders(challenge, confirmation);
+}
+
+/** Retries a challenged fetch with proof before returning its response to the caller. */
+export async function identityFetch(
     url: string,
     options: RequestInit = {},
 ): Promise<Response> {

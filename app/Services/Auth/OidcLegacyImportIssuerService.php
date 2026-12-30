@@ -10,7 +10,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 /**
- * The issuer string `oidc:import-legacy-subjects` used when copying `users.oidc_sub`.
+ * The issuer string `externa:import-legacy-oidc-subjects` used when copying `users.oidc_sub`.
  *
  * Persisted as `oidc_legacy_import_issuer` so the dual-read bridge keeps bridging under the
  * import's issuer after Settings → Authentication & Security changes the live IdP. Read and

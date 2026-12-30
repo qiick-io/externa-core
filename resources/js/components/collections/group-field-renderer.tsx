@@ -429,7 +429,6 @@ function DetailGroupCollapsible({
 export function renderGroupFieldTree<T extends FieldDef>({
     tree,
     locales,
-    renderField,
     renderFields,
     checkHidden,
     renderGroupMenu,
@@ -573,8 +572,6 @@ export function renderGroupFieldTree<T extends FieldDef>({
 
         return <Fragment key={field.id}>{renderLevel(children)}</Fragment>;
     };
-
-    void renderField;
 
     return renderLevel(tree);
 }

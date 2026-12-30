@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Chat;
 
+use App\Database\StablePaginationScope;
 use App\Models\Chat;
 use App\Models\Collection;
 use App\Models\User;
@@ -106,22 +107,12 @@ class ChatMentionService
 
     /**
      * The text with every mention of one user turned into a mention of nobody (`@[user:0]`), which
-     * the chat shows as a deleted user. Clients of the API also write `@[Name](user:<id>)`. A
-     * preview can end inside a token; when it ends inside the name, only the names tell whose it is.
-     *
-     * @param  list<string>  $names  Names of the user, for a text that can be cut off
+     * the chat shows as a deleted user. Clients of the API also write `@[Name](user:<id>)`.
+     * An unterminated token cannot identify the user because the ID may be truncated.
      */
-    public static function withoutMentionsOf(int $userId, string $text, array $names = []): string
+    public static function withoutMentionsOf(int $userId, string $text): string
     {
-        $text = preg_replace("/@\\[(?:user:{$userId}(?:\\]|\\.\\.\\.$)|[^\\[\\]]*\\]\\(user:{$userId}(?:\\)|\\.\\.\\.$))/", '@[user:0]', $text) ?? $text;
-
-        return preg_replace_callback(
-            '/@\[([^\[\]]+?)(?:\]\(?[a-z:]*)?\.\.\.$/u',
-            static fn (array $match): string => array_any($names, static fn (string $name): bool => str_starts_with(mb_strtolower($name), mb_strtolower($match[1])))
-                ? '@[user:0]'
-                : $match[0],
-            $text,
-        ) ?? $text;
+        return preg_replace("/@\\[(?:user:{$userId}\\]|[^\\[\\]]*\\]\\(user:{$userId}\\))/", '@[user:0]', $text) ?? $text;
     }
 
     /**
@@ -172,6 +163,7 @@ class ChatMentionService
                 });
             })
             ->orderBy('first_name')
+            ->tap(new StablePaginationScope)
             ->limit(40)
             ->get(['id', 'first_name', 'last_name', 'email', 'is_active']);
 
@@ -202,6 +194,7 @@ class ChatMentionService
         $collections = Collection::query()
             ->when($q !== '', fn ($query) => $query->where('name', 'like', '%'.$q.'%'))
             ->orderBy('name')
+            ->tap(new StablePaginationScope)
             ->limit(40)
             ->get(['id', 'name']);
 

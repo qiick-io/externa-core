@@ -114,6 +114,7 @@ it('stores a call without an undeclared argument and refuses it when the approva
     expect(DB::table('agent_conversation_messages')->where('conversation_id', $conversationId)->pluck('steps')->implode(''))
         ->not->toContain(AI_CREDENTIAL_PASSWORD);
 
+    $this->confirmSensitiveRequests();
     $this->post(route('ai.chat'), ['conversation_id' => $conversationId, 'approvals' => [['id' => 'call_create', 'approved' => true]]])
         ->assertOk()->streamedContent();
 

@@ -173,7 +173,7 @@ test('ensureRepository bootstraps empty bare remote without existing branch', fu
     File::deleteDirectory($bare);
 });
 
-test('artisan git-export:sync --dry-run writes files without remote', function () {
+test('artisan externa:sync-git-export --dry-run writes files without remote', function () {
     config([
         'git_export.remote_url' => null,
         'git_export.enabled' => false,
@@ -189,7 +189,7 @@ test('artisan git-export:sync --dry-run writes files without remote', function (
         created: true,
     );
 
-    $this->artisan('git-export:sync', ['--dry-run' => true, '--collection' => 'posts'])
+    $this->artisan('externa:sync-git-export', ['--dry-run' => true, '--collection' => 'posts'])
         ->assertSuccessful();
 
     $path = config('git_export.work_dir').'/content/posts/'.$item->id.'.json';

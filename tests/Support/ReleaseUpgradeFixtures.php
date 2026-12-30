@@ -91,7 +91,7 @@ final class ReleaseUpgradeFixtures
     private const DISPOSABLE_TABLES = ['cache', 'cache_locks'];
 
     /**
-     * Tables the upgrade itself writes to (`migrate` and `permissions:sync`): rows may be added
+     * Tables the upgrade itself writes to (`migrate` and `externa:sync-permissions`): rows may be added
      * or touched, never lost. `user_identities` is created and filled by the OIDC package + import.
      */
     private const TABLES_WRITTEN_BY_THE_UPGRADE = ['migrations', 'permissions', 'roles', 'role_has_permissions', 'user_identities'];

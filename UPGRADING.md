@@ -13,6 +13,44 @@ extra warning gets a short section here; the full upgrade steps stay in `CHANGEL
 - **Docker.** Migrate before you send traffic to the new containers. Stop the old app and worker containers, run `php artisan externa:upgrade --force` once in a container of the new image, then start the app and the workers. A container migrates when it starts only if `RUN_MIGRATIONS=true`, and workers in other containers do not always wait for it.
 - **Rolling deployment.** Run the 1.6.0 migrations before the first 1.6.0 process receives requests or jobs.
 
+### Command names
+
+Every Externa Artisan command is now named `externa:<verb>`. The released names stay as aliases until 2.0, so cron entries, scripts and runbooks keep working without a change. Switch them to the new names when convenient. The scheduler already uses the new names.
+
+| Released name | New name |
+| --- | --- |
+| `ai:models` | `externa:list-ai-models` |
+| `ai:prune-tool-audit` | `externa:prune-ai-tool-audit` |
+| `ai:rotate-webhook-token` | `externa:rotate-ai-webhook-token` |
+| `ai:scrub-tool-call-arguments` | `externa:scrub-ai-tool-call-arguments` |
+| `ai:verify-chat-actions` | `externa:verify-ai-chat-actions` |
+| `files:backfill-effective-access` | `externa:backfill-file-effective-access` |
+| `settings:backfill-scope-ref` | `externa:backfill-settings-scope-ref` |
+| `users:backfill-public-id` | `externa:backfill-user-public-id` |
+| `mcp-oauth:check` | `externa:check-mcp-oauth` |
+| `ai:cleanup-attachments` | `externa:cleanup-ai-chat-attachments` |
+| `chat:cleanup-attachments` | `externa:cleanup-chat-attachments` |
+| `files:cleanup-zips` | `externa:cleanup-expired-file-zips` |
+| `files:cleanup-uploads` | `externa:cleanup-stale-file-uploads` |
+| `chat:export-direct` | `externa:export-direct-chats` |
+| `git-export:sync` | `externa:sync-git-export` |
+| `oidc:import-legacy-subjects` | `externa:import-legacy-oidc-subjects` |
+| `mcp:prune-unused-oauth-clients` | `externa:prune-unused-oauth-clients` |
+| `collections:migrate-form-layout-to-groups` | `externa:migrate-form-layout-to-groups` |
+| `files:migrate-private-disk` | `externa:migrate-private-files-disk` |
+| `api-keys:notify-expiring` | `externa:notify-expiring-api-keys` |
+| `collections:process-schedules` | `externa:process-collection-item-schedules` |
+| `collections:prune-revisions` | `externa:prune-collection-item-revisions` |
+| `ai:repair-sync-source` | `externa:repair-ai-sync-source` |
+| `ai:run-sync-sources` | `externa:run-ai-sync-sources` |
+| `permissions:sync` | `externa:sync-permissions` |
+
+These commands that delete data have a new `--dry-run` option, which counts what a run would remove and changes nothing: `externa:prune-ai-tool-audit`, `externa:cleanup-ai-chat-attachments`, `externa:cleanup-chat-attachments`, `externa:cleanup-expired-file-zips`, `externa:cleanup-stale-file-uploads`, `externa:prune-collection-item-revisions`, `externa:process-collection-item-schedules` and `externa:sync-permissions` (with `--prune`, it also counts the stale permissions).
+
+### Assistant approval for user, group and role changes
+
+If you enabled destructive assistant tools, confirm your identity when you approve a user, group or role change in chat. You can still reject the proposed change from the conversation.
+
 ### CSV exports (GHSA-w464-5xjw-gqcv)
 
 The exports of the activity log and of collection items change in three ways, as in 1.5.18:
@@ -60,8 +98,8 @@ Externa now writes the activity log through `qiick/laravel-audit`. `php artisan 
 - **Entries cannot be edited.** `php artisan audit:verify` reports a row changed by hand. Custom code must not update or delete `activity_log` rows, and must use `App\Models\Activity` instead of Spatie's model.
 - **Export.** An activity log export no longer contains its own `activity_exported` entry.
 
-- **Failed sign-ins and account erasure.** Account erasure leaves the keyed hash of new failed sign-ins in place. Entries from before the hash hold the typed email or username itself. Erasure removes it only from entries written while the account is known to have had that email or username, because somebody else may have used it before. Existing accounts count from this upgrade, so **the typed values in entries from before the upgrade stay until the purge deletes them**.
-- **Dates of email and username.** Two new columns, `users.email_set_at` and `users.username_set_at`, record since when each account has its current values. The database sets them, also for 1.5 processes. The personal data export lists failed sign-ins only after these dates. The database user needs the right to create triggers on `users`: the `TRIGGER` privilege on MySQL and MariaDB, with binary logging also `log_bin_trust_function_creators=1`, and on PostgreSQL also `CREATE` on the schema. Without it the upgrade continues with a warning, exports leave out all failed sign-ins, and account erasure leaves all typed values in place. Grant the right and run `php artisan externa:upgrade` again. An interrupted installation is completed in the same way.
+- **Failed sign-ins and account erasure.** Anonymous failed sign-ins carry a typed email or username in older entries and a keyed hash in new ones. These entries have no account reference and stay in the log until the [retention purge](docs/activity-log.md#retention).
+- **Dates of email and username.** Two new columns, `users.email_set_at` and `users.username_set_at`, record since when each account has its current values. The database sets them, also for 1.5 processes. The personal data export lists failed sign-ins only after these dates. The database user needs the right to create triggers on `users`: the `TRIGGER` privilege on MySQL and MariaDB, with binary logging also `log_bin_trust_function_creators=1`, and on PostgreSQL also `CREATE` on the schema. Without it the upgrade continues with a warning and exports leave out all failed sign-ins. Grant the right and run `php artisan externa:upgrade` again. An interrupted installation is completed in the same way.
 
 **Before the upgrade**
 
@@ -74,6 +112,12 @@ Externa now writes the activity log through `qiick/laravel-audit`. `php artisan 
 - **SQLite.** The time limits of the daily purge are best effort. While another process keeps the database busy, the scheduled purge can take up to about 130 seconds longer to start and 10 seconds longer to end than its 30 seconds. See [Activity log](docs/activity-log.md#sqlite).
 
 **Rolling back to 1.5.** The added columns stay and 1.5 works with them: its new entries join the hash chain after the next upgrade. The 1.5 scheduler deletes every entry older than 365 days and AI tool entries after 90 days. It ignores legal holds and the 730 days of the security logs, and `audit:verify` later reports the missing AI entries. If that matters, do not run the 1.5 scheduler.
+
+### Audit erasures from earlier builds
+
+`qiick/laravel-audit` 1.0.0-rc.12 redacts more secret field names in new activity entries, including custom collection field names such as `license_key` and `tot_price`. Item values and existing log entries keep their stored values. Rotate any credentials you find in old entries.
+
+If you erased people with an earlier audit build, use the [audit upgrade query](https://github.com/qiick-io/laravel-audit/blob/v1.0.0-rc.12/UPGRADING.md#find-erased-entries-that-php-cannot-decode) to find erased rows that still contain JSON PHP cannot decode. For each match from a completed account erasure, repeat the audit erasure with the original identifiers. Matches from retention pruning alone need no action. Externa's account erasure already supplies the person's API key UUIDs to `AuditEraser`, so the package's separate batched API key replay applies only to custom callers of `ActivityAnonymiser::anonymiseBatch()`.
 
 ### Account deletion and API clients
 
@@ -93,7 +137,58 @@ Retry intervals now extend over about 76 hours for new deliveries. Externa pause
 
 Existing HTTP receiver URLs still work in 1.6.x and produce a deprecation warning in the application log. Move receivers to HTTPS before a later major release makes it mandatory. Set `WEBHOOKS_HTTPS_ONLY=true` to enforce HTTPS when you are ready.
 
-Externa 1.6.0 uses `qiick/laravel-outbound` 1.0.0-rc.4. It requires PHP 8.4 or newer for web, CLI and queue workers, accepts visible ASCII webhook IDs without spaces or dots, and uses the receiver's `Retry-After` when scheduling eligible retries. Externa's existing event IDs satisfy the ASCII requirement. Externa explicitly controls HTTPS policy and the private-host opt-in (`WEBHOOKS_HTTPS_ONLY`, `WEBHOOKS_ALLOW_PRIVATE_HOSTS`) and retains its own HKDF conversion for legacy text and hex secrets. See the [outbound 1.0 upgrade notes](https://github.com/qiick-io/laravel-outbound/blob/v1.0.0-rc.4/UPGRADING.md#to-100-rc4).
+Externa 1.6.0 uses `qiick/laravel-outbound` 1.0.0-rc.8. It requires PHP 8.4 or newer for web, CLI and queue workers, accepts visible ASCII webhook IDs without spaces or dots, and uses the receiver's `Retry-After` when scheduling eligible retries. Externa's existing event IDs satisfy the ASCII requirement. Externa explicitly controls HTTPS policy and the private-host opt-in (`WEBHOOKS_HTTPS_ONLY`, `WEBHOOKS_ALLOW_PRIVATE_HOSTS`) and retains its own HKDF conversion for legacy text and hex secrets.
+
+Externa stores its webhook secrets in project settings and sends deliveries through its own queue job. Every `externa:upgrade` requires a database or Redis cache for the Outbound replay-protection check. On 1.5.x installations with `CACHE_STORE=file` or a custom cache store that uses the file driver, switch to `CACHE_STORE=database` or `CACHE_STORE=redis` in your deployment configuration before upgrading. The 1.5.x installer’s minimal stack uses the database store, and the shipped Compose configurations use Redis.
+
+If you use `APP_MAINTENANCE_DRIVER=cache`, the upgrade preserves its maintenance flag by skipping the general cache flush. Run `php artisan cache:clear` after the app is back up.
+
+If your custom integration has rows in the package's webhook tables from rc.5 or earlier, convert them once during the rc.6 upgrade:
+
+1. Stop web traffic and all queue, scheduler and delivery workers. Back up the database and keep `APP_KEY` available for restores.
+2. Deploy the new code and dependencies with workers still stopped. Run `php artisan down`, then `php artisan externa:upgrade --force --reencrypt-legacy-outbound`. Leave `OUTBOUND_ACCEPT_LEGACY_ENCRYPTION` unset.
+3. Wait for a zero exit status. Externa commits the conversion and its completion marker together only when `outbound:check` passes with legacy reads disabled. If conversion or verification fails, the transaction restores the previous rows. Fix the reported problem while the app stays down, then retry. For suspected tampering, follow the package's procedure for replacing affected configuration and deliveries.
+4. Rebuild the deployment caches, run `php artisan up` and restart the workers. Use the ordinary `externa:upgrade` on future deploys. After the first successful conversion, later upgrades refuse legacy rows even if the option is supplied again.
+
+After a successful conversion, rolling back to rc.5 or earlier requires restoring the pre-conversion database backup and its `APP_KEY` before starting old code or workers. See the [package upgrade notes](https://github.com/qiick-io/laravel-outbound/blob/v1.0.0-rc.6/UPGRADING.md#to-100-rc6) and [GHSA-rhg7-5ff2-679h](https://github.com/qiick-io/laravel-outbound/security/advisories/GHSA-rhg7-5ff2-679h).
+
+With production Compose, block web traffic and stop the worker services with `docker compose -f compose.prod.yaml stop horizon scheduler pulse`. Start the `app` service on the new image while leaving the workers stopped. Run the Artisan commands in that service, for example `docker compose -f compose.prod.yaml exec app php artisan externa:upgrade --force`. After a successful upgrade, restart `app` to rebuild its caches and bring the stopped services back up. Custom integrations follow the one-time maintenance procedure above and run `php artisan up` in `app` before restarting their workers.
+
+### Outbound and access security releases (GHSA-m74w-v24f-9vjr, GHSA-7rvv-w5rp-w6m2)
+
+The security changes shipped in `qiick/laravel-outbound` 1.0.0-rc.7 and `qiick/laravel-access` 1.0.0-rc.10. `externa:upgrade` runs one additive package migration that creates `webhook_encryption_conversions`. On an installation without legacy webhook rows it records the conversion as complete, after which legacy values are refused for good. Installations with legacy rows follow the one-time conversion above; Externa's own completion marker keeps working alongside the package record.
+
+The package's own delivery workers and outbound calls with a total deadline now resolve DNS in a PHP CLI helper, so custom integrations that use them need `proc_open` enabled and a PHP CLI on the `PATH`. The Docker images ship both. Externa's own webhook job does not use the helper. Endpoint `timeout_seconds` and `max_concurrency` are no longer mass assignable: set them explicitly in trusted code.
+
+`config/permission.php` must keep `teams` as a boolean. Run `php artisan access:check` and `php artisan outbound:check` after the upgrade. See the [access](https://github.com/qiick-io/laravel-access/blob/v1.0.0-rc.10/UPGRADING.md#from-100-rc9-to-100-rc10) and [outbound](https://github.com/qiick-io/laravel-outbound/blob/v1.0.0-rc.7/UPGRADING.md#to-100-rc7) upgrade notes.
+
+### Access, OIDC and Outbound package updates
+
+Externa 1.6.0 uses `qiick/laravel-access` 1.0.0-rc.13, `qiick/laravel-oidc` 1.0.0-rc.12 and `qiick/laravel-outbound` 1.0.0-rc.8. The database upgrade steps above also cover these versions. Run `php artisan oidc:check` after upgrading if you use SSO. See the [Access upgrade notes](https://github.com/qiick-io/laravel-access/blob/v1.0.0-rc.13/UPGRADING.md), [OIDC upgrade notes](https://github.com/qiick-io/laravel-oidc/blob/v1.0.0-rc.12/UPGRADING.md) and [Outbound upgrade notes](https://github.com/qiick-io/laravel-outbound/blob/v1.0.0-rc.8/UPGRADING.md#to-100-rc8).
+
+- **Initial administrator seeding.** The optional seeder warns and skips when a super-admin assignment already exists, including an assignment held by an inactive or soft-deleted account. Use the existing administrator workflow to manage subsequent accounts.
+- **First-time SSO sign-in.** Email auto-linking and just-in-time provisioning require an ASCII mailbox name, the part of the address before `@`. Have your identity provider supply a verified email with an ASCII mailbox name for users who rely on either flow. Internationalised domains remain supported. Existing accounts linked by issuer and subject can continue to sign in.
+- **Back-channel logout after signing-key rotation.** When discovery is cached, a valid logout can refresh signing keys after its sender reaches the rejection limit, subject to the shared JWKS cooldown. Keep `oidc.cache.jwks_refetch_cooldown_seconds` above zero. The default is 30 seconds. With a zero cooldown, over-budget senders can use cached keys only. Behind a reverse proxy or load balancer, set `TRUSTED_PROXIES` to the addresses or ranges of the proxies you actually use and have the edge replace incoming forwarding headers. Laravel's `TrustProxies` uses that configuration so the rejection limit applies to each sender's IP. See the [OIDC back-channel logout guide](https://github.com/qiick-io/laravel-oidc/blob/v1.0.0-rc.12/README.md#back-channel-logout).
+
+### Audit chain evidence (GHSA-c6mc-4387-6jgj)
+
+Externa 1.6.0 uses `qiick/laravel-audit` 1.0.0-rc.16. `externa:upgrade` runs one additive migration: it adds `retention_digest` to `activity_log`, creates `audit_chain_evidence` and signs the retention date of existing sealed entries without changing their hashes. Its backfill of digests and evidence rows runs in one transaction, so a failed backfill leaves no evidence behind. On MySQL and MariaDB the schema changes commit on their own: after a failed run the new column and table stay in place, empty, and the next upgrade reuses them. If the backfill committed but the upgrade stopped before recording the migration, the next upgrade checks the existing evidence like `audit:verify` and completes without changes. If that check fails, the migration stops: run `php artisan audit:verify --json` and investigate before you upgrade again. Stop the scheduler and queue workers during the upgrade, keep the `APP_KEY` (or `AUDIT_CHAIN_KEY`) that signed retained entries available, and add `audit_chain_evidence` to backups.
+
+`externa:upgrade` then runs `audit:verify`. A break, such as an entry changed after sealing, stops the upgrade with the application still down. Investigate it with `php artisan audit:verify --json` before you bring the application up.
+
+If the activity log was purged before this release, the purge left gaps without retention receipts, and the upgrade cannot tell them from deleted entries. The upgrade finishes and prints a review step for each chain, with the gap's seal positions and a ready-made acknowledgement command. Until the review is done, `audit:verify` exits 1 and the daily purge skips those chains and records a failed run. To complete it:
+
+1. Run `php artisan audit:verify --json` and note the ranges under `reviews`.
+2. Compare each range with the backups, exports or purge records from before the upgrade.
+3. Record the review once per chain. Start from the command the upgrade printed, which already has the organisation UUID and the first positions. Write your reason between the empty quotes and replace `<your user id>` with your own user id. The call refuses an empty reason, and the placeholder does not run:
+
+   ```bash
+   php artisan tinker --execute "Qiick\Audit\Audit::acknowledgeHistoricalGaps('<organisation UUID>', [<first positions>], '', App\Models\User::findOrFail(<your user id>));"
+   ```
+
+4. Run `php artisan audit:verify --json` again. It should list no `reviews` and no `breaks`.
+
+Legal holds now go through `Audit::placeLegalHold()`: a `retain_until` written with SQL fails verification. Breaks recorded during the upgrade are described in [Activity log](docs/activity-log.md#hash-chain).
 
 ### Email verification
 
@@ -112,7 +207,7 @@ Verify your mailbox before enrolling a passkey or an authenticator app. Verifyin
 - **Roles from the provider.** When a login has no readable role claim, the roles stay as before and the log has one warning.
 - **Internationalised domains.** An email address such as `anna@müller.example` can now sign in through SSO. A new account stores the ASCII form, `anna@xn--mller-kva.example`.
 - **Webhook, deploy-hook and Slack addresses.** More cloud metadata addresses are always refused, also with `WEBHOOKS_ALLOW_PRIVATE_HOSTS=true`. Without it, special-purpose networks such as the documentation ranges are refused too. Check the saved addresses in **Settings → Integrations**.
-- Rebuild the configuration cache, restart every web and queue process, then run `php artisan access:check`, `php artisan oidc:check` and `php artisan outbound:check`.
+- Rebuild the configuration cache and run `php artisan access:check`, `php artisan oidc:check` and `php artisan outbound:check`, then restart every web and queue process. Custom integrations with legacy package rows must first use the one-time upgrade option above.
 
 ### Delegated administration
 

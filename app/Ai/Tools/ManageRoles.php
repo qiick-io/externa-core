@@ -10,6 +10,7 @@ use App\Ai\Concerns\LogsAiToolUseTrait;
 use App\Ai\Concerns\RequiresDestructiveApprovalTrait;
 use App\Ai\Support\AiToolJsonDecoder;
 use App\Contracts\Ai\ClassifiesToolActionsContract;
+use App\Database\StablePaginationScope;
 use App\Enums\PermissionEnum;
 use App\Enums\RoleEnum;
 use App\Http\Controllers\Admin\RoleController;
@@ -234,7 +235,7 @@ class ManageRoles implements Approvable, ClassifiesToolActionsContract, Tool
             $query->where('name', 'like', $term);
         }
 
-        $roles = $query->limit($limit)->get()->map(fn (Role $role): array => $this->serializeRole($role, false));
+        $roles = $query->tap(new StablePaginationScope)->limit($limit)->get()->map(fn (Role $role): array => $this->serializeRole($role, false));
 
         return json_encode(['roles' => $roles], JSON_PRETTY_PRINT) ?: '[]';
     }
@@ -446,7 +447,7 @@ class ManageRoles implements Approvable, ClassifiesToolActionsContract, Tool
             $query->where('name', 'like', $term);
         }
 
-        $permissions = $query->limit($limit)->get(['id', 'name']);
+        $permissions = $query->tap(new StablePaginationScope)->limit($limit)->get(['id', 'name']);
 
         return json_encode([
             'permissions' => $permissions,

@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "1b171697807406a18039f477a01267d1",
+    "content-hash": "d972da8a09e1bde8fc0ec0b8969bee78",
     "packages": [
         {
             "name": "aws/aws-crt-php",
@@ -1401,16 +1401,16 @@
         },
         {
             "name": "egulias/email-validator",
-            "version": "4.0.5",
+            "version": "4.0.6",
             "source": {
                 "type": "git",
                 "url": "https://github.com/egulias/EmailValidator.git",
-                "reference": "9bef884e12278a7b89b64adbfb9379c021d3c102"
+                "reference": "521ea038e67fabe7fb21f5892f00c9ff0baf49c7"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/egulias/EmailValidator/zipball/9bef884e12278a7b89b64adbfb9379c021d3c102",
-                "reference": "9bef884e12278a7b89b64adbfb9379c021d3c102",
+                "url": "https://api.github.com/repos/egulias/EmailValidator/zipball/521ea038e67fabe7fb21f5892f00c9ff0baf49c7",
+                "reference": "521ea038e67fabe7fb21f5892f00c9ff0baf49c7",
                 "shasum": ""
             },
             "require": {
@@ -1456,7 +1456,7 @@
             ],
             "support": {
                 "issues": "https://github.com/egulias/EmailValidator/issues",
-                "source": "https://github.com/egulias/EmailValidator/tree/4.0.5"
+                "source": "https://github.com/egulias/EmailValidator/tree/4.0.6"
             },
             "funding": [
                 {
@@ -1464,8 +1464,8 @@
                     "type": "github"
                 }
             ],
-            "time": "2026-11-22T16:52:20+00:00",
-            "published-time": "2026-11-22T22:05:57+00:00"
+            "time": "2026-12-28T14:36:35+00:00",
+            "published-time": "2026-12-28T14:39:32+00:00"
         },
         {
             "name": "evenement/evenement",
@@ -4067,16 +4067,16 @@
         },
         {
             "name": "league/commonmark",
-            "version": "2.11.1",
+            "version": "2.12.0",
             "source": {
                 "type": "git",
                 "url": "https://github.com/thephpleague/commonmark.git",
-                "reference": "8e4f42619bc20a38add5d6b901420d5fea19b98d"
+                "reference": "10aa7e58cf977bd51c3207d9b2535681b1d3d0c6"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/thephpleague/commonmark/zipball/8e4f42619bc20a38add5d6b901420d5fea19b98d",
-                "reference": "8e4f42619bc20a38add5d6b901420d5fea19b98d",
+                "url": "https://api.github.com/repos/thephpleague/commonmark/zipball/10aa7e58cf977bd51c3207d9b2535681b1d3d0c6",
+                "reference": "10aa7e58cf977bd51c3207d9b2535681b1d3d0c6",
                 "shasum": ""
             },
             "require": {
@@ -4113,7 +4113,7 @@
             "type": "library",
             "extra": {
                 "branch-alias": {
-                    "dev-main": "2.12-dev"
+                    "dev-main": "2.13-dev"
                 }
             },
             "autoload": {
@@ -4166,8 +4166,8 @@
                     "type": "github"
                 }
             ],
-            "time": "2026-12-22T01:44:06+00:00",
-            "published-time": "2026-12-22T01:50:10+00:00"
+            "time": "2026-12-28T10:47:56+00:00",
+            "published-time": "2026-12-28T11:09:07+00:00"
         },
         {
             "name": "league/config",
@@ -4891,16 +4891,16 @@
         },
         {
             "name": "livewire/livewire",
-            "version": "v4.4.13",
+            "version": "v4.4.14",
             "source": {
                 "type": "git",
                 "url": "https://github.com/livewire/livewire.git",
-                "reference": "d51410aeccd61d16cf00ec584ca474ceb87195a9"
+                "reference": "bc405ddd36eea5f08a60113ea79d3030ba3b9911"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/livewire/livewire/zipball/d51410aeccd61d16cf00ec584ca474ceb87195a9",
-                "reference": "d51410aeccd61d16cf00ec584ca474ceb87195a9",
+                "url": "https://api.github.com/repos/livewire/livewire/zipball/bc405ddd36eea5f08a60113ea79d3030ba3b9911",
+                "reference": "bc405ddd36eea5f08a60113ea79d3030ba3b9911",
                 "shasum": ""
             },
             "require": {
@@ -4955,7 +4955,7 @@
             "description": "A front-end framework for Laravel.",
             "support": {
                 "issues": "https://github.com/livewire/livewire/issues",
-                "source": "https://github.com/livewire/livewire/tree/v4.4.13"
+                "source": "https://github.com/livewire/livewire/tree/v4.4.14"
             },
             "funding": [
                 {
@@ -4963,8 +4963,8 @@
                     "type": "github"
                 }
             ],
-            "time": "2026-12-14T16:10:01+00:00",
-            "published-time": "2026-12-14T16:12:11+00:00"
+            "time": "2026-12-29T02:38:59+00:00",
+            "published-time": "2026-12-29T02:40:10+00:00"
         },
         {
             "name": "maennchen/zipstream-php",
@@ -5321,16 +5321,16 @@
         },
         {
             "name": "nesbot/carbon",
-            "version": "3.16.1",
+            "version": "3.17.0",
             "source": {
                 "type": "git",
                 "url": "https://github.com/CarbonPHP/carbon.git",
-                "reference": "c4507bf22f272f3d632e77322a5e17a86f1de766"
+                "reference": "05dde16e4a413e72ac500454b4890fb5e4c27057"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/CarbonPHP/carbon/zipball/c4507bf22f272f3d632e77322a5e17a86f1de766",
-                "reference": "c4507bf22f272f3d632e77322a5e17a86f1de766",
+                "url": "https://api.github.com/repos/CarbonPHP/carbon/zipball/05dde16e4a413e72ac500454b4890fb5e4c27057",
+                "reference": "05dde16e4a413e72ac500454b4890fb5e4c27057",
                 "shasum": ""
             },
             "require": {
@@ -5419,8 +5419,8 @@
                     "type": "opencollective"
                 }
             ],
-            "time": "2026-12-21T21:25:25+00:00",
-            "published-time": "2026-12-21T21:38:54+00:00"
+            "time": "2026-12-26T11:48:04+00:00",
+            "published-time": "2026-12-26T11:58:22+00:00"
         },
         {
             "name": "nette/schema",
@@ -5492,16 +5492,16 @@
         },
         {
             "name": "nette/utils",
-            "version": "v4.1.6",
+            "version": "v4.1.7",
             "source": {
                 "type": "git",
                 "url": "https://github.com/nette/utils.git",
-                "reference": "6bf24518accf32cf845bca305e0b92078700fd01"
+                "reference": "08d394957db169a7295fcd455f63af200721610d"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/nette/utils/zipball/6bf24518accf32cf845bca305e0b92078700fd01",
-                "reference": "6bf24518accf32cf845bca305e0b92078700fd01",
+                "url": "https://api.github.com/repos/nette/utils/zipball/08d394957db169a7295fcd455f63af200721610d",
+                "reference": "08d394957db169a7295fcd455f63af200721610d",
                 "shasum": ""
             },
             "require": {
@@ -5551,36 +5551,29 @@
                 {
                     "name": "David Grudl",
                     "homepage": "https://davidgrudl.com"
-                },
-                {
-                    "name": "Nette Community",
-                    "homepage": "https://nette.org/contributors"
                 }
             ],
-            "description": "🛠  Nette Utils: lightweight utilities for string & array manipulation, image handling, safe JSON encoding/decoding, validation, slug or strong password generating etc.",
-            "homepage": "https://nette.org",
+            "description": "🛠 Nette Utils: small, well-tested helpers you would otherwise write yourself. Strings and arrays with UTF-8 in mind, safe JSON, images, validators, the file system and more.",
+            "homepage": "https://doc.nette.org/utils",
             "keywords": [
-                "array",
-                "core",
-                "datetime",
+                "arrays",
+                "filesystem",
+                "helpers",
                 "images",
                 "json",
                 "nette",
-                "paginator",
-                "password",
-                "slugify",
-                "string",
-                "unicode",
+                "slug",
+                "strings",
                 "utf-8",
-                "utility",
+                "utilities",
                 "validation"
             ],
             "support": {
                 "issues": "https://github.com/nette/utils/issues",
-                "source": "https://github.com/nette/utils/tree/v4.1.6"
+                "source": "https://github.com/nette/utils/tree/v4.1.7"
             },
-            "time": "2026-10-20T17:07:56+00:00",
-            "published-time": "2026-10-20T17:48:30+00:00"
+            "time": "2026-12-26T19:58:23+00:00",
+            "published-time": "2026-12-26T20:01:47+00:00"
         },
         {
             "name": "nikic/php-parser",
@@ -7390,16 +7383,16 @@
         },
         {
             "name": "qiick/laravel-access",
-            "version": "v1.0.0-rc.8",
+            "version": "v1.0.0-rc.13",
             "source": {
                 "type": "git",
                 "url": "https://github.com/qiick-io/laravel-access.git",
-                "reference": "31017d5d0fe33c29c773162cacdc27444bcc113d"
+                "reference": "0b046d1466347330534e09715a84e48318f211f8"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/qiick-io/laravel-access/zipball/31017d5d0fe33c29c773162cacdc27444bcc113d",
-                "reference": "31017d5d0fe33c29c773162cacdc27444bcc113d",
+                "url": "https://api.github.com/repos/qiick-io/laravel-access/zipball/0b046d1466347330534e09715a84e48318f211f8",
+                "reference": "0b046d1466347330534e09715a84e48318f211f8",
                 "shasum": ""
             },
             "require": {
@@ -7459,21 +7452,21 @@
                 "issues": "https://github.com/qiick-io/laravel-access/issues",
                 "source": "https://github.com/qiick-io/laravel-access"
             },
-            "time": "2026-12-24T17:32:24+00:00",
-            "published-time": "2026-12-24T17:32:33+00:00"
+            "time": "2026-12-29T09:06:41+00:00",
+            "published-time": "2026-12-29T09:06:50+00:00"
         },
         {
             "name": "qiick/laravel-audit",
-            "version": "v1.0.0-rc.11",
+            "version": "v1.0.0-rc.16",
             "source": {
                 "type": "git",
                 "url": "https://github.com/qiick-io/laravel-audit.git",
-                "reference": "3736a0f579c10189efb5a4a2f30d3e9fffb1df39"
+                "reference": "0ce3e791a2a175aaca1d58ac74a79d5626af8dd7"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/qiick-io/laravel-audit/zipball/3736a0f579c10189efb5a4a2f30d3e9fffb1df39",
-                "reference": "3736a0f579c10189efb5a4a2f30d3e9fffb1df39",
+                "url": "https://api.github.com/repos/qiick-io/laravel-audit/zipball/0ce3e791a2a175aaca1d58ac74a79d5626af8dd7",
+                "reference": "0ce3e791a2a175aaca1d58ac74a79d5626af8dd7",
                 "shasum": ""
             },
             "require": {
@@ -7538,21 +7531,21 @@
                 "issues": "https://github.com/qiick-io/laravel-audit/issues",
                 "source": "https://github.com/qiick-io/laravel-audit"
             },
-            "time": "2026-12-25T02:37:58+00:00",
-            "published-time": "2026-12-25T02:38:07+00:00"
+            "time": "2026-12-28T08:48:31+00:00",
+            "published-time": "2026-12-28T08:49:49+00:00"
         },
         {
             "name": "qiick/laravel-oidc",
-            "version": "v1.0.0-rc.8",
+            "version": "v1.0.0-rc.12",
             "source": {
                 "type": "git",
                 "url": "https://github.com/qiick-io/laravel-oidc.git",
-                "reference": "b610179f79f524a89cf48194c39335dc01947697"
+                "reference": "4bf033aa4d1bdea8634dc5d28ec54d8c2ad94b6a"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/qiick-io/laravel-oidc/zipball/b610179f79f524a89cf48194c39335dc01947697",
-                "reference": "b610179f79f524a89cf48194c39335dc01947697",
+                "url": "https://api.github.com/repos/qiick-io/laravel-oidc/zipball/4bf033aa4d1bdea8634dc5d28ec54d8c2ad94b6a",
+                "reference": "4bf033aa4d1bdea8634dc5d28ec54d8c2ad94b6a",
                 "shasum": ""
             },
             "require": {
@@ -7569,7 +7562,7 @@
                 "illuminate/validation": "^12.0 || ^13.0",
                 "php": "^8.4",
                 "phpseclib/phpseclib": "^4.0.4",
-                "qiick/laravel-outbound": "^1.0.0-rc.1"
+                "qiick/laravel-outbound": "^1.0.0-rc.7"
             },
             "require-dev": {
                 "larastan/larastan": "^3.3.1",
@@ -7620,21 +7613,21 @@
                 "issues": "https://github.com/qiick-io/laravel-oidc/issues",
                 "source": "https://github.com/qiick-io/laravel-oidc"
             },
-            "time": "2026-12-25T13:26:52+00:00",
-            "published-time": "2026-12-25T13:27:01+00:00"
+            "time": "2026-12-29T10:44:18+00:00",
+            "published-time": "2026-12-29T10:44:26+00:00"
         },
         {
             "name": "qiick/laravel-outbound",
-            "version": "1.0.0-rc.5",
+            "version": "1.0.0-rc.8",
             "source": {
                 "type": "git",
                 "url": "https://github.com/qiick-io/laravel-outbound.git",
-                "reference": "c9dac5702cf2c7eb7ef6997135d67e188c34e359"
+                "reference": "7c2bf7a51f5cc77a21f9082cab19d86561fea757"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/qiick-io/laravel-outbound/zipball/c9dac5702cf2c7eb7ef6997135d67e188c34e359",
-                "reference": "c9dac5702cf2c7eb7ef6997135d67e188c34e359",
+                "url": "https://api.github.com/repos/qiick-io/laravel-outbound/zipball/7c2bf7a51f5cc77a21f9082cab19d86561fea757",
+                "reference": "7c2bf7a51f5cc77a21f9082cab19d86561fea757",
                 "shasum": ""
             },
             "require": {
@@ -7705,8 +7698,8 @@
                 "issues": "https://github.com/qiick-io/laravel-outbound/issues",
                 "source": "https://github.com/qiick-io/laravel-outbound"
             },
-            "time": "2026-12-25T11:31:27+00:00",
-            "published-time": "2026-12-25T11:31:35+00:00"
+            "time": "2026-12-28T16:39:18+00:00",
+            "published-time": "2026-12-28T16:40:29+00:00"
         },
         {
             "name": "ralouphie/getallheaders",

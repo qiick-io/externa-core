@@ -249,7 +249,7 @@ it('dates nothing and lists nothing while the database refuses the triggers, unt
     RefreshDatabaseState::$migrated = false;
     $migration = require database_path('migrations/2026_12_23_110000_add_identifier_dates_to_users.php');
     $migration->down();
-    useSharedLockStore();
+    useDatabaseCacheStore();
     config(['app.maintenance.driver' => 'cache', 'app.maintenance.store' => 'array']);
     Process::fake();
     // With --no-migrate the columns are still missing: nothing to install yet.
@@ -329,7 +329,7 @@ it('finishes an interrupted installation with the next upgrade', function (strin
     expect(app(UserIdentifierDatesService::class)->isKept())->toBeFalse()
         ->and(exportedFailures($user))->toBe(0);
 
-    useSharedLockStore();
+    useDatabaseCacheStore();
     config(['app.maintenance.driver' => 'cache', 'app.maintenance.store' => 'array']);
     Process::fake();
     $upgradedAt = now()->startOfSecond();

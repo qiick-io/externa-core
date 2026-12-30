@@ -511,7 +511,7 @@ test('stale file uploads cleanup command removes expired uploads and chunks', fu
 
     Storage::disk('private_assets')->assertExists("chunks/{$uploadId}/chunk_0");
 
-    $this->artisan('files:cleanup-uploads')
+    $this->artisan('externa:cleanup-stale-file-uploads')
         ->assertSuccessful();
 
     expect(FileUpload::query()->where('upload_id', $uploadId)->exists())->toBeFalse();

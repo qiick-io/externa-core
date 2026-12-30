@@ -39,6 +39,7 @@ it('scopes user administration and both activity surfaces to ordinary administra
         PermissionEnum::CanShowActivityLogs->value,
     ]);
     $manager = User::factory()->create()->assignRole($managerRole);
+    $this->allowSyntheticActivityEvents('boundary_test');
     activity()->performedOn($localUser)->causedBy($manager)->event('boundary_test')->log('Local boundary entry');
     activity()->performedOn($foreignUser)->causedBy($foreignUser)->event('boundary_test')->log('Foreign boundary entry');
     $this->actingAs($manager);

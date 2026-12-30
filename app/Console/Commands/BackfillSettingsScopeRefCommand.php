@@ -16,8 +16,11 @@ use Illuminate\Support\Facades\Schema;
  */
 final class BackfillSettingsScopeRefCommand extends Command
 {
-    protected $signature = 'settings:backfill-scope-ref
+    protected $signature = 'externa:backfill-settings-scope-ref
         {--dry-run : Print backfill and dedupe counts without writing}';
+
+    /** The released name, kept until 2.0 so cron entries and scripts keep working. */
+    protected $aliases = ['settings:backfill-scope-ref'];
 
     protected $description = 'Backfill settings.scope_ref from scope_id and drop duplicate instance rows';
 

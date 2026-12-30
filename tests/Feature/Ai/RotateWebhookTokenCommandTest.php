@@ -13,7 +13,7 @@ beforeEach(function (): void {
 });
 
 it('requires --show or --write-env', function (): void {
-    $this->artisan('ai:rotate-webhook-token')
+    $this->artisan('externa:rotate-ai-webhook-token')
         ->assertFailed()
         ->expectsOutputToContain('--show');
 });
@@ -21,7 +21,7 @@ it('requires --show or --write-env', function (): void {
 it('generates a 64-hex token and prints it with --show', function (): void {
     config(['ai.webhook_token' => 'old-secret']);
 
-    $this->artisan('ai:rotate-webhook-token', ['--show' => true, '--grace' => '1h'])
+    $this->artisan('externa:rotate-ai-webhook-token', ['--show' => true, '--grace' => '1h'])
         ->assertSuccessful();
 
     $new = (string) config('ai.webhook_token');
@@ -34,7 +34,7 @@ it('generates a 64-hex token and prints it with --show', function (): void {
 it('accepts old and new tokens during grace after rotate', function (): void {
     config(['ai.webhook_token' => 'old-secret']);
 
-    $this->artisan('ai:rotate-webhook-token', ['--show' => true, '--grace' => '2h'])
+    $this->artisan('externa:rotate-ai-webhook-token', ['--show' => true, '--grace' => '2h'])
         ->assertSuccessful();
 
     $new = (string) config('ai.webhook_token');
@@ -70,7 +70,7 @@ it('rejects the previous token after grace expiry (time travel)', function (): v
     $this->travelTo(now());
     config(['ai.webhook_token' => 'old-secret']);
 
-    $this->artisan('ai:rotate-webhook-token', ['--show' => true, '--grace' => '1h'])
+    $this->artisan('externa:rotate-ai-webhook-token', ['--show' => true, '--grace' => '1h'])
         ->assertSuccessful();
 
     $this->travel(2)->hours();
@@ -102,7 +102,7 @@ it('rejects the previous token after grace expiry (time travel)', function (): v
 it('logs rotation without embedding the token', function (): void {
     config(['ai.webhook_token' => 'old-secret']);
 
-    $this->artisan('ai:rotate-webhook-token', ['--show' => true, '--grace' => '24h'])
+    $this->artisan('externa:rotate-ai-webhook-token', ['--show' => true, '--grace' => '24h'])
         ->assertSuccessful();
 
     $new = (string) config('ai.webhook_token');
@@ -127,7 +127,7 @@ it('writes token keys into a temporary .env with --write-env', function (): void
         File::put($envPath, "APP_ENV=testing\nAI_WEBHOOK_TOKEN=old-secret\n");
         config(['ai.webhook_token' => 'old-secret']);
 
-        $this->artisan('ai:rotate-webhook-token', [
+        $this->artisan('externa:rotate-ai-webhook-token', [
             '--write-env' => true,
             '--grace' => '30m',
         ])->assertSuccessful();

@@ -101,7 +101,7 @@ it('backfill command is idempotent', function (): void {
     $file = makeStoredFile('backfill.jpg');
     File::query()->whereKey($file->id)->update(['effective_access' => null]);
 
-    Artisan::call('files:backfill-effective-access');
+    Artisan::call('externa:backfill-file-effective-access');
     expect($file->fresh()->effective_access)->toBe(FileAccessEnum::Public->value);
 
     $changed = app(FileEffectiveAccessService::class)->backfillAll();

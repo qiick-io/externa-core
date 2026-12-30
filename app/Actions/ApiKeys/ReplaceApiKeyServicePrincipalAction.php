@@ -13,11 +13,11 @@ use App\Services\Authorization\EffectivePermissionResolverService;
 use App\Services\Authorization\RequestActorResolverService;
 use App\Services\Authorization\ResourceGrantImportContextService;
 use Illuminate\Support\Facades\DB;
+use Qiick\Access\AccessAuthorityLockService;
 use Qiick\Access\Contracts\PrincipalDirectoryContract;
 use Qiick\Access\Contracts\TeamContextContract;
 use Qiick\Access\Enums\DeactivationReasonEnum;
 use Qiick\Access\Principals\Principal;
-use Qiick\Access\SuperAdminMutex;
 
 /** Replaces an immutable service identity and keeps existing key material and ceilings. */
 final readonly class ReplaceApiKeyServicePrincipalAction
@@ -41,8 +41,8 @@ final readonly class ReplaceApiKeyServicePrincipalAction
         $execute = function () use ($manager, $servicePrincipalId, $proposedRootId, $confirmation, $connection): ApiKeyServicePrincipalReplacementData {
             $lock = $confirmation === null ? null : true;
             if ($lock !== null) {
-                SuperAdminMutex::assertCommittedIsolation($connection);
-                SuperAdminMutex::acquire($connection);
+                AccessAuthorityLockService::assertCommittedIsolation($connection);
+                AccessAuthorityLockService::acquire($connection);
             }
 
             $this->permissions->forget();

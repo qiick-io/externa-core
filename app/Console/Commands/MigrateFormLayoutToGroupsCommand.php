@@ -10,7 +10,10 @@ use Illuminate\Console\Command;
  */
 class MigrateFormLayoutToGroupsCommand extends Command
 {
-    protected $signature = 'collections:migrate-form-layout-to-groups {--dry-run : Estimate without writing}';
+    protected $signature = 'externa:migrate-form-layout-to-groups {--dry-run : Estimate without writing}';
+
+    /** The released name, kept until 2.0 so cron entries and scripts keep working. */
+    protected $aliases = ['collections:migrate-form-layout-to-groups'];
 
     protected $description = 'Convert collections.form_layout tabs/sections into group_* fields and clear form_layout';
 

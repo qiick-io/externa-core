@@ -150,7 +150,7 @@ final class OidcCallbackController extends Controller
         $currentUser = $request->user();
 
         if ($currentUser instanceof User && (string) $currentUser->id === (string) $stepUpUserId) {
-            $this->stampSsoRecency($request);
+            $this->completeFreshSsoAuthentication($request, (string) $stepUpUserId);
 
             return redirect()->intended(Config::string('oidc.home', '/'));
         }
@@ -166,10 +166,22 @@ final class OidcCallbackController extends Controller
         }
 
         if ($secondFactorChallenge === null && $request->hasSession()) {
-            $this->stampSsoRecency($request);
+            $this->completeFreshSsoAuthentication($request, (string) $stepUpUserId);
         }
 
         return $secondFactorChallenge ?? $loginResponse->toResponse($request);
+    }
+
+    /** A fresh authentication from the linked provider can clear its step-up counter. */
+    private function completeFreshSsoAuthentication(Request $request, string $userId): void
+    {
+        $user = $request->user('web');
+
+        if ($user instanceof User && (string) $user->id === $userId) {
+            app(IdentityConfirmationOidcService::class)->resetProviderAuthenticatorAfterCommit($userId);
+        }
+
+        $this->stampSsoRecency($request);
     }
 
     private function stampSsoRecency(Request $request): void

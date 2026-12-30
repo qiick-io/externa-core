@@ -10,7 +10,10 @@ use Illuminate\Console\Command;
 /** Explains deployment conditions that keep Externa's native OAuth issuer unavailable. */
 final class CheckMcpOAuthCommand extends Command
 {
-    protected $signature = 'mcp-oauth:check';
+    protected $signature = 'externa:check-mcp-oauth';
+
+    /** The released name, kept until 2.0 so cron entries and scripts keep working. */
+    protected $aliases = ['mcp-oauth:check'];
 
     protected $description = 'Report whether MCP OAuth is on and ready';
 

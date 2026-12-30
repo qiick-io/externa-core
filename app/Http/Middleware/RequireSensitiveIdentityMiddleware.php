@@ -10,9 +10,9 @@ use Closure;
 use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Qiick\Access\AccessAuthorityLockService;
 use Qiick\Access\Data\StepUpActionData;
 use Qiick\Access\StepUp\StepUpProtectionService;
-use Qiick\Access\SuperAdminMutex;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 
@@ -38,8 +38,8 @@ final readonly class RequireSensitiveIdentityMiddleware
         $proof = $request->header('X-Identity-Confirmation');
         if ($action->needsProof() && is_string($proof) && preg_match('/\A[a-f0-9]{64}\z/D', $proof) === 1) {
             try {
-                if (in_array($action->purpose, ['users.force-delete', 'users.bulk-actions', 'profile.destroy', 'pending-tool-calls.approve'], true)) {
-                    // Erasure commits resumable steps independently and can remove files in those steps.
+                if (in_array($action->purpose, ['users.force-delete', 'users.bulk-actions', 'profile.destroy', 'pending-tool-calls.approve', SensitiveIdentityActionService::ASSISTANT_APPROVAL_ROUTE], true)) {
+                    // Erasure commits resumable steps independently. An assistant streams its writes after the response starts.
                     $this->protection->consume($request, $proof, static fn (): null => null);
                 } else {
                     return $this->runWithConfirmation($request, $proof, $next);
@@ -65,7 +65,7 @@ final readonly class RequireSensitiveIdentityMiddleware
     {
         return DB::transaction(function () use ($request, $next, $proof): Response {
             // Access writers take the instance mutex before rows used by confirmation.
-            SuperAdminMutex::acquire(DB::connection(), shouldAdvance: false);
+            AccessAuthorityLockService::acquire(DB::connection(), shouldAdvance: false);
 
             return $this->protection->consume($request, $proof, function () use ($request, $next): Response {
                 $response = $next($request);

@@ -18,6 +18,7 @@ use Illuminate\Support\Str;
 use Qiick\Audit\Erasure\AuditEraser;
 
 beforeEach(function (): void {
+    $this->allowSyntheticActivityEvents('evidence');
     useSharedLockStore();
     $this->seed([PermissionSeeder::class, RoleSeeder::class]);
 });
@@ -40,6 +41,17 @@ function sealActivity(): void
 
 it('passes the package check on the adopted table', function (): void {
     $this->artisan('audit:check')->assertSuccessful();
+});
+
+it('redacts numeric verification codes while keeping a public API key reference', function (): void {
+    $publicId = (string) Str::uuid();
+    $entry = activity('access')->withProperties([
+        'verification_code' => 123456,
+        'key_public_id' => $publicId,
+    ])->log('Key reviewed')->refresh();
+
+    expect($entry->properties->get('verification_code'))->toBe('[redacted]')
+        ->and($entry->properties->get('key_public_id'))->toBe($publicId);
 });
 
 it('completes the entries of an earlier release, which then join the hash chain', function (): void {
@@ -74,9 +86,9 @@ it('erases a person from sealed entries without breaking the hash chain', functi
     $colleague = User::factory()->create();
     $key = ApiKey::factory()->create(['owner_id' => $member->id]);
     Activity::query()->toBase()->delete();
-    // Entries of the second in which the account got its email can be of a previous owner.
-    $this->travel(2)->seconds();
-    activity('ai')->causedBy($member)->event('ai_prompt')->withProperties(['prompt' => 'My private question'])->log('AI prompt');
+    activity('ai')->causedBy($member)->event('ai_prompt')->withProperties([
+        'prompt' => 'My private question', 'email' => $member->email, 'username' => $member->username,
+    ])->log('AI prompt');
     activity()->causedBy($colleague)->event('members_synced')->withProperties(['user_ids' => [$member->id, $colleague->id], 'role_ids' => [$member->id]])->log('Members synced');
     activity()->causedBy($colleague)->performedOn($key)->withProperties(['email' => $colleague->email])->log('Key reviewed');
     previousReleaseLogs('Failed login attempt', null, ['identifier' => 'Member@example.test'], 'auth', 'failed');
@@ -84,18 +96,124 @@ it('erases a person from sealed entries without breaking the hash chain', functi
     sealActivity();
 
     $newFailure = Activity::query()->forEvent('failed')->latest('id')->firstOrFail();
-    expect($newFailure->properties?->has('identifier'))->toBeFalse()->and($newFailure->properties?->get('identifier_hash'))->toHaveLength(32);
+    $identifierHash = $newFailure->properties?->get('identifier_hash');
+    expect($newFailure->properties?->has('identifier'))->toBeFalse()->and($identifierHash)->toHaveLength(32);
 
     app(UserErasureService::class)->erase($member);
     sealActivity();
 
-    $log = Activity::query()->get()->map(fn (Activity $entry): string => (string) json_encode([$entry->description, $entry->properties, $entry->attribute_changes]))->implode("\n");
+    $log = Activity::query()->get()->reject(fn (Activity $entry): bool => $entry->event === 'failed')
+        ->map(fn (Activity $entry): string => (string) json_encode([$entry->description, $entry->properties, $entry->attribute_changes]))->implode("\n");
     expect($log)->not->toContain('private question')->not->toContain('ember@example.test')->not->toContain('member-name')
-        ->toContain($colleague->email)->toContain((string) $newFailure->properties?->get('identifier_hash'));
+        ->toContain($colleague->email);
+    expect(Activity::query()->forEvent('failed')->oldest('id')->firstOrFail()->properties?->get('identifier'))->toBe('Member@example.test')
+        ->and($newFailure->refresh()->properties?->get('identifier_hash'))->toBe($identifierHash);
     expect(Activity::query()->forEvent('members_synced')->sole()->properties?->only(['user_ids', 'role_ids'])->all())
         ->toEqual(['user_ids' => [$colleague->id], 'role_ids' => [$member->id]]);
     $this->artisan('audit:verify')->assertSuccessful();
     expect(ErasureRequest::query()->sole()->status)->toBe('completed');
+});
+
+it('keeps audit evidence that only matches names, usernames or unlinked text', function (): void {
+    $member = User::factory()->create([
+        'email' => 'operator@example.test',
+        'username' => 'viewer',
+        'first_name' => 'Maria',
+        'last_name' => 'Rossi',
+        'phone' => '+390212345678',
+        'last_login_ip' => '192.0.2.1',
+    ]);
+    $colleague = User::factory()->create();
+    $key = ApiKey::factory()->create(['owner_id' => $member->id]);
+    $this->travel(2)->seconds();
+    $description = "Maria Rossi moved from viewer to editor (OPERATOR@example.test, 192.0.2.1, {$member->public_id})";
+    $record = ['old' => ['role' => 'viewer'], 'attributes' => ['display' => 'Maria Rossi', 'note' => 'Contact +390212345678']];
+    $linked = activity()->causedBy($member)->performedOn($colleague)->log($description);
+    $unlinked = activity()->causedBy($colleague)->performedOn($colleague)
+        ->withProperties(['note' => $key->uuid, 'reference' => $key->key_prefix, 'identifier' => $member->username])->log($description);
+
+    Activity::query()->whereKey([$linked->id, $unlinked->id])->toBase()->update(['attribute_changes' => json_encode($record)]);
+    sealActivity();
+    app(UserErasureService::class)->erase($member);
+    sealActivity();
+
+    expect($linked->refresh()->description)->toBe('Maria Rossi moved from viewer to editor (erased, erased, erased)')
+        ->and($linked->attribute_changes?->all())->toEqual($record)
+        ->and($unlinked->refresh()->description)->toBe($description)
+        ->and($unlinked->attribute_changes?->all())->toEqual($record)
+        ->and($unlinked->properties?->all())->toMatchArray(['note' => $key->uuid, 'reference' => $key->key_prefix, 'identifier' => 'viewer'])
+        ->and($unlinked->anonymised_at)->toBeNull();
+    $this->artisan('audit:verify')->assertSuccessful();
+});
+
+it('preserves contact and sign-in evidence on entries without an account link', function (bool $isEmailVerified): void {
+    $memberFactory = User::factory();
+    $member = ($isEmailVerified ? $memberFactory : $memberFactory->unverified())->create([
+        'email' => 'review-member@example.test',
+        'username' => 'review-member',
+    ]);
+    $colleague = User::factory()->create();
+    $this->travel(2)->seconds();
+    $contact = ['email' => $member->email, 'username' => $member->username];
+    $entry = activity()->causedBy($colleague)->performedOn($colleague)
+        ->withProperties($contact)->log('Colleague activity');
+    $request = [...$contact, 'identifier' => $member->email, 'ip' => '192.0.2.10', 'user_agent' => 'Test browser'];
+    previousReleaseLogs('Anonymous sign-in', null, $request, 'auth', 'failed');
+    sealActivity();
+
+    app(UserErasureService::class)->erase($member);
+    sealActivity();
+
+    $failure = Activity::query()->forEvent('failed')->sole();
+    expect($entry->refresh()->properties?->all())->toMatchArray($contact)
+        ->and($entry->anonymised_at)->toBeNull()
+        ->and($failure->properties?->all())->toMatchArray($request)
+        ->and($failure->anonymised_at)->toBeNull();
+    $this->artisan('audit:verify')->assertSuccessful();
+})->with(['verified email' => true, 'unverified email' => false]);
+
+it('deletes a reset token without using an unverified mailbox as an audit search key', function (): void {
+    $member = User::factory()->create([
+        'email' => 'unconfirmed@example.test',
+        'email_ownership_verified_at' => null,
+        'last_login_ip' => '2001:db8::1',
+    ]);
+    $colleague = User::factory()->create();
+    $entry = activity()->causedBy($member)->performedOn($colleague)->log('Updated preference');
+    Activity::query()->whereKey($entry->id)->toBase()->update([
+        'attribute_changes' => json_encode(['attributes' => ['note' => 'Mailbox unconfirmed@example.test IP 2001:DB8::1']]),
+    ]);
+    DB::table('password_reset_tokens')->insert(['email' => $member->email, 'token' => 'test-token', 'created_at' => now()]);
+
+    app(UserErasureService::class)->erase($member);
+
+    expect($entry->refresh()->attribute_changes?->get('attributes'))->toBe(['note' => 'Mailbox unconfirmed@example.test IP erased']);
+    $this->assertDatabaseMissing('password_reset_tokens', ['email' => $member->email]);
+});
+
+it('resumes an older held case without treating its stored values as verified', function (): void {
+    $member = User::factory()->create(['email' => 'old@example.test']);
+    $colleague = User::factory()->create();
+    $entry = activity()->causedBy($member)->performedOn($colleague)->log('Updated preference');
+    $record = ['attributes' => ['note' => 'Contact old@example.test or another@example.test']];
+    Activity::query()->whereKey($entry->id)->toBase()->update([
+        'retain_until' => now('UTC')->addDay(),
+        'attribute_changes' => json_encode($record),
+    ]);
+    $erasure = app(UserErasureService::class);
+    $erasure->erase($member);
+    $case = ErasureRequest::query()->sole();
+    expect($case->status)->toBe('held');
+    $legacy = $case->subject;
+    unset($legacy['passwordResetEmail']);
+    $case->subject = [...$legacy, 'identifiers' => [$member->email, 'another@example.test']];
+    $case->save();
+
+    $this->travel(2)->days();
+    $erasure->resumeHeld();
+
+    expect($case->refresh()->status)->toBe('completed')
+        ->and($entry->refresh()->attribute_changes?->all())->toBe($record);
 });
 
 it('erases an entry under legal hold when the hold ends', function (): void {
@@ -155,7 +273,7 @@ it('comes back for an entry whose hold ends while the erasure runs, also after a
         ->and((clone $entry)->sole()->properties?->get('email'))->toBe('erased');
 });
 
-it('scrubs an email or username from anonymous entries only while it was the person\'s', function (): void {
+it('preserves anonymous sign-in evidence across account changes and legal holds', function (): void {
     $this->freezeSecond();
     $failure = function (string $name): void {
         previousReleaseLogs("{$name} email", null, ['identifier' => 'Shared@example.test'], 'auth', 'failed');
@@ -171,26 +289,27 @@ it('scrubs an email or username from anonymous entries only while it was the per
     $member = User::factory()->create(['email' => 'shared@example.test', 'username' => 'shared-name']);
     $failure('same second');
     $this->travel(1)->hours();
-    $failure('own');
+    $failure('current');
     $failure('held');
     Activity::query()->toBase()->where('description', 'like', 'held%')->update(['retain_until' => now('UTC')->addDays(30)]);
 
     $erasure = app(UserErasureService::class);
     $erasure->erase($member);
+    expect(ErasureRequest::query()->sole()->status)->toBe('completed');
     User::factory()->create(['email' => 'shared@example.test', 'username' => 'shared-name']);
     $failure('next');
     $kept = ['email' => 'Shared@example.test', 'username' => 'shared-name'];
     $expected = [];
-    foreach (['previous' => true, 'same second' => true, 'own' => false, 'held' => true, 'next' => true] as $name => $isKept) {
+    foreach (['previous', 'same second', 'current', 'held', 'next'] as $name) {
         foreach ($kept as $field => $value) {
-            $expected["{$name} {$field}"] = $isKept ? $value : null;
+            $expected["{$name} {$field}"] = $value;
         }
     }
     expect($typed())->toBe($expected);
 
     $this->travel(31)->days();
     $erasure->resumeHeld();
-    expect($typed())->toBe([...$expected, 'held email' => null, 'held username' => null])
+    expect($typed())->toBe($expected)
         ->and(ErasureRequest::query()->sole()->status)->toBe('completed');
 });
 
@@ -202,9 +321,10 @@ it('gives MySQL room to sort very large entries while it erases a person', funct
     $sortBuffer = fn (): int => $isMySql ? (int) DB::scalar('select @@session.sort_buffer_size') : 0;
     $before = $sortBuffer();
     $scans = [];
-    // Whether MySQL sorts, and so fails with error 1038, depends on its table statistics: check the room instead.
+    // The package sorts candidate IDs before loading JSON. Externa's mention scan still sorts entries.
+    // Whether MySQL sorts in either query depends on table statistics: check the room instead.
     DB::listen(function (QueryExecuted $query) use (&$scans, $sortBuffer): void {
-        if (preg_match('/^select .*attribute_changes.* from .activity_log. .*order by/', $query->sql) === 1) {
+        if (preg_match('/^select .* from .activity_log. .*order by/', $query->sql) === 1) {
             $scans[] = $sortBuffer();
         }
     });

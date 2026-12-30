@@ -8,11 +8,12 @@ namespace App\Services;
  * The running Externa version: `config('app.version')` when set, else composer.json's `version`.
  *
  * composer.json is the single version source; package.json mirrors it for npm tooling. The
- * composer.json read is memoised per process, so log lines and Inertia props stay cheap.
+ * composer.json read is memoised on the instance, bound as a singleton (the file does not change
+ * while a worker runs), so log lines and Inertia props stay cheap.
  */
 class AppVersionService
 {
-    private static ?string $composerVersion = null;
+    private ?string $composerVersion = null;
 
     public function current(): string
     {
@@ -22,7 +23,7 @@ class AppVersionService
             return $configuredVersion;
         }
 
-        return self::$composerVersion ??= $this->readComposerVersion();
+        return $this->composerVersion ??= $this->readComposerVersion();
     }
 
     private function readComposerVersion(): string

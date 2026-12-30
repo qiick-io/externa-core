@@ -79,7 +79,7 @@ Version source of truth: `composer.json` `version` (mirrored in `package.json`).
 ### Added
 
 - **Standard Webhooks signatures for outbound events.** Externa 1.6.0 sends `webhook-id`, `webhook-timestamp` and `webhook-signature` alongside the existing headers. `qiick/laravel-outbound` signs the original JSON bytes, validates and pins the destination, and supplies retry backoff. **Generate** creates a 32-byte `whsec_` key. Replacing the signing secret for the same URL gives Standard Webhooks receivers a 24-hour overlap. HTTP 410 or a sustained failure streak pauses the endpoint. See the [webhook guide](docs/webhooks.md).
-- **Product blueprint adoption** (#922): registry items for shell (`NavUser` version line `vX.Y.Z · sha`, Report a Bug in the user menu), setup-closed, invitation-flow, command palette (Cmd/Ctrl+K), keyboard shortcuts (`?`), route progress, shared theme (`qiick-theme.css` / Ottanio), and the remaining blueprint required items. Light, dark and 390px screenshots live under `docs/screenshots/blueprint-922/`. The shared Roles page stays a documented divergence.
+- **Product blueprint adoption** (#922): registry items for shell (`NavUser` version line `vX.Y.Z · sha`, Report a Bug in the user menu), setup-closed, invitation-flow, command palette (Cmd/Ctrl+K), keyboard shortcuts (`?`), route progress, shared theme (`qiick-theme.css` / Ottanio), and the remaining blueprint required items. Light, dark and 390px screenshots live under `docs/screenshots/blueprint-922/`.
 
 ### Behaviour changes
 
@@ -195,6 +195,18 @@ Version source of truth: `composer.json` `version` (mirrored in `package.json`).
 
 - Replace the local Socialite OIDC client with `qiick/laravel-oidc` `^1.0@beta` (1.0.0-beta.4): settings-backed provider, JIT, auto-link, SSO-only + break-glass, domain allowlist, button label; identity key is `(issuer, subject)` in `user_identities` (#827).
 - `laravel/mcp` 1.1.2 → 1.2.1, ahead of OAuth for remote MCP clients (#802). Two effects on the `/mcp` endpoint: a request whose `Origin` header is neither `APP_URL` nor `localhost` is refused with `403` before authentication (DNS-rebinding protection; requests without an `Origin` header, which is what server-side clients send, are unaffected), and `ping` is answered only for clients on the legacy `initialize` handshake, so a 2026-07-28 client probes with `server/discover` instead. API keys, scopes and tools are unchanged.
+
+## [1.5.21] - 2026-12-29
+
+### Security
+
+- Updated `livewire/livewire` to 4.4.14 to incorporate the fix for [GHSA-cj62-77f8-5j8p](https://github.com/livewire/livewire/security/advisories/GHSA-cj62-77f8-5j8p).
+
+### Upgrade notes
+
+- Deploy the release and run `php artisan externa:upgrade --force` as usual. This patch needs no additional upgrade steps.
+
+[1.5.21]: https://github.com/qiick-io/externa-core/compare/v1.5.20...v1.5.21
 
 ## [1.5.12] - 2026-12-22
 
@@ -814,7 +826,7 @@ Backport the Composer advisory fixes from [#848](https://github.com/qiick-io/ext
 
 [GitHub Release](https://github.com/qiick-io/externa-core/releases/tag/v1.0.0-beta.1)
 
-[Unreleased]: https://github.com/qiick-io/externa-core/compare/v1.5.12...HEAD
+[Unreleased]: https://github.com/qiick-io/externa-core/compare/v1.5.21...HEAD
 [1.5.5]: https://github.com/qiick-io/externa-core/compare/v1.5.4...v1.5.5
 [1.5.4]: https://github.com/qiick-io/externa-core/compare/v1.5.3...v1.5.4
 [1.5.3]: https://github.com/qiick-io/externa-core/compare/v1.5.2...v1.5.3

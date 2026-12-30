@@ -213,7 +213,7 @@
     "The account email changed. Request a new password reset link.": "Die E-Mail-Adresse des Kontos hat sich geändert. Fordern Sie einen neuen Link zum Zurücksetzen des Passworts an.",
     "The :attribute field may not contain duplicates.": "Das Feld :attribute darf keine Duplikate enthalten.",
     "The :attribute has already been taken.": ":attribute ist bereits vergeben.",
-    "The :attribute must be a positive integer.": "The :attribute must be a positive integer.",
+    "The :attribute must be a positive integer.": "Das Feld :attribute muss eine positive ganze Zahl sein.",
     "The :attribute must contain :value.": ":attribute muss :value enthalten.",
     "The :attribute must not contain :value.": ":attribute darf :value nicht enthalten.",
     "The AI draft could not be generated. Try again later.": "Der KI-Entwurf konnte nicht erstellt werden. Versuche es später erneut.",
@@ -338,5 +338,6 @@
     "Too many failed API authentication attempts.": "Zu viele fehlgeschlagene API-Anmeldeversuche.",
     "Keep at least one active super-admin.": "Mindestens ein aktiver Super-Admin muss erhalten bleiben.",
     "This name is reserved for the item itself. Choose another one.": "Dieser Name ist für den Eintrag selbst reserviert. Wählen Sie einen anderen.",
-    "The identity provider does not answer at this issuer URL. Save SSO without SSO-only mode, check it with “php artisan oidc:check”, then turn SSO-only mode on.": "Der Identitätsanbieter antwortet unter dieser Issuer-URL nicht. Speichern Sie SSO ohne den Nur-SSO-Modus, prüfen Sie es mit „php artisan oidc:check“ und schalten Sie dann den Nur-SSO-Modus ein."
+    "The identity provider does not answer at this issuer URL. Save SSO without SSO-only mode, check it with “php artisan oidc:check”, then turn SSO-only mode on.": "Der Identitätsanbieter antwortet unter dieser Issuer-URL nicht. Speichern Sie SSO ohne den Nur-SSO-Modus, prüfen Sie es mit „php artisan oidc:check“ und schalten Sie dann den Nur-SSO-Modus ein.",
+    "Change your own password in Settings → Security.": "Ändern Sie Ihr eigenes Passwort unter Einstellungen → Sicherheit."
 }

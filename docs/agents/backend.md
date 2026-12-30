@@ -39,12 +39,16 @@ Only when the spec asks for one: REST under `/api/v1`, `*Resource` responses, a 
 - The strict nonce CSP from `laravel-http-basics` needs a proxy that leaves scripts untouched: behind Cloudflare turn off Rocket Loader, Email Address Obfuscation, Zaraz / auto-injected analytics and Mirage, or pages render blank; verify after deploy that the login page's script tags keep `type="module"` and the nonce (Excubia incident, 2026-11-29). Details: https://github.com/qiick-io/app-ui/blob/develop/docs/security-headers.md
 - Rate limiters for login, 2FA, passkeys and sensitive actions; `DB::prohibitDestructiveCommands(app()->isProduction())`; secrets stored encrypted (`encrypted` cast), never logged.
 - Outbound URLs that users configure (OIDC issuers, webhooks) are SSRF-validated before the request.
+- Pages of a signed-in person send `Cache-Control: no-store`, Inertia responses included, so neither the browser nor a proxy keeps a copy.
+- Sign-in forms do not reveal accounts. A password reset request gets the same answer for a known, an unknown and a recently used email, and the mail is sent after the response or from the queue. In SSO-only mode every refused password gets the same answer, and a product's own Fortify callback returns null inside the time box of a wrong password.
 
 ## Logging and audit
 
+- Every activity log event type has a label in every shipped locale, enforced by `ActivityEventLabelsTest` for the registry and by the runtime label guard across the Feature suite for events written by application and package code, including event names supplied through variables. Display a human-readable label for an unknown event and log the missing label.
 - Every domain model a user can change uses `app/Traits/LogsApplicationActivityTrait.php` (`spatie/laravel-activitylog`: all attributes, only dirty, never empty), excluding secrets (`password`, `two_factor_*`, `remember_token`, key hashes).
 - Log names: `default`, `auth`, `settings`, `ai`, plus one per domain area; `ip` and `user_agent` are added to every entry. The activity log is a page behind `can-show-activity-logs`.
 - Application logs go to the stock `config/logging.php` channels (`stack` → `single` / `daily`, `stderr` in Docker). No personal data or secrets in log messages.
+- CSV exports follow [RFC 4180](https://www.rfc-editor.org/rfc/rfc4180): every cell in double quotes, no escape character. Put an apostrophe before a cell that starts a formula (`=`, `+`, `-`, `@`, tab, CR, LF), and inside a cell after a semicolon, tab or line break when a formula start follows. Plain numbers stay as they are. Use one service for all exports, as `SafeCsvService` does.
 
 ## Realtime
 
@@ -53,6 +57,8 @@ Broadcasting is optional: `BROADCAST_CONNECTION=null` must leave the app fully u
 ## Permissions and API scopes
 
 Use the [shared permission and API scope catalogue](https://github.com/qiick-io/app-ui/blob/develop/docs/permission-catalogue.md). Resolve effective permissions with `qiick/laravel-access` and authorize resources in product policies.
+
+On a route that names no organisation, the organisation of an API key comes from its stored record. Never take it from a header or another value the client sends.
 
 ## Outbound webhooks
 
@@ -66,3 +72,4 @@ AI writes are on by default: read and reversible write tools work out of the box
 
 - `GET /health/live` (process up, no I/O) and `GET /health/ready` (database, cache and queue reachable, `503` otherwise), outside auth, from `routes/health.php`.
 - Every Artisan command of the app is in the `<app>:` namespace (`<app>:install`, `<app>:upgrade`, `<app>:sync-permissions`, `<app>:create-user`).
+- Notifications to many people run in the queue: one job per event, dispatched after the commit. It reads people in batches, checks each person's access when it writes, and gives each notification a fixed id made from the event and the person, so a retry never notifies twice. Reference: `NotifyOrganisationUsersJob` in `instituta-core`.

@@ -65,15 +65,20 @@ class AiToolApprovalService
     }
 
     /**
-     * Mark expired pending rows (does not execute tools).
+     * Mark expired pending rows (does not execute tools). A dry run only counts them.
      */
-    public function expireOverdue(?Carbon $now = null): int
+    public function expireOverdue(?Carbon $now = null, bool $isDryRun = false): int
     {
         $now ??= now();
-
-        return PendingToolCall::query()
+        $overdue = PendingToolCall::query()
             ->where('status', PendingToolCallStatusEnum::Pending)
-            ->where('expires_at', '<=', $now)
+            ->where('expires_at', '<=', $now);
+
+        if ($isDryRun) {
+            return $overdue->count();
+        }
+
+        return $overdue
             ->update([
                 'status' => PendingToolCallStatusEnum::Expired,
                 'execution_arguments' => null,

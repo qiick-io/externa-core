@@ -61,7 +61,7 @@ it('explains an unusable issuer in the deployment check', function (): void {
     config(['app.url' => 'http://externa.example']);
     app(McpOAuthSettingsService::class)->persist(true);
 
-    $this->artisan('mcp-oauth:check')
+    $this->artisan('externa:check-mcp-oauth')
         ->expectsOutputToContain('APP_URL must use HTTPS')
         ->assertFailed();
 });
