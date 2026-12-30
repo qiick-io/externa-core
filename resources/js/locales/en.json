@@ -2791,6 +2791,7 @@
             "access_group_split": "Access group split",
             "activity_exported": "Activity log exported",
             "second_factors_reset": "Second factors reset",
+            "account_recovered": "Account recovered",
             "ai_sync_source_repaired": "AI sync source repaired",
             "ai_tool_arguments_scrubbed": "AI tool arguments cleaned up",
             "anonymised": "Activity anonymised",

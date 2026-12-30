@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Models;
 
 use App\Actions\Auth\ConfirmSsoEmailOwnershipAction;
+use App\Actions\Auth\RedeemRecoveryCodeAction;
 use App\Actions\DeleteBrowserSessionsAction;
 use App\Services\Api\ApiKeyOwnerLifecycleService;
 use App\Services\Api\UserRelationColumnService;
@@ -274,6 +275,12 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
     public function markEmailAsVerifiedByOperator(): bool
     {
         return app(ConfirmSsoEmailOwnershipAction::class)->execute($this, isOperatorVerification: true);
+    }
+
+    /** Fortify calls this after accepting a recovery code for the sign-in challenge. */
+    public function replaceRecoveryCode(#[\SensitiveParameter] string $code): void
+    {
+        app(RedeemRecoveryCodeAction::class)->execute($this, $code);
     }
 
     public function clearUnconfirmedTwoFactor(): void

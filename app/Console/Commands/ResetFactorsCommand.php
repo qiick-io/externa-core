@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Console\Commands;
 
-use App\Actions\RevokeUnprovenUserCredentialsAction;
+use App\Actions\Auth\RevokeRecoveredAccountAccessAction;
 use App\Models\User;
 use Illuminate\Console\Command;
 use Illuminate\Database\Eloquent\Model;
@@ -27,7 +27,7 @@ final class ResetFactorsCommand extends Command
 
     protected $description = 'Remove the second factors and password of an account after verifying its owner';
 
-    public function handle(RevokeUnprovenUserCredentialsAction $revoke): int
+    public function handle(RevokeRecoveredAccountAccessAction $revoke): int
     {
         $user = User::query()->where('email', User::normaliseEmail((string) $this->argument('email')))->first();
         if ($user === null) {
@@ -51,7 +51,7 @@ final class ResetFactorsCommand extends Command
             return self::FAILURE;
         }
 
-        if (! $this->option('force') && ! $this->confirm('Remove these factors and the password, and sign the account out everywhere?')) {
+        if (! $this->option('force') && ! $this->confirm('Remove these factors and the password, sign the account out everywhere, and revoke its API keys and connected apps?')) {
             return self::FAILURE;
         }
 
@@ -60,9 +60,11 @@ final class ResetFactorsCommand extends Command
                 $locked = User::query()->lockForUpdate()->findOrFail($user->id);
                 $hadTotp = $locked->two_factor_confirmed_at !== null;
                 // The continuity check reads the account as it is and is told the password goes too.
-                $revoke->execute($locked, shouldRevokeApiCredentials: false, hasUsablePasswordAfterChange: false, shouldRevokeTotp: true);
+                $revoke->execute($locked, 'had their factors reset by an operator', shouldRevokeFactors: true, hasUsablePasswordAfterChange: false);
                 // The old password may be what was compromised: the person sets a new one with Forgot password.
-                $locked->forceFill(['password' => null])->save();
+                if (! $locked->forceFill(['password' => null])->save()) {
+                    throw new RuntimeException('Unable to remove the account password.');
+                }
 
                 // Written even where the activity log is switched off: no reset without its record.
                 $entry = activity()
@@ -86,7 +88,7 @@ final class ResetFactorsCommand extends Command
             return self::FAILURE;
         }
 
-        $this->info('Factors and password removed. The person sets a new password with Forgot password and then sets up a factor again.');
+        $this->info('Factors and password removed. Browser sessions, API keys and connected apps revoked. The person sets a new password with Forgot password and then sets up a factor again.');
 
         return self::SUCCESS;
     }

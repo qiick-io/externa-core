@@ -8,6 +8,6 @@ Changing your email in profile settings removes existing passkeys, authenticator
 
 Verification revokes earlier browser sessions and unproven passkeys. Verify your email address before enrolling a passkey or an authenticator app. A reset after a pending email change clears passkeys, TOTP and recovery codes and verifies the new mailbox. A reset without a pending email change preserves enrolled factors and suspends passwordless sign-in using earlier passkeys until the mailbox is verified. A reset of an unproven password or a first automatic SSO link without a prior ownership-proven reset also removes API and MCP credentials. The first automatic link withdraws any password that did not come from an emailed reset and retires passkeys that predate recovery of an unproven password.
 
-When an operator independently verifies a mailbox with the recovery command, Externa clears the earlier passkeys, authenticator enrollment and recovery codes. The user can enroll new factors after verification.
+When an operator independently verifies a mailbox with the recovery command, Externa clears the earlier passkeys, authenticator enrollment and recovery codes. It ends previous browser sessions and revokes the user's API keys and connected apps. The user can enroll new factors, issue new keys and reconnect apps after verification.
 
 See the [upgrade guide](../UPGRADING.md#email-verification) for operator recovery when mail is unavailable or SSO-only mode prevents a local sign-in.

@@ -11,6 +11,7 @@ use App\Services\Auth\OidcBreakGlassContinuityService;
 use App\Services\Mcp\McpClientCredentialsService;
 use Illuminate\Support\Str;
 use Laravel\Passport\Token;
+use RuntimeException;
 
 /** Discard credentials that could have been enrolled before mailbox ownership was proven. */
 final readonly class RevokeUnprovenUserCredentialsAction
@@ -27,6 +28,8 @@ final readonly class RevokeUnprovenUserCredentialsAction
         bool $shouldRevokePasskeys = true,
         ?bool $hasUsablePasswordAfterChange = null,
         bool $shouldRevokeTotp = false,
+        ?string $recoveryReason = null,
+        ?User $recoveryActor = null,
     ): void {
         if ($shouldRevokePasskeys) {
             $this->continuity->assertCanRevokePasskeyAccess(
@@ -48,13 +51,23 @@ final readonly class RevokeUnprovenUserCredentialsAction
         }
 
         $sessionVersion = Str::uuid()->toString();
-        $user->forceFill([
+        $didSave = $user->forceFill([
             'remember_token' => Str::random(60),
             'browser_session_version' => $sessionVersion,
         ])->save();
 
+        if (! $didSave) {
+            throw new RuntimeException('Unable to revoke browser sessions.');
+        }
+
         if ($shouldRevokeApiCredentials) {
-            $this->credentials->revokeForOwner($user, 'recovered email ownership', shouldDeactivatePrincipal: false);
+            $this->credentials->revokeForOwner(
+                $user,
+                $recoveryReason ?? 'recovered email ownership',
+                shouldDeactivatePrincipal: false,
+                shouldRequireAudit: $recoveryReason !== null,
+                recoveryActor: $recoveryActor,
+            );
             McpClientCredentialsService::revokeTokens(fn () => Token::query()->where('user_id', $user->id));
         }
 

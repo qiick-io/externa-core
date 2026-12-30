@@ -52,7 +52,6 @@ final class VerifyUserEmailCommand extends Command
             return self::FAILURE;
         }
 
-        activity('auth')->performedOn($user)->event('email_ownership_verified_by_operator')->log('Email ownership verified by operator');
         $this->info('Email ownership verified.');
 
         return self::SUCCESS;

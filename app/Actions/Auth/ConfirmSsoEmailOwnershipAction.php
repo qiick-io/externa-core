@@ -18,6 +18,7 @@ final readonly class ConfirmSsoEmailOwnershipAction
     public function __construct(
         private RevokePreviousEmailFactorsAction $previousFactors,
         private RevokeUnprovenUserCredentialsAction $unprovenCredentials,
+        private RevokeRecoveredAccountAccessAction $recoveredAccess,
         private OidcBreakGlassContinuityService $continuity,
         private OidcEmailOwnershipService $emailOwnership,
     ) {}
@@ -50,15 +51,16 @@ final readonly class ConfirmSsoEmailOwnershipAction
                     $current->passkeys()->toBase()->update(['is_pending_sso_link_revocation' => true]);
                 }
 
-                if (! $hasVerifiedEmail || ! $current->is_password_set_by_email_reset) {
-                    $this->unprovenCredentials->execute($current, shouldRevokePasskeys: false);
-                }
+                $this->recoveredAccess->execute($current, 'reset their password by email', $current, hasProvenMailbox: true);
 
                 $current->password = $passwordHash;
+            } elseif ($isOperatorVerification) {
+                $this->recoveredAccess->execute($current, 'had their mailbox verified by an operator', shouldRevokeFactors: true, hasProvenMailbox: true);
+                activity('auth')->performedOn($current)->event('email_ownership_verified_by_operator')->log('Email ownership verified by operator');
             } else {
                 $current->clearUnconfirmedTwoFactor();
 
-                if ($hasPendingEmailChange && ! $isOperatorVerification) {
+                if ($hasPendingEmailChange) {
                     $this->continuity->assertCanRevokePasskeyAccess(
                         $current,
                         hasUsablePasswordAfterChange: $current->password !== null && $current->is_two_factor_from_previous_email,
@@ -68,8 +70,7 @@ final readonly class ConfirmSsoEmailOwnershipAction
                 $this->unprovenCredentials->execute(
                     $current,
                     shouldRevokeApiCredentials: false,
-                    shouldRevokePasskeys: ! $hasPendingEmailChange || $isOperatorVerification,
-                    shouldRevokeTotp: $isOperatorVerification,
+                    shouldRevokePasskeys: ! $hasPendingEmailChange,
                 );
             }
 

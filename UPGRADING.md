@@ -67,6 +67,10 @@ The files stay separated by commas. If your spreadsheet shows a whole row in one
 
 **Tables in the assistant.** An answer with a table no longer has the buttons that copy or download it. They come from a library that writes CSV and TSV without this protection. The collection export gives the same rows in a safe file.
 
+### API keys after account recovery
+
+Signing in with a recovery code, resetting a password by email, having an administrator set a password, or restoring access through the operator recovery commands revokes the user's API keys, previous browser sessions, and connected OAuth apps. If an automatic SSO link retires passkeys from before password recovery, it also revokes those credentials. Integrators must issue new user-owned keys and update their clients after recovery. Keys owned by organisations or separate agent and service accounts continue to work.
+
 ### SSO recovery after an account email change
 
 A password reset keeps the enrolled factors while the account has no pending email change. Password recovery for a pending email change clears passkeys, TOTP secrets, and recovery codes, including confirmed and unconfirmed enrollment from before the address changed. In SSO-only mode, the last password-capable break-glass super-admin keeps their established TOTP on signed email verification. After password recovery for a pending change, a deployment administrator can relink the account to SSO.
