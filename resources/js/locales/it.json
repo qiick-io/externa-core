@@ -2551,7 +2551,9 @@
             "members_synced": "Membri sincronizzati",
             "collection_permissions_synced": "Permessi collection sincronizzati",
             "file_permissions_synced": "Permessi file sincronizzati",
-            "second_factors_reset": "Secondi fattori reimpostati"
+            "second_factors_reset": "Secondi fattori reimpostati",
+            "account_recovered": "Account recuperato",
+            "api_key_ownership_review_completed": "Verifica dei proprietari delle chiavi API legacy completata"
         },
         "logs": {
             "default": "Applicazione",
@@ -2845,6 +2847,7 @@
             "newPasswordOptional": "Nuova password (facoltativa)",
             "ownPasswordHint": "Cambia la tua password in Impostazioni → Sicurezza.",
             "selectAtLeastOneRole": "Seleziona almeno un ruolo",
+            "passwordRecoveryWarning": "Impostare una password chiude le sessioni precedenti di questa persona e revoca le sue chiavi API personali coperte dal recupero dell'account.",
             "selectRoles": "Seleziona ruoli…",
             "groupsHint": "I ruoli dei gruppi si sommano ai ruoli diretti per i permessi di amministrazione e l’accesso a collezioni/file.",
             "create": "Crea"

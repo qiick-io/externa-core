@@ -40,7 +40,7 @@ final class RelinkSsoIdentityCommand extends Command
             return self::FAILURE;
         }
 
-        $this->info('SSO identity linked.');
+        $this->info('SSO identity linked. Previous browser sessions and personal API keys covered by recovery have been revoked.');
 
         return self::SUCCESS;
     }

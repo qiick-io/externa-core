@@ -2551,7 +2551,9 @@
             "members_synced": "Mitglieder synchronisiert",
             "collection_permissions_synced": "Collection-Berechtigungen synchronisiert",
             "file_permissions_synced": "Datei-Berechtigungen synchronisiert",
-            "second_factors_reset": "Zweite Faktoren zurückgesetzt"
+            "second_factors_reset": "Zweite Faktoren zurückgesetzt",
+            "account_recovered": "Konto wiederhergestellt",
+            "api_key_ownership_review_completed": "Prüfung der Eigentümer alter API-Schlüssel abgeschlossen"
         },
         "logs": {
             "default": "Anwendung",
@@ -2845,6 +2847,7 @@
             "newPasswordOptional": "Neues Passwort (optional)",
             "ownPasswordHint": "Ändern Sie Ihr eigenes Passwort unter Einstellungen → Sicherheit.",
             "selectAtLeastOneRole": "Mindestens eine Rolle auswählen",
+            "passwordRecoveryWarning": "Wenn Sie ein Passwort festlegen, werden die bisherigen Sitzungen dieser Person beendet und ihre persönlichen API-Schlüssel widerrufen, soweit die Kontowiederherstellung sie erfasst.",
             "selectRoles": "Rollen auswählen…",
             "groupsHint": "Gruppenrollen werden für Admin-Berechtigungen und Sammlungs-/Dateizugriff mit den direkten Rollen vereint.",
             "create": "Erstellen"

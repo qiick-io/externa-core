@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Console\Commands;
 
+use App\Actions\Auth\RevokeRecoveredAccountAccessAction;
 use App\Models\User;
 use Illuminate\Console\Command;
 use Illuminate\Database\Eloquent\Model;
@@ -26,7 +27,7 @@ final class ResetFactorsCommand extends Command
 
     protected $description = 'Reset the second factors and password of an account after verifying its owner';
 
-    public function handle(): int
+    public function handle(RevokeRecoveredAccountAccessAction $revoke): int
     {
         $user = User::query()->where('email', trim((string) $this->argument('email')))->first();
         if ($user === null) {
@@ -50,11 +51,11 @@ final class ResetFactorsCommand extends Command
             return self::FAILURE;
         }
 
-        if (! $this->option('force') && ! $this->confirm('Remove these factors, reset the password and sign the account out everywhere?')) {
+        if (! $this->option('force') && ! $this->confirm('Remove these factors, reset the password, sign the account out everywhere and revoke its API keys?')) {
             return self::FAILURE;
         }
 
-        DB::transaction(function () use ($user, $reason, $operator, $passkeys): void {
+        DB::transaction(function () use ($user, $reason, $operator, $passkeys, $revoke): void {
             $locked = User::query()->lockForUpdate()->findOrFail($user->id);
             $hadTotp = $locked->two_factor_confirmed_at !== null;
             $locked->passkeys()->delete();
@@ -64,15 +65,8 @@ final class ResetFactorsCommand extends Command
                 'two_factor_confirmed_at' => null,
                 // The old password may be what was compromised: the person sets a new one with Forgot password.
                 'password' => Str::random(64),
-                'remember_token' => Str::random(60),
-                // Ends every browser session of the account, whatever the session driver.
-                'browser_session_version' => Str::uuid()->toString(),
             ])->save();
-
-            if (config('session.driver') === 'database') {
-                DB::connection(config('session.connection'))->table((string) config('session.table'))
-                    ->where('user_id', $locked->id)->delete();
-            }
+            $revoke->execute($locked, 'had their factors reset by an operator');
 
             // Written even where the activity log is switched off: no reset without its record.
             $entry = activity()
@@ -91,7 +85,7 @@ final class ResetFactorsCommand extends Command
             }
         });
 
-        $this->info('Factors removed. The person sets a new password with Forgot password and then sets up a factor again.');
+        $this->info('Factors removed, browser sessions ended and personal API keys revoked. The person sets a new password with Forgot password and then sets up a factor again.');
 
         return self::SUCCESS;
     }

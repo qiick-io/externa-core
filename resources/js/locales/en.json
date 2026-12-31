@@ -2551,7 +2551,9 @@
             "members_synced": "Members synced",
             "collection_permissions_synced": "Collection permissions synced",
             "file_permissions_synced": "File permissions synced",
-            "second_factors_reset": "Second factors reset"
+            "second_factors_reset": "Second factors reset",
+            "account_recovered": "Account recovered",
+            "api_key_ownership_review_completed": "Legacy API key ownership review completed"
         },
         "logs": {
             "default": "Application",
@@ -2845,6 +2847,7 @@
             "newPasswordOptional": "New password (optional)",
             "ownPasswordHint": "Change your own password in Settings → Security.",
             "selectAtLeastOneRole": "Select at least one role",
+            "passwordRecoveryWarning": "Setting a password ends this user's previous sessions and revokes their personal API keys covered by account recovery.",
             "selectRoles": "Select roles…",
             "groupsHint": "Group roles are unioned with direct roles for admin permissions and collection/file access.",
             "create": "Create"

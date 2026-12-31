@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Ai\Tools;
 
+use App\Actions\Users\SetUserPasswordByAdministratorAction;
 use App\Ai\Concerns\ChecksAiPermissionsTrait;
 use App\Ai\Concerns\LogsAiToolUseTrait;
 use App\Ai\Concerns\RequiresDestructiveApprovalTrait;
@@ -276,7 +277,10 @@ class ManageUsers implements Approvable, ClassifiesToolActionsContract, Tool
             $attributes['is_active'] = $request->boolean('is_active');
         }
 
-        if ($attributes !== []) {
+        if (isset($attributes['password'])) {
+            $actor = auth()->user();
+            app(SetUserPasswordByAdministratorAction::class)->execute($user, $actor instanceof User ? $actor : null, $attributes);
+        } elseif ($attributes !== []) {
             $user->update($attributes);
         }
 

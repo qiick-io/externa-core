@@ -10,6 +10,7 @@ use App\Enums\FilePermissionActionEnum;
 use App\Services\Api\CollectionPermissionEnforcerService;
 use App\Traits\LogsApplicationActivityTrait;
 use Database\Factories\ApiKeyFactory;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -32,6 +33,7 @@ use Spatie\Activitylog\Support\LogOptions;
  * @property string $key_prefix
  * @property string $key_hash
  * @property string|null $previous_key_hash
+ * @property string|null $legacy_review_key_hash
  * @property Carbon|null $previous_key_valid_until
  * @property int $role_id
  * @property int|null $owner_id
@@ -101,6 +103,7 @@ class ApiKey extends Model
     protected $hidden = [
         'key_hash',
         'previous_key_hash',
+        'legacy_review_key_hash',
     ];
 
     /**
@@ -192,11 +195,20 @@ class ApiKey extends Model
     public function getActivitylogOptions(): LogOptions
     {
         return $this->applicationActivityLogOptions()
-            ->logExcept(['key_hash', 'previous_key_hash']);
+            ->logExcept(['key_hash', 'previous_key_hash', 'legacy_review_key_hash']);
     }
 
     protected static function booted(): void
     {
+        // A changed secret, owner or authority ends the upgrade-time deferral of the ownership review.
+        static::updating(function (ApiKey $key): void {
+            if ($key->getRawOriginal('legacy_review_key_hash') !== null && $key->isDirty([
+                'key_hash', 'owner_id', 'role_id', 'scopes', 'collection_slugs', 'ip_allowlist', 'revoked_at',
+            ])) {
+                $key->legacy_review_key_hash = null;
+            }
+        });
+
         static::creating(function (ApiKey $key): void {
             if ($key->uuid === null || $key->uuid === '') {
                 $key->uuid = (string) Str::uuid();
@@ -236,6 +248,24 @@ class ApiKey extends Model
     public function hasOwner(): bool
     {
         return $this->owner_id !== null;
+    }
+
+    /** A key is deferred only while it still uses the secret recorded at upgrade. */
+    public function isLegacyReviewCandidate(): bool
+    {
+        return $this->owner_id !== null && $this->getRawOriginal('legacy_review_key_hash') === $this->key_hash;
+    }
+
+    /**
+     * Active human-owned keys that still use the secret recorded by the 1.5.22 upgrade.
+     *
+     * @param  Builder<self>  $query
+     * @return Builder<self>
+     */
+    public function scopeLegacyReviewCandidates(Builder $query): Builder
+    {
+        return $query->whereNotNull('owner_id')->whereColumn('legacy_review_key_hash', 'key_hash')->whereNull('revoked_at')
+            ->where(fn (Builder $active) => $active->whereNull('expires_at')->orWhere('expires_at', '>', now()));
     }
 
     public function isRevoked(): bool
