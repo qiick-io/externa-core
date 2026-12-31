@@ -5,7 +5,7 @@ extra warning gets a short section here; the full upgrade steps stay in `CHANGEL
 
 ## 1.5.23
 
-This patch updates `spomky-labs/cbor-php` to 3.4.5 for GHSA-g5f9-xc77-6mhq, used by passkey registration and sign-in, and `nette/utils` to 4.1.7 for GHSA-hccp-p4jh-xqp3. No action is needed: it has no migration and no configuration change. From 1.5.22, deploy it, run `php artisan externa:upgrade --force` as usual and restart the queue workers.
+This patch updates `spomky-labs/cbor-php` to 3.4.5 for GHSA-g5f9-xc77-6mhq, used by passkey registration and sign-in, `nette/utils` to 4.1.7 for GHSA-hccp-p4jh-xqp3, `league/commonmark` to 2.12.0 for GHSA-5gh6-chcf-gvwv and `nesbot/carbon` to 3.17.0 for GHSA-5cvh-686p-h46c and GHSA-3hfg-7jjg-93f8. If you changed the published email templates (`resources/views/vendor/mail`), send a test email: the CommonMark parser fixes can change the HTML of unusual Markdown. Otherwise no action is needed: it has no migration and no configuration change. From 1.5.22, deploy it, run `php artisan externa:upgrade --force` as usual and restart the queue workers.
 
 ## 1.5.22
 
