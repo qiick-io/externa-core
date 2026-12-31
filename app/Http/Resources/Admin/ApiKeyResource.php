@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 namespace App\Http\Resources\Admin;
 
-use App\Actions\ApiKeys\ReplaceApiKeyServicePrincipalAction;
 use App\Enums\ApiKeyScopeEnum;
 use App\Models\ApiKey;
 use App\Models\User;
 use App\Services\Api\ApiKeyEffectiveAccessService;
+use App\Services\Api\ApiKeyServiceRootSelectionService;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -49,7 +49,7 @@ class ApiKeyResource extends JsonResource
             'legacy_service' => $this->whenLoaded('ownerPrincipal', function (): ?array {
                 $service = $this->ownerPrincipal;
 
-                if ($service === null || ! ReplaceApiKeyServicePrincipalAction::isManagedService($service)) {
+                if ($service === null || ! ApiKeyServiceRootSelectionService::isManagedService($service)) {
                     return null;
                 }
 

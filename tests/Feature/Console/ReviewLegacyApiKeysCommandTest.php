@@ -23,11 +23,10 @@ use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Str;
 use Laravel\Passport\Client;
 
-/** Rehearse the upgrade snapshot after inserting records from a released database. */
+/** Backfill the already migrated column without committing RefreshDatabase's transaction on MySQL. */
 function snapshotLegacyApiKeysForReview(): void
 {
     $migration = require database_path('migrations/2026_12_30_230000_snapshot_legacy_api_keys_for_recovery.php');
-    $migration->down();
     $migration->up();
 }
 

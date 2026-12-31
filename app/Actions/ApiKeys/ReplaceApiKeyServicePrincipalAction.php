@@ -24,13 +24,6 @@ final readonly class ReplaceApiKeyServicePrincipalAction
 {
     public const string PROVENANCE = 'externa-1.6-ownerless-keys';
 
-    public static function isManagedService(?Principal $service): bool
-    {
-        return $service?->type === 'service' && in_array($service->metadata['provenance'] ?? null, [
-            self::PROVENANCE, CompleteLegacyApiKeyReviewAction::SERVICE_PROVENANCE,
-        ], true);
-    }
-
     public function __construct(
         private PrincipalDirectoryContract $principals,
         private TeamContextContract $teams,
@@ -56,7 +49,7 @@ final readonly class ReplaceApiKeyServicePrincipalAction
             $service = Principal::query()->where('type', 'service')->useWritePdo()->lock($lock)->findOrFail($servicePrincipalId);
             $organisation = $service->organisation_id;
 
-            abort_unless(is_string($organisation) && self::isManagedService($service), 404);
+            abort_unless(is_string($organisation) && ApiKeyServiceRootSelectionService::isManagedService($service), 404);
             $actorIsInstanceAdmin = ! $this->actors->current()->isApiActor() && $this->permissions->isSuperAdmin($manager);
             abort_unless($manager->is_active && $actorIsInstanceAdmin, 403);
             abort_if($service->deactivated_at !== null, 409, 'This service principal was already replaced or deactivated.');

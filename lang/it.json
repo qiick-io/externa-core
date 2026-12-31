@@ -36,6 +36,7 @@
     "API key created.": "Chiave API creata.",
     "API key expires soon": "La chiave API scade a breve",
     "Your account was recovered": "Il tuo account è stato ripristinato",
+    "The provided two factor recovery code was invalid.": "Il codice di recupero per l’autenticazione a due fattori non è valido.",
     "Account recovery ended your previous sessions and revoked your connected apps and eligible personal API keys.": "Il ripristino dell’account ha chiuso le sessioni precedenti e revocato le app collegate e le chiavi API personali interessate.",
     "Recovery left some legacy API keys active because their ownership had not been reviewed.": "Il ripristino ha lasciato attive alcune chiavi API legacy perché la loro titolarità non era ancora stata verificata.",
     "If you did not expect this recovery, contact your administrator.": "Se non ti aspettavi questo ripristino, contatta chi amministra il servizio.",
