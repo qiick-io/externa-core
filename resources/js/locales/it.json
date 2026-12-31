@@ -515,6 +515,7 @@
             "sidebarDescription": "Riordina i moduli e scegli quali mostrare. Gli elementi bloccati restano sempre attivi.",
             "securityTitle": "Sicurezza",
             "securityDescription": "Sicurezza password, limite tentativi di login e policy 2FA",
+            "trustedProxiesWarning": "TRUSTED_PROXIES considera affidabile ogni indirizzo in produzione: qualsiasi client che raggiunge direttamente l'app può indicare il proprio indirizzo IP per i limiti di frequenza, le liste di IP consentiti e il registro attività. Impostalo con gli indirizzi del tuo reverse proxy o con CIDR dedicati. Externa 1.6.0 non si avvierà con questa impostazione.",
             "passwordPolicy": "Sicurezza password",
             "passwordPolicies": {
                 "weak": {

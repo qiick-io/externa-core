@@ -1,4 +1,5 @@
 import { Form, Head } from '@inertiajs/react';
+import { TriangleAlert } from 'lucide-react';
 import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import ProjectSecuritySettingsController from '@/actions/App/Http/Controllers/Settings/ProjectSecuritySettingsController';
@@ -8,6 +9,7 @@ import { SecurityLoginSection } from '@/components/settings/project-security/sec
 import { SecurityOidcSection } from '@/components/settings/project-security/security-oidc-section';
 import { SecurityRegistrationSection } from '@/components/settings/project-security/security-registration-section';
 import { SettingsFormActions } from '@/components/settings-form-actions';
+import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Separator } from '@/components/ui/separator';
 import { useSettingsFormState } from '@/hooks/use-settings-form-state';
 import AppLayout from '@/layouts/app-layout';
@@ -19,6 +21,7 @@ type Props = {
     project: SecurityProjectSettings;
     roles: ProjectRoleOption[];
     passwordPolicies: Array<'weak' | 'medium' | 'strong'>;
+    isTrustedProxiesCatchAll: boolean;
 };
 
 /**
@@ -28,6 +31,7 @@ export default function ProjectSecuritySettingsPage({
     project,
     roles,
     passwordPolicies,
+    isTrustedProxiesCatchAll,
 }: Props) {
     const { t } = useTranslation();
     const initialForm = useMemo(() => buildFormState(project), [project]);
@@ -50,6 +54,19 @@ export default function ProjectSecuritySettingsPage({
             </h1>
 
             <SettingsLayout>
+                {isTrustedProxiesCatchAll && (
+                    <Alert
+                        variant="warning"
+                        role="status"
+                        className="mb-8"
+                        data-test="trusted-proxies-warning"
+                    >
+                        <TriangleAlert aria-hidden="true" />
+                        <AlertDescription>
+                            {t('settings.project.trustedProxiesWarning')}
+                        </AlertDescription>
+                    </Alert>
+                )}
                 <Form
                     {...ProjectSecuritySettingsController.update.form()}
                     options={{ preserveScroll: true }}

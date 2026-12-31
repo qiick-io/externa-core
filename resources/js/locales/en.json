@@ -515,6 +515,7 @@
             "sidebarDescription": "Reorder modules and choose which appear in the sidebar. Locked items always stay enabled.",
             "securityTitle": "Security",
             "securityDescription": "Password strength, login limits, and two-factor policy",
+            "trustedProxiesWarning": "TRUSTED_PROXIES trusts every address in production, so any client that reaches the app directly can set its own IP address for rate limits, IP allowlists and the activity log. Set it to your reverse proxy addresses or dedicated CIDRs. Externa 1.6.0 will refuse to start with this setting.",
             "passwordPolicy": "Password security",
             "passwordPolicies": {
                 "weak": {

@@ -515,6 +515,7 @@
             "sidebarDescription": "Module neu anordnen und auswählen. Gesperrte Einträge bleiben immer aktiv.",
             "securityTitle": "Sicherheit",
             "securityDescription": "Passwortstärke, Login-Limits und Zwei-Faktor-Richtlinie",
+            "trustedProxiesWarning": "TRUSTED_PROXIES vertraut in der Produktion jeder Adresse. Jeder Client, der die App direkt erreicht, kann so seine eigene IP-Adresse für Ratenlimits, IP-Freigabelisten und das Aktivitätsprotokoll angeben. Setzen Sie die Adressen Ihres Reverse Proxys oder dafür reservierte CIDRs. Externa 1.6.0 startet mit dieser Einstellung nicht mehr.",
             "passwordPolicy": "Passwortsicherheit",
             "passwordPolicies": {
                 "weak": {
