@@ -3,6 +3,10 @@
 Operator notes that do not belong in the Keep a Changelog file. Each release that needs an
 extra warning gets a short section here; the full upgrade steps stay in `CHANGELOG.md`.
 
+## 1.5.23
+
+This patch updates `spomky-labs/cbor-php` to 3.4.5 for GHSA-g5f9-xc77-6mhq, used by passkey registration and sign-in. No action is needed: it has no migration and no configuration change. From 1.5.22, deploy it, run `php artisan externa:upgrade --force` as usual and restart the queue workers.
+
 ## 1.5.22
 
 This patch adds one nullable column, `legacy_review_key_hash`, to `api_keys`, and adds the `externa:review-legacy-api-keys` and `externa:check-trusted-proxies` commands. It makes no configuration or dependency changes. From 1.5.21, deploy it, run `php artisan externa:upgrade --force` as usual, which runs the migration, and restart the queue workers. Then follow the two steps below.

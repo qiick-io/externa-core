@@ -9,6 +9,18 @@ Version source of truth: `composer.json` `version` (mirrored in `package.json`).
 
 ## [Unreleased]
 
+## [1.5.23] - 2026-12-31
+
+### Security
+
+- **CBOR decoding.** `spomky-labs/cbor-php` is updated from 3.4.3 to 3.4.5 for [GHSA-g5f9-xc77-6mhq](https://github.com/Spomky-Labs/cbor-php/security/advisories/GHSA-g5f9-xc77-6mhq) (PKSA-mrw2-86qh-r9n4, medium): maps nested through their keys made `decode()` take seconds and exhaust memory. Externa decodes CBOR from the browser during passkey registration and sign-in, through `web-auth/webauthn-lib`.
+
+### Upgrade notes
+
+- Dependency update only: no migration and no configuration change. See [the upgrade guide](UPGRADING.md#1523).
+
+[1.5.23]: https://github.com/qiick-io/externa-core/compare/v1.5.22...v1.5.23
+
 ## [1.5.22] - 2026-12-31
 
 ### Security
