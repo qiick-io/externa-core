@@ -49,6 +49,9 @@ class UpgradeCommand extends Command
     /** The follow-up `audit:verify` reads the whole activity log, which takes minutes on a large one. */
     private const int FOLLOW_UP_VERIFY_TIMEOUT_SECONDS = 1800;
 
+    /** `audit:verify` exits 2 when the chains verify but an evidence initialisation awaits review. */
+    private const int VERIFY_PENDING_INITIALISATION = 2;
+
     public const UPSTREAM_URL = 'https://github.com/qiick-io/externa-core.git';
 
     protected $signature = 'externa:upgrade
@@ -225,6 +228,8 @@ class UpgradeCommand extends Command
             $this->printHistoricalGapReview($report['reviews']);
         }
 
+        $this->printInitialisationReview($report['initialisations']);
+
         return true;
     }
 
@@ -274,6 +279,8 @@ class UpgradeCommand extends Command
             $this->printHistoricalGapReview($report['reviews']);
         }
 
+        $this->printInitialisationReview($report['initialisations']);
+
         if ($report['breaks'] !== []) {
             $this->error('The activity log does not verify. The application is back up: investigate with php artisan audit:verify --json.');
 
@@ -284,27 +291,87 @@ class UpgradeCommand extends Command
     }
 
     /**
-     * `audit:verify` exits 1 exactly when it reports a break or a gap awaiting review.
+     * `audit:verify` exits 1 exactly when it reports a break or a gap awaiting review, otherwise 2
+     * while an evidence initialisation awaits review.
      *
-     * @param  array{breaks: array<array-key, mixed>, reviews: array<array-key, mixed>}  $report
+     * @param  array{breaks: array<array-key, mixed>, reviews: array<array-key, mixed>, initialisations: array<array-key, mixed>}  $report
      */
     private function reportMatchesExitCode(array $report, ?int $exitCode): bool
     {
-        $hasFindings = $report['breaks'] !== [] || $report['reviews'] !== [];
+        $expected = match (true) {
+            $report['breaks'] !== [] || $report['reviews'] !== [] => self::FAILURE,
+            $this->pendingInitialisations($report['initialisations']) !== [] => self::VERIFY_PENDING_INITIALISATION,
+            default => self::SUCCESS,
+        };
 
-        return $exitCode === ($hasFindings ? self::FAILURE : self::SUCCESS);
+        return $exitCode === $expected;
     }
 
-    /** @return array{breaks: array<array-key, mixed>, reviews: array<array-key, mixed>}|null the report of `audit:verify --json` */
+    /** @return array{breaks: array<array-key, mixed>, reviews: array<array-key, mixed>, initialisations: array<array-key, mixed>}|null the report of `audit:verify --json` */
     private function verifyReport(string $json): ?array
     {
         $report = json_decode($json, true);
 
-        if (! is_array($report) || ! is_array($report['breaks'] ?? null) || ! is_array($report['reviews'] ?? null)) {
+        if (! is_array($report) || ! is_array($report['breaks'] ?? null) || ! is_array($report['reviews'] ?? null)
+            || ! is_array($report['initialisations'] ?? null)) {
             return null;
         }
 
-        return ['breaks' => $report['breaks'], 'reviews' => $report['reviews']];
+        return ['breaks' => $report['breaks'], 'reviews' => $report['reviews'], 'initialisations' => $report['initialisations']];
+    }
+
+    /**
+     * @param  array<array-key, mixed>  $initialisations  the `initialisations` of `audit:verify --json`, by chain
+     * @return list<array{organisation_id: ?string, sequence: int, created_at: string}>
+     */
+    private function pendingInitialisations(array $initialisations): array
+    {
+        $pending = [];
+
+        foreach ($initialisations as $records) {
+            foreach (is_array($records) ? $records : [] as $record) {
+                if (! is_array($record) || ($record['is_acknowledged'] ?? null) !== false) {
+                    continue;
+                }
+
+                $pending[] = [
+                    'organisation_id' => is_string($record['organisation_id'] ?? null) ? $record['organisation_id'] : null,
+                    'sequence' => is_numeric($record['sequence'] ?? null) ? (int) $record['sequence'] : 0,
+                    'created_at' => is_string($record['created_at'] ?? null) ? $record['created_at'] : '',
+                ];
+            }
+        }
+
+        return $pending;
+    }
+
+    /**
+     * The evidence migration signs the chains of an install that predates it and records each
+     * initialisation, which a person reviews against the backups once.
+     *
+     * @param  array<array-key, mixed>  $initialisations  the `initialisations` of `audit:verify --json`, by chain
+     */
+    private function printInitialisationReview(array $initialisations): void
+    {
+        $pending = $this->pendingInitialisations($initialisations);
+        if ($pending === []) {
+            return;
+        }
+
+        $this->newLine();
+        $this->warn('Review step: the activity log chains were signed during this upgrade. audit:verify exits 2 until each initialisation is reviewed.');
+
+        foreach ($pending as $record) {
+            $this->line(sprintf('  chain %s: initialisation %d, recorded at %s', $record['organisation_id'] ?? 'instance', $record['sequence'], $record['created_at']));
+            $this->line(sprintf(
+                "  php artisan tinker --execute \"Qiick\\Audit\\Audit::acknowledgeChainInitialisation(%s, %d, '', App\\Models\\User::findOrFail(<your user id>));\"",
+                $record['organisation_id'] === null ? 'null' : "'{$record['organisation_id']}'",
+                $record['sequence'],
+            ));
+        }
+
+        $this->line('Acknowledge only initialisations recorded at this upgrade, after comparing each chain with the backups or exports from before it. Treat any other as an incident. Write your reason between the empty quotes and replace <your user id> with your own user id. Run php artisan audit:verify --json again afterwards.');
+        $this->newLine();
     }
 
     /** @param  array<array-key, mixed>  $reviews  the `reviews` of `audit:verify --json`, by chain */

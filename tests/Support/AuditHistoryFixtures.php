@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace Tests\Support;
 
 use App\Models\Organisation;
+use App\Models\User;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
+use Qiick\Audit\Audit;
 
 /**
  * Activity sealed before laravel-audit kept chain evidence, and what the previous release's retention
@@ -74,6 +76,29 @@ final class AuditHistoryFixtures
     public static function evidenceMigration(): object
     {
         return require database_path('migrations/'.self::EVIDENCE_MIGRATION.'.php');
+    }
+
+    /**
+     * The operator's review after the upgrade: laravel-audit 1.0.0-rc.17 records each chain it signs
+     * for the first time, and `audit:verify` exits 2 until a person acknowledges it.
+     *
+     * @return int the initialisations acknowledged
+     */
+    public static function acknowledgeInitialisations(): int
+    {
+        $reviewer = User::factory()->create();
+        $acknowledged = 0;
+
+        foreach (self::verifyReport()['initialisations'] ?? [] as $records) {
+            foreach ($records as $record) {
+                if ($record['is_acknowledged'] === false) {
+                    Audit::acknowledgeChainInitialisation($record['organisation_id'], $record['sequence'], 'Matches the backup from before the upgrade.', $reviewer);
+                    $acknowledged++;
+                }
+            }
+        }
+
+        return $acknowledged;
     }
 
     /** @return array<string, mixed> */

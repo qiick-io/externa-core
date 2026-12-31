@@ -174,7 +174,7 @@ The package's own delivery workers and outbound calls with a total deadline now 
 
 ### Access, OIDC and Outbound package updates
 
-Externa 1.6.0 uses `qiick/laravel-access` 1.0.0-rc.13, `qiick/laravel-oidc` 1.0.0-rc.12 and `qiick/laravel-outbound` 1.0.0-rc.8. The database upgrade steps above also cover these versions. Run `php artisan oidc:check` after upgrading if you use SSO. See the [Access upgrade notes](https://github.com/qiick-io/laravel-access/blob/v1.0.0-rc.13/UPGRADING.md), [OIDC upgrade notes](https://github.com/qiick-io/laravel-oidc/blob/v1.0.0-rc.12/UPGRADING.md) and [Outbound upgrade notes](https://github.com/qiick-io/laravel-outbound/blob/v1.0.0-rc.8/UPGRADING.md#to-100-rc8).
+Externa 1.6.0 uses `qiick/laravel-access` 1.0.0-rc.15, `qiick/laravel-oidc` 1.0.0-rc.14 and `qiick/laravel-outbound` 1.0.0-rc.9. The database upgrade steps above also cover these versions: Outbound adds the `webhook_worker_time` table, which `externa:upgrade` creates. Run `php artisan access:check` and `php artisan outbound:check` after upgrading, and `php artisan oidc:check` if you use SSO. If an APM agent, Telescope or a debug bar records outgoing HTTP requests, exclude the identity provider host or redact headers and bodies: the token and userinfo calls carry the client secret and the tokens. See the [Access upgrade notes](https://github.com/qiick-io/laravel-access/blob/v1.0.0-rc.15/UPGRADING.md), [OIDC upgrade notes](https://github.com/qiick-io/laravel-oidc/blob/v1.0.0-rc.14/UPGRADING.md) and [Outbound upgrade notes](https://github.com/qiick-io/laravel-outbound/blob/v1.0.0-rc.9/UPGRADING.md#to-100-rc9).
 
 - **Initial administrator seeding.** The optional seeder warns and skips when a super-admin assignment already exists, including an assignment held by an inactive or soft-deleted account. Use the existing administrator workflow to manage subsequent accounts.
 - **First-time SSO sign-in.** Email auto-linking and just-in-time provisioning require an ASCII mailbox name, the part of the address before `@`. Have your identity provider supply a verified email with an ASCII mailbox name for users who rely on either flow. Internationalised domains remain supported. Existing accounts linked by issuer and subject can continue to sign in.
@@ -182,7 +182,7 @@ Externa 1.6.0 uses `qiick/laravel-access` 1.0.0-rc.13, `qiick/laravel-oidc` 1.0.
 
 ### Audit chain evidence (GHSA-c6mc-4387-6jgj)
 
-Externa 1.6.0 uses `qiick/laravel-audit` 1.0.0-rc.16. `externa:upgrade` runs one additive migration: it adds `retention_digest` to `activity_log`, creates `audit_chain_evidence` and signs the retention date of existing sealed entries without changing their hashes. Its backfill of digests and evidence rows runs in one transaction, so a failed backfill leaves no evidence behind. On MySQL and MariaDB the schema changes commit on their own: after a failed run the new column and table stay in place, empty, and the next upgrade reuses them. If the backfill committed but the upgrade stopped before recording the migration, the next upgrade checks the existing evidence like `audit:verify` and completes without changes. If that check fails, the migration stops: run `php artisan audit:verify --json` and investigate before you upgrade again. Stop the scheduler and queue workers during the upgrade, keep the `APP_KEY` (or `AUDIT_CHAIN_KEY`) that signed retained entries available, and add `audit_chain_evidence` to backups.
+Externa 1.6.0 uses `qiick/laravel-audit` 1.0.0-rc.17. `externa:upgrade` runs one additive migration: it adds `retention_digest` to `activity_log`, creates `audit_chain_evidence` and signs the retention date of existing sealed entries without changing their hashes. Its backfill of digests and evidence rows runs in one transaction, so a failed backfill leaves no evidence behind. On MySQL and MariaDB the schema changes commit on their own: after a failed run the new column and table stay in place, empty, and the next upgrade reuses them. If the backfill committed but the upgrade stopped before recording the migration, the next upgrade checks the existing evidence like `audit:verify` and completes without changes. If that check fails, the migration stops: run `php artisan audit:verify --json` and investigate before you upgrade again. Stop the scheduler and queue workers during the upgrade, keep the `APP_KEY` (or `AUDIT_CHAIN_KEY`) that signed retained entries available, and add `audit_chain_evidence` to backups.
 
 `externa:upgrade` then runs `audit:verify`. A break, such as an entry changed after sealing, stops the upgrade with the application still down. Investigate it with `php artisan audit:verify --json` before you bring the application up.
 
@@ -197,6 +197,18 @@ If the activity log was purged before this release, the purge left gaps without 
    ```
 
 4. Run `php artisan audit:verify --json` again. It should list no `reviews` and no `breaks`.
+
+The activity log of 1.5.x has no chain evidence yet, so the first signature of each chain is recorded as an initialisation that awaits review. It is recorded by the migration for entries already sealed, or by the first hourly `audit:seal` after the upgrade for entries older than 65 minutes. While one awaits review and nothing else fails, `audit:verify` exits 2 with a warning and the purge skips that chain. When the upgrade sees one, it finishes and prints a review step with a ready-made acknowledgement command. Monitoring that treats every non-zero exit of `audit:verify` the same way reports this state as a failure until the review is done. Within a day of the upgrade:
+
+1. Run `php artisan audit:verify --json` and note each entry under `initialisations` with `"is_acknowledged": false`, with its organisation UUID, `sequence` and `created_at`.
+2. Acknowledge only initialisations dated at this upgrade or at the first `audit:seal` after it. Any other one means a chain was signed again: treat it as an incident, compare the chain with protected backups or exports, and check the deploy log and the `migrations` table before acknowledging it.
+3. Compare each chain with the backups or exports from before the upgrade, then record the review once per initialisation. Write your reason between the empty quotes and replace `<your user id>` with your own user id:
+
+   ```bash
+   php artisan tinker --execute "Qiick\Audit\Audit::acknowledgeChainInitialisation('<organisation UUID>', <sequence>, '', App\Models\User::findOrFail(<your user id>));"
+   ```
+
+4. Run `php artisan audit:verify --json` again. It should exit 0 and list no unacknowledged `initialisations`.
 
 Legal holds now go through `Audit::placeLegalHold()`: a `retain_until` written with SQL fails verification. Breaks recorded during the upgrade are described in [Activity log](docs/activity-log.md#hash-chain).
 
