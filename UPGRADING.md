@@ -739,6 +739,10 @@ The direct-chat rows stay in the database through 2.0 (no destructive migration 
 release), so an export can still be taken after upgrading; a later release drops them only
 after its own notice.
 
+## 1.5.23
+
+This patch updates `spomky-labs/cbor-php` to 3.4.5 for GHSA-g5f9-xc77-6mhq, used by passkey registration and sign-in, `nette/utils` to 4.1.7 for GHSA-hccp-p4jh-xqp3, `league/commonmark` to 2.12.0 for GHSA-5gh6-chcf-gvwv and `nesbot/carbon` to 3.17.0 for GHSA-5cvh-686p-h46c and GHSA-3hfg-7jjg-93f8. If you changed the published email templates (`resources/views/vendor/mail`), send a test email: the CommonMark parser fixes can change the HTML of unusual Markdown. Otherwise no action is needed: it has no migration and no configuration change. From 1.5.22, deploy it, run `php artisan externa:upgrade --force` as usual and restart the queue workers.
+
 ## 1.5.22
 
 This patch adds one nullable column, `legacy_review_key_hash`, to `api_keys`, and adds the `externa:review-legacy-api-keys` and `externa:check-trusted-proxies` commands. It makes no configuration or dependency changes. From 1.5.21, deploy it, run `php artisan externa:upgrade --force` as usual, which runs the migration, and restart the queue workers. Then follow the two steps below.
