@@ -3,7 +3,6 @@
 declare(strict_types=1);
 
 use Illuminate\Support\Facades\Route;
-use RuntimeException;
 
 beforeEach(function (): void {
     Route::get('/__trusted-proxy-probe', fn () => response()->json([
@@ -42,7 +41,7 @@ it('uses the forwarded client ip behind a trusted proxy', function (?string $pro
 
 it('refuses boot when TRUSTED_PROXIES holds a catch-all entry', function (string $trustedProxies): void {
     expect(fn () => bootApplicationWithTrustedProxies($trustedProxies))
-        ->toThrow(RuntimeException::class, 'TRUSTED_PROXIES must list the reverse proxy addresses');
+        ->toThrow(\RuntimeException::class, 'TRUSTED_PROXIES must list the reverse proxy addresses');
 })->with([
     '*',
     ' * ',

@@ -15,7 +15,7 @@ extra warning gets a short section here; the full upgrade steps stay in `CHANGEL
 
 ### Trusted proxies: no catch-all
 
-Externa now refuses to boot when `TRUSTED_PROXIES` holds `*`, `**`, `0.0.0.0/0`, `::/0` or equivalent ranges that trust forwarded headers from public connections. Every request and Artisan command fails with a message naming the entry when possible. Before you upgrade, replace a catch-all with the addresses of your reverse proxies as the app sees them (for example `127.0.0.1` for a proxy on the same host, or the Docker bridge gateway for a host proxy). Leave `TRUSTED_PROXIES` unset for a direct installation and on Laravel Cloud. See [Deploy](docs/runbooks/deploy.md) and [Reverse proxy trust on 1.5.x Docker installations](#reverse-proxy-trust-on-15x-docker-installations).
+Externa now refuses to boot in every environment when `TRUSTED_PROXIES` holds `*`, `**`, `0.0.0.0/0`, `::/0` or equivalent ranges that trust forwarded headers from public connections. Every request and Artisan command fails with a message naming the entry when possible. Before you upgrade, replace a catch-all with the addresses of your reverse proxies as the app sees them (for example `127.0.0.1` for a proxy on the same host, or the Docker bridge gateway for a host proxy). Leave `TRUSTED_PROXIES` unset for a direct installation and on Laravel Cloud. See [Deploy](docs/runbooks/deploy.md) and [Reverse proxy trust on 1.5.x Docker installations](#reverse-proxy-trust-on-15x-docker-installations).
 
 ### Command names
 
@@ -407,8 +407,8 @@ address. IP-based rate limits and allowlists can then use the wrong address.
    Leave `TRUSTED_PROXIES` unset for a self-hosted app that serves clients directly.
    Recreate the app container with your usual Compose files after editing its environment.
 
-From 1.6.0 the application refuses to start when catch-all entries such as
-`*`, `0.0.0.0/0` or `::/0` remain configured. Before upgrading, run
+From 1.6.0 the application refuses to start in every environment when catch-all
+entries such as `*`, `0.0.0.0/0` or `::/0` remain configured. Before upgrading, run
 `docker compose -f compose.prod.yaml exec app php artisan externa:check-trusted-proxies`,
 or run `php artisan externa:check-trusted-proxies` on a non-Docker deployment.
 
@@ -749,7 +749,7 @@ Externa 1.4 gave keys without an owner to a person, usually their creator or the
 
 In production, Externa now warns when `TRUSTED_PROXIES` trusts every address: `*`, `**`, `0.0.0.0/0`, `::/0`, or any list that covers public addresses. With such a value, any client that reaches the app directly can choose the IP address that rate limits, IP allowlists and the activity log see. The app logs a warning when it starts, at most once an hour, `php artisan externa:check-trusted-proxies` prints it, and **Settings → Authentication & security** shows it to administrators. Nothing is blocked in 1.5.x.
 
-**Externa 1.6.0 will refuse to start with a catch-all `TRUSTED_PROXIES` in production.** Before you upgrade to 1.6.0:
+**Externa 1.6.0 will refuse to start with a catch-all `TRUSTED_PROXIES` in every environment.** Before you upgrade to 1.6.0:
 
 1. Keep the app port private: put the reverse proxy and the app on a private network, or bind the app to loopback, and check that other hosts cannot reach it directly.
 2. Set `TRUSTED_PROXIES` to the addresses of your reverse proxy as Externa sees them, or a CIDR dedicated to your proxies, as a comma-separated list. Leave it unset when clients connect to the app directly.
