@@ -1,6 +1,7 @@
 <?php
 
 use App\Enums\RoleEnum;
+use App\Models\ApiKey;
 use App\Models\User;
 use App\Services\Settings\SettingsRepositoryService;
 use Database\Seeders\PermissionSeeder;
@@ -36,6 +37,7 @@ test('an upgrading super-admin keeps web access without local ownership proof', 
 
 test('operator verification clears earlier passkeys, TOTP and recovery codes', function () {
     $user = User::factory()->unverified()->withTwoFactor()->create();
+    $key = ApiKey::factory()->create(['owner_id' => $user->id]);
     $passkey = $user->passkeys()->create([
         'name' => 'Earlier key',
         'credential_id' => 'earlier-operator-recovery-key',
@@ -43,7 +45,7 @@ test('operator verification clears earlier passkeys, TOTP and recovery codes', f
     ]);
 
     $this->artisan('externa:verify-user-email', ['email' => $user->email])
-        ->expectsConfirmation('Have you confirmed control of the current mailbox and approved clearing its earlier factors?', 'no')
+        ->expectsConfirmation('Have you confirmed control of the current mailbox and approved clearing earlier factors, ending sessions, and revoking personal API keys and connected apps covered by recovery?', 'no')
         ->assertFailed();
     expect($user->fresh()->hasVerifiedEmail())->toBeFalse();
 
@@ -53,7 +55,8 @@ test('operator verification clears earlier passkeys, TOTP and recovery codes', f
         ->and($user->two_factor_secret)->toBeNull()
         ->and($user->two_factor_confirmed_at)->toBeNull()
         ->and($user->two_factor_recovery_codes)->toBeNull()
-        ->and($passkey->fresh())->toBeNull();
+        ->and($passkey->fresh())->toBeNull()
+        ->and($key->fresh()->revoked_at)->not->toBeNull();
 });
 
 test('operator verification keeps factors on an already verified account', function () {

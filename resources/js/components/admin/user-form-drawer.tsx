@@ -340,11 +340,22 @@ export function UserFormDrawer({
                                         form.errors.password ? true : undefined
                                     }
                                     aria-describedby={
-                                        form.errors.password
-                                            ? 'user-password-error'
-                                            : undefined
+                                        [
+                                            editing && 'user-password-recovery',
+                                            form.errors.password &&
+                                                'user-password-error',
+                                        ]
+                                            .filter(Boolean)
+                                            .join(' ') || undefined
                                     }
                                 />
+                                {editing && (
+                                    <FieldDescription id="user-password-recovery">
+                                        {t(
+                                            'users.form.passwordRecoveryWarning',
+                                        )}
+                                    </FieldDescription>
+                                )}
                                 <FieldError id="user-password-error">
                                     {form.errors.password}
                                 </FieldError>

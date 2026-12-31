@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Authorization;
 
+use App\Actions\ApiKeys\CompleteLegacyApiKeyReviewAction;
 use Illuminate\Database\Query\Builder;
 use Qiick\Access\Contracts\ResourceConstraintCompilerContract;
 
@@ -16,7 +17,12 @@ final readonly class ApiKeyCompatibilityConstraintCompilerService implements Res
     {
         $key = $this->actors->apiAccess()?->apiKey;
 
-        if ($key === null || $key->owner_id === null || $key->isOAuthGrant()) {
+        $service = $key?->owner_id === null ? $key?->ownerPrincipal : null;
+        $isReviewedServiceKey = $service?->type === 'service'
+            && ($service->metadata['provenance'] ?? null) === CompleteLegacyApiKeyReviewAction::SERVICE_PROVENANCE
+            && ($service->metadata['api_key_public_id'] ?? null) === $key?->uuid;
+
+        if ($key === null || ($key->owner_id === null && ! $isReviewedServiceKey) || $key->isOAuthGrant()) {
             $predicate->whereNull($operandColumn)->whereNotNull($operandColumn);
 
             return;

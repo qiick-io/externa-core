@@ -3,10 +3,13 @@
 declare(strict_types=1);
 
 use App\Enums\RoleEnum;
+use App\Models\ApiKey;
 use App\Models\User;
+use App\Notifications\AccountRecoveredNotification;
 use Database\Seeders\PermissionSeeder;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Notification;
 
 /*
  * An administrator changes their own password in the account settings, which ask for the current one.
@@ -30,7 +33,10 @@ it('refuses a new password for the own account in user administration', function
 });
 
 it('still saves the own account without a password and sets passwords of others', function (): void {
+    Notification::fake();
     $other = User::factory()->create();
+    $key = ApiKey::factory()->create(['owner_id' => $other->id]);
+    $actorKey = ApiKey::factory()->create(['owner_id' => $this->admin->id]);
 
     $this->put(route('users.update', $this->admin), [
         'first_name' => 'Renamed',
@@ -44,5 +50,9 @@ it('still saves the own account without a password and sets passwords of others'
     ])->assertSessionHasNoErrors();
 
     expect($this->admin->fresh()->first_name)->toBe('Renamed')
-        ->and(Hash::check('a-brand-new-long-password-3', $other->fresh()->password))->toBeTrue();
+        ->and(Hash::check('a-brand-new-long-password-3', $other->fresh()->password))->toBeTrue()
+        ->and($key->fresh()->revoked_at)->not->toBeNull()
+        ->and($actorKey->fresh()->revoked_at)->toBeNull();
+    $this->assertDatabaseHas('activity_log', ['event' => 'account_recovered', 'subject_id' => $other->id, 'causer_id' => $this->admin->id]);
+    Notification::assertSentOnDemand(AccountRecoveredNotification::class, fn ($notification, $channels, $recipient) => $recipient->routes['mail'] === $other->email);
 });

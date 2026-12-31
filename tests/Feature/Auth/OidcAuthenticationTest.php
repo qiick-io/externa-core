@@ -7,6 +7,7 @@ use App\Enums\RoleEnum;
 use App\Http\Middleware\EnsureActiveBrowserUserMiddleware;
 use App\Http\Middleware\RequireSensitiveIdentityMiddleware;
 use App\Http\Middleware\ThrottleAuthSensitiveMiddleware;
+use App\Models\ApiKey;
 use App\Models\Role;
 use App\Models\User;
 use App\Services\Auth\LegacyOidcSubjectBridgeService;
@@ -288,6 +289,7 @@ it('retires only the passkeys that predate trusted password recovery when auto-l
         'credential' => ['publicKeyCredentialId' => 'earlier-sso-key'],
     ]);
     $earlierPasskey->forceFill(['is_pending_sso_link_revocation' => true])->save();
+    $apiKey = ApiKey::factory()->create(['owner_id' => $user->id]);
     $currentPasskey = $user->passkeys()->create([
         'name' => 'Current key',
         'credential_id' => 'current-sso-key',
@@ -303,6 +305,7 @@ it('retires only the passkeys that predate trusted password recovery when auto-l
 
     $this->assertAuthenticatedAs($user);
     expect($earlierPasskey->fresh())->toBeNull()
+        ->and($apiKey->fresh()->revoked_at)->not->toBeNull()
         ->and($currentPasskey->fresh())->not->toBeNull()
         ->and($user->fresh()->password)->toBe($password);
     $this->get(route('profile.edit'))->assertOk();
@@ -657,7 +660,9 @@ it('lets an operator relink in SSO-only mode after mailbox recovery', function (
         'password' => 'new-mailbox-password',
         'password_confirmation' => 'new-mailbox-password',
     ])->assertSessionHasNoErrors();
+    $apiKey = ApiKey::factory()->create(['owner_id' => $user->id]);
     $this->artisan('externa:relink-sso', ['email' => $user->email, 'subject' => 'new-subject'])->assertSuccessful();
+    expect($apiKey->fresh()->revoked_at)->not->toBeNull();
     $this->artisan('externa:relink-sso', ['email' => $user->email, 'subject' => 'different-subject'])->assertFailed();
 
     signInThroughSso($this, $identityProvider, [

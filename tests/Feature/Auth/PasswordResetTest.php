@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 use App\Jobs\SendPasswordResetLinkJob;
 use App\Models\ApiKey;
+use App\Models\Organisation;
 use App\Models\User;
+use App\Notifications\AccountRecoveredNotification;
 use Illuminate\Auth\Notifications\ResetPassword;
 use Illuminate\Contracts\Queue\ShouldBeEncrypted;
 use Illuminate\Notifications\Events\NotificationSending;
@@ -15,6 +17,7 @@ use Illuminate\Support\Facades\Password;
 use Illuminate\Support\Facades\Queue;
 use Inertia\Testing\AssertableInertia as Assert;
 use Laravel\Fortify\Features;
+use Qiick\Access\Contracts\PrincipalDirectoryContract;
 
 beforeEach(function () {
     $this->skipUnlessFortifyFeature(Features::resetPasswords());
@@ -162,6 +165,35 @@ test('mailbox recovery keeps sign-in factors and revokes older access credential
     expect($user->markEmailAsVerified())->toBeTrue()
         ->and($user->canSignInWithPasskey())->toBeTrue()
         ->and($passkey->fresh())->toBeNull();
+});
+
+test('a repeated reset revokes newly issued personal keys and leaves separate principals active', function () {
+    Notification::fake();
+    $user = User::factory()->create(['is_password_set_by_email_reset' => true]);
+    $key = ApiKey::factory()->create(['owner_id' => $user->id]);
+    $principals = app(PrincipalDirectoryContract::class);
+    $owner = $principals->forMember($user, Organisation::DEFAULT_ID);
+    $service = $principals->createService('service', Organisation::DEFAULT_ID, 'Integration', $owner);
+    $serviceKey = ApiKey::factory()->create([
+        'created_by' => $user->id,
+        'owner_principal_id' => $service->id,
+        'organisation_id' => Organisation::DEFAULT_ID,
+    ]);
+    $organisationKey = ApiKey::factory()->create(['created_by' => $user->id, 'organisation_id' => Organisation::DEFAULT_ID]);
+
+    $this->post(route('password.update'), [
+        'token' => Password::broker()->createToken($user),
+        'email' => $user->email,
+        'password' => 'harbour-lantern-copper',
+        'password_confirmation' => 'harbour-lantern-copper',
+    ])->assertSessionHasNoErrors();
+
+    expect($key->fresh()->revoked_at)->not->toBeNull()
+        ->and($serviceKey->fresh()->revoked_at)->toBeNull()
+        ->and($organisationKey->fresh()->revoked_at)->toBeNull()
+        ->and($service->fresh()->deactivated_at)->toBeNull();
+    $this->assertDatabaseHas('activity_log', ['event' => 'api_key_revoked', 'subject_id' => $key->id]);
+    Notification::assertSentOnDemand(AccountRecoveredNotification::class);
 });
 
 test('the new password still requires the enrolled TOTP factor', function (bool $hasVerifiedEmail) {

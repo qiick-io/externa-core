@@ -3,12 +3,19 @@
 declare(strict_types=1);
 
 use App\Enums\RoleEnum;
+use App\Models\ApiKey;
+use App\Models\Organisation;
 use App\Models\User;
+use App\Notifications\AccountRecoveredNotification;
 use App\Services\Settings\SettingsRepositoryService;
 use Database\Seeders\PermissionSeeder;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Str;
+use Laravel\Passport\Client;
+use Qiick\Access\Contracts\PrincipalDirectoryContract;
 use Spatie\Activitylog\Models\Activity;
 
 /*
@@ -25,6 +32,20 @@ beforeEach(function (): void {
 });
 
 it('removes the second factors, signs the account out everywhere and records who did it', function (): void {
+    Notification::fake();
+    $key = ApiKey::factory()->create(['owner_id' => $this->user->id]);
+    $principals = app(PrincipalDirectoryContract::class);
+    $root = $principals->forMember($this->user, Organisation::DEFAULT_ID);
+    $service = $principals->createService('service', Organisation::DEFAULT_ID, 'Integration', $root);
+    $serviceKey = ApiKey::factory()->create([
+        'owner_principal_id' => $service->id, 'created_by' => $this->user->id, 'organisation_id' => Organisation::DEFAULT_ID,
+    ]);
+    $client = Client::factory()->asPublic()->create();
+    $grant = ApiKey::factory()->create(['owner_id' => $this->user->id, 'oauth_client_id' => $client->getKey()]);
+    $tokenId = (string) Str::uuid();
+    DB::table('oauth_access_tokens')->insert([
+        'id' => $tokenId, 'user_id' => $this->user->id, 'client_id' => $client->getKey(), 'revoked' => false,
+    ]);
     config(['session.driver' => 'database']);
     DB::table('sessions')->insert(['id' => 'lost-device', 'user_id' => $this->user->id, 'payload' => '', 'last_activity' => now()->unix()]);
 
@@ -41,8 +62,14 @@ it('removes the second factors, signs the account out everywhere and records who
         ->and($user->passkeys()->exists())->toBeFalse()
         ->and($user->remember_token)->not->toBe('previous-token')
         // A password someone else may know would sign in again without the factors.
-        ->and($user->password)->toBeNull();
+        ->and($user->password)->toBeNull()
+        ->and($key->fresh()->revoked_at)->not->toBeNull()
+        ->and($serviceKey->fresh()->revoked_at)->toBeNull()
+        ->and($grant->fresh()->revoked_at)->not->toBeNull();
+    $this->assertDatabaseHas('oauth_access_tokens', ['id' => $tokenId, 'revoked' => true]);
+    $this->assertDatabaseHas('activity_log', ['event' => 'api_key_revoked', 'subject_id' => $key->id]);
     $this->assertDatabaseMissing('sessions', ['id' => 'lost-device']);
+    Notification::assertSentOnDemand(AccountRecoveredNotification::class);
     $entry = Activity::query()->where('event', 'second_factors_reset')->sole();
     expect($entry->subject_id)->toBe($user->id)
         ->and(data_get($entry->properties, 'reason'))->toBe('Identity checked by video call')

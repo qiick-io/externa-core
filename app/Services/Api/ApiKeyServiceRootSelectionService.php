@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Services\Api;
 
+use App\Actions\ApiKeys\CompleteLegacyApiKeyReviewAction;
+use App\Actions\ApiKeys\ReplaceApiKeyServicePrincipalAction;
 use App\Data\Api\ApiAccessData;
 use App\Data\Api\ApiKeyServiceRootPlanData;
 use App\Enums\CollectionPermissionActionEnum;
@@ -20,6 +22,7 @@ use App\Services\Collections\CollectionLocaleResolverService;
 use Generator;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Schema;
+use Qiick\Access\Principals\Principal;
 
 /**
  * Compares a key's compatibility access with the same runtime checks under a human root.
@@ -35,6 +38,14 @@ final readonly class ApiKeyServiceRootSelectionService
         private CollectionLocaleResolverService $locales,
         private FileAccessEnforcerService $files,
     ) {}
+
+    /** Only imported or reviewed API key service principals have a replaceable root. */
+    public static function isManagedService(Principal $service): bool
+    {
+        return $service->type === 'service' && in_array($service->metadata['provenance'] ?? null, [
+            ReplaceApiKeyServicePrincipalAction::PROVENANCE, CompleteLegacyApiKeyReviewAction::SERVICE_PROVENANCE,
+        ], true);
+    }
 
     /**
      * The keys must support repeated iteration because each candidate sees the same set.

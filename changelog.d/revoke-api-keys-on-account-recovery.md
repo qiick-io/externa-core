@@ -1,0 +1,3 @@
+### Security
+
+- **Account recovery.** Recovery ends previous browser sessions, disconnects OAuth apps, and revokes personal API keys. Until an operator completes `php artisan externa:review-legacy-api-keys`, only active human-owned `ek_` keys recorded at upgrade and still using their recorded secret are deferred. Newly issued or rotated keys are revoked on recovery. After review, recovery revokes every remaining human-owned key. Ownerless keys and service-principal keys, including confirmed shared keys converted by the review, are outside the recovery sweep. See [the upgrade instructions](UPGRADING.md#api-keys-after-account-recovery).

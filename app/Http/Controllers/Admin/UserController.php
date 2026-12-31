@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Admin;
 
 use App\Actions\SendProvisionedUserVerificationAction;
+use App\Actions\Users\SetUserPasswordByAdministratorAction;
 use App\Actions\Users\UpdateOwnProfileAction;
 use App\Database\StablePaginationScope;
 use App\Http\Controllers\Controller;
@@ -147,7 +148,7 @@ class UserController extends Controller
     /**
      * Update a user and sync optional role and group assignments.
      */
-    public function update(UpdateUserRequest $request, User $user, UpdateOwnProfileAction $updateOwnProfile): RedirectResponse
+    public function update(UpdateUserRequest $request, User $user, UpdateOwnProfileAction $updateOwnProfile, SetUserPasswordByAdministratorAction $setPassword): RedirectResponse
     {
         $data = $request->validated();
         $actor = $request->user();
@@ -167,10 +168,12 @@ class UserController extends Controller
 
         $isChangingOwnEmail = $actor->is($user) && ($attributes['email'] ?? $user->email) !== $user->email;
 
-        $apply = function () use ($actor, $user, $attributes, $data, $isChangingOwnEmail, $updateOwnProfile): void {
+        $apply = function () use ($actor, $user, $attributes, $data, $isChangingOwnEmail, $updateOwnProfile, $setPassword): void {
             if ($isChangingOwnEmail) {
                 $updateOwnProfile->execute($actor, $attributes);
                 $user = $actor;
+            } elseif (isset($attributes['password'])) {
+                $setPassword->execute($user, $actor, $attributes);
             } else {
                 $user->update($attributes);
             }

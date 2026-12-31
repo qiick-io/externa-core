@@ -48,6 +48,8 @@ final class FilterableActivityEventsService
         'anonymised',
         'api_key_revoked',
         'api_key_service_owner_imported',
+        'api_key_service_owner_confirmed',
+        'api_key_ownership_review_completed',
         'api_key_service_principal_replaced',
         'api_key_spatie_fallback_imported',
         'api_key_spatie_fallback_revoked',

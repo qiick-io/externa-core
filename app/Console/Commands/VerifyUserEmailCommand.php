@@ -34,7 +34,7 @@ final class VerifyUserEmailCommand extends Command
             return self::SUCCESS;
         }
 
-        if (! $this->option('force') && ! $this->confirm('Have you confirmed control of the current mailbox and approved clearing its earlier factors?')) {
+        if (! $this->option('force') && ! $this->confirm('Have you confirmed control of the current mailbox and approved clearing earlier factors, ending sessions, and revoking personal API keys and connected apps covered by recovery?')) {
             return self::FAILURE;
         }
 
@@ -52,7 +52,6 @@ final class VerifyUserEmailCommand extends Command
             return self::FAILURE;
         }
 
-        activity('auth')->performedOn($user)->event('email_ownership_verified_by_operator')->log('Email ownership verified by operator');
         $this->info('Email ownership verified.');
 
         return self::SUCCESS;

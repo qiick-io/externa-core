@@ -26,7 +26,7 @@ final readonly class ImportedResourceGrantGovernanceService implements ResourceG
 
         $replacementManager = $this->context->replacementManager($organisationId);
 
-        if ($operation === 'revoke' && ($replacementManager !== null || $compatibilityKey !== null)) {
+        if ($operation === 'revoke' && ($replacementManager !== null || $compatibilityKey !== null || $this->context->reclassifiedKey($organisationId) !== null)) {
             return $replacementManager;
         }
 
@@ -42,6 +42,11 @@ final readonly class ImportedResourceGrantGovernanceService implements ResourceG
     {
         $organisationId = is_string($after['organisation_id'] ?? null) ? $after['organisation_id'] : null;
         $compatibilityKey = $this->context->compatibilityRevocation($organisationId);
+        $reclassifiedKey = $this->context->reclassifiedKey($organisationId);
+        if ($reclassifiedKey !== null && in_array($operation, ['create', 'revoke'], true)
+            && (($after['source'] ?? null) !== ExternaResourceRegistryService::CREDENTIAL_SOURCE || ($after['source_public_id'] ?? null) !== $reclassifiedKey)) {
+            throw new LogicException('A reclassification must refer to the selected API key and credential ceiling.');
+        }
 
         if (in_array($operation, ['revoke', 'erase', 'prune'], true) && is_string($before['organisation_id'] ?? null)) {
             $this->rollback->recordDenial($database, $before);

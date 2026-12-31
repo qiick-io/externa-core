@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Auth;
 
+use App\Actions\Auth\RevokeRecoveredAccountAccessAction;
 use App\Models\User;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\Request;
@@ -19,6 +20,8 @@ final class SsoRelinkingService
     private const string SETTINGS = 'auth.sso_relink';
 
     private const int LINK_MINUTES = 5;
+
+    public function __construct(private readonly RevokeRecoveredAccountAccessAction $recoveredAccess) {}
 
     public function canStartSettingsLink(User $user, string $issuer): bool
     {
@@ -65,10 +68,10 @@ final class SsoRelinkingService
      */
     public function linkByAdministrator(User $user, string $issuer, string $subject): bool
     {
-        return $this->link($user, $issuer, $subject, $user->email);
+        return $this->link($user, $issuer, $subject, $user->email, isOperatorRecovery: true);
     }
 
-    private function link(User $user, string $issuer, string $subject, string $email): bool
+    private function link(User $user, string $issuer, string $subject, string $email, bool $isOperatorRecovery = false): bool
     {
         if (! filter_var($email, FILTER_VALIDATE_EMAIL) || $subject === '' || strlen($subject) > 255
             || preg_match('/[\x00-\x1f\x7f]/', $subject) === 1) {
@@ -76,7 +79,7 @@ final class SsoRelinkingService
         }
 
         try {
-            return $user->getConnection()->transaction(function () use ($user, $issuer, $subject, $email): bool {
+            return $user->getConnection()->transaction(function () use ($user, $issuer, $subject, $email, $isOperatorRecovery): bool {
                 $current = $user->newQuery()->whereKey($user->getKey())->lockForUpdate()->first();
                 if ($current === null || $current->email_change_version !== $user->email_change_version
                     || ! $this->matchesEmail($current, $email)
@@ -92,6 +95,10 @@ final class SsoRelinkingService
                     'email_verified_at_link' => true,
                     'link_method' => 'confirmed_email',
                 ]);
+                if ($isOperatorRecovery) {
+                    $this->recoveredAccess->execute($current, 'had their SSO access restored by an operator');
+                }
+
                 event(new OidcIdentityLinkedEvent($identity->public_id));
 
                 return true;

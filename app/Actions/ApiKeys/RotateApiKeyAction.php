@@ -16,6 +16,7 @@ use Illuminate\Support\Facades\Gate;
  * `previous_key_valid_until` (`api.key_rotation_grace_hours`, 24 by default), so an integration
  * can switch without downtime. Rotating again inside the window replaces that previous secret:
  * only the secret issued last before the rotation keeps a grace window.
+ * The key model also clears any legacy ownership-review deferral when the secret changes.
  *
  * Side effect: writes a `rotated` entry to the `api-keys` activity log.
  */

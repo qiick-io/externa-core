@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Actions\Auth;
 
-use App\Actions\RevokeUnprovenUserCredentialsAction;
 use App\Models\User;
 
 /** Withdraws passkeys marked during password recovery when an automatic SSO link is created. */
@@ -12,7 +11,7 @@ final readonly class RevokePasskeysPredatingPasswordRecoveryAction
 {
     public function __construct(
         private DeletePasskeyAction $deletePasskey,
-        private RevokeUnprovenUserCredentialsAction $revokeCredentials,
+        private RevokeRecoveredAccountAccessAction $recoveredAccess,
     ) {}
 
     /** The caller locks the user row within the automatic-link transaction. */
@@ -28,6 +27,6 @@ final readonly class RevokePasskeysPredatingPasswordRecoveryAction
             $this->deletePasskey->execute($user, $passkey);
         }
 
-        $this->revokeCredentials->execute($user, shouldRevokeApiCredentials: false, shouldRevokePasskeys: false);
+        $this->recoveredAccess->execute($user, 'recovered sign-in through SSO', $user);
     }
 }
