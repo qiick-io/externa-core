@@ -14,6 +14,8 @@ Version source of truth: `composer.json` `version` (mirrored in `package.json`).
 ### Security
 
 - **CBOR decoding.** `spomky-labs/cbor-php` is updated from 3.4.3 to 3.4.5 for [GHSA-g5f9-xc77-6mhq](https://github.com/Spomky-Labs/cbor-php/security/advisories/GHSA-g5f9-xc77-6mhq) (PKSA-mrw2-86qh-r9n4, medium): maps nested through their keys made `decode()` take seconds and exhaust memory. Externa decodes CBOR from the browser during passkey registration and sign-in, through `web-auth/webauthn-lib`.
+- **String helpers.** `nette/utils` is updated from 4.1.6 to 4.1.7 for [GHSA-hccp-p4jh-xqp3](https://github.com/nette/utils/security/advisories/GHSA-hccp-p4jh-xqp3) (PKSA-n1cr-865k-z8y6, low): `Strings::toAscii()` and `webalize()` took quadratic time on long input.
+- **Not fixed in 1.5.x.** `league/commonmark` PKSA-xfng-ksst-nh51 ([GHSA-5gh6-chcf-gvwv](https://github.com/thephpleague/commonmark/security/advisories/GHSA-5gh6-chcf-gvwv)) is fixed only from 2.12.0, and `nesbot/carbon` PKSA-b3p7-s4gx-q5h5 ([GHSA-5cvh-686p-h46c](https://github.com/CarbonPHP/carbon/security/advisories/GHSA-5cvh-686p-h46c)) and PKSA-nd2j-dhbc-377c ([GHSA-3hfg-7jjg-93f8](https://github.com/CarbonPHP/carbon/security/advisories/GHSA-3hfg-7jjg-93f8)) only from 3.17.0. Neither has a patched release in the minor that 1.5.x locks (2.11 and 3.16), so they stay for a later release.
 
 ### Upgrade notes
 
