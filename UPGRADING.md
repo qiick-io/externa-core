@@ -3,6 +3,12 @@
 Operator notes that do not belong in the Keep a Changelog file. Each release that needs an
 extra warning gets a short section here; the full upgrade steps stay in `CHANGELOG.md`.
 
+## qiick/laravel-oidc 1.0.0-rc.13
+
+Run `composer update qiick/laravel-oidc`. No database migration.
+
+**Before you deploy**, flush any cache or queue that may still hold a `ProviderConfigurationData` instance from an earlier `laravel-oidc` release: change the cache key or empty the store, and drain queue workers so no job deserializes an old payload. Then run `php artisan oidc:check` when SSO is enabled. See the [laravel-oidc rc.13 upgrade notes](https://github.com/qiick-io/laravel-oidc/blob/v1.0.0-rc.13/UPGRADING.md#100-rc13-from-100-rc12).
+
 ## 1.6.0 (Unreleased)
 
 ### Migrate before 1.6.0 serves requests
