@@ -14,6 +14,7 @@ use App\Services\Auth\LegacyOidcSubjectBridgeService;
 use App\Services\Auth\OidcBreakGlassPolicyService;
 use App\Services\Auth\OidcEmailOwnershipService;
 use App\Services\Auth\OidcLegacyImportIssuerService;
+use App\Services\Auth\OidcSettingsRepositoryService;
 use App\Services\Settings\ProjectSettingsService;
 use App\Services\Settings\SettingsRepositoryService;
 use App\Services\Users\UserEmailNormalisationService;
@@ -41,6 +42,7 @@ use Inertia\Testing\AssertableInertia;
 use Laravel\Ai\Tools\Request;
 use Laravel\Fortify\Features;
 use PragmaRX\Google2FA\Google2FA;
+use Qiick\Oidc\Contracts\ProviderConfigurationRepositoryContract;
 use Qiick\Oidc\Data\AuthenticatedIdentityData;
 use Qiick\Oidc\Enums\LoginRefusalReasonEnum;
 use Qiick\Oidc\Exceptions\LoginRefusedException;
@@ -1500,4 +1502,19 @@ it('prunes logout revocations also while SSO is switched off, so expired identif
     app()->forgetScopedInstances();
     app(ProjectSettingsService::class)->forgetRawCache();
     expect($prune->filtersPass(app()))->toBeTrue();
+});
+
+it('exposes the provider client secret only through clientSecret after laravel-oidc rc13', function (): void {
+    if (config('app.key') === null || config('app.key') === '') {
+        Config::set('app.key', 'base64:'.base64_encode(str_repeat('x', 32)));
+    }
+
+    enableOidc();
+
+    expect(app(ProviderConfigurationRepositoryContract::class))->toBeInstanceOf(OidcSettingsRepositoryService::class);
+
+    $configuration = app(ProviderConfigurationRepositoryContract::class)->configuration();
+
+    expect($configuration->clientSecret())->toBe('fake-client-secret')
+        ->and(fn (): string => serialize($configuration))->toThrow(LogicException::class);
 });
