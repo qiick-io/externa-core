@@ -727,6 +727,30 @@ The direct-chat rows stay in the database through 2.0 (no destructive migration 
 release), so an export can still be taken after upgrading; a later release drops them only
 after its own notice.
 
+## 1.5.22
+
+This patch adds one nullable column, `legacy_review_key_hash`, to `api_keys`, and adds the `externa:review-legacy-api-keys` and `externa:check-trusted-proxies` commands. It makes no configuration or dependency changes. From 1.5.21, deploy it, run `php artisan externa:upgrade --force` as usual, which runs the migration, and restart the queue workers. Then follow the two steps below.
+
+### API keys after account recovery in 1.5.22
+
+Account recovery now ends every browser session of the account and revokes the person's own API keys, in the same transaction, with an `account_recovered` entry in the activity log. This covers a sign-in with a recovery code, a password reset through the emailed link, a password set by an administrator in **Users** or through the assistant, `php artisan externa:reset-factors` and `php artisan externa:relink-sso`. People reissue the personal keys they still need and update the integrations that used them. Keys of other people and keys without an owner do not change.
+
+Externa 1.4 gave keys without an owner to a person, usually their creator or the first administrator, and did not record which keys it changed, so a key of a shared integration can look personal. The migration records the active keys from before 1.5.0 (prefix `ek_`) that have an owner. Pause key changes in **API keys** while the migration runs. Until the review below is complete, recovery keeps those keys while they still use the recorded secret, and logs a warning when it keeps any. A key issued by 1.5, or a recorded key after a rotation or any change of its owner, role, scopes, collections or IP allowlist, is revoked on recovery.
+
+1. After the upgrade, run `php artisan externa:review-legacy-api-keys --dry-run`. Check each listed key UUID, prefix, owner, creator and date against your integration records or a backup from before 1.4.
+2. If no listed key belongs to a shared integration, confirm the review: `php artisan externa:review-legacy-api-keys --confirm --operator="name and evidence reference"`. From then on, recovery revokes every key that has a human owner. The decision is recorded in the activity log, also when the activity log is switched off.
+3. If a listed key belongs to a shared integration, leave the review pending. Externa 1.6.0 turns confirmed shared keys into service keys with `--shared=<uuid>`; 1.5.x refuses that option. Until then, recovery keeps the listed keys. To make one listed key personal, rotate it in **API keys**.
+
+### Catch-all TRUSTED_PROXIES
+
+In production, Externa now warns when `TRUSTED_PROXIES` trusts every address: `*`, `**`, `0.0.0.0/0`, `::/0`, or any list that covers public addresses. With such a value, any client that reaches the app directly can choose the IP address that rate limits, IP allowlists and the activity log see. The app logs a warning when it starts, at most once an hour, `php artisan externa:check-trusted-proxies` prints it, and **Settings → Authentication & security** shows it to administrators. Nothing is blocked in 1.5.x.
+
+**Externa 1.6.0 will refuse to start with a catch-all `TRUSTED_PROXIES` in production.** Before you upgrade to 1.6.0:
+
+1. Keep the app port private: put the reverse proxy and the app on a private network, or bind the app to loopback, and check that other hosts cannot reach it directly.
+2. Set `TRUSTED_PROXIES` to the addresses of your reverse proxy as Externa sees them, or a CIDR dedicated to your proxies, as a comma-separated list. Leave it unset when clients connect to the app directly.
+3. Restart the app (with Docker, recreate the app container) and run `php artisan externa:check-trusted-proxies`: it prints nothing when the setting is safe.
+
 ## 1.5.16
 
 This patch makes no schema or configuration changes. It updates two PHP packages: when you deploy from source, run `composer install --no-dev` first. From 1.5.15, deploy it, run `php artisan externa:upgrade --force` as usual and restart the queue workers.
