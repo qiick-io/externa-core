@@ -7,7 +7,7 @@ use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
-/** Freeze the active 1.4-era key rows and their current secret versions before 1.6 starts. */
+/** Freeze the active 1.4-era key rows and their current secret versions (Externa 1.5.22 and 1.6). */
 return new class extends Migration
 {
     private const int BATCH_SIZE = 200;
@@ -18,7 +18,10 @@ return new class extends Migration
             Schema::table('api_keys', fn (Blueprint $table) => $table->string('legacy_review_key_hash', 64)->nullable());
         }
 
-        DB::table('api_keys')->whereNotNull('owner_id')->whereNull('oauth_client_id')->whereNull('revoked_at')
+        // Externa 1.5.x has no OAuth grants in api_keys; 1.6 stores them there and keeps them out.
+        $hasOAuthGrants = Schema::hasColumn('api_keys', 'oauth_client_id');
+
+        DB::table('api_keys')->whereNotNull('owner_id')->when($hasOAuthGrants, fn ($query) => $query->whereNull('oauth_client_id'))->whereNull('revoked_at')
             ->whereNull('legacy_review_key_hash')->whereLike('key_prefix', 'ek_%')
             ->where(fn ($query) => $query->whereNull('expires_at')->orWhere('expires_at', '>', now()))
             ->select(['id', 'key_prefix'])->chunkById(self::BATCH_SIZE, function ($keys): void {
