@@ -19,6 +19,7 @@ use App\Services\Auth\ArgonReadingBcryptHasherService;
 use App\Services\Authorization\EffectivePermissionResolverService;
 use App\Services\Authorization\RequestActorResolverService;
 use App\Services\Http\CurlSseStreamerService;
+use App\Services\Security\TrustedProxiesCheckService;
 use App\Services\Settings\ProjectSettingsService;
 use Carbon\CarbonImmutable;
 use Illuminate\Auth\Events\Failed;
@@ -32,11 +33,13 @@ use Illuminate\Queue\Events\JobExceptionOccurred;
 use Illuminate\Queue\Events\JobFailed;
 use Illuminate\Queue\Events\JobProcessed;
 use Illuminate\Queue\Events\JobProcessing;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Validation\Rules\Password;
@@ -54,6 +57,8 @@ use Throwable;
  */
 class AppServiceProvider extends ServiceProvider
 {
+    private const int TRUSTED_PROXIES_WARNING_SECONDS = 3600;
+
     /**
      * Register any application services.
      */
@@ -86,6 +91,29 @@ class AppServiceProvider extends ServiceProvider
         $this->registerAiToolApprovalListeners();
         $this->registerQueueJobLogContextListeners();
         $this->configureHttpClientStreaming();
+        $this->warnAboutCatchAllTrustedProxies();
+    }
+
+    /**
+     * Every PHP process boots the app, so the warning is throttled to one log entry per interval.
+     * shortcut: a cache outage logs on every boot, acceptable for a misconfiguration that 1.6.0 refuses.
+     */
+    protected function warnAboutCatchAllTrustedProxies(): void
+    {
+        $this->app->booted(function (): void {
+            if (! app(TrustedProxiesCheckService::class)->hasCatchAllInProduction()) {
+                return;
+            }
+
+            $isFirstInInterval = rescue(
+                static fn (): bool => Cache::add('externa:trusted-proxies-warning', true, self::TRUSTED_PROXIES_WARNING_SECONDS),
+                true,
+                report: false,
+            );
+            if ($isFirstInInterval) {
+                Log::warning(TrustedProxiesCheckService::WARNING);
+            }
+        });
     }
 
     /**

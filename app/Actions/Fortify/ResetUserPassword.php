@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Actions\Fortify;
 
 use App\Actions\Auth\RevokePreviousEmailFactorsAction;
+use App\Actions\Auth\RevokeRecoveredAccountAccessAction;
 use App\Concerns\PasswordValidationRules;
 use App\Models\User;
 use App\Services\Auth\AccountEmailHistoryService;
@@ -46,6 +47,7 @@ class ResetUserPassword implements ResetsUserPasswords
                 throw ValidationException::withMessages(['email' => __(Password::INVALID_TOKEN)]);
             }
 
+            app(RevokeRecoveredAccountAccessAction::class)->execute($current, 'reset their password by email');
             $user->refresh();
         });
     }

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use App\Actions\Auth\RedeemRecoveryCodeAction;
 use App\Actions\Auth\RevokePreviousEmailFactorsAction;
 use App\Services\Api\ApiKeyOwnerService;
 use App\Services\Auth\AccountEmailHistoryService;
@@ -177,6 +178,12 @@ class User extends Authenticatable implements PasskeyUser
     public static function isSameMailbox(?string $first, string $second): bool
     {
         return $first !== null && mb_strtolower(trim($first)) === mb_strtolower(trim($second));
+    }
+
+    /** Fortify calls this after accepting a recovery code for the sign-in challenge. */
+    public function replaceRecoveryCode(#[\SensitiveParameter] string $code): void
+    {
+        app(RedeemRecoveryCodeAction::class)->execute($this, $code);
     }
 
     /**

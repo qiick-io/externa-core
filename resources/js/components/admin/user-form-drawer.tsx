@@ -336,12 +336,22 @@ export function UserFormDrawer({
                                     aria-invalid={
                                         form.errors.password ? true : undefined
                                     }
-                                    aria-describedby={
-                                        form.errors.password
-                                            ? 'user-password-error user_password_strength'
-                                            : 'user_password_strength'
-                                    }
+                                    aria-describedby={[
+                                        editing && 'user-password-recovery',
+                                        form.errors.password &&
+                                            'user-password-error',
+                                        'user_password_strength',
+                                    ]
+                                        .filter(Boolean)
+                                        .join(' ')}
                                 />
+                                {editing && (
+                                    <FieldDescription id="user-password-recovery">
+                                        {t(
+                                            'users.form.passwordRecoveryWarning',
+                                        )}
+                                    </FieldDescription>
+                                )}
                                 <FieldError id="user-password-error">
                                     {form.errors.password}
                                 </FieldError>

@@ -9,6 +9,24 @@ Version source of truth: `composer.json` `version` (mirrored in `package.json`).
 
 ## [Unreleased]
 
+## [1.5.22] - 2026-12-31
+
+### Security
+
+- **Account recovery.** A sign-in with a recovery code, a password reset through the emailed link, a password set by an administrator (also through the assistant), `externa:reset-factors` and `externa:relink-sso` now end every browser session of the account and revoke the person's own API keys, with an `account_recovered` activity log entry. Keys from before 1.5.0 that Externa 1.4 may have given to a person from a shared integration stay active until an operator completes `php artisan externa:review-legacy-api-keys`. See [the upgrade guide](UPGRADING.md#api-keys-after-account-recovery).
+- **Trusted proxies.** In production, a catch-all `TRUSTED_PROXIES` (`*`, `**`, `0.0.0.0/0`, `::/0` or any list covering public addresses) is reported at startup in the log, by `php artisan externa:check-trusted-proxies` and on the authentication and security settings page. Externa 1.6.0 will refuse to start with it. See [the upgrade guide](UPGRADING.md#catch-all-trusted_proxies).
+
+### Added
+
+- **`php artisan externa:review-legacy-api-keys`.** Lists the legacy API keys that account recovery keeps and records the operator's confirmation that none belongs to a shared integration.
+- **`php artisan externa:check-trusted-proxies`.** Warns about catch-all proxy trust in production without blocking the deployment.
+
+### Upgrade notes
+
+- One additive migration: a nullable `legacy_review_key_hash` column on `api_keys`, filled for the active owned keys from before 1.5.0. No configuration or dependency changes. After the upgrade, review the legacy API keys and check `TRUSTED_PROXIES`, as described in [the upgrade guide](UPGRADING.md#1522).
+
+[1.5.22]: https://github.com/qiick-io/externa-core/compare/v1.5.21...v1.5.22
+
 ## [1.5.21] - 2026-12-29
 
 ### Security

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Admin;
 
+use App\Actions\Users\SetUserPasswordByAdministratorAction;
 use App\Enums\RoleEnum;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\StoreUserRequest;
@@ -130,7 +131,7 @@ class UserController extends Controller
     /**
      * Update a user and sync optional role and group assignments.
      */
-    public function update(UpdateUserRequest $request, User $user): RedirectResponse
+    public function update(UpdateUserRequest $request, User $user, SetUserPasswordByAdministratorAction $setPassword): RedirectResponse
     {
         $data = $request->validated();
 
@@ -146,7 +147,11 @@ class UserController extends Controller
             $attributes['password'] = $data['password'];
         }
 
-        $user->update($attributes);
+        if (isset($attributes['password'])) {
+            $setPassword->execute($user, $request->user(), $attributes);
+        } else {
+            $user->update($attributes);
+        }
 
         $this->syncRolesAndGroups($user, $data);
 

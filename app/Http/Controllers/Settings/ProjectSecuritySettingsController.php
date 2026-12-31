@@ -7,6 +7,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Controllers\Settings\Concerns\LogsProjectSettingsUpdateTrait;
 use App\Http\Requests\Settings\UpdateProjectSecuritySettingsRequest;
 use App\Models\Role;
+use App\Services\Security\TrustedProxiesCheckService;
 use App\Services\Settings\ProjectSettingsService;
 use App\Services\Settings\SettingsRepositoryService;
 use Illuminate\Http\RedirectResponse;
@@ -23,6 +24,7 @@ class ProjectSecuritySettingsController extends Controller
     public function __construct(
         private readonly ProjectSettingsService $projectSettings,
         private readonly SettingsRepositoryService $settings,
+        private readonly TrustedProxiesCheckService $trustedProxies,
     ) {}
 
     /**
@@ -61,6 +63,7 @@ class ProjectSecuritySettingsController extends Controller
                 ->values()
                 ->all(),
             'passwordPolicies' => config('settings.project.password_policies', ['medium']),
+            'isTrustedProxiesCatchAll' => $this->trustedProxies->hasCatchAllInProduction(),
         ]);
     }
 
