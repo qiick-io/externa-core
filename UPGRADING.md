@@ -727,12 +727,6 @@ The direct-chat rows stay in the database through 2.0 (no destructive migration 
 release), so an export can still be taken after upgrading; a later release drops them only
 after its own notice.
 
-## 1.5.17
-
-This patch makes no schema or configuration changes. When you deploy from source, run `composer install --no-dev` first. From 1.5.16, deploy it, run `php artisan externa:upgrade --force` as usual and restart the queue workers.
-
-No operator action needed for laravel-oidc rc.13.
-
 ## 1.5.16
 
 This patch makes no schema or configuration changes. It updates two PHP packages: when you deploy from source, run `composer install --no-dev` first. From 1.5.15, deploy it, run `php artisan externa:upgrade --force` as usual and restart the queue workers.

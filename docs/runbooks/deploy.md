@@ -12,7 +12,6 @@ Upgrading to 1.6.0 goes through 1.5.11 or a later 1.5 patch: deploy it, restart 
 2. Stop serving requests: run `php artisan down`, or stop the web server and the queue workers. With Docker, stop the old app and worker containers. A new release can need its new tables from the first request ([1.6.0 does](../../UPGRADING.md#migrate-before-160-serves-requests)); step 4 ends maintenance mode.
 3. Put the new release in place (`git checkout vX.Y.Z` or the new image) and install its dependencies (`composer install --no-dev --optimize-autoloader`).
 
-
 4. Run the upgrade command: `php artisan externa:upgrade --force` (migrations, package checks, queue restart). Success is a **zero exit status** (product output varies, for example "Automated subset done"). The upgrade **clears** any on-disk config cache, runs against this release's files, then restarts the queue — it does **not** run `config:cache`.
 5. Rebuild the configuration cache in the **deploy pipeline** (not in upgrade), only when the cache build will select the same dotenv files as production boots:
     - Set `APP_ENV` in the **real process environment** (platform / host env vars — the way Laravel Cloud injects them), not only as a key inside `.env`. A value that exists only in `.env` can make `php artisan config:cache` load `.env.production` (or another `.env.{name}`) and bake the wrong database target into the cache.
