@@ -32,12 +32,17 @@ test('the evidence migration keeps the hashes and holds of sealed entries and ve
     sealedEntriesWithHold();
     $columns = ['id', 'public_id', 'chain_key', 'chain_position', 'content_hash', 'previous_hash', 'retain_until'];
     $before = DB::table('activity_log')->orderBy('id')->get($columns)->toArray();
+    $existingIds = array_column($before, 'id');
 
     expect(Artisan::call('migrate', ['--force' => true]))->toBe(0, Artisan::output());
 
-    expect(DB::table('activity_log')->orderBy('id')->get($columns)->toArray())->toEqual($before)
+    // The migration seals one `chain-evidence-initialised` entry onto the chain and leaves the others as they were.
+    expect(DB::table('activity_log')->whereIn('id', $existingIds)->orderBy('id')->get($columns)->toArray())->toEqual($before)
+        ->and(DB::table('activity_log')->whereNotIn('id', $existingIds)->pluck('event')->all())->toBe(['chain-evidence-initialised'])
         ->and(DB::table('activity_log')->whereNotNull('chain_position')->whereNull('retention_digest')->exists())->toBeFalse()
         ->and(DB::table('audit_chain_evidence')->where('kind', 'historical-gap')->exists())->toBeFalse()
+        ->and(Artisan::call('audit:verify'))->toBe(2, Artisan::output())
+        ->and(AuditHistoryFixtures::acknowledgeInitialisations())->toBe(1)
         ->and(Artisan::call('audit:verify'))->toBe(0, Artisan::output());
 });
 
@@ -55,6 +60,7 @@ test('a run after the backfill committed but before the migration was recorded c
         ->and(DB::table('activity_log')->orderBy('id')->pluck('retention_digest', 'id')->all())->toBe($digests)
         ->and(DB::table('audit_chain_evidence')->orderBy('chain_partition')->orderBy('first_position')->get()->toArray())->toEqual($evidence)
         ->and(DB::table('migrations')->where('migration', AuditHistoryFixtures::EVIDENCE_MIGRATION)->exists())->toBeTrue()
+        ->and(AuditHistoryFixtures::acknowledgeInitialisations())->toBe(1)
         ->and(Artisan::call('audit:verify'))->toBe(0, Artisan::output());
 });
 
@@ -79,5 +85,7 @@ test('a purge before the upgrade leaves a gap that awaits review and verifies on
     expect($report['breaks'])->toBe([])
         ->and($report['reviews'])->toBe([])
         ->and($report['historical_gaps'])->toBe(1)
+        ->and(Artisan::call('audit:verify'))->toBe(2, Artisan::output())
+        ->and(AuditHistoryFixtures::acknowledgeInitialisations())->toBe(1)
         ->and(Artisan::call('audit:verify'))->toBe(0, Artisan::output());
 });

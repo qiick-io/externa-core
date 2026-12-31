@@ -92,6 +92,25 @@ it('migrates, finishes and prints the review step when only historical activity 
         ->and(app()->isDownForMaintenance())->toBeFalse();
 });
 
+it('migrates, finishes and prints the review step when only a chain initialisation awaits review', function (): void {
+    // An install sealed before the evidence migration: audit:verify exits 2 until the initialisation is reviewed.
+    AuditHistoryFixtures::sealedEntriesWithoutEvidence();
+    $organisationId = Organisation::query()->firstOrFail()->id;
+
+    $this->artisan(UpgradeCommand::class, ['--force' => true, '--no-permissions' => true])
+        ->expectsOutputToContain('Running migrate --force')
+        ->expectsOutputToContain('Review step: the activity log chains were signed during this upgrade')
+        ->expectsOutputToContain("acknowledgeChainInitialisation('{$organisationId}', 1, '', App\\Models\\User::findOrFail(<your user id>));")
+        ->doesntExpectOutputToContain('does not match its exit code')
+        ->expectsOutputToContain('Bringing the application back up')
+        ->expectsOutputToContain('Automated subset done')
+        ->assertSuccessful();
+
+    expect(app()->isDownForMaintenance())->toBeFalse()
+        ->and(AuditHistoryFixtures::acknowledgeInitialisations())->toBe(1)
+        ->and(Artisan::call('audit:verify'))->toBe(0, Artisan::output());
+});
+
 it('migrates and keeps the app down when the activity log chain is broken', function (): void {
     AuditHistoryFixtures::sealedEntriesWithoutEvidence();
     DB::table('activity_log')->where('description', 'sealed entry 5')->update(['description' => 'changed after sealing']);

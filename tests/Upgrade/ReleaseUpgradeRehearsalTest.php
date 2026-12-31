@@ -44,6 +44,7 @@ use Qiick\Access\Testing\AssertsRolesSchema;
 use Qiick\Access\Testing\AssertsSpatieTeamSchema;
 use Qiick\Access\Testing\PerimeterConformanceService;
 use Qiick\Oidc\Testing\FakeIdentityProvider;
+use Tests\Support\AuditHistoryFixtures;
 use Tests\Support\ReleaseSchema;
 use Tests\Support\ReleaseUpgradeFixtures;
 
@@ -272,8 +273,9 @@ test('upgrading v1.5.12 keeps every activity log entry and adopts the audit sche
     useSharedLockStore();
     expect(Artisan::call('audit:check'))->toBe(0, Artisan::output());
     $this->travel(10)->minutes();
+    // The first seal signs entries older than 65 minutes, so its start record awaits a review.
     expect(Artisan::call('audit:seal'))->toBe(0, Artisan::output())
-        ->and(Artisan::call('audit:verify'))->toBe(0, Artisan::output());
+        ->and(Artisan::call('audit:verify'))->toBe(2, Artisan::output());
 
     $entries = DB::table('activity_log')->get();
     expect($entries->whereNull('content_hash'))->toBeEmpty()
@@ -281,7 +283,9 @@ test('upgrading v1.5.12 keeps every activity log entry and adopts the audit sche
         ->and($entries->pluck('chain_key')->unique()->all())->toBe([Organisation::DEFAULT_ID])
         ->and($entries->whereNotNull('causer_id')->every(fn (stdClass $entry): bool => $entry->causer_ref === (string) $entry->causer_id))->toBeTrue()
         ->and($entries->firstWhere('description', 'previous release')->schema_version)->toEqual(0)
-        ->and($entries->firstWhere('description', 'this release')->subject_ref)->toBe(Organisation::DEFAULT_ID);
+        ->and($entries->firstWhere('description', 'this release')->subject_ref)->toBe(Organisation::DEFAULT_ID)
+        ->and(AuditHistoryFixtures::acknowledgeInitialisations())->toBe(1)
+        ->and(Artisan::call('audit:verify'))->toBe(0, Artisan::output());
 });
 
 test('upgrading v1.5.14 ends the remember-me cookies of SSO users and changes nothing else about them', function (): void {
