@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Services\Collections;
 
 use App\Models\Collection;
@@ -17,6 +19,8 @@ use Illuminate\Support\Facades\DB;
  */
 class CollectionFieldRenamerService
 {
+    private const int BATCH_SIZE = 100;
+
     public function __construct(
         private CollectionFieldGroupService $groupService,
     ) {}
@@ -57,11 +61,9 @@ class CollectionFieldRenamerService
 
     private function rewriteKeyedSnapshots(Collection $collection, string $oldName, string $newName): void
     {
-        $items = CollectionItem::withTrashed()
-            ->where('collection_id', $collection->id)
-            ->get(['id', 'draft_data']);
+        $items = CollectionItem::withTrashed()->where('collection_id', $collection->id);
 
-        foreach ($items as $item) {
+        foreach ((clone $items)->select(['id', 'draft_data'])->lazyById(self::BATCH_SIZE) as $item) {
             if (! is_array($item->draft_data) || ! array_key_exists($oldName, $item->draft_data)) {
                 continue;
             }
@@ -70,24 +72,16 @@ class CollectionFieldRenamerService
             $item->save();
         }
 
-        $itemIds = $items->pluck('id');
-        if ($itemIds->isEmpty()) {
-            return;
+        $revisions = CollectionItemRevision::query()->whereIn('item_id', $items->select('id'));
+
+        foreach ($revisions->select(['id', 'data'])->lazyById(self::BATCH_SIZE) as $revision) {
+            if (! is_array($revision->data) || ! array_key_exists($oldName, $revision->data)) {
+                continue;
+            }
+
+            $revision->data = $this->remapKey($revision->data, $oldName, $newName);
+            $revision->save();
         }
-
-        CollectionItemRevision::query()
-            ->whereIn('item_id', $itemIds)
-            ->orderBy('id')
-            ->chunkById(100, function ($revisions) use ($oldName, $newName): void {
-                foreach ($revisions as $revision) {
-                    if (! is_array($revision->data) || ! array_key_exists($oldName, $revision->data)) {
-                        continue;
-                    }
-
-                    $revision->data = $this->remapKey($revision->data, $oldName, $newName);
-                    $revision->save();
-                }
-            });
     }
 
     /**

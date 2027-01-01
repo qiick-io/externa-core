@@ -61,6 +61,25 @@ test('graphql items query respects collection permissions', function () {
         ->and($response->json('data.items.data.0.data.title'))->toBe('Hi');
 });
 
+test('graphql pages the collection catalog and caps the legacy list', function (): void {
+    $collections = Collection::factory()->count(101)->create();
+    foreach ($collections as $collection) {
+        grantPublicActions($collection, [CollectionPermissionActionEnum::Read]);
+    }
+    Collection::factory()->create();
+
+    $first = $this->postJson('/api/graphql', ['query' => '{ collections { slug } collectionsConnection { data { slug } showing total nextCursor } }'])
+        ->assertOk()->assertJsonMissingPath('errors')->assertJsonCount(100, 'data.collections')
+        ->assertJsonPath('data.collectionsConnection.showing', 100)->assertJsonPath('data.collectionsConnection.total', 101);
+
+    $this->postJson('/api/graphql', [
+        'query' => 'query ($after: String!) { collectionsConnection(after: $after) { data { slug } showing nextCursor } }',
+        'variables' => ['after' => $first->json('data.collectionsConnection.nextCursor')],
+    ])->assertOk()->assertJsonMissingPath('errors')->assertJsonPath('data.collectionsConnection.showing', 1)
+        ->assertJsonPath('data.collectionsConnection.data.0.slug', $collections->last()->slug)
+        ->assertJsonPath('data.collectionsConnection.nextCursor', null);
+});
+
 test('graphql returns the authorization message when a collection grant is missing', function (string $query, string $field) {
     config(['app.debug' => false]);
     Collection::factory()->create(['slug' => 'restricted']);

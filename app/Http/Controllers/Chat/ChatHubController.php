@@ -47,6 +47,7 @@ class ChatHubController extends Controller
         ]);
 
         $page = max((int) $request->query('page', 1), 1);
+        $totalIsLowerBound = false;
 
         if ($tab === 'private') {
             $query = $this->chats->directChatsFor($user, $archived)
@@ -64,8 +65,7 @@ class ChatHubController extends Controller
             $slice = $paginator->getCollection()->values();
             $total = $paginator->total();
         } else {
-            $query = $this->chats->itemChatsFor($request, $user)
-                ->with(['messages' => $lastMessage]);
+            $query = $this->chats->itemChatsFor($request, $user);
 
             if (! empty($validated['collection_id'])) {
                 $query->where('collection_id', (int) $validated['collection_id']);
@@ -75,11 +75,8 @@ class ChatHubController extends Controller
                 $query = $this->chats->applyHubSearch($query, $q, $user);
             }
 
-            // Item-level ACL still needs PHP filter. Over-fetch then page in memory for this set.
-            // Collection scope + search already ran in SQL (readableCollectionScope / applyHubSearch).
-            $candidates = $this->chats->filterReadableItemChats($request, $query->get());
-            $total = $candidates->count();
-            $slice = $candidates->slice(($page - 1) * $perPage, $perPage)->values();
+            ['rows' => $slice, 'total' => $total, 'totalIsLowerBound' => $totalIsLowerBound] = $this->chats->readableItemChatPage($request, $query, $page, $perPage);
+            $slice->load(['messages' => $lastMessage, 'item.fieldValues', 'item.collection.fields']);
         }
 
         $unreads = $this->unread->countsFor($slice, $user);
@@ -93,6 +90,7 @@ class ChatHubController extends Controller
             ))->all(),
             'meta' => [
                 'total' => $total,
+                'total_is_lower_bound' => $totalIsLowerBound,
                 'per_page' => $perPage,
                 'current_page' => $page,
                 'last_page' => max((int) ceil($total / $perPage), 1),

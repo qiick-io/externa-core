@@ -24,10 +24,24 @@ paths:
         get:
             tags: [Collections]
             summary: List collections the actor may read
+            description: Returns a cursor page of readable collections. Follow `links.next` until it is null.
             operationId: listCollections
             security:
                 - ApiKeyBearer: []
                 - {}
+            parameters:
+                - name: per_page
+                  in: query
+                  schema:
+                      type: integer
+                      minimum: 1
+                      maximum: 100
+                      default: 100
+                - name: cursor
+                  in: query
+                  description: Opaque cursor from the preceding response.
+                  schema:
+                      type: string
             responses:
                 '200':
                     description: Collection summaries (empty array when no read grants)
@@ -52,6 +66,13 @@ paths:
                 - {}
             parameters:
                 - $ref: '#/components/parameters/CollectionSlug'
+                - name: fields_page
+                  in: query
+                  description: Page of up to 100 data fields in `data.fields`.
+                  schema:
+                      type: integer
+                      minimum: 1
+                      default: 1
             responses:
                 '200':
                     description: Collection with fields
@@ -757,6 +778,10 @@ components:
             properties:
                 id:
                     type: integer
+                public_id:
+                    type: string
+                    format: uuid
+                    nullable: true
                 name:
                     type: string
                 slug:
@@ -787,6 +812,14 @@ components:
                           type: array
                           items:
                               $ref: '#/components/schemas/CollectionFieldSummary'
+                      fields_meta:
+                          allOf:
+                              - $ref: '#/components/schemas/PaginationMeta'
+                              - type: object
+                                required: [showing]
+                                properties:
+                                    showing:
+                                        type: integer
         NestedCollectionItemResource:
             type: object
             description: |
@@ -1225,12 +1258,54 @@ components:
                             type: string
         CollectionsListResponse:
             type: object
-            required: [data]
+            required: [data, links, meta]
             properties:
                 data:
                     type: array
                     items:
                         $ref: '#/components/schemas/CollectionSummary'
+                links:
+                    type: object
+                    required: [first, last, prev, next]
+                    properties:
+                        first:
+                            type: string
+                            nullable: true
+                        last:
+                            type: string
+                            nullable: true
+                        prev:
+                            type: string
+                            nullable: true
+                        next:
+                            type: string
+                            nullable: true
+                meta:
+                    type: object
+                    required:
+                        [
+                            path,
+                            per_page,
+                            next_cursor,
+                            prev_cursor,
+                            showing,
+                            total,
+                        ]
+                    properties:
+                        path:
+                            type: string
+                        per_page:
+                            type: integer
+                        next_cursor:
+                            type: string
+                            nullable: true
+                        prev_cursor:
+                            type: string
+                            nullable: true
+                        showing:
+                            type: integer
+                        total:
+                            type: integer
         CollectionShowResponse:
             type: object
             required: [data]

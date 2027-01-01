@@ -66,9 +66,9 @@ class FileStorageService
         (clone $versions)->update(['updated_at' => now()]);
 
         // Rows without a file only remember bytes to remove, which can be the rest of a failed write.
-        foreach ($versions->whereNotNull('file_id')->distinct()->pluck('storage_path') as $storagePath) {
-            if (Storage::disk($disk)->exists($storagePath)) {
-                return $storagePath;
+        foreach ($versions->whereNotNull('file_id')->select('storage_path')->distinct()->lazyById(100, 'storage_path') as $version) {
+            if (Storage::disk($disk)->exists($version->storage_path)) {
+                return $version->storage_path;
             }
         }
 
@@ -117,7 +117,23 @@ class FileStorageService
 
         $this->remember($bytes, $old->mime_type, $old->size ?? 0);
 
-        DB::afterCommit(fn () => rescue(fn () => $this->removeUnused($bytes, $old->mime_type)));
+        $this->removeUnusedAfterCommit($bytes, $old->mime_type);
+    }
+
+    /** The foreign key detaches the version on deletion, so the existing row records the bytes for retry. */
+    public function releaseVersionOnFileDeletion(FileVersion $version): void
+    {
+        $this->removeUnusedAfterCommit([
+            'hash' => $version->hash,
+            'disk' => $version->disk,
+            'storage_path' => $version->storage_path,
+        ], $version->mime_type);
+    }
+
+    /** @param array{hash: string|null, disk: string, storage_path: string} $bytes */
+    private function removeUnusedAfterCommit(array $bytes, ?string $mimeType): void
+    {
+        DB::afterCommit(fn () => rescue(fn () => $this->removeUnused($bytes, $mimeType)));
     }
 
     /**
@@ -159,13 +175,15 @@ class FileStorageService
             (clone $versions)->update(['updated_at' => now()]);
 
             $currentVersionIds = File::query()->withTrashed()->without('currentVersion')
-                ->whereIn('current_version_id', (clone $versions)->select('id'))
-                ->pluck('current_version_id');
-            $isUsed = $currentVersionIds->isNotEmpty()
+                ->whereIn('current_version_id', (clone $versions)->select('id'));
+            $isUsed = $currentVersionIds->exists()
                 || (clone $versions)->whereNotNull('file_id')->exists()
                 || File::query()->withTrashed()->where($bytes)->exists();
 
-            (clone $versions)->whereNull('file_id')->whereNotIn('id', $currentVersionIds)->delete();
+            (clone $versions)->whereNull('file_id')->whereNotExists(
+                File::query()->withTrashed()->without('currentVersion')->select('id')
+                    ->whereColumn('files.current_version_id', 'file_versions.id'),
+            )->delete();
 
             if ($isUsed) {
                 return;

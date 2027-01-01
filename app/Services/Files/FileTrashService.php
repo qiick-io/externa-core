@@ -25,7 +25,7 @@ class FileTrashService
     public function softDelete(File $file): void
     {
         DB::transaction(function () use ($file) {
-            foreach ($file->children()->get() as $child) {
+            foreach ($file->children()->lazyById() as $child) {
                 $this->softDelete($child);
             }
 
@@ -43,7 +43,7 @@ class FileTrashService
         return DB::transaction(function () use ($file) {
             $file->restore();
 
-            foreach (File::query()->onlyTrashed()->where('parent_id', $file->id)->get() as $child) {
+            foreach ($file->children()->onlyTrashed()->lazyById() as $child) {
                 $this->restore($child);
             }
 
@@ -60,7 +60,7 @@ class FileTrashService
     public function forceDelete(File $file): void
     {
         DB::transaction(function () use ($file) {
-            foreach (File::query()->withTrashed()->where('parent_id', $file->id)->get() as $child) {
+            foreach ($file->children()->withTrashed()->lazyById() as $child) {
                 $this->forceDelete($child);
             }
 
@@ -107,12 +107,16 @@ class FileTrashService
     {
         // The caller's row may name bytes the file no longer uses.
         $file = File::query()->withTrashed()->lockForUpdate()->findOrFail($file->id);
-        $versions = FileVersion::query()->where('file_id', $file->id)->get();
-        $file->forceDelete();
+        $storage = app(FileStorageService::class);
 
-        foreach ([$file, ...$versions] as $old) {
-            app(FileStorageService::class)->releaseBytes($old);
+        // Deleting the file detaches its versions. Register their cleanup first so the
+        // query remains scoped to this file. Storage is removed only after commit.
+        foreach (FileVersion::query()->where('file_id', $file->id)->lazyById() as $version) {
+            $storage->releaseVersionOnFileDeletion($version);
         }
+
+        $file->forceDelete();
+        $storage->releaseBytes($file);
 
         DB::afterCommit(fn () => app(OutboundWebhookDispatcherService::class)->dispatchFile('file.deleted', $file));
     }

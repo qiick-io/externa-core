@@ -42,6 +42,11 @@ export type ListFilesParams = {
   perPage?: number;
 };
 
+export type ListCollectionsParams = {
+  perPage?: number;
+  cursor?: string;
+};
+
 type ListItemsQuery = NonNullable<operations['listItems']['parameters']['query']>;
 
 /**
@@ -59,12 +64,18 @@ export class ExternaClient {
     this.#fetch = options.fetch ?? globalThis.fetch.bind(globalThis);
   }
 
-  listCollections(): Promise<CollectionsListResponse> {
-    return this.#request('GET', '/collections');
+  listCollections(params: ListCollectionsParams = {}): Promise<CollectionsListResponse> {
+    const query = new URLSearchParams();
+    if (params.perPage !== undefined) query.set('per_page', String(params.perPage));
+    if (params.cursor !== undefined) query.set('cursor', params.cursor);
+
+    const search = query.toString();
+    return this.#request('GET', `/collections${search ? `?${search}` : ''}`);
   }
 
-  getCollection(slug: string): Promise<{ data: CollectionResource }> {
-    return this.#request('GET', `/collections/${encodeURIComponent(slug)}`);
+  getCollection(slug: string, fieldsPage?: number): Promise<{ data: CollectionResource }> {
+    const search = fieldsPage === undefined ? '' : `?fields_page=${encodeURIComponent(String(fieldsPage))}`;
+    return this.#request('GET', `/collections/${encodeURIComponent(slug)}${search}`);
   }
 
   listItems(slug: string, params: ListItemsParams = {}): Promise<ItemsListResponse> {

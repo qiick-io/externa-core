@@ -1,8 +1,13 @@
 <?php
 
+declare(strict_types=1);
+
 use App\Enums\CollectionPermissionActionEnum;
+use App\Enums\FieldTypeEnum;
 use App\Enums\PermissionEnum;
 use App\Enums\RoleEnum;
+use App\Models\Collection;
+use App\Models\CollectionField;
 use App\Models\CollectionItem;
 use App\Models\User;
 use Database\Seeders\PermissionSeeder;
@@ -30,6 +35,52 @@ it('allows anonymous read when public role has read grant', function (): void {
     $this->getJson('/api/v1/collections/posts')
         ->assertOk()
         ->assertJsonPath('data.slug', 'posts');
+});
+
+it('pages readable collections across tied sort keys without counting hidden rows', function (): void {
+    $allowed = Collection::factory()->create(['name' => 'Reports', 'slug' => 'reports-a']);
+    $hidden = Collection::factory()->create(['name' => 'Reports', 'slug' => 'reports-b']);
+    $second = Collection::factory()->create(['name' => 'Reports', 'slug' => 'reports-c']);
+    $hidden->updateQuietly(['sort_order' => $allowed->sort_order]);
+    $second->updateQuietly(['sort_order' => $allowed->sort_order]);
+    grantPublicActions($allowed, [CollectionPermissionActionEnum::Read]);
+    grantPublicActions($second, [CollectionPermissionActionEnum::Read]);
+
+    $first = $this->getJson('/api/v1/collections?per_page=1')->assertOk()
+        ->assertJsonCount(1, 'data')->assertJsonPath('data.0.public_id', $allowed->public_id)
+        ->assertJsonPath('meta.showing', 1)->assertJsonPath('meta.total', 2);
+    expect(implode(', ', $first->headers->all('Link')))->toContain('rel="next"', 'rel="deprecation"');
+
+    $next = $this->getJson($first->json('links.next'))->assertOk()
+        ->assertJsonPath('data.0.slug', 'reports-c')->assertJsonPath('links.next', null);
+    $this->getJson($next->json('links.prev'))->assertOk()->assertJsonPath('data.0.slug', 'reports-a');
+    $this->getJson('/api/v1/collections?cursor=invalid')->assertUnprocessable();
+    $this->getJson('/api/v1/collections?per_page=101')->assertUnprocessable();
+});
+
+it('bounds schema fields and excludes layout fields from the total', function (): void {
+    $collection = Collection::factory()->create();
+    grantPublicActions($collection, [CollectionPermissionActionEnum::Read]);
+    CollectionField::factory()->count(101)->create(['collection_id' => $collection->id, 'type' => FieldTypeEnum::String]);
+    CollectionField::factory()->create(['collection_id' => $collection->id, 'type' => FieldTypeEnum::GroupRaw]);
+
+    $this->getJson('/api/v1/collections/'.$collection->slug)
+        ->assertOk()->assertJsonCount(100, 'data.fields')->assertJsonPath('data.fields_meta.total', 101);
+    $this->getJson('/api/v1/collections/'.$collection->slug.'?fields_page=2')
+        ->assertOk()->assertJsonCount(1, 'data.fields')->assertJsonPath('data.fields_meta.current_page', 2);
+});
+
+it('counts only the exact slugs allowed by the key before paging', function (): void {
+    $forbidden = Collection::factory()->create(['slug' => 'reports']);
+    $allowed = Collection::factory()->create(['slug' => 'events']);
+    $auth = makeApiKeyForRole();
+    $auth['key']->update(['collection_slugs' => ['réports', ' EVENTS ']]);
+    grantRoleActions($auth['role'], $forbidden, [CollectionPermissionActionEnum::Read]);
+    grantRoleActions($auth['role'], $allowed, [CollectionPermissionActionEnum::Read]);
+
+    $this->getJson('/api/v1/collections?per_page=1', ['Authorization' => 'Bearer '.$auth['plain']])
+        ->assertOk()->assertJsonCount(1, 'data')
+        ->assertJsonPath('data.0.slug', 'events')->assertJsonPath('meta.total', 1);
 });
 
 it('rejects create without public create grant', function (): void {

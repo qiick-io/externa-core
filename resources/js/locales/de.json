@@ -1991,6 +1991,7 @@
         "editCollection": "Sammlung bearbeiten"
     },
     "ai": {
+        "shownMessages": "{{shown}} von {{total}} Nachrichten werden angezeigt",
         "drawer": {
             "title": "Nützliche Aktionen",
             "description": "Wähle eine Vorlage: Der Text wird in den Chat eingefügt, ohne zu senden.",
@@ -2616,6 +2617,7 @@
         "offline": "Realtime offline"
     },
     "chatHub": {
+        "shownItemsAtLeast": "{{shown}} von mindestens {{total}} Einträgen werden angezeigt",
         "title": "Chat",
         "deprecationNotice": "Direkt- und Gruppenchats sind veraltet und werden in Externa 2.0 entfernt. Kommentare zu Einträgen und der KI-Assistent bleiben. Ihre Administration kann bestehende Chats exportieren.",
         "collection": "Collection",

@@ -167,7 +167,7 @@ class FieldValueUniqueRule implements ValidationRule
         }
 
         // MySQL/MariaDB JSON key order + CAST(? AS JSON) dialect differ — compare decoded values in PHP.
-        $exists = $query->get()->contains(
+        $exists = $query->select(['id', 'value'])->lazyById()->contains(
             static fn (CollectionItemValue $row): bool => $row->value === $value
         );
 

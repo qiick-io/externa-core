@@ -20,7 +20,6 @@ use App\Services\Collections\CollectionItemValuesAssemblerService;
 use App\Services\Collections\CollectionPacks\CollectionPackRegistryService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -65,25 +64,10 @@ class ContentCollectionController extends Controller
                 });
             })
             ->orderBy($sort, $direction)
-            ->tap(new StablePaginationScope($direction))
-            ->get()
-            ->filter(fn (Collection $collection): bool => $this->permissionEnforcer->isCollectionReadable(
-                $request,
-                $collection,
-            ))
-            ->values();
+            ->tap(new StablePaginationScope($direction));
+        $this->permissionEnforcer->constrainReadableCollections($request, $collections);
 
-        // ponytail: readability is resolved per collection in PHP, so page in memory;
-        // fine for collection counts (tens–hundreds), move to SQL if that ever grows.
-        $perPage = $this->validatedListPerPage($request);
-        $paginator = new LengthAwarePaginator(
-            $collections->forPage(LengthAwarePaginator::resolveCurrentPage(), $perPage)->values(),
-            $collections->count(),
-            $perPage,
-            LengthAwarePaginator::resolveCurrentPage(),
-            ['path' => $request->url(), 'query' => $request->query()],
-        );
-        $paginatorPayload = $paginator->toArray();
+        $paginatorPayload = $collections->paginate($this->validatedListPerPage($request))->withQueryString()->toArray();
 
         return Inertia::render('collections/collections/index', [
             'collections' => $paginatorPayload['data'],

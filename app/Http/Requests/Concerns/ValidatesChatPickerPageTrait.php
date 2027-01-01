@@ -9,7 +9,7 @@ use App\Services\Validation\StringLimitsService;
 
 /**
  * Search and paging rules shared by the chat hub pickers (people directory
- * and item picker), which page their merged rows in memory.
+ * and item picker).
  */
 trait ValidatesChatPickerPageTrait
 {

@@ -91,14 +91,19 @@ final readonly class EraseUserContentAction
      */
     private function deleteNotificationsCausedBy(int $userId, string $userPublicId, array $apiKeyIds): void
     {
-        $messageIds = CollectionItemChatMessage::withTrashed()->where('user_id', $userId)->pluck('id')->flip();
-
         DB::table('notifications')
             ->whereIn('type', [ItemChatNotification::class, ItemApprovalNotification::class, ApiKeyExpiringNotification::class])
             ->select(['id', 'type', 'data'])
-            ->chunkById(500, function (Collection $notifications) use ($messageIds, $userPublicId, $apiKeyIds): void {
-                $causedByPerson = $notifications->filter(function (stdClass $notification) use ($messageIds, $userPublicId, $apiKeyIds): bool {
-                    $data = json_decode((string) $notification->data, true);
+            ->chunkById(500, function (Collection $notifications) use ($userId, $userPublicId, $apiKeyIds): void {
+                $payloads = $notifications->mapWithKeys(fn (stdClass $notification): array => [
+                    $notification->id => json_decode((string) $notification->data, true),
+                ]);
+                $referencedMessages = $notifications->where('type', ItemChatNotification::class)
+                    ->map(fn (stdClass $notification): int => (int) ($payloads[$notification->id]['message_id'] ?? 0));
+                $messageIds = CollectionItemChatMessage::withTrashed()->where('user_id', $userId)
+                    ->whereIntegerInRaw('id', $referencedMessages)->pluck('id')->flip();
+                $causedByPerson = $notifications->filter(function (stdClass $notification) use ($payloads, $messageIds, $userPublicId, $apiKeyIds): bool {
+                    $data = $payloads[$notification->id];
 
                     if ($notification->type === ItemChatNotification::class) {
                         return $messageIds->has($data['message_id'] ?? 0);

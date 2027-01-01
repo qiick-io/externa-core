@@ -6,6 +6,7 @@ import { AiChatMessages } from '@/components/ai/ai-chat-messages';
 import { AiComposer } from '@/components/ai/ai-composer';
 import { AiDailyUsage } from '@/components/ai/ai-daily-usage';
 import { AiImportJobMarker } from '@/components/ai/ai-run-status';
+import type { useAiMessageHistory } from '@/components/ai/hub/use-ai-message-history';
 import { ChatMessageScroller } from '@/components/chat/chat-message-scroller';
 import { Button } from '@/components/ui/button';
 import {
@@ -23,6 +24,7 @@ import type { AiImportJobStatus } from '@/lib/ai-chat';
 
 type AiConversationThreadProps = {
     chat: ReturnType<typeof useAiChat>;
+    history: ReturnType<typeof useAiMessageHistory>;
     title: string | null;
     importJobStatus: AiImportJobStatus | null;
     /** Hidden upload input, also opened by the context attach dialog. */
@@ -41,6 +43,7 @@ type AiConversationThreadProps = {
  */
 export function AiConversationThread({
     chat,
+    history,
     title,
     importJobStatus,
     fileInputRef,
@@ -100,6 +103,27 @@ export function AiConversationThread({
                     // AiChatMessages announces finished answers itself.
                     contentProps={{ 'aria-live': 'off' }}
                 >
+                    {history.meta?.older_cursor ? (
+                        <div className="flex flex-wrap items-center justify-center gap-2">
+                            <span className="text-sm text-muted-foreground">
+                                {t('ai.shownMessages', {
+                                    shown: Math.min(
+                                        chat.messages.length,
+                                        history.meta.total,
+                                    ),
+                                    total: history.meta.total,
+                                })}
+                            </span>
+                            <Button
+                                type="button"
+                                variant="outline"
+                                disabled={history.isLoading}
+                                onClick={() => void history.loadOlder()}
+                            >
+                                {t('collections.itemChat.loadOlder')}
+                            </Button>
+                        </div>
+                    ) : null}
                     <AiChatMessages
                         messages={chat.messages}
                         isStreaming={chat.isStreaming}

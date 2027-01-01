@@ -8,6 +8,7 @@ use App\Mcp\Adapters\RegistryMcpToolAdapter;
 use App\Mcp\Resources\CollectionItem;
 use App\Mcp\Resources\CollectionSchema;
 use App\Mcp\Resources\CollectionsIndex;
+use App\Mcp\Resources\CollectionsPage;
 use App\Mcp\Resources\FileMetadata;
 use App\Mcp\Tools\CreateCollection;
 use App\Mcp\Tools\CreateField;
@@ -78,6 +79,7 @@ MARKDOWN;
     /** @var array<int, class-string<Server\Resource>> */
     protected array $resources = [
         CollectionsIndex::class,
+        CollectionsPage::class,
         CollectionSchema::class,
         CollectionItem::class,
         FileMetadata::class,

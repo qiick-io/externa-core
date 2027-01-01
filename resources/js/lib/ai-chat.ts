@@ -1,9 +1,11 @@
+import type { AiChatMessage } from '@/hooks/use-ai-chat';
 import { formRequestHeaders, jsonRequestHeaders } from '@/lib/csrf';
 import { assertOk, parseError } from '@/lib/http';
 import i18n from '@/lib/i18n';
 import { identityFetch } from '@/lib/identity-confirmation';
 import { normalizePaginated } from '@/lib/pagination';
 import type { LaravelPaginated } from '@/lib/pagination';
+import { show as showAiConversation } from '@/routes/ai/conversations';
 import type { Paginated } from '@/types/admin';
 
 /** Summary row for an AI conversation in list views. */
@@ -14,6 +16,31 @@ export type AiConversationSummary = {
     created_at?: string | null;
     updated_at?: string | null;
 };
+
+/** Count and continuation for a window of saved conversation messages. */
+export type AiMessagesMeta = {
+    showing: number;
+    total: number;
+    older_cursor: string | null;
+};
+
+/** Read the older window without a full Inertia reload. */
+export async function fetchOlderAiMessages(
+    conversationId: string,
+    before: string,
+    signal: AbortSignal,
+): Promise<{ messages: AiChatMessage[]; messages_meta: AiMessagesMeta }> {
+    const url = showAiConversation.url(conversationId, { query: { before } });
+    const response = await fetch(url, {
+        headers: { Accept: 'application/json' },
+        credentials: 'same-origin',
+        signal,
+    });
+
+    await assertOk(response, i18n.t('ai.errors.loadConversations'));
+
+    return response.json();
+}
 
 /** Uploaded attachment metadata returned after a successful chat upload. */
 export type AiChatAttachment = {

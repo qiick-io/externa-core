@@ -11,7 +11,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List collections the actor may read */
+        /**
+         * List collections the actor may read
+         * @description Returns a cursor page of readable collections. Follow `links.next` until it is null.
+         */
         get: operations["listCollections"];
         put?: never;
         post?: never;
@@ -210,6 +213,8 @@ export interface components {
         };
         CollectionSummary: {
             id: number;
+            /** Format: uuid */
+            public_id?: string | null;
             name: string;
             slug: string;
             is_singleton: boolean;
@@ -224,6 +229,9 @@ export interface components {
         };
         CollectionResource: components["schemas"]["CollectionSummary"] & {
             fields: components["schemas"]["CollectionFieldSummary"][];
+            fields_meta?: components["schemas"]["PaginationMeta"] & {
+                showing: number;
+            };
         };
         /**
          * @description Depth-1 hydrated related item (`?include=<relationField>`). Nested relations are not
@@ -430,6 +438,20 @@ export interface components {
         };
         CollectionsListResponse: {
             data: components["schemas"]["CollectionSummary"][];
+            links: {
+                first: string | null;
+                last: string | null;
+                prev: string | null;
+                next: string | null;
+            };
+            meta: {
+                path: string;
+                per_page: number;
+                next_cursor: string | null;
+                prev_cursor: string | null;
+                showing: number;
+                total: number;
+            };
         };
         CollectionShowResponse: {
             data: components["schemas"]["CollectionResource"];
@@ -526,7 +548,11 @@ export type $defs = Record<string, never>;
 export interface operations {
     listCollections: {
         parameters: {
-            query?: never;
+            query?: {
+                per_page?: number;
+                /** @description Opaque cursor from the preceding response. */
+                cursor?: string;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -549,7 +575,10 @@ export interface operations {
     };
     getCollection: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Page of up to 100 data fields in `data.fields`. */
+                fields_page?: number;
+            };
             header?: never;
             path: {
                 slug: components["parameters"]["CollectionSlug"];

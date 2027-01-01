@@ -17,7 +17,6 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Str;
 use Laravel\Ai\Models\Conversation;
-use Laravel\Ai\Models\ConversationMessage;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -63,19 +62,13 @@ class AiConversationController extends Controller
     {
         $owned = $this->ownedConversation($conversation, 'view');
 
-        $messages = ConversationMessage::query()
-            ->where('conversation_id', $owned->id)
-            ->orderBy('created_at')
-            ->orderBy('id')
-            ->get(['id', 'role', 'content', 'attachments', 'steps', 'usage', 'meta', 'status', 'created_at']);
-
-        $lastMessageId = $messages->last()?->id;
+        $validated = $request->validate(['before' => ['sometimes', 'uuid']]);
+        $page = $this->messagePresenter->page($owned, $validated['before'] ?? null);
 
         return response()->json([
             'conversation' => $owned->only(['id', 'title', 'pinned_at', 'created_at', 'updated_at']),
-            'messages' => $messages->map(
-                fn (ConversationMessage $message): array => $this->messagePresenter->present($message, $message->id === $lastMessageId),
-            ),
+            'messages' => $page['messages'],
+            'messages_meta' => $page['meta'],
         ]);
     }
 

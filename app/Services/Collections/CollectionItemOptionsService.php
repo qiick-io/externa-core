@@ -131,6 +131,26 @@ class CollectionItemOptionsService
         int $perPage = 20,
         ?Request $readableBy = null,
     ): LengthAwarePaginator {
+        $paginator = $this->optionQuery($relatedCollection, $filter, $search, $readableBy)->paginate($perPage);
+
+        return $paginator->through(fn (CollectionItem $item): array => [
+            'id' => $item->id,
+            'label' => $this->resolveLabel($item, $displayField, $displayTemplate, $readableBy, $relatedCollection),
+        ]);
+    }
+
+    /**
+     * Prepare the same permission-scoped search for single-collection and combined pickers.
+     *
+     * @param  array<string, scalar|null>  $filter
+     * @return Builder<CollectionItem>
+     */
+    public function optionQuery(
+        Collection $relatedCollection,
+        array $filter,
+        ?string $search,
+        ?Request $readableBy,
+    ): Builder {
         // The label needs the item's values; without eager loading each row runs three queries.
         $query = CollectionItem::query()
             ->with(['collection.fields', 'fieldValues'])
@@ -162,15 +182,7 @@ class CollectionItemOptionsService
             });
         }
 
-        /** @var \Illuminate\Pagination\LengthAwarePaginator<int, CollectionItem> $paginator */
-        $paginator = $query->paginate($perPage);
-
-        return $paginator->through(function (CollectionItem $item) use ($displayField, $displayTemplate, $readableBy, $relatedCollection): array {
-            return [
-                'id' => $item->id,
-                'label' => $this->resolveLabel($item, $displayField, $displayTemplate, $readableBy, $relatedCollection),
-            ];
-        });
+        return $query;
     }
 
     /**

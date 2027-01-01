@@ -4,13 +4,10 @@ declare(strict_types=1);
 
 namespace App\GraphQL\Queries;
 
-use App\Data\Api\ApiAccessData;
-use App\Enums\CollectionPermissionActionEnum;
 use App\Models\Collection;
-use App\Services\Api\CollectionPermissionGuardService;
-use App\Services\Authorization\CollectionReadPerimeterService;
-use Illuminate\Support\Facades\Gate;
+use App\Services\Collections\CollectionCatalogService;
 
+/** Preserve the legacy list while allowing the entire readable catalog to be paged. */
 final class CollectionsQuery
 {
     /**
@@ -19,28 +16,31 @@ final class CollectionsQuery
      */
     public function __invoke(mixed $_, array $args): array
     {
-        $query = Collection::query()->active()->ordered();
-        $perimeter = app(CollectionReadPerimeterService::class);
+        return $this->connection(null, [])['data'];
+    }
 
-        if ($perimeter->isEnabled()) {
-            $perimeter->constrainCollections($query);
-        }
+    /**
+     * @param  array{first?: int|null, after?: string|null}  $args
+     * @return array{data: list<array<string, mixed>>, showing: int, total: int, nextCursor: string|null}
+     */
+    public function connection(mixed $_, array $args): array
+    {
+        ['page' => $page, 'total' => $total] = app(CollectionCatalogService::class)->read(
+            request(),
+            $args['first'] ?? CollectionCatalogService::MAX_PAGE_SIZE,
+            $args['after'] ?? null,
+        );
 
-        $access = app(ApiAccessData::class);
-        $matrix = app(CollectionPermissionGuardService::class)->matrixForRole($access->roleId());
-        $gate = Gate::forUser(request()->user());
-        $collections = $query->get(['id', 'public_id', 'organisation_id', 'name', 'slug', 'is_singleton'])
-            ->filter(fn (Collection $collection): bool => (bool) ($matrix[$collection->id][CollectionPermissionActionEnum::Read->value] ?? false))
-            ->filter(fn (Collection $collection): bool => $gate->allows('viewItems', $collection));
-
-        return $collections
-            ->map(fn (Collection $collection): array => [
+        return [
+            'data' => array_values($page->getCollection()->map(fn (Collection $collection): array => [
                 'id' => $collection->id,
                 'name' => $collection->name,
                 'slug' => $collection->slug,
-                'is_singleton' => (bool) $collection->is_singleton,
-            ])
-            ->values()
-            ->all();
+                'is_singleton' => $collection->is_singleton,
+            ])->all()),
+            'showing' => $page->count(),
+            'total' => $total,
+            'nextCursor' => $page->nextCursor()?->encode(),
+        ];
     }
 }

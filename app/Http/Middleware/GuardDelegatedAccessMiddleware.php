@@ -12,6 +12,7 @@ use App\Services\Authorization\AffectedAccessAccountsService;
 use App\Services\Authorization\DelegatedAccessMutationService;
 use App\Services\RecordIdParserService;
 use Closure;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Spatie\Permission\Models\Permission;
 use Symfony\Component\HttpFoundation\Response;
@@ -42,8 +43,8 @@ final readonly class GuardDelegatedAccessMiddleware
         return $this->mutations->execute($actor, fn () => $this->affectedAccounts($request), fn () => $next($request));
     }
 
-    /** @return list<int> */
-    private function affectedAccounts(Request $request): array
+    /** @return Builder<User>|list<int> */
+    private function affectedAccounts(Request $request): Builder|array
     {
         $user = $request->route('user');
         $group = $request->route('group');
@@ -53,10 +54,7 @@ final readonly class GuardDelegatedAccessMiddleware
 
         return match (true) {
             $user instanceof User => [$user->id],
-            $group instanceof UserGroup => [
-                ...$this->accounts->forGroups([$group->id]),
-                ...$this->ids($request, 'user_ids'),
-            ],
+            $group instanceof UserGroup => $this->accounts->forGroups([$group->id])->orWhereIntegerInRaw('id', $this->ids($request, 'user_ids')),
             $role instanceof Role => $this->accounts->forRoles([(int) $role->id]),
             $permission instanceof Permission => $this->accounts->forPermission((int) $permission->id),
             $collection instanceof Collection => $this->accounts->forCollections([$collection->id]),
@@ -65,7 +63,7 @@ final readonly class GuardDelegatedAccessMiddleware
             $request->routeIs('collections.bulk') && $request->input('action') === 'force_delete' => $this->accounts->forCollections($this->ids($request, 'ids')),
             $request->routeIs('groups.store') => $this->ids($request, 'user_ids'),
             $request->routeIs('users.store') => $this->userByEmail($request),
-            $request->routeIs('permissions.sync') => array_values(User::withTrashed()->pluck('id')->all()),
+            $request->routeIs('permissions.sync') => User::withTrashed(),
             default => [],
         };
     }

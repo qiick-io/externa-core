@@ -4,8 +4,11 @@ declare(strict_types=1);
 
 namespace App\Services\Users;
 
+use App\Database\TemporaryTableService;
 use App\Exceptions\UserEmailCaseDuplicatesException;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Database\QueryException;
+use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 use RuntimeException;
 
@@ -20,6 +23,12 @@ use RuntimeException;
  */
 final class UserEmailNormalisationService
 {
+    private const int DIAGNOSTIC_LIMIT = 100;
+
+    private const int BATCH_SIZE = 250;
+
+    public function __construct(private readonly TemporaryTableService $temporaryTables) {}
+
     /**
      * Collations under which `users.email` compares case-sensitively on MySQL and MariaDB.
      */
@@ -83,41 +92,44 @@ final class UserEmailNormalisationService
      */
     public function caseDuplicateAccountGroups(): array
     {
-        // shortcut: holds one entry per user in memory, fine for the users table of a
-        // self-hosted install (tens of thousands of rows); page through it beyond that.
-        $accountsById = [];
-        $userIdsByCanonicalEmail = [];
+        return $this->temporaryTables->run(function (Blueprint $table): void {
+            $table->unsignedBigInteger('id')->primary();
+            // Hex keeps PHP's byte equality independent of the database collation.
+            $table->string('email_key', 2040);
+        }, function (string $table): array {
+            DB::table('users')->select(['id', 'email'])->lockForUpdate()
+                ->chunkById(self::BATCH_SIZE, function ($users) use ($table): void {
+                    DB::table($table)->insert($users->map(static fn (\stdClass $row): array => [
+                        'id' => $row->id,
+                        'email_key' => bin2hex(self::canonicalEmail((string) $row->email)),
+                    ])->all());
+                });
 
-        foreach (DB::table('users')->select(['id', 'public_id', 'email'])->lockForUpdate()->orderBy('id')->get() as $userRow) {
-            $accountsById[(int) $userRow->id] = [
-                'id' => (int) $userRow->id,
-                'public_id' => $userRow->public_id === null ? null : (string) $userRow->public_id,
-            ];
-            $userIdsByCanonicalEmail[self::canonicalEmail((string) $userRow->email)][] = (int) $userRow->id;
-        }
+            $duplicateKeys = DB::table($table)->useWritePdo()->select('email_key')->groupBy('email_key')
+                ->havingRaw('COUNT(*) > 1')->orderBy('email_key')->limit(self::DIAGNOSTIC_LIMIT)->pluck('email_key');
+            $groups = [];
 
-        $userIdGroups = array_filter($userIdsByCanonicalEmail, static fn (array $userIds): bool => count($userIds) > 1);
+            foreach ($duplicateKeys as $key) {
+                $this->recordDuplicateGroup($groups, DB::table('users')->useWritePdo()->whereIn('id', DB::table($table)
+                    ->where('email_key', $key)->select('id')));
+            }
 
-        foreach ($this->databaseCollidingEmailKeys() as $collidingEmailKey) {
-            $userIdGroups[] = DB::table('users')
-                ->whereRaw('LOWER(TRIM(email)) = ?', [$collidingEmailKey])
-                ->orderBy('id')
-                ->pluck('id')
-                ->map(static fn (mixed $userId): int => (int) $userId)
-                ->all();
-        }
+            foreach ($this->databaseCollidingEmailKeys() as $key) {
+                $this->recordDuplicateGroup($groups, DB::table('users')->useWritePdo()->whereRaw('LOWER(TRIM(email)) = ?', [$key]));
+            }
 
-        $uniqueUserIdGroups = [];
+            return array_slice(array_values($groups), 0, self::DIAGNOSTIC_LIMIT);
+        });
+    }
 
-        foreach ($userIdGroups as $userIds) {
-            sort($userIds);
-            $uniqueUserIdGroups[implode(',', $userIds)] = $userIds;
-        }
-
-        return array_values(array_map(
-            static fn (array $userIds): array => array_map(static fn (int $userId): array => $accountsById[$userId], $userIds),
-            $uniqueUserIdGroups,
-        ));
+    /** @param array<string, list<array{id: int, public_id: string|null}>> $groups */
+    private function recordDuplicateGroup(array &$groups, Builder $accounts): void
+    {
+        $rows = $accounts->orderBy('id')->limit(self::DIAGNOSTIC_LIMIT)->get(['id', 'public_id']);
+        $groups[$rows->pluck('id')->implode(',')] = array_values($rows->map(static fn (\stdClass $row): array => [
+            'id' => (int) $row->id,
+            'public_id' => $row->public_id === null ? null : (string) $row->public_id,
+        ])->all());
     }
 
     /**
@@ -131,7 +143,7 @@ final class UserEmailNormalisationService
     {
         $writtenCount = 0;
 
-        foreach (DB::table('users')->select(['id', 'email'])->orderBy('id')->get() as $userRow) {
+        foreach (DB::table('users')->select(['id', 'email'])->lazyById(self::BATCH_SIZE) as $userRow) {
             $storedEmail = (string) $userRow->email;
             $canonicalEmail = self::canonicalEmail($storedEmail);
 
@@ -200,9 +212,11 @@ final class UserEmailNormalisationService
     private function databaseCollidingEmailKeys(): array
     {
         return array_values(DB::table('users')
+            ->useWritePdo()
             ->selectRaw('LOWER(TRIM(email)) AS email_key')
             ->groupByRaw('LOWER(TRIM(email))')
             ->havingRaw('COUNT(*) > 1')
+            ->orderBy('email_key')->limit(self::DIAGNOSTIC_LIMIT)
             ->pluck('email_key')
             ->map(static fn (mixed $emailKey): string => (string) $emailKey)
             ->all());

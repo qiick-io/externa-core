@@ -181,12 +181,6 @@ parameters:
 			path: app/Ai/Tools/SearchSimilarCollectionItems.php
 
 		-
-			message: '#^Method App\\Console\\Commands\\GitExportSyncCommand\:\:collections\(\) should return list\<App\\Models\\Collection\> but returns array\<int, App\\Models\\Collection\>\.$#'
-			identifier: return.type
-			count: 1
-			path: app/Console/Commands/GitExportSyncCommand.php
-
-		-
 			message: '#^Parameter \#2 \$stack of method App\\Console\\Commands\\InstallCommand\:\:applyRuntimeConfig\(\) expects string, int\|string given\.$#'
 			identifier: argument.type
 			count: 1
@@ -203,12 +197,6 @@ parameters:
 			identifier: return.unusedType
 			count: 1
 			path: app/GraphQL/Queries/CollectionQuery.php
-
-		-
-			message: '#^Method App\\GraphQL\\Queries\\CollectionsQuery\:\:__invoke\(\) should return list\<array\<string, mixed\>\> but returns array\<int, array\{id\: int, name\: string, slug\: string, is_singleton\: bool\}\>\.$#'
-			identifier: return.type
-			count: 1
-			path: app/GraphQL/Queries/CollectionsQuery.php
 
 		-
 			message: '#^Method App\\GraphQL\\Queries\\ItemsQuery\:\:__invoke\(\) should return array\{data\: list\<array\<string, mixed\>\>, meta\: array\<string, int\>\} but returns array\{data\: array\<int, array\<string, mixed\>\>, meta\: array\{current_page\: int, last_page\: int, per_page\: int, total\: int\}\}\.$#'
@@ -533,12 +521,6 @@ parameters:
 			identifier: return.type
 			count: 1
 			path: app/Services/Chat/ChatUnreadService.php
-
-		-
-			message: '#^Parameter \$items of class App\\Data\\Collections\\FieldConvertResultData constructor expects list\<array\{item_id\: int, status\: ''failed''\|''ok''\|''skipped''\|''unchanged'', reason\: string\|null, has_draft\: bool, published_before\: mixed, published_after\: mixed, draft_before\: mixed, draft_after\: mixed\}\>, list\<array\{item_id\: int, status\: string, reason\: string\|null, has_draft\: bool, published_before\: mixed, published_after\: mixed, draft_before\: mixed, draft_after\: mixed\}\> given\.$#'
-			identifier: argument.type
-			count: 2
-			path: app/Services/Collections/CollectionFieldConvertService.php
 
 		-
 			message: '#^Method App\\Services\\Collections\\CollectionFormLayoutNormalizerService\:\:resolveRenderGroups\(\) should return list\<array\{section\: array\<string, mixed\>\|null, field_ids\: list\<int\>\}\> but returns array\{array\{section\: null, field_ids\: array\<int, int\>\}\}\.$#'

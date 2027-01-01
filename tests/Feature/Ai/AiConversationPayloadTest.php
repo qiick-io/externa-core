@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 use App\Ai\Agents\AppAssistant;
 use App\Enums\PermissionEnum;
 use App\Models\User;
@@ -12,6 +14,38 @@ use Laravel\Ai\Models\ConversationMessage;
 beforeEach(function () {
     $this->seed(PermissionSeeder::class);
     $this->withoutVite();
+});
+
+test('both conversation surfaces return the newest window and a UUID for older messages', function (): void {
+    [$user, $conversationId] = conversationWithRichTurn();
+    $ids = [];
+    for ($index = 0; $index < 50; $index++) {
+        $ids[] = ConversationMessage::query()->create([
+            'id' => (string) Str::uuid7(),
+            'conversation_id' => $conversationId,
+            'participant_type' => $user->getMorphClass(),
+            'participant_id' => $user->id,
+            'agent' => AppAssistant::class,
+            'role' => 'user',
+            'content' => 'Earlier message '.$index,
+            'attachments' => [],
+            'steps' => [],
+            'usage' => [],
+            'meta' => [],
+            'status' => MessageStatus::Completed,
+            'created_at' => now()->subDay()->startOfDay(),
+        ])->id;
+    }
+    sort($ids);
+
+    $this->actingAs($user)->getJson(route('ai.conversations.show', $conversationId))
+        ->assertOk()->assertJsonCount(50, 'messages')->assertJsonPath('messages.0.id', $ids[2])
+        ->assertJsonPath('messages_meta.total', 52)->assertJsonPath('messages_meta.older_cursor', $ids[2]);
+    $this->get(route('ai.show', $conversationId))->assertInertia(fn (AssertableInertia $page) => $page
+        ->has('messages', 50)->where('messagesMeta.older_cursor', $ids[2]));
+    $this->getJson(route('ai.conversations.show', ['conversation' => $conversationId, 'before' => $ids[2]]))
+        ->assertOk()->assertJsonCount(2, 'messages')->assertJsonPath('messages.0.id', $ids[0])
+        ->assertJsonPath('messages.1.id', $ids[1])->assertJsonPath('messages_meta.older_cursor', null);
 });
 
 /**

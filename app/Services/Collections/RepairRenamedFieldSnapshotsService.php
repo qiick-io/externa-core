@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Services\Collections;
 
 use App\Models\Activity;
@@ -21,6 +23,10 @@ use InvalidArgumentException;
  */
 class RepairRenamedFieldSnapshotsService
 {
+    private const int BATCH_SIZE = 100;
+
+    private const int REPORT_LIMIT = 100;
+
     /**
      * @param  list<string>  $mapOptions
      * @return array{
@@ -35,62 +41,59 @@ class RepairRenamedFieldSnapshotsService
     public function run(bool $apply, array $mapOptions = []): array
     {
         $explicit = $this->parseExplicitMaps($mapOptions);
-        $activityMaps = $this->mapsFromActivityLog();
-        $mapsByCollectionId = $this->mergeMaps($activityMaps, $explicit);
+        $samples = ['remapped' => [], 'conflicts' => [], 'unmappable' => []];
+        $counts = ['remapped' => 0, 'conflicts' => 0, 'unmappable' => 0];
+        $report = function (string $kind, array $row) use (&$samples, &$counts): void {
+            $counts[$kind]++;
+            if (count($samples[$kind]) < self::REPORT_LIMIT) {
+                $samples[$kind][] = $row;
+            }
+        };
 
-        $remapped = [];
-        $conflicts = [];
-        $unmappable = [];
+        foreach (Collection::withTrashed()->lazyById(self::BATCH_SIZE) as $collection) {
+            $currentNames = [];
+            foreach (CollectionField::query()->where('collection_id', $collection->id)
+                ->select(['id', 'name', 'type'])->lazyById(self::BATCH_SIZE) as $field) {
+                if (! $field->type->isNoData()) {
+                    $currentNames[$field->name] = true;
+                }
+            }
 
-        $collections = Collection::withTrashed()
-            ->with(['fields' => fn ($q) => $q->orderBy('id')])
-            ->get()
-            ->keyBy('id');
-
-        foreach ($collections as $collection) {
-            /** @var Collection $collection */
-            $currentNames = $collection->fields
-                ->filter(fn (CollectionField $field) => ! $field->type->isNoData())
-                ->pluck('name')
-                ->all();
-            $currentNameSet = array_fill_keys($currentNames, true);
-            $collectionMaps = $mapsByCollectionId[$collection->id] ?? [];
-
-            $items = CollectionItem::withTrashed()
-                ->where('collection_id', $collection->id)
-                ->orderBy('id')
-                ->get();
+            $collectionMaps = $this->mergeMaps($this->mapsFromActivityLog((int) $collection->id), $explicit)[$collection->id] ?? [];
+            $items = CollectionItem::withTrashed()->where('collection_id', $collection->id)
+                ->select(['id', 'draft_data'])->lazyById(self::BATCH_SIZE);
 
             foreach ($items as $item) {
-                $this->processItem(
-                    $collection,
-                    $item,
-                    $currentNameSet,
-                    $collectionMaps,
-                    $apply,
-                    $remapped,
-                    $conflicts,
-                    $unmappable,
-                );
+                $process = fn () => $this->processItem($collection, $item, $currentNames, $collectionMaps, $apply, $report);
+                if ($apply) {
+                    DB::transaction($process);
+                } else {
+                    $process();
+                }
             }
         }
+
+        /** @var list<array{collection: string, item_id: int, source: string, old: string, new: string, value: mixed}> $remapped */
+        $remapped = $samples['remapped'];
+        /** @var list<array{collection: string, item_id: int, source: string, old: string, new: string}> $conflicts */
+        $conflicts = $samples['conflicts'];
+        /** @var list<array{collection: string, item_id: int, source: string, key: string}> $unmappable */
+        $unmappable = $samples['unmappable'];
 
         return [
             'remapped' => $remapped,
             'conflicts' => $conflicts,
             'unmappable' => $unmappable,
-            'remapped_count' => count($remapped),
-            'conflict_count' => count($conflicts),
-            'unmappable_count' => count($unmappable),
+            'remapped_count' => $counts['remapped'],
+            'conflict_count' => $counts['conflicts'],
+            'unmappable_count' => $counts['unmappable'],
         ];
     }
 
     /**
      * @param  array<string, true>  $currentNameSet
      * @param  array<string, string>  $collectionMaps
-     * @param  list<array{collection: string, item_id: int, source: string, old: string, new: string, value: mixed}>  $remapped
-     * @param  list<array{collection: string, item_id: int, source: string, old: string, new: string}>  $conflicts
-     * @param  list<array{collection: string, item_id: int, source: string, key: string}>  $unmappable
+     * @param  \Closure(string, array<string, mixed>): void  $report
      */
     private function processItem(
         Collection $collection,
@@ -98,115 +101,43 @@ class RepairRenamedFieldSnapshotsService
         array $currentNameSet,
         array $collectionMaps,
         bool $apply,
-        array &$remapped,
-        array &$conflicts,
-        array &$unmappable,
+        \Closure $report,
     ): void {
-        $label = (string) ($collection->slug ?: $collection->id);
-
-        $draftPlan = is_array($item->draft_data)
-            ? $this->planPayload($item->draft_data, $currentNameSet, $collectionMaps)
-            : ['payload' => null, 'remaps' => [], 'conflicts' => [], 'unmappable' => []];
-
-        $revisions = CollectionItemRevision::query()
-            ->where('item_id', $item->id)
-            ->orderBy('id')
-            ->get();
-
-        /** @var list<array{revision: CollectionItemRevision, plan: array{payload: array<string, mixed>, remaps: list<array{old: string, new: string, value: mixed}>, conflicts: list<array{old: string, new: string}>, unmappable: list<string>}}> $revisionPlans */
-        $revisionPlans = [];
-        foreach ($revisions as $revision) {
-            if (! is_array($revision->data)) {
-                continue;
+        $identity = ['collection' => (string) ($collection->slug ?: $collection->id), 'item_id' => (int) $item->id];
+        $repair = function (mixed $payload, string $source) use ($identity, $currentNameSet, $collectionMaps, $apply, $report): ?array {
+            if (! is_array($payload)) {
+                return null;
             }
-            $revisionPlans[] = [
-                'revision' => $revision,
-                'plan' => $this->planPayload($revision->data, $currentNameSet, $collectionMaps),
-            ];
-        }
 
-        foreach ($draftPlan['remaps'] as $row) {
-            $remapped[] = [
-                'collection' => $label,
-                'item_id' => (int) $item->id,
-                'source' => 'draft_data',
-                'old' => $row['old'],
-                'new' => $row['new'],
-                'value' => $row['value'],
-            ];
-        }
-        foreach ($draftPlan['conflicts'] as $row) {
-            $conflicts[] = [
-                'collection' => $label,
-                'item_id' => (int) $item->id,
-                'source' => 'draft_data',
-                'old' => $row['old'],
-                'new' => $row['new'],
-            ];
-        }
-        foreach ($draftPlan['unmappable'] as $key) {
-            $unmappable[] = [
-                'collection' => $label,
-                'item_id' => (int) $item->id,
-                'source' => 'draft_data',
-                'key' => $key,
-            ];
-        }
-
-        foreach ($revisionPlans as $entry) {
-            $revision = $entry['revision'];
-            $plan = $entry['plan'];
-            foreach ($plan['remaps'] as $row) {
-                $remapped[] = [
-                    'collection' => $label,
-                    'item_id' => (int) $item->id,
-                    'source' => 'revision:'.$revision->id,
-                    'old' => $row['old'],
-                    'new' => $row['new'],
-                    'value' => $row['value'],
-                ];
-            }
-            foreach ($plan['conflicts'] as $row) {
-                $conflicts[] = [
-                    'collection' => $label,
-                    'item_id' => (int) $item->id,
-                    'source' => 'revision:'.$revision->id,
-                    'old' => $row['old'],
-                    'new' => $row['new'],
-                ];
+            $plan = $this->planPayload($payload, $currentNameSet, $collectionMaps);
+            $location = [...$identity, 'source' => $source];
+            foreach (['remaps' => 'remapped', 'conflicts' => 'conflicts'] as $entry => $kind) {
+                foreach ($plan[$entry] as $row) {
+                    $report($kind, [...$location, ...$row]);
+                }
             }
             foreach ($plan['unmappable'] as $key) {
-                $unmappable[] = [
-                    'collection' => $label,
-                    'item_id' => (int) $item->id,
-                    'source' => 'revision:'.$revision->id,
-                    'key' => $key,
-                ];
-            }
-        }
-
-        $hasWrites = $draftPlan['remaps'] !== []
-            || array_reduce($revisionPlans, fn (bool $carry, array $entry): bool => $carry || $entry['plan']['remaps'] !== [], false);
-
-        if (! $apply || ! $hasWrites) {
-            return;
-        }
-
-        DB::transaction(function () use ($item, $draftPlan, $revisionPlans): void {
-            if ($draftPlan['remaps'] !== [] && is_array($draftPlan['payload'])) {
-                $item->draft_data = $draftPlan['payload'];
-                $item->save();
+                $report('unmappable', [...$location, 'key' => $key]);
             }
 
-            foreach ($revisionPlans as $entry) {
-                if ($entry['plan']['remaps'] === []) {
-                    continue;
-                }
-                $revision = $entry['revision'];
-                $revision->data = $entry['plan']['payload'];
+            return $apply && $plan['remaps'] !== [] ? $plan['payload'] : null;
+        };
+
+        $draft = $repair($item->draft_data, 'draft_data');
+        if ($draft !== null) {
+            $item->draft_data = $draft;
+            $item->save();
+        }
+
+        $revisions = CollectionItemRevision::query()->where('item_id', $item->id)
+            ->select(['id', 'data'])->lazyById(self::BATCH_SIZE);
+        foreach ($revisions as $revision) {
+            $snapshot = $repair($revision->data, 'revision:'.$revision->id);
+            if ($snapshot !== null) {
+                $revision->data = $snapshot;
                 $revision->save();
             }
-        });
+        }
     }
 
     /**
@@ -332,78 +263,44 @@ class RepairRenamedFieldSnapshotsService
      *     ambiguous: array<int, list<string>>
      * }
      */
-    private function mapsFromActivityLog(): array
+    private function mapsFromActivityLog(int $collectionId): array
     {
-        $fields = CollectionField::query()->get(['id', 'collection_id', 'name']);
-        if ($fields->isEmpty()) {
-            return ['maps' => [], 'ambiguous' => []];
-        }
-
-        $fieldById = $fields->keyBy('id');
-        $fieldIds = $fields->pluck('id')->all();
-
-        $activities = Activity::query()
-            ->where('subject_type', (new CollectionField)->getMorphClass())
-            ->whereIn('subject_id', $fieldIds)
-            ->orderBy('id')
-            ->get(['subject_id', 'attribute_changes']);
-
-        /** @var array<int, array<string, true>> $historicalByFieldId */
-        $historicalByFieldId = [];
-
-        foreach ($activities as $activity) {
-            $fieldId = (int) $activity->subject_id;
-            $changes = $activity->attribute_changes;
-            $props = match (true) {
-                $changes instanceof \Illuminate\Support\Collection => $changes->toArray(),
-                is_array($changes) => $changes,
-                default => [],
-            };
-
-            $oldName = data_get($props, 'old.name');
-            $newName = data_get($props, 'attributes.name');
-
-            if (! is_string($oldName) || $oldName === '' || ! is_string($newName) || $newName === '') {
-                continue;
-            }
-
-            if ($oldName === $newName) {
-                continue;
-            }
-
-            $historicalByFieldId[$fieldId][$oldName] = true;
-        }
-
-        /** @var array<int, array<string, list<string>>> $candidatesByCollection */
+        /** @var array<int, array<string, array<string, true>>> $candidatesByCollection */
         $candidatesByCollection = [];
 
-        foreach ($historicalByFieldId as $fieldId => $olds) {
-            $field = $fieldById->get($fieldId);
-            if ($field === null) {
-                continue;
-            }
+        CollectionField::query()->where('collection_id', $collectionId)->select(['id', 'name'])
+            ->chunkById(self::BATCH_SIZE, function ($fields) use ($collectionId, &$candidatesByCollection): void {
+                $names = $fields->pluck('name', 'id');
+                $activities = Activity::query()->where('subject_type', (new CollectionField)->getMorphClass())
+                    ->whereIntegerInRaw('subject_id', $fields->modelKeys())
+                    ->select(['id', 'subject_id', 'attribute_changes'])->lazyById(self::BATCH_SIZE);
 
-            $current = $field->name;
-            foreach (array_keys($olds) as $old) {
-                if ($old === $current) {
-                    continue;
+                foreach ($activities as $activity) {
+                    $changes = $activity->attribute_changes;
+                    $properties = $changes instanceof \Illuminate\Support\Collection ? $changes->all() : $changes;
+                    $oldName = data_get($properties, 'old.name');
+                    $newName = data_get($properties, 'attributes.name');
+                    $current = $names->get((int) $activity->subject_id);
+
+                    if (is_string($oldName) && $oldName !== '' && is_string($newName) && $newName !== ''
+                        && $oldName !== $newName && is_string($current) && $oldName !== $current) {
+                        $candidatesByCollection[$collectionId][$oldName][$current] = true;
+                    }
                 }
-                $candidatesByCollection[(int) $field->collection_id][$old][] = $current;
-            }
-        }
+            });
 
         $maps = [];
         $ambiguous = [];
 
         foreach ($candidatesByCollection as $collectionId => $byOld) {
             foreach ($byOld as $old => $targets) {
-                $unique = array_values(array_unique($targets));
+                $unique = array_keys($targets);
                 if (count($unique) !== 1) {
                     $ambiguous[$collectionId][] = $old;
 
                     continue;
                 }
-                $maps[$collectionId][$old] = $unique[0];
+                $maps[$collectionId][$old] = (string) $unique[0];
             }
         }
 

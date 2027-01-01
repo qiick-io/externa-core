@@ -55,6 +55,7 @@ final class EmitBigintUserIdDeprecationHeadersMiddleware
         $response->headers->set(
             'Link',
             '<'.self::DEPRECATION_DOCS_URL.'>; rel="deprecation"',
+            false,
         );
 
         return $response;

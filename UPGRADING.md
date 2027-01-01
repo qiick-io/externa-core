@@ -5,6 +5,19 @@ extra warning gets a short section here; the full upgrade steps stay in `CHANGEL
 
 ## 1.6.0 (Unreleased)
 
+### Paginated collections and conversation history
+
+- `GET /api/v1/collections` returns at most 100 readable collections per page. Follow `links.next` or pass `meta.next_cursor` as `cursor` until there is no next page. The SDK accepts `{ cursor, perPage }` in `listCollections()`.
+- `GET /api/v1/collections/{slug}` returns at most 100 data fields in `data.fields`. Read `data.fields_meta` and request the remaining pages with `fields_page`. The SDK accepts the field page as the second argument to `getCollection()`.
+- GraphQL `collections` retains its list type and returns at most 100 entries. Use `collectionsConnection(first: 100, after: ...)` and pass `nextCursor` unchanged to page through the full catalog.
+- The MCP `externa://collections` resource returns up to 100 entries and includes `next_uri` when there is another page. Read that URI to continue.
+- The Assistant conversation endpoint and initial page load include the latest 50 messages. Pass `messages_meta.older_cursor` as `before` to fetch the preceding window, or use **Load older** in the Assistant.
+- The chat item picker pages individual matches across collections. Groups can continue on the next page. Pass `meta.next_cursor` to continue and use `meta.has_more` to check for another page. `meta.total_is_lower_bound` indicates that the total includes only matches seen so far and the next match.
+- The item chat thread list can return a lower-bound total when there are more readable threads. Check `meta.total_is_lower_bound` before treating the total as exact.
+- Field conversion shows up to 100 preview entries and prioritizes failures in the sample. `items_meta` gives the displayed and total row counts. A successful conversion still processes every item.
+
+If the database uses a restricted runtime role, grant it permission to create temporary tables. Externa uses these tables during field conversions, delegated permission changes and stored-email normalization. [MySQL temporary tables](https://dev.mysql.com/doc/refman/8.4/en/create-temporary-table.html) · [PostgreSQL database privileges](https://www.postgresql.org/docs/current/ddl-priv.html)
+
 ### Migrate before 1.6.0 serves requests
 
 1.6.0 needs its new tables from the first request. If it runs on the 1.5 database, signed-in pages answer with a server error and new accounts cannot be created until the migrations have run. Nothing is lost.

@@ -38,6 +38,8 @@ parameters:
                 - 'app/Services/Collections/FieldValidationRuleEvaluatorService.php'
                 - 'app/Services/Files/FileWhereUsedScannerService.php'
                 - 'app/Services/Chat/ChatUnreadService.php'
+                # Directory SQL UNION uses fixed name expressions and bound search terms.
+                - 'app/Services/Chat/ChatUserLabelService.php'
                 - 'app/Services/Health/ReadinessChecksService.php'
                 - 'app/Services/Dashboard/DashboardOverviewMetricsService.php'
                 - 'app/Http/Controllers/Admin/FileController.php'

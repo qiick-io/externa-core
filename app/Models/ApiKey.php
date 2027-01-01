@@ -238,18 +238,18 @@ class ApiKey extends Model
      */
     public function allowsCollectionSlug(string $slug): bool
     {
-        $slugs = $this->collection_slugs;
-        if ($slugs === null) {
-            return true;
-        }
+        $slugs = $this->normalizedCollectionSlugs();
 
-        /** @var list<string> $normalized */
-        $normalized = array_values(array_filter(array_map(
-            static fn (mixed $value): string => strtolower(trim((string) $value)),
-            $slugs,
+        return $slugs === null || in_array(strtolower($slug), $slugs, true);
+    }
+
+    /** @return list<string>|null Null preserves unrestricted legacy keys. */
+    public function normalizedCollectionSlugs(): ?array
+    {
+        return $this->collection_slugs === null ? null : array_values(array_filter(array_map(
+            static fn (string $value): string => strtolower(trim($value)),
+            $this->collection_slugs,
         )));
-
-        return in_array(strtolower($slug), $normalized, true);
     }
 
     /**

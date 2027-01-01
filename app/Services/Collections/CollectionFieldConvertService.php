@@ -6,11 +6,13 @@ namespace App\Services\Collections;
 
 use App\Data\Collections\FieldConvertOptionsData;
 use App\Data\Collections\FieldConvertResultData;
+use App\Database\TemporaryTableService;
 use App\Enums\FieldTypeEnum;
 use App\Models\Collection;
 use App\Models\CollectionField;
 use App\Models\CollectionItem;
 use App\Services\Settings\Project\ProjectLocalizationSettingsService;
+use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use InvalidArgumentException;
@@ -21,9 +23,15 @@ use InvalidArgumentException;
  * Converts published `collections_items_values` and `draft_data` for the field.
  * Historical revisions stay untouched snapshots; restore adapts or rejects via
  * {@see adaptSnapshotValue()}.
+ *
+ * @phpstan-import-type ItemRow from FieldConvertResultData
  */
 class CollectionFieldConvertService
 {
+    private const int PREVIEW_LIMIT = 100;
+
+    private const int MAX_BATCH_SIZE = 100;
+
     public function __construct(
         private CollectionFieldConvertMatrixService $matrix,
         private CollectionItemValuesAssemblerService $assembler,
@@ -31,6 +39,7 @@ class CollectionFieldConvertService
         private CollectionItemRevisionRecorderService $revisionRecorder,
         private CollectionLocaleResolverService $localeResolver,
         private ProjectLocalizationSettingsService $localizationSettings,
+        private TemporaryTableService $temporaryTables,
     ) {}
 
     /**
@@ -76,7 +85,50 @@ class CollectionFieldConvertService
             }
         }
 
+        if ($options->dryRun) {
+            return $this->scanConversion($collection, $field, $options, null);
+        }
+
+        return $this->temporaryTables->run(function (Blueprint $table): void {
+            $table->unsignedBigInteger('id')->primary();
+            $table->longText('conversion');
+            $table->longText('plan')->nullable();
+        }, fn (string $table): FieldConvertResultData => $this->scanConversion($collection, $field, $options, $table));
+    }
+
+    /** Keep preview samples in memory and persist successful apply candidates by item ID. */
+    private function scanConversion(Collection $collection, CollectionField $field, FieldConvertOptionsData $options, ?string $table): FieldConvertResultData
+    {
+        $fromType = $field->type;
+        $fromTranslatable = (bool) $field->translatable;
+        $toType = $options->toType;
+        $toTranslatable = $options->toTranslatable;
         $itemRows = [];
+        $failedRows = [];
+        $staged = [];
+        $batchSize = min(max($options->chunkSize, 1), self::MAX_BATCH_SIZE);
+        $record = function (array $row) use (&$itemRows, &$failedRows, &$staged, $table, $batchSize): void {
+            /** @var ItemRow $row */
+            if ($row['status'] === 'failed') {
+                if (count($failedRows) < self::PREVIEW_LIMIT) {
+                    $failedRows[] = $row;
+                }
+
+                return;
+            }
+
+            if (count($itemRows) < self::PREVIEW_LIMIT) {
+                $itemRows[] = $row;
+            }
+
+            if ($table !== null && $row['status'] !== 'skipped') {
+                $staged[] = ['id' => $row['item_id'], 'conversion' => json_encode($row, JSON_THROW_ON_ERROR | JSON_PRESERVE_ZERO_FRACTION)];
+                if (count($staged) === $batchSize) {
+                    DB::table($table)->insert($staged);
+                    $staged = [];
+                }
+            }
+        };
         $failed = 0;
         $ok = 0;
         $unchanged = 0;
@@ -86,8 +138,8 @@ class CollectionFieldConvertService
         $items = CollectionItem::withTrashed()
             ->where('collection_id', $collection->id)
             ->with(['fieldValues' => fn ($query) => $query->where('field_id', $field->id)])
-            ->orderBy('id')
-            ->get();
+            ->select(['id', 'draft_data'])
+            ->lazyById($batchSize);
 
         $workingSettings = $this->mergeSettings($field, $options);
         $optionValues = $this->collectOptionValues($workingSettings);
@@ -103,7 +155,7 @@ class CollectionFieldConvertService
 
             if ($publishedBefore === null && $draftBefore === null && ! $hasDraft) {
                 $skipped++;
-                $itemRows[] = $this->itemRow(
+                $record($this->itemRow(
                     $item->id,
                     'skipped',
                     __('No stored value for this field.'),
@@ -112,7 +164,7 @@ class CollectionFieldConvertService
                     $publishedBefore,
                     $draftBefore,
                     $draftBefore,
-                );
+                ));
 
                 continue;
             }
@@ -129,7 +181,7 @@ class CollectionFieldConvertService
 
             if (! $publishedResult['ok']) {
                 $failed++;
-                $itemRows[] = $this->itemRow(
+                $record($this->itemRow(
                     $item->id,
                     'failed',
                     $publishedResult['reason'],
@@ -138,7 +190,7 @@ class CollectionFieldConvertService
                     null,
                     $draftBefore,
                     null,
-                );
+                ));
 
                 continue;
             }
@@ -157,7 +209,7 @@ class CollectionFieldConvertService
 
                 if (! $draftResult['ok']) {
                     $failed++;
-                    $itemRows[] = $this->itemRow(
+                    $record($this->itemRow(
                         $item->id,
                         'failed',
                         $draftResult['reason'],
@@ -166,7 +218,7 @@ class CollectionFieldConvertService
                         $publishedResult['value'],
                         $draftBefore,
                         null,
-                    );
+                    ));
 
                     continue;
                 }
@@ -196,7 +248,7 @@ class CollectionFieldConvertService
                 $status = 'ok';
             }
 
-            $itemRows[] = $this->itemRow(
+            $record($this->itemRow(
                 $item->id,
                 $status,
                 null,
@@ -205,7 +257,7 @@ class CollectionFieldConvertService
                 $publishedAfter,
                 $draftBefore,
                 $draftAfter,
-            );
+            ));
         }
 
         $counts = [
@@ -216,7 +268,10 @@ class CollectionFieldConvertService
             'with_draft' => $withDraft,
         ];
 
-        if ($options->dryRun || $failed > 0) {
+        $itemRows = array_slice([...$failedRows, ...$itemRows], 0, self::PREVIEW_LIMIT);
+        usort($itemRows, fn (array $left, array $right): int => $left['item_id'] <=> $right['item_id']);
+
+        if ($table === null || $failed > 0) {
             return new FieldConvertResultData(
                 supported: true,
                 dryRun: $options->dryRun || $failed > 0,
@@ -235,7 +290,11 @@ class CollectionFieldConvertService
             );
         }
 
-        $this->applyConversion($collection, $field, $options, $itemRows, $workingSettings);
+        if ($staged !== []) {
+            DB::table($table)->insert($staged);
+        }
+
+        $this->applyConversion($collection, $field, $options, $table, $workingSettings, $batchSize);
 
         activity()
             ->performedOn($field)
@@ -341,77 +400,46 @@ class CollectionFieldConvertService
     /**
      * Assemble under the old schema, then flip the field definition and rewrite values.
      *
-     * @param  list<array<string, mixed>>  $itemRows
      * @param  array<string, mixed>  $workingSettings
      */
     private function applyConversion(
         Collection $collection,
         CollectionField $field,
         FieldConvertOptionsData $options,
-        array $itemRows,
+        string $table,
         array $workingSettings,
+        int $batchSize,
     ): void {
-        $chunkSize = max(1, $options->chunkSize);
         $fromType = $field->type->value;
         $fieldName = $field->name;
         $fieldId = (int) $field->id;
 
-        $rowsById = [];
-        foreach ($itemRows as $row) {
-            $rowsById[(int) $row['item_id']] = $row;
-        }
-
-        DB::transaction(function () use (
-            $collection,
-            $field,
-            $options,
-            $rowsById,
-            $workingSettings,
-            $chunkSize,
-            $fromType,
-            $fieldName,
-            $fieldId,
-        ): void {
-            // Plans keep ids and values only: holding every CollectionItem with its fieldValues and
-            // collection.fields until the write phase grew memory with the collection size (#441).
-            /** @var array<int, array{assembled: array<string, mixed>, draft: ?array<string, mixed>, touch_published: bool}> $plans */
-            $plans = [];
-
-            $itemIds = array_keys($rowsById);
-            foreach (array_chunk($itemIds, $chunkSize) as $chunk) {
-                $items = CollectionItem::withTrashed()
-                    ->whereIn('id', $chunk)
-                    ->with(['fieldValues', 'collection.fields'])
-                    ->get();
+        DB::transaction(function () use ($collection, $field, $options, $table, $workingSettings, $batchSize, $fromType, $fieldName, $fieldId): void {
+            // Assemble existing fields before changing the schema so their stored types stay intact.
+            DB::table($table)->select(['id', 'conversion'])->chunkById($batchSize, function ($rows) use ($table, $fieldName): void {
+                $byId = $rows->keyBy('id');
+                $items = CollectionItem::withTrashed()->whereIntegerInRaw('id', $byId->keys())
+                    ->with(['fieldValues', 'collection.fields'])->get();
 
                 foreach ($items as $item) {
-                    $row = $rowsById[(int) $item->id] ?? null;
-                    if ($row === null || $row['status'] === 'skipped') {
-                        continue;
-                    }
-
-                    $touchPublished = $row['status'] !== 'unchanged'
-                        || $row['published_before'] !== $row['published_after']
-                        || $row['has_draft'];
-
+                    $row = json_decode($byId[$item->id]->conversion, true, flags: JSON_THROW_ON_ERROR);
                     $assembled = $this->assembler->assemble($item);
                     $assembled[$fieldName] = $row['published_after'];
-
                     $draft = null;
+
                     if ($row['has_draft']) {
                         $draft = is_array($item->draft_data) ? $item->draft_data : [];
                         $draft[$fieldName] = $row['draft_after'];
                     }
 
-                    $plans[(int) $item->id] = [
+                    DB::table($table)->where('id', $item->id)->update(['plan' => json_encode([
                         'assembled' => $assembled,
                         'draft' => $draft,
-                        'touch_published' => $touchPublished,
-                    ];
+                        'touch_published' => $row['status'] !== 'unchanged'
+                            || $row['published_before'] !== $row['published_after'] || $row['has_draft'],
+                    ], JSON_THROW_ON_ERROR | JSON_PRESERVE_ZERO_FRACTION)]);
                 }
-
-                unset($items);
-            }
+            });
 
             $field->update([
                 'type' => $options->toType,
@@ -422,20 +450,16 @@ class CollectionFieldConvertService
             $collection->unsetRelation('fields');
             $collection->load(['fields' => fn ($query) => $query->ordered()]);
 
-            // Write chunk by chunk, reloading the items, so only one chunk of models is in memory.
-            foreach (array_chunk(array_keys($plans), $chunkSize) as $chunk) {
-                $items = CollectionItem::withTrashed()
-                    ->whereIn('id', $chunk)
-                    ->with('fieldValues')
-                    ->get();
+            DB::table($table)->whereNotNull('plan')->select(['id', 'plan'])->chunkById($batchSize,
+                function ($rows) use ($collection, $fieldId, $fieldName, $fromType, $options): void {
+                    $byId = $rows->keyBy('id');
+                    $items = CollectionItem::withTrashed()->whereIntegerInRaw('id', $byId->keys())->with('fieldValues')->get();
 
-                foreach ($items as $item) {
-                    $plan = $plans[(int) $item->id];
-                    $this->writePlan($item, $collection, $plan, $fieldId, $fieldName, $fromType, $options);
-                }
-
-                unset($items);
-            }
+                    foreach ($items as $item) {
+                        $plan = json_decode($byId[$item->id]->plan, true, flags: JSON_THROW_ON_ERROR);
+                        $this->writePlan($item, $collection, $plan, $fieldId, $fieldName, $fromType, $options);
+                    }
+                });
         });
     }
 
@@ -677,7 +701,8 @@ class CollectionFieldConvertService
     }
 
     /**
-     * @return array{item_id: int, status: string, reason: ?string, has_draft: bool, published_before: mixed, published_after: mixed, draft_before: mixed, draft_after: mixed}
+     * @param  'ok'|'unchanged'|'failed'|'skipped'  $status
+     * @return ItemRow
      */
     private function itemRow(
         int $itemId,

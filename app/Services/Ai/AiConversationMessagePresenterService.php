@@ -1,10 +1,13 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Services\Ai;
 
 use App\Ai\Support\AiPendingApprovals;
 use App\Ai\Support\AiToolTurnSummary;
 use Carbon\CarbonInterface;
+use Laravel\Ai\Models\Conversation;
 use Laravel\Ai\Models\ConversationMessage;
 
 /**
@@ -18,6 +21,40 @@ use Laravel\Ai\Models\ConversationMessage;
  */
 class AiConversationMessagePresenterService
 {
+    private const int PAGE_SIZE = 50;
+
+    /**
+     * Read the newest window, or the window immediately before a message belonging to this chat.
+     *
+     * @return array{messages: list<array<string, mixed>>, meta: array{showing: int, total: int, older_cursor: string|null}}
+     */
+    public function page(Conversation $conversation, ?string $before = null): array
+    {
+        $messages = ConversationMessage::query()->where('conversation_id', $conversation->id);
+        $total = (clone $messages)->count();
+
+        if ($before !== null) {
+            $anchor = (clone $messages)->whereKey($before)->firstOrFail(['id', 'created_at']);
+            $createdAt = $anchor->getRawOriginal('created_at');
+            $messages->where(fn ($query) => $query->where('created_at', '<', $createdAt)
+                ->orWhere(fn ($tied) => $tied->where('created_at', $createdAt)->where('id', '<', $anchor->id)));
+        }
+
+        $rows = $messages->orderByDesc('created_at')->orderByDesc('id')->limit(self::PAGE_SIZE + 1)
+            ->get(['id', 'role', 'content', 'attachments', 'steps', 'usage', 'meta', 'status', 'created_at']);
+        $page = $rows->take(self::PAGE_SIZE);
+        $lastMessageId = $before === null ? $page->first()?->id : null;
+
+        return [
+            'messages' => array_values($page->reverse()->map(fn (ConversationMessage $message): array => $this->present($message, $message->id === $lastMessageId))->all()),
+            'meta' => [
+                'showing' => $page->count(),
+                'total' => $total,
+                'older_cursor' => $rows->count() > self::PAGE_SIZE ? $page->last()?->id : null,
+            ],
+        ];
+    }
+
     /**
      * @return array{
      *     id: string,
