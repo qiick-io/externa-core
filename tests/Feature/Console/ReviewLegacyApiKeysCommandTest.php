@@ -20,6 +20,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Facades\Password;
 use Illuminate\Support\Str;
 use Laravel\Passport\Client;
 
@@ -57,7 +58,7 @@ it('keeps ambiguous keys before review and preserves only selected shared keys t
     expect($review->isComplete())->toBeFalse()
         ->and($shared->fresh()->owner_id)->toBe($owner->id);
 
-    $recover->execute($owner, Hash::make('recovery-before-review'));
+    expect($recover->execute($owner, Hash::make('recovery-before-review'), resetToken: Password::broker()->createToken($owner)))->toBeTrue();
     expect($shared->fresh()->revoked_at)->toBeNull()
         ->and($personal->fresh()->revoked_at)->toBeNull()
         ->and($recent->fresh()->revoked_at)->not->toBeNull();
@@ -100,7 +101,7 @@ it('keeps ambiguous keys before review and preserves only selected shared keys t
     ])->expectsOutputToContain('ownership review is complete')->assertFailed();
     expect($personal->fresh()->owner_id)->toBe($owner->id);
 
-    $recover->execute($owner, Hash::make('recovery-after-review'));
+    expect($recover->execute($owner, Hash::make('recovery-after-review'), resetToken: Password::broker()->createToken($owner)))->toBeTrue();
     expect($shared->fresh()->revoked_at)->toBeNull()
         ->and($personal->fresh()->revoked_at)->not->toBeNull();
     app(ApiKeyAuthenticatorService::class)->assertCredentialActive($shared->fresh());
@@ -172,7 +173,7 @@ it('revokes a rotated legacy key before review even though its prefix is unchang
 
     expect($key->fresh()->key_prefix)->toBe($key->key_prefix)
         ->and($key->fresh()->isLegacyReviewCandidate())->toBeFalse();
-    app(ConfirmSsoEmailOwnershipAction::class)->execute($owner, Hash::make('recovery-after-rotation'));
+    expect(app(ConfirmSsoEmailOwnershipAction::class)->execute($owner, Hash::make('recovery-after-rotation'), resetToken: Password::broker()->createToken($owner)))->toBeTrue();
     expect($key->fresh()->revoked_at)->not->toBeNull();
     Notification::assertSentOnDemand(AccountRecoveredNotification::class, fn ($notice): bool => ! $notice->hasPendingLegacyKeys);
 })->with(['current rotation path' => false, 'a previous-version process' => true]);

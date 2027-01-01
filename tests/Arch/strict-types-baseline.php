@@ -136,7 +136,6 @@ return [
     'App\Http\Resources\Admin\UserResource',
     'App\Http\Resources\Api\V1\FileResource',
     'App\Http\Responses\LoginResponse',
-    'App\Http\Responses\PasskeyLoginResponse',
     'App\Jobs\Ai\GenerateCollectionItemEmbeddingJob',
     'App\Jobs\DuplicateFilesJob',
     'App\Jobs\EmptyFilesTrashJob',

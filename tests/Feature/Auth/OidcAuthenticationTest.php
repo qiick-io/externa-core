@@ -10,6 +10,7 @@ use App\Http\Middleware\ThrottleAuthSensitiveMiddleware;
 use App\Models\ApiKey;
 use App\Models\Role;
 use App\Models\User;
+use App\Notifications\VerifyChangedEmailNotification;
 use App\Services\Auth\LegacyOidcSubjectBridgeService;
 use App\Services\Auth\OidcBreakGlassPolicyService;
 use App\Services\Auth\OidcEmailOwnershipService;
@@ -20,7 +21,6 @@ use App\Services\Settings\SettingsRepositoryService;
 use App\Services\Users\UserEmailNormalisationService;
 use Database\Seeders\PermissionSeeder;
 use Database\Seeders\RoleSeeder;
-use Illuminate\Auth\Notifications\VerifyEmail;
 use Illuminate\Console\Scheduling\Event;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -416,7 +416,7 @@ it('requires the mailbox of an administrator-created member to be verified befor
     }
     $user = User::query()->where('email', 'provisioned@example.com')->sole();
     expect($user->hasVerifiedEmail())->toBeFalse();
-    Notification::assertSentTo($user, VerifyEmail::class);
+    Notification::assertSentOnDemand(VerifyChangedEmailNotification::class);
     $this->post(route('logout'));
 
     $providerClaims = ['sub' => 'first-sign-in', 'email' => $user->email, 'email_verified' => true];
@@ -596,6 +596,7 @@ it('does not automatically relink a changed address after mailbox proof', functi
     $user = User::factory()->create();
     $user->update(['email' => 'new-mailbox@example.com']);
 
+    expect($user->markEmailAsVerified())->toBeTrue();
     if ($viaReset) {
         $this->post(route('password.update'), [
             'email' => $user->email,
@@ -603,8 +604,6 @@ it('does not automatically relink a changed address after mailbox proof', functi
             'password' => 'new-mailbox-password',
             'password_confirmation' => 'new-mailbox-password',
         ])->assertSessionHasNoErrors();
-    } else {
-        expect($user->markEmailAsVerified())->toBeTrue();
     }
 
     signInThroughSso($this, $identityProvider, [
@@ -656,6 +655,7 @@ it('lets an operator relink in SSO-only mode after mailbox recovery', function (
     $user->update(['email' => 'changed@example.com']);
 
     $this->artisan('externa:relink-sso', ['email' => $user->email, 'subject' => 'new-subject'])->assertFailed();
+    expect($user->markEmailAsVerified())->toBeTrue();
     $this->post(route('password.update'), [
         'email' => $user->email,
         'token' => Password::broker()->createToken($user),
@@ -675,12 +675,14 @@ it('lets an operator relink in SSO-only mode after mailbox recovery', function (
     $this->assertAuthenticatedAs($user);
 });
 
-it('clears the previous break-glass TOTP on password recovery for a changed mailbox', function () {
+it('preserves the fallback TOTP through verified mailbox recovery until an operator relinks', function () {
     config(['session.serialization' => 'json']);
     enableOidc(['oidc_only' => true]);
     $user = User::factory()->withTwoFactor()->create();
     $user->assignRole(RoleEnum::SuperAdmin->value);
+    $secret = $user->two_factor_secret;
     $user->update(['email' => 'new-breakglass@example.com']);
+    expect($user->markEmailAsVerified())->toBeTrue();
 
     $this->post(route('password.update'), [
         'email' => $user->email,
@@ -689,9 +691,8 @@ it('clears the previous break-glass TOTP on password recovery for a changed mail
         'password_confirmation' => 'new-mailbox-password',
     ])->assertSessionHasNoErrors();
 
-    expect($user->refresh()->two_factor_secret)->toBeNull()
-        ->and($user->two_factor_recovery_codes)->toBeNull()
-        ->and($user->two_factor_confirmed_at)->toBeNull()
+    expect($user->refresh()->two_factor_secret)->toBe($secret)
+        ->and($user->two_factor_confirmed_at)->not->toBeNull()
         ->and($user->is_email_change_pending)->toBeFalse();
 
     $this->artisan('externa:relink-sso', ['email' => $user->email, 'subject' => 'recovered-admin'])->assertSuccessful();

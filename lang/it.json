@@ -344,5 +344,9 @@
     "Keep at least one active super-admin.": "Mantieni almeno un super amministratore attivo.",
     "This name is reserved for the item itself. Choose another one.": "Questo nome è riservato all’elemento stesso. Scegline un altro.",
     "The identity provider does not answer at this issuer URL. Save SSO without SSO-only mode, check it with “php artisan oidc:check”, then turn SSO-only mode on.": "L’identity provider non risponde a questo URL dell’issuer. Salva l’SSO senza la modalità solo SSO, verificalo con “php artisan oidc:check”, poi attiva la modalità solo SSO.",
-    "Change your own password in Settings → Security.": "Cambia la tua password in Impostazioni → Sicurezza."
+    "Change your own password in Settings → Security.": "Cambia la tua password in Impostazioni → Sicurezza.",
+    "Your account email address was changed": "L'indirizzo email del tuo account è stato modificato",
+    "The email address on your account has changed.": "L'indirizzo email del tuo account è cambiato.",
+    "Contact your administrator if you did not expect this change.": "Contatta il tuo amministratore se non ti aspettavi questa modifica.",
+    "Your email address has been verified.": "Il tuo indirizzo email è stato verificato."
 }

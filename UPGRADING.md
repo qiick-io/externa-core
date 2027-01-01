@@ -743,6 +743,30 @@ The direct-chat rows stay in the database through 2.0 (no destructive migration 
 release), so an export can still be taken after upgrading; a later release drops them only
 after its own notice.
 
+## 1.5.24
+
+From 1.5.23, deploy the patch, run `php artisan externa:upgrade --force`, and restart the queue workers so they load the updated recovery and verification jobs. Use `php artisan queue:restart` for plain workers or `php artisan horizon:terminate` under a process monitor for Horizon. This patch adds no migration.
+
+### Accounts with unverified email addresses
+
+**Forgot password** gives the usual response but sends no reset link while the account's current email is unverified. This includes administrator-created accounts that never verified their address and accounts with a pending email change. To find the affected accounts, run this read-only query on the Externa database and prioritise active accounts:
+
+```sql
+SELECT id, email, is_active FROM users
+WHERE email_verified_at IS NULL AND deleted_at IS NULL
+ORDER BY id;
+```
+
+- People who can still sign in can open `/email/verify`, choose **Resend verification email**, and confirm their address from the email before using **Forgot password**.
+- If a person cannot sign in to a local account, verify their identity through an independent channel, then set a temporary password in **Users** and share it securely. They can sign in and verify their address. For an SSO-only account, restore access through the identity provider or follow the [account recovery runbook](docs/runbooks/account-recovery.md). A factor reset alone does not make an unverified address eligible for a reset link.
+- New administrator-created accounts receive a verification email. When a person changes their address in their profile or an administrator changes it for them, the new mailbox receives a verification link and the previous mailbox receives a notice.
+
+When registration email verification is disabled, sign-up addresses are marked verified without separate mailbox proof and are eligible for password recovery. Enable registration email verification to require proof for new sign-ups. Changing the setting does not reverify existing addresses.
+
+### Browser history
+
+Externa requires history encryption on signed-in pages even if `INERTIA_ENCRYPT_HISTORY=false`. Serve Externa over HTTPS on non-loopback hosts. On an insecure origin, Inertia stores page history in plaintext even though Back and Forward still recheck access on the server. Returning to a private entry reloads the page to check the session, so browser-only state such as scroll position and unsaved form state can be lost.
+
 ## 1.5.23
 
 This patch updates `spomky-labs/cbor-php` to 3.4.5 for GHSA-g5f9-xc77-6mhq, used by passkey registration and sign-in, `nette/utils` to 4.1.7 for GHSA-hccp-p4jh-xqp3, `league/commonmark` to 2.12.0 for GHSA-5gh6-chcf-gvwv and `nesbot/carbon` to 3.17.0 for GHSA-5cvh-686p-h46c and GHSA-3hfg-7jjg-93f8. If you changed the published email templates (`resources/views/vendor/mail`), send a test email: the CommonMark parser fixes can change the HTML of unusual Markdown. Otherwise no action is needed: it has no migration and no configuration change. From 1.5.22, deploy it, run `php artisan externa:upgrade --force` as usual and restart the queue workers.

@@ -13,6 +13,7 @@ use App\Enums\PermissionEnum;
 use App\Http\Controllers\Auth\OidcCallbackController;
 use App\Http\Controllers\Auth\OidcStepUpController;
 use App\Http\Controllers\Auth\SetupController;
+use App\Http\Controllers\Auth\VerifyChangedEmailController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\GlobalSearchController;
 use App\Http\Controllers\NotificationController;
@@ -67,6 +68,8 @@ Route::post('auth/oidc/backchannel-logout', BackChannelLogoutController::class)
 Route::get('auth/oidc/logged-out', PostLogoutReturnController::class)
     ->middleware('throttle:60,1,oidc-logged-out:')
     ->name('oidc.logged-out');
+Route::match(['get', 'post'], 'email/verify-change/{user}/{version?}', VerifyChangedEmailController::class)
+    ->whereUuid('version')->middleware(['signed', 'throttle:6,1'])->name('verification.changed-email');
 
 Route::middleware(['auth', 'verified'])->group(function () {
     // Command palette record search (app-ui command-palette provider contract).

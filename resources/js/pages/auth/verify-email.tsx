@@ -1,4 +1,4 @@
-import { Form, Head } from '@inertiajs/react';
+import { Form, Head, usePage } from '@inertiajs/react';
 import { CircleCheck } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import TextLink from '@/components/text-link';
@@ -10,15 +10,29 @@ import { logout } from '@/routes';
 import { send } from '@/routes/verification';
 
 /**
- * Prompt to verify email after registration.
+ * Resend a verification email or confirm a signed mailbox link.
  */
-export default function VerifyEmail({ status }: { status?: string }) {
+export default function VerifyEmail({
+    isConfirmingAddress = false,
+    status,
+}: {
+    isConfirmingAddress?: boolean;
+    status?: string;
+}) {
     const { t } = useTranslation();
+    const { url } = usePage();
+    const verificationForm = isConfirmingAddress
+        ? { action: url, method: 'post' as const }
+        : send.form();
 
     return (
         <AuthLayout
             title={t('auth.verifyEmail.title')}
-            description={t('auth.verifyEmail.description')}
+            description={t(
+                isConfirmingAddress
+                    ? 'auth.verifyEmail.confirmDescription'
+                    : 'auth.verifyEmail.description',
+            )}
         >
             <Head title={t('auth.verifyEmail.head')} />
 
@@ -31,20 +45,26 @@ export default function VerifyEmail({ status }: { status?: string }) {
                 </Alert>
             )}
 
-            <Form {...send.form()} className="space-y-6 text-center">
+            <Form {...verificationForm} className="space-y-6 text-center">
                 {({ processing }) => (
                     <>
                         <Button disabled={processing} variant="secondary">
                             {processing && <Spinner />}
-                            {t('auth.verifyEmail.resend')}
+                            {t(
+                                isConfirmingAddress
+                                    ? 'auth.verifyEmail.confirm'
+                                    : 'auth.verifyEmail.resend',
+                            )}
                         </Button>
 
-                        <TextLink
-                            href={logout()}
-                            className="mx-auto block text-sm"
-                        >
-                            {t('auth.verifyEmail.logOut')}
-                        </TextLink>
+                        {!isConfirmingAddress && (
+                            <TextLink
+                                href={logout()}
+                                className="mx-auto block text-sm"
+                            >
+                                {t('auth.verifyEmail.logOut')}
+                            </TextLink>
+                        )}
                     </>
                 )}
             </Form>

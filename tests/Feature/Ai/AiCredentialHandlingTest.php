@@ -7,10 +7,10 @@ use App\Ai\Tools\ManageUsers;
 use App\Enums\PermissionEnum;
 use App\Models\Activity;
 use App\Models\User;
+use App\Notifications\VerifyChangedEmailNotification;
 use App\Services\Ai\AiToolApprovalService;
 use App\Services\Ai\AiToolArgumentAllowlistService;
 use Database\Seeders\PermissionSeeder;
-use Illuminate\Auth\Notifications\VerifyEmail;
 use Illuminate\JsonSchema\JsonSchemaTypeFactory;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
@@ -91,7 +91,8 @@ it('creates an unverified user without a password and sends only mailbox verific
         ->and($result['password_setup'] ?? '')->toContain('Forgot password')
         ->and($user->password)->toBeNull()
         ->and($user->hasVerifiedEmail())->toBeFalse();
-    Notification::assertSentTo($user, VerifyEmail::class);
+    Notification::assertSentOnDemand(VerifyChangedEmailNotification::class,
+        fn ($notice, $channels, $notifiable) => $notifiable->routeNotificationFor('mail') === $user->email);
     Notification::assertCount(1);
 });
 

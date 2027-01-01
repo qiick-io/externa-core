@@ -94,6 +94,7 @@ class SecurityController extends Controller
         $request->user()->update([
             'password' => Hash::make($request->string('password')->toString()),
         ]);
+        Inertia::clearHistory();
 
         return back();
     }

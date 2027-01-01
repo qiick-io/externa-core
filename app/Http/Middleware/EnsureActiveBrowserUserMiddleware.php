@@ -9,6 +9,7 @@ use Closure;
 use Illuminate\Auth\AuthenticationException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Inertia\Inertia;
 use Symfony\Component\HttpFoundation\Response;
 
 /** End browser sessions for accounts that can no longer sign in. */
@@ -26,6 +27,7 @@ final class EnsureActiveBrowserUserMiddleware
             Auth::guard('web')->logoutCurrentDevice();
             $request->session()->invalidate();
             $request->session()->regenerateToken();
+            Inertia::clearHistory();
 
             throw new AuthenticationException;
         }
