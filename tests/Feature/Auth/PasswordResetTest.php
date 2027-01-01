@@ -130,14 +130,15 @@ test('password can be reset with valid token', function () {
 
         $response
             ->assertSessionHasNoErrors()
-            ->assertRedirect(route('login'));
+            ->assertRedirect(route('login'))
+            ->assertSessionHas('inertia.clear_history', true);
 
         return true;
     });
 });
 
 test('mailbox recovery keeps sign-in factors and revokes older access credentials', function () {
-    $user = User::factory()->unverified()->withTwoFactor()->create();
+    $user = User::factory()->withTwoFactor()->create();
     $passkey = $user->passkeys()->create([
         'name' => 'Old security key',
         'credential_id' => 'credential-before-recovery',
@@ -154,18 +155,15 @@ test('mailbox recovery keeps sign-in factors and revokes older access credential
 
     $user->refresh();
     expect($user->is_password_set_by_email_reset)->toBeTrue()
-        ->and($user->hasVerifiedEmail())->toBeFalse()
+        ->and($user->hasVerifiedEmail())->toBeTrue()
         ->and($user->hasEnabledTwoFactorAuthentication())->toBeTrue()
-        ->and($user->canSignInWithPasskey())->toBeFalse()
+        ->and($user->canSignInWithPasskey())->toBeTrue()
         ->and((bool) $passkey->fresh()->getRawOriginal('is_pending_sso_link_revocation'))->toBeTrue()
         ->and($key->fresh()->revoked_at)->not->toBeNull();
 
     // An authenticated request from before recovery has no current session version.
     $this->actingAs($user)->getJson(route('profile.edit'))->assertUnauthorized();
 
-    expect($user->markEmailAsVerified())->toBeTrue()
-        ->and($user->canSignInWithPasskey())->toBeTrue()
-        ->and($passkey->fresh())->toBeNull();
 });
 
 test('a repeated reset revokes newly issued personal keys and leaves separate principals active', function () {
@@ -222,14 +220,20 @@ test('the new password still requires the enrolled TOTP factor', function (bool 
     $codes = $user->two_factor_recovery_codes;
     $confirmedAt = $user->two_factor_confirmed_at;
 
-    $this->post(route('password.update'), [
+    $response = $this->post(route('password.update'), [
         'token' => Password::broker()->createToken($user),
         'email' => $user->email,
         'password' => 'harbour-lantern-copper',
         'password_confirmation' => 'harbour-lantern-copper',
-    ])->assertSessionHasNoErrors();
+    ]);
 
-    $this->post(route('login.store'), ['email' => $user->email, 'password' => 'harbour-lantern-copper'])
+    if ($hasVerifiedEmail) {
+        $response->assertSessionHasNoErrors();
+    } else {
+        $response->assertSessionHasErrors('email');
+    }
+
+    $this->post(route('login.store'), ['email' => $user->email, 'password' => $hasVerifiedEmail ? 'harbour-lantern-copper' : 'password'])
         ->assertRedirect(route('two-factor.login'));
 
     $this->assertGuest();

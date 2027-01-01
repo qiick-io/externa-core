@@ -28,6 +28,8 @@ final class LogoutResponse implements LogoutResponseContract
      */
     public function toResponse($request): Response
     {
+        Inertia::clearHistory();
+
         if ($request->wantsJson() && ! $request->header('X-Inertia')) {
             return new JsonResponse('', 204);
         }

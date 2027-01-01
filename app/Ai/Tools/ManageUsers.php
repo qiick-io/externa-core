@@ -6,6 +6,7 @@ namespace App\Ai\Tools;
 
 use App\Actions\SendProvisionedUserVerificationAction;
 use App\Actions\Users\UpdateOwnProfileAction;
+use App\Actions\Users\UpdateUserByAdministratorAction;
 use App\Ai\Concerns\ChecksAiPermissionsTrait;
 use App\Ai\Concerns\LogsAiToolUseTrait;
 use App\Ai\Concerns\RequiresDestructiveApprovalTrait;
@@ -339,12 +340,12 @@ class ManageUsers implements Approvable, ClassifiesToolActionsContract, Tool
 
         $isChangingOwnEmail = $isChangingEmail && $user->is($actor);
         $roleError = null;
-        app(SuperAdminGuardService::class)->preserveActiveSuperAdmin(function () use ($user, $attributes, $request, $isChangingOwnEmail, &$roleError): void {
-            $roleError = $this->committedUnlessError(function () use ($user, $attributes, $request, $isChangingOwnEmail): ?string {
+        app(SuperAdminGuardService::class)->preserveActiveSuperAdmin(function () use ($user, $actor, $attributes, $request, $isChangingOwnEmail, &$roleError): void {
+            $roleError = $this->committedUnlessError(function () use ($user, $actor, $attributes, $request, $isChangingOwnEmail): ?string {
                 if ($isChangingOwnEmail) {
                     app(UpdateOwnProfileAction::class)->execute($user, $attributes);
                 } elseif ($attributes !== []) {
-                    $user->update($attributes);
+                    app(UpdateUserByAdministratorAction::class)->execute($user, $actor, $attributes);
                 }
 
                 return $this->syncRoles($user, $request);

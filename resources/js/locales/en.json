@@ -388,6 +388,8 @@
             "orConfirmWithPasskey": "or confirm with passkey"
         },
         "verifyEmail": {
+            "confirm": "Confirm email address",
+            "confirmDescription": "Confirm that this email address belongs to you.",
             "title": "Verify email",
             "description": "Please verify your email address by clicking on the link we just emailed to you.",
             "head": "Email verification",

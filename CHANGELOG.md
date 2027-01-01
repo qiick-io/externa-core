@@ -196,6 +196,19 @@ Version source of truth: `composer.json` `version` (mirrored in `package.json`).
 - Replace the local Socialite OIDC client with `qiick/laravel-oidc` `^1.0@beta` (1.0.0-beta.4): settings-backed provider, JIT, auto-link, SSO-only + break-glass, domain allowlist, button label; identity key is `(issuer, subject)` in `user_identities` (#827).
 - `laravel/mcp` 1.1.2 → 1.2.1, ahead of OAuth for remote MCP clients (#802). Two effects on the `/mcp` endpoint: a request whose `Origin` header is neither `APP_URL` nor `localhost` is refused with `403` before authentication (DNS-rebinding protection; requests without an `Origin` header, which is what server-side clients send, are unaffected), and `ping` is answered only for clients on the legacy `initialize` handshake, so a 2026-07-28 client probes with `server/discover` instead. API keys, scopes and tools are unchanged.
 
+## [1.5.24] - 2027-01-01
+
+### Security
+
+- **Browser sessions.** Improves browser session privacy for authenticated pages. [GHSA-33h8-jg62-6xh6](https://github.com/qiick-io/externa-core/security/advisories/GHSA-33h8-jg62-6xh6)
+- **Account recovery.** Requires verified recovery addresses, sends verification for administrator-created accounts, and notifies both mailboxes when an address changes. [GHSA-9xfm-2fx6-7j8x](https://github.com/qiick-io/externa-core/security/advisories/GHSA-9xfm-2fx6-7j8x)
+
+### Upgrade notes
+
+- This patch adds no migration. Run `php artisan externa:upgrade --force` and restart the queue workers. See [the upgrade guide](UPGRADING.md#1524).
+
+[1.5.24]: https://github.com/qiick-io/externa-core/compare/v1.5.23...v1.5.24
+
 ## [1.5.23] - 2026-12-31
 
 ### Security

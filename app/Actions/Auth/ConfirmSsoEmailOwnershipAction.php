@@ -8,6 +8,7 @@ use App\Actions\RevokeUnprovenUserCredentialsAction;
 use App\Models\User;
 use App\Services\Auth\OidcBreakGlassContinuityService;
 use App\Services\Auth\OidcEmailOwnershipService;
+use Illuminate\Support\Facades\Password;
 use RuntimeException;
 
 /**
@@ -23,12 +24,13 @@ final readonly class ConfirmSsoEmailOwnershipAction
         private OidcEmailOwnershipService $emailOwnership,
     ) {}
 
-    public function execute(User $user, ?string $passwordHash = null, bool $isOperatorVerification = false): bool
+    public function execute(User $user, ?string $passwordHash = null, bool $isOperatorVerification = false, ?string $resetToken = null): bool
     {
-        return $user->getConnection()->transaction(function () use ($user, $passwordHash, $isOperatorVerification): bool {
+        return $user->getConnection()->transaction(function () use ($user, $passwordHash, $isOperatorVerification, $resetToken): bool {
             $current = $user->newQuery()->whereKey($user->getKey())->lockForUpdate()->first();
 
-            if ($current === null || ! $current->is_active || $current->email !== $user->getRawOriginal('email')) {
+            if ($current === null || ! $current->is_active || $current->email !== $user->getRawOriginal('email')
+                || $current->email_change_version !== $user->getRawOriginal('email_change_version')) {
                 return false;
             }
 
@@ -41,9 +43,11 @@ final readonly class ConfirmSsoEmailOwnershipAction
             }
 
             if ($isPasswordReset) {
-                if (! $hasVerifiedEmail) {
-                    $this->continuity->assertCanRevokePasskeyAccess($current, hasUsablePasswordAfterChange: true);
+                $broker = Password::broker(config('fortify.passwords'));
+                if (! $hasVerifiedEmail || $resetToken === null || ! $broker->tokenExists($current, $resetToken)) {
+                    return false;
                 }
+                $broker->deleteToken($current);
 
                 // A first reset retires earlier passkeys on automatic linking. Pending
                 // changes discard those passkeys immediately instead.
@@ -76,9 +80,8 @@ final readonly class ConfirmSsoEmailOwnershipAction
 
             $this->previousFactors->execute($current, isSignedVerification: ! $isPasswordReset && ! $isOperatorVerification);
 
-            // A reset of a pending address proves the change. Ordinary resets continue to
-            // require separate mailbox verification before the first automatic SSO link.
-            if (! $isPasswordReset || $hasPendingEmailChange) {
+            if (! $isPasswordReset) {
+                Password::broker(config('fortify.passwords'))->deleteToken($current);
                 $verifiedAt = $current->freshTimestamp();
                 $current->forceFill([
                     'email_verified_at' => $current->email_verified_at ?? $verifiedAt,

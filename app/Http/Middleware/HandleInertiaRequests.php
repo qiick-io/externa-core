@@ -15,12 +15,14 @@ use App\Services\Deploy\DeployHookStatusService;
 use App\Services\Settings\ProjectAppearanceService;
 use App\Services\Settings\ProjectSettingsService;
 use App\Services\Settings\UserNotificationPreferencesService;
+use Closure;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Inertia\Inertia;
 use Inertia\Middleware;
 use Qiick\Access\Enums\PasswordPolicyEnum;
 use Qiick\Access\Passwords\PasswordPolicyService;
+use Symfony\Component\HttpFoundation\Response;
 
 /**
  * Share auth, sidebar, locale, and notification props with every Inertia page.
@@ -35,6 +37,18 @@ class HandleInertiaRequests extends Middleware
      * @var string
      */
     protected $rootView = 'app';
+
+    /** Keep page responses, including the signed-out landing page, out of HTTP caches. */
+    public function handle(Request $request, Closure $next): Response
+    {
+        $response = parent::handle($request, $next);
+
+        if ($response->headers->has('X-Inertia') || str_starts_with((string) $response->headers->get('Content-Type'), 'text/html')) {
+            $response->headers->set('Cache-Control', 'private, no-store');
+        }
+
+        return $response;
+    }
 
     /**
      * Resolve the asset version used to bust cached frontend bundles.
@@ -72,6 +86,13 @@ class HandleInertiaRequests extends Middleware
         }
 
         $user = $request->user();
+        if ($user === null) {
+            // A deleted or expired session may already be gone when this browser next arrives.
+            Inertia::clearHistory();
+        } else {
+            Inertia::encryptHistory();
+        }
+
         $permissionResolver = app(EffectivePermissionResolverService::class);
         $projectAppearance = app(ProjectAppearanceService::class)->shared();
         $projectSettings = app(ProjectSettingsService::class);

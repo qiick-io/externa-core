@@ -8,9 +8,9 @@ use App\Http\Middleware\RequireSensitiveIdentityMiddleware;
 use App\Models\Role;
 use App\Models\User;
 use App\Models\UserGroup;
+use App\Notifications\VerifyChangedEmailNotification;
 use Database\Seeders\PermissionSeeder;
 use Database\Seeders\RoleSeeder;
-use Illuminate\Auth\Notifications\VerifyEmail;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Notification;
 use Inertia\Testing\AssertableInertia;
@@ -178,7 +178,8 @@ test('authorized users can create update and sync roles and groups', function ()
         ->and($created->hasRole('editor'))->toBeTrue()
         ->and($created->groups()->pluck('user_groups.id')->all())->toBe([$group->id]);
 
-    Notification::assertSentTo($created, VerifyEmail::class);
+    Notification::assertSentOnDemand(VerifyChangedEmailNotification::class,
+        fn ($notice, $channels, $notifiable) => $notifiable->routeNotificationFor('mail') === $created->email);
 
     $this->put(route('users.update', $created), [
         'first_name' => 'Updated',

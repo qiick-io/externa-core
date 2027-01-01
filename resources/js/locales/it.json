@@ -393,6 +393,8 @@
             "orConfirmWithPasskey": "oppure conferma con passkey"
         },
         "verifyEmail": {
+            "confirm": "Conferma indirizzo email",
+            "confirmDescription": "Conferma che questo indirizzo email ti appartiene.",
             "title": "Verifica email",
             "description": "Verifica il tuo indirizzo email cliccando sul link che ti abbiamo appena inviato.",
             "head": "Verifica email",

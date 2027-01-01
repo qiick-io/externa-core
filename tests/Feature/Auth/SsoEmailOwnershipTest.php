@@ -46,7 +46,7 @@ test('email changes clear the legacy subject and nonmatching issuer links', func
 });
 
 test('a reset without a pending change removes mismatched SSO links and preserves separate email verification', function () {
-    $user = User::factory()->unverified()->create(['oidc_sub' => 'legacy-subject']);
+    $user = User::factory()->create(['oidc_sub' => 'legacy-subject']);
     linkSsoEmailOwnershipFixture($user, emailAtLink: 'previous@example.com', subject: 'legacy-subject');
     $retained = linkSsoEmailOwnershipFixture($user, 'https://secondary.example.com');
     $unasserted = linkSsoEmailOwnershipFixture($user, 'https://unasserted.example.com');
@@ -60,7 +60,7 @@ test('a reset without a pending change removes mismatched SSO links and preserve
     ])->assertSessionHasNoErrors()->assertRedirect(route('login'));
 
     expect($user->refresh()->oidc_sub)->toBeNull()
-        ->and($user->hasVerifiedEmail())->toBeFalse()
+        ->and($user->hasVerifiedEmail())->toBeTrue()
         ->and($user->ssoIdentities()->orderBy('id')->pluck('id')->all())->toBe([$retained->id, $unasserted->id]);
 });
 
@@ -176,10 +176,11 @@ test('mailbox proof removes factors enrolled on either side of an unproved addre
             'token' => Password::broker()->createToken($user),
             'password' => 'new-mailbox-password',
             'password_confirmation' => 'new-mailbox-password',
-        ])->assertSessionHasNoErrors();
-    } else {
-        expect($user->markEmailAsVerified())->toBeTrue();
+        ])->assertSessionHasErrors('email');
+        expect($user->refresh()->hasVerifiedEmail())->toBeFalse();
     }
+
+    expect($user->markEmailAsVerified())->toBeTrue();
 
     expect($user->refresh()->is_email_change_pending)->toBeFalse()
         ->and($user->hasVerifiedEmail())->toBeTrue()
@@ -189,10 +190,10 @@ test('mailbox proof removes factors enrolled on either side of an unproved addre
         ->and($user->two_factor_recovery_codes)->toBeNull()
         ->and($user->two_factor_confirmed_at)->toBeNull();
 })->with([
-    'reset removes confirmed enrollment before change' => [true, false, true],
-    'reset removes unconfirmed enrollment before change' => [true, false, false],
-    'reset removes confirmed enrollment after change' => [true, true, true],
-    'reset removes unconfirmed enrollment after change' => [true, true, false],
+    'reset requires verification that removes confirmed enrollment before change' => [true, false, true],
+    'reset requires verification that removes unconfirmed enrollment before change' => [true, false, false],
+    'reset requires verification that removes confirmed enrollment after change' => [true, true, true],
+    'reset requires verification that removes unconfirmed enrollment after change' => [true, true, false],
     'verification removes enrollment after change' => [false, true, true],
 ]);
 
@@ -233,12 +234,18 @@ test('password reset preserves TOTP and passkeys without a pending email change'
     $secret = $user->two_factor_secret;
     $recovery = $user->two_factor_recovery_codes;
 
-    $this->post(route('password.update'), [
+    $response = $this->post(route('password.update'), [
         'email' => $user->email,
         'token' => Password::broker()->createToken($user),
         'password' => 'changed-account-password',
         'password_confirmation' => 'changed-account-password',
-    ])->assertSessionHasNoErrors();
+    ]);
+
+    if ($isVerified) {
+        $response->assertSessionHasNoErrors();
+    } else {
+        $response->assertSessionHasErrors('email');
+    }
 
     expect($passkey->fresh())->not->toBeNull()
         ->and($user->refresh()->two_factor_secret)->toBe($secret)
