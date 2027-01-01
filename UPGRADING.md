@@ -220,7 +220,7 @@ Legal holds now go through `Audit::placeLegalHold()`: a `retain_until` written w
 
 Existing accounts keep access through their current sign-in methods, even if mail delivery is unavailable. Historical email timestamps and administrator provisioning do not establish ownership for automatic SSO linking or password recovery. Existing SSO links remain valid. Newly created accounts must verify their mailbox before using Externa. Configure transactional email before opening registration.
 
-Identify accounts that cannot receive an emailed reset after upgrading with this read-only query on the migrated database:
+Expect this read-only query to list nearly all accounts immediately after an upgrade from 1.5.x, including accounts verified using a 1.5.24 link. The migration leaves the new mailbox ownership timestamp empty for existing accounts. They can still use their current sign-in methods, and emailed password recovery becomes available once they verify their mailbox in 1.6.
 
 ```sql
 SELECT id, email, is_active FROM users
@@ -230,9 +230,15 @@ WHERE deleted_at IS NULL
 
 Restart all queue workers when you deploy to pick up the verified-address check and mailbox notifications.
 
-A user can sign in locally and request a verification link from their profile. If SSO-only mode blocks local sign-in and the account has no existing SSO link, an instance super-admin can temporarily allow local sign-in or a server operator can run `php artisan externa:verify-user-email user@example.com` after independently confirming mailbox control. The recovery command clears the account’s earlier passkeys, authenticator enrollment, and recovery codes, and revokes access as described in [API keys after account recovery](#api-keys-after-account-recovery). Keep another break-glass sign-in available before using it on the only break-glass super-admin.
+A user can sign in locally and request a verification link from their profile. If they cannot sign in to a local account, an administrator can confirm their identity through an independent channel and set a temporary password in **Users**. If SSO-only mode blocks local sign-in and the account has no existing SSO link, an instance super-admin can temporarily allow local sign-in or a server operator can run `php artisan externa:verify-user-email user@example.com` after independently confirming mailbox control. The recovery command clears the account’s earlier passkeys, authenticator enrollment, and recovery codes, and revokes access as described in [API keys after account recovery](#api-keys-after-account-recovery). Keep another break-glass sign-in available before using it on the only break-glass super-admin.
 
 Verify your mailbox before enrolling a passkey or an authenticator app. Verifying a mailbox revokes earlier browser sessions and unproven passkeys. An emailed reset requires a verified address and preserves enrolled sign-in factors. Every emailed password reset revokes access as described in [API keys after account recovery](#api-keys-after-account-recovery). A first automatic SSO link without a prior ownership-proven reset also removes API and MCP credentials. The first automatic link withdraws any password that did not come from an emailed reset and retires passkeys that predate recovery of an unproven password. Outside SSO-only mode this can leave a TOTP-only super-admin without a local password. Verify that a super-admin can still sign in locally before you turn on SSO-only mode. The user can set a new local password through an emailed reset where local sign-in is allowed. See the [email verification guide](docs/email-verification.md).
+
+### Browser sign-out and sensitive exports
+
+Each individual or bulk browser sign-out and each activity log or personal data export requires its own identity confirmation. Signing out another browser invalidates the account's existing **Remember me** cookies on all browsers. The browser performing the sign-out stays signed in until its current session ends, then prompts for sign-in again.
+
+Single sign-on logout visits `/auth/oidc/logout/prepare` and `/auth/oidc/logout/continue` on Externa to clear browser history before leaving for the provider. Allow both paths in any proxy or navigation policy that restricts the logout flow. The provider still returns to `/auth/oidc/logged-out`.
 
 ### SSO and outbound hosts
 

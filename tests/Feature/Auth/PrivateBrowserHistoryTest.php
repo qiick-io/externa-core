@@ -43,7 +43,7 @@ it('clears history at the guest landing page when the session is already gone', 
     expect($response->inertiaPage())->toHaveKey('clearHistory', true);
 });
 
-it('clears history after revalidating a revoked browser even when its remember cookie still signs in', function (bool $isBulkRevocation): void {
+it('signs out a revoked browser with a remember cookie and clears its history', function (bool $isBulkRevocation): void {
     config(['session.driver' => 'database']);
     $user = User::factory()->create();
     $login = $this->post(route('login.store'), ['email' => $user->email, 'password' => 'password', 'remember' => true])->assertRedirect();
@@ -61,21 +61,14 @@ it('clears history after revalidating a revoked browser even when its remember c
     Auth::forgetGuards();
     app('session')->forgetDrivers();
     app()->forgetInstance('session.store');
-    $response = $this
+    $this
         ->withUnencryptedCookie($sessionCookie->getName(), $sessionCookie->getValue())
         ->withUnencryptedCookie($rememberCookie->getName(), $rememberCookie->getValue())
-        ->get(route('profile.edit'));
+        ->get(route('profile.edit'))
+        ->assertRedirect(route('login'));
+    $this->assertGuest();
 
-    if ($isBulkRevocation) {
-        $response->assertRedirect(route('login'));
-        $this->assertGuest();
-        $response = $this->get(route('login'));
-    } else {
-        $this->assertAuthenticatedAs($user);
-        expect(Auth::guard('web')->viaRemember())->toBeTrue();
-    }
-
-    $response->assertOk();
+    $response = $this->get(route('login'))->assertOk();
     expect($response->inertiaPage())->toHaveKey('clearHistory', true);
 })->with(['individual' => [false], 'bulk' => [true]]);
 
