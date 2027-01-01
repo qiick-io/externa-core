@@ -6,6 +6,10 @@ scalar DateTime @scalar(class: "Nuwave\\Lighthouse\\Schema\\Types\\Scalars\\Date
 scalar JSON @scalar(class: "App\\GraphQL\\Scalars\\JSON")
 
 type Query {
+    """
+    Complete readable catalog. Externa allows creation of up to 1,000 collections per installation,
+    including inactive and trashed collections. Existing catalogs above that limit are still readable.
+    """
     collections: [Collection!]!
         @field(resolver: "App\\GraphQL\\Queries\\CollectionsQuery")
 

@@ -1,12 +1,19 @@
 <?php
 
+declare(strict_types=1);
+
 use App\Enums\CollectionPermissionActionEnum;
+use App\Enums\FieldTypeEnum;
 use App\Enums\PermissionEnum;
 use App\Enums\RoleEnum;
+use App\Models\Collection;
+use App\Models\CollectionField;
 use App\Models\CollectionItem;
 use App\Models\User;
+use App\Services\Collections\CollectionSchemaLimitService;
 use Database\Seeders\PermissionSeeder;
 use Database\Seeders\RoleSeeder;
+use Illuminate\Support\Facades\DB;
 
 beforeEach(function (): void {
     $this->seed(PermissionSeeder::class);
@@ -30,6 +37,79 @@ it('allows anonymous read when public role has read grant', function (): void {
     $this->getJson('/api/v1/collections/posts')
         ->assertOk()
         ->assertJsonPath('data.slug', 'posts');
+});
+
+it('returns the complete readable catalog in stable order with legacy query parameters', function (): void {
+    $allowed = Collection::factory()->create(['name' => 'Reports', 'slug' => 'reports-a']);
+    $hidden = Collection::factory()->create(['name' => 'Reports', 'slug' => 'reports-b']);
+    $second = Collection::factory()->create(['name' => 'Reports', 'slug' => 'reports-c']);
+    $hidden->updateQuietly(['sort_order' => $allowed->sort_order]);
+    $second->updateQuietly(['sort_order' => $allowed->sort_order]);
+    grantPublicActions($allowed, [CollectionPermissionActionEnum::Read]);
+    grantPublicActions($second, [CollectionPermissionActionEnum::Read]);
+
+    $response = $this->getJson('/api/v1/collections?per_page=1')->assertOk()
+        ->assertJsonCount(2, 'data')->assertJsonPath('data.0.public_id', $allowed->public_id)
+        ->assertJsonPath('data.1.slug', 'reports-c')->assertJsonMissingPath('meta');
+    expect(implode(', ', $response->headers->all('Link')))->toContain('rel="deprecation"');
+
+    $this->getJson('/api/v1/collections?per_page=101')->assertOk()->assertExactJson($response->json());
+    $this->getJson('/api/v1/collections?per_page=invalid')->assertOk()->assertExactJson($response->json());
+});
+
+it('returns more than 100 readable collections in the catalog', function (): void {
+    $collections = Collection::factory()->count(101)->create();
+    foreach ($collections as $collection) {
+        grantPublicActions($collection, [CollectionPermissionActionEnum::Read]);
+    }
+
+    $this->getJson('/api/v1/collections')->assertOk()
+        ->assertJsonCount(101, 'data')->assertJsonPath('data.100.slug', $collections->last()->slug);
+});
+
+it('returns all legacy data fields in sort order and excludes layout fields', function (): void {
+    $collection = Collection::factory()->create();
+    grantPublicActions($collection, [CollectionPermissionActionEnum::Read]);
+    CollectionField::factory()->create(['collection_id' => $collection->id, 'type' => FieldTypeEnum::GroupRaw]);
+    $limit = CollectionSchemaLimitService::FIELDS_PER_COLLECTION;
+
+    foreach (array_chunk(range(1, $limit + 1), 50) as $numbers) {
+        DB::table('collections_fields')->insert(array_map(fn (int $number): array => [
+            'collection_id' => $collection->id,
+            'name' => "legacy_field_{$number}",
+            'type' => FieldTypeEnum::String->value,
+            'sort_order' => $limit + 1 - $number,
+        ], $numbers));
+    }
+
+    $this->getJson('/api/v1/collections/'.$collection->slug)
+        ->assertOk()->assertJsonCount($limit + 1, 'data.fields')->assertJsonMissingPath('data.fields_meta')
+        ->assertJsonPath('data.fields.0.name', 'legacy_field_'.($limit + 1))
+        ->assertJsonPath("data.fields.{$limit}.name", 'legacy_field_1');
+});
+
+it('rejects non-string entries in a stored key allowlist with a validation response', function (): void {
+    $collection = Collection::factory()->create(['slug' => 'reports']);
+    $auth = makeApiKeyForRole();
+    $auth['key']->forceFill(['collection_slugs' => ['reports', 42, false, ['reports']]])->save();
+    grantRoleActions($auth['role'], $collection, [CollectionPermissionActionEnum::Read]);
+
+    foreach (['/api/v1/collections', '/api/v1/collections/reports', '/api/v1/collections/reports/items'] as $path) {
+        $this->withToken($auth['plain'])->getJson($path)->assertUnprocessable()->assertJsonValidationErrors('collection_slugs');
+    }
+});
+
+it('lists only the exact slugs allowed by the key', function (): void {
+    $forbidden = Collection::factory()->create(['slug' => 'reports']);
+    $allowed = Collection::factory()->create(['slug' => 'events']);
+    $auth = makeApiKeyForRole();
+    $auth['key']->update(['collection_slugs' => ['réports', ' EVENTS ']]);
+    grantRoleActions($auth['role'], $forbidden, [CollectionPermissionActionEnum::Read]);
+    grantRoleActions($auth['role'], $allowed, [CollectionPermissionActionEnum::Read]);
+
+    $this->getJson('/api/v1/collections?per_page=1', ['Authorization' => 'Bearer '.$auth['plain']])
+        ->assertOk()->assertJsonCount(1, 'data')
+        ->assertJsonPath('data.0.slug', 'events');
 });
 
 it('rejects create without public create grant', function (): void {

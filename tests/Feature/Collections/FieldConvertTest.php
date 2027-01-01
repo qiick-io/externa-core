@@ -120,6 +120,22 @@ test('converts published and draft values string→markdown', function () {
         ->toBeTrue();
 });
 
+test('caps the preview but writes draft values beyond the first batch', function (): void {
+    ['collection' => $collection, 'field' => $field] = convertFixture(published: null, draft: ['body' => 'Draft']);
+    $items = CollectionItem::factory()->count(102)->create(['collection_id' => $collection->id, 'draft_data' => ['body' => 'Draft']]);
+
+    $result = app(CollectionFieldConvertService::class)->run($field, new FieldConvertOptionsData(
+        toType: FieldTypeEnum::String,
+        toTranslatable: true,
+        dryRun: false,
+    ));
+
+    expect($result->applied)->toBeTrue()
+        ->and($result->items)->toHaveCount(100)
+        ->and($result->toArray()['items_meta'])->toBe(['showing' => 100, 'total' => 103])
+        ->and($items->last()->fresh()->draft_data['body'])->toBe(['en' => 'Draft']);
+});
+
 test('converts non-translatable → translatable into default locale', function () {
     ['field' => $field, 'item' => $item] = convertFixture();
 

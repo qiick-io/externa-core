@@ -41,11 +41,7 @@ class DirectChatExportService
                     fn (Builder $participantQuery) => $participantQuery->where('user_id', $participant?->id),
                 ),
             )
-            ->with([
-                'createdBy' => $withTrashedUser,
-                'participants.user' => $withTrashedUser,
-                'participants.group' => fn ($groupQuery) => $groupQuery->withTrashed()->select(['id', 'name']),
-            ])
+            ->with(['createdBy' => $withTrashedUser])
             ->lazyById(100, 'id')
             ->map(fn (Chat $chat): array => $this->exportedChat($chat));
     }
@@ -55,6 +51,10 @@ class DirectChatExportService
      */
     private function exportedChat(Chat $chat): array
     {
+        $participants = $chat->participants()->with([
+            'user' => fn ($userQuery) => $userQuery->withTrashed()->select(['id', 'first_name', 'last_name', 'email']),
+            'group' => fn ($groupQuery) => $groupQuery->withTrashed()->select(['id', 'name']),
+        ])->lazyById(100);
         $messages = CollectionItemChatMessage::withTrashed()
             ->where('chat_id', $chat->id)
             ->with([
@@ -62,8 +62,7 @@ class DirectChatExportService
                 'attachments',
                 'reactions',
             ])
-            ->orderBy('id')
-            ->get();
+            ->lazyById(100);
 
         return [
             'id' => (string) $chat->id,
@@ -72,7 +71,7 @@ class DirectChatExportService
             'updated_at' => $chat->updated_at?->toIso8601String(),
             'deleted_at' => $chat->deleted_at?->toIso8601String(),
             'created_by' => $this->exportedUser($chat->createdBy),
-            'participants' => $chat->participants->map(fn (ChatParticipant $participant): array => [
+            'participants' => $participants->map(fn (ChatParticipant $participant): array => [
                 'user' => $this->exportedUser($participant->user),
                 'group' => $participant->group === null ? null : [
                     'id' => (int) $participant->group->id,
@@ -80,7 +79,7 @@ class DirectChatExportService
                 ],
                 'source' => $participant->source,
                 'archived_at' => $participant->archived_at?->toIso8601String(),
-            ])->values()->all(),
+            ])->values(),
             'messages' => $messages->map(fn (CollectionItemChatMessage $message): array => [
                 'id' => (int) $message->id,
                 'author' => $this->exportedUser($message->user),
@@ -100,7 +99,7 @@ class DirectChatExportService
                     'disk' => $attachment->disk,
                     'path' => $attachment->path,
                 ])->values()->all(),
-            ])->values()->all(),
+            ])->values(),
         ];
     }
 

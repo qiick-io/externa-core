@@ -240,6 +240,21 @@ test('externa:export-direct-chats needs exactly one scope and a known user', fun
     $this->artisan('externa:export-direct-chats', ['--user' => 'nobody@example.com'])->assertFailed();
 });
 
+test('direct chat export writes messages across multiple batches in id order', function (): void {
+    ['user' => $user, 'peer' => $peer, 'chat' => $chat] = standaloneChatPair();
+    $messages = CollectionItemChatMessage::factory()->count(101)->create([
+        'chat_id' => $chat->id, 'user_id' => $peer->id,
+    ]);
+    $outputPath = storage_path('framework/testing/chat-export-'.uniqid().'.json');
+
+    $this->artisan('externa:export-direct-chats', ['--user' => $user->public_id, '--path' => $outputPath])->assertSuccessful();
+
+    $export = json_decode(File::get($outputPath), true, flags: JSON_THROW_ON_ERROR);
+    File::delete($outputPath);
+
+    expect(array_slice(array_column($export['chats'][0]['messages'], 'id'), 1))->toBe($messages->modelKeys());
+});
+
 test('externa:export-direct-chats rejects malformed public IDs without querying users', function (): void {
     $this->expectsDatabaseQueryCount(0);
 

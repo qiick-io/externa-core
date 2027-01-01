@@ -97,11 +97,11 @@ class ManageGroups implements Approvable, ClassifiesToolActionsContract, Tool
     /** @param \Closure(): string $write */
     private function guardGroupChange(Request $request, \Closure $write): string
     {
-        $affected = function () use ($request): array {
+        $affected = function () use ($request) {
             $members = AiToolJsonDecoder::optionalArrayFrom($request, 'user_ids_json');
             $memberIds = is_array($members) ? array_map(intval(...), array_filter($members, 'is_numeric')) : [];
 
-            return [...app(AffectedAccessAccountsService::class)->forGroups([$request->integer('group_id')]), ...array_values($memberIds)];
+            return app(AffectedAccessAccountsService::class)->forGroups([$request->integer('group_id')])->orWhereIntegerInRaw('id', $memberIds);
         };
 
         return app(DelegatedAccessMutationService::class)->execute($this->authenticatedUser(), $affected, $write);

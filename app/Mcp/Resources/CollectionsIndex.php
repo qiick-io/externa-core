@@ -10,6 +10,7 @@ use App\Enums\PermissionEnum;
 use App\Models\Collection;
 use App\Models\User;
 use App\Services\Authorization\EffectivePermissionResolverService;
+use App\Services\Collections\CollectionCatalogService;
 use App\Traits\RequiresMcpResourceScopeTrait;
 use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
@@ -52,11 +53,9 @@ class CollectionsIndex extends Resource
             return Response::structured(['collections' => []]);
         }
 
-        $collections = Collection::query()
-            ->orderBy('sort_order')
-            ->orderBy('name')
-            ->get(['id', 'name', 'slug', 'is_singleton'])
-            ->filter(fn (Collection $collection): bool => $this->isAiCollectionReadable($collection))
+        // Collection creation enforces the installation's 1,000-row ceiling, including trash.
+        $collections = app(CollectionCatalogService::class)->readableQuery($this->aiPermissionRequest())
+            ->ordered()->orderBy('name')->orderBy('id')->get(['id', 'name', 'slug', 'is_singleton'])
             ->map(static fn (Collection $collection): array => [
                 'id' => $collection->id,
                 'name' => $collection->name,

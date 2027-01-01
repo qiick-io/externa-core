@@ -186,6 +186,7 @@ export type ChatListMeta = {
     current_page: number;
     last_page: number;
     has_more: boolean;
+    next_cursor?: string | null;
 };
 
 export type ChatDirectoryRow =
@@ -210,9 +211,14 @@ async function fetchPaged<T>(
     q: string,
     page: number,
     fallback: string,
+    cursor?: string | null,
 ): Promise<{ data: T[]; meta: ChatListMeta }> {
     const params = new URLSearchParams();
     params.set('page', String(page));
+
+    if (cursor) {
+        params.set('cursor', cursor);
+    }
 
     if (q) {
         params.set('q', q);
@@ -243,11 +249,13 @@ export async function fetchChatDirectory(
 export async function fetchChatItemPicker(
     q: string,
     page = 1,
+    cursor?: string | null,
 ): Promise<{ data: ChatItemPickerGroup[]; meta: ChatListMeta }> {
     return fetchPaged<ChatItemPickerGroup>(
         '/chat/options/item-picker',
         q,
         page,
         'Could not search items.',
+        cursor,
     );
 }

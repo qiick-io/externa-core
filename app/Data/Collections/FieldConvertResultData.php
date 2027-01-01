@@ -55,6 +55,10 @@ readonly class FieldConvertResultData
             'from_translatable' => $this->fromTranslatable,
             'to_translatable' => $this->toTranslatable,
             'items' => $this->items,
+            'items_meta' => [
+                'showing' => count($this->items),
+                'total' => $this->counts['ok'] + $this->counts['unchanged'] + $this->counts['failed'] + $this->counts['skipped'],
+            ],
             'counts' => $this->counts,
             'matrix' => $this->matrix,
             'error' => $this->error,

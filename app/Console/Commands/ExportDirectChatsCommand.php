@@ -123,7 +123,18 @@ class ExportDirectChatsCommand extends Command
             $exportedChatCount = 0;
 
             foreach ($exporter->exportedChats($participant) as $exportedChat) {
-                $write(($exportedChatCount > 0 ? ',' : '').json_encode($exportedChat, $jsonFlags));
+                $arrays = ['participants' => $exportedChat['participants'], 'messages' => $exportedChat['messages']];
+                unset($exportedChat['participants'], $exportedChat['messages']);
+
+                $write(($exportedChatCount > 0 ? ',' : '').substr(json_encode($exportedChat, $jsonFlags), 0, -1));
+                foreach ($arrays as $key => $rows) {
+                    $write(',"'.$key.'":[');
+                    foreach ($rows as $index => $row) {
+                        $write(($index > 0 ? ',' : '').json_encode($row, $jsonFlags));
+                    }
+                    $write(']');
+                }
+                $write('}');
                 $exportedChatCount++;
             }
 

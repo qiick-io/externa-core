@@ -1,10 +1,13 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Models;
 
 use App\Enums\FieldTypeEnum;
 use App\Services\Api\PublicApiResponseCacheService;
 use App\Services\Collections\CollectionLocaleResolverService;
+use App\Services\Collections\CollectionSchemaLimitService;
 use App\Traits\LogsApplicationActivityTrait;
 use Database\Factories\CollectionFieldFactory;
 use Illuminate\Database\Eloquent\Builder;
@@ -72,6 +75,20 @@ class CollectionField extends Model implements Sortable
         static::created($bump);
         static::updated($bump);
         static::deleted($bump);
+    }
+
+    /**
+     * Apply the same field ceiling to direct inserts, layout groups, packs and imports.
+     *
+     * @param  Builder<static>  $query
+     */
+    protected function performInsert(Builder $query): bool
+    {
+        return app(CollectionSchemaLimitService::class)->insertField(
+            $this->getConnection(),
+            (int) $this->collection_id,
+            fn (): bool => parent::performInsert($query),
+        );
     }
 
     /**

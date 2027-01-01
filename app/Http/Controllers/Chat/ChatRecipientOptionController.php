@@ -11,7 +11,6 @@ use App\Models\Chat;
 use App\Models\User;
 use App\Models\UserGroup;
 use App\Services\Chat\ChatUserLabelService;
-use App\Traits\PaginatesChatOptionRowsTrait;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -22,8 +21,6 @@ use Illuminate\Support\Facades\Gate;
  */
 class ChatRecipientOptionController extends Controller
 {
-    use PaginatesChatOptionRowsTrait;
-
     public function __construct(private readonly ChatUserLabelService $labels) {}
 
     public function users(Request $request): JsonResponse
@@ -92,57 +89,6 @@ class ChatRecipientOptionController extends Controller
         $page = (int) ($validated['page'] ?? 1);
         $perPage = (int) ($validated['per_page'] ?? 25);
 
-        $canSeeEmails = $this->labels->canSeeEmails($user);
-        $users = User::query()
-            ->where('is_active', true)
-            ->whereKeyNot($user->id)
-            ->when($q !== '', function ($query) use ($q, $canSeeEmails): void {
-                $like = '%'.$q.'%';
-                $query->where(function ($inner) use ($like, $canSeeEmails): void {
-                    $inner->where('first_name', 'like', $like)
-                        ->orWhere('last_name', 'like', $like)
-                        ->when($canSeeEmails, fn ($visible) => $visible->orWhere('email', 'like', $like));
-                });
-            })
-            ->orderBy('first_name')
-            ->get(['id', 'first_name', 'last_name', 'email'])
-            ->map(function (User $row) use ($canSeeEmails, $user): array {
-                $name = $this->labels->label($row, $user);
-
-                return [
-                    'type' => 'user',
-                    'id' => (int) $row->id,
-                    'name' => $name,
-                    ...($canSeeEmails ? ['email' => $row->email] : []),
-                    'first_name' => (string) $row->first_name,
-                    'last_name' => (string) ($row->last_name ?? ''),
-                    'sort' => mb_strtolower($name),
-                ];
-            });
-
-        $groups = UserGroup::query()
-            ->when($q !== '', fn ($query) => $query->where('name', 'like', '%'.$q.'%'))
-            ->orderBy('name')
-            ->get(['id', 'name'])
-            ->map(fn (UserGroup $row): array => [
-                'type' => 'group',
-                'id' => (int) $row->id,
-                'name' => $row->name,
-                'sort' => mb_strtolower($row->name),
-            ]);
-
-        // ponytail: merge users+groups in memory. Ceiling: large directories; upgrade: SQL UNION + paginate.
-        // Keep users before groups on matching names. IDs are unique only within each type.
-        $rows = $users->concat($groups)
-            ->sortBy([['sort', 'asc'], ['type', 'desc'], ['id', 'asc']])
-            ->values()
-            ->map(function (array $row): array {
-                unset($row['sort']);
-
-                return $row;
-            })
-            ->all();
-
-        return response()->json($this->paginateRows(array_values($rows), $page, $perPage));
+        return response()->json($this->labels->directory($user, $q, $page, $perPage));
     }
 }

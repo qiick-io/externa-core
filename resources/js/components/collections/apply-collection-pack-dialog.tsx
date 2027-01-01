@@ -15,6 +15,7 @@ import {
 } from '@/components/ui/dialog';
 import { Item, ItemGroup } from '@/components/ui/item';
 import { fieldTypeLabel } from '@/lib/collection-field-types';
+import { toast } from '@/lib/toast';
 
 export type CollectionPackSummary = {
     key: string;
@@ -76,6 +77,13 @@ export function ApplyCollectionPackDialog({
             {},
             {
                 preserveScroll: true,
+                onError: ({ name, pack }) => {
+                    const message = name ?? pack;
+
+                    if (message) {
+                        toast.error(message);
+                    }
+                },
                 onFinish: () => {
                     setApplying(false);
                     onOpenChange(false);

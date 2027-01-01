@@ -1991,6 +1991,7 @@
         "editCollection": "Edit collection"
     },
     "ai": {
+        "shownMessages": "Showing {{shown}} of {{total}} messages",
         "drawer": {
             "title": "Useful actions",
             "description": "Pick a preset: the text is inserted into chat, without sending.",
@@ -2616,6 +2617,7 @@
         "offline": "Realtime offline"
     },
     "chatHub": {
+        "shownItemsAtLeast": "Showing {{shown}} of at least {{total}} items",
         "title": "Chat",
         "deprecationNotice": "Direct and group chats are deprecated and will be removed in Externa 2.0. Item comments and the AI assistant stay. Your administrator can export existing chats.",
         "collection": "Collection",

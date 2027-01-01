@@ -324,6 +324,27 @@ export function useAiChat(options: UseAiChatOptions = {}) {
         [],
     );
 
+    /** Extend the current transcript without replacing the live turn or its editing state. */
+    const prependConversationMessages = useCallback(
+        (olderMessages: AiChatMessage[], loadedConversationId: string) => {
+            if (conversationIdRef.current !== loadedConversationId) {
+                return;
+            }
+
+            setMessages((current) => {
+                const loadedIds = new Set(current.map((message) => message.id));
+
+                return [
+                    ...olderMessages.filter(
+                        (message) => !loadedIds.has(message.id),
+                    ),
+                    ...current,
+                ];
+            });
+        },
+        [],
+    );
+
     /** Drops the current thread and seeds a fresh draft with `prompt`. */
     const startNewDraft = useCallback((prompt: string): void => {
         abortControllerRef.current?.abort();
@@ -1072,6 +1093,7 @@ export function useAiChat(options: UseAiChatOptions = {}) {
         isListening,
         speechSupported,
         loadConversation,
+        prependConversationMessages,
         startNewDraft,
         abortStream,
         handleSend,

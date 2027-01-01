@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Console\Commands;
 
 use App\Services\Collections\RepairRenamedFieldSnapshotsService;
@@ -100,6 +102,12 @@ class RepairRenamedFieldDraftsCommand extends Command
             $result['unmappable_count'],
             $apply ? '' : ' (dry-run; re-run with --apply to write)',
         ));
+
+        foreach (['remapped' => 'remapped_count', 'conflicts' => 'conflict_count', 'unmappable' => 'unmappable_count'] as $kind => $count) {
+            if (count($result[$kind]) < $result[$count]) {
+                $this->line(sprintf('Showing %d of %d %s entries.', count($result[$kind]), $result[$count], $kind));
+            }
+        }
 
         return self::SUCCESS;
     }

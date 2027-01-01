@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Models\User;
+use App\Services\Users\UserEmailNormalisationService;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -33,6 +34,18 @@ it('stores the email lower-cased and trimmed', function () {
     $user = User::factory()->create(['email' => '  Mario.Rossi@Example.COM ']);
 
     expect($user->refresh()->email)->toBe('mario.rossi@example.com');
+});
+
+it('finds PHP email collisions across database batches', function (): void {
+    $first = User::factory()->create(['email' => 'cross-batch@example.com']);
+    User::factory()->count(510)->create();
+    insertRawUser("\tCROSS-BATCH@example.com");
+    $second = DB::table('users')->orderByDesc('id')->first();
+
+    expect(app(UserEmailNormalisationService::class)->caseDuplicateAccountGroups())->toBe([[
+        ['id' => $first->id, 'public_id' => $first->public_id],
+        ['id' => $second->id, 'public_id' => $second->public_id],
+    ]]);
 });
 
 it('refuses a second account whose email differs only by case', function () {

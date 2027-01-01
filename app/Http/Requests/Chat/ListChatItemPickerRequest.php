@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Requests\Chat;
 
 use App\Http\Requests\Concerns\ValidatesChatPickerPageTrait;
+use App\Services\Chat\ChatItemPickerService;
 use Illuminate\Foundation\Http\FormRequest;
 
 /**
@@ -25,6 +26,6 @@ class ListChatItemPickerRequest extends FormRequest
      */
     public function rules(): array
     {
-        return $this->chatPickerPageRules();
+        return [...$this->chatPickerPageRules(), 'cursor' => ['nullable', 'string', 'max:'.ChatItemPickerService::MAX_CURSOR_LENGTH]];
     }
 }

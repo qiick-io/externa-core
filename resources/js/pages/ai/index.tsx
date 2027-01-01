@@ -1,6 +1,6 @@
-import { Head, router, usePage } from '@inertiajs/react';
+import { Head, router } from '@inertiajs/react';
 import { Plus, Trash2 } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { FilterBar } from '@/components/admin/filter-bar';
 import { HeaderIconButton } from '@/components/admin/header-icon-button';
@@ -10,6 +10,7 @@ import { conversationUrl } from '@/components/ai/hub/ai-conversation-groups';
 import { AiConversationList } from '@/components/ai/hub/ai-conversation-list';
 import { AiConversationThread } from '@/components/ai/hub/ai-conversation-thread';
 import { useAiConversationList } from '@/components/ai/hub/use-ai-conversation-list';
+import { useAiMessageHistory } from '@/components/ai/hub/use-ai-message-history';
 import type { AiConversationsProp } from '@/components/ai/hub/use-ai-conversation-list';
 import {
     importJobIdFromToolResult,
@@ -36,7 +37,7 @@ import {
     deleteAiConversation,
     toggleAiConversationPin,
 } from '@/lib/ai-chat';
-import type { AiConversationSummary } from '@/lib/ai-chat';
+import type { AiConversationSummary, AiMessagesMeta } from '@/lib/ai-chat';
 import { STRING_LIMITS } from '@/lib/string-limits';
 import { toast } from '@/lib/toast';
 import { index as aiIndex } from '@/routes/ai';
@@ -45,6 +46,7 @@ type Props = {
     conversations: AiConversationsProp;
     selectedConversation: AiConversationSummary | null;
     messages: AiChatMessage[];
+    messagesMeta: AiMessagesMeta | null;
 };
 
 /**
@@ -60,9 +62,9 @@ export default function AiIndexPage({
     conversations: conversationsProp,
     selectedConversation,
     messages: initialMessages,
+    messagesMeta,
 }: Props) {
     const { t } = useTranslation();
-    const page = usePage();
     const { importJobStatus, startImportPoll } = useAiImportJobPoll();
     const chat = useAiChat({
         initialConversationId: selectedConversation?.id ?? null,
@@ -77,7 +79,12 @@ export default function AiIndexPage({
             }
         },
     });
-    const { loadConversation } = chat;
+    const history = useAiMessageHistory(
+        chat,
+        selectedConversation?.id ?? null,
+        initialMessages,
+        messagesMeta,
+    );
     const conversationList = useAiConversationList(conversationsProp);
     const { selectedIds, removeConversationsFromSidebar } = conversationList;
     const [confirmBulkDeleteOpen, setConfirmBulkDeleteOpen] = useState(false);
@@ -89,11 +96,6 @@ export default function AiIndexPage({
     const [presetsOpen, setPresetsOpen] = useState(false);
 
     const fileInputRef = useRef<HTMLInputElement | null>(null);
-
-    // Sync Inertia props when the selected conversation changes — never while streaming.
-    useEffect(() => {
-        loadConversation(initialMessages, selectedConversation?.id ?? null);
-    }, [initialMessages, selectedConversation?.id, page.url, loadConversation]);
 
     const selectConversation = (id: string) => {
         chat.abortStream();
@@ -209,7 +211,12 @@ export default function AiIndexPage({
                 preserveState: true,
                 preserveScroll: true,
                 replace: true,
-                only: ['conversations', 'selectedConversation', 'messages'],
+                only: [
+                    'conversations',
+                    'selectedConversation',
+                    'messages',
+                    'messagesMeta',
+                ],
             },
         );
     };
@@ -284,6 +291,7 @@ export default function AiIndexPage({
                 >
                     <AiConversationThread
                         chat={chat}
+                        history={history}
                         title={selectedConversation?.title ?? null}
                         importJobStatus={importJobStatus}
                         fileInputRef={fileInputRef}

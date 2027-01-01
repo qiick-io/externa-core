@@ -9,6 +9,8 @@ use App\Models\ApiKey;
 use App\Models\Collection;
 use Closure;
 use Illuminate\Database\Connection;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use LogicException;
@@ -87,10 +89,25 @@ final class ResourceGrantRollbackService
             return false;
         }
 
-        return DB::table('access_rollback_denials')->useWritePdo()
+        return $this->credentialDenials($key, $action)->useWritePdo()
+            ->where('organisation_id', $organisationId)->where('scope_public_id', $collectionId)->exists();
+    }
+
+    /** @param Builder<Collection> $collections */
+    public function excludeCredentialCollectionDenials(Builder $collections, ApiKey $key, CollectionPermissionActionEnum $action): void
+    {
+        if ($this->hasRolloutSchema()) {
+            $collections->useWritePdo()->whereNotExists($this->credentialDenials($key, $action)
+                ->whereColumn('organisation_id', 'collections.organisation_id')
+                ->whereColumn('scope_public_id', 'collections.public_id'));
+        }
+    }
+
+    private function credentialDenials(ApiKey $key, CollectionPermissionActionEnum $action): QueryBuilder
+    {
+        return DB::table('access_rollback_denials')
             ->where('source', ExternaResourceRegistryService::SPATIE_FALLBACK_SOURCE)
-            ->where('source_public_id', $key->uuid)->where('organisation_id', $organisationId)
-            ->where('scope_public_id', $collectionId)->where('action_key', $action->value)->exists();
+            ->where('source_public_id', $key->uuid)->where('action_key', $action->value);
     }
 
     private function hasRolloutSchema(): bool

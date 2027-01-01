@@ -7,6 +7,7 @@ namespace App\Http\Controllers\Ai;
 use App\Database\StablePaginationScope;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Ai\SearchAiConversationsRequest;
+use App\Http\Requests\Ai\ShowAiConversationRequest;
 use App\Http\Requests\Ai\StoreAiConversationRequest;
 use App\Models\User;
 use App\Policies\AiConversationPolicy;
@@ -17,7 +18,6 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Str;
 use Laravel\Ai\Models\Conversation;
-use Laravel\Ai\Models\ConversationMessage;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -59,23 +59,16 @@ class AiConversationController extends Controller
     /**
      * Return a conversation with normalized message content and tool metadata.
      */
-    public function show(Request $request, string $conversation): JsonResponse
+    public function show(ShowAiConversationRequest $request): JsonResponse
     {
-        $owned = $this->ownedConversation($conversation, 'view');
-
-        $messages = ConversationMessage::query()
-            ->where('conversation_id', $owned->id)
-            ->orderBy('created_at')
-            ->orderBy('id')
-            ->get(['id', 'role', 'content', 'attachments', 'steps', 'usage', 'meta', 'status', 'created_at']);
-
-        $lastMessageId = $messages->last()?->id;
+        $owned = $request->conversation();
+        $validated = $request->validated();
+        $page = $this->messagePresenter->page($owned, $validated['before'] ?? null);
 
         return response()->json([
             'conversation' => $owned->only(['id', 'title', 'pinned_at', 'created_at', 'updated_at']),
-            'messages' => $messages->map(
-                fn (ConversationMessage $message): array => $this->messagePresenter->present($message, $message->id === $lastMessageId),
-            ),
+            'messages' => $page['messages'],
+            'messages_meta' => $page['meta'],
         ]);
     }
 

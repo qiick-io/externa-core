@@ -99,7 +99,7 @@ class ManageRoles implements Approvable, ClassifiesToolActionsContract, Tool
     /** @param \Closure(): string $write */
     private function guardRoleChange(Request $request, string $action, \Closure $write): string
     {
-        $affected = function () use ($request, $action): array {
+        $affected = function () use ($request, $action) {
             $roleIds = match ($action) {
                 'create' => Role::query()->where('organisation_id', app(TeamContextContract::class)->currentId())
                     ->where('name', trim($request->string('name')->toString()))

@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Console\Commands;
 
 use App\Models\Collection;
@@ -7,6 +9,7 @@ use App\Models\CollectionItem;
 use App\Services\GitExport\GitExportDocumentBuilderService;
 use App\Services\GitExport\GitExportRepositoryService;
 use Illuminate\Console\Command;
+use Illuminate\Support\LazyCollection;
 
 /**
  * Full (or dry-run) export of configured collections into the git worktree.
@@ -66,8 +69,7 @@ class GitExportSyncCommand extends Command
 
             $items = CollectionItem::query()
                 ->where('collection_id', $collection->id)
-                ->orderBy('id')
-                ->get();
+                ->lazyById();
 
             foreach ($items as $item) {
                 $item->setRelation('collection', $collection);
@@ -94,7 +96,7 @@ class GitExportSyncCommand extends Command
             if (! $builder->collectionAllowed($collection)) {
                 continue;
             }
-            foreach (CollectionItem::query()->where('collection_id', $collection->id)->orderBy('id')->get() as $item) {
+            foreach (CollectionItem::query()->where('collection_id', $collection->id)->lazyById() as $item) {
                 $item->setRelation('collection', $collection);
                 $document = $builder->build($item);
                 if ($document === null) {
@@ -112,16 +114,16 @@ class GitExportSyncCommand extends Command
     }
 
     /**
-     * @return list<Collection>
+     * @return LazyCollection<int, Collection>
      */
-    private function collections(): array
+    private function collections(): LazyCollection
     {
         $slug = $this->option('collection');
-        $query = Collection::query()->orderBy('id');
+        $query = Collection::query();
         if (is_string($slug) && $slug !== '') {
             $query->where('slug', $slug);
         }
 
-        return $query->get()->all();
+        return $query->lazyById();
     }
 }

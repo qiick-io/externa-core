@@ -61,6 +61,18 @@ test('graphql items query respects collection permissions', function () {
         ->and($response->json('data.items.data.0.data.title'))->toBe('Hi');
 });
 
+test('graphql returns all readable collections even above 100', function (): void {
+    $collections = Collection::factory()->count(101)->create();
+    foreach ($collections as $collection) {
+        grantPublicActions($collection, [CollectionPermissionActionEnum::Read]);
+    }
+    Collection::factory()->create();
+
+    $this->postJson('/api/graphql', ['query' => '{ collections { slug } }'])
+        ->assertOk()->assertJsonMissingPath('errors')->assertJsonCount(101, 'data.collections')
+        ->assertJsonPath('data.collections.100.slug', $collections->last()->slug);
+});
+
 test('graphql returns the authorization message when a collection grant is missing', function (string $query, string $field) {
     config(['app.debug' => false]);
     Collection::factory()->create(['slug' => 'restricted']);

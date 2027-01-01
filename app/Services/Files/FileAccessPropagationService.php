@@ -15,6 +15,8 @@ use App\Models\File;
  */
 final readonly class FileAccessPropagationService
 {
+    private const int BATCH_SIZE = 500;
+
     public function __construct(private FileEffectiveAccessService $effectiveAccess) {}
 
     /**
@@ -65,29 +67,23 @@ final readonly class FileAccessPropagationService
     }
 
     /**
-     * Recompute every descendant, one tree level at a time: each level's
-     * children are loaded with one query per 500 parents, inherit their
-     * parent's resolved value unless they override `access`, and are written
-     * with one update per value. Query updates avoid model event loops.
+     * Recompute descendants using bounded batches of parents and children.
      */
     public function refreshDescendants(File $folder): void
     {
-        /** @var array<int, string> $effectiveByParent */
-        $effectiveByParent = [(int) $folder->id => $this->compute($folder)->value];
+        $this->refreshChildren([(int) $folder->id => $this->compute($folder)->value]);
+    }
 
-        while ($effectiveByParent !== []) {
-            $nextLevel = [];
-            $idsByValue = [];
-
-            foreach (array_chunk(array_keys($effectiveByParent), 500) as $parentIds) {
-                // Partial select: skip the default currentVersion eager load, it needs current_version_id.
-                // In the trash too: a restored file must not come back with the access it had before.
-                $children = File::query()
-                    ->withTrashed()
-                    ->without('currentVersion')
-                    ->whereIn('parent_id', $parentIds)
-                    ->get(['id', 'parent_id', 'access', 'type', 'effective_access']);
-
+    /** @param array<int, string> $effectiveByParent */
+    private function refreshChildren(array $effectiveByParent): void
+    {
+        // Trashed descendants must inherit the same access when they are restored.
+        File::query()->withTrashed()->without('currentVersion')
+            ->whereIn('parent_id', array_keys($effectiveByParent))
+            ->select(['id', 'parent_id', 'access', 'type', 'effective_access'])
+            ->chunkById(self::BATCH_SIZE, function ($children) use ($effectiveByParent): void {
+                $nextParents = [];
+                $idsByValue = [];
                 foreach ($children as $child) {
                     $value = $child->access instanceof FileAccessEnum
                         ? $child->access->value
@@ -98,13 +94,15 @@ final readonly class FileAccessPropagationService
                     }
 
                     if ($child->isFolder()) {
-                        $nextLevel[(int) $child->id] = $value;
+                        $nextParents[(int) $child->id] = $value;
                     }
                 }
-            }
 
-            $this->effectiveAccess->writeEffectiveAccess($idsByValue);
-            $effectiveByParent = $nextLevel;
-        }
+                $this->effectiveAccess->writeEffectiveAccess($idsByValue);
+
+                if ($nextParents !== []) {
+                    $this->refreshChildren($nextParents);
+                }
+            });
     }
 }

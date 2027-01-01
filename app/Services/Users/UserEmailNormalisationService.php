@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Services\Users;
 
 use App\Exceptions\UserEmailCaseDuplicatesException;
+use App\Services\Files\TemporaryRecordSpoolService;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use RuntimeException;
@@ -17,9 +19,15 @@ use RuntimeException;
  * unique constraint added afterwards covers every row. It never merges, renames or
  * deletes an account: when two accounts would share an address it stops and reports
  * them, before any write.
+ *
+ * @phpstan-type EmailEntry array{id: int, public_id: string|null, key: string}
  */
 final class UserEmailNormalisationService
 {
+    private const int DIAGNOSTIC_LIMIT = 100;
+
+    private const int BATCH_SIZE = 250;
+
     /**
      * Collations under which `users.email` compares case-sensitively on MySQL and MariaDB.
      */
@@ -83,41 +91,140 @@ final class UserEmailNormalisationService
      */
     public function caseDuplicateAccountGroups(): array
     {
-        // shortcut: holds one entry per user in memory, fine for the users table of a
-        // self-hosted install (tens of thousands of rows); page through it beyond that.
-        $accountsById = [];
-        $userIdsByCanonicalEmail = [];
+        return DB::transaction(function (): array {
+            $groups = $this->canonicalDuplicateGroups();
 
-        foreach (DB::table('users')->select(['id', 'public_id', 'email'])->lockForUpdate()->orderBy('id')->get() as $userRow) {
-            $accountsById[(int) $userRow->id] = [
-                'id' => (int) $userRow->id,
-                'public_id' => $userRow->public_id === null ? null : (string) $userRow->public_id,
-            ];
-            $userIdsByCanonicalEmail[self::canonicalEmail((string) $userRow->email)][] = (int) $userRow->id;
+            foreach ($this->databaseCollidingEmailKeys() as $key) {
+                $this->recordDuplicateGroup($groups, DB::table('users')->whereRaw('LOWER(TRIM(email)) = ?', [$key]));
+            }
+
+            return array_slice(array_values($groups), 0, self::DIAGNOSTIC_LIMIT);
+        });
+    }
+
+    /** @return array<string, list<array{id: int, public_id: string|null}>> */
+    private function canonicalDuplicateGroups(): array
+    {
+        $sorted = $this->sortedEmailEntries();
+        if ($sorted === null) {
+            return [];
         }
 
-        $userIdGroups = array_filter($userIdsByCanonicalEmail, static fn (array $userIds): bool => count($userIds) > 1);
+        $groups = [];
+        $group = [];
+        $previousKey = null;
+        foreach ($sorted->records() as $entry) {
+            if ($entry['key'] !== $previousKey) {
+                if (count($group) > 1) {
+                    $groups[implode(',', array_column($group, 'id'))] = $group;
+                    if (count($groups) === self::DIAGNOSTIC_LIMIT) {
+                        return $groups;
+                    }
+                }
 
-        foreach ($this->databaseCollidingEmailKeys() as $collidingEmailKey) {
-            $userIdGroups[] = DB::table('users')
-                ->whereRaw('LOWER(TRIM(email)) = ?', [$collidingEmailKey])
-                ->orderBy('id')
-                ->pluck('id')
-                ->map(static fn (mixed $userId): int => (int) $userId)
-                ->all();
+                $previousKey = $entry['key'];
+                $group = [];
+            }
+
+            if (count($group) < self::DIAGNOSTIC_LIMIT) {
+                $group[] = ['id' => $entry['id'], 'public_id' => $entry['public_id']];
+            }
         }
 
-        $uniqueUserIdGroups = [];
-
-        foreach ($userIdGroups as $userIds) {
-            sort($userIds);
-            $uniqueUserIdGroups[implode(',', $userIds)] = $userIds;
+        if (count($group) > 1) {
+            $groups[implode(',', array_column($group, 'id'))] = $group;
         }
 
-        return array_values(array_map(
-            static fn (array $userIds): array => array_map(static fn (int $userId): array => $accountsById[$userId], $userIds),
-            $uniqueUserIdGroups,
-        ));
+        return $groups;
+    }
+
+    /**
+     * Merge each sorted batch into runs of doubling size. Binary ordering preserves PHP's exact
+     * canonical equality across batches, with one open run per size and only one batch in memory.
+     *
+     * @return TemporaryRecordSpoolService<covariant EmailEntry>|null
+     */
+    private function sortedEmailEntries(): ?TemporaryRecordSpoolService
+    {
+        $runs = [];
+        DB::table('users')->select(['id', 'public_id', 'email'])->lockForUpdate()
+            ->chunkById(self::BATCH_SIZE, function ($users) use (&$runs): void {
+                $entries = $users->map(static fn (\stdClass $row): array => [
+                    'id' => (int) $row->id,
+                    'public_id' => $row->public_id === null ? null : (string) $row->public_id,
+                    'key' => bin2hex(self::canonicalEmail((string) $row->email)),
+                ])->all();
+                usort($entries, self::compareEmailEntries(...));
+
+                /** @var TemporaryRecordSpoolService<EmailEntry> $run */
+                $run = new TemporaryRecordSpoolService;
+                foreach ($entries as $entry) {
+                    $run->append($entry);
+                }
+
+                $level = 0;
+                while (isset($runs[$level])) {
+                    $run = $this->mergeEmailRuns($runs[$level], $run);
+                    unset($runs[$level]);
+                    $level++;
+                }
+                $runs[$level] = $run;
+            });
+
+        ksort($runs);
+        $sorted = null;
+        foreach ($runs as $run) {
+            $sorted = $sorted === null ? $run : $this->mergeEmailRuns($run, $sorted);
+        }
+
+        return $sorted;
+    }
+
+    /**
+     * @param  TemporaryRecordSpoolService<covariant EmailEntry>  $leftRun
+     * @param  TemporaryRecordSpoolService<covariant EmailEntry>  $rightRun
+     * @return TemporaryRecordSpoolService<EmailEntry>
+     */
+    private function mergeEmailRuns(TemporaryRecordSpoolService $leftRun, TemporaryRecordSpoolService $rightRun): TemporaryRecordSpoolService
+    {
+        /** @var TemporaryRecordSpoolService<EmailEntry> $merged */
+        $merged = new TemporaryRecordSpoolService;
+        $left = $leftRun->records();
+        $right = $rightRun->records();
+
+        while ($left->valid() && $right->valid()) {
+            $next = self::compareEmailEntries($left->current(), $right->current()) <= 0 ? $left : $right;
+            $merged->append($next->current());
+            $next->next();
+        }
+
+        foreach ([$left, $right] as $remaining) {
+            while ($remaining->valid()) {
+                $merged->append($remaining->current());
+                $remaining->next();
+            }
+        }
+
+        return $merged;
+    }
+
+    /**
+     * @param  EmailEntry  $left
+     * @param  EmailEntry  $right
+     */
+    private static function compareEmailEntries(array $left, array $right): int
+    {
+        return strcmp($left['key'], $right['key']) ?: $left['id'] <=> $right['id'];
+    }
+
+    /** @param array<string, list<array{id: int, public_id: string|null}>> $groups */
+    private function recordDuplicateGroup(array &$groups, Builder $accounts): void
+    {
+        $rows = $accounts->orderBy('id')->limit(self::DIAGNOSTIC_LIMIT)->get(['id', 'public_id']);
+        $groups[$rows->pluck('id')->implode(',')] = array_values($rows->map(static fn (\stdClass $row): array => [
+            'id' => (int) $row->id,
+            'public_id' => $row->public_id === null ? null : (string) $row->public_id,
+        ])->all());
     }
 
     /**
@@ -131,7 +238,7 @@ final class UserEmailNormalisationService
     {
         $writtenCount = 0;
 
-        foreach (DB::table('users')->select(['id', 'email'])->orderBy('id')->get() as $userRow) {
+        foreach (DB::table('users')->select(['id', 'email'])->lazyById(self::BATCH_SIZE) as $userRow) {
             $storedEmail = (string) $userRow->email;
             $canonicalEmail = self::canonicalEmail($storedEmail);
 
@@ -200,9 +307,11 @@ final class UserEmailNormalisationService
     private function databaseCollidingEmailKeys(): array
     {
         return array_values(DB::table('users')
+            ->useWritePdo()
             ->selectRaw('LOWER(TRIM(email)) AS email_key')
             ->groupByRaw('LOWER(TRIM(email))')
             ->havingRaw('COUNT(*) > 1')
+            ->orderBy('email_key')->limit(self::DIAGNOSTIC_LIMIT)
             ->pluck('email_key')
             ->map(static fn (mixed $emailKey): string => (string) $emailKey)
             ->all());

@@ -11,7 +11,12 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List collections the actor may read */
+        /**
+         * List collections the actor may read
+         * @description Returns all active collections the actor may read. Installations can create up to
+         *     1,000 collections, including inactive and trashed collections. Existing catalogs
+         *     above that limit are returned in full.
+         */
         get: operations["listCollections"];
         put?: never;
         post?: never;
@@ -28,7 +33,12 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Get collection with field schema */
+        /**
+         * Get collection with field schema
+         * @description Returns all data fields ordered by sort order. A collection can have up to 500
+         *     field definitions, including layout groups. Existing schemas above that limit
+         *     are returned in full.
+         */
         get: operations["getCollection"];
         put?: never;
         post?: never;
@@ -210,6 +220,8 @@ export interface components {
         };
         CollectionSummary: {
             id: number;
+            /** Format: uuid */
+            public_id?: string | null;
             name: string;
             slug: string;
             is_singleton: boolean;

@@ -238,18 +238,29 @@ class ApiKey extends Model
      */
     public function allowsCollectionSlug(string $slug): bool
     {
-        $slugs = $this->collection_slugs;
-        if ($slugs === null) {
-            return true;
-        }
+        $slugs = $this->normalizedCollectionSlugs();
 
-        /** @var list<string> $normalized */
-        $normalized = array_values(array_filter(array_map(
-            static fn (mixed $value): string => strtolower(trim((string) $value)),
+        return $slugs === null || in_array(strtolower($slug), $slugs, true);
+    }
+
+    /** @return list<string>|null Null preserves unrestricted legacy keys. */
+    public function normalizedCollectionSlugs(): ?array
+    {
+        $slugs = $this->collection_slugs;
+
+        return $slugs === null ? null : array_values(array_filter(array_map(
+            static fn (mixed $value): string => is_string($value) ? strtolower(trim($value)) : '',
             $slugs,
         )));
+    }
 
-        return in_array(strtolower($slug), $normalized, true);
+    /** Inspect the stored entries before the accessor filters out values that cannot grant access. */
+    public function hasInvalidCollectionSlugEntries(): bool
+    {
+        $storedSlugs = $this->getRawOriginal('collection_slugs');
+        $slugs = is_string($storedSlugs) ? json_decode($storedSlugs, true) : $storedSlugs;
+
+        return is_array($slugs) && array_any($slugs, static fn (mixed $slug): bool => ! is_string($slug));
     }
 
     /**

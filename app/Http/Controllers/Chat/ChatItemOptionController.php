@@ -10,9 +10,9 @@ use App\Http\Requests\Chat\ListChatItemOptionsRequest;
 use App\Http\Requests\Chat\ListChatItemPickerRequest;
 use App\Models\Collection;
 use App\Models\User;
+use App\Services\Chat\ChatItemPickerService;
 use App\Services\Chat\ChatService;
 use App\Services\Collections\CollectionItemOptionsService;
-use App\Traits\PaginatesChatOptionRowsTrait;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -22,8 +22,6 @@ use Illuminate\Http\Request;
  */
 class ChatItemOptionController extends Controller
 {
-    use PaginatesChatOptionRowsTrait;
-
     public function __construct(
         private ChatService $chats,
         private CollectionItemOptionsService $itemOptions,
@@ -78,54 +76,19 @@ class ChatItemOptionController extends Controller
         return response()->json(['items' => $page->items()]);
     }
 
-    public function itemPicker(ListChatItemPickerRequest $request): JsonResponse
+    public function itemPicker(ListChatItemPickerRequest $request, ChatItemPickerService $picker): JsonResponse
     {
         $user = $request->user();
         abort_unless($user instanceof User, 401);
 
         $validated = $request->validated();
 
-        $q = trim((string) ($validated['q'] ?? ''));
-        $page = (int) ($validated['page'] ?? 1);
-        $perPage = (int) ($validated['per_page'] ?? 15);
-
-        // ponytail: scan readable collections, capping results to 100 readable items per collection.
-        $groups = [];
-        $collections = Collection::query()
-            ->orderBy('name')
-            ->tap(new StablePaginationScope)
-            ->get(['id', 'name']);
-
-        foreach ($collections as $collection) {
-            if (! $this->chats->canUserReadCollection($user, $collection)) {
-                continue;
-            }
-
-            $nameMatches = $q === '' || mb_stripos($collection->name, $q) !== false;
-            $itemSearch = $nameMatches ? null : ($q !== '' ? $q : null);
-
-            $itemPage = $this->itemOptions->paginateForCollection(
-                $collection,
-                'title',
-                null,
-                [],
-                $itemSearch,
-                100,
-                $request,
-            );
-
-            $items = $itemPage->items();
-            if ($items === []) {
-                continue;
-            }
-
-            $groups[] = [
-                'id' => (int) $collection->id,
-                'name' => $collection->name,
-                'items' => $items,
-            ];
-        }
-
-        return response()->json($this->paginateRows($groups, $page, $perPage));
+        return response()->json($picker->read(
+            $request,
+            trim((string) ($validated['q'] ?? '')),
+            (int) ($validated['page'] ?? 1),
+            (int) ($validated['per_page'] ?? 15),
+            $validated['cursor'] ?? null,
+        ));
     }
 }

@@ -32,7 +32,7 @@ final class UserEmailCaseDuplicatesException extends RuntimeException
         return new self(
             count($duplicateAccountGroups).' email address(es) belong to more than one account when case and surrounding spaces are ignored: '
             .implode('; ', $describedGroups)
-            .'. No account was changed. In each group, give every account but one another email address (soft-deleted accounts count too), then run the upgrade again.',
+            .'. No account was changed. In each group, give every account but one another email address (soft-deleted accounts count too), then run the upgrade again. Large sets of collisions are reported in batches.',
         );
     }
 }

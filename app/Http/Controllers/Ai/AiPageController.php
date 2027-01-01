@@ -14,7 +14,6 @@ use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
 use Inertia\Response;
 use Laravel\Ai\Models\Conversation;
-use Laravel\Ai\Models\ConversationMessage;
 use Symfony\Component\HttpFoundation\Response as HttpResponse;
 
 /**
@@ -68,20 +67,10 @@ class AiPageController extends Controller
             ->paginate(25)
             ->through(fn (Conversation $conversation): array => $this->conversationSummary($conversation));
 
-        $messages = [];
+        $messagePage = null;
 
         if ($selected !== null) {
-            $rows = ConversationMessage::query()
-                ->where('conversation_id', $selected->id)
-                ->orderBy('created_at')
-                ->orderBy('id')
-                ->get(['id', 'role', 'content', 'attachments', 'steps', 'usage', 'meta', 'status', 'created_at']);
-
-            $lastMessageId = $rows->last()?->id;
-
-            $messages = $rows
-                ->map(fn (ConversationMessage $message): array => $this->messagePresenter->present($message, $message->id === $lastMessageId))
-                ->all();
+            $messagePage = $this->messagePresenter->page($selected);
 
             if ($conversations->getCollection()->where('id', $selected->id)->isEmpty()) {
                 $conversations->setCollection(
@@ -93,7 +82,8 @@ class AiPageController extends Controller
         return Inertia::render('ai/index', [
             'conversations' => $conversations,
             'selectedConversation' => $selected === null ? null : $this->conversationSummary($selected),
-            'messages' => $messages,
+            'messages' => $messagePage['messages'] ?? [],
+            'messagesMeta' => $messagePage['meta'] ?? null,
         ]);
     }
 

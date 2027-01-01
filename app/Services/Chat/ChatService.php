@@ -25,6 +25,7 @@ use App\Services\Authorization\PolicyRequestResolverService;
 use App\Services\Collections\CollectionItemDataAccessorService;
 use App\Services\Collections\CollectionItemValuesAssemblerService;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection as ModelCollection;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection as SupportCollection;
 use Illuminate\Support\Facades\DB;
@@ -37,6 +38,8 @@ use Illuminate\Validation\ValidationException;
  */
 class ChatService
 {
+    private const int THREAD_SCAN_BATCH_SIZE = 100;
+
     public function __construct(
         private CollectionPermissionEnforcerService $permissionEnforcer,
         private CollectionPermissionGuardService $permissionGuard,
@@ -290,24 +293,49 @@ class ChatService
     {
         $query = Chat::query()
             ->where('kind', Chat::KIND_ITEM)
-            ->whereHas('collection')
+            ->whereHas('collection', fn (Builder $collections) => $this->permissionEnforcer->constrainReadableCollections($request, $collections))
             ->whereHas('item')
             ->with([
-                'collection:id,name,icon,color',
-                // Eager labels for serializeSummary / itemLabel (avoids N+1 assemble).
-                'item.fieldValues',
-                'item.collection.fields',
+                'collection:id,public_id,organisation_id,name,icon,color',
             ])
             ->orderByDesc('updated_at')
             ->tap(new StablePaginationScope('desc'));
 
-        $scope = $this->readableCollectionScope($user);
-        if (! $scope['unrestricted']) {
-            // Empty whereIn → Laravel emits `0 = 1` (no raw SQL in this file).
-            $query->whereIn('collection_id', $scope['ids']);
+        if (! $user->is_active || ! $this->permissionResolver->hasPermission($user, PermissionEnum::CanShowCollections->value)) {
+            $query->whereKey([]);
         }
 
         return $query;
+    }
+
+    /**
+     * The item rules differ by collection. Filter compact, ordered candidate pages before loading
+     * message and item bodies for the visible slice. One extra match is enough to offer another page.
+     *
+     * @param  Builder<Chat>  $query
+     * @return array{rows: ModelCollection<int, Chat>, total: int, totalIsLowerBound: bool}
+     */
+    public function readableItemChatPage(Request $request, Builder $query, int $page, int $perPage): array
+    {
+        $rows = new ModelCollection;
+        $total = 0;
+        $offset = ($page - 1) * $perPage;
+        $cursor = '';
+
+        do {
+            $candidates = (clone $query)->cursorPaginate(self::THREAD_SCAN_BATCH_SIZE,
+                ['id', 'kind', 'collection_id', 'collection_item_id', 'created_by_user_id', 'created_at', 'updated_at'], 'candidate_cursor', $cursor);
+            $readable = $this->filterReadableItemChats($request, $candidates->getCollection());
+
+            if ($rows->count() < $perPage) {
+                $rows = $rows->merge($readable->slice(max($offset - $total, 0), $perPage - $rows->count()));
+            }
+
+            $total += $readable->count();
+            $cursor = $candidates->nextCursor();
+        } while ($cursor !== null && $total <= $offset + $perPage);
+
+        return ['rows' => $rows->values(), 'total' => $total, 'totalIsLowerBound' => $cursor !== null];
     }
 
     /**

@@ -2011,6 +2011,7 @@
         "editCollection": "Modifica collection"
     },
     "ai": {
+        "shownMessages": "{{shown}} di {{total}} messaggi visualizzati",
         "drawer": {
             "title": "Azioni utili",
             "description": "Scegli un preset: il testo viene inserito in chat, senza inviare.",
@@ -2645,6 +2646,7 @@
         "offline": "Realtime offline"
     },
     "chatHub": {
+        "shownItemsAtLeast": "{{shown}} di almeno {{total}} elementi visualizzati",
         "title": "Chat",
         "deprecationNotice": "Le chat dirette e di gruppo sono deprecate e verranno rimosse in Externa 2.0. I commenti sugli elementi e l'assistente AI restano. L'amministratore può esportare le chat esistenti.",
         "collection": "Collection",

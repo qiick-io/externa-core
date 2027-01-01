@@ -8,7 +8,7 @@ use App\Models\File;
 use Illuminate\Support\Facades\File as Filesystem;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
-use ZipArchive;
+use ZipStream\ZipStream;
 
 /**
  * Zip downloads of file-manager selections: where async zips live, how they are built under the
@@ -36,7 +36,7 @@ class FileZipService
      */
     public function buildZipArchive(array $fileIds, ?string $destinationPath = null, ?int $maxBytes = null): string
     {
-        $files = File::query()->whereIn('id', $fileIds)->get();
+        $files = File::query()->whereIntegerInRaw('id', $fileIds)->lazyById();
         $zipPath = $destinationPath ?? storage_path('app/tmp/files-'.Str::uuid().'.zip');
         $maxBytes ??= (int) config('files.zip_max_bytes', 104_857_600);
 
@@ -44,20 +44,36 @@ class FileZipService
         $directory = dirname($zipPath);
         retry(self::DIRECTORY_ATTEMPTS, static fn (): bool => Filesystem::isDirectory($directory) || Filesystem::makeDirectory($directory, 0755, true));
 
-        $zip = new ZipArchive;
-        if ($zip->open($zipPath, ZipArchive::CREATE | ZipArchive::OVERWRITE) !== true) {
+        $stagingPath = tempnam($directory, '.externa-zip-');
+        $output = $stagingPath === false ? false : fopen($stagingPath, 'wb');
+        if ($output === false) {
+            if ($stagingPath !== false) {
+                Filesystem::delete($stagingPath);
+            }
+
             throw new \RuntimeException('Unable to create zip archive.');
         }
 
-        $totalBytes = 0;
-        /** @var array<string, true> $usedNames */
-        $usedNames = [];
+        try {
+            $zip = new ZipStream(outputStream: $output, sendHttpHeaders: false);
+            $totalBytes = 0;
+            /** @var array<string, true> $usedNames */
+            $usedNames = [];
 
-        foreach ($files as $file) {
-            $totalBytes = $this->addFileToZip($zip, $file, $this->uniqueEntryName($usedNames, '', $file->name), $totalBytes, $maxBytes, $usedNames);
+            foreach ($files as $file) {
+                $totalBytes = $this->addFileToZip($zip, $file, $this->uniqueEntryName($usedNames, '', $file->name), $totalBytes, $maxBytes, $usedNames);
+            }
+
+            $zip->finish();
+            if (! fflush($output) || ! Filesystem::move($stagingPath, $zipPath)) {
+                throw new \RuntimeException('Unable to save zip archive.');
+            }
+        } finally {
+            fclose($output);
+            if (is_file($stagingPath)) {
+                Filesystem::delete($stagingPath);
+            }
         }
-
-        $zip->close();
 
         return $zipPath;
     }
@@ -99,12 +115,12 @@ class FileZipService
      *
      * @throws \RuntimeException When the running total would exceed `$maxBytes`
      */
-    private function addFileToZip(ZipArchive $zip, File $file, string $entryName, int $totalBytes, int $maxBytes, array &$usedNames): int
+    private function addFileToZip(ZipStream $zip, File $file, string $entryName, int $totalBytes, int $maxBytes, array &$usedNames): int
     {
         if ($file->isFolder()) {
-            $zip->addEmptyDir($entryName);
+            $zip->addDirectory($entryName);
 
-            foreach ($file->children()->get() as $child) {
+            foreach ($file->children()->lazyById() as $child) {
                 $totalBytes = $this->addFileToZip(
                     $zip,
                     $child,
@@ -127,14 +143,35 @@ class FileZipService
             throw new \RuntimeException('Zip exceeds the maximum allowed size.');
         }
 
-        $contents = Storage::disk($file->disk)->get($file->storage_path);
-        if ($contents === false) {
+        $source = Storage::disk($file->disk)->readStream($file->storage_path);
+        if (! is_resource($source)) {
             return $totalBytes;
         }
 
-        $zip->addFromString($entryName, $contents);
+        // A remote source need not be seekable or report its byte length. Count the bytes as
+        // they land in a temporary file before adding the entry to the streaming archive.
+        $entry = tmpfile();
+        try {
+            if ($entry === false) {
+                throw new \RuntimeException('Unable to stage zip entry.');
+            }
 
-        return $totalBytes + strlen($contents);
+            $bytes = stream_copy_to_stream($source, $entry, $maxBytes - $totalBytes + 1);
+            if ($bytes === false || $totalBytes + $bytes > $maxBytes) {
+                throw new \RuntimeException('Zip exceeds the maximum allowed size.');
+            }
+
+            rewind($entry);
+            // ZipStream finishes deflate at EOF. Passing exactSize can stop the read before EOF.
+            $zip->addFileFromStream($entryName, $entry);
+
+            return $totalBytes + $bytes;
+        } finally {
+            fclose($source);
+            if (is_resource($entry)) {
+                fclose($entry);
+            }
+        }
     }
 
     /**

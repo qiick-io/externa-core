@@ -5,6 +5,20 @@ extra warning gets a short section here; the full upgrade steps stay in `CHANGEL
 
 ## 1.6.0 (Unreleased)
 
+### Collection and field creation limits
+
+- Each installation can create up to 1,000 collections. The limit covers schema definitions across all organisations, including inactive and trashed collections. That is room for 100 projects with 10 collections each.
+- Each collection can have up to 500 field definitions, including layout groups. That is 50 times the size of the largest bundled collection pack. Collection items do not count toward either limit.
+- Creation in the UI, API-backed tools and imports fails with a validation message at the applicable limit. Existing collections and fields remain readable and editable. Existing trashed collections can still be restored. Creation becomes available again when the count falls below the limit.
+- REST and GraphQL collection catalogs and MCP collection and schema reads continue to return all entries allowed by the caller's permissions, including existing catalogs and schemas above the new limits. REST collection detail continues to return all data fields in sort order.
+
+### Paginated conversation history and bounded previews
+
+- The Assistant conversation endpoint and initial page load include the latest 50 messages. Pass `messages_meta.older_cursor` as `before` to fetch the preceding window, or use **Load older** in the Assistant.
+- The chat item picker pages individual matches across collections. Groups can continue on the next page. Pass `meta.next_cursor` to continue and use `meta.has_more` to check for another page. `meta.total_is_lower_bound` indicates that the total includes only matches seen so far and the next match.
+- The item chat thread list can return a lower-bound total when there are more readable threads. Check `meta.total_is_lower_bound` before treating the total as exact.
+- Field conversion shows up to 100 preview entries and prioritizes failures in the sample. `items_meta` gives the displayed and total row counts. A successful conversion still processes every item.
+
 ### Migrate before 1.6.0 serves requests
 
 1.6.0 needs its new tables from the first request. If it runs on the 1.5 database, signed-in pages answer with a server error and new accounts cannot be created until the migrations have run. Nothing is lost.

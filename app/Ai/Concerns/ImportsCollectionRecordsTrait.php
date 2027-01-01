@@ -18,6 +18,7 @@ use App\Services\Collections\CollectionItemValuesAssemblerService;
 use App\Services\Search\MeilisearchSyncDispatcherService;
 use App\Services\Webhooks\OutboundWebhookDispatcherService;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Throwable;
 
@@ -41,7 +42,7 @@ trait ImportsCollectionRecordsTrait
     /**
      * @return array{0: Collection, 1: bool}|string
      */
-    protected function resolveCollectionForImport(int $collectionId, string $collectionName): array|string
+    private function resolveCollectionForImport(int $collectionId, string $collectionName): array|string
     {
         if ($collectionId > 0) {
             $collection = Collection::query()->with('fields')->find($collectionId);
@@ -99,7 +100,7 @@ trait ImportsCollectionRecordsTrait
             return 'Error: Collection not found.';
         }
 
-        $headers = array_filter(array_map(trim(...), array_map(strval(...), array_keys(array_merge(...$rows)))));
+        $headers = $this->importHeaders($rows);
         $hasNewFields = array_filter($headers, fn (string $header): bool => ! $this->headerMatchesExistingField($header, $collection)) !== [];
         // An upsert reads the stored items; without that it would only add duplicates.
         $isAllowed = ($upsertKey === '' || ($permissions->hasGlobalPermission($request, PermissionEnum::CanShowCollections)
@@ -109,6 +110,31 @@ trait ImportsCollectionRecordsTrait
                 || $permissions->canExtendCollection($request, $collection));
 
         return $isAllowed ? null : 'Error: This action is unauthorized for the collection.';
+    }
+
+    /**
+     * Prepare the complete schema before importing records so a rejected field rolls back all schema changes.
+     *
+     * @param  list<array<string, string>>  $rows
+     * @return array{Collection, bool, list<string>}|string
+     */
+    protected function prepareCollectionImport(int $collectionId, string $collectionName, array $rows, string $upsertKey): array|string
+    {
+        return DB::transaction(function () use ($collectionId, $collectionName, $rows, $upsertKey): array|string {
+            $resolved = $this->resolveCollectionForImport($collectionId, $collectionName);
+
+            if (is_string($resolved)) {
+                return $resolved;
+            }
+
+            [$collection, $isCreated] = $resolved;
+
+            if (! $isCreated && ($error = $this->importDenial($collection, $rows, $upsertKey))) {
+                return $error;
+            }
+
+            return [$collection, $isCreated, $this->ensureFieldsFromHeaders($collection, $this->importHeaders($rows), $rows)];
+        });
     }
 
     /**
@@ -158,11 +184,33 @@ trait ImportsCollectionRecordsTrait
     }
 
     /**
+     * @param  list<array<string, string>>  $rows
+     * @return list<string>
+     */
+    private function importHeaders(array $rows): array
+    {
+        $headers = [];
+
+        foreach ($rows as $row) {
+            foreach (array_keys($row) as $key) {
+                $label = trim((string) $key);
+
+                if ($label !== '') {
+                    $headers[$label] = $label;
+                }
+            }
+        }
+
+        return array_values($headers);
+    }
+
+    /**
      * Import rows already keyed by source labels (CSV headers or JSON keys).
      *
      * @param  list<array<string, string>>  $rows
      * @param  Request|null  $enforcedFor  Whose field and item rules each row must respect. Null for a
      *                                     signed webhook and for a collection this import just created.
+     * @param  list<string>|null  $fieldsCreated
      * @return array{
      *     mapped_headers: list<string>,
      *     fields_created: list<string>,
@@ -178,22 +226,10 @@ trait ImportsCollectionRecordsTrait
         int $maxRows,
         string $upsertKey = '',
         ?Request $enforcedFor = null,
+        ?array $fieldsCreated = null,
     ): array {
-        /** @var array<string, true> $headerSet */
-        $headerSet = [];
-
-        foreach ($rows as $row) {
-            foreach (array_keys($row) as $key) {
-                $label = trim((string) $key);
-
-                if ($label !== '') {
-                    $headerSet[$label] = true;
-                }
-            }
-        }
-
-        $headerList = array_keys($headerSet);
-        $fieldsCreated = $this->ensureFieldsFromHeaders($collection, $headerList, $rows);
+        $headerList = $this->importHeaders($rows);
+        $fieldsCreated ??= DB::transaction(fn (): array => $this->ensureFieldsFromHeaders($collection, $headerList, $rows));
         $collection->load('fields');
 
         $labelToField = $this->mapLabelsToFields($headerList, $collection);

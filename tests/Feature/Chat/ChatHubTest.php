@@ -442,6 +442,23 @@ test('item picker groups readable items by collection', function () {
         ->not->toContain('Other Bowl');
 });
 
+test('item picker caps the combined page and resumes inside the same collection', function (): void {
+    ['user' => $user, 'collection' => $collection, 'item' => $oldest] = hubKitchen();
+    $collection->update(['name' => 'A kitchen']);
+    $middle = $collection->items()->create([]);
+    $newest = $collection->items()->create([]);
+    $other = Collection::factory()->create(['name' => 'Z kitchen'])->items()->create([]);
+
+    $first = $this->actingAs($user)->getJson(route('chat.options.item-picker', ['per_page' => 2]))
+        ->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('meta.showing', 2)->assertJsonPath('meta.has_more', true)
+        ->assertJsonPath('data.0.items.0.id', $newest->id)->assertJsonPath('data.0.items.1.id', $middle->id);
+
+    $this->getJson(route('chat.options.item-picker', [
+        'per_page' => 2, 'page' => 2, 'cursor' => $first->json('meta.next_cursor'),
+    ]))->assertOk()->assertJsonCount(2, 'data')->assertJsonPath('meta.total', 4)->assertJsonPath('meta.has_more', false)
+        ->assertJsonPath('data.0.items.0.id', $oldest->id)->assertJsonPath('data.1.items.0.id', $other->id);
+});
+
 test('private message increments the other user unread', function () {
     ['user' => $user, 'other' => $other] = hubKitchen([
         PermissionEnum::CanCreateDirectChats->value,

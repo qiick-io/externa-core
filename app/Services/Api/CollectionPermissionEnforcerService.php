@@ -9,6 +9,7 @@ use App\Enums\CollectionPermissionActionEnum;
 use App\Enums\PermissionEnum;
 use App\Models\Collection;
 use App\Models\CollectionItem;
+use App\Models\CollectionPermission;
 use App\Models\User;
 use App\Services\Authorization\CollectionReadPerimeterService;
 use App\Services\Authorization\EffectivePermissionResolverService;
@@ -16,6 +17,7 @@ use App\Services\Authorization\ResourceGrantRollbackService;
 use App\Services\Collections\CollectionItemQueryService;
 use App\Services\Collections\CollectionLocaleResolverService;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Query\Expression;
 use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
 
@@ -330,6 +332,91 @@ class CollectionPermissionEnforcerService
     public function isCollectionReadable(Request $request, Collection $collection): bool
     {
         return $this->allowsCollectionAction($request, $collection, CollectionPermissionActionEnum::Read);
+    }
+
+    /** Apply the collection Read gate before pagination, so totals cannot disclose hidden rows.
+     *
+     * @param  Builder<Collection>  $collections
+     */
+    public function constrainReadableCollections(Request $request, Builder $collections): void
+    {
+        if ($this->readPerimeter->isEnabled()) {
+            $this->readPerimeter->constrainCollections($collections);
+        }
+
+        $access = $request->attributes->get('apiAccess');
+        if (! $access instanceof ApiAccessData) {
+            $this->constrainUserCollectionReads($collections, $request->user());
+
+            return;
+        }
+
+        $collections->whereIn('collections.id', $this->collectionGrants([$access->roleId()])
+            ->where('action', CollectionPermissionActionEnum::Read)->select('collection_id'));
+        $key = $access->apiKey;
+        if ($key === null) {
+            return;
+        }
+
+        if (! $key->allowsCollectionAction(CollectionPermissionActionEnum::Read)) {
+            $collections->whereKey([]);
+
+            return;
+        }
+
+        $slugs = $key->normalizedCollectionSlugs();
+        if ($slugs !== null) {
+            // Compare against a strict collation so an accent-insensitive database never widens the key's allowlist.
+            $slug = match ($collections->getModel()->getConnection()->getDriverName()) {
+                'mysql', 'mariadb' => 'BINARY LOWER(collections.slug)',
+                'pgsql' => 'LOWER(collections.slug COLLATE "C")',
+                default => 'LOWER(collections.slug) COLLATE BINARY',
+            };
+            $collections->whereIn(new Expression($slug), $slugs);
+        }
+
+        $this->rollback->excludeCredentialCollectionDenials($collections, $key, CollectionPermissionActionEnum::Read);
+        if ($access->hasResourceOwner()) {
+            $owner = $access->resourceOwner();
+            $this->constrainUserCollectionReads($collections, $owner instanceof User && $owner->is_active && ! $owner->trashed() ? $owner : null);
+        }
+    }
+
+    /** @param Builder<Collection> $collections */
+    private function constrainUserCollectionReads(Builder $collections, mixed $user): void
+    {
+        if (! $user instanceof User) {
+            $collections->whereKey([]);
+
+            return;
+        }
+
+        $resolver = app(EffectivePermissionResolverService::class);
+        if ($resolver->isSuperAdmin($user)) {
+            return;
+        }
+
+        $grants = $this->collectionGrants($resolver->effectiveRoleIds($user));
+        $readGrants = (clone $grants)->where('action', CollectionPermissionActionEnum::Read)->select('collection_id');
+        $hasGlobalRead = $resolver->hasPermission($user, PermissionEnum::CanShowCollections->value);
+
+        // Check for ACL scoping in the catalog query so both grant checks use the same snapshot.
+        $collections->where(function (Builder $query) use ($grants, $readGrants, $hasGlobalRead): void {
+            $query->whereIn('collections.id', $readGrants);
+
+            if ($hasGlobalRead) {
+                $query->orWhereNotExists($grants);
+            }
+        });
+    }
+
+    /**
+     * @param  list<int>  $roleIds
+     * @return Builder<CollectionPermission>
+     */
+    private function collectionGrants(array $roleIds): Builder
+    {
+        return CollectionPermission::query()->whereIntegerInRaw('role_id', $roleIds)->where('allowed', true);
     }
 
     /**

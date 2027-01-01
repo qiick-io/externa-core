@@ -24,6 +24,10 @@ paths:
         get:
             tags: [Collections]
             summary: List collections the actor may read
+            description: |
+                Returns all active collections the actor may read. Installations can create up to
+                1,000 collections, including inactive and trashed collections. Existing catalogs
+                above that limit are returned in full.
             operationId: listCollections
             security:
                 - ApiKeyBearer: []
@@ -46,6 +50,10 @@ paths:
         get:
             tags: [Collections]
             summary: Get collection with field schema
+            description: |
+                Returns all data fields ordered by sort order. A collection can have up to 500
+                field definitions, including layout groups. Existing schemas above that limit
+                are returned in full.
             operationId: getCollection
             security:
                 - ApiKeyBearer: []
@@ -757,6 +765,10 @@ components:
             properties:
                 id:
                     type: integer
+                public_id:
+                    type: string
+                    format: uuid
+                    nullable: true
                 name:
                     type: string
                 slug:

@@ -111,18 +111,47 @@ function ItemsDrawer({
     const [creatingId, setCreatingId] = useState<number | null>(null);
 
     const loadPage = useCallback(
-        (page: number, append: boolean, query: string): void => {
+        (
+            page: number,
+            append: boolean,
+            query: string,
+            cursor?: string | null,
+        ): void => {
             if (append) {
                 setLoadingMore(true);
             } else {
                 setLoading(true);
             }
 
-            void fetchChatItemPicker(query, page)
+            void fetchChatItemPicker(query, page, cursor)
                 .then((payload) => {
-                    setGroups((prev) =>
-                        append ? [...prev, ...payload.data] : payload.data,
-                    );
+                    setGroups((previous) => {
+                        if (!append) {
+                            return payload.data;
+                        }
+
+                        const groupsById = new Map(
+                            previous.map((group) => [group.id, group]),
+                        );
+
+                        for (const group of payload.data) {
+                            const prior = groupsById.get(group.id);
+                            groupsById.set(
+                                group.id,
+                                prior
+                                    ? {
+                                          ...group,
+                                          items: [
+                                              ...prior.items,
+                                              ...group.items,
+                                          ],
+                                      }
+                                    : group,
+                            );
+                        }
+
+                        return [...groupsById.values()];
+                    });
                     setMeta(payload.meta);
                 })
                 .catch((error: unknown) => {
@@ -255,22 +284,34 @@ function ItemsDrawer({
                             </CommandGroup>
                         ))}
                         {meta?.has_more ? (
-                            <Button
-                                type="button"
-                                variant="outline"
-                                className="mt-3 w-full"
-                                disabled={loading || loadingMore}
-                                onClick={() =>
-                                    loadPage(
-                                        (meta.current_page ?? 1) + 1,
-                                        true,
-                                        q,
-                                    )
-                                }
-                            >
-                                {loadingMore ? <Spinner /> : null}
-                                {t('chatHub.loadMore')}
-                            </Button>
+                            <div className="mt-3 grid gap-2">
+                                <span className="text-center text-sm text-muted-foreground">
+                                    {t('chatHub.shownItemsAtLeast', {
+                                        shown: groups.reduce(
+                                            (count, group) =>
+                                                count + group.items.length,
+                                            0,
+                                        ),
+                                        total: meta.total,
+                                    })}
+                                </span>
+                                <Button
+                                    type="button"
+                                    variant="outline"
+                                    disabled={loading || loadingMore}
+                                    onClick={() =>
+                                        loadPage(
+                                            (meta.current_page ?? 1) + 1,
+                                            true,
+                                            q,
+                                            meta.next_cursor,
+                                        )
+                                    }
+                                >
+                                    {loadingMore ? <Spinner /> : null}
+                                    {t('chatHub.loadMore')}
+                                </Button>
+                            </div>
                         ) : null}
                     </CommandList>
                 </Command>
