@@ -9,6 +9,19 @@ Version source of truth: `composer.json` `version` (mirrored in `package.json`).
 
 ## [Unreleased]
 
+## [1.5.24] - 2027-01-01
+
+### Security
+
+- **Browser sessions.** Improves browser session privacy for authenticated pages. [GHSA-33h8-jg62-6xh6](https://github.com/qiick-io/externa-core/security/advisories/GHSA-33h8-jg62-6xh6)
+- **Account recovery.** Requires verified recovery addresses, sends verification for administrator-created accounts, and notifies both mailboxes when an address changes. [GHSA-9xfm-2fx6-7j8x](https://github.com/qiick-io/externa-core/security/advisories/GHSA-9xfm-2fx6-7j8x)
+
+### Upgrade notes
+
+- This patch adds no migration. Run `php artisan externa:upgrade --force` and restart the queue workers. See [the upgrade guide](UPGRADING.md#1524).
+
+[1.5.24]: https://github.com/qiick-io/externa-core/compare/v1.5.23...v1.5.24
+
 ## [1.5.23] - 2026-12-31
 
 ### Security

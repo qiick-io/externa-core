@@ -5,7 +5,7 @@ extra warning gets a short section here; the full upgrade steps stay in `CHANGEL
 
 ## 1.5.24
 
-Deploy the patch, run `php artisan externa:upgrade --force`, and restart the queue workers so they load the updated recovery and verification jobs. Use `php artisan queue:restart` for plain workers or `php artisan horizon:terminate` under a process monitor for Horizon. This patch adds no migration.
+From 1.5.23, deploy the patch, run `php artisan externa:upgrade --force`, and restart the queue workers so they load the updated recovery and verification jobs. Use `php artisan queue:restart` for plain workers or `php artisan horizon:terminate` under a process monitor for Horizon. This patch adds no migration.
 
 ### Accounts with unverified email addresses
 
