@@ -1161,7 +1161,7 @@ it('logs out a local user with a normal redirect', function () {
     $this->assertGuest();
 });
 
-it('logs out an SSO user to the IdP end-session URL via Inertia location', function () {
+it('clears same-origin history before sending an Inertia logout to the provider', function () {
     $identityProvider = FakeIdentityProvider::fake(issuer: FAKE_ISSUER, clientId: 'externa-app');
     enableOidc();
     $user = User::factory()->create(['email' => 'sso-logout@example.com']);
@@ -1176,11 +1176,17 @@ it('logs out an SSO user to the IdP end-session URL via Inertia location', funct
     ])->post(route('logout'));
 
     $this->assertGuest();
-    $response->assertStatus(409);
-    $location = (string) $response->headers->get('X-Inertia-Location');
-    expect($location)->toStartWith(FAKE_ISSUER.'/protocol/openid-connect/logout?')
-        ->and($location)->toContain('id_token_hint=')
-        ->and($location)->toContain('post_logout_redirect_uri=');
+    $response->assertStatus(409)->assertHeader('X-Inertia-Location', route('oidc.logout.prepare'));
+    $resetPage = $this->flushHeaders()->get(route('oidc.logout.prepare'))->assertOk();
+    expect($resetPage->inertiaPage())->toHaveKey('component', 'auth/oidc-logout')->toHaveKey('clearHistory', true);
+    expect(json_encode($resetPage->inertiaPage()))->not->toContain('id_token_hint');
+
+    $exit = $this->get(route('oidc.logout.continue'))->assertRedirect();
+    expect((string) $exit->headers->get('Location'))->toStartWith(FAKE_ISSUER.'/protocol/openid-connect/logout?')
+        ->toContain('id_token_hint=')
+        ->toContain('post_logout_redirect_uri=');
+
+    $this->get(route('oidc.logout.continue'))->assertRedirect('/');
 });
 
 it('returns from the IdP logout through the state check to the login page', function () {
@@ -1190,8 +1196,9 @@ it('returns from the IdP logout through the state check to the login page', func
     linkIdentity(User::factory()->create(), 'sub-logout-return');
     signInThroughSso($this, $identityProvider, ['sub' => 'sub-logout-return'])->assertRedirect();
 
-    $response = $this->post(route('logout'));
-    parse_str((string) parse_url((string) $response->headers->get('Location'), PHP_URL_QUERY), $parameters);
+    $response = $this->post(route('logout'))->assertRedirect(route('oidc.logout.prepare'));
+    $exit = $this->get(route('oidc.logout.continue'))->assertRedirect();
+    parse_str((string) parse_url((string) $exit->headers->get('Location'), PHP_URL_QUERY), $parameters);
     $stateCookie = $response->getCookie('oidc_logout_state');
 
     expect($parameters['post_logout_redirect_uri'] ?? null)->toBe(url('/auth/oidc/logged-out'))
@@ -1206,7 +1213,7 @@ it('returns from the IdP logout through the state check to the login page', func
     Log::shouldNotHaveReceived('warning', fn (string $message): bool => str_contains($message, 'post-logout return'));
 });
 
-it('logs out an SSO user with a plain redirect when the request is not Inertia', function () {
+it('uses the same-origin reset for a non-Inertia SSO logout', function () {
     $identityProvider = FakeIdentityProvider::fake(issuer: FAKE_ISSUER, clientId: 'externa-app');
     enableOidc();
     $user = User::factory()->create(['email' => 'sso-logout-plain@example.com']);
@@ -1215,10 +1222,11 @@ it('logs out an SSO user with a plain redirect when the request is not Inertia',
     signInThroughSso($this, $identityProvider, ['sub' => 'sub-logout-plain'])->assertRedirect();
     $this->assertAuthenticatedAs($user);
 
-    $response = $this->post(route('logout'));
+    $this->post(route('logout'))->assertRedirect(route('oidc.logout.prepare'));
 
     $this->assertGuest();
-    $response->assertRedirect();
+    expect($this->get(route('oidc.logout.prepare'))->assertOk()->inertiaPage())->toHaveKey('component', 'auth/oidc-logout');
+    $response = $this->get(route('oidc.logout.continue'))->assertRedirect();
     expect((string) $response->headers->get('Location'))
         ->toStartWith(FAKE_ISSUER.'/protocol/openid-connect/logout?');
 });

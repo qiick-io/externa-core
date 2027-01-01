@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Models\User;
 use App\Services\BrowserSessionService;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\DB;
 use Inertia\Testing\AssertableInertia;
@@ -70,9 +71,13 @@ it('revokes another browser session and keeps the current one', function (bool $
         ? route('sessions.destroy-others')
         : route('sessions.destroy', app(BrowserSessionService::class)->publicId($otherSessionId));
 
-    $this->actingAs($user)
-        ->withSession(['auth.password_confirmed_at' => time()])
-        ->delete($url)
+    $this->actingAs($user)->withSession([
+        Auth::guard('web')->getName() => $user->id,
+        'auth.password_confirmed_at' => time(),
+    ])->deleteJson($url)->assertStatus(423);
+
+    $this->confirmSensitiveRequests();
+    $this->delete($url)
         ->assertRedirect(route('sessions.index'));
 
     expect(DB::table('sessions')->where('id', $otherSessionId)->exists())->toBeFalse();
@@ -80,3 +85,34 @@ it('revokes another browser session and keeps the current one', function (bool $
     'one session' => [false],
     'all other sessions' => [true],
 ]);
+
+it('binds a session revocation proof to the selected browser and consumes it once', function (): void {
+    config(['session.driver' => 'database']);
+    $user = User::factory()->create();
+    $sessions = app(BrowserSessionService::class);
+    foreach (['selected-browser', 'another-browser'] as $sessionId) {
+        DB::table('sessions')->insert(['id' => $sessionId, 'user_id' => $user->id, 'payload' => '', 'last_activity' => now()->unix()]);
+    }
+
+    $selected = route('sessions.destroy', $sessions->publicId('selected-browser'));
+    $another = route('sessions.destroy', $sessions->publicId('another-browser'));
+    $this->actingAs($user)->withSession([Auth::guard('web')->getName() => $user->id]);
+    $challenge = $this->deleteJson($selected)->assertStatus(423);
+    $cookie = $challenge->getCookie(config()->string('session.cookie'), false);
+    $this->withCredentials()->withUnencryptedCookie($cookie->getName(), $cookie->getValue());
+    $attempt = $this->postJson(route('access.step-up.begin'), [
+        'context' => $challenge->json('context'),
+        'method' => 'password',
+    ])->assertOk()->json('attempt');
+    $proof = $this->postJson(route('access.step-up.verify'), [
+        'attempt' => $attempt,
+        'password' => 'password',
+    ])->assertOk()->json('proof');
+
+    $headers = ['X-Identity-Confirmation' => $proof];
+    $this->deleteJson($another, headers: $headers)->assertStatus(423);
+    $this->deleteJson($selected, headers: $headers)->assertRedirect(route('sessions.index'));
+    $this->deleteJson($selected, headers: $headers)->assertStatus(423);
+    $this->assertDatabaseHas('sessions', ['id' => 'another-browser']);
+    $this->assertDatabaseMissing('sessions', ['id' => 'selected-browser']);
+});

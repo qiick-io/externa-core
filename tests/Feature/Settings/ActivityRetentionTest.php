@@ -14,6 +14,7 @@ use Database\Seeders\PermissionSeeder;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Database\Events\QueryExecuted;
+use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\WithConsoleEvents;
 use Illuminate\Support\Env;
 use Illuminate\Support\Facades\DB;
@@ -260,6 +261,37 @@ it('keeps the error of the purge when neither recording nor reporting works', fu
 
     expect(fn () => app(PruneActivityLogAction::class)->execute())->toThrow(InvalidArgumentException::class, 'CACHE_STORE')
         ->and($failedSteps)->toBe(['record', 'report']);
+});
+
+it('logs the failure to record a purge without SQL or personal data', function (): void {
+    config(['cache.default' => 'array']);
+    DB::connection()->beforeExecuting(function (string $query): void {
+        if (preg_match('/^insert into .activity_log./', $query) === 1) {
+            $databaseFailure = new QueryException(
+                DB::getDefaultConnection(),
+                'insert into activity_log values (?)',
+                ['sample@example.test'],
+                new PDOException('Driver details for sample@example.test', 23000),
+            );
+
+            throw new RuntimeException('Failed to write activity for sample@example.test.', previous: $databaseFailure);
+        }
+    });
+    $logged = [];
+    Log::shouldReceive('error')->once()->andReturnUsing(function (string $message, array $context) use (&$logged): void {
+        $logged = ['message' => $message, ...$context];
+    });
+
+    expect(fn () => app(PruneActivityLogAction::class)->execute())->toThrow(InvalidArgumentException::class, 'CACHE_STORE');
+    expect($logged)->toBe([
+        'message' => 'The outcome of the activity log purge could not be recorded.',
+        'is_successful' => false,
+        'deleted_rows' => null,
+        'is_over_limit' => false,
+        'has_remaining_work' => false,
+        'exception_class' => QueryException::class,
+        'exception_code' => 23000,
+    ]);
 });
 
 it('records a purge that could not run', function (): void {

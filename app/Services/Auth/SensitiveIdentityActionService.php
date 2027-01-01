@@ -34,8 +34,9 @@ final class SensitiveIdentityActionService
         'groups.store', 'groups.update', 'groups.destroy', 'groups.restore', 'groups.bulk-actions',
         'passport.authorizations.approve', 'pending-tool-calls.approve',
         'permissions.store', 'permissions.update', 'permissions.destroy', 'permissions.sync',
-        'profile.update', 'profile.destroy', 'project.security.update', 'project.integrations.update', 'project.integrations.mcp-oauth.update',
+        'profile.update', 'profile.destroy', 'profile.export', 'project.security.update', 'project.integrations.update', 'project.integrations.mcp-oauth.update',
         'roles.store', 'roles.update', 'roles.duplicate', 'roles.destroy', 'roles.bulk-actions',
+        'sessions.destroy', 'sessions.destroy-others',
         ...self::FACTOR_ROUTES,
         'user-password.update',
         'users.store', 'users.update', 'users.destroy', 'users.restore', 'users.force-delete', 'users.bulk-actions',
@@ -116,7 +117,7 @@ final class SensitiveIdentityActionService
                 $isCredentialChange => StepUpRequirementEnum::StrongOrPasswordOnly,
                 default => StepUpRequirementEnum::Recent,
             },
-            requiresSingleUse: ! $request->isMethodSafe(),
+            requiresSingleUse: true,
         );
     }
 

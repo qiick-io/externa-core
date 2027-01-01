@@ -18,7 +18,7 @@ Register these addresses at the identity provider:
 
 ## Relinking an account after its email changes
 
-An email change can remove the account's SSO identity. The user proves the current mailbox using password recovery or email verification. If the user can sign in with another factor, open **Account Settings → Security → Link SSO**, confirm locally, then sign in at the configured provider using the same address.
+An email change can remove the account's SSO identity. Verify the current mailbox separately before recovering a password or relinking the account. If the user can sign in with another factor, open **Account Settings → Security → Link SSO**, confirm locally, then sign in at the configured provider using the same address.
 
 For an SSO-only account, a deployment administrator can relink it after the user proves the mailbox. Verify the provider account's email in the provider's administration console and obtain its exact OIDC subject for Externa. Run the command from the deployment and enter the local email and provider subject when prompted:
 

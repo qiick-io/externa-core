@@ -81,12 +81,18 @@ test('shared confirmation continues a passwordless administrators browser sessio
     $this->get($this->idp->authorize($attempt->json('redirect'), ['sub' => $subject, 'amr' => $methods]))->assertOk();
     $result = $this->postJson(route('identity-confirmation.result'), ['attempt' => $attempt->json('attempt')]);
     if ($isAllowed) {
-        $result->assertOk()->assertJsonPath('method', 'identity_provider');
+        $result->assertOk()->assertJsonPath('method', 'identity_provider')->assertJsonStructure(['proof']);
     } else {
         $result->assertUnprocessable()->assertJsonPath('code', 'step_up_verification_failed');
     }
 
-    $this->getJson(route('activity-logs.export'))->assertStatus($isAllowed ? 200 : 423);
+    $this->getJson(route('activity-logs.export'))->assertStatus(423);
+    if ($isAllowed) {
+        $headers = ['X-Identity-Confirmation' => $result->json('proof')];
+        $this->getJson(route('activity-logs.export', ['format' => 'csv']), $headers)->assertStatus(423);
+        $this->getJson(route('activity-logs.export'), $headers)->assertOk();
+        $this->getJson(route('activity-logs.export'), $headers)->assertStatus(423);
+    }
 })->with([
     'strong sign-in' => [['mfa'], 'bearer', 'sub-a', true],
     'password only' => [['pwd'], 'Bearer', 'sub-a', false],

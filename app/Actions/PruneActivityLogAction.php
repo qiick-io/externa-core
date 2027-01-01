@@ -7,6 +7,7 @@ namespace App\Actions;
 use App\Exceptions\ActivityPurgeStoppedException;
 use App\Services\Activity\ActivityPurgeLimitService;
 use App\Services\Activity\ActivityRetentionService;
+use App\Services\PersonalDataDatabaseErrorService;
 use Illuminate\Support\Facades\Log;
 use Qiick\Audit\Audit;
 use Qiick\Audit\Data\RetentionPurgeResultData;
@@ -63,7 +64,8 @@ final class PruneActivityLogAction
         try {
             $this->limits->run(static fn () => activity()->useLog('default')->event(self::EVENT)->withProperties($outcome)->log('Activity log purged'));
         } catch (Throwable $recordFailure) {
-            rescue(static fn () => Log::error('The outcome of the activity log purge could not be recorded.', [...$outcome, 'exception' => $recordFailure]), report: false);
+            $context = app(PersonalDataDatabaseErrorService::class)->context($recordFailure) ?? ['exception_class' => $recordFailure::class];
+            rescue(static fn () => Log::error('The outcome of the activity log purge could not be recorded.', [...$outcome, ...$context]), report: false);
         }
     }
 }

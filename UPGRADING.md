@@ -83,7 +83,7 @@ Externa 1.4 assigned earlier shared keys to a human owner without recording whic
 
 ### SSO recovery after an account email change
 
-A password reset keeps the enrolled factors while the account has no pending email change. Password recovery for a pending email change clears passkeys, TOTP secrets, and recovery codes, including confirmed and unconfirmed enrollment from before the address changed. In SSO-only mode, the last password-capable break-glass super-admin keeps their established TOTP on signed email verification. After password recovery for a pending change, a deployment administrator can relink the account to SSO.
+Verify the changed mailbox separately before requesting a password reset. Verification clears earlier passkeys, TOTP secrets and recovery codes. In SSO-only mode, signed email verification keeps the established TOTP of the last password-capable break-glass super-admin. A subsequent password reset preserves enrolled sign-in factors. A deployment administrator can relink a verified account to SSO.
 
 Relink after proving the mailbox through **Account Settings → Security → Link SSO** while signed in with another factor. A deployment administrator relinks an SSO-only account from the configured provider using `php artisan externa:relink-sso`. See [OIDC administration](docs/oidc.md#relinking-an-account-after-its-email-changes).
 
@@ -218,11 +218,21 @@ Legal holds now go through `Audit::placeLegalHold()`: a `retain_until` written w
 
 ### Email verification
 
-Existing accounts keep access through their current sign-in methods, even if mail delivery is unavailable. Historical email timestamps and administrator provisioning do not establish ownership for automatic SSO linking. Existing links remain valid. Newly created accounts must verify their mailbox before using Externa. Configure transactional email before opening registration.
+Existing accounts keep access through their current sign-in methods, even if mail delivery is unavailable. Historical email timestamps and administrator provisioning do not establish ownership for automatic SSO linking or password recovery. Existing SSO links remain valid. Newly created accounts must verify their mailbox before using Externa. Configure transactional email before opening registration.
+
+Identify accounts that cannot receive an emailed reset after upgrading with this read-only query on the migrated database:
+
+```sql
+SELECT id, email, is_active FROM users
+WHERE deleted_at IS NULL
+  AND (email_verified_at IS NULL OR email_ownership_verified_at IS NULL);
+```
+
+Restart all queue workers when you deploy to pick up the verified-address check and mailbox notifications.
 
 A user can sign in locally and request a verification link from their profile. If SSO-only mode blocks local sign-in and the account has no existing SSO link, an instance super-admin can temporarily allow local sign-in or a server operator can run `php artisan externa:verify-user-email user@example.com` after independently confirming mailbox control. The recovery command clears the account’s earlier passkeys, authenticator enrollment, and recovery codes, and revokes access as described in [API keys after account recovery](#api-keys-after-account-recovery). Keep another break-glass sign-in available before using it on the only break-glass super-admin.
 
-Verify your mailbox before enrolling a passkey or an authenticator app. Verifying a mailbox revokes earlier browser sessions and unproven passkeys. A reset without a pending email change preserves enrolled factors. Until mailbox ownership is verified, that reset suspends passwordless sign-in using earlier passkeys. Every emailed password reset revokes access as described in [API keys after account recovery](#api-keys-after-account-recovery). A first automatic SSO link without a prior ownership-proven reset also removes API and MCP credentials. The first automatic link withdraws any password that did not come from an emailed reset and retires passkeys that predate recovery of an unproven password. Outside SSO-only mode this can leave a TOTP-only super-admin without a local password. Verify that a super-admin can still sign in locally before you turn on SSO-only mode. The user can set a new local password through an emailed reset where local sign-in is allowed. See the [email verification guide](docs/email-verification.md).
+Verify your mailbox before enrolling a passkey or an authenticator app. Verifying a mailbox revokes earlier browser sessions and unproven passkeys. An emailed reset requires a verified address and preserves enrolled sign-in factors. Every emailed password reset revokes access as described in [API keys after account recovery](#api-keys-after-account-recovery). A first automatic SSO link without a prior ownership-proven reset also removes API and MCP credentials. The first automatic link withdraws any password that did not come from an emailed reset and retires passkeys that predate recovery of an unproven password. Outside SSO-only mode this can leave a TOTP-only super-admin without a local password. Verify that a super-admin can still sign in locally before you turn on SSO-only mode. The user can set a new local password through an emailed reset where local sign-in is allowed. See the [email verification guide](docs/email-verification.md).
 
 ### SSO and outbound hosts
 

@@ -11,6 +11,7 @@ declare(strict_types=1);
 
 use App\Enums\PermissionEnum;
 use App\Http\Controllers\Auth\OidcCallbackController;
+use App\Http\Controllers\Auth\OidcLogoutController;
 use App\Http\Controllers\Auth\OidcStepUpController;
 use App\Http\Controllers\Auth\SetupController;
 use App\Http\Controllers\Auth\VerifyChangedEmailController;
@@ -63,6 +64,9 @@ Route::middleware(['auth'])->prefix('auth/oidc')->group(function (): void {
 // IdP server-to-server POST: no CSRF (see bootstrap/app.php). No guest — the IdP has no session.
 Route::post('auth/oidc/backchannel-logout', BackChannelLogoutController::class)
     ->name('oidc.backchannel-logout');
+
+Route::get('auth/oidc/logout/prepare', [OidcLogoutController::class, 'show'])->name('oidc.logout.prepare');
+Route::get('auth/oidc/logout/continue', [OidcLogoutController::class, 'redirect'])->name('oidc.logout.continue');
 
 // The browser returns here from the IdP after logout. Throttled because every unmatched state is logged.
 Route::get('auth/oidc/logged-out', PostLogoutReturnController::class)

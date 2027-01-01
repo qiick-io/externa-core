@@ -31,12 +31,12 @@ final readonly class RequireSensitiveIdentityMiddleware
         abort_unless($user instanceof User && $user->is_active && $request->bearerToken() === null, 403);
         $action = $this->actions->resolve($request, $user, null);
 
-        if ($action === null || (! $action->needsProof() && $this->protection->hasRecentConfirmation($request))) {
+        if ($action === null) {
             return $next($request);
         }
 
         $proof = $request->header('X-Identity-Confirmation');
-        if ($action->needsProof() && is_string($proof) && preg_match('/\A[a-f0-9]{64}\z/D', $proof) === 1) {
+        if (is_string($proof) && preg_match('/\A[a-f0-9]{64}\z/D', $proof) === 1) {
             try {
                 if (in_array($action->purpose, ['users.force-delete', 'users.bulk-actions', 'profile.destroy', 'pending-tool-calls.approve', SensitiveIdentityActionService::ASSISTANT_APPROVAL_ROUTE], true)) {
                     // Erasure commits resumable steps independently. An assistant streams its writes after the response starts.

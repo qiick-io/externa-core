@@ -469,7 +469,8 @@ test('activity log export pages by id so a row logged between chunks is neither 
     // An activity logged right after the first chunk is read must not shift the next chunk.
     $hasInsertedBetweenChunks = false;
     DB::listen(function (QueryExecuted $query) use (&$hasInsertedBetweenChunks, $now): void {
-        if ($hasInsertedBetweenChunks || ! str_starts_with($query->sql, 'select') || ! str_contains($query->sql, 'activity_log')) {
+        if ($hasInsertedBetweenChunks || ! str_starts_with($query->sql, 'select') || ! str_contains($query->sql, 'activity_log')
+            || ! str_contains($query->sql, 'order by')) {
             return;
         }
 

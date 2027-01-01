@@ -1,9 +1,10 @@
-import { http } from '@inertiajs/react';
+import { http, router } from '@inertiajs/react';
 import type {
     StepUpConfirmation,
     StepUpTransport,
 } from '@/components/step-up-dialog-support';
 import { jsonRequestHeaders } from '@/lib/csrf';
+import { login } from '@/routes';
 import { begin, verify } from '@/routes/access/step-up';
 import { result } from '@/routes/identity-confirmation';
 
@@ -200,6 +201,9 @@ export function identityTransport(context: string): StepUpTransport {
             switch (error) {
                 case 401:
                 case 419:
+                    router.clearHistory();
+                    window.location.replace(login.url());
+
                     return 'session-ended';
                 case 403:
                 case 404:
@@ -381,7 +385,9 @@ export async function downloadWithIdentity(
     fileName: string,
 ): Promise<void> {
     try {
-        const response = await identityFetch(url);
+        const response = await identityFetch(url, {
+            headers: { Accept: 'application/json' },
+        });
 
         if (!response.ok) {
             throw new Error('Export failed');

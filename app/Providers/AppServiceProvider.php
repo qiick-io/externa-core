@@ -81,6 +81,7 @@ use Illuminate\Queue\Events\JobPopping;
 use Illuminate\Queue\Events\JobProcessed;
 use Illuminate\Queue\Events\JobProcessing;
 use Illuminate\Queue\Events\Looping;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
@@ -441,6 +442,11 @@ class AppServiceProvider extends ServiceProvider
 
             if ($event->guard === 'web' && request()->hasSession()) {
                 request()->session()->put(EnsureActiveBrowserUserMiddleware::SESSION_VERSION_KEY, $event->user->getRawOriginal('browser_session_version'));
+
+                // A deleted session can be restored by a valid remember cookie.
+                if (Auth::guard('web')->viaRemember()) {
+                    Inertia::clearHistory();
+                }
             }
 
             activity()
