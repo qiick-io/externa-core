@@ -52,6 +52,7 @@ it('still saves the own account without a password and sets passwords of others'
     expect($this->admin->fresh()->first_name)->toBe('Renamed')
         ->and(Hash::check('a-brand-new-long-password-3', $other->fresh()->password))->toBeTrue()
         ->and($key->fresh()->revoked_at)->not->toBeNull()
+        ->and($key->fresh()->revoked_by)->toBe($this->admin->id)
         ->and($actorKey->fresh()->revoked_at)->toBeNull();
     $this->assertDatabaseHas('activity_log', ['event' => 'account_recovered', 'subject_id' => $other->id, 'causer_id' => $this->admin->id]);
     Notification::assertSentOnDemand(AccountRecoveredNotification::class, fn ($notification, $channels, $recipient) => $recipient->routes['mail'] === $other->email);

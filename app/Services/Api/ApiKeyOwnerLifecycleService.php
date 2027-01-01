@@ -31,14 +31,16 @@ final class ApiKeyOwnerLifecycleService
     public function revokeForOwner(
         User $owner,
         string $reason,
+        ?User $actor,
         bool $shouldDeactivatePrincipal = true,
         bool $shouldRequireAudit = false,
-        ?User $recoveryActor = null,
+        bool $shouldOnlyRevokeOAuthGrants = false,
     ): int {
-        return (int) DB::transaction(function () use ($owner, $reason, $shouldDeactivatePrincipal, $shouldRequireAudit, $recoveryActor): int {
+        return (int) DB::transaction(function () use ($owner, $reason, $actor, $shouldDeactivatePrincipal, $shouldRequireAudit, $shouldOnlyRevokeOAuthGrants): int {
             $keys = ApiKey::query()
                 ->where('owner_id', $owner->id)
                 ->whereNull('revoked_at')
+                ->when($shouldOnlyRevokeOAuthGrants, fn ($query) => $query->whereNotNull('oauth_client_id'))
                 ->lockForUpdate()
                 ->get();
 
@@ -51,7 +53,7 @@ final class ApiKeyOwnerLifecycleService
                     continue;
                 }
 
-                if (! $key->forceFill(['revoked_at' => now()])->save()) {
+                if (! $key->forceFill(['revoked_at' => now(), 'revoked_by' => $actor?->id])->save()) {
                     throw new RuntimeException('Unable to revoke a credential owned by the account.');
                 }
 
@@ -65,7 +67,6 @@ final class ApiKeyOwnerLifecycleService
                     $audit->enableLogging();
                 }
 
-                $actor = $shouldRequireAudit ? $recoveryActor : $owner;
                 if ($actor === null) {
                     $audit->causedByAnonymous();
                 } else {

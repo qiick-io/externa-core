@@ -11,6 +11,7 @@ use Illuminate\Auth\Notifications\ResetPassword;
 use Illuminate\Contracts\Queue\ShouldBeEncrypted;
 use Illuminate\Notifications\Events\NotificationSending;
 use Illuminate\Support\Facades\App;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Password;
@@ -169,7 +170,18 @@ test('mailbox recovery keeps sign-in factors and revokes older access credential
 
 test('a repeated reset revokes newly issued personal keys and leaves separate principals active', function () {
     Notification::fake();
+    config(['session.driver' => 'database']);
     $user = User::factory()->create(['is_password_set_by_email_reset' => true]);
+    $startFreshBrowser = function (): void {
+        app('auth')->forgetGuards();
+        app('session')->forgetDrivers();
+        app()->forgetInstance('session.store');
+    };
+    $secondBrowser = $this->post(route('login.store'), ['email' => $user->email, 'password' => 'password'])->assertRedirect();
+    $sessionCookie = $secondBrowser->getCookie(config()->string('session.cookie'), false);
+    $previousSessionId = DB::table('sessions')->where('user_id', $user->id)->soleValue('id');
+    $startFreshBrowser();
+
     $key = ApiKey::factory()->create(['owner_id' => $user->id]);
     $principals = app(PrincipalDirectoryContract::class);
     $owner = $principals->forMember($user, Organisation::DEFAULT_ID);
@@ -189,11 +201,17 @@ test('a repeated reset revokes newly issued personal keys and leaves separate pr
     ])->assertSessionHasNoErrors();
 
     expect($key->fresh()->revoked_at)->not->toBeNull()
+        ->and($key->fresh()->revoked_by)->toBe($user->id)
         ->and($serviceKey->fresh()->revoked_at)->toBeNull()
         ->and($organisationKey->fresh()->revoked_at)->toBeNull()
         ->and($service->fresh()->deactivated_at)->toBeNull();
-    $this->assertDatabaseHas('activity_log', ['event' => 'api_key_revoked', 'subject_id' => $key->id]);
+    $this->assertDatabaseHas('activity_log', ['event' => 'api_key_revoked', 'subject_id' => $key->id, 'causer_id' => $user->id]);
+    $this->assertDatabaseMissing('sessions', ['id' => $previousSessionId]);
     Notification::assertSentOnDemand(AccountRecoveredNotification::class);
+
+    $startFreshBrowser();
+    $this->withCredentials()->withUnencryptedCookie($sessionCookie->getName(), $sessionCookie->getValue())
+        ->getJson(route('profile.edit'))->assertUnauthorized();
 });
 
 test('the new password still requires the enrolled TOTP factor', function (bool $hasVerifiedEmail) {

@@ -57,7 +57,7 @@ final class GrantMcpClientAccessAction
                 ->first();
 
             if ($previousGrant instanceof ApiKey) {
-                $previousGrant->forceFill(['revoked_at' => now()])->save();
+                $previousGrant->forceFill(['revoked_at' => now(), 'revoked_by' => $owner->id])->save();
             }
 
             $grant = ApiKey::query()->create([

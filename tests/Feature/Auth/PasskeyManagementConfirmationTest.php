@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Models\ApiKey;
 use App\Models\FactorConfirmation;
 use App\Models\User;
 use Illuminate\Console\Scheduling\Schedule;
@@ -9,9 +10,11 @@ use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use Laravel\Fortify\Features;
 use Laravel\Passkeys\Passkey;
+use Laravel\Passport\Client;
 use PragmaRX\Google2FA\Google2FA;
 use Qiick\Access\StepUp\StepUpService;
 
@@ -52,16 +55,32 @@ beforeEach(function (): void {
 });
 
 it('removes a passkey only after a strong confirmation', function (): void {
+    $client = Client::factory()->asPublic()->create();
+    $grant = ApiKey::factory()->create(['owner_id' => $this->user->id, 'oauth_client_id' => $client->getKey()]);
+    $personalKey = ApiKey::factory()->create(['owner_id' => $this->user->id]);
+    $otherGrant = ApiKey::factory()->create(['owner_id' => User::factory()->create()->id, 'oauth_client_id' => $client->getKey()]);
+    $tokenId = (string) Str::uuid();
+    DB::table('oauth_access_tokens')->insert([
+        'id' => $tokenId, 'user_id' => $this->user->id, 'client_id' => $client->getKey(), 'api_key_id' => $grant->id, 'revoked' => false,
+    ]);
+
     $challenge = $this->deleteJson(route('passkey.destroy', $this->passkey))
         ->assertStatus(423)
         ->assertJsonPath('purpose', 'passkey.destroy');
     expect(($this->confirm)($challenge, 'password', ['password' => 'password']))->toBe('')
-        ->and(Passkey::query()->whereKey($this->passkey->id)->exists())->toBeTrue();
+        ->and(Passkey::query()->whereKey($this->passkey->id)->exists())->toBeTrue()
+        ->and($grant->fresh()->isRevoked())->toBeFalse();
 
     $proof = ($this->strongProof)($challenge);
     $this->deleteJson(route('passkey.destroy', $this->passkey), [], ['X-Identity-Confirmation' => $proof])->assertSuccessful();
 
-    expect(Passkey::query()->whereKey($this->passkey->id)->exists())->toBeFalse();
+    expect(Passkey::query()->whereKey($this->passkey->id)->exists())->toBeFalse()
+        ->and($grant->fresh()->isRevoked())->toBeTrue()
+        ->and($grant->fresh()->revoked_by)->toBe($this->user->id)
+        ->and($personalKey->fresh()->isRevoked())->toBeFalse()
+        ->and($otherGrant->fresh()->isRevoked())->toBeFalse();
+    $this->assertDatabaseHas('oauth_access_tokens', ['id' => $tokenId, 'revoked' => true]);
+    $this->assertDatabaseHas('activity_log', ['event' => 'api_key_revoked', 'subject_id' => $grant->id, 'causer_id' => $this->user->id]);
 });
 
 it('adds another passkey only within one strong confirmation', function (): void {

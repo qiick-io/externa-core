@@ -345,11 +345,15 @@ describe('rotation', function (): void {
         $actor = $this->keyAdministrator;
         $issuedApiKey = app(RotateApiKeyAction::class)->execute($this->auth['key'], $actor);
 
-        app(RevokeApiKeyAction::class)->execute($this->auth['key']->fresh(), $actor);
+        $staleKey = $this->auth['key']->fresh();
+        $revoke = app(RevokeApiKeyAction::class);
+        $revoke->execute($this->auth['key']->fresh(), $actor);
+        $revoke->execute($staleKey, User::factory()->create());
 
         $this->withToken($originalToken)->getJson('/api/v1/collections')->assertUnauthorized();
         $this->withToken($issuedApiKey->plainTextKey)->getJson('/api/v1/collections')->assertUnauthorized();
-        expect($this->auth['key']->fresh()->previous_key_hash)->toBeNull();
+        expect($this->auth['key']->fresh()->previous_key_hash)->toBeNull()
+            ->and($this->auth['key']->fresh()->revoked_by)->toBe($actor->id);
     });
 });
 

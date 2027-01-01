@@ -69,9 +69,9 @@ final readonly class RevokeUnprovenUserCredentialsAction
             $skippedLegacyKeys = $this->credentials->revokeForOwner(
                 $user,
                 $recoveryReason ?? 'recovered email ownership',
+                $recoveryActor,
                 shouldDeactivatePrincipal: false,
                 shouldRequireAudit: $recoveryReason !== null,
-                recoveryActor: $recoveryActor,
             );
             McpClientCredentialsService::revokeTokens(fn () => Token::query()->where('user_id', $user->id));
         }

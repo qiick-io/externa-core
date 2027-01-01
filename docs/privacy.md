@@ -20,6 +20,8 @@ For the cookies, browser-storage keys and third-party origins the browser contac
 
 The 1.6 upgrade temporarily retains the existing token hash of active legacy keys in `api_keys.legacy_review_key_hash` to identify unchanged keys during the ownership review. The snapshot is removed when the review completes, or earlier when Externa rotates, revokes, or erases the key. It is omitted from exports and activity logs.
 
+`api_keys.revoked_by` links an API key or OAuth grant to the account that revoked it. This supports security auditing. Externa clears that link when the revoking account is erased, including on credentials held by other accounts.
+
 ## Processors and outbound destinations
 
 | Destination                   | Receives                        | Configured by |

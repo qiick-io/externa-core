@@ -29,7 +29,7 @@ final class BlockMcpOAuthClientAction
             ApiKey::query()
                 ->where('oauth_client_id', $client->getKey())
                 ->whereNull('revoked_at')
-                ->update(['revoked_at' => now()]);
+                ->update(['revoked_at' => now(), 'revoked_by' => $actor->id]);
 
             $this->clientCredentials->revokeAllIssuedCredentials((string) $client->getKey());
 
