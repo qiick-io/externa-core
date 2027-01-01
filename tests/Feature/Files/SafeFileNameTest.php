@@ -92,3 +92,41 @@ it('keeps every ZIP entry portable and unique', function (): void {
         'übersicht.txt', 'übersicht (2).txt', '.env', '.env (2)',
     ])->and($entries)->toHaveCount(count($names));
 });
+
+it('round-trips every streamed ZIP entry including empty files and binary data', function (): void {
+    $disk = Storage::fake('local');
+    $files = [
+        'empty.txt' => '',
+        'hello.txt' => "Hello\n",
+        'binary.bin' => str_repeat("\0\x01\xff\x5a", 16_384),
+    ];
+    $ids = [];
+
+    foreach ($files as $name => $contents) {
+        $disk->put($name, $contents);
+        $ids[] = File::factory()->create([
+            'name' => $name,
+            'disk' => 'local',
+            'storage_path' => $name,
+            'size' => strlen($contents),
+        ])->id;
+    }
+
+    $path = app(FileZipService::class)->buildZipArchive($ids);
+    $zip = new ZipArchive;
+    $opened = $zip->open($path, ZipArchive::CHECKCONS);
+
+    try {
+        expect($opened)->toBeTrue();
+        expect($zip->numFiles)->toBe(count($files));
+
+        foreach ($files as $name => $contents) {
+            expect($zip->getFromName($name))->toBe($contents);
+        }
+    } finally {
+        if ($opened === true) {
+            $zip->close();
+        }
+        unlink($path);
+    }
+});

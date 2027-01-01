@@ -162,7 +162,8 @@ class FileZipService
             }
 
             rewind($entry);
-            $zip->addFileFromStream($entryName, $entry, exactSize: $bytes);
+            // ZipStream finishes deflate at EOF. Passing exactSize can stop the read before EOF.
+            $zip->addFileFromStream($entryName, $entry);
 
             return $totalBytes + $bytes;
         } finally {

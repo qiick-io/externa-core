@@ -48,6 +48,19 @@ test('both conversation surfaces return the newest window and a UUID for older m
         ->assertJsonPath('messages.1.id', $ids[1])->assertJsonPath('messages_meta.older_cursor', null);
 });
 
+test('validates message cursors only after authorizing the conversation', function (): void {
+    [$owner, $conversationId] = conversationWithRichTurn();
+    $other = grantAiPermissions(User::factory()->create(), [PermissionEnum::CanUseAi->value]);
+    $url = route('ai.conversations.show', ['conversation' => $conversationId, 'before' => 'invalid']);
+
+    $this->actingAs($owner)->getJson($url)
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors('before');
+    $this->actingAs($other)->getJson($url)->assertNotFound();
+    $this->getJson(route('ai.conversations.show', ['conversation' => (string) Str::uuid7(), 'before' => 'invalid']))
+        ->assertNotFound();
+});
+
 /**
  * A finished turn with reasoning, three tool outcomes, usage, model and a citation.
  *

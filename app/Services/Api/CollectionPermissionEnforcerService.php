@@ -397,9 +397,17 @@ class CollectionPermissionEnforcerService
         }
 
         $grants = $this->collectionGrants($resolver->effectiveRoleIds($user));
-        if ($grants->exists() || ! $resolver->hasPermission($user, PermissionEnum::CanShowCollections->value)) {
-            $collections->whereIn('collections.id', $grants->where('action', CollectionPermissionActionEnum::Read)->select('collection_id'));
-        }
+        $readGrants = (clone $grants)->where('action', CollectionPermissionActionEnum::Read)->select('collection_id');
+        $hasGlobalRead = $resolver->hasPermission($user, PermissionEnum::CanShowCollections->value);
+
+        // Check for ACL scoping in the catalog query so both grant checks use the same snapshot.
+        $collections->where(function (Builder $query) use ($grants, $readGrants, $hasGlobalRead): void {
+            $query->whereIn('collections.id', $readGrants);
+
+            if ($hasGlobalRead) {
+                $query->orWhereNotExists($grants);
+            }
+        });
     }
 
     /**

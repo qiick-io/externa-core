@@ -7,6 +7,7 @@ namespace App\Http\Controllers\Ai;
 use App\Database\StablePaginationScope;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Ai\SearchAiConversationsRequest;
+use App\Http\Requests\Ai\ShowAiConversationRequest;
 use App\Http\Requests\Ai\StoreAiConversationRequest;
 use App\Models\User;
 use App\Policies\AiConversationPolicy;
@@ -58,11 +59,10 @@ class AiConversationController extends Controller
     /**
      * Return a conversation with normalized message content and tool metadata.
      */
-    public function show(Request $request, string $conversation): JsonResponse
+    public function show(ShowAiConversationRequest $request): JsonResponse
     {
-        $owned = $this->ownedConversation($conversation, 'view');
-
-        $validated = $request->validate(['before' => ['sometimes', 'uuid']]);
+        $owned = $request->conversation();
+        $validated = $request->validated();
         $page = $this->messagePresenter->page($owned, $validated['before'] ?? null);
 
         return response()->json([
