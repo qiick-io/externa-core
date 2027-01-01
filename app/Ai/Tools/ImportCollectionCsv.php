@@ -158,20 +158,15 @@ class ImportCollectionCsv implements Approvable, Tool
                 ) ?: '{}';
             }
 
-            $resolved = $this->resolveCollectionForImport($collectionId, $collectionName);
-
-            if (is_string($resolved)) {
-                return $resolved;
-            }
-
-            [$collection, $collectionCreated] = $resolved;
-
-            if (! $collectionCreated && ($error = $this->importDenial($collection, $rows, $upsertKey))) {
-                return $error;
-            }
-
             try {
-                $summary = $this->importAssociativeRows($collection, $rows, self::MAX_ROWS, $upsertKey, $collectionCreated ? null : $this->aiPermissionRequest());
+                $prepared = $this->prepareCollectionImport($collectionId, $collectionName, $rows, $upsertKey);
+
+                if (is_string($prepared)) {
+                    return $prepared;
+                }
+
+                [$collection, $collectionCreated, $fieldsCreated] = $prepared;
+                $summary = $this->importAssociativeRows($collection, $rows, self::MAX_ROWS, $upsertKey, $collectionCreated ? null : $this->aiPermissionRequest(), $fieldsCreated);
             } catch (Throwable $exception) {
                 return 'Error: Unable to import the file ('.$exception->getMessage().').';
             }

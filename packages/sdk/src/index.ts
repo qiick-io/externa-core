@@ -9,7 +9,6 @@ export {
   type FileResource,
   type FilesListResponse,
   type ItemsListResponse,
-  type ListCollectionsParams,
   type ListFilesParams,
   type ListItemsParams,
 } from './client.js';

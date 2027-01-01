@@ -6,6 +6,7 @@ namespace App\Models;
 
 use App\Enums\CollectionStatusEnum;
 use App\Services\Api\PublicApiResponseCacheService;
+use App\Services\Collections\CollectionSchemaLimitService;
 use App\Services\Webhooks\OutboundWebhookDispatcherService;
 use App\Traits\HasResourceGrantSourceIdentityTrait;
 use App\Traits\LogsApplicationActivityTrait;
@@ -91,6 +92,19 @@ class Collection extends Model implements Sortable
     public function isActive(): bool
     {
         return $this->status === CollectionStatusEnum::Active;
+    }
+
+    /**
+     * Keep the capacity check and insert together for every Eloquent creation path.
+     *
+     * @param  Builder<static>  $query
+     */
+    protected function performInsert(Builder $query): bool
+    {
+        return app(CollectionSchemaLimitService::class)->insertCollection(
+            $this->getConnection(),
+            fn (): bool => parent::performInsert($query),
+        );
     }
 
     /**

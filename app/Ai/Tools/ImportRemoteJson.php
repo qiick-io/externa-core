@@ -203,20 +203,15 @@ class ImportRemoteJson implements Approvable, Tool
                 ], JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE) ?: '{}';
             }
 
-            $resolved = $this->resolveCollectionForImport($collectionId, $collectionName);
-
-            if (is_string($resolved)) {
-                return $resolved;
-            }
-
-            [$collection, $collectionCreated] = $resolved;
-
-            if (! $collectionCreated && ($error = $this->importDenial($collection, $flattened, $upsertKey))) {
-                return $error;
-            }
-
             try {
-                $summary = $this->importAssociativeRows($collection, $flattened, $limit, $upsertKey, $collectionCreated ? null : $this->aiPermissionRequest());
+                $prepared = $this->prepareCollectionImport($collectionId, $collectionName, $flattened, $upsertKey);
+
+                if (is_string($prepared)) {
+                    return $prepared;
+                }
+
+                [$collection, $collectionCreated, $fieldsCreated] = $prepared;
+                $summary = $this->importAssociativeRows($collection, $flattened, $limit, $upsertKey, $collectionCreated ? null : $this->aiPermissionRequest(), $fieldsCreated);
             } catch (Throwable $exception) {
                 return 'Error: Unable to import JSON ('.$exception->getMessage().').';
             }

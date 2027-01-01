@@ -12,6 +12,7 @@ use App\Mcp\Tools\CreateItem;
 use App\Models\Activity;
 use App\Models\ApiKey;
 use App\Models\Collection;
+use App\Models\CollectionField;
 use App\Models\File;
 use App\Models\Role;
 use App\Models\User;
@@ -248,25 +249,33 @@ it('lists collections for a show-collections user and audits the call', function
     expect($mcpAudits->count())->toBeGreaterThan(0);
 });
 
-it('caps the collection resource and serves its continuation URI', function (): void {
-    $auth = makeOwnedMcpKey(['collections:read'], allCollectionPermissions());
+it('returns complete permitted catalogs and schemas through MCP resources and tools', function (): void {
+    $auth = makeOwnedMcpKey(['collections:read'], [PermissionEnum::CanUseAi->value, ...allCollectionPermissions()]);
     $collections = Collection::factory()->count(101)->create();
     foreach ($collections as $collection) {
         grantRoleActions($auth['role'], $collection, [CollectionPermissionActionEnum::Read]);
     }
     Collection::factory()->create();
+    $lastCollection = $collections->last();
+    $fields = CollectionField::factory()->count(101)->create(['collection_id' => $lastCollection->id]);
     $read = fn (string $uri) => $this->postJson('/mcp', mcpJsonRpc('resources/read', ['uri' => $uri]), [
         ...mcpHeaders('resources/read', $uri), 'Authorization' => 'Bearer '.$auth['plain'],
     ])->assertOk()->assertJsonMissingPath('error');
 
-    $first = $read('externa://collections');
-    $payload = json_decode($first->json('result.contents.0.text'), true, flags: JSON_THROW_ON_ERROR);
-    expect($payload['collections'])->toHaveCount(100)->and($payload['total'])->toBe(101);
+    $catalog = json_decode($read('externa://collections')->json('result.contents.0.text'), true, flags: JSON_THROW_ON_ERROR);
+    expect(array_keys($catalog))->toBe(['collections'])
+        ->and(array_column($catalog['collections'], 'slug'))->toBe($collections->pluck('slug')->all());
 
-    $next = $read($payload['next_uri']);
-    $page = json_decode($next->json('result.contents.0.text'), true, flags: JSON_THROW_ON_ERROR);
-    expect($page['collections'])->toHaveCount(1)->and($page['next_uri'])->toBeNull()
-        ->and(array_column($payload['collections'], 'slug'))->not->toContain($page['collections'][0]['slug']);
+    $schema = $read("externa://collections/{$lastCollection->slug}/schema");
+    $payload = json_decode($schema->json('result.contents.0.text'), true, flags: JSON_THROW_ON_ERROR);
+    expect(array_column($payload['fields'], 'name'))->toBe($fields->pluck('name')->all());
+
+    $listed = $this->postJson('/mcp', mcpJsonRpc('tools/call', ['name' => 'list_collections', 'arguments' => []]), [
+        ...mcpHeaders('tools/call', 'list_collections'), 'Authorization' => 'Bearer '.$auth['plain'],
+    ])->assertOk()->assertJsonPath('result.isError', false);
+    $toolCatalog = json_decode($listed->json('result.content.0.text'), true, flags: JSON_THROW_ON_ERROR);
+    expect(array_column($toolCatalog['collections'], 'slug'))->toBe($collections->pluck('slug')->all())
+        ->and(array_column($toolCatalog['collections'][100]['fields'], 'name'))->toBe($fields->pluck('name')->all());
 });
 
 it('uses ascending ids when MCP list sort values tie', function (): void {

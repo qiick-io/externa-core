@@ -13,7 +13,9 @@ export interface paths {
         };
         /**
          * List collections the actor may read
-         * @description Returns a cursor page of readable collections. Follow `links.next` until it is null.
+         * @description Returns all active collections the actor may read. Installations can create up to
+         *     1,000 collections, including inactive and trashed collections. Existing catalogs
+         *     above that limit are returned in full.
          */
         get: operations["listCollections"];
         put?: never;
@@ -31,7 +33,12 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Get collection with field schema */
+        /**
+         * Get collection with field schema
+         * @description Returns all data fields ordered by sort order. A collection can have up to 500
+         *     field definitions, including layout groups. Existing schemas above that limit
+         *     are returned in full.
+         */
         get: operations["getCollection"];
         put?: never;
         post?: never;
@@ -229,9 +236,6 @@ export interface components {
         };
         CollectionResource: components["schemas"]["CollectionSummary"] & {
             fields: components["schemas"]["CollectionFieldSummary"][];
-            fields_meta?: components["schemas"]["PaginationMeta"] & {
-                showing: number;
-            };
         };
         /**
          * @description Depth-1 hydrated related item (`?include=<relationField>`). Nested relations are not
@@ -438,20 +442,6 @@ export interface components {
         };
         CollectionsListResponse: {
             data: components["schemas"]["CollectionSummary"][];
-            links: {
-                first: string | null;
-                last: string | null;
-                prev: string | null;
-                next: string | null;
-            };
-            meta: {
-                path: string;
-                per_page: number;
-                next_cursor: string | null;
-                prev_cursor: string | null;
-                showing: number;
-                total: number;
-            };
         };
         CollectionShowResponse: {
             data: components["schemas"]["CollectionResource"];
@@ -548,12 +538,7 @@ export type $defs = Record<string, never>;
 export interface operations {
     listCollections: {
         parameters: {
-            query?: {
-                /** @description Requests above 100 are capped at 100. Invalid values use the default. */
-                per_page?: number;
-                /** @description Opaque cursor from the preceding response. */
-                cursor?: string;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -576,10 +561,7 @@ export interface operations {
     };
     getCollection: {
         parameters: {
-            query?: {
-                /** @description Page of up to 100 data fields in `data.fields`. */
-                fields_page?: number;
-            };
+            query?: never;
             header?: never;
             path: {
                 slug: components["parameters"]["CollectionSlug"];

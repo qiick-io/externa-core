@@ -17,6 +17,7 @@ use App\Models\User;
 use App\Services\Ai\AiToolExecutorService;
 use App\Services\Api\ApiKeyEffectiveAccessService;
 use App\Services\Collections\CollectionItemValuesAssemblerService;
+use App\Services\Collections\CollectionSchemaLimitService;
 use App\Traits\ValidatesMcpArgumentsTrait;
 use Database\Seeders\PermissionSeeder;
 use Illuminate\Validation\ValidationException;
@@ -324,6 +325,22 @@ it('builds a collection with fields over MCP, which the item tools then fill', f
         ->and($item['failed'])->toBeFalse()
         ->and(app(CollectionItemValuesAssemblerService::class)->assemble($storedItem))
         ->toMatchArray(['title' => 'Risotto', 'portions' => 4]);
+});
+
+it('reports the field creation limit through MCP', function (): void {
+    $collection = Collection::factory()->create();
+    grantRoleActions($this->role, $collection, [CollectionPermissionActionEnum::Read, CollectionPermissionActionEnum::Update]);
+    $limit = CollectionSchemaLimitService::FIELDS_PER_COLLECTION;
+    CollectionField::factory()->count($limit)->for($collection)->create();
+    $key = schemaMcpKey($this->owner, $this->role);
+
+    $result = schemaMcpTool($key, 'create_field', [
+        'collection_id' => $collection->id, 'name' => 'extra_field', 'type' => 'string',
+    ]);
+
+    expect($result['failed'])->toBeTrue()
+        ->and($result['text'])->toContain("A collection allows up to {$limit} field definitions")
+        ->and($collection->fields()->count())->toBe($limit);
 });
 
 it('refuses an argument of another type instead of casting it to a record id', function (string $tool, array $arguments, string $argument): void {

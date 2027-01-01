@@ -30,7 +30,10 @@ final class ApplyFieldPackService
             throw new InvalidArgumentException('Unknown field pack: '.$packKey);
         }
 
-        $result = $this->packFieldCreator->createFromDefinitions($collection, $pack['fields']);
+        // A pack that runs out of field slots must leave the existing schema intact.
+        $result = $collection->getConnection()->transaction(
+            fn (): array => $this->packFieldCreator->createFromDefinitions($collection, $pack['fields']),
+        );
 
         return [
             'pack' => $pack['key'],

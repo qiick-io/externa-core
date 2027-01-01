@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Ai\Tools;
 
 use App\Actions\Collections\CreateCollectionFieldAction;
@@ -30,6 +32,7 @@ use App\Services\Authorization\AffectedAccessAccountsService;
 use App\Services\Authorization\DelegatedAccessMutationService;
 use App\Services\Collections\ApplyCollectionPackService;
 use App\Services\Collections\ApplyFieldPackService;
+use App\Services\Collections\CollectionCatalogService;
 use App\Services\Collections\CollectionFieldConvertService;
 use App\Services\Collections\CollectionItemValuesAssemblerService;
 use App\Services\Collections\CollectionPacks\CollectionPackRegistryService;
@@ -59,6 +62,8 @@ class ManageCollections implements Approvable, ClassifiesToolActionsContract, To
     use LogsAiToolUseTrait;
     use RequiresDestructiveApprovalTrait;
     use ValidatesAiInputWithFormRequestTrait;
+
+    private const int CATALOG_BATCH_SIZE = 10;
 
     /**
      * Mutating actions an API key may call: the schema tools exposed over MCP.
@@ -179,18 +184,20 @@ class ManageCollections implements Approvable, ClassifiesToolActionsContract, To
             return $error;
         }
 
-        $collections = Collection::query()
+        // The insert guard caps new installations at 1,000 collections and each schema at 500
+        // fields. Load small batches of models because this legacy tool includes nested fields.
+        $collections = app(CollectionCatalogService::class)->readableQuery($this->aiPermissionRequest())
             ->when($request->boolean('trashed'), fn ($query) => $query->onlyTrashed())
             ->with(['fields' => fn ($query) => $query->ordered()->select(['id', 'collection_id', 'name', 'type'])])
             ->ordered()
             ->tap(new StablePaginationScope)
-            ->limit(100)
-            ->get(['id', 'name', 'slug', 'is_singleton', 'sort_order', 'deleted_at']);
+            ->select(['id', 'public_id', 'organisation_id', 'name', 'slug', 'is_singleton', 'sort_order', 'deleted_at'])
+            ->lazy(self::CATALOG_BATCH_SIZE);
 
-        return json_encode([
-            'collections' => $collections->filter(
-                fn (Collection $collection): bool => $this->isAiCollectionReadable($collection),
-            )->map(fn (Collection $collection): array => [
+        $result = '{"collections":[';
+        $separator = '';
+        foreach ($collections as $collection) {
+            $result .= $separator.json_encode([
                 'id' => $collection->id,
                 'name' => $collection->name,
                 'slug' => $collection->slug,
@@ -202,8 +209,11 @@ class ManageCollections implements Approvable, ClassifiesToolActionsContract, To
                     'name' => $field->name,
                     'type' => $field->type instanceof FieldTypeEnum ? $field->type->value : (string) $field->type,
                 ])->values()->all(),
-            ])->values()->all(),
-        ], JSON_PRETTY_PRINT) ?: '[]';
+            ], JSON_THROW_ON_ERROR | JSON_INVALID_UTF8_SUBSTITUTE);
+            $separator = ',';
+        }
+
+        return $result.']}';
     }
 
     private function getCollection(int $collectionId): string
@@ -212,6 +222,7 @@ class ManageCollections implements Approvable, ClassifiesToolActionsContract, To
             return $error;
         }
 
+        // Creation caps schemas at 500 definitions. Requests still read all fields on older schemas.
         $collection = Collection::query()
             ->with(['fields' => fn ($query) => $query->ordered()])
             ->find($collectionId);

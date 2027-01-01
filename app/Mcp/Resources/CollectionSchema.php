@@ -59,12 +59,14 @@ class CollectionSchema extends Resource implements HasUriTemplate
         }
 
         $slug = (string) $request->get('slug', '');
-        $collection = Collection::query()->with('fields')->where('slug', $slug)->first();
+        $collection = Collection::query()->where('slug', $slug)->first();
 
         if ($collection === null || ! $this->isAiCollectionReadable($collection)) {
             return Response::error('Collection not found.');
         }
 
+        // Field creation caps new schemas at 500 definitions. Keep legacy schemas readable in full.
+        $collection->load('fields');
         $fields = $this->readableAiFields($collection)->map(static fn (CollectionField $field): array => [
             'id' => $field->id,
             'name' => $field->name,

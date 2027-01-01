@@ -24,24 +24,14 @@ paths:
         get:
             tags: [Collections]
             summary: List collections the actor may read
-            description: Returns a cursor page of readable collections. Follow `links.next` until it is null.
+            description: |
+                Returns all active collections the actor may read. Installations can create up to
+                1,000 collections, including inactive and trashed collections. Existing catalogs
+                above that limit are returned in full.
             operationId: listCollections
             security:
                 - ApiKeyBearer: []
                 - {}
-            parameters:
-                - name: per_page
-                  in: query
-                  description: Requests above 100 are capped at 100. Invalid values use the default.
-                  schema:
-                      type: integer
-                      minimum: 1
-                      default: 100
-                - name: cursor
-                  in: query
-                  description: Opaque cursor from the preceding response.
-                  schema:
-                      type: string
             responses:
                 '200':
                     description: Collection summaries (empty array when no read grants)
@@ -60,19 +50,16 @@ paths:
         get:
             tags: [Collections]
             summary: Get collection with field schema
+            description: |
+                Returns all data fields ordered by sort order. A collection can have up to 500
+                field definitions, including layout groups. Existing schemas above that limit
+                are returned in full.
             operationId: getCollection
             security:
                 - ApiKeyBearer: []
                 - {}
             parameters:
                 - $ref: '#/components/parameters/CollectionSlug'
-                - name: fields_page
-                  in: query
-                  description: Page of up to 100 data fields in `data.fields`.
-                  schema:
-                      type: integer
-                      minimum: 1
-                      default: 1
             responses:
                 '200':
                     description: Collection with fields
@@ -812,14 +799,6 @@ components:
                           type: array
                           items:
                               $ref: '#/components/schemas/CollectionFieldSummary'
-                      fields_meta:
-                          allOf:
-                              - $ref: '#/components/schemas/PaginationMeta'
-                              - type: object
-                                required: [showing]
-                                properties:
-                                    showing:
-                                        type: integer
         NestedCollectionItemResource:
             type: object
             description: |
@@ -1258,54 +1237,12 @@ components:
                             type: string
         CollectionsListResponse:
             type: object
-            required: [data, links, meta]
+            required: [data]
             properties:
                 data:
                     type: array
                     items:
                         $ref: '#/components/schemas/CollectionSummary'
-                links:
-                    type: object
-                    required: [first, last, prev, next]
-                    properties:
-                        first:
-                            type: string
-                            nullable: true
-                        last:
-                            type: string
-                            nullable: true
-                        prev:
-                            type: string
-                            nullable: true
-                        next:
-                            type: string
-                            nullable: true
-                meta:
-                    type: object
-                    required:
-                        [
-                            path,
-                            per_page,
-                            next_cursor,
-                            prev_cursor,
-                            showing,
-                            total,
-                        ]
-                    properties:
-                        path:
-                            type: string
-                        per_page:
-                            type: integer
-                        next_cursor:
-                            type: string
-                            nullable: true
-                        prev_cursor:
-                            type: string
-                            nullable: true
-                        showing:
-                            type: integer
-                        total:
-                            type: integer
         CollectionShowResponse:
             type: object
             required: [data]

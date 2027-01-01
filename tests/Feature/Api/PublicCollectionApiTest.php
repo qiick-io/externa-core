@@ -10,8 +10,10 @@ use App\Models\Collection;
 use App\Models\CollectionField;
 use App\Models\CollectionItem;
 use App\Models\User;
+use App\Services\Collections\CollectionSchemaLimitService;
 use Database\Seeders\PermissionSeeder;
 use Database\Seeders\RoleSeeder;
+use Illuminate\Support\Facades\DB;
 
 beforeEach(function (): void {
     $this->seed(PermissionSeeder::class);
@@ -37,7 +39,7 @@ it('allows anonymous read when public role has read grant', function (): void {
         ->assertJsonPath('data.slug', 'posts');
 });
 
-it('pages readable collections across tied sort keys without counting hidden rows', function (): void {
+it('returns the complete readable catalog in stable order with legacy query parameters', function (): void {
     $allowed = Collection::factory()->create(['name' => 'Reports', 'slug' => 'reports-a']);
     $hidden = Collection::factory()->create(['name' => 'Reports', 'slug' => 'reports-b']);
     $second = Collection::factory()->create(['name' => 'Reports', 'slug' => 'reports-c']);
@@ -46,35 +48,44 @@ it('pages readable collections across tied sort keys without counting hidden row
     grantPublicActions($allowed, [CollectionPermissionActionEnum::Read]);
     grantPublicActions($second, [CollectionPermissionActionEnum::Read]);
 
-    $first = $this->getJson('/api/v1/collections?per_page=1')->assertOk()
-        ->assertJsonCount(1, 'data')->assertJsonPath('data.0.public_id', $allowed->public_id)
-        ->assertJsonPath('meta.showing', 1)->assertJsonPath('meta.total', 2);
-    expect(implode(', ', $first->headers->all('Link')))->toContain('rel="next"', 'rel="deprecation"');
+    $response = $this->getJson('/api/v1/collections?per_page=1')->assertOk()
+        ->assertJsonCount(2, 'data')->assertJsonPath('data.0.public_id', $allowed->public_id)
+        ->assertJsonPath('data.1.slug', 'reports-c')->assertJsonMissingPath('meta');
+    expect(implode(', ', $response->headers->all('Link')))->toContain('rel="deprecation"');
 
-    $next = $this->getJson($first->json('links.next'))->assertOk()
-        ->assertJsonPath('data.0.slug', 'reports-c')->assertJsonPath('links.next', null);
-    $this->getJson($next->json('links.prev'))->assertOk()->assertJsonPath('data.0.slug', 'reports-a');
-    $this->getJson('/api/v1/collections?cursor=invalid')->assertUnprocessable();
-    $this->getJson('/api/v1/collections?per_page=101')->assertOk()->assertJsonPath('meta.per_page', 100);
-    $this->getJson('/api/v1/collections?per_page=invalid')->assertOk()->assertJsonPath('meta.per_page', 100);
+    $this->getJson('/api/v1/collections?per_page=101')->assertOk()->assertExactJson($response->json());
+    $this->getJson('/api/v1/collections?per_page=invalid')->assertOk()->assertExactJson($response->json());
 });
 
-it('bounds schema fields and excludes layout fields from the total', function (): void {
+it('returns more than 100 readable collections in the catalog', function (): void {
+    $collections = Collection::factory()->count(101)->create();
+    foreach ($collections as $collection) {
+        grantPublicActions($collection, [CollectionPermissionActionEnum::Read]);
+    }
+
+    $this->getJson('/api/v1/collections')->assertOk()
+        ->assertJsonCount(101, 'data')->assertJsonPath('data.100.slug', $collections->last()->slug);
+});
+
+it('returns all legacy data fields in sort order and excludes layout fields', function (): void {
     $collection = Collection::factory()->create();
     grantPublicActions($collection, [CollectionPermissionActionEnum::Read]);
-    $fields = CollectionField::factory()->count(101)->create(['collection_id' => $collection->id, 'type' => FieldTypeEnum::String]);
-    $first = $fields->first();
-    $last = $fields->last();
-    $first->updateQuietly(['sort_order' => $last->sort_order + 1]);
-    $last->updateQuietly(['sort_order' => 0]);
     CollectionField::factory()->create(['collection_id' => $collection->id, 'type' => FieldTypeEnum::GroupRaw]);
+    $limit = CollectionSchemaLimitService::FIELDS_PER_COLLECTION;
+
+    foreach (array_chunk(range(1, $limit + 1), 50) as $numbers) {
+        DB::table('collections_fields')->insert(array_map(fn (int $number): array => [
+            'collection_id' => $collection->id,
+            'name' => "legacy_field_{$number}",
+            'type' => FieldTypeEnum::String->value,
+            'sort_order' => $limit + 1 - $number,
+        ], $numbers));
+    }
 
     $this->getJson('/api/v1/collections/'.$collection->slug)
-        ->assertOk()->assertJsonCount(100, 'data.fields')->assertJsonPath('data.fields_meta.total', 101)
-        ->assertJsonPath('data.fields.0.id', $last->id);
-    $this->getJson('/api/v1/collections/'.$collection->slug.'?fields_page=2')
-        ->assertOk()->assertJsonCount(1, 'data.fields')->assertJsonPath('data.fields_meta.current_page', 2)
-        ->assertJsonPath('data.fields.0.id', $first->id);
+        ->assertOk()->assertJsonCount($limit + 1, 'data.fields')->assertJsonMissingPath('data.fields_meta')
+        ->assertJsonPath('data.fields.0.name', 'legacy_field_'.($limit + 1))
+        ->assertJsonPath("data.fields.{$limit}.name", 'legacy_field_1');
 });
 
 it('rejects non-string entries in a stored key allowlist with a validation response', function (): void {
@@ -88,7 +99,7 @@ it('rejects non-string entries in a stored key allowlist with a validation respo
     }
 });
 
-it('counts only the exact slugs allowed by the key before paging', function (): void {
+it('lists only the exact slugs allowed by the key', function (): void {
     $forbidden = Collection::factory()->create(['slug' => 'reports']);
     $allowed = Collection::factory()->create(['slug' => 'events']);
     $auth = makeApiKeyForRole();
@@ -98,7 +109,7 @@ it('counts only the exact slugs allowed by the key before paging', function (): 
 
     $this->getJson('/api/v1/collections?per_page=1', ['Authorization' => 'Bearer '.$auth['plain']])
         ->assertOk()->assertJsonCount(1, 'data')
-        ->assertJsonPath('data.0.slug', 'events')->assertJsonPath('meta.total', 1);
+        ->assertJsonPath('data.0.slug', 'events');
 });
 
 it('rejects create without public create grant', function (): void {

@@ -2,6 +2,8 @@
 
 use App\Http\Controllers\Ai\CollectionImportWebhookController;
 use App\Models\Collection;
+use App\Models\CollectionField;
+use App\Services\Collections\CollectionSchemaLimitService;
 use Database\Seeders\PermissionSeeder;
 use Illuminate\Support\Facades\Cache;
 
@@ -56,6 +58,25 @@ test('collection import webhook accepts a valid HMAC signature', function () {
         ]);
 
     expect($collection->items()->count())->toBe(1);
+});
+
+test('collection import rolls back its schema changes when new columns exceed the field limit', function (): void {
+    config()->set('ai.webhook_token', 'signed-secret');
+    $collection = Collection::factory()->create();
+    $limit = CollectionSchemaLimitService::FIELDS_PER_COLLECTION;
+    CollectionField::factory()->count($limit - 1)->for($collection)->create();
+    $body = json_encode([
+        'collection_id' => $collection->id,
+        'records' => [['import_sku' => 'A1', 'import_title' => 'Webhook item']],
+    ], JSON_THROW_ON_ERROR);
+    [, $server] = signedCollectionImportCall($body, 'signed-secret');
+
+    $this->call('POST', route('ai.webhooks.collection-import'), [], [], [], $server, $body)
+        ->assertUnprocessable()
+        ->assertJsonPath('message', "A collection allows up to {$limit} field definitions, including layout groups.");
+
+    expect($collection->fields()->count())->toBe($limit - 1)
+        ->and($collection->items()->count())->toBe(0);
 });
 
 test('collection import webhook returns 401 for an invalid signature', function () {

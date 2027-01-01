@@ -12,7 +12,6 @@ use App\Models\User;
 use App\Services\Authorization\EffectivePermissionResolverService;
 use App\Services\Collections\CollectionCatalogService;
 use App\Traits\RequiresMcpResourceScopeTrait;
-use Illuminate\Validation\ValidationException;
 use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
 use Laravel\Mcp\ResponseFactory;
@@ -54,39 +53,19 @@ class CollectionsIndex extends Resource
             return Response::structured(['collections' => []]);
         }
 
-        try {
-            ['page' => $page, 'total' => $total] = app(CollectionCatalogService::class)->read(
-                $this->aiPermissionRequest(),
-                CollectionCatalogService::MAX_PAGE_SIZE,
-                $request->get('cursor'),
-                isActiveOnly: false,
-            );
-        } catch (ValidationException) {
-            return Response::error('Invalid collection page cursor.');
-        }
-
-        if ($total === 0) {
-            // Older clients, including legacy channel-only keys, receive the original empty response.
-            return Response::structured(['collections' => []]);
-        }
-
-        $collections = $page->getCollection()->map(static fn (Collection $collection): array => [
-            'id' => $collection->id,
-            'name' => $collection->name,
-            'slug' => $collection->slug,
-            'is_singleton' => (bool) $collection->is_singleton,
-            'uri' => 'externa://collections/'.$collection->slug.'/schema',
-        ])
+        // Collection creation enforces the installation's 1,000-row ceiling, including trash.
+        $collections = app(CollectionCatalogService::class)->readableQuery($this->aiPermissionRequest())
+            ->ordered()->orderBy('name')->orderBy('id')->get(['id', 'name', 'slug', 'is_singleton'])
+            ->map(static fn (Collection $collection): array => [
+                'id' => $collection->id,
+                'name' => $collection->name,
+                'slug' => $collection->slug,
+                'is_singleton' => (bool) $collection->is_singleton,
+                'uri' => 'externa://collections/'.$collection->slug.'/schema',
+            ])
             ->values()
             ->all();
 
-        $nextCursor = $page->nextCursor();
-
-        return Response::structured([
-            'collections' => $collections,
-            'showing' => $page->count(),
-            'total' => $total,
-            'next_uri' => $nextCursor === null ? null : 'externa://collections/page/'.$nextCursor->encode(),
-        ]);
+        return Response::structured(['collections' => $collections]);
     }
 }
