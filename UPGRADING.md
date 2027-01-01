@@ -5,7 +5,27 @@ extra warning gets a short section here; the full upgrade steps stay in `CHANGEL
 
 ## 1.5.24
 
-Browser history encryption requires a secure browser context. Serve Externa over HTTPS on non-loopback hosts. Password recovery requires a verified email address. After an administrator changes an address, the new mailbox receives a verification link and the previous mailbox receives a notice. This update has no migration.
+Deploy the patch, run `php artisan externa:upgrade --force`, and restart the queue workers so they load the updated recovery and verification jobs. Use `php artisan queue:restart` for plain workers or `php artisan horizon:terminate` under a process monitor for Horizon. This patch adds no migration.
+
+### Accounts with unverified email addresses
+
+**Forgot password** gives the usual response but sends no reset link while the account's current email is unverified. This includes administrator-created accounts that never verified their address and accounts with a pending email change. To find the affected accounts, run this read-only query on the Externa database and prioritise active accounts:
+
+```sql
+SELECT id, email, is_active FROM users
+WHERE email_verified_at IS NULL AND deleted_at IS NULL
+ORDER BY id;
+```
+
+- People who can still sign in can open `/email/verify`, choose **Resend verification email**, and confirm their address from the email before using **Forgot password**.
+- If a person cannot sign in to a local account, verify their identity through an independent channel, then set a temporary password in **Users** and share it securely. They can sign in and verify their address. For an SSO-only account, restore access through the identity provider or follow the [account recovery runbook](docs/runbooks/account-recovery.md). A factor reset alone does not make an unverified address eligible for a reset link.
+- New administrator-created accounts receive a verification email. When a person changes their address in their profile or an administrator changes it for them, the new mailbox receives a verification link and the previous mailbox receives a notice.
+
+When registration email verification is disabled, sign-up addresses are marked verified without separate mailbox proof and are eligible for password recovery. Enable registration email verification to require proof for new sign-ups. Changing the setting does not reverify existing addresses.
+
+### Browser history
+
+Externa requires history encryption on signed-in pages even if `INERTIA_ENCRYPT_HISTORY=false`. Serve Externa over HTTPS on non-loopback hosts. On an insecure origin, Inertia stores page history in plaintext even though Back and Forward still recheck access on the server. Returning to a private entry reloads the page to check the session, so browser-only state such as scroll position and unsaved form state can be lost.
 
 ## 1.5.23
 

@@ -10,14 +10,14 @@ use Illuminate\Contracts\Queue\ShouldBeEncrypted;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Support\Facades\URL;
 
-/** Deliver proof of the specific address change without requiring the recipient to sign in. */
+/** Verify the current address at the time the notification was queued. */
 final class VerifyChangedEmailNotification extends VerifyEmail implements ShouldBeEncrypted, ShouldQueue
 {
     use Queueable;
 
     private const int DEFAULT_EXPIRY_MINUTES = 60;
 
-    public function __construct(private readonly int $userId, private readonly string $version) {}
+    public function __construct(private readonly int $userId, private readonly ?string $version) {}
 
     protected function verificationUrl($notifiable): string
     {

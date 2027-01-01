@@ -14,6 +14,7 @@ use App\Http\Requests\Concerns\ValidatesSearchQueryTrait;
 use App\Http\Resources\Admin\UserResource;
 use App\Models\Role;
 use App\Models\User;
+use App\Services\Auth\MailboxNotificationService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -107,7 +108,7 @@ class UserController extends Controller
     /**
      * Create a user and sync optional role and group assignments.
      */
-    public function store(StoreUserRequest $request): RedirectResponse
+    public function store(StoreUserRequest $request, MailboxNotificationService $mailboxNotifications): RedirectResponse
     {
         $data = $request->validated();
 
@@ -122,6 +123,7 @@ class UserController extends Controller
         ]);
 
         $this->syncRolesAndGroups($user, $data);
+        $mailboxNotifications->sendVerification($user);
 
         return redirect()
             ->route('users.index')

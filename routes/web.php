@@ -29,7 +29,7 @@ Route::middleware('guest')->group(function () {
         ->name('auth.oidc.redirect');
 });
 Route::get('auth/oidc/callback', [OidcController::class, 'callback'])->name('auth.oidc.callback');
-Route::get('email/verify-change/{user}/{version}', VerifyChangedEmailController::class)
+Route::match(['get', 'post'], 'email/verify-change/{user}/{version?}', VerifyChangedEmailController::class)
     ->whereUuid('version')->middleware(['signed', 'throttle:6,1'])->name('verification.changed-email');
 
 Route::middleware(['auth', 'verified'])->group(function () {

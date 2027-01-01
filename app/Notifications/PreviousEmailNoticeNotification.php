@@ -25,7 +25,7 @@ final class PreviousEmailNoticeNotification extends Notification implements Shou
     {
         return (new MailMessage)
             ->subject(__('Your account email address was changed'))
-            ->line(__('An administrator changed the email address on your account.'))
+            ->line(__('The email address on your account has changed.'))
             ->line(__('Contact your administrator if you did not expect this change.'));
     }
 }

@@ -12,6 +12,7 @@ use App\Ai\Support\AiToolJsonDecoder;
 use App\Contracts\Ai\ClassifiesToolActionsContract;
 use App\Enums\PermissionEnum;
 use App\Models\User;
+use App\Services\Auth\MailboxNotificationService;
 use App\Services\Authorization\SuperAdminGuardService;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Illuminate\Support\Facades\Gate;
@@ -200,6 +201,7 @@ class ManageUsers implements Approvable, ClassifiesToolActionsContract, Tool
             return $roleError;
         }
 
+        app(MailboxNotificationService::class)->sendVerification($user);
         $this->logAiMutation($user, 'create_user');
         $user->load('roles:id,name');
 

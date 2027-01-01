@@ -2,16 +2,57 @@
 
 declare(strict_types=1);
 
+use App\Ai\Tools\ManageUsers;
+use App\Enums\PermissionEnum;
 use App\Enums\RoleEnum;
 use App\Jobs\SendPasswordResetLinkJob;
 use App\Models\Role;
 use App\Models\User;
 use App\Notifications\PreviousEmailNoticeNotification;
 use App\Notifications\VerifyChangedEmailNotification;
+use Database\Seeders\PermissionSeeder;
 use Illuminate\Auth\Notifications\ResetPassword;
 use Illuminate\Notifications\AnonymousNotifiable;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Password;
+use Inertia\Testing\AssertableInertia as Assert;
+use Laravel\Ai\Tools\Request as ToolRequest;
+
+it('queues a verification link for a new administrator-created account', function (bool $usesTool): void {
+    Notification::fake();
+    $this->seed(PermissionSeeder::class);
+    $administrator = grantAiPermissions(User::factory()->create(), [PermissionEnum::CanCreateUsers->value]);
+    $administrator->assignRole(Role::findOrCreate(RoleEnum::SuperAdmin->value, 'web'));
+    $this->actingAs($administrator)->withSession(['auth.password_confirmed_at' => now()->unix()]);
+
+    $attributes = ['first_name' => 'New user', 'email' => 'new-user@example.com', 'password' => 'initial-password'];
+
+    if ($usesTool) {
+        config(['ai.tools.destructive_enabled' => true]);
+        $result = (string) (new ManageUsers)->handle(new ToolRequest(['action' => 'create', ...$attributes]));
+        expect($result)->toContain('"ok": true');
+    } else {
+        $attributes['role_ids'] = [Role::findOrCreate(RoleEnum::Reader->value, 'web')->id];
+        $this->post(route('users.store'), $attributes)->assertSessionHasNoErrors()->assertRedirect(route('users.index'));
+    }
+
+    $user = User::query()->where('email', $attributes['email'])->firstOrFail();
+    expect($user->hasVerifiedEmail())->toBeFalse();
+    Notification::assertSentOnDemand(VerifyChangedEmailNotification::class,
+        fn ($notice, $channels, $notifiable) => $notifiable->routeNotificationFor('mail') === $user->email && $notice->afterCommit);
+    Notification::assertSentOnDemandTimes(VerifyChangedEmailNotification::class);
+    Notification::assertNotSentTo(new AnonymousNotifiable, PreviousEmailNoticeNotification::class);
+
+    $notice = Notification::sent(new AnonymousNotifiable, VerifyChangedEmailNotification::class)->first();
+    $link = $notice->toMail(new AnonymousNotifiable)->actionUrl;
+
+    $this->post(route('logout'))->assertRedirect();
+    $this->get($link)->assertInertia(fn (Assert $page) => $page->component('auth/verify-email')->where('isConfirmingAddress', true));
+    expect($user->refresh()->hasVerifiedEmail())->toBeFalse();
+    $this->post(route('verification.changed-email', $user))->assertForbidden();
+    $this->post($link)->assertRedirect(route('login'));
+    expect($user->refresh()->hasVerifiedEmail())->toBeTrue();
+})->with(['Users page' => [false], 'management tool' => [true]]);
 
 it('answers uniformly and only sends password reset links to verified addresses', function (): void {
     Notification::fake();
@@ -79,7 +120,10 @@ it('notifies both mailboxes and binds the verification link to the current admin
 
     $this->post(route('logout'))->assertRedirect();
     $this->get($links[0])->assertForbidden();
-    $this->get($links[1])->assertRedirect(route('login'))
+    $this->post($links[0])->assertForbidden();
+    $this->get($links[1])->assertInertia(fn (Assert $page) => $page->component('auth/verify-email')->where('isConfirmingAddress', true));
+    expect($user->refresh()->hasVerifiedEmail())->toBeFalse();
+    $this->post($links[1])->assertRedirect(route('login'))
         ->assertSessionHas('status', __('Your email address has been verified.'));
     $this->assertGuest();
     expect($user->refresh()->hasVerifiedEmail())->toBeTrue();
