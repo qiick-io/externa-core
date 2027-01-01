@@ -51,7 +51,7 @@ it('revalidates private Back navigation before a remotely revoked browser restor
     $page = visitPrivateUserList($this->admin, $this->privateUser);
 
     $page->click('a[data-sidebar="menu-button"][href$="/settings/profile"]')
-        ->waitForText('Profile information')
+        ->waitForText('Update your name, username, email, language and timezone')
         ->assertPathIs('/settings/profile');
 
     $this->admin->forceFill(['is_active' => false])->save();
