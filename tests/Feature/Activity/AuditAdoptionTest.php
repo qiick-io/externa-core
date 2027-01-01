@@ -12,6 +12,7 @@ use App\Services\Users\UserErasureService;
 use Database\Seeders\PermissionSeeder;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Database\Events\QueryExecuted;
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
@@ -349,9 +350,12 @@ it('logs the step and the error code of a failed erasure, never the data', funct
 
     expect(fn () => app(UserErasureService::class)->erase($member))->toThrow(RuntimeException::class);
 
-    $log->shouldHaveReceived('error')->withArgs(fn (string $message, array $context): bool => $context['step'] === 'content'
+    $log->shouldHaveReceived('error')->withArgs(fn (string $message, array $context): bool => $message === 'An account erasure step failed.'
+        && count($context) === 4
+        && $context['step'] === 'content'
         && $context['case_id'] === ErasureRequest::query()->sole()->id
-        && is_string($context['sqlstate']) && strlen($context['sqlstate']) === 5
+        && $context['exception_class'] === QueryException::class
+        && is_string($context['exception_code']) && preg_match('/\A[A-Z0-9]{5}\z/', $context['exception_code']) === 1
         && ! str_contains((string) json_encode($context), 'secret@example.test'))->once();
 });
 
