@@ -12,7 +12,7 @@ return new class extends Migration
 {
     public function up(): void
     {
-        Schema::table('api_keys', fn (Blueprint $table) => $table->unsignedBigInteger('revoked_by')->nullable());
+        Schema::table('api_keys', fn (Blueprint $table) => $table->unsignedBigInteger('revoked_by')->nullable()->index());
     }
 
     public function down(): void

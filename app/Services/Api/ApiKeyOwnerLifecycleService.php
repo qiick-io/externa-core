@@ -26,6 +26,7 @@ final class ApiKeyOwnerLifecycleService
     /**
      * Revoke user credentials and their tokens, recording a per-key audit and any recovery deferral.
      *
+     * @param  User|null  $actor  Pass null for unattended system actions.
      * @return int Number of active legacy keys deferred until their ownership review
      */
     public function revokeForOwner(
