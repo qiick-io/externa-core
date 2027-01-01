@@ -8,6 +8,7 @@ use App\Models\ApiKey;
 use App\Models\User;
 use App\Services\Mcp\McpClientCredentialsService;
 use Illuminate\Support\Facades\DB;
+use RuntimeException;
 
 /**
  * Revoke a remote MCP client's grant (#802), from the user's settings: the grant row and every
@@ -33,7 +34,15 @@ final class RevokeMcpClientAccessAction
         }
 
         DB::transaction(function () use ($grant, $actor): void {
-            $grant->forceFill(['revoked_at' => now()])->save();
+            $current = $grant->newQuery()->whereKey($grant->getKey())->lockForUpdate()->firstOrFail();
+            if ($current->isRevoked()) {
+                return;
+            }
+
+            if (! $grant->forceFill(['revoked_at' => now(), 'revoked_by' => $actor->id])->save()) {
+                throw new RuntimeException('Unable to revoke the OAuth grant.');
+            }
+
             $this->clientCredentials->revokeIssuedCredentials((string) $grant->oauth_client_id, (int) $grant->owner_id);
 
             activity('api-keys')

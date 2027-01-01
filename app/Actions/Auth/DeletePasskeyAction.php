@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Actions\Auth;
 
 use App\Models\User;
+use App\Services\Api\ApiKeyOwnerLifecycleService;
 use App\Services\Auth\OidcBreakGlassContinuityService;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Laravel\Passkeys\Actions\DeletePasskey;
@@ -18,19 +19,33 @@ use Laravel\Passkeys\Passkey;
  */
 final class DeletePasskeyAction
 {
-    public function __construct(private OidcBreakGlassContinuityService $breakGlassContinuity) {}
+    public function __construct(
+        private readonly OidcBreakGlassContinuityService $breakGlassContinuity,
+        private readonly ApiKeyOwnerLifecycleService $credentials,
+    ) {}
 
     /**
-     * Refuse when this would remove the last break-glass factor, then delete the passkey.
-     *
-     * Side effects: may delete the passkey row and dispatch PasskeyDeleted.
+     * Remove the passkey and OAuth grants together after the break-glass check.
      */
     public function execute(Authenticatable $user, Passkey $passkey): void
     {
-        if ($user instanceof User) {
-            $this->breakGlassContinuity->assertCanDestroyPasskey($user, $passkey);
+        if (! $user instanceof User) {
+            (new DeletePasskey)($user, $passkey);
+
+            return;
         }
 
-        (new DeletePasskey)($user, $passkey);
+        $user->getConnection()->transaction(function () use ($user, $passkey): void {
+            // Consent takes the same owner lock before issuing a grant.
+            $owner = $user->newQuery()->whereKey($user->getKey())->lockForUpdate()->firstOrFail();
+            $currentPasskey = $owner->passkeys()->whereKey($passkey->getKey())->firstOrFail();
+            $this->breakGlassContinuity->assertCanDestroyPasskey($owner, $currentPasskey);
+
+            (new DeletePasskey)($owner, $currentPasskey);
+
+            if (! $currentPasskey->exists) {
+                $this->credentials->revokeForOwner($owner, 'removed a passkey', $owner, shouldDeactivatePrincipal: false, shouldOnlyRevokeOAuthGrants: true);
+            }
+        });
     }
 }

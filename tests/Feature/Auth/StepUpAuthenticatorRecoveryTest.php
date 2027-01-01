@@ -84,6 +84,7 @@ it('restores only the factors verified in a completed two-factor sign-in', funct
     $response = $this->postJson(route('two-factor.login.store'), $credential)->assertNoContent();
     $this->assertAuthenticatedAs($user);
     expect($key->fresh()->revoked_at !== null)->toBe($usesRecoveryCode);
+    expect($key->fresh()->revoked_by)->toBe($usesRecoveryCode ? $user->id : null);
     if ($usesRecoveryCode) {
         Notification::assertSentOnDemand(AccountRecoveredNotification::class);
         $response->assertSessionHas(

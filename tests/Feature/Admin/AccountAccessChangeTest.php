@@ -5,6 +5,7 @@ declare(strict_types=1);
 use App\Ai\Tools\ManageUsers;
 use App\Enums\PermissionEnum;
 use App\Enums\RoleEnum;
+use App\Models\ApiKey;
 use App\Models\Role;
 use App\Models\User;
 use App\Models\UserGroup;
@@ -59,12 +60,15 @@ it('refuses the same through the assistant', function (array $change): void {
 
 it('still changes accounts within the own access and the names of others', function (): void {
     $member = User::factory()->create()->assignRole($this->editorRole);
+    $key = ApiKey::factory()->create(['owner_id' => $member->id]);
 
     $this->put(route('users.update', $this->admin), ['first_name' => 'Renamed', 'is_active' => true, 'role_ids' => [$this->adminRole->id], 'group_ids' => []])->assertRedirect()->assertSessionHasNoErrors();
     $this->put(route('users.update', $member), ['role_ids' => [], 'is_active' => false])->assertRedirect()->assertSessionHasNoErrors();
 
     expect($this->admin->refresh()->first_name)->toBe('Renamed')
         ->and($member->refresh()->is_active)->toBeFalse()->and($member->roles()->count())->toBe(0);
+    expect($key->fresh()->isRevoked())->toBeTrue()->and($key->fresh()->revoked_by)->toBe($this->editor->id);
+    $this->assertDatabaseHas('activity_log', ['event' => 'api_key_revoked', 'subject_id' => $key->id, 'causer_id' => $this->editor->id]);
 });
 
 it('answers malformed lists with a validation error', function (): void {

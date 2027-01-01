@@ -99,6 +99,7 @@ it('revokes a client so its next call and its next refresh are refused', functio
     ])->assertStatus(400)->assertJsonPath('error', 'invalid_grant');
 
     expect($issued['grant']->fresh()->isRevoked())->toBeTrue()
+        ->and($issued['grant']->fresh()->revoked_by)->toBe($this->user->id)
         ->and(Token::query()->where('client_id', $issued['client_id'])->where('revoked', false)->count())->toBe(0)
         ->and(RefreshToken::query()->where('revoked', false)->count())->toBe(0);
 });
@@ -204,7 +205,8 @@ it('hides a grant and refuses tokens after an admin blocks the client', function
         ->post('/settings/mcp-oauth-clients/'.$issued['client_id'].'/block')
         ->assertRedirect();
 
-    expect($issued['grant']->fresh()->isRevoked())->toBeTrue();
+    expect($issued['grant']->fresh()->isRevoked())->toBeTrue()
+        ->and($issued['grant']->fresh()->revoked_by)->toBe($admin->id);
 
     $this->actingAs($this->user)
         ->get('/settings/connected-apps')

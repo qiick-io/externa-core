@@ -6,6 +6,7 @@ namespace App\Actions\ApiKeys;
 
 use App\Models\ApiKey;
 use App\Models\User;
+use RuntimeException;
 
 /**
  * Revoke a key immediately, keeping the row for the list and the audit trail. A revoked key has
@@ -24,21 +25,31 @@ final class RevokeApiKeyAction
             return;
         }
 
-        $apiKey->forceFill([
-            'revoked_at' => now(),
-            'previous_key_hash' => null,
-            'previous_key_valid_until' => null,
-        ])->save();
+        $apiKey->getConnection()->transaction(function () use ($apiKey, $actor): void {
+            $current = $apiKey->newQuery()->whereKey($apiKey->getKey())->lockForUpdate()->firstOrFail();
+            if ($current->isRevoked()) {
+                return;
+            }
 
-        activity('api-keys')
-            ->causedBy($actor)
-            ->performedOn($apiKey)
-            ->event('revoked')
-            ->withProperties([
-                'name' => $apiKey->name,
-                'key_prefix' => $apiKey->key_prefix,
-                'scopes' => $apiKey->scopes,
-            ])
-            ->log('API key revoked');
+            if (! $apiKey->forceFill([
+                'revoked_at' => now(),
+                'revoked_by' => $actor->id,
+                'previous_key_hash' => null,
+                'previous_key_valid_until' => null,
+            ])->save()) {
+                throw new RuntimeException('Unable to revoke the API key.');
+            }
+
+            activity('api-keys')
+                ->causedBy($actor)
+                ->performedOn($apiKey)
+                ->event('revoked')
+                ->withProperties([
+                    'name' => $current->name,
+                    'key_prefix' => $current->key_prefix,
+                    'scopes' => $current->scopes,
+                ])
+                ->log('API key revoked');
+        });
     }
 }

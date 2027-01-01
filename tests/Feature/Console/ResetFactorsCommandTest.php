@@ -64,10 +64,14 @@ it('removes the second factors, signs the account out everywhere and records who
         // A password someone else may know would sign in again without the factors.
         ->and($user->password)->toBeNull()
         ->and($key->fresh()->revoked_at)->not->toBeNull()
+        ->and($key->fresh()->revoked_by)->toBeNull()
         ->and($serviceKey->fresh()->revoked_at)->toBeNull()
-        ->and($grant->fresh()->revoked_at)->not->toBeNull();
+        ->and($grant->fresh()->revoked_at)->not->toBeNull()
+        ->and($grant->fresh()->revoked_by)->toBeNull();
     $this->assertDatabaseHas('oauth_access_tokens', ['id' => $tokenId, 'revoked' => true]);
-    $this->assertDatabaseHas('activity_log', ['event' => 'api_key_revoked', 'subject_id' => $key->id]);
+    $revocation = Activity::query()->where('event', 'api_key_revoked')->where('subject_id', $key->id)->sole();
+    expect($revocation->causer_id)->toBeNull()
+        ->and($revocation->properties->get('actor_kind'))->toBe('unattended');
     $this->assertDatabaseMissing('sessions', ['id' => 'lost-device']);
     Notification::assertSentOnDemand(AccountRecoveredNotification::class);
     $entry = Activity::query()->where('event', 'second_factors_reset')->sole();

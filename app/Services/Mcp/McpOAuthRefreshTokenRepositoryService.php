@@ -97,7 +97,7 @@ final class McpOAuthRefreshTokenRepositoryService extends PassportRefreshTokenRe
             ApiKey::query()
                 ->whereKey($grantId)
                 ->whereNull('revoked_at')
-                ->update(['revoked_at' => now()]);
+                ->update(['revoked_at' => now(), 'revoked_by' => null]);
         }
     }
 }

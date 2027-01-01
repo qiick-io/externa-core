@@ -29,6 +29,7 @@ use Illuminate\Database\Eloquent\Relations\Pivot;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Str;
 use Laravel\Ai\Concerns\HasConversations;
 use Laravel\Fortify\Contracts\PasskeyUser;
@@ -343,8 +344,8 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
                 app(DeleteBrowserSessionsAction::class)->execute($user, $currentSessionId);
             }
 
-            if ($user->wasChanged('is_active') && $user->is_active === false) {
-                app(ApiKeyOwnerLifecycleService::class)->revokeForOwner($user, 'deactivated');
+            if ($wasDeactivated) {
+                app(ApiKeyOwnerLifecycleService::class)->revokeForOwner($user, 'deactivated', Auth::user());
             }
 
             if ($user->wasChanged('email_verified_at') && $user->email_verified_at !== null) {
@@ -353,12 +354,12 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
         });
 
         static::deleted(function (User $user): void {
-            app(ApiKeyOwnerLifecycleService::class)->revokeForOwner($user, 'deleted');
+            app(ApiKeyOwnerLifecycleService::class)->revokeForOwner($user, 'deleted', Auth::user());
         });
 
         // Before row removal: owner_id is nullOnDelete, so revoke must run first.
         static::forceDeleting(function (User $user): void {
-            app(ApiKeyOwnerLifecycleService::class)->revokeForOwner($user, 'deleted');
+            app(ApiKeyOwnerLifecycleService::class)->revokeForOwner($user, 'deleted', Auth::user());
         });
     }
 

@@ -359,6 +359,7 @@ it('does not revoke a new grant when an old refresh token from a prior consent i
         ->sole();
 
     expect($first['grant']->fresh()->isRevoked())->toBeTrue()
+        ->and($first['grant']->fresh()->revoked_by)->toBe($user->id)
         ->and($activeGrant->id)->not->toBe($first['grant']->id)
         ->and($activeGrant->scopes)->toBe(['collections:read']);
 

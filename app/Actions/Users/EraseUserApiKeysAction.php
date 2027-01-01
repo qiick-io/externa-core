@@ -56,6 +56,7 @@ final class EraseUserApiKeysAction
         }
 
         $this->eraseCreatorAttribution($userId, $publicIds, $identifiers);
+        DB::table('api_keys')->where('revoked_by', $userId)->update(['revoked_by' => null]);
 
         return $erasedKeys;
     }

@@ -66,6 +66,7 @@ use Symfony\Component\HttpFoundation\IpUtils;
  * @property Carbon|null $last_used_at
  * @property string|null $last_used_ip
  * @property Carbon|null $revoked_at
+ * @property int|null $revoked_by
  */
 class ApiKey extends Model
 {
@@ -133,6 +134,7 @@ class ApiKey extends Model
         'previous_key_hash',
         'legacy_review_key_hash',
         'has_resource_mcp_access',
+        'revoked_by',
     ];
 
     /**
@@ -153,6 +155,7 @@ class ApiKey extends Model
             'previous_key_valid_until' => 'datetime',
             'last_used_at' => 'datetime',
             'revoked_at' => 'datetime',
+            'revoked_by' => 'integer',
         ];
     }
 
@@ -276,7 +279,7 @@ class ApiKey extends Model
     public function getActivitylogOptions(): LogOptions
     {
         return $this->applicationActivityLogOptions()
-            ->logExcept(['key_hash', 'previous_key_hash', 'legacy_review_key_hash']);
+            ->logExcept(['key_hash', 'previous_key_hash', 'legacy_review_key_hash', 'revoked_by']);
     }
 
     protected static function booted(): void

@@ -71,6 +71,10 @@ The files stay separated by commas. If your spreadsheet shows a whole row in one
 
 Account recovery ends previous browser sessions, disconnects OAuth apps, and revokes personal API keys. This includes recovery-code sign-in, every emailed password reset, administrator-set passwords, operator recovery, and automatic SSO linking that retires passkeys from before password recovery. Reissue revoked personal keys and update the integrations that used them.
 
+Removing a passkey from your own account also disconnects your OAuth apps. Authorize the apps again to reconnect them. Your API keys and browser sessions stay active after ordinary passkey removal.
+
+The upgrade adds a nullable `revoked_by` column to API keys and OAuth grants. New revocations record the acting user's ID when available, and unattended commands appear as system activity in the audit log. Existing rows keep their revocation dates and have no new actor assigned.
+
 Externa 1.4 assigned earlier shared keys to a human owner without recording which assignments came from the backfill. The upgrade records the active human-owned `ek_` keys that exist at migration time. Pause key writes while the migration captures that snapshot. While the ownership review is pending, recovery defers only those keys that still use their recorded secret and logs a warning when it defers any. Newly issued or rotated keys are revoked on recovery even when the public prefix still starts with `ek_`. Existing ownerless keys and keys bound to service principals are outside the recovery sweep.
 
 1. Run `php artisan externa:review-legacy-api-keys --dry-run` after the upgrade. Check the listed UUIDs, public prefixes, owners, creators and dates against your integration records or pre-backfill backups.

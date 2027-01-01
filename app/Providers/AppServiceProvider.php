@@ -293,7 +293,7 @@ class AppServiceProvider extends ServiceProvider
                 return;
             }
 
-            app(RevokeUnprovenUserCredentialsAction::class)->execute($user, hasUsablePasswordAfterChange: false);
+            app(RevokeUnprovenUserCredentialsAction::class)->execute($user, hasUsablePasswordAfterChange: false, recoveryActor: $user);
             $user->forceFill(['password' => null])->save();
         });
     }

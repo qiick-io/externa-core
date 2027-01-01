@@ -86,6 +86,8 @@ it('keeps the API keys of an erased account as revoked records without personal 
     ]);
     $otherBefore = $otherKey->fresh()->makeVisible('key_hash')->toArray();
     $unrelatedBefore = $unrelatedKey->fresh()->makeVisible('key_hash')->toArray();
+    $revokedByMember = ApiKey::factory()->create(['owner_id' => $this->administrator->id, 'revoked_at' => $revokedAt]);
+    $revokedByMember->forceFill(['revoked_by' => $member->id])->save();
 
     app(UserErasureService::class)->erase($member);
 
@@ -98,6 +100,8 @@ it('keeps the API keys of an erased account as revoked records without personal 
         ->and($kept->only(['key_prefix', 'role_id', 'scopes']))->toEqual($key->only(['key_prefix', 'role_id', 'scopes']))
         ->and($revokedKey->fresh()->revoked_at->equalTo($revokedAt))->toBeTrue()
         ->and($revokedKey->fresh()->legacy_review_key_hash)->toBeNull()
+        ->and($revokedByMember->fresh()->revoked_by)->toBeNull()
+        ->and($revokedByMember->fresh()->revoked_at->equalTo($revokedAt))->toBeTrue()
         ->and($otherKey->fresh()->makeVisible('key_hash')->toArray())->toEqual([
             ...$otherBefore,
             'created_by' => null,
