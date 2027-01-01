@@ -7,7 +7,10 @@ use App\Enums\PermissionEnum;
 use App\Enums\RoleEnum;
 use App\Models\Role;
 use App\Models\User;
+use App\Notifications\PreviousEmailNoticeNotification;
+use App\Notifications\VerifyChangedEmailNotification;
 use Database\Seeders\PermissionSeeder;
+use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Password;
 use Illuminate\Support\Facades\URL;
 use Laravel\Ai\Tools\Request;
@@ -116,11 +119,13 @@ test('a stale model still revokes a link established before the email write', fu
 });
 
 test('the user management tool revokes SSO credentials when it writes a different email', function () {
+    Notification::fake();
     config(['ai.tools.destructive_enabled' => true]);
     $this->seed(PermissionSeeder::class);
     $administrator = grantAiPermissions(User::factory()->create(), [PermissionEnum::CanEditUsers->value]);
     $administrator->assignRole(Role::findOrCreate(RoleEnum::SuperAdmin->value, 'web'));
     $user = User::factory()->create(['oidc_sub' => 'tool-subject']);
+    $previousEmail = $user->email;
     $this->actingAs($administrator);
 
     $result = (string) (new ManageUsers)->handle(new Request([
@@ -131,6 +136,10 @@ test('the user management tool revokes SSO credentials when it writes a differen
 
     expect($result)->toContain('"ok": true')
         ->and($user->refresh()->oidc_sub)->toBeNull();
+    Notification::assertSentOnDemand(PreviousEmailNoticeNotification::class,
+        fn ($notice, $channels, $notifiable) => $notifiable->routeNotificationFor('mail') === $previousEmail);
+    Notification::assertSentOnDemand(VerifyChangedEmailNotification::class,
+        fn ($notice, $channels, $notifiable) => $notifiable->routeNotificationFor('mail') === $user->email);
 });
 
 test('an email change and a mailbox-proven reset preserve SSO for the asserted address', function () {
@@ -141,6 +150,7 @@ test('an email change and a mailbox-proven reset preserve SSO for the asserted a
 
     $user->update(['email' => 'updated@example.com']);
     expect($user->refresh()->oidc_sub)->toBe('current-subject');
+    expect($user->markEmailAsVerified())->toBeTrue();
 
     resetPasswordFromCurrentMailbox($this, $user);
 
@@ -157,7 +167,7 @@ test('a case-only email update preserves an established SSO link and mailbox ver
         ->and($user->hasVerifiedEmail())->toBeTrue();
 });
 
-test('a mailbox-proven reset revokes passkeys and authenticator enrollment before and after the address change', function (bool $refreshAuthenticator, bool $isAuthenticatorConfirmed) {
+test('separate mailbox verification revokes passkeys and authenticator enrollment before and after the address change', function (bool $refreshAuthenticator, bool $isAuthenticatorConfirmed) {
     $this->freezeTime();
     $user = User::factory()->create();
     $user->forceFill([
@@ -176,7 +186,7 @@ test('a mailbox-proven reset revokes passkeys and authenticator enrollment befor
             'two_factor_confirmed_at' => $isAuthenticatorConfirmed ? now() : null,
         ])->save();
     }
-    resetPasswordFromCurrentMailbox($this, $user);
+    expect($user->markEmailAsVerified())->toBeTrue();
 
     expect($user->refresh()->is_email_change_pending)->toBeFalse()
         ->and($previousPasskey->fresh())->toBeNull()
@@ -255,6 +265,7 @@ test('an administrator-created account with an unchanged email keeps two-factor 
     ])->save();
     $passkey = enrollSsoEmailTestPasskey($user, 'unchanged-device');
 
+    expect($user->markEmailAsVerified())->toBeTrue();
     resetPasswordFromCurrentMailbox($this, $user);
 
     expect($passkey->fresh())->not->toBeNull()

@@ -11,6 +11,7 @@ declare(strict_types=1);
 
 use App\Enums\PermissionEnum;
 use App\Http\Controllers\Auth\OidcController;
+use App\Http\Controllers\Auth\VerifyChangedEmailController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\NotificationController;
 use App\Services\Auth\HomePathService;
@@ -28,6 +29,8 @@ Route::middleware('guest')->group(function () {
         ->name('auth.oidc.redirect');
 });
 Route::get('auth/oidc/callback', [OidcController::class, 'callback'])->name('auth.oidc.callback');
+Route::get('email/verify-change/{user}/{version}', VerifyChangedEmailController::class)
+    ->whereUuid('version')->middleware(['signed', 'throttle:6,1'])->name('verification.changed-email');
 
 Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('dashboard', [DashboardController::class, 'index'])

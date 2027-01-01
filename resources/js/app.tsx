@@ -1,4 +1,4 @@
-import { createInertiaApp } from '@inertiajs/react';
+import { createInertiaApp, router } from '@inertiajs/react';
 import type { ResolvedComponent } from '@inertiajs/react';
 import { resolvePageComponent } from 'laravel-vite-plugin/inertia-helpers';
 import { StrictMode } from 'react';
@@ -14,6 +14,7 @@ import type { Appearance } from '@/hooks/use-appearance';
 import { initializeTheme, useAppearance } from '@/hooks/use-appearance';
 import { ensureEcho, isRealtimeEnabled } from '@/lib/echo';
 import { initI18n } from '@/lib/i18n';
+import { installPrivateInertiaHistoryGuard } from '@/lib/private-inertia-history';
 import type { ProjectAppearance } from '@/types/appearance';
 
 const appName = import.meta.env.VITE_APP_NAME || 'Laravel';
@@ -46,6 +47,8 @@ const resolveProjectDefaultAppearance = (
 
     return 'system';
 };
+
+installPrivateInertiaHistoryGuard(() => router.clearHistory());
 
 void createInertiaApp({
     title: (title) => (title ? `${title} - ${appName}` : appName),

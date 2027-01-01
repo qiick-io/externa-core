@@ -20,6 +20,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Password;
 use Illuminate\Support\Str;
 use Laravel\Ai\Concerns\HasConversations;
 use Laravel\Fortify\Contracts\PasskeyUser;
@@ -194,10 +195,13 @@ class User extends Authenticatable implements PasskeyUser
         return $this->getConnection()->transaction(function (): bool {
             $current = $this->newQuery()->whereKey($this->getKey())->lockForUpdate()->first();
 
-            if ($current === null || $current->email !== $this->email || $current->hasVerifiedEmail()) {
+            if ($current === null || ! $current->is_active || $current->email !== $this->email
+                || $current->email_change_version !== $this->email_change_version || $current->hasVerifiedEmail()) {
                 return false;
             }
 
+            // A reset link issued before separate mailbox verification must not become usable later.
+            Password::broker(config('fortify.passwords'))->deleteToken($current);
             app(AccountEmailHistoryService::class)->forgetStaleSsoLink($current);
             app(RevokePreviousEmailFactorsAction::class)->execute($current);
             if (! $current->forceFill([

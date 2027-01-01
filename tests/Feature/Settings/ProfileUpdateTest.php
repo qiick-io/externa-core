@@ -66,7 +66,8 @@ test('user can delete their account', function () {
 
     $response
         ->assertSessionHasNoErrors()
-        ->assertRedirect(route('home'));
+        ->assertRedirect(route('home'))
+        ->assertSessionHas('inertia.clear_history', true);
 
     $this->assertGuest();
     // SoftDeletes: fresh() bypasses global scopes, so assert via the default query.
