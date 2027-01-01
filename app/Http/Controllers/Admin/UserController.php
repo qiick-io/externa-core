@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Admin;
 
-use App\Actions\Users\SetUserPasswordByAdministratorAction;
+use App\Actions\Users\UpdateUserByAdministratorAction;
 use App\Enums\RoleEnum;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\StoreUserRequest;
@@ -14,6 +14,7 @@ use App\Http\Requests\Concerns\ValidatesSearchQueryTrait;
 use App\Http\Resources\Admin\UserResource;
 use App\Models\Role;
 use App\Models\User;
+use App\Services\Auth\MailboxNotificationService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -107,7 +108,7 @@ class UserController extends Controller
     /**
      * Create a user and sync optional role and group assignments.
      */
-    public function store(StoreUserRequest $request): RedirectResponse
+    public function store(StoreUserRequest $request, MailboxNotificationService $mailboxNotifications): RedirectResponse
     {
         $data = $request->validated();
 
@@ -122,6 +123,7 @@ class UserController extends Controller
         ]);
 
         $this->syncRolesAndGroups($user, $data);
+        $mailboxNotifications->sendVerification($user);
 
         return redirect()
             ->route('users.index')
@@ -131,7 +133,7 @@ class UserController extends Controller
     /**
      * Update a user and sync optional role and group assignments.
      */
-    public function update(UpdateUserRequest $request, User $user, SetUserPasswordByAdministratorAction $setPassword): RedirectResponse
+    public function update(UpdateUserRequest $request, User $user, UpdateUserByAdministratorAction $updateUser): RedirectResponse
     {
         $data = $request->validated();
 
@@ -147,11 +149,7 @@ class UserController extends Controller
             $attributes['password'] = $data['password'];
         }
 
-        if (isset($attributes['password'])) {
-            $setPassword->execute($user, $request->user(), $attributes);
-        } else {
-            $user->update($attributes);
-        }
+        $updateUser->execute($user, $request->user(), $attributes);
 
         $this->syncRolesAndGroups($user, $data);
 

@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Ai\Tools;
 
-use App\Actions\Users\SetUserPasswordByAdministratorAction;
+use App\Actions\Users\UpdateUserByAdministratorAction;
 use App\Ai\Concerns\ChecksAiPermissionsTrait;
 use App\Ai\Concerns\LogsAiToolUseTrait;
 use App\Ai\Concerns\RequiresDestructiveApprovalTrait;
@@ -12,6 +12,7 @@ use App\Ai\Support\AiToolJsonDecoder;
 use App\Contracts\Ai\ClassifiesToolActionsContract;
 use App\Enums\PermissionEnum;
 use App\Models\User;
+use App\Services\Auth\MailboxNotificationService;
 use App\Services\Authorization\SuperAdminGuardService;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Illuminate\Support\Facades\Gate;
@@ -200,6 +201,7 @@ class ManageUsers implements Approvable, ClassifiesToolActionsContract, Tool
             return $roleError;
         }
 
+        app(MailboxNotificationService::class)->sendVerification($user);
         $this->logAiMutation($user, 'create_user');
         $user->load('roles:id,name');
 
@@ -277,11 +279,9 @@ class ManageUsers implements Approvable, ClassifiesToolActionsContract, Tool
             $attributes['is_active'] = $request->boolean('is_active');
         }
 
-        if (isset($attributes['password'])) {
+        if ($attributes !== []) {
             $actor = auth()->user();
-            app(SetUserPasswordByAdministratorAction::class)->execute($user, $actor instanceof User ? $actor : null, $attributes);
-        } elseif ($attributes !== []) {
-            $user->update($attributes);
+            app(UpdateUserByAdministratorAction::class)->execute($user, $actor instanceof User ? $actor : null, $attributes);
         }
 
         $roleError = $this->syncRoles($user, $request);

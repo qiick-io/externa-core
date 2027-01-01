@@ -358,6 +358,8 @@
             "orConfirmWithPasskey": "oder mit Passkey bestätigen"
         },
         "verifyEmail": {
+            "confirm": "E-Mail-Adresse bestätigen",
+            "confirmDescription": "Bestätigen Sie, dass diese E-Mail-Adresse Ihnen gehört.",
             "title": "E-Mail bestätigen",
             "description": "Bitte bestätigen Sie Ihre E-Mail-Adresse über den Link, den wir Ihnen gerade gesendet haben.",
             "head": "E-Mail-Bestätigung",

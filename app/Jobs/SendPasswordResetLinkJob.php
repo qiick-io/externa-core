@@ -6,6 +6,7 @@ namespace App\Jobs;
 
 use Illuminate\Contracts\Queue\ShouldBeEncrypted;
 use Illuminate\Contracts\Queue\ShouldQueue;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Support\Facades\Password;
 use Illuminate\Support\Traits\Localizable;
@@ -44,6 +45,9 @@ class SendPasswordResetLinkJob implements ShouldBeEncrypted, ShouldQueue
     public function handle(): void
     {
         $this->withLocale($this->requestLocale, fn (): string => Password::broker(config('fortify.passwords'))
-            ->sendResetLink([Fortify::email() => $this->email]));
+            ->sendResetLink([
+                Fortify::email() => $this->email,
+                static fn (Builder $query) => $query->whereNotNull('email_verified_at'),
+            ]));
     }
 }

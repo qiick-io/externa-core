@@ -140,6 +140,7 @@ test('mailbox proof does not automatically relink a changed address', function (
     enableOidc();
     $user = User::factory()->create(['oidc_sub' => 'previous-subject']);
     $user->update(['email' => 'sso@example.com']);
+    expect($user->markEmailAsVerified())->toBeTrue();
     $this->post(route('password.update'), [
         'email' => $user->email,
         'token' => Password::broker()->createToken($user),

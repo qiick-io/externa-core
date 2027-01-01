@@ -109,6 +109,7 @@ class SecurityController extends Controller implements HasMiddleware
         $request->user()->update([
             'password' => $request->password,
         ]);
+        Inertia::clearHistory();
 
         return back();
     }

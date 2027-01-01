@@ -159,7 +159,8 @@ test('password can be updated', function () {
 
     $response
         ->assertSessionHasNoErrors()
-        ->assertRedirect(route('security.edit'));
+        ->assertRedirect(route('security.edit'))
+        ->assertSessionHas('inertia.clear_history', true);
 
     expect(Hash::check('new-password', $user->refresh()->password))->toBeTrue();
 });

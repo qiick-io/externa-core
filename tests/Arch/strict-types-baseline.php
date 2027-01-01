@@ -167,7 +167,6 @@ return [
     'App\Http\Resources\CollectionItemResource',
     'App\Http\Resources\UserGroupResource',
     'App\Http\Responses\LoginResponse',
-    'App\Http\Responses\PasskeyLoginResponse',
     'App\Jobs\Ai\GenerateCollectionItemEmbeddingJob',
     'App\Jobs\DuplicateFilesJob',
     'App\Jobs\EmptyFilesTrashJob',

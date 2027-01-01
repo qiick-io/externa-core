@@ -1,6 +1,11 @@
 <?php
 
+declare(strict_types=1);
+
 use App\Models\User;
+use App\Notifications\PreviousEmailNoticeNotification;
+use App\Notifications\VerifyChangedEmailNotification;
+use Illuminate\Support\Facades\Notification;
 
 test('profile page is displayed', function () {
     $user = User::factory()->create();
@@ -13,8 +18,10 @@ test('profile page is displayed', function () {
 });
 
 test('profile information can be updated', function () {
+    Notification::fake();
     $this->withSession(['auth.password_confirmed_at' => now()->unix()]);
     $user = User::factory()->create();
+    $previousEmail = $user->email;
 
     $response = $this
         ->actingAs($user)
@@ -34,9 +41,14 @@ test('profile information can be updated', function () {
     expect($user->last_name)->toBe('User');
     expect($user->email)->toBe('test@example.com');
     expect($user->email_verified_at)->toBeNull();
+    Notification::assertSentOnDemand(PreviousEmailNoticeNotification::class,
+        fn ($notice, $channels, $notifiable) => $notifiable->routeNotificationFor('mail') === $previousEmail && $notice->afterCommit);
+    Notification::assertSentOnDemand(VerifyChangedEmailNotification::class,
+        fn ($notice, $channels, $notifiable) => $notifiable->routeNotificationFor('mail') === $user->email && $notice->afterCommit);
 });
 
 test('email verification status is unchanged when the email address is unchanged', function () {
+    Notification::fake();
     $this->withSession(['auth.password_confirmed_at' => now()->unix()]);
     $user = User::factory()->create();
 
@@ -53,6 +65,7 @@ test('email verification status is unchanged when the email address is unchanged
         ->assertRedirect(route('profile.edit'));
 
     expect($user->refresh()->email_verified_at)->not->toBeNull();
+    Notification::assertNothingSent();
 });
 
 test('user can delete their account', function () {
@@ -66,7 +79,8 @@ test('user can delete their account', function () {
 
     $response
         ->assertSessionHasNoErrors()
-        ->assertRedirect(route('home'));
+        ->assertRedirect(route('home'))
+        ->assertSessionHas('inertia.clear_history', true);
 
     $this->assertGuest();
     // SoftDeletes: fresh() bypasses global scopes, so assert via the default query.

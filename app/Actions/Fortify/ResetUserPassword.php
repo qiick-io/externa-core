@@ -34,8 +34,10 @@ class ResetUserPassword implements ResetsUserPasswords
 
         $user->getConnection()->transaction(function () use ($user, $input): void {
             $current = $user->newQuery()->whereKey($user->getKey())->lockForUpdate()->first();
+            $broker = Password::broker(config('fortify.passwords'));
 
-            if ($current === null || $current->email !== $user->email) {
+            if ($current === null || $current->email !== $user->email || ! $current->hasVerifiedEmail()
+                || ! $broker->tokenExists($current, $input['token'])) {
                 throw ValidationException::withMessages(['email' => __(Password::INVALID_TOKEN)]);
             }
 
@@ -48,6 +50,7 @@ class ResetUserPassword implements ResetsUserPasswords
             }
 
             app(RevokeRecoveredAccountAccessAction::class)->execute($current, 'reset their password by email');
+            $broker->deleteToken($current);
             $user->refresh();
         });
     }

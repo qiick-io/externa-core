@@ -8,6 +8,7 @@ use App\Models\User;
 use Closure;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Inertia\Inertia;
 use Symfony\Component\HttpFoundation\Response;
 
 /** Enforce deactivation and session resets even when the session driver cannot delete sessions by user. */
@@ -25,6 +26,7 @@ final class EnsureActiveBrowserUserMiddleware
             Auth::guard('web')->logout();
             $request->session()->invalidate();
             $request->session()->regenerateToken();
+            Inertia::clearHistory();
 
             return $request->expectsJson() ? response()->json(['message' => __('Unauthenticated.')], 401) : redirect()->route('login');
         }

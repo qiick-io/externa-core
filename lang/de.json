@@ -267,5 +267,9 @@
     "Confirm with your authenticator app or a passkey.": "Bestätigen Sie mit Ihrer Authentifizierungs-App oder einem Passkey.",
     "This confirmation expired. Start the change again.": "Diese Bestätigung ist abgelaufen. Beginnen Sie die Änderung erneut.",
     "The provided two factor authentication code was invalid.": "Der angegebene Zwei-Faktor-Authentifizierungscode war ungültig.",
-    "The provided two factor recovery code was invalid.": "Der eingegebene Zwei-Faktor-Wiederherstellungscode war ungültig."
+    "The provided two factor recovery code was invalid.": "Der eingegebene Zwei-Faktor-Wiederherstellungscode war ungültig.",
+    "Your account email address was changed": "Die E-Mail-Adresse Ihres Kontos wurde geändert",
+    "The email address on your account has changed.": "Die E-Mail-Adresse Ihres Kontos wurde geändert.",
+    "Contact your administrator if you did not expect this change.": "Wenden Sie sich an Ihren Administrator, wenn Sie diese Änderung nicht erwartet haben.",
+    "Your email address has been verified.": "Ihre E-Mail-Adresse wurde bestätigt."
 }
