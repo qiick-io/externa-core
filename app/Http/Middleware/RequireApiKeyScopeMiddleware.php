@@ -9,6 +9,7 @@ use App\Enums\ApiKeyScopeEnum;
 use App\Exceptions\ApiKeyRejectedException;
 use Closure;
 use Illuminate\Http\Request;
+use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -30,6 +31,11 @@ class RequireApiKeyScopeMiddleware
 
         if ($apiKey !== null && ! $apiKey->hasScope($requiredScope)) {
             throw ApiKeyRejectedException::insufficientScope($requiredScope);
+        }
+
+        if (in_array($requiredScope, [ApiKeyScopeEnum::CollectionsRead, ApiKeyScopeEnum::CollectionsWrite], true)
+            && $apiKey?->hasInvalidCollectionSlugEntries()) {
+            throw ValidationException::withMessages(['collection_slugs' => __('The API key collection list must contain only strings.')]);
         }
 
         return $next($request);

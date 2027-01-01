@@ -16,8 +16,6 @@ extra warning gets a short section here; the full upgrade steps stay in `CHANGEL
 - The item chat thread list can return a lower-bound total when there are more readable threads. Check `meta.total_is_lower_bound` before treating the total as exact.
 - Field conversion shows up to 100 preview entries and prioritizes failures in the sample. `items_meta` gives the displayed and total row counts. A successful conversion still processes every item.
 
-If the database uses a restricted runtime role, grant it permission to create temporary tables. Externa uses these tables during field conversions, delegated permission changes and stored-email normalization. [MySQL temporary tables](https://dev.mysql.com/doc/refman/8.4/en/create-temporary-table.html) · [PostgreSQL database privileges](https://www.postgresql.org/docs/current/ddl-priv.html)
-
 ### Migrate before 1.6.0 serves requests
 
 1.6.0 needs its new tables from the first request. If it runs on the 1.5 database, signed-in pages answer with a server error and new accounts cannot be created until the migrations have run. Nothing is lost.

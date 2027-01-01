@@ -246,10 +246,21 @@ class ApiKey extends Model
     /** @return list<string>|null Null preserves unrestricted legacy keys. */
     public function normalizedCollectionSlugs(): ?array
     {
-        return $this->collection_slugs === null ? null : array_values(array_filter(array_map(
-            static fn (string $value): string => strtolower(trim($value)),
-            $this->collection_slugs,
+        $slugs = $this->collection_slugs;
+
+        return $slugs === null ? null : array_values(array_filter(array_map(
+            static fn (mixed $value): string => is_string($value) ? strtolower(trim($value)) : '',
+            $slugs,
         )));
+    }
+
+    /** Inspect the stored entries before the accessor filters out values that cannot grant access. */
+    public function hasInvalidCollectionSlugEntries(): bool
+    {
+        $storedSlugs = $this->getRawOriginal('collection_slugs');
+        $slugs = is_string($storedSlugs) ? json_decode($storedSlugs, true) : $storedSlugs;
+
+        return is_array($slugs) && array_any($slugs, static fn (mixed $slug): bool => ! is_string($slug));
     }
 
     /**

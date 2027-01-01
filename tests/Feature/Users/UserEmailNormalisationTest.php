@@ -38,7 +38,7 @@ it('stores the email lower-cased and trimmed', function () {
 
 it('finds PHP email collisions across database batches', function (): void {
     $first = User::factory()->create(['email' => 'cross-batch@example.com']);
-    User::factory()->count(250)->create();
+    User::factory()->count(510)->create();
     insertRawUser("\tCROSS-BATCH@example.com");
     $second = DB::table('users')->orderByDesc('id')->first();
 

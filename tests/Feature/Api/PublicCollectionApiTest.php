@@ -55,19 +55,37 @@ it('pages readable collections across tied sort keys without counting hidden row
         ->assertJsonPath('data.0.slug', 'reports-c')->assertJsonPath('links.next', null);
     $this->getJson($next->json('links.prev'))->assertOk()->assertJsonPath('data.0.slug', 'reports-a');
     $this->getJson('/api/v1/collections?cursor=invalid')->assertUnprocessable();
-    $this->getJson('/api/v1/collections?per_page=101')->assertUnprocessable();
+    $this->getJson('/api/v1/collections?per_page=101')->assertOk()->assertJsonPath('meta.per_page', 100);
+    $this->getJson('/api/v1/collections?per_page=invalid')->assertOk()->assertJsonPath('meta.per_page', 100);
 });
 
 it('bounds schema fields and excludes layout fields from the total', function (): void {
     $collection = Collection::factory()->create();
     grantPublicActions($collection, [CollectionPermissionActionEnum::Read]);
-    CollectionField::factory()->count(101)->create(['collection_id' => $collection->id, 'type' => FieldTypeEnum::String]);
+    $fields = CollectionField::factory()->count(101)->create(['collection_id' => $collection->id, 'type' => FieldTypeEnum::String]);
+    $first = $fields->first();
+    $last = $fields->last();
+    $first->updateQuietly(['sort_order' => $last->sort_order + 1]);
+    $last->updateQuietly(['sort_order' => 0]);
     CollectionField::factory()->create(['collection_id' => $collection->id, 'type' => FieldTypeEnum::GroupRaw]);
 
     $this->getJson('/api/v1/collections/'.$collection->slug)
-        ->assertOk()->assertJsonCount(100, 'data.fields')->assertJsonPath('data.fields_meta.total', 101);
+        ->assertOk()->assertJsonCount(100, 'data.fields')->assertJsonPath('data.fields_meta.total', 101)
+        ->assertJsonPath('data.fields.0.id', $last->id);
     $this->getJson('/api/v1/collections/'.$collection->slug.'?fields_page=2')
-        ->assertOk()->assertJsonCount(1, 'data.fields')->assertJsonPath('data.fields_meta.current_page', 2);
+        ->assertOk()->assertJsonCount(1, 'data.fields')->assertJsonPath('data.fields_meta.current_page', 2)
+        ->assertJsonPath('data.fields.0.id', $first->id);
+});
+
+it('rejects non-string entries in a stored key allowlist with a validation response', function (): void {
+    $collection = Collection::factory()->create(['slug' => 'reports']);
+    $auth = makeApiKeyForRole();
+    $auth['key']->forceFill(['collection_slugs' => ['reports', 42, false, ['reports']]])->save();
+    grantRoleActions($auth['role'], $collection, [CollectionPermissionActionEnum::Read]);
+
+    foreach (['/api/v1/collections', '/api/v1/collections/reports', '/api/v1/collections/reports/items'] as $path) {
+        $this->withToken($auth['plain'])->getJson($path)->assertUnprocessable()->assertJsonValidationErrors('collection_slugs');
+    }
 });
 
 it('counts only the exact slugs allowed by the key before paging', function (): void {

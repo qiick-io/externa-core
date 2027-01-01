@@ -31,12 +31,12 @@ class CollectionController extends Controller
     public function index(Request $request, CollectionCatalogService $catalog): JsonResponse
     {
         $input = $request->validate([
-            'per_page' => ['sometimes', 'integer', 'min:1', 'max:'.CollectionCatalogService::MAX_PAGE_SIZE],
             'cursor' => ['sometimes', 'string', 'max:'.CollectionCatalogService::MAX_CURSOR_LENGTH],
         ]);
+        $perPage = $request->integer('per_page', CollectionCatalogService::MAX_PAGE_SIZE, strict: true);
         ['page' => $page, 'total' => $total] = $catalog->read(
             $request,
-            (int) ($input['per_page'] ?? CollectionCatalogService::MAX_PAGE_SIZE),
+            $perPage > 0 ? $perPage : CollectionCatalogService::MAX_PAGE_SIZE,
             $input['cursor'] ?? null,
         );
         $page->withQueryString();
@@ -65,7 +65,8 @@ class CollectionController extends Controller
         $loadPage = function () use ($collection, $fieldsPage): array {
             $displayOnlyTypes = array_filter(FieldTypeEnum::cases(), fn (FieldTypeEnum $type): bool => $type->isNoData());
             $fields = $collection->fields()->whereNotIn('type', array_map(fn (FieldTypeEnum $type): string => $type->value, $displayOnlyTypes))
-                ->orderBy('id')->paginate(self::FIELD_PAGE_SIZE, ['id', 'name', 'type', 'settings'], 'fields_page', $fieldsPage);
+                ->reorder()->ordered()->orderBy('id')
+                ->paginate(self::FIELD_PAGE_SIZE, ['id', 'name', 'type', 'settings'], 'fields_page', $fieldsPage);
 
             return [
                 'data' => [

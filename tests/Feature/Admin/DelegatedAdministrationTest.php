@@ -285,6 +285,26 @@ it('compares the assigned access of a deactivated account across a delegated cha
         ->and(app(EffectivePermissionResolverService::class)->permissionsFor($member->refresh()))->toBe([]);
 });
 
+it('checks a previously affected account past the first batch after it leaves the query', function (): void {
+    $editor = User::factory()->create();
+    $editor->givePermissionTo(PermissionEnum::CanEditUsers->value);
+    $members = User::factory()->count(101)->create(['is_active' => false]);
+    $target = $members->last();
+    $mutations = app(DelegatedAccessMutationService::class);
+
+    expect(fn () => $mutations->execute(
+        $editor,
+        fn () => User::query()->whereKey($members->modelKeys())->where('is_active', false),
+        function () use ($target): void {
+            $target->update(['is_active' => true]);
+            $target->givePermissionTo(PermissionEnum::CanManageApiKeys->value);
+        },
+    ))->toThrow(ValidationException::class);
+
+    expect($target->refresh()->is_active)->toBeFalse()
+        ->and($target->hasDirectPermission(PermissionEnum::CanManageApiKeys->value))->toBeFalse();
+});
+
 it('restores a deleted account only within the access its administrator holds', function (string $surface, bool $isWithinCeiling, bool $hasArchivedGroup): void {
     config(['ai.tools.write_enabled' => true, 'ai.tools.destructive_enabled' => true, 'ai.tools.write_allow' => ['ManageUsers']]);
     $administrator = User::factory()->create();

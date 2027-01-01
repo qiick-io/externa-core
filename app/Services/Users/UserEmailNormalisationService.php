@@ -4,11 +4,10 @@ declare(strict_types=1);
 
 namespace App\Services\Users;
 
-use App\Database\TemporaryTableService;
 use App\Exceptions\UserEmailCaseDuplicatesException;
+use App\Services\Files\TemporaryRecordSpoolService;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Database\QueryException;
-use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 use RuntimeException;
 
@@ -20,14 +19,14 @@ use RuntimeException;
  * unique constraint added afterwards covers every row. It never merges, renames or
  * deletes an account: when two accounts would share an address it stops and reports
  * them, before any write.
+ *
+ * @phpstan-type EmailEntry array{id: int, public_id: string|null, key: string}
  */
 final class UserEmailNormalisationService
 {
     private const int DIAGNOSTIC_LIMIT = 100;
 
     private const int BATCH_SIZE = 250;
-
-    public function __construct(private readonly TemporaryTableService $temporaryTables) {}
 
     /**
      * Collations under which `users.email` compares case-sensitively on MySQL and MariaDB.
@@ -92,34 +91,130 @@ final class UserEmailNormalisationService
      */
     public function caseDuplicateAccountGroups(): array
     {
-        return $this->temporaryTables->run(function (Blueprint $table): void {
-            $table->unsignedBigInteger('id')->primary();
-            // Hex keeps PHP's byte equality independent of the database collation.
-            $table->string('email_key', 2040);
-        }, function (string $table): array {
-            DB::table('users')->select(['id', 'email'])->lockForUpdate()
-                ->chunkById(self::BATCH_SIZE, function ($users) use ($table): void {
-                    DB::table($table)->insert($users->map(static fn (\stdClass $row): array => [
-                        'id' => $row->id,
-                        'email_key' => bin2hex(self::canonicalEmail((string) $row->email)),
-                    ])->all());
-                });
-
-            $duplicateKeys = DB::table($table)->useWritePdo()->select('email_key')->groupBy('email_key')
-                ->havingRaw('COUNT(*) > 1')->orderBy('email_key')->limit(self::DIAGNOSTIC_LIMIT)->pluck('email_key');
-            $groups = [];
-
-            foreach ($duplicateKeys as $key) {
-                $this->recordDuplicateGroup($groups, DB::table('users')->useWritePdo()->whereIn('id', DB::table($table)
-                    ->where('email_key', $key)->select('id')));
-            }
+        return DB::transaction(function (): array {
+            $groups = $this->canonicalDuplicateGroups();
 
             foreach ($this->databaseCollidingEmailKeys() as $key) {
-                $this->recordDuplicateGroup($groups, DB::table('users')->useWritePdo()->whereRaw('LOWER(TRIM(email)) = ?', [$key]));
+                $this->recordDuplicateGroup($groups, DB::table('users')->whereRaw('LOWER(TRIM(email)) = ?', [$key]));
             }
 
             return array_slice(array_values($groups), 0, self::DIAGNOSTIC_LIMIT);
         });
+    }
+
+    /** @return array<string, list<array{id: int, public_id: string|null}>> */
+    private function canonicalDuplicateGroups(): array
+    {
+        $sorted = $this->sortedEmailEntries();
+        if ($sorted === null) {
+            return [];
+        }
+
+        $groups = [];
+        $group = [];
+        $previousKey = null;
+        foreach ($sorted->records() as $entry) {
+            if ($entry['key'] !== $previousKey) {
+                if (count($group) > 1) {
+                    $groups[implode(',', array_column($group, 'id'))] = $group;
+                    if (count($groups) === self::DIAGNOSTIC_LIMIT) {
+                        return $groups;
+                    }
+                }
+
+                $previousKey = $entry['key'];
+                $group = [];
+            }
+
+            if (count($group) < self::DIAGNOSTIC_LIMIT) {
+                $group[] = ['id' => $entry['id'], 'public_id' => $entry['public_id']];
+            }
+        }
+
+        if (count($group) > 1) {
+            $groups[implode(',', array_column($group, 'id'))] = $group;
+        }
+
+        return $groups;
+    }
+
+    /**
+     * Merge each sorted batch into runs of doubling size. Binary ordering preserves PHP's exact
+     * canonical equality across batches, with one open run per size and only one batch in memory.
+     *
+     * @return TemporaryRecordSpoolService<covariant EmailEntry>|null
+     */
+    private function sortedEmailEntries(): ?TemporaryRecordSpoolService
+    {
+        $runs = [];
+        DB::table('users')->select(['id', 'public_id', 'email'])->lockForUpdate()
+            ->chunkById(self::BATCH_SIZE, function ($users) use (&$runs): void {
+                $entries = $users->map(static fn (\stdClass $row): array => [
+                    'id' => (int) $row->id,
+                    'public_id' => $row->public_id === null ? null : (string) $row->public_id,
+                    'key' => bin2hex(self::canonicalEmail((string) $row->email)),
+                ])->all();
+                usort($entries, self::compareEmailEntries(...));
+
+                /** @var TemporaryRecordSpoolService<EmailEntry> $run */
+                $run = new TemporaryRecordSpoolService;
+                foreach ($entries as $entry) {
+                    $run->append($entry);
+                }
+
+                $level = 0;
+                while (isset($runs[$level])) {
+                    $run = $this->mergeEmailRuns($runs[$level], $run);
+                    unset($runs[$level]);
+                    $level++;
+                }
+                $runs[$level] = $run;
+            });
+
+        ksort($runs);
+        $sorted = null;
+        foreach ($runs as $run) {
+            $sorted = $sorted === null ? $run : $this->mergeEmailRuns($run, $sorted);
+        }
+
+        return $sorted;
+    }
+
+    /**
+     * @param  TemporaryRecordSpoolService<covariant EmailEntry>  $leftRun
+     * @param  TemporaryRecordSpoolService<covariant EmailEntry>  $rightRun
+     * @return TemporaryRecordSpoolService<EmailEntry>
+     */
+    private function mergeEmailRuns(TemporaryRecordSpoolService $leftRun, TemporaryRecordSpoolService $rightRun): TemporaryRecordSpoolService
+    {
+        /** @var TemporaryRecordSpoolService<EmailEntry> $merged */
+        $merged = new TemporaryRecordSpoolService;
+        $left = $leftRun->records();
+        $right = $rightRun->records();
+
+        while ($left->valid() && $right->valid()) {
+            $next = self::compareEmailEntries($left->current(), $right->current()) <= 0 ? $left : $right;
+            $merged->append($next->current());
+            $next->next();
+        }
+
+        foreach ([$left, $right] as $remaining) {
+            while ($remaining->valid()) {
+                $merged->append($remaining->current());
+                $remaining->next();
+            }
+        }
+
+        return $merged;
+    }
+
+    /**
+     * @param  EmailEntry  $left
+     * @param  EmailEntry  $right
+     */
+    private static function compareEmailEntries(array $left, array $right): int
+    {
+        return strcmp($left['key'], $right['key']) ?: $left['id'] <=> $right['id'];
     }
 
     /** @param array<string, list<array{id: int, public_id: string|null}>> $groups */

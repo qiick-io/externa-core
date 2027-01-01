@@ -5,12 +5,13 @@ declare(strict_types=1);
 namespace App\Services\Authorization;
 
 use App\Data\EffectiveDelegatedAccessData;
-use App\Database\TemporaryTableService;
 use App\Models\User;
+use App\Services\Files\TemporaryRecordSpoolService;
 use Closure;
+use Generator;
 use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\LazyCollection;
 use Illuminate\Validation\ValidationException;
 use Qiick\Access\AccessAuthorityLockService;
 use Spatie\Permission\PermissionRegistrar;
@@ -18,11 +19,12 @@ use Spatie\Permission\PermissionRegistrar;
 /** Keep the access comparison in the same transaction as the affected permission writes. */
 final readonly class DelegatedAccessMutationService
 {
+    private const int BATCH_SIZE = 100;
+
     public function __construct(
         private EffectivePermissionResolverService $permissions,
         private DelegatedResourceAccessService $access,
         private RequestActorResolverService $actors,
-        private TemporaryTableService $temporaryTables,
     ) {}
 
     /**
@@ -48,35 +50,35 @@ final readonly class DelegatedAccessMutationService
                 // Credential-scoped tools can remove resources, but cannot delegate browser access.
                 $authority = $isCredentialActor ? null : $this->access->snapshot($actor);
 
-                return $this->temporaryTables->run(function (Blueprint $table): void {
-                    $table->unsignedBigInteger('id')->primary();
-                    $table->longText('access_snapshot');
-                }, function (string $table) use ($actor, $authority, $affectedAccounts, $write): mixed {
-                    $this->accounts($affectedAccounts(), $actor)->chunkById(100, function ($accounts) use ($table): void {
-                        DB::table($table)->insert($accounts->map(fn (User $account): array => [
-                            'id' => $account->id,
-                            'access_snapshot' => json_encode($this->snapshot($account), JSON_THROW_ON_ERROR | JSON_PRESERVE_ZERO_FRACTION),
-                        ])->all());
-                    });
+                /** @var TemporaryRecordSpoolService<array{id: int, snapshot: array<string, mixed>}> $snapshots */
+                $snapshots = new TemporaryRecordSpoolService;
+                foreach ($this->accounts($affectedAccounts(), $actor)->lazyById(self::BATCH_SIZE) as $account) {
+                    $snapshots->append(['id' => $account->id, 'snapshot' => get_object_vars($this->snapshot($account))]);
+                }
 
-                    $result = $write();
-                    $this->permissions->forget();
+                $result = $write();
+                $this->permissions->forget();
 
-                    $accounts = $this->accounts($affectedAccounts(), $actor, $table)
-                        ->select(['users.*', $table.'.access_snapshot']);
-                    foreach ($accounts->lazyById(100, 'users.id', 'id') as $account) {
-                        $snapshot = $account->getRawOriginal('access_snapshot');
-                        $before = is_string($snapshot)
-                            ? new EffectiveDelegatedAccessData(...json_decode($snapshot, true, flags: JSON_THROW_ON_ERROR))
-                            : null;
+                $current = $this->accounts($affectedAccounts(), $actor);
+                $verified = LazyCollection::make(function () use ($snapshots, $current): Generator {
+                    foreach ($this->beforeSnapshots($snapshots, $current) as $accountId => $before) {
+                        yield $accountId => $before;
+                    }
+                });
+                foreach ($verified->chunk(self::BATCH_SIZE) as $batch) {
+                    $beforeById = $batch->all();
+                    $accounts = User::withTrashed()->whereIntegerInRaw('id', array_keys($beforeById))->orderBy('id')->get();
+                    foreach ($accounts as $account) {
+                        $data = $beforeById[$account->id];
+                        $before = $data === null ? null : new EffectiveDelegatedAccessData(...$data);
 
                         if (! $this->access->canChangeAccess($before, $this->snapshot($account), $authority)) {
                             throw ValidationException::withMessages(['access' => __('You can only grant resource access you hold.')]);
                         }
                     }
+                }
 
-                    return $result;
-                });
+                return $result;
             });
         } catch (ValidationException $exception) {
             // A rolled back permission edit must not leave the proposed vocabulary cached.
@@ -86,6 +88,41 @@ final readonly class DelegatedAccessMutationService
         } finally {
             $this->permissions->forget($actor);
             $this->permissions->forget();
+        }
+    }
+
+    /**
+     * Merge the sorted account IDs before and after the write. An account that left the affected
+     * set still needs checking, since losing its explicit grants can restore a broader fallback.
+     *
+     * @param  TemporaryRecordSpoolService<array{id: int, snapshot: array<string, mixed>}>  $snapshots
+     * @param  Builder<User>  $current
+     * @return Generator<int, array<string, mixed>|null, void, void>
+     */
+    private function beforeSnapshots(TemporaryRecordSpoolService $snapshots, Builder $current): Generator
+    {
+        $before = $snapshots->records();
+
+        foreach ($current->select('id')->lazyById(self::BATCH_SIZE) as $account) {
+            while ($before->valid() && $before->current()['id'] < $account->id) {
+                $row = $before->current();
+                yield $row['id'] => $row['snapshot'];
+                $before->next();
+            }
+
+            if ($before->valid() && $before->current()['id'] === $account->id) {
+                $row = $before->current();
+                yield $row['id'] => $row['snapshot'];
+                $before->next();
+            } else {
+                yield $account->id => null;
+            }
+        }
+
+        while ($before->valid()) {
+            $row = $before->current();
+            yield $row['id'] => $row['snapshot'];
+            $before->next();
         }
     }
 
@@ -102,16 +139,11 @@ final readonly class DelegatedAccessMutationService
      * @param  Builder<User>|list<int>  $affected
      * @return Builder<User>
      */
-    private function accounts(Builder|array $affected, User $actor, ?string $beforeTable = null): Builder
+    private function accounts(Builder|array $affected, User $actor): Builder
     {
         return User::withTrashed()
-            ->when($beforeTable !== null, fn (Builder $accounts) => $accounts->leftJoin($beforeTable, $beforeTable.'.id', '=', 'users.id'))
-            ->where(function (Builder $accounts) use ($affected, $actor, $beforeTable): void {
+            ->where(function (Builder $accounts) use ($affected, $actor): void {
                 $accounts->where('users.id', $actor->id)->orWhereIn('users.id', $affected instanceof Builder ? $affected->select('users.id') : $affected);
-
-                if ($beforeTable !== null) {
-                    $accounts->orWhereNotNull($beforeTable.'.id');
-                }
             });
     }
 }

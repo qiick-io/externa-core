@@ -549,6 +549,7 @@ export interface operations {
     listCollections: {
         parameters: {
             query?: {
+                /** @description Requests above 100 are capped at 100. Invalid values use the default. */
                 per_page?: number;
                 /** @description Opaque cursor from the preceding response. */
                 cursor?: string;
