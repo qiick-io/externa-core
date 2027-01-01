@@ -24,6 +24,7 @@ use App\Http\Middleware\SetSecurityHeadersMiddleware;
 use App\Http\Middleware\ThrottleAuthSensitiveMiddleware;
 use App\Http\Responses\ErrorPageResponse;
 use App\Services\Auth\HomePathService;
+use App\Services\PersonalDataDatabaseErrorService;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
@@ -106,6 +107,7 @@ $application = Application::configure(basePath: dirname(__DIR__))
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
+        $exceptions->report(fn (Throwable $exception): ?false => app(PersonalDataDatabaseErrorService::class)->report($exception));
         $exceptions->dontFlash(['setup_token', 'webhook_secret']);
 
         $exceptions->shouldRenderJsonWhen(ErrorPageResponse::isMachineRequest(...));

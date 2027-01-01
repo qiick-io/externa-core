@@ -116,6 +116,7 @@ JS);
     confirmBrowserIdentity($page->page());
     $page->assertScript("window.activityExportUrls.some((url) => new URLSearchParams(url).get('format') === 'json' && new URLSearchParams(url).get('log_name') === 'auth')");
     $page->click('Export')->click('Export CSV');
+    confirmBrowserIdentity($page->page());
     $page->assertScript("window.activityExportUrls.some((url) => new URLSearchParams(url).get('format') === 'csv' && new URLSearchParams(url).get('log_name') === 'auth')");
     $page->assertNoJavaScriptErrors();
 });

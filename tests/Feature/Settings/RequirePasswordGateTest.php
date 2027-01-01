@@ -57,12 +57,14 @@ test('sessions index renders when password was recently confirmed', function ():
             ->has('sessions'));
 });
 
-test('sessions destroy-others redirects to password confirmation without a recent confirmation', function (): void {
+test('sessions destroy-others requests confirmation for the specific action without a recent confirmation', function (): void {
     $user = User::factory()->create();
 
     $this->actingAs($user)
-        ->delete(route('sessions.destroy-others'))
-        ->assertRedirect(route('password.confirm'));
+        ->deleteJson(route('sessions.destroy-others'))
+        ->assertStatus(423)
+        ->assertJsonPath('code', 'identity_confirmation_required')
+        ->assertJsonPath('purpose', 'sessions.destroy-others');
 });
 
 test('sso-only user reaches sessions with an sso stamp without the password confirmation form', function (): void {

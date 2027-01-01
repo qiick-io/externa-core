@@ -62,7 +62,8 @@ export function IdentityConfirmation() {
                 return t('stepUp.removePasskeyDescription');
             case 'passport.authorizations.approve':
                 return t('stepUp.connectAppDescription');
-            case 'browser-sessions.destroy':
+            case 'sessions.destroy':
+            case 'sessions.destroy-others':
             case 'users.revoke-browser-sessions':
             case 'users.revoke-all-browser-sessions':
                 return t('stepUp.revokeSessionsDescription');

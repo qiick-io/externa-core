@@ -60,7 +60,7 @@ Route::middleware(['auth'])->group(function () {
 
 Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('settings/profile/export', PersonalDataExportController::class)
-        ->middleware([RequireRecentAuthenticationMiddleware::class, 'throttle:6,1'])
+        ->middleware('throttle:6,1')
         ->name('profile.export');
 
     Route::delete('settings/profile', [ProfileController::class, 'destroy'])->name('profile.destroy');
@@ -78,11 +78,9 @@ Route::middleware(['auth', 'verified'])->group(function () {
         ->middleware(RequireRecentAuthenticationMiddleware::class)
         ->name('sessions.index');
     Route::delete('settings/sessions/others', [BrowserSessionController::class, 'destroyOthers'])
-        ->middleware(RequireRecentAuthenticationMiddleware::class)
         ->name('sessions.destroy-others');
     Route::delete('settings/sessions/{publicId}', [BrowserSessionController::class, 'destroy'])
         ->where('publicId', '[0-9a-f]{64}')
-        ->middleware(RequireRecentAuthenticationMiddleware::class)
         ->name('sessions.destroy');
 
     Route::get('settings/security', [SecurityController::class, 'edit'])

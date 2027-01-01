@@ -276,7 +276,7 @@ it('keeps at least one active instance administrator', function (): void {
     expect($this->administrator->refresh()->is_active)->toBeTrue();
 });
 
-it('allows a recently confirmed member to download their own profile and message history', function (): void {
+it('allows a member to confirm the export and download their own profile and message history', function (): void {
     $member = User::factory()->create();
     $thread = Chat::factory()->create(['created_by_user_id' => $member->id]);
     $thread->messages()->create(['user_id' => $member->id, 'body' => 'My note']);

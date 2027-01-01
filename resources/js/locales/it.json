@@ -327,6 +327,10 @@
         "fixHighlightedFields": "Correggi i campi evidenziati"
     },
     "auth": {
+        "oidcLogout": {
+            "title": "Disconnessione in corso…",
+            "description": "Reindirizzamento al tuo provider di accesso."
+        },
         "ssoLink": {
             "confirm": "Collega SSO"
         },

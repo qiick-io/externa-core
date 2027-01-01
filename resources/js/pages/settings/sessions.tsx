@@ -72,19 +72,16 @@ export default function Sessions({ sessions }: { sessions: BrowserSession[] }) {
     };
 
     const confirmRevoke = () => {
-        setIsConfirming(true);
-
         const visit = sessionToRevoke
             ? destroy(sessionToRevoke.publicId)
             : destroyOthers();
 
+        setIsConfirming(true);
+        setSessionToRevoke(null);
+        setIsRevokingOthers(false);
         router.visit(visit, {
             preserveScroll: true,
-            onFinish: () => {
-                setIsConfirming(false);
-                setSessionToRevoke(null);
-                setIsRevokingOthers(false);
-            },
+            onFinish: () => setIsConfirming(false),
         });
     };
 
@@ -145,6 +142,7 @@ export default function Sessions({ sessions }: { sessions: BrowserSession[] }) {
                             variant="ghost"
                             size="icon-sm"
                             label={t('settings.sessions.signOut')}
+                            disabled={isConfirming}
                             onClick={() => setSessionToRevoke(row.original)}
                         >
                             <LogOut />
@@ -196,6 +194,7 @@ export default function Sessions({ sessions }: { sessions: BrowserSession[] }) {
                         <div className="flex justify-end">
                             <Button
                                 variant="destructive"
+                                disabled={isConfirming}
                                 onClick={() => setIsRevokingOthers(true)}
                                 data-test="sign-out-other-sessions"
                             >
@@ -225,7 +224,6 @@ export default function Sessions({ sessions }: { sessions: BrowserSession[] }) {
                             : t('settings.sessions.confirm.description')
                     }
                     confirmLabel={t('settings.sessions.signOut')}
-                    confirming={isConfirming}
                     onConfirm={confirmRevoke}
                 />
             </SettingsLayout>

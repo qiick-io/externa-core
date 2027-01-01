@@ -24,7 +24,8 @@ beforeEach(function (): void {
  * F1: SSO-only accounts (password null) reach Account → Sessions via recent auth,
  * without the password confirmation form they cannot complete.
  */
-test('F1 sso-only user can open and revoke sessions after recent authentication', function (): void {
+test('F1 sso-only user can open sessions after recent authentication and must confirm revocation separately', function (): void {
+    $this->confirmSensitiveRequests(false);
     $user = User::factory()->create(['password' => null]);
     $ssoStamp = [RequireRecentAuthenticationMiddleware::SSO_AUTHENTICATED_AT_SESSION_KEY => time()];
 
@@ -36,10 +37,10 @@ test('F1 sso-only user can open and revoke sessions after recent authentication'
             ->component('settings/sessions')
             ->has('sessions'));
 
-    $this->actingAs($user)
-        ->withSession($ssoStamp)
-        ->delete(route('sessions.destroy-others'))
-        ->assertRedirect();
+    $this->deleteJson(route('sessions.destroy-others'))
+        ->assertStatus(423)
+        ->assertJsonPath('code', 'identity_confirmation_required')
+        ->assertJsonPath('purpose', 'sessions.destroy-others');
 });
 
 test('F1 sso-only user without an sso stamp is sent to re-authenticate', function (): void {

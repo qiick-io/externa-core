@@ -12,16 +12,15 @@ use Laravel\Fortify\Fortify;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
- * Fortify logout response that finishes an SSO session at the IdP when one is pending.
+ * Finish SSO logout only after the browser has reset its history on this origin.
  *
- * {@see FortifyServiceProvider} stores the RP-initiated logout URL on the request before the
- * session is invalidated. The user menu posts logout through Inertia, which cannot follow a
- * cross-origin redirect: Inertia requests get {@see Inertia::location()} (full document visit),
- * plain requests get a normal redirect.
+ * {@see FortifyServiceProvider} resolves the provider URL before invalidating the session.
  */
 final class LogoutResponse implements LogoutResponseContract
 {
     public const string END_SESSION_ATTRIBUTE = 'oidc.end_session_url';
+
+    public const string PENDING_EXIT = 'oidc.pending_end_session_url';
 
     /**
      * {@inheritdoc}
@@ -38,9 +37,8 @@ final class LogoutResponse implements LogoutResponseContract
         $fallbackUrl = Fortify::redirects('logout', '/');
 
         if (is_string($endSessionUrl) && $endSessionUrl !== '') {
-            return $request->header('X-Inertia')
-                ? Inertia::location($endSessionUrl)
-                : redirect()->away($endSessionUrl);
+            $request->session()->put(self::PENDING_EXIT, $endSessionUrl);
+            $fallbackUrl = route('oidc.logout.prepare');
         }
 
         return $request->header('X-Inertia')

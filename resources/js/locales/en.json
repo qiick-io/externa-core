@@ -322,6 +322,10 @@
         "fixHighlightedFields": "Fix the highlighted fields"
     },
     "auth": {
+        "oidcLogout": {
+            "title": "Signing out…",
+            "description": "Continuing to your sign-in provider."
+        },
         "ssoLink": {
             "confirm": "Link SSO"
         },

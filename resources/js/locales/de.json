@@ -322,6 +322,10 @@
         "fixHighlightedFields": "Markierte Felder korrigieren"
     },
     "auth": {
+        "oidcLogout": {
+            "title": "Abmeldung läuft…",
+            "description": "Weiterleitung zu Ihrem Anmeldeanbieter."
+        },
         "ssoLink": {
             "confirm": "SSO verknüpfen"
         },

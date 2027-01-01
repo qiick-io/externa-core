@@ -15,6 +15,7 @@ use Database\Seeders\PermissionSeeder;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Crypt;
+use Illuminate\Support\Facades\DB;
 use Qiick\Oidc\Models\UserIdentity;
 use Qiick\Oidc\Testing\FakeIdentityProvider;
 use Tests\TestCase;
@@ -66,6 +67,37 @@ test('control step-up with own subject stamps, keeps the same user and returns i
     $this->get(route('sessions.index'))->assertOk();
 });
 
+test('an sso-only user can revoke other browsers after confirming with their provider', function (): void {
+    DB::table('sessions')->insert([
+        'id' => 'other-sso-session',
+        'user_id' => $this->a->id,
+        'payload' => '',
+        'last_activity' => now()->unix(),
+    ]);
+    $this->actingAs($this->a)->withSession([
+        Auth::guard('web')->getName() => $this->a->id,
+        M::SSO_AUTHENTICATED_AT_SESSION_KEY => now()->unix(),
+    ]);
+
+    $destination = route('sessions.destroy-others');
+    $challenge = $this->deleteJson($destination)->assertStatus(423);
+    $this->assertDatabaseHas('sessions', ['id' => 'other-sso-session']);
+    $cookie = $challenge->getCookie(config()->string('session.cookie'), false);
+    $this->withCredentials()->withUnencryptedCookie($cookie->getName(), $cookie->getValue());
+    $attempt = $this->postJson(route('access.step-up.begin'), [
+        'context' => $challenge->json('context'),
+        'method' => 'identity_provider',
+    ])->assertOk()->assertJsonPath('methods', ['identity_provider']);
+    $this->get($this->idp->authorize($attempt->json('redirect'), ['sub' => 'sub-a', 'amr' => ['mfa']]))->assertOk();
+    $proof = $this->postJson(route('identity-confirmation.result'), ['attempt' => $attempt->json('attempt')])
+        ->assertOk()->json('proof');
+
+    $this->deleteJson($destination, headers: ['X-Identity-Confirmation' => $proof])
+        ->assertRedirect(route('sessions.index'));
+    $this->assertDatabaseMissing('sessions', ['id' => 'other-sso-session']);
+    $this->assertAuthenticatedAs($this->a);
+});
+
 test('shared confirmation continues a passwordless administrators browser session', function (array $methods, string $tokenType, string $subject, bool $isAllowed): void {
     $this->idp->modifyTokenResponseUsing(fn (array $response): array => [...$response, 'token_type' => $tokenType]);
     $this->a->assignRole(RoleEnum::SuperAdmin->value);
@@ -81,12 +113,18 @@ test('shared confirmation continues a passwordless administrators browser sessio
     $this->get($this->idp->authorize($attempt->json('redirect'), ['sub' => $subject, 'amr' => $methods]))->assertOk();
     $result = $this->postJson(route('identity-confirmation.result'), ['attempt' => $attempt->json('attempt')]);
     if ($isAllowed) {
-        $result->assertOk()->assertJsonPath('method', 'identity_provider');
+        $result->assertOk()->assertJsonPath('method', 'identity_provider')->assertJsonStructure(['proof']);
     } else {
         $result->assertUnprocessable()->assertJsonPath('code', 'step_up_verification_failed');
     }
 
-    $this->getJson(route('activity-logs.export'))->assertStatus($isAllowed ? 200 : 423);
+    $this->getJson(route('activity-logs.export'))->assertStatus(423);
+    if ($isAllowed) {
+        $headers = ['X-Identity-Confirmation' => $result->json('proof')];
+        $this->getJson(route('activity-logs.export', ['format' => 'csv']), $headers)->assertStatus(423);
+        $this->getJson(route('activity-logs.export'), $headers)->assertOk();
+        $this->getJson(route('activity-logs.export'), $headers)->assertStatus(423);
+    }
 })->with([
     'strong sign-in' => [['mfa'], 'bearer', 'sub-a', true],
     'password only' => [['pwd'], 'Bearer', 'sub-a', false],

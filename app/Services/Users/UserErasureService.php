@@ -12,8 +12,8 @@ use App\Models\ErasureRequest;
 use App\Models\User;
 use App\Services\Auth\OidcBreakGlassContinuityService;
 use App\Services\Authorization\SuperAdminGuardService;
+use App\Services\PersonalDataDatabaseErrorService;
 use Illuminate\Contracts\Encryption\DecryptException;
-use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
@@ -192,8 +192,7 @@ final readonly class UserErasureService
             Log::error('An account erasure step failed.', [
                 'case_id' => $caseId,
                 'step' => $step,
-                'exception' => $exception::class,
-                'sqlstate' => $exception instanceof QueryException ? $exception->getCode() : null,
+                ...(app(PersonalDataDatabaseErrorService::class)->context($exception) ?? ['exception_class' => $exception::class]),
             ]);
 
             throw $exception;

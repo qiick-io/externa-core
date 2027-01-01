@@ -6,21 +6,25 @@ namespace App\Actions;
 
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+use RuntimeException;
 
-/**
- * Sign one of the user's other browsers out by deleting its session row.
- *
- * ponytail: a browser with a remember-me cookie signs back in silently; cycling the
- * remember token is left to "sign out all other browsers", which affects every device.
- */
+/** End one browser session and invalidate remembered sign-ins, which share a token per account. */
 final class RevokeBrowserSessionAction
 {
     public function execute(User $user, string $sessionId): void
     {
-        DB::connection(config('session.connection'))
-            ->table((string) config('session.table'))
-            ->where('user_id', $user->getKey())
-            ->where('id', $sessionId)
-            ->delete();
+        $user->getConnection()->transaction(function () use ($user, $sessionId): void {
+            $user->setRememberToken(Str::random(60));
+            if (! $user->save()) {
+                throw new RuntimeException('Unable to revoke remembered sign-ins.');
+            }
+
+            DB::connection(config('session.connection'))
+                ->table((string) config('session.table'))
+                ->where('user_id', $user->getKey())
+                ->where('id', $sessionId)
+                ->delete();
+        });
     }
 }

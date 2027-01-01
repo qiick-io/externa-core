@@ -32,11 +32,13 @@ import { useAppearance } from '@/hooks/use-appearance';
 import type { Appearance } from '@/hooks/use-appearance';
 import AppLayout from '@/layouts/app-layout';
 import SettingsLayout from '@/layouts/settings/layout';
+import { downloadWithIdentity } from '@/lib/identity-confirmation';
 import {
     playTestSound,
     setNotificationSoundPrefs,
     unlockNotificationSound,
 } from '@/lib/notification-sound';
+import { toast } from '@/lib/toast';
 import { wayfinderInertiaFormProps } from '@/lib/wayfinder-form';
 import { edit, exportMethod as exportPersonalData } from '@/routes/profile';
 import { send } from '@/routes/verification';
@@ -601,10 +603,17 @@ export default function Profile({
 
                     <Separator />
 
-                    <Button variant="outline" asChild>
-                        <a href={exportPersonalData.url()}>
-                            {t('settings.profile.downloadPersonalData')}
-                        </a>
+                    <Button
+                        type="button"
+                        variant="outline"
+                        onClick={() => {
+                            void downloadWithIdentity(
+                                exportPersonalData.url(),
+                                'personal-data.json',
+                            ).catch(() => toast.error(t('errors.500.title')));
+                        }}
+                    >
+                        {t('settings.profile.downloadPersonalData')}
                     </Button>
 
                     <DeleteUser />

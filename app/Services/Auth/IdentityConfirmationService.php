@@ -9,6 +9,7 @@ use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Crypt;
+use Inertia\Inertia;
 use Laravel\Fortify\Fortify;
 use Laravel\Passkeys\Actions\GenerateVerificationOptions;
 use Laravel\Passkeys\Actions\VerifyPasskey;
@@ -166,6 +167,8 @@ final readonly class IdentityConfirmationService implements StepUpProductContrac
 
     public function notifySessionTerminated(Authenticatable $user): void
     {
+        Inertia::clearHistory();
+
         if ($user instanceof User) {
             activity('auth')->causedBy($user)->event('identity_confirmation_session_ended')->log('Identity confirmation ended a browser session');
         }
