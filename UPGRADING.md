@@ -12,6 +12,11 @@ extra warning gets a short section here; the full upgrade steps stay in `CHANGEL
 - Creation in the UI, API-backed tools and imports fails with a validation message at the applicable limit. Existing collections and fields remain readable and editable. Existing trashed collections can still be restored. Creation becomes available again when the count falls below the limit.
 - REST and GraphQL collection catalogs and MCP collection and schema reads continue to return all entries allowed by the caller's permissions, including existing catalogs and schemas above the new limits. REST collection detail continues to return all data fields in sort order.
 
+### Bounded relation includes
+
+- `include=<relation>` on REST item responses expands at most the first 100 entries of each multi-relation value (one-to-many, many-to-many and many-to-any). Later entries keep the unexpanded shape: `related_item_id` with `meta`, or `related_collection_id` with `related_item_id`. Items you cannot read already use this shape. Read further related items from their own collection endpoints.
+- Bulk item actions accept at most 100 ids per request, the largest table page.
+
 ### Paginated conversation history and bounded previews
 
 - The Assistant conversation endpoint and initial page load include the latest 50 messages. Pass `messages_meta.older_cursor` as `before` to fetch the preceding window, or use **Load older** in the Assistant.

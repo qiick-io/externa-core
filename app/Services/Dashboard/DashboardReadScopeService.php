@@ -45,6 +45,8 @@ final readonly class DashboardReadScopeService
             return new ModelCollection;
         }
 
+        // Bounded: creation stops at CollectionSchemaLimitService::COLLECTIONS_PER_INSTALLATION collections,
+        // and the request reads them once.
         return once(fn () => Collection::query()
             ->useWritePdo()
             ->orderBy('name')

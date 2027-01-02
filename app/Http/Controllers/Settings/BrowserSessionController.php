@@ -7,6 +7,7 @@ namespace App\Http\Controllers\Settings;
 use App\Actions\RevokeBrowserSessionAction;
 use App\Actions\RevokeOtherBrowserSessionsAction;
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Concerns\ValidatesListPerPageTrait;
 use App\Models\User;
 use App\Services\BrowserSessionService;
 use Illuminate\Http\RedirectResponse;
@@ -20,13 +21,18 @@ use Inertia\Response;
  */
 final class BrowserSessionController extends Controller
 {
+    use ValidatesListPerPageTrait;
+
     public function index(Request $request, BrowserSessionService $browserSessionService): Response
     {
         /** @var User $user */
         $user = $request->user();
 
+        $currentSessionId = $request->session()->getId();
+
         return Inertia::render('settings/sessions', [
-            'sessions' => $browserSessionService->sessionsFor($user, $request->session()->getId()),
+            'sessions' => $browserSessionService->sessionsFor($user, $currentSessionId, $this->validatedListPerPage($request)),
+            'hasOtherSessions' => $browserSessionService->hasOtherSessions($user, $currentSessionId),
         ]);
     }
 

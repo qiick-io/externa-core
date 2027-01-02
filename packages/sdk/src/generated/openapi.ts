@@ -503,7 +503,8 @@ export interface components {
          * @description CSV opt-in expand (case-sensitive). Special tokens: `files` (expand image/file/files fields),
          *     `users` (populate user_created / user_updated mini-objects). Any other token matching a
          *     relation field name hydrates related items at depth 1. Unknown tokens ignored.
-         *     Example: `files,users,author`. Breaking: without `files`, file fields remain raw IDs.
+         *     A multi-relation value expands at most its first 100 entries; later entries keep the
+         *     unexpanded link shape. Example: `files,users,author`. Breaking: without `files`, file fields remain raw IDs.
          * @example files,users
          */
         Include: string;
@@ -598,7 +599,8 @@ export interface operations {
                  * @description CSV opt-in expand (case-sensitive). Special tokens: `files` (expand image/file/files fields),
                  *     `users` (populate user_created / user_updated mini-objects). Any other token matching a
                  *     relation field name hydrates related items at depth 1. Unknown tokens ignored.
-                 *     Example: `files,users,author`. Breaking: without `files`, file fields remain raw IDs.
+                 *     A multi-relation value expands at most its first 100 entries; later entries keep the
+                 *     unexpanded link shape. Example: `files,users,author`. Breaking: without `files`, file fields remain raw IDs.
                  * @example files,users
                  */
                 include?: components["parameters"]["Include"];
@@ -795,7 +797,8 @@ export interface operations {
                  * @description CSV opt-in expand (case-sensitive). Special tokens: `files` (expand image/file/files fields),
                  *     `users` (populate user_created / user_updated mini-objects). Any other token matching a
                  *     relation field name hydrates related items at depth 1. Unknown tokens ignored.
-                 *     Example: `files,users,author`. Breaking: without `files`, file fields remain raw IDs.
+                 *     A multi-relation value expands at most its first 100 entries; later entries keep the
+                 *     unexpanded link shape. Example: `files,users,author`. Breaking: without `files`, file fields remain raw IDs.
                  * @example files,users
                  */
                 include?: components["parameters"]["Include"];

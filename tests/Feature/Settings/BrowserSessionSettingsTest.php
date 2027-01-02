@@ -42,7 +42,7 @@ it('lists database sessions when the session driver is database', function (): v
         'last_activity' => now()->getTimestamp(),
     ]);
 
-    $sessions = app(BrowserSessionService::class)->sessionsFor($user, $sessionId);
+    $sessions = app(BrowserSessionService::class)->sessionsFor($user, $sessionId, 20);
 
     expect($sessions)->toHaveCount(1)
         ->and($sessions[0]->isCurrentDevice)->toBeTrue()
@@ -115,4 +115,33 @@ it('binds a session revocation proof to the selected browser and consumes it onc
     $this->deleteJson($selected, headers: $headers)->assertStatus(423);
     $this->assertDatabaseHas('sessions', ['id' => 'another-browser']);
     $this->assertDatabaseMissing('sessions', ['id' => 'selected-browser']);
+});
+
+it('pages the session list and keeps sign-out of other browsers beyond page one', function (): void {
+    Config::set('session.driver', 'database');
+    Config::set('session.connection', null);
+    Config::set('session.table', 'sessions');
+
+    $user = User::factory()->create();
+    foreach (range(1, 11) as $index) {
+        DB::table('sessions')->insert([
+            'id' => 'fixture-session-'.str_pad((string) $index, 2, '0', STR_PAD_LEFT),
+            'user_id' => $user->id,
+            'payload' => '',
+            'last_activity' => now()->getTimestamp() - $index,
+        ]);
+    }
+
+    $this->actingAs($user)
+        ->withSession(['auth.password_confirmed_at' => time()])
+        ->get(route('sessions.index', ['per_page' => 10, 'page' => 2]))
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->component('settings/sessions')
+            ->where('sessions.total', 11)
+            ->where('sessions.data.0.publicId', hash('sha256', 'fixture-session-11'))
+            ->where('hasOtherSessions', true));
+
+    $oldest = app(BrowserSessionService::class)->publicId('fixture-session-11');
+    expect(app(BrowserSessionService::class)->sessionIdFor($user, $oldest))->toBe('fixture-session-11');
 });

@@ -14,6 +14,9 @@ use Illuminate\Database\Eloquent\Collection as ModelCollection;
 /** Replays the released collection filters and compares them with the shared role predicate. */
 final readonly class CollectionItemUpgradeImpactService
 {
+    /** Each locale lists at most this many lost item ids; the counts stay exact. */
+    public const int MAX_SAMPLE_IDS = 100;
+
     public function __construct(
         private FieldConditionEvaluatorService $legacyConditions,
         private CollectionItemQueryService $queries,
@@ -26,16 +29,18 @@ final readonly class CollectionItemUpgradeImpactService
      *
      * @param  array<string, mixed>|null  $legacyFilter
      * @param  list<array<string, mixed>|null>|null  $futureFilters  Null means there is no future read grant.
-     * @return array{listing: array<string, list<int>>, detail: array<string, list<int>>}
+     * @return array{listing: array<string, list<int>>, listing_counts: array<string, int>, detail: array<string, list<int>>, detail_total: int}
      */
     public function rowsLost(Collection $collection, ?array $legacyFilter, ?array $futureFilters): array
     {
         $listingLosses = [];
+        $listingCounts = [];
         $detailLosses = [];
+        $detailTotal = 0;
         $locales = $this->locales->allowedLocales();
 
         $collection->items()->with('fieldValues')->chunkById(250,
-            function (ModelCollection $items) use ($collection, $legacyFilter, $futureFilters, $locales, &$listingLosses, &$detailLosses): void {
+            function (ModelCollection $items) use ($collection, $legacyFilter, $futureFilters, $locales, &$listingLosses, &$listingCounts, &$detailLosses, &$detailTotal): void {
                 $itemIds = array_values(array_map(intval(...), $items->modelKeys()));
                 $legacyDetails = [];
 
@@ -53,6 +58,7 @@ final readonly class CollectionItemUpgradeImpactService
                     }
                 }
 
+                $detailLostItems = [];
                 $legacyListing = $collection->items()->getQuery()->whereIntegerInRaw('collections_items.id', $itemIds);
 
                 foreach ($locales as $locale) {
@@ -67,17 +73,26 @@ final readonly class CollectionItemUpgradeImpactService
                         }
 
                         if (isset($visibleList[$itemId])) {
-                            $listingLosses[$locale][] = $itemId;
+                            $listingCounts[$locale] = ($listingCounts[$locale] ?? 0) + 1;
+                            if (count($listingLosses[$locale] ?? []) < self::MAX_SAMPLE_IDS) {
+                                $listingLosses[$locale][] = $itemId;
+                            }
                         }
 
                         if ($legacyDetails[$itemId]) {
-                            $detailLosses[$locale][] = $itemId;
+                            $detailLostItems[$itemId] = true;
+                            if (count($detailLosses[$locale] ?? []) < self::MAX_SAMPLE_IDS) {
+                                $detailLosses[$locale][] = $itemId;
+                            }
                         }
                     }
                 }
+
+                // Each item appears in one chunk only, so per-chunk distinct ids add up to the distinct total.
+                $detailTotal += count($detailLostItems);
             });
 
-        return ['listing' => $listingLosses, 'detail' => $detailLosses];
+        return ['listing' => $listingLosses, 'listing_counts' => $listingCounts, 'detail' => $detailLosses, 'detail_total' => $detailTotal];
     }
 
     /**

@@ -726,6 +726,8 @@ class ManageCollections implements Approvable, ClassifiesToolActionsContract, To
         app(ReorderCollectionFieldsAction::class)->execute($collection, $fieldIds, $startsNewRowIds, []);
         $this->logAiMutation($collection, 'reorder_fields');
 
+        // Bounded: CollectionSchemaLimitService::FIELDS_PER_COLLECTION caps field insertion, and the
+        // reorder above already requires the caller to send every field id.
         return json_encode([
             'ok' => true,
             'fields' => $collection->fields()->ordered()->get()

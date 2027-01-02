@@ -1,6 +1,7 @@
 <?php
 
 use App\Enums\PermissionEnum;
+use App\Http\Requests\Collections\BulkItemActionRequest;
 use App\Models\Collection;
 use App\Models\CollectionItem;
 use App\Models\User;
@@ -141,4 +142,20 @@ test('bulk item actions reject ids from another collection', function () {
     ])->assertSessionHasErrors('ids.0');
 
     expect(CollectionItem::query()->whereKey($foreign->id)->exists())->toBeTrue();
+});
+
+test('bulk item actions reject selections larger than one table page', function () {
+    $user = grantCollectionPermissions(User::factory()->create());
+    $this->actingAs($user);
+
+    $collection = Collection::factory()->create();
+    $item = CollectionItem::factory()->create(['collection_id' => $collection->id]);
+    $ids = [...range($item->id + 1, $item->id + BulkItemActionRequest::MAX_SELECTED_IDS), $item->id];
+
+    $this->post(route('collections.items.bulk', $collection), [
+        'action' => 'delete',
+        'ids' => $ids,
+    ])->assertSessionHasErrors('ids');
+
+    expect(CollectionItem::query()->whereKey($item->id)->exists())->toBeTrue();
 });

@@ -23,6 +23,8 @@ use Illuminate\Support\Collection;
  */
 class NotifyExpiringApiKeysCommand extends Command
 {
+    private const int BATCH_SIZE = 500;
+
     public function handle(): int
     {
         $noticeDays = max(1, (int) config('api.key_expiry_notice_days', 7));
@@ -33,15 +35,17 @@ class NotifyExpiringApiKeysCommand extends Command
             ->whereNull('revoked_at')
             ->where('expires_at', '>=', $windowStart)
             ->where('expires_at', '<', $windowStart->copy()->addDay())
-            ->get();
+            ->lazyById(self::BATCH_SIZE);
 
+        $notifiedKeys = 0;
         foreach ($expiringApiKeys as $expiringApiKey) {
             foreach ($this->recipients($expiringApiKey) as $recipient) {
                 $recipient->notify(new ApiKeyExpiringNotification($expiringApiKey));
             }
+            $notifiedKeys++;
         }
 
-        $this->info(sprintf('Notified about %d expiring API key(s).', $expiringApiKeys->count()));
+        $this->info(sprintf('Notified about %d expiring API key(s).', $notifiedKeys));
 
         return self::SUCCESS;
     }

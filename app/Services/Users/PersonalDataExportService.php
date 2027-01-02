@@ -6,7 +6,8 @@ namespace App\Services\Users;
 
 use App\Models\User;
 use App\Services\Auth\SignInIdentifierService;
-use Illuminate\Support\Collection;
+use Closure;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Qiick\Oidc\Export\OidcExporter;
@@ -32,8 +33,10 @@ final class PersonalDataExportService
         ]);
         echo '{"profile":'.$this->encode($profile);
         echo ',"linked_identities":'.$this->encode($oidc['user_identities']['rows']);
-        echo ',"roles":'.$this->encode($this->roleNames($user));
-        echo ',"groups":'.$this->encode($this->groupMemberships($user));
+        echo ',"roles":';
+        $this->writeRows($this->roleNames($user)->select("{$this->rolesTable()}.name")->cursor(), static fn (stdClass $role): mixed => $role->name);
+        echo ',"groups":';
+        $this->writeRows($this->groupMemberships($user)->cursor(), static fn (stdClass $membership): stdClass => $membership);
         echo ',"sso_logouts":'.$this->encode($oidc['oidc_logout_revocations']['rows']);
 
         $conversations = DB::table(config('ai.conversations.tables.conversations', 'agent_conversations'))
@@ -94,30 +97,51 @@ final class PersonalDataExportService
     }
 
     /**
-     * Roles assigned to the person. Read from the table: the relation shows one organisation at a time.
+     * Write one JSON array from a single streamed read. One statement keeps the list consistent
+     * without a snapshot, and the cursor writes each entry instead of holding the whole list.
      *
-     * @return Collection<int, mixed>
+     * @param  iterable<int, stdClass>  $rows
+     * @param  Closure(stdClass): mixed  $entry
      */
-    private function roleNames(User $user): Collection
+    private function writeRows(iterable $rows, Closure $entry): void
+    {
+        echo '[';
+        $separator = '';
+
+        foreach ($rows as $row) {
+            echo $separator.$this->encode($entry($row));
+            $separator = ',';
+        }
+
+        echo ']';
+    }
+
+    private function rolesTable(): string
+    {
+        return config()->string('permission.table_names.roles');
+    }
+
+    /**
+     * Roles assigned to the person. Read from the table: the relation shows one organisation at a time.
+     */
+    private function roleNames(User $user): Builder
     {
         $assignments = config()->string('permission.table_names.model_has_roles');
-        $roles = config()->string('permission.table_names.roles');
+        $roles = $this->rolesTable();
 
         return DB::table($assignments)->join($roles, "{$roles}.id", '=', "{$assignments}.role_id")
             ->where("{$assignments}.model_type", $user->getMorphClass())->where("{$assignments}.model_id", $user->id)
-            ->orderBy("{$roles}.name")->pluck("{$roles}.name");
+            ->orderBy("{$roles}.name");
     }
 
     /**
      * Groups the person belongs to, whose roles they inherit, since when.
-     *
-     * @return Collection<int, stdClass>
      */
-    private function groupMemberships(User $user): Collection
+    private function groupMemberships(User $user): Builder
     {
         return DB::table('user_group_user')->join('user_groups', 'user_groups.id', '=', 'user_group_user.user_group_id')
             ->where('user_group_user.user_id', $user->id)->orderBy('user_groups.name')
-            ->select('user_groups.name', 'user_group_user.created_at')->get();
+            ->select('user_groups.name', 'user_group_user.created_at');
     }
 
     /**

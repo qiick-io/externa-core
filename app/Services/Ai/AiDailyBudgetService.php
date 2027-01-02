@@ -29,6 +29,8 @@ class AiDailyBudgetService
      */
     private const array SURFACES_WITH_LOGGED_USAGE = [self::SURFACE_TRANSLATE, self::SURFACE_ITEM_DRAFT];
 
+    private const int USAGE_BATCH_SIZE = 500;
+
     public function promptLimit(): int
     {
         return max(0, (int) config('ai.daily_prompt_limit', 0));
@@ -93,13 +95,16 @@ class AiDailyBudgetService
             ->where('participant_id', $user->id)
             ->where('role', 'assistant')
             ->where('created_at', '>=', now()->startOfDay())
-            ->pluck('usage')
-            ->sum(fn (mixed $usage): int => $this->totalTokens($usage));
+            ->select(['id', 'usage'])
+            ->lazyById(self::USAGE_BATCH_SIZE)
+            ->sum(fn (ConversationMessage $message): int => $this->totalTokens($message->getRawOriginal('usage')));
 
+        // The usage counts live in JSON payloads without a portable SQL sum, so read them in id pages.
         $loggedPromptTokens = $this->todaysPrompts($user)
             ->whereIn('properties->surface', self::SURFACES_WITH_LOGGED_USAGE)
-            ->pluck('properties')
-            ->sum(fn (mixed $properties): int => $this->totalTokens(data_get($properties, 'usage')));
+            ->select(['id', 'properties'])
+            ->lazyById(self::USAGE_BATCH_SIZE)
+            ->sum(fn (Activity $activity): int => $this->totalTokens(data_get($activity->properties, 'usage')));
 
         return (int) $conversationTokens + (int) $loggedPromptTokens;
     }

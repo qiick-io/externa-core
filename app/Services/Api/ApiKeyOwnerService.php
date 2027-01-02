@@ -10,6 +10,8 @@ use Illuminate\Support\Facades\Log;
 /** Backfills owners using the tables and morph discriminator in the released schema. */
 final class ApiKeyOwnerService
 {
+    private const int BACKFILL_BATCH_SIZE = 500;
+
     /**
      * Lowest-id active user with super-admin, else admin (direct Spatie role).
      */
@@ -69,11 +71,11 @@ final class ApiKeyOwnerService
         }
 
         $updated = 0;
+        // Keys that stay ownerless keep matching whereNull('owner_id'), so page by id rather than offset.
         $keys = DB::table('api_keys')
             ->whereNull('owner_id')
             ->select(['id', 'created_by'])
-            ->orderBy('id')
-            ->get();
+            ->lazyById(self::BACKFILL_BATCH_SIZE);
 
         foreach ($keys as $key) {
             $ownerId = $this->resolveBackfillOwnerId(

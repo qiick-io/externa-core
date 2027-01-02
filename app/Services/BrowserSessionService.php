@@ -6,7 +6,10 @@ namespace App\Services;
 
 use App\Data\BrowserSessionData;
 use App\Models\User;
+use Illuminate\Database\Query\Builder;
+use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
+use stdClass;
 
 /**
  * Reads the user's signed-in browsers from the database session store.
@@ -17,29 +20,36 @@ use Illuminate\Support\Facades\DB;
  */
 final class BrowserSessionService
 {
+    private const int LOOKUP_BATCH_SIZE = 500;
+
     /**
-     * @return list<BrowserSessionData> most recently active first
+     * @return LengthAwarePaginator<int, BrowserSessionData> most recently active first
      */
-    public function sessionsFor(User $user, string $currentSessionId): array
+    public function sessionsFor(User $user, string $currentSessionId, int $perPage): LengthAwarePaginator
     {
         if (config('session.driver') !== 'database') {
-            return [];
+            return new LengthAwarePaginator([], 0, $perPage);
         }
 
-        return array_values(DB::connection(config('session.connection'))
-            ->table((string) config('session.table'))
-            ->where('user_id', $user->getKey())
+        return $this->sessions($user)
             ->orderByDesc('last_activity')
-            ->get(['id', 'ip_address', 'user_agent', 'last_activity'])
-            ->map(fn (object $session): BrowserSessionData => new BrowserSessionData(
+            ->orderBy('id')
+            ->paginate($perPage, ['id', 'ip_address', 'user_agent', 'last_activity'])
+            ->withQueryString()
+            ->through(fn (stdClass $session): BrowserSessionData => new BrowserSessionData(
                 publicId: $this->publicId((string) $session->id),
                 ipAddress: $session->ip_address,
                 browser: $this->browser((string) $session->user_agent),
                 platform: $this->platform((string) $session->user_agent),
                 isCurrentDevice: hash_equals($currentSessionId, (string) $session->id),
                 lastActiveAt: (int) $session->last_activity,
-            ))
-            ->all());
+            ));
+    }
+
+    public function hasOtherSessions(User $user, string $currentSessionId): bool
+    {
+        return config('session.driver') === 'database'
+            && $this->sessions($user)->where('id', '!=', $currentSessionId)->exists();
     }
 
     /**
@@ -51,18 +61,21 @@ final class BrowserSessionService
             return null;
         }
 
-        $sessionIds = DB::connection(config('session.connection'))
-            ->table((string) config('session.table'))
-            ->where('user_id', $user->getKey())
-            ->pluck('id');
-
-        foreach ($sessionIds as $sessionId) {
-            if (hash_equals($this->publicId((string) $sessionId), $publicId)) {
-                return (string) $sessionId;
+        // The public id is a one-way hash, so scan this user's session ids in pages and stop at the match.
+        foreach ($this->sessions($user)->select('id')->lazyById(self::LOOKUP_BATCH_SIZE, 'id') as $session) {
+            if (hash_equals($this->publicId((string) $session->id), $publicId)) {
+                return (string) $session->id;
             }
         }
 
         return null;
+    }
+
+    private function sessions(User $user): Builder
+    {
+        return DB::connection(config('session.connection'))
+            ->table((string) config('session.table'))
+            ->where('user_id', $user->getKey());
     }
 
     public function publicId(string $sessionId): string

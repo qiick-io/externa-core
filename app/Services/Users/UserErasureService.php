@@ -32,6 +32,8 @@ use Throwable;
  */
 final readonly class UserErasureService
 {
+    private const int HELD_CASE_BATCH_SIZE = 100;
+
     public function __construct(
         private SuperAdminGuardService $continuity,
         private OidcBreakGlassContinuityService $breakGlass,
@@ -62,6 +64,8 @@ final readonly class UserErasureService
                         'userId' => $subject->id,
                         'userPublicId' => $subject->public_id,
                         'morphClass' => $subject->getMorphClass(),
+                        // The erase set is read once as ids and kept in the case, so a resumed case erases
+                        // exactly what belonged to the subject when the request started.
                         'publicIds' => [
                             ...Principal::query()->where('user_id', $subject->id)->pluck('id')->all(),
                             ...ApiKey::query()->where('owner_id', $subject->id)->pluck('uuid')->all(),
@@ -86,9 +90,10 @@ final readonly class UserErasureService
     /** Continue the cases that waited for a legal hold. One that fails is reported and does not stop the others. */
     public function resumeHeld(): void
     {
-        foreach (ErasureRequest::query()->where('status', ErasureRequest::STATUS_HELD)->pluck('id') as $caseId) {
+        // A resumed case leaves the held set or stays in it; the id cursor visits each case once.
+        foreach (ErasureRequest::query()->where('status', ErasureRequest::STATUS_HELD)->select('id')->lazyById(self::HELD_CASE_BATCH_SIZE) as $case) {
             try {
-                $this->resume($caseId);
+                $this->resume((string) $case->id);
             } catch (Throwable $exception) {
                 report($exception);
             }

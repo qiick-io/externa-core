@@ -25,11 +25,11 @@ final class AccessGroupUpgradePlanService
             ->whereIn('role_id', clone $superAdminRoles);
         $groupHasOtherRole = DB::table('user_group_role')
             ->whereNotIn('role_id', clone $superAdminRoles);
-        $groupsWithOtherRoles = (clone $groupHasOtherRole)->distinct()->pluck('user_group_id')->mapWithKeys(
-            fn (mixed $groupId): array => [(int) $groupId => true],
-        );
+        // Flag other roles per planned group in SQL instead of reading every group's role links.
+        $otherRole = (clone $groupHasOtherRole)->select('user_group_role.user_group_id')->whereColumn('user_group_role.user_group_id', 'user_groups.id')->limit(1);
 
-        $groups = DB::table('user_groups')->select('id', 'name')->whereExists(clone $groupHasRole)->orderBy('id');
+        $groups = DB::table('user_groups')->select('id', 'name')->selectSub($otherRole, 'has_other_role')
+            ->whereExists(clone $groupHasRole)->orderBy('id');
 
         if (Schema::hasColumn('user_groups', 'is_instance')) {
             $groups->where('is_instance', false);
@@ -39,7 +39,7 @@ final class AccessGroupUpgradePlanService
         $plannedNames = [];
 
         foreach ($groups->get() as $group) {
-            $protectedName = $groupsWithOtherRoles->has((int) $group->id)
+            $protectedName = $group->has_other_role !== null
                 ? $this->splitName((string) $group->name, (int) $group->id, $plannedNames)
                 : null;
 

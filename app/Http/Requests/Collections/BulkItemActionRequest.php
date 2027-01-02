@@ -6,6 +6,7 @@ use App\Enums\CollectionPermissionActionEnum;
 use App\Enums\PermissionEnum;
 use App\Http\Requests\Concerns\AuthorizesCollectionRouteAccessTrait;
 use App\Http\Requests\Concerns\AuthorizesWithPermissionTrait;
+use App\Http\Requests\Concerns\ValidatesListPerPageTrait;
 use App\Models\Collection;
 use App\Models\CollectionItem;
 use Closure;
@@ -19,6 +20,12 @@ use Illuminate\Validation\Rule;
  */
 class BulkItemActionRequest extends FormRequest
 {
+    /**
+     * The items table selects rows from one page, and the largest page size is 100
+     * ({@see ValidatesListPerPageTrait::LIST_PER_PAGE_OPTIONS}).
+     */
+    public const int MAX_SELECTED_IDS = 100;
+
     use AuthorizesCollectionRouteAccessTrait;
     use AuthorizesWithPermissionTrait;
 
@@ -51,7 +58,7 @@ class BulkItemActionRequest extends FormRequest
 
         return [
             'action' => ['required', 'string', Rule::in(['delete', 'restore', 'force_delete'])],
-            'ids' => ['required', 'array', 'min:1'],
+            'ids' => ['required', 'array', 'min:1', 'max:'.self::MAX_SELECTED_IDS],
             'ids.*' => [
                 'integer',
                 Rule::exists('collections_items', 'id')->where(
@@ -66,7 +73,8 @@ class BulkItemActionRequest extends FormRequest
     /** An item hidden from the person answers like one that does not exist. */
     private function visibleItemRule(Collection $collection): Closure
     {
-        $ids = array_filter($this->array('ids'), is_numeric(...));
+        // An oversized selection fails the `max` rule; skip the lookup instead of binding it.
+        $ids = count($this->array('ids')) > self::MAX_SELECTED_IDS ? [] : array_filter($this->array('ids'), is_numeric(...));
         $items = CollectionItem::withTrashed()->where('collection_id', $collection->id)->whereIn('id', $ids)->get()->keyBy('id');
         $ability = $this->input('action') === 'restore' ? 'update' : 'delete';
 

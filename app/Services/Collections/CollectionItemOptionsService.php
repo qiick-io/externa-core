@@ -334,6 +334,8 @@ class CollectionItemOptionsService
     {
         $permissions = app(CollectionPermissionEnforcerService::class);
 
+        // Bounded: the collection catalog stays complete by design. Creation stops at
+        // CollectionSchemaLimitService::COLLECTIONS_PER_INSTALLATION collections.
         return Collection::query()
             ->active()
             ->ordered()

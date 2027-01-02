@@ -13,8 +13,8 @@ final readonly class ApiKeyFilterImpactData
      * @param  array<string, mixed>|null  $keyFilter
      * @param  array<string, mixed>|null  $ownerFilter
      * @param  array<string, int>  $listingRowsLostByLocale
-     * @param  array<string, list<int>>  $listingRowIdsLostByLocale
-     * @param  array<string, list<int>>  $detailRowIdsLostByLocale
+     * @param  array<string, list<int>>  $listingRowIdsLostByLocale  The first CollectionItemUpgradeImpactService::MAX_SAMPLE_IDS ids per locale.
+     * @param  array<string, list<int>>  $detailRowIdsLostByLocale  The first CollectionItemUpgradeImpactService::MAX_SAMPLE_IDS ids per locale.
      */
     public function __construct(
         public string $keyPublicId,

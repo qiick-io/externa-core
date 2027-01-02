@@ -352,5 +352,6 @@
     "Your account email address was changed": "Die E-Mail-Adresse Ihres Kontos wurde geändert",
     "The email address on your account has changed.": "Die E-Mail-Adresse Ihres Kontos wurde geändert.",
     "Contact your administrator if you did not expect this change.": "Wenden Sie sich an Ihren Administrator, wenn Sie diese Änderung nicht erwartet haben.",
-    "Your email address has been verified.": "Ihre E-Mail-Adresse wurde bestätigt."
+    "Your email address has been verified.": "Ihre E-Mail-Adresse wurde bestätigt.",
+    "A service principal with more than :limit API keys cannot be replaced. Revoke unused keys first.": "Ein Dienstprinzipal mit mehr als :limit API-Schlüsseln kann nicht ersetzt werden. Widerrufen Sie zuerst ungenutzte Schlüssel."
 }
