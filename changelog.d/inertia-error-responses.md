@@ -1,0 +1,3 @@
+### Fixed
+
+- **Error pages.** A failed Inertia request no longer opens a modal with a raw error page. Every error status now shows the error page (a 429 keeps its `Retry-After` header and shows the "back soon" copy). When the page cannot load its usual data, for example while the database is down, it shows a simpler page. A response that is not an Inertia page, such as a proxy error, shows an error toast with a reload action. The error page no longer shows or uses up a one-time message such as a new API key, a failed Inertia form post keeps its status with a link back instead of a retry, and an expired session goes back only to a page with the same scheme, host and port, or sends a guest straight to sign-in.

@@ -1,7 +1,8 @@
-import { Head, usePage } from '@inertiajs/react';
+import { Head, router, usePage } from '@inertiajs/react';
 import { useTranslation } from 'react-i18next';
 import { ErrorPage as SharedErrorPage } from '@/components/error-page';
 import { PageLayout } from '@/components/layout/page-layout';
+import { Button } from '@/components/ui/button';
 import AppLayout from '@/layouts/app-layout';
 import AuthLayout from '@/layouts/auth-layout';
 import { dashboard, login } from '@/routes';
@@ -17,12 +18,15 @@ export default function ErrorPage({
     isSignedIn: isSignedInProp,
     homeUrl,
     requestId,
+    isRetryable = false,
 }: {
     status: ErrorStatus;
     isSignedIn?: boolean;
     /** Optional recovery path for authenticated 404s (HomePathService). */
     homeUrl?: string;
     requestId?: string;
+    /** False after a form post or other change: a retry would repeat it as a GET. */
+    isRetryable?: boolean;
 }) {
     const { t } = useTranslation();
     const page = usePage<{ auth?: { user?: unknown } }>();
@@ -40,6 +44,14 @@ export default function ErrorPage({
                 isSignedIn={isSignedIn}
                 requestId={requestId}
             />
+            {/* A server failure may pass: retry the same page. After a change, the recovery link stays the only action. */}
+            {status >= 500 && isRetryable && (
+                <div className="mt-4 flex justify-center">
+                    <Button variant="outline" onClick={() => router.reload()}>
+                        {t('errors.tryAgain')}
+                    </Button>
+                </div>
+            )}
         </div>
     );
 
