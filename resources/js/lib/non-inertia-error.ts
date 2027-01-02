@@ -11,9 +11,7 @@ type InertiaRouter = {
 };
 
 /** True for a response Inertia cannot render as a page, such as a proxy error or a plain-text 503. */
-export function isNonInertiaResponse(
-    headers: Record<string, unknown>,
-): boolean {
+function isNonInertiaResponse(headers: Record<string, unknown>): boolean {
     return !Object.keys(headers).some(
         (name) => name.toLowerCase() === 'x-inertia',
     );
