@@ -7,6 +7,7 @@ namespace App\Http\Controllers\Settings;
 use App\Actions\Mcp\RevokeMcpClientAccessAction;
 use App\Enums\PermissionEnum;
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Concerns\ValidatesListPerPageTrait;
 use App\Models\ApiKey;
 use App\Models\User;
 use App\Services\Mcp\ConnectedMcpClientService;
@@ -24,6 +25,8 @@ use Inertia\Response;
  */
 class ConnectedMcpClientController extends Controller
 {
+    use ValidatesListPerPageTrait;
+
     public function index(
         Request $request,
         ConnectedMcpClientService $connectedClients,
@@ -35,10 +38,10 @@ class ConnectedMcpClientController extends Controller
         $canManageClients = $user->can(PermissionEnum::CanManageApiKeys->value);
 
         return Inertia::render('settings/connected-apps', [
-            'connectedApps' => $connectedClients->activeGrantsFor($user),
+            'connectedApps' => $connectedClients->activeGrantsFor($user, $this->validatedListPerPage($request)),
             'canManageClients' => $canManageClients,
-            'clients' => $canManageClients ? $adminService->clients() : [],
-            'blockedHosts' => $canManageClients ? $adminService->blockedHosts() : [],
+            'clients' => $canManageClients ? $adminService->clients($this->validatedListPerPage($request)) : null,
+            'blockedHosts' => $canManageClients ? $adminService->blockedHosts($this->validatedListPerPage($request)) : null,
             'isMcpOAuthEnabled' => $oauthServer->isEnabled(),
             'hasPassportKeys' => $canManageClients ? $oauthServer->hasPassportKeys() : false,
         ]);

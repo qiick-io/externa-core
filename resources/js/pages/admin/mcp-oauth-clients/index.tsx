@@ -4,6 +4,7 @@ import { PageLayout } from '@/components/layout/page-layout';
 import { McpOAuthClientsPanel } from '@/components/settings/mcp-oauth-clients-panel';
 import AppLayout from '@/layouts/app-layout';
 import SettingsLayout from '@/layouts/settings/layout';
+import type { LaravelPaginated } from '@/lib/pagination';
 import connectedApps from '@/routes/connected-apps';
 import mcpOauthClients from '@/routes/mcp-oauth-clients';
 import { edit as editProfile } from '@/routes/profile';
@@ -25,8 +26,8 @@ type BlockedHostRow = {
 };
 
 type Props = {
-    clients: OAuthClientRow[];
-    blockedHosts: BlockedHostRow[];
+    clients: LaravelPaginated<OAuthClientRow>;
+    blockedHosts: LaravelPaginated<BlockedHostRow>;
     isMcpOAuthEnabled: boolean;
     hasPassportKeys: boolean;
 };

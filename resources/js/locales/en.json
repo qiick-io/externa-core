@@ -3357,6 +3357,7 @@
             "roleLabel": "Role",
             "rolePlaceholder": "Choose a role",
             "roleDescription": "The client acts with this role, and never with more than you can do yourself.",
+            "rolesShown": "Showing {{shown}} of {{total}} roles.",
             "collectionsLegend": "Collections",
             "collectionsDescription": "Choose every collection, or tick specific ones. Leaving none selected is not allowed.",
             "approve": "Allow",

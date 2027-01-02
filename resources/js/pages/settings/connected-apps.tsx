@@ -18,6 +18,8 @@ import {
     connectedAppsTabFromUrl,
 } from '@/lib/connected-apps-tab';
 import { formatDateTime } from '@/lib/format';
+import type { LaravelPaginated } from '@/lib/pagination';
+import { normalizePaginated } from '@/lib/pagination';
 import connectedAppsRoutes from '@/routes/connected-apps';
 import { edit as editProfile } from '@/routes/profile';
 import type { BreadcrumbItem } from '@/types';
@@ -52,21 +54,23 @@ type BlockedHostRow = {
  * Settings → Connected apps: personal grants, and for admins an MCP OAuth clients tab.
  */
 export default function ConnectedApps({
-    connectedApps,
+    connectedApps: connectedAppsProp,
     canManageClients,
     clients,
     blockedHosts,
     isMcpOAuthEnabled,
     hasPassportKeys,
 }: {
-    connectedApps: ConnectedApp[];
+    connectedApps: LaravelPaginated<ConnectedApp>;
     canManageClients: boolean;
-    clients: OAuthClientRow[];
-    blockedHosts: BlockedHostRow[];
+    clients: LaravelPaginated<OAuthClientRow> | null;
+    blockedHosts: LaravelPaginated<BlockedHostRow> | null;
     isMcpOAuthEnabled: boolean;
     hasPassportKeys: boolean;
 }) {
     const { t } = useTranslation();
+    const connectedAppsPage = normalizePaginated(connectedAppsProp);
+    const connectedApps = connectedAppsPage.data;
     const { url } = usePage();
     const [pendingRevokeId, setPendingRevokeId] = useState<number | null>(null);
     const [isRevoking, setIsRevoking] = useState(false);
@@ -154,6 +158,7 @@ export default function ConnectedApps({
             columns={columns}
             columnPinning={{ left: ['client'], right: ['actions'] }}
             data={connectedApps}
+            pagination={connectedAppsPage}
             getRowId={(row) => String(row.id)}
             emptyState={
                 <span className="text-muted-foreground">
@@ -174,7 +179,7 @@ export default function ConnectedApps({
                             title={t('connectedApps.head')}
                             description={t('connectedApps.description')}
                         />
-                        {canManageClients ? (
+                        {canManageClients && clients && blockedHosts ? (
                             <Tabs
                                 value={activeTab}
                                 activationMode="manual"

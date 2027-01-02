@@ -48,7 +48,7 @@ it('lists the user\'s own active connected apps, and nothing else', function ():
     $page = $this->actingAs($this->user)->get('/settings/connected-apps')->assertOk();
 
     expect($page->inertiaPage()['component'])->toBe('settings/connected-apps')
-        ->and($page->inertiaProps('connectedApps'))->toBe([[
+        ->and($page->inertiaProps('connectedApps.data'))->toBe([[
             'id' => $mine['grant']->id,
             'name' => 'Claude',
             'redirectHosts' => ['claude.ai'],
@@ -59,7 +59,7 @@ it('lists the user\'s own active connected apps, and nothing else', function ():
             'lastUsedAt' => null,
         ]])
         ->and($page->inertiaProps('canManageClients'))->toBeFalse()
-        ->and($page->inertiaProps('clients'))->toBe([]);
+        ->and($page->inertiaProps('clients'))->toBeNull();
 });
 
 it('exposes the MCP OAuth clients tab props to API key managers', function (): void {
@@ -72,8 +72,8 @@ it('exposes the MCP OAuth clients tab props to API key managers', function (): v
         ->assertInertia(fn ($page) => $page
             ->component('settings/connected-apps')
             ->where('canManageClients', true)
-            ->has('clients', 1)
-            ->where('clients.0.id', $issued['client_id']));
+            ->has('clients.data', 1)
+            ->where('clients.data.0.id', $issued['client_id']));
 });
 
 it('revokes a client so its next call and its next refresh are refused', function (): void {
@@ -176,8 +176,8 @@ it('keeps Connected apps reachable while OAuth is off so leftover grants can be 
         ->assertOk()
         ->assertInertia(fn ($page) => $page
             ->component('settings/connected-apps')
-            ->has('connectedApps', 1)
-            ->where('connectedApps.0.id', $issued['grant']->id));
+            ->has('connectedApps.data', 1)
+            ->where('connectedApps.data.0.id', $issued['grant']->id));
 
     $this->actingAs($this->user)
         ->delete('/settings/connected-apps/'.$issued['grant']->id)
@@ -211,7 +211,7 @@ it('hides a grant and refuses tokens after an admin blocks the client', function
     $this->actingAs($this->user)
         ->get('/settings/connected-apps')
         ->assertOk()
-        ->assertInertia(fn ($page) => $page->has('connectedApps', 0));
+        ->assertInertia(fn ($page) => $page->has('connectedApps.data', 0));
 
     OAuth::mcpRequest($this, $issued['access_token'])->assertUnauthorized();
 });

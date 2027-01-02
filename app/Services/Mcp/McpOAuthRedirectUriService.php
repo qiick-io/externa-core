@@ -197,27 +197,17 @@ final class McpOAuthRedirectUriService
             return true;
         }
 
-        foreach (OAuthBlockedRedirectHost::query()->pluck('host') as $blockedHost) {
-            if (! is_string($blockedHost) || $blockedHost === '') {
-                continue;
-            }
-
-            try {
-                $normalizedBlocked = $this->normalizeHost($blockedHost);
-            } catch (InvalidArgumentException) {
-                continue;
-            }
-
-            if ($normalizedHost === $normalizedBlocked) {
-                return true;
-            }
-
-            if (str_ends_with($normalizedHost, '.'.$normalizedBlocked)) {
-                return true;
+        // Blocked hosts are stored normalised (BlockMcpOAuthRedirectHostAction), so the host and each
+        // parent domain are exact candidates for the unique host index. An IP address has no parents.
+        $candidates = [$normalizedHost];
+        if (filter_var($normalizedHost, FILTER_VALIDATE_IP) === false) {
+            $labels = explode('.', $normalizedHost);
+            for ($index = 1; $index < count($labels); $index++) {
+                $candidates[] = implode('.', array_slice($labels, $index));
             }
         }
 
-        return false;
+        return OAuthBlockedRedirectHost::query()->whereIn('host', $candidates)->exists();
     }
 
     /**

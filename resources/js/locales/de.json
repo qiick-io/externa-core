@@ -3357,6 +3357,7 @@
             "roleLabel": "Rolle",
             "rolePlaceholder": "Rolle wählen",
             "roleDescription": "Der Client handelt mit dieser Rolle und nie mit mehr, als du selbst darfst.",
+            "rolesShown": "{{shown}} von {{total}} Rollen werden angezeigt.",
             "collectionsLegend": "Sammlungen",
             "collectionsDescription": "Wählen Sie alle Collections oder einzelne. Keine Auswahl ist nicht erlaubt.",
             "approve": "Erlauben",
