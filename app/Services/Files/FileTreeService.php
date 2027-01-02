@@ -18,6 +18,8 @@ use Illuminate\Support\Facades\DB;
  */
 class FileTreeService
 {
+    private const int CHILD_BATCH_SIZE = 200;
+
     public function __construct(
         private readonly FilePrivacyDiskService $privacyDisks,
     ) {}
@@ -172,7 +174,7 @@ class FileTreeService
      */
     public function updateChildrenPaths(File $folder): void
     {
-        foreach ($folder->children()->get() as $child) {
+        foreach ($folder->children()->lazyById(self::CHILD_BATCH_SIZE) as $child) {
             $child->path = $this->calculatePath($child);
             $child->save();
 

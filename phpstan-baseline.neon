@@ -487,12 +487,6 @@ parameters:
 			path: app/Services/Chat/ChatMentionService.php
 
 		-
-			message: '#^Method App\\Services\\Chat\\ChatMessageFeedService\:\:page\(\) should return array\{messages\: list\<array\<string, mixed\>\>, pinned\: list\<array\<string, mixed\>\>, meta\: array\<string, mixed\>\} but returns array\{messages\: array\<int, array\<string, mixed\>\>, pinned\: array\<int, array\<string, mixed\>\>, meta\: array\{total\: int\<0, max\>, has_more\: bool, per_page\: int, notify\: bool, chat_id\: string, kind\: string, visibility_hint\: bool\}\}\.$#'
-			identifier: return.type
-			count: 1
-			path: app/Services/Chat/ChatMessageFeedService.php
-
-		-
 			message: '#^Method App\\Services\\Chat\\ChatMessageSerializerService\:\:serializeMentions\(\) should return array\{mentioned_users\: list\<array\{id\: int, name\: string, role\: string\|null\}\>, mentioned_collections\: list\<array\{id\: int, name\: string\}\>\} but returns array\{mentioned_users\: array\<int, array\{id\: int, name\: string, role\: string\|null\}\>, mentioned_collections\: array\<int, array\{id\: int, name\: string\}\>\}\.$#'
 			identifier: return.type
 			count: 1

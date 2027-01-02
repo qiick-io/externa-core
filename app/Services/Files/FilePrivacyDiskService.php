@@ -18,6 +18,8 @@ use Illuminate\Support\Facades\DB;
  */
 class FilePrivacyDiskService
 {
+    private const int VERSION_BATCH_SIZE = 100;
+
     public function __construct(
         private readonly FileStorageService $storage,
         private readonly FileAccessPropagationService $access,
@@ -83,7 +85,7 @@ class FilePrivacyDiskService
 
         $earlierVersions = FileVersion::query()->where('file_id', $file->id)
             ->when($file->current_version_id, fn ($versions, $currentId) => $versions->whereKeyNot($currentId))
-            ->get();
+            ->lazyById(self::VERSION_BATCH_SIZE);
 
         foreach ($earlierVersions as $version) {
             $disk = FilesDiskService::forEffectivePrivacy($isPrivate, $version->disk);

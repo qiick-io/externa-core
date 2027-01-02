@@ -52,14 +52,36 @@ import {
     removeFileUpload,
 } from '@/lib/file-upload-store';
 import { filterValuesToParams } from '@/lib/filter-bar';
-import type { FilterDefinition, FilterValues } from '@/lib/filter-bar';
-import { bulkFileAction, createFolder, renameFile } from '@/lib/files-api';
+import type {
+    FilterDefinition,
+    FilterOption,
+    FilterValues,
+} from '@/lib/filter-bar';
+import {
+    FILE_TAG_CATALOG_LIMIT,
+    bulkFileAction,
+    createFolder,
+    listFileTagsCatalog,
+    renameFile,
+} from '@/lib/files-api';
 import { reloadFilesTrashTotal } from '@/lib/reload-files-trash-total';
 import type {
     AdminFileRow,
     FileBreadcrumb,
     FilesPaginator,
 } from '@/types/files';
+
+/**
+ * Tag filter options matching a search, for catalogs beyond the first page.
+ *
+ * @param search - Typed text; empty loads the first page
+ * @returns Filter options
+ */
+async function loadTagFilterOptions(search: string): Promise<FilterOption[]> {
+    const tags = await listFileTagsCatalog({ search: search.trim() });
+
+    return tags.map((tag) => ({ value: String(tag.id), label: tag.name }));
+}
 
 /**
  * Admin file manager with grid, uploads, and bulk actions.
@@ -139,7 +161,7 @@ export default function AdminFilesIndex({
     const [tagDialogOpen, setTagDialogOpen] = useState(false);
     const [moveDialogOpen, setMoveDialogOpen] = useState(false);
     const [moveTargetFiles, setMoveTargetFiles] = useState<AdminFileRow[]>([]);
-    const { tagCatalog, refreshTagCatalog } = useFileTagCatalog();
+    const { tagCatalog, refreshTagCatalog } = useFileTagCatalog(selectedTagIds);
     const refreshPageAndTrashTotal = useCallback((): void => {
         refreshPage();
         reloadFilesTrashTotal();
@@ -247,6 +269,11 @@ export default function AdminFilesIndex({
                 value: String(tag.id),
                 label: tag.name,
             })),
+            // A full first page means more tags exist: search them on the server.
+            loadOptions:
+                tagCatalog.length >= FILE_TAG_CATALOG_LIMIT
+                    ? loadTagFilterOptions
+                    : undefined,
         },
         {
             key: 'trashed',

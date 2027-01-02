@@ -261,7 +261,7 @@ class FileChunkUploadService
             return $staleQuery->count();
         }
 
-        $staleUploads = $staleQuery->get();
+        $staleUploads = $staleQuery->lazyById();
 
         $cleanedCount = 0;
 

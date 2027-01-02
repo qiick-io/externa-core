@@ -17,6 +17,7 @@ use Illuminate\Support\Facades\DB;
  * On-demand scan of collection item values that reference a given file id.
  *
  * The prefilter runs in bounded pages until a reference index can replace the scan.
+ * Every result, cached or per viewer, holds at most MAX_VISIBLE_REFERENCES references.
  */
 class FileWhereUsedScannerService
 {
@@ -78,17 +79,14 @@ class FileWhereUsedScannerService
      */
     private function scan(int $fileId, ?Request $viewer = null): array
     {
+        // A subquery keeps every eligible field out of the bindings.
         $fieldIds = CollectionField::query()
             ->whereIn('type', [
                 FieldTypeEnum::Image->value,
                 FieldTypeEnum::Files->value,
                 FieldTypeEnum::Blocks->value,
             ])
-            ->pluck('id');
-
-        if ($fieldIds->isEmpty()) {
-            return [];
-        }
+            ->select('id');
 
         $needle = (string) $fileId;
         $driver = DB::connection()->getDriverName();
@@ -148,7 +146,7 @@ class FileWhereUsedScannerService
                 'field' => (string) $field->name,
             ];
 
-            if ($viewer !== null && count($refs) >= self::MAX_VISIBLE_REFERENCES) {
+            if (count($refs) >= self::MAX_VISIBLE_REFERENCES) {
                 break;
             }
         }

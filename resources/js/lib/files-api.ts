@@ -490,13 +490,30 @@ export async function syncFileTags(
     return (await response.json()) as AdminFileRow;
 }
 
+/** The server answers at most this many tags (FileTagController::MAX_TAGS). */
+export const FILE_TAG_CATALOG_LIMIT = 50;
+
 /**
- * Loads the global tag catalog for the file manager.
+ * Loads a capped page of the tag catalog: the first tags, the tags matching
+ * `search`, or the selected tags named by `ids`.
  *
- * @returns All known tags
+ * @param params - Optional name search and tag ids
+ * @returns At most {@link FILE_TAG_CATALOG_LIMIT} tags
  */
-export async function listFileTagsCatalog(): Promise<FileTag[]> {
-    const response = await fetch(fileTagsCatalogIndex.url(), {
+export async function listFileTagsCatalog(
+    params: { search?: string; ids?: number[] } = {},
+): Promise<FileTag[]> {
+    const query: Record<string, string | number[]> = {};
+
+    if (params.search) {
+        query.search = params.search;
+    }
+
+    if (params.ids && params.ids.length > 0) {
+        query.ids = params.ids;
+    }
+
+    const response = await fetch(fileTagsCatalogIndex.url({ query }), {
         headers: jsonRequestHeaders(),
         credentials: 'same-origin',
     });

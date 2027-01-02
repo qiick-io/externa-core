@@ -27,6 +27,9 @@ use Stringable;
  */
 class ManageFiles implements Approvable, ClassifiesToolActionsContract, Tool
 {
+    /** move_many moves at most this many files per call; a folder continues with next_after_id. */
+    public const int MAX_MOVE_PER_CALL = 100;
+
     use ChecksAiPermissionsTrait;
     use EnforcesAiFileAccessTrait;
     use LogsAiToolUseTrait;
@@ -53,7 +56,7 @@ class ManageFiles implements Approvable, ClassifiesToolActionsContract, Tool
      */
     public function description(): Stringable|string
     {
-        return 'File manager tool. Actions: list/search, create_folder (alias create), rename, move (one file), tag (replace tags: tags_json), move_many (bulk: file_ids_json OR source_parent_id into target_parent_id), delete, restore, force_delete, save_attachment. Prefer move_many when relocating multiple items. Never claim move is unavailable.';
+        return 'File manager tool. Actions: list/search, create_folder (alias create), rename, move (one file), tag (replace tags: tags_json), move_many (bulk, up to 100 per call: file_ids_json OR source_parent_id into target_parent_id; when has_more, call again with after_id = next_after_id), delete, restore, force_delete, save_attachment. Prefer move_many when relocating multiple items. Never claim move is unavailable.';
     }
 
     /**
@@ -98,7 +101,8 @@ class ManageFiles implements Approvable, ClassifiesToolActionsContract, Tool
             'tags_json' => $schema->string()->description('JSON array of tag names for tag, e.g. ["hero","draft"]'),
             'attachment_id' => $schema->string(),
             'parent_id' => $schema->integer()->description('Parent folder id for list/create_folder; 0 or omit = root'),
-            'source_parent_id' => $schema->integer()->description('For move_many without file_ids_json: move all direct children of this folder; 0 = root'),
+            'source_parent_id' => $schema->integer()->description('For move_many without file_ids_json: move the direct children of this folder, 100 per call; 0 = root'),
+            'after_id' => $schema->integer()->description('For move_many with source_parent_id: next_after_id from the previous call'),
             'target_parent_id' => $schema->integer()->description('Destination folder id for move/move_many; 0 or omit = root'),
             'name' => $schema->string(),
             'query' => $schema->string(),
@@ -333,6 +337,12 @@ class ManageFiles implements Approvable, ClassifiesToolActionsContract, Tool
             return $ids;
         }
 
+        if (is_array($ids) && count($ids) > self::MAX_MOVE_PER_CALL) {
+            return 'Error: file_ids_json accepts at most '.self::MAX_MOVE_PER_CALL.' ids. Use source_parent_id to move a whole folder.';
+        }
+
+        $nextAfterId = null;
+
         if ($ids === null) {
             if (! $request->filled('source_parent_id') && ! array_key_exists('source_parent_id', $request->all())) {
                 return 'Error: move_many requires file_ids_json or source_parent_id.';
@@ -358,7 +368,14 @@ class ManageFiles implements Approvable, ClassifiesToolActionsContract, Tool
                 $query->where('id', '!=', $targetParentId);
             }
 
-            $ids = $query->orderBy('id')->pluck('id')->all();
+            $afterId = $request->integer('after_id');
+            $ids = $query->when($afterId > 0, fn ($page) => $page->where('id', '>', $afterId))
+                ->orderBy('id')->limit(self::MAX_MOVE_PER_CALL + 1)->pluck('id')->all();
+
+            if (count($ids) > self::MAX_MOVE_PER_CALL) {
+                $ids = array_slice($ids, 0, self::MAX_MOVE_PER_CALL);
+                $nextAfterId = (int) end($ids);
+            }
         }
 
         $fileIds = collect($ids)
@@ -419,6 +436,8 @@ class ManageFiles implements Approvable, ClassifiesToolActionsContract, Tool
             'moved' => $moved,
             'skipped' => $skipped,
             'files' => $moved,
+            'has_more' => $nextAfterId !== null,
+            'next_after_id' => $nextAfterId,
             'url' => route('files.index', array_filter(['folder' => $targetParentId])),
         ], JSON_PRETTY_PRINT) ?: '{}';
     }

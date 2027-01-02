@@ -3019,6 +3019,7 @@
             "placeholder": "Type a tag and press Enter",
             "exactMatch": "Exact match — will reuse existing tag “{{name}}”",
             "existing": "Existing tags",
+            "existingCapped": "First {{shown}} tags. Type to search all tags",
             "create": "Create “{{name}}”",
             "remove": "Remove tag {{name}}"
         },

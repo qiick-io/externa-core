@@ -274,7 +274,7 @@ class ChatAttachmentUploadService
             return $staleQuery->count();
         }
 
-        $stale = $staleQuery->get();
+        $stale = $staleQuery->lazyById();
 
         $count = 0;
 

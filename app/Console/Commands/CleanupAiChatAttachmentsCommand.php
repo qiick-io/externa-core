@@ -14,6 +14,8 @@ use Illuminate\Console\Command;
  */
 class CleanupAiChatAttachmentsCommand extends Command
 {
+    private const int BATCH_SIZE = 500;
+
     /**
      * Delete expired attachment records and their storage files.
      */
@@ -27,7 +29,7 @@ class CleanupAiChatAttachmentsCommand extends Command
             return self::SUCCESS;
         }
 
-        $expired = $expiredQuery->get();
+        $expired = $expiredQuery->lazyById(self::BATCH_SIZE);
 
         $cleanedCount = 0;
 

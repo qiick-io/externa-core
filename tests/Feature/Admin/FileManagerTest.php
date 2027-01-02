@@ -4,6 +4,7 @@ use App\Enums\FieldTypeEnum;
 use App\Enums\FileTypeEnum;
 use App\Enums\PermissionEnum;
 use App\Enums\RoleEnum;
+use App\Http\Controllers\Admin\FileTagController;
 use App\Models\Collection;
 use App\Models\CollectionField;
 use App\Models\CollectionItem;
@@ -1154,6 +1155,30 @@ test('authorized users can list the shared file tags catalog', function () {
         ->assertOk()
         ->assertJsonFragment(['name' => 'alpha'])
         ->assertJsonFragment(['name' => 'beta']);
+});
+
+test('file tag catalog answers a capped page and finds later tags by search or id', function () {
+    $user = grantFilePermissions(User::factory()->create(), [
+        PermissionEnum::CanShowFiles->value,
+    ]);
+    $this->actingAs($user);
+
+    foreach (range(1, FileTagController::MAX_TAGS) as $index) {
+        Tag::findOrCreate(sprintf('tag-%03d', $index));
+    }
+    $late = Tag::findOrCreate('zz-late');
+
+    $this->getJson(route('files.tags.index'))
+        ->assertOk()
+        ->assertJsonCount(FileTagController::MAX_TAGS)
+        ->assertJsonMissing(['name' => 'zz-late']);
+    $this->getJson(route('files.tags.index', ['search' => 'late']))
+        ->assertOk()
+        ->assertJsonCount(1)
+        ->assertJsonPath('0.id', $late->id);
+    $this->getJson(route('files.tags.index', ['ids' => [$late->id]]))
+        ->assertOk()
+        ->assertJsonPath('0.name', 'zz-late');
 });
 
 test('file listing can resolve rows by ids without parent scope', function () {

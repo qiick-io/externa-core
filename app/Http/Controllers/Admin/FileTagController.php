@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Admin\Files\ListFileTagsRequest;
 use App\Http\Requests\Admin\Files\SyncFileTagsRequest;
 use App\Http\Resources\Admin\FileResource;
 use App\Models\File;
@@ -23,13 +24,24 @@ class FileTagController extends Controller
         protected FileFavoriteFlagService $fileFavoriteFlag,
     ) {}
 
+    /** The tag catalog answers at most this many tags; pickers search the server for more. */
+    public const int MAX_TAGS = 50;
+
     /**
-     * Return the global tag catalog used by the file picker and tag filter.
+     * Return a capped page of the tag catalog for the file picker and tag filter: the first tags,
+     * the tags matching `search`, or the selected tags named by `ids`.
      */
-    public function listTags(): JsonResponse
+    public function listTags(ListFileTagsRequest $request): JsonResponse
     {
+        $search = trim((string) $request->validated('search', ''));
+        /** @var list<int> $ids */
+        $ids = $request->validated('ids', []);
         $tags = Tag::query()
+            ->when($ids !== [], fn ($query) => $query->whereKey($ids))
+            ->when($search !== '', fn ($query) => $query->containing($search))
             ->ordered()
+            ->orderBy('id')
+            ->limit(self::MAX_TAGS)
             ->get()
             ->map(static fn (Tag $tag): array => [
                 'id' => $tag->id,
