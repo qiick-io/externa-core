@@ -8,6 +8,8 @@ import { Button } from '@/components/ui/button';
 import { Field, FieldError, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { examplePlaceholder } from '@/lib/example-placeholder';
+import type { LaravelPaginated } from '@/lib/pagination';
+import { normalizePaginated } from '@/lib/pagination';
 
 type OAuthClientRow = {
     id: string;
@@ -25,8 +27,8 @@ type BlockedHostRow = {
 };
 
 type Props = {
-    clients: OAuthClientRow[];
-    blockedHosts: BlockedHostRow[];
+    clients: LaravelPaginated<OAuthClientRow>;
+    blockedHosts: LaravelPaginated<BlockedHostRow>;
     isMcpOAuthEnabled: boolean;
     hasPassportKeys: boolean;
 };
@@ -36,12 +38,17 @@ type Props = {
  * (admin tab) and the legacy /settings/mcp-oauth-clients route.
  */
 export function McpOAuthClientsPanel({
-    clients,
-    blockedHosts,
+    clients: clientsProp,
+    blockedHosts: blockedHostsProp,
     isMcpOAuthEnabled,
     hasPassportKeys,
 }: Props) {
     const { t } = useTranslation();
+    const clientsPage = normalizePaginated(clientsProp);
+    const blockedHostsPage = normalizePaginated(blockedHostsProp);
+    // Bulk block acts on the unused clients of the current page (at most 100 per request).
+    const clients = clientsPage.data;
+    const blockedHosts = blockedHostsPage.data;
     const blockHostForm = useForm({ host: '' });
 
     const clientColumns: ColumnDef<OAuthClientRow>[] = [
@@ -204,6 +211,7 @@ export function McpOAuthClientsPanel({
                         right: ['actions'],
                     }}
                     data={clients}
+                    pagination={clientsPage}
                     getRowId={(client) => client.id}
                     emptyState={
                         <span className="text-muted-foreground">
@@ -256,6 +264,7 @@ export function McpOAuthClientsPanel({
                         right: ['actions'],
                     }}
                     data={blockedHosts}
+                    pagination={blockedHostsPage}
                     getRowId={(blockedHost) => String(blockedHost.id)}
                     emptyState={
                         <span className="text-muted-foreground">

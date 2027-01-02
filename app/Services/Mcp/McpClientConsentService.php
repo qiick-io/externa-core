@@ -14,6 +14,7 @@ use App\Services\Api\CollectionPermissionEnforcerService;
 use App\Services\Authorization\EffectivePermissionResolverService;
 use App\Services\Authorization\OrganisationScopeService;
 use Illuminate\Cache\DatabaseStore;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection as SupportCollection;
 use Illuminate\Support\Facades\Cache;
@@ -47,6 +48,9 @@ use Throwable;
  */
 final class McpClientConsentService
 {
+    /** The consent form lists at most this many roles; `rolesTotal` counts all of them. */
+    public const int MAX_ROLE_OPTIONS = 200;
+
     private const string EXPIRES_AT_SESSION_KEY = 'mcpConsentExpiresAt';
 
     public function __construct(
@@ -64,7 +68,7 @@ final class McpClientConsentService
     public function consentPageProps(Request $request, User $user, Client $client, array $requestedScopes, string $authToken): array
     {
         $offeredScopes = $this->offeredScopes(array_map(static fn (Scope $scope): string => $scope->id, $requestedScopes));
-        $grantableRoles = $this->grantableRoles($user);
+        $grantableRoles = $this->grantableRoleQuery($user)->limit(self::MAX_ROLE_OPTIONS)->get(['id', 'name']);
         $request->session()->put(self::EXPIRES_AT_SESSION_KEY, now()->addMinutes(config()->integer('session.lifetime'))->getTimestamp());
 
         return [
@@ -82,6 +86,9 @@ final class McpClientConsentService
                 'id' => (int) $role->id,
                 'name' => $role->name,
             ])->values()->all(),
+            'rolesTotal' => $grantableRoles->count() < self::MAX_ROLE_OPTIONS
+                ? $grantableRoles->count()
+                : $this->grantableRoleQuery($user)->count(),
             'collections' => $this->readableCollections($request)
                 ->map(static fn (Collection $collection): array => [
                     'slug' => (string) $collection->slug,
@@ -129,23 +136,33 @@ final class McpClientConsentService
     }
 
     /**
-     * The roles a grant from this user may act with. Roles held directly or through a group;
-     * a super-admin, who may issue a key with any role, may pick any role but super-admin.
-     *
-     * @return SupportCollection<int, Role>
+     * Whether a grant from this user may act with the role. Roles held directly or through a
+     * group; a super-admin, who may issue a key with any role, may pick any role but super-admin.
      */
-    public function grantableRoles(User $user): SupportCollection
+    public function isGrantableRole(User $user, int $roleId): bool
+    {
+        return $this->grantableRoleQuery($user)->whereKey($roleId)->exists();
+    }
+
+    /**
+     * The roles a grant from this user may act with, by name. Validation and canGrant() ask
+     * this query directly, never the capped option list.
+     *
+     * @return Builder<Role>
+     */
+    public function grantableRoleQuery(User $user): Builder
     {
         $roleQuery = Role::query()
             ->where('organisation_id', $this->organisations->organisation($user))
             ->whereNotIn('name', [RoleEnum::SuperAdmin->value, RoleEnum::Public->value])
-            ->orderBy('name');
+            ->orderBy('name')
+            ->orderBy('id');
 
         if (! $this->permissionResolver->isSuperAdmin($user)) {
             $roleQuery->whereIn('id', $this->permissionResolver->effectiveRoleIds($user));
         }
 
-        return $roleQuery->get(['id', 'name']);
+        return $roleQuery;
     }
 
     /**
@@ -161,6 +178,7 @@ final class McpClientConsentService
             return new SupportCollection;
         }
 
+        // Bounded: creation stops at CollectionSchemaLimitService::COLLECTIONS_PER_INSTALLATION collections.
         return Collection::query()
             ->where('organisation_id', $this->organisations->organisation($user))
             ->active()
@@ -183,7 +201,7 @@ final class McpClientConsentService
             return false;
         }
 
-        if ($this->grantableRoles($user)->isEmpty()) {
+        if (! $this->grantableRoleQuery($user)->exists()) {
             return false;
         }
 

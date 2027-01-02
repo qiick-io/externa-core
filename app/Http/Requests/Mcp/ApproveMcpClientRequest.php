@@ -6,7 +6,6 @@ namespace App\Http\Requests\Mcp;
 
 use App\Enums\ApiKeyScopeEnum;
 use App\Models\Collection;
-use App\Models\Role;
 use App\Models\User;
 use App\Services\Authorization\EffectivePermissionResolverService;
 use App\Services\Mcp\McpClientConsentService;
@@ -57,7 +56,11 @@ class ApproveMcpClientRequest extends FormRequest
             'role_id' => [
                 'required',
                 'integer',
-                Rule::in($consentService->grantableRoles($user)->map(static fn (Role $role): int => (int) $role->id)->all()),
+                static function (string $attribute, mixed $value, Closure $fail) use ($consentService, $user): void {
+                    if (! is_numeric($value) || ! $consentService->isGrantableRole($user, (int) $value)) {
+                        $fail('validation.in')->translate();
+                    }
+                },
             ],
             'scopes' => ['required', 'array', 'min:1'],
             'scopes.*' => [

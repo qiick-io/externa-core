@@ -7,6 +7,7 @@ namespace App\Services\Mcp;
 use App\Enums\ApiKeyScopeEnum;
 use App\Models\ApiKey;
 use App\Models\User;
+use Illuminate\Pagination\LengthAwarePaginator;
 
 /**
  * The remote MCP clients a user has authorized and not revoked (#802), as Settings → Connected
@@ -14,29 +15,33 @@ use App\Models\User;
  */
 final class ConnectedMcpClientService
 {
+    public const string PAGE_NAME = 'apps_page';
+
     /**
-     * @return list<array{id: int, name: string, redirectHosts: list<string>, scopes: list<string>, role: string|null, collectionSlugs: list<string>|null, authorizedAt: string|null, lastUsedAt: string|null}>
+     * A page of the account's active grants, newest first; relations load for this page only.
+     *
+     * @return LengthAwarePaginator<int, array{id: int, name: string, redirectHosts: list<string>, scopes: list<string>, role: string|null, collectionSlugs: list<string>|null, authorizedAt: string|null, lastUsedAt: string|null}>
      */
-    public function activeGrantsFor(User $user): array
+    public function activeGrantsFor(User $user, int $perPage): LengthAwarePaginator
     {
-        $grants = ApiKey::query()
+        return ApiKey::query()
             ->whereNotNull('oauth_client_id')
             ->where('owner_id', $user->id)
             ->whereNull('revoked_at')
             ->with(['role:id,name', 'oauthClient'])
             ->latest('id')
-            ->get();
-
-        return array_values($grants->map(fn (ApiKey $grant): array => [
-            'id' => (int) $grant->id,
-            'name' => $grant->name,
-            'redirectHosts' => $this->redirectHosts($grant),
-            'scopes' => array_map(static fn (ApiKeyScopeEnum $scope): string => $scope->value, $grant->grantedScopes()),
-            'role' => $grant->role?->name,
-            'collectionSlugs' => $grant->collection_slugs,
-            'authorizedAt' => $grant->created_at?->toIso8601String(),
-            'lastUsedAt' => $grant->last_used_at?->toIso8601String(),
-        ])->all());
+            ->paginate($perPage, pageName: self::PAGE_NAME)
+            ->withQueryString()
+            ->through(fn (ApiKey $grant): array => [
+                'id' => (int) $grant->id,
+                'name' => $grant->name,
+                'redirectHosts' => $this->redirectHosts($grant),
+                'scopes' => array_map(static fn (ApiKeyScopeEnum $scope): string => $scope->value, $grant->grantedScopes()),
+                'role' => $grant->role?->name,
+                'collectionSlugs' => $grant->collection_slugs,
+                'authorizedAt' => $grant->created_at?->toIso8601String(),
+                'lastUsedAt' => $grant->last_used_at?->toIso8601String(),
+            ]);
     }
 
     /**

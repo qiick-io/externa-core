@@ -3415,6 +3415,7 @@
             "roleLabel": "Ruolo",
             "rolePlaceholder": "Scegli un ruolo",
             "roleDescription": "Il client agisce con questo ruolo, e mai con più di quanto puoi fare tu.",
+            "rolesShown": "Sono mostrati {{shown}} di {{total}} ruoli.",
             "collectionsLegend": "Collezioni",
             "collectionsDescription": "Scegli tutte le collection, oppure seleziona quelle specifiche. Lasciarne nessuna selezionata non è consentito.",
             "approve": "Consenti",

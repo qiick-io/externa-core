@@ -40,6 +40,8 @@ type Props = {
     client: { id: string; name: string; redirectHost: string };
     scopes: OfferedScope[];
     roles: GrantableRole[];
+    /** All grantable roles; `roles` lists the first of them by name. */
+    rolesTotal: number;
     collections: ReadableCollection[];
     canGrant: boolean;
 };
@@ -77,6 +79,7 @@ export default function OAuthAuthorize({
     client,
     scopes,
     roles,
+    rolesTotal,
     collections,
     canGrant,
 }: Props) {
@@ -263,6 +266,12 @@ export default function OAuthAuthorize({
                                 />
                                 <FieldDescription id="oauth-role-hint">
                                     {t('oauth.authorize.roleDescription')}
+                                    {rolesTotal > roles.length
+                                        ? ` ${t('oauth.authorize.rolesShown', {
+                                              shown: roles.length,
+                                              total: rolesTotal,
+                                          })}`
+                                        : null}
                                 </FieldDescription>
                                 <FieldError id="oauth-role-error">
                                     {approval.errors.role_id}

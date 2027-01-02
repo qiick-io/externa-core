@@ -94,8 +94,20 @@ it('lists clients for an admin and blocks a client so its tokens are refused', f
         ->assertOk()
         ->assertInertia(fn ($page) => $page
             ->component('admin/mcp-oauth-clients/index')
-            ->has('clients', 1)
-            ->where('clients.0.id', $issued['client_id']));
+            ->has('clients.data', 1)
+            ->where('clients.data.0.id', $issued['client_id']));
+
+    // The authorized client is the oldest, so it sits alone on page two and keeps its grant state.
+    DB::table('oauth_clients')->where('id', $issued['client_id'])->update(['created_at' => now()->subYear()]);
+    Client::factory()->asPublic()->count(10)->create(['redirect_uris' => ['https://unused.example/callback']]);
+    $this->actingAs($admin)
+        ->get('/settings/mcp-oauth-clients?per_page=10&clients_page=2')
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->where('clients.total', 11)
+            ->has('clients.data', 1)
+            ->where('clients.data.0.id', $issued['client_id'])
+            ->where('clients.data.0.has_authorization', true));
 
     $this->actingAs($admin)
         ->post('/settings/mcp-oauth-clients/'.$issued['client_id'].'/block')

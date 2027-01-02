@@ -10,6 +10,7 @@ use App\Actions\Mcp\UnblockMcpOAuthRedirectHostAction;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\BlockMcpOAuthRedirectHostRequest;
 use App\Http\Requests\Admin\BulkBlockMcpOAuthClientsRequest;
+use App\Http\Requests\Concerns\ValidatesListPerPageTrait;
 use App\Models\OAuthBlockedRedirectHost;
 use App\Models\User;
 use App\Services\Mcp\McpOAuthClientAdminService;
@@ -25,14 +26,17 @@ use Laravel\Passport\Client;
  */
 class McpOAuthClientController extends Controller
 {
+    use ValidatesListPerPageTrait;
+
     public function index(
+        Request $request,
         McpOAuthServerService $oauthServer,
         McpOAuthClientAdminService $adminService,
     ): Response {
         // The administration page stays reachable so integrations can be reviewed while OAuth is off.
         return Inertia::render('admin/mcp-oauth-clients/index', [
-            'clients' => $adminService->clients(),
-            'blockedHosts' => $adminService->blockedHosts(),
+            'clients' => $adminService->clients($this->validatedListPerPage($request)),
+            'blockedHosts' => $adminService->blockedHosts($this->validatedListPerPage($request)),
             'hasPassportKeys' => $oauthServer->hasPassportKeys(),
             'isMcpOAuthEnabled' => $oauthServer->isEnabled(),
         ]);
