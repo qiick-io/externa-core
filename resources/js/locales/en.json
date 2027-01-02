@@ -2691,7 +2691,9 @@
         },
         "dashboard": "Back to dashboard",
         "signIn": "Sign in",
-        "requestId": "Request ID: {{id}}"
+        "requestId": "Request ID: {{id}}",
+        "tryAgain": "Try again",
+        "unexpectedResponse": "The server sent an unexpected response. Reload the page to try again."
     },
     "filterBar": {
         "activeCount_one": "{{count}} active filter",

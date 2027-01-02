@@ -17,6 +17,9 @@ use Throwable;
  * 403, 500 and 503 render `errors/error-page`. 404s stay with {@see RenderNotFoundResponse}
  * (smart redirects for missing collections). JSON, API and GraphQL keep Laravel's machine responses;
  * a 500 with debug mode on keeps the framework debug page.
+ *
+ * An Inertia request gets the page for every other error status too, because Inertia shows any
+ * response that is not an Inertia page in a modal filled with the raw HTML.
  */
 final class ErrorPageResponse
 {
@@ -24,6 +27,12 @@ final class ErrorPageResponse
      * @var list<int>
      */
     private const array STATUSES = [403, 500, 503];
+
+    /** Statuses the page has copy for. Another status keeps its HTTP code and shows the nearest copy. */
+    private const array COPY_STATUSES = [403, 404, 500, 503];
+
+    /** Headers of a 429 or 503 that tell the client when to come back. */
+    private const array KEPT_HEADERS = ['Retry-After', 'X-RateLimit-Limit', 'X-RateLimit-Remaining', 'X-RateLimit-Reset'];
 
     /**
      * The response to send instead of `$response`, which the exception handler already rendered.
@@ -36,11 +45,14 @@ final class ErrorPageResponse
     {
         $status = $response->getStatusCode();
 
-        if (self::isMachineRequest($request)) {
+        $isInertia = $request->headers->has('X-Inertia');
+
+        if (self::isMachineRequest($request) || $response->isRedirection() || $response->headers->has('X-Inertia')) {
             return $response;
         }
 
-        if (! in_array($status, [419, ...self::STATUSES], true) || ($status === 500 && app()->hasDebugModeEnabled())) {
+        $isPageStatus = in_array($status, [419, ...self::STATUSES], true) || ($isInertia && $status >= 400);
+        if (! $isPageStatus || ($status === 500 && app()->hasDebugModeEnabled())) {
             return $response;
         }
 
@@ -53,8 +65,51 @@ final class ErrorPageResponse
 
             return self::errorPage($response, $request, $status);
         } catch (Throwable) {
+            return $isInertia ? self::withoutSharedProps($response, $request, $status) : $response;
+        }
+    }
+
+    /**
+     * Last resort for an Inertia request when the page above failed, typically on the database its
+     * shared props read: the guest-layout page with no props that need the session user or database.
+     */
+    private static function withoutSharedProps(Response $response, Request $request, int $status): Response
+    {
+        try {
+            Inertia::flushShared();
+
+            return self::keepHeaders($response, Inertia::render('errors/error-page', [
+                'status' => self::copyStatus($status),
+                'isSignedIn' => false,
+                'locale' => app()->getLocale(),
+                'name' => config('app.name'),
+            ])->toResponse($request)->setStatusCode($status));
+        } catch (Throwable) {
             return $response;
         }
+    }
+
+    /** The status whose copy the page shows: the nearest of the four it has. */
+    private static function copyStatus(int $status): int
+    {
+        return match (true) {
+            in_array($status, self::COPY_STATUSES, true) => $status,
+            $status === Response::HTTP_TOO_MANY_REQUESTS => 503,
+            $status === Response::HTTP_UNAUTHORIZED => 403,
+            $status >= 500 => 500,
+            default => 404,
+        };
+    }
+
+    private static function keepHeaders(Response $response, Response $page): Response
+    {
+        foreach (self::KEPT_HEADERS as $header) {
+            if ($response->headers->has($header)) {
+                $page->headers->set($header, $response->headers->get($header));
+            }
+        }
+
+        return $page;
     }
 
     /** API, GraphQL, MCP and OAuth clients read JSON errors, also when they send no Accept header. */
@@ -66,7 +121,7 @@ final class ErrorPageResponse
     private static function errorPage(Response $response, Request $request, int $status): Response
     {
         $props = [
-            'status' => $status,
+            'status' => self::copyStatus($status),
             'isSignedIn' => $request->hasSession() && $request->user() !== null,
         ];
 
@@ -86,11 +141,7 @@ final class ErrorPageResponse
             $page->headers->set('Content-Type', 'text/html; charset=UTF-8');
         }
 
-        if ($response->headers->has('Retry-After')) {
-            $page->headers->set('Retry-After', $response->headers->get('Retry-After'));
-        }
-
-        return $page;
+        return self::keepHeaders($response, $page);
     }
 
     /**

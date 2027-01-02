@@ -2722,7 +2722,9 @@
         },
         "dashboard": "Torna alla dashboard",
         "signIn": "Accedi",
-        "requestId": "ID richiesta: {{id}}"
+        "requestId": "ID richiesta: {{id}}",
+        "tryAgain": "Riprova",
+        "unexpectedResponse": "Il server ha inviato una risposta inattesa. Ricarica la pagina per riprovare."
     },
     "filterBar": {
         "activeCount_one": "{{count}} filtro attivo",
