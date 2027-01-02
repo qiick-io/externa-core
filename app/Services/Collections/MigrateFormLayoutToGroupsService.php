@@ -13,6 +13,8 @@ use Illuminate\Support\Str;
  */
 class MigrateFormLayoutToGroupsService
 {
+    private const int BATCH_SIZE = 100;
+
     public function __construct(
         private CollectionFormLayoutNormalizerService $layoutNormalizer,
         private CollectionFieldGroupService $groupService,
@@ -29,8 +31,7 @@ class MigrateFormLayoutToGroupsService
 
         $collections = Collection::query()
             ->whereNotNull('form_layout')
-            ->orderBy('id')
-            ->get();
+            ->lazyById(self::BATCH_SIZE);
 
         foreach ($collections as $collection) {
             $result = $this->migrateCollection($collection, $dryRun);

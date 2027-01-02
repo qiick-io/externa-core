@@ -15,6 +15,8 @@ use Symfony\Component\Console\Formatter\OutputFormatter;
 /** Lets a deployment operator review ambiguous owners and explicitly identify shared integrations. */
 final class ReviewLegacyApiKeysCommand extends Command
 {
+    private const int BATCH_SIZE = 500;
+
     protected $signature = 'externa:review-legacy-api-keys
         {--dry-run : List candidates without changing keys or completing the review}
         {--shared=* : UUID of a key verified to belong to a shared integration, repeat for each key}
@@ -31,16 +33,19 @@ final class ReviewLegacyApiKeysCommand extends Command
             return $this->option('shared') === [] ? self::SUCCESS : self::FAILURE;
         }
 
-        $keys = ApiKey::query()->legacyReviewCandidates()->whereNull('revoked_at')
+        // One table per id batch keeps memory flat when many keys await review.
+        ApiKey::query()->legacyReviewCandidates()->whereNull('revoked_at')
             ->where(fn ($query) => $query->whereNull('expires_at')->orWhere('expires_at', '>', now()))
-            ->orderBy('id')->get()->filter(fn (ApiKey $key): bool => $key->isLegacyReviewCandidate());
-        $this->table(['Key UUID', 'Name', 'Organisation UUID', 'Public prefix', 'Recorded owner ID', 'Creator ID', 'Created', 'Last used'], $keys->map(
-            static fn (ApiKey $key): array => [
-                $key->uuid, OutputFormatter::escape(preg_replace('/[[:cntrl:]]/u', ' ', $key->name) ?? ''), $key->organisation_id,
-                $key->key_prefix, $key->owner_id, $key->created_by,
-                $key->created_at, $key->last_used_at,
-            ],
-        )->all());
+            ->chunkById(self::BATCH_SIZE, function ($keys): void {
+                $this->table(['Key UUID', 'Name', 'Organisation UUID', 'Public prefix', 'Recorded owner ID', 'Creator ID', 'Created', 'Last used'], $keys
+                    ->filter(fn (ApiKey $key): bool => $key->isLegacyReviewCandidate())->map(
+                        static fn (ApiKey $key): array => [
+                            $key->uuid, OutputFormatter::escape(preg_replace('/[[:cntrl:]]/u', ' ', $key->name) ?? ''), $key->organisation_id,
+                            $key->key_prefix, $key->owner_id, $key->created_by,
+                            $key->created_at, $key->last_used_at,
+                        ],
+                    )->all());
+            });
         $this->warn('These rows still use the legacy secret recorded at upgrade and have a human owner. Confirm shared use from integration records or a backup.');
         $this->warn('Converted keys use service-principal ownership and cannot authenticate to MCP. After confirmation, recovery revokes all remaining personal keys.');
 

@@ -24,6 +24,8 @@ final readonly class ReplaceApiKeyServicePrincipalAction
 {
     public const string PROVENANCE = 'externa-1.6-ownerless-keys';
 
+    public const int MAX_REPLACED_KEYS = 200;
+
     public function __construct(
         private PrincipalDirectoryContract $principals,
         private TeamContextContract $teams,
@@ -66,7 +68,11 @@ final readonly class ReplaceApiKeyServicePrincipalAction
                 $rootUser = User::query()->where('is_active', true)->whereNotNull('email_verified_at')->useWritePdo()->lock($lock)->findOrFail($newRoot->user_id);
                 $this->assertReplacementAuthority($previousUser, $rootUser, $priorRoot, $newRoot);
 
-                $keys = ApiKey::query()->where('owner_principal_id', $service->id)->orderBy('id')->useWritePdo()->lock($lock)->with('role')->get();
+                // The preview digest covers every key and its ceiling in one locked snapshot, so the
+                // replacement handles at most MAX_REPLACED_KEYS; a larger service must revoke keys first.
+                $keys = ApiKey::query()->where('owner_principal_id', $service->id)->orderBy('id')->useWritePdo()->lock($lock)
+                    ->with('role')->limit(self::MAX_REPLACED_KEYS + 1)->get();
+                abort_if($keys->count() > self::MAX_REPLACED_KEYS, 409, __('A service principal with more than :limit API keys cannot be replaced. Revoke unused keys first.', ['limit' => self::MAX_REPLACED_KEYS]));
                 abort_if($keys->isEmpty() || $keys->contains(fn (ApiKey $key): bool => $key->organisation_id !== $organisation
                     || $key->ceiling_principal_id === null || $key->isOAuthGrant()), 409, 'The service principal has an unsupported credential binding.');
 

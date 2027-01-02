@@ -13,6 +13,8 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import AppLayout from '@/layouts/app-layout';
 import SettingsLayout from '@/layouts/settings/layout';
+import type { LaravelPaginated } from '@/lib/pagination';
+import { normalizePaginated } from '@/lib/pagination';
 import {
     destroy,
     destroyOthers,
@@ -32,20 +34,24 @@ type BrowserSession = {
 };
 
 /**
- * Settings → Sessions: every browser signed in to this account, with sign-out per
- * browser and for all other browsers.
+ * Settings → Sessions: the browsers signed in to this account, a page at a time,
+ * with sign-out per browser and for all other browsers.
  */
-export default function Sessions({ sessions }: { sessions: BrowserSession[] }) {
+export default function Sessions({
+    sessions: sessionsProp,
+    hasOtherSessions,
+}: {
+    sessions: LaravelPaginated<BrowserSession>;
+    hasOtherSessions: boolean;
+}) {
+    const paginatedSessions = normalizePaginated(sessionsProp);
+    const sessions = paginatedSessions.data;
     const { t, i18n } = useTranslation();
     const title = t('settingsNavigation.items.sessions');
     const [sessionToRevoke, setSessionToRevoke] =
         useState<BrowserSession | null>(null);
     const [isRevokingOthers, setIsRevokingOthers] = useState(false);
     const [isConfirming, setIsConfirming] = useState(false);
-
-    const hasOtherSessions = sessions.some(
-        (session) => !session.isCurrentDevice,
-    );
 
     const relativeTime = useMemo(
         () => new Intl.RelativeTimeFormat(i18n.language, { numeric: 'auto' }),
@@ -182,6 +188,7 @@ export default function Sessions({ sessions }: { sessions: BrowserSession[] }) {
                         <DataTable
                             columns={columns}
                             data={sessions}
+                            pagination={paginatedSessions}
                             getRowId={(session) => session.publicId}
                             columnPinning={{
                                 left: ['name'],

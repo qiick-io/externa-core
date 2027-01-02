@@ -52,6 +52,8 @@ final readonly class LegacyApiKeyCollectionGrantsService
 
         $canEdit = $this->permissions->hasPermission($owner, PermissionEnum::CanEditCollections->value);
 
+        // Bounded: the unique (role_id, collection_id, action) index allows one grant per collection and
+        // action, and collection creation stops at CollectionSchemaLimitService::COLLECTIONS_PER_INSTALLATION.
         return CollectionPermission::query()->where('role_id', $key->role_id)->where('allowed', true)
             ->with('collection')->orderBy('id')->get()->filter(function (CollectionPermission $permission) use ($key, $organisation, $canEdit): bool {
                 $collection = $permission->collection;

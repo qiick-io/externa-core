@@ -142,8 +142,8 @@ final class ApiKeyUpgradeReportService
                 if ($lost['listing'] !== [] || $lost['detail'] !== []) {
                     yield new ApiKeyFilterImpactData(
                         $key->uuid, $collection->slug, $keyFilter, $ownerFilter,
-                        array_map(count(...), $lost['listing']), $lost['listing'],
-                        count(array_unique(array_merge(...array_values($lost['detail'])))), $lost['detail'],
+                        $lost['listing_counts'], $lost['listing'],
+                        $lost['detail_total'], $lost['detail'],
                     );
                 }
             }

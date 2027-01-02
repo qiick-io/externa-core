@@ -136,6 +136,7 @@ class CollectionFieldGroupService
             ]);
         }
 
+        // Bounded: CollectionSchemaLimitService::FIELDS_PER_COLLECTION fields per collection.
         $parent = CollectionField::query()
             ->where('collection_id', $collection->id)
             ->where('name', $groupName)
@@ -177,6 +178,7 @@ class CollectionFieldGroupService
      */
     public function ungroupChildren(Collection $collection, string $parentName): void
     {
+        // Bounded: CollectionSchemaLimitService::FIELDS_PER_COLLECTION fields per collection.
         $fields = CollectionField::query()
             ->where('collection_id', $collection->id)
             ->get();
@@ -201,6 +203,7 @@ class CollectionFieldGroupService
             return;
         }
 
+        // Bounded: CollectionSchemaLimitService::FIELDS_PER_COLLECTION fields per collection.
         $fields = CollectionField::query()
             ->where('collection_id', $collection->id)
             ->get();
@@ -232,6 +235,7 @@ class CollectionFieldGroupService
 
         // Validate first so a bad nest cannot partially ungroup siblings.
         DB::transaction(function () use ($collection, $groupsById): void {
+            // Bounded: CollectionSchemaLimitService::FIELDS_PER_COLLECTION fields per collection.
             $fields = CollectionField::query()
                 ->where('collection_id', $collection->id)
                 ->whereIn('id', array_map('intval', array_keys($groupsById)))
@@ -294,6 +298,7 @@ class CollectionFieldGroupService
     {
         $count = 0;
 
+        // Bounded: CollectionSchemaLimitService::FIELDS_PER_COLLECTION fields per collection.
         foreach (
             CollectionField::query()
                 ->where('collection_id', $collection->id)
@@ -309,6 +314,7 @@ class CollectionFieldGroupService
 
     private function uniqueFieldName(Collection $collection, string $base): string
     {
+        // Bounded: CollectionSchemaLimitService::FIELDS_PER_COLLECTION fields per collection.
         $used = CollectionField::query()
             ->where('collection_id', $collection->id)
             ->pluck('name')
@@ -333,6 +339,7 @@ class CollectionFieldGroupService
             return false;
         }
 
+        // Bounded: CollectionSchemaLimitService::FIELDS_PER_COLLECTION fields per collection.
         $byName = CollectionField::query()
             ->where('collection_id', $collection->id)
             ->get()

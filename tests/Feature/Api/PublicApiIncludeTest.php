@@ -18,6 +18,7 @@ use App\Models\Role;
 use App\Models\User;
 use App\Services\Api\FilePermissionGuardService;
 use App\Services\Api\PublicApiResponseCacheService;
+use App\Services\Api\RelationIncludeHydratorService;
 use App\Services\Authorization\EffectivePermissionResolverService;
 use App\Services\Authorization\ExternaResourceRegistryService;
 use App\Services\Collections\CollectionItemDataNormalizerService;
@@ -475,4 +476,30 @@ it('caps user e-mails at the owner of an owned API key', function (): void {
     $this->withToken($bundle['plain'])->getJson($url)
         ->assertOk()
         ->assertJsonPath('data.user_created.email', 'grace@example.com');
+});
+
+it('expands at most the capped number of entries per multi-relation value', function (): void {
+    $tags = Collection::query()->create(['name' => 'Tags', 'slug' => 'capped-tags', 'is_singleton' => false, 'sort_order' => 1]);
+    $posts = Collection::query()->create(['name' => 'Posts', 'slug' => 'capped-posts', 'is_singleton' => false, 'sort_order' => 1]);
+    CollectionField::factory()->create([
+        'collection_id' => $posts->id,
+        'name' => 'categories',
+        'type' => FieldTypeEnum::ManyToMany,
+        'settings' => ['related_collection_id' => $tags->id],
+    ]);
+    $limit = RelationIncludeHydratorService::MAX_EXPANDED_PER_FIELD;
+    $tagIds = collect(range(1, $limit + 1))->map(fn (): int => $tags->items()->create([])->id)->all();
+    $post = $posts->items()->create([]);
+    syncIncludeItem($post, $posts->fresh(['fields']), [
+        'categories' => array_map(fn (int $id): array => ['related_item_id' => $id], $tagIds),
+    ]);
+    grantPublicActions($posts, [CollectionPermissionActionEnum::Read]);
+    grantPublicActions($tags, [CollectionPermissionActionEnum::Read]);
+
+    $response = $this->getJson("/api/v1/collections/capped-posts/items/{$post->id}?include=categories")->assertOk();
+
+    expect($response->json('data.data.categories'))->toHaveCount($limit + 1)
+        ->and($response->json('data.data.categories.'.($limit - 1).'.item.id'))->toBe($tagIds[$limit - 1])
+        ->and($response->json('data.data.categories.'.$limit.'.related_item_id'))->toBe($tagIds[$limit])
+        ->and($response->json('data.data.categories.'.$limit))->not->toHaveKey('item');
 });

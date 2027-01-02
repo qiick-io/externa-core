@@ -17,6 +17,8 @@ use Spatie\Permission\PermissionRegistrar;
 /** Reclassifies existing groups and archives competing assignments under the upgrade writer fence. */
 final readonly class BackfillAccessGroupsAction
 {
+    private const int MEMBER_COPY_BATCH_SIZE = 500;
+
     public function __construct(private AccessGroupUpgradePlanService $plans) {}
 
     /**
@@ -75,11 +77,13 @@ final readonly class BackfillAccessGroupsAction
 
         $protectedGroupId = DB::table('user_groups')->insertGetId($attributes);
 
-        $members = DB::table('user_group_user')->where('user_group_id', $groupId)->orderBy('user_id');
-
-        foreach ($members->get() as $member) {
-            DB::table('user_group_user')->insert([...((array) $member), 'user_group_id' => $protectedGroupId]);
-        }
+        // user_id is unique within one group, so it is a stable keyset cursor for the copy.
+        DB::table('user_group_user')->where('user_group_id', $groupId)
+            ->chunkById(self::MEMBER_COPY_BATCH_SIZE, function ($members) use ($protectedGroupId): void {
+                DB::table('user_group_user')->insert($members->map(
+                    fn (object $member): array => [...((array) $member), 'user_group_id' => $protectedGroupId],
+                )->all());
+            }, 'user_id');
 
         $movedRoles->update(['user_group_id' => $protectedGroupId]);
 

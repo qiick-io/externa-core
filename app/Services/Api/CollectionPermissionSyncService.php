@@ -26,6 +26,7 @@ class CollectionPermissionSyncService
      */
     public function sync(Role $role, array $matrix): void
     {
+        // Bounded: collection creation stops at CollectionSchemaLimitService::COLLECTIONS_PER_INSTALLATION.
         $validCollectionIds = Collection::query()->where('organisation_id', $role->organisation_id)->pluck('id')->map(fn ($id) => (int) $id)->all();
         $validActions = CollectionPermissionActionEnum::values();
 
@@ -85,6 +86,8 @@ class CollectionPermissionSyncService
      */
     public function matrixForRole(Role $role): array
     {
+        // Bounded: one row per collection (CollectionSchemaLimitService::COLLECTIONS_PER_INSTALLATION)
+        // and at most one grant per collection and action, enforced by the unique grant index.
         $collections = Collection::query()->where('organisation_id', $role->organisation_id)
             ->orderBy('sort_order')->orderBy('name')->get(['id', 'name', 'slug']);
         $grants = CollectionPermission::query()
@@ -128,6 +131,8 @@ class CollectionPermissionSyncService
      */
     public function collectionsPayload(?string $organisation): array
     {
+        // Bounded: the role matrix lists every collection once with its field names. Creation stops at
+        // CollectionSchemaLimitService::COLLECTIONS_PER_INSTALLATION collections and FIELDS_PER_COLLECTION fields.
         return Collection::query()
             ->where('organisation_id', $organisation)
             ->with(['fields' => fn ($q) => $q->ordered()->select(['id', 'collection_id', 'name', 'type'])])

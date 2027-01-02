@@ -21,6 +21,8 @@ use RuntimeException;
  */
 final class ApiKeyOwnerLifecycleService
 {
+    private const int BATCH_SIZE = 500;
+
     public function __construct(private readonly PrincipalDirectoryContract $principals) {}
 
     /**
@@ -38,56 +40,57 @@ final class ApiKeyOwnerLifecycleService
         bool $shouldOnlyRevokeOAuthGrants = false,
     ): int {
         return (int) DB::transaction(function () use ($owner, $reason, $actor, $shouldDeactivatePrincipal, $shouldRequireAudit, $shouldOnlyRevokeOAuthGrants): int {
-            $keys = ApiKey::query()
+            $skippedLegacyKeys = 0;
+
+            // Lock and revoke in ascending id pages; every lock is held until the transaction commits.
+            ApiKey::query()
                 ->where('owner_id', $owner->id)
                 ->whereNull('revoked_at')
                 ->when($shouldOnlyRevokeOAuthGrants, fn ($query) => $query->whereNotNull('oauth_client_id'))
                 ->lockForUpdate()
-                ->get();
+                ->chunkById(self::BATCH_SIZE, function ($keys) use ($owner, $reason, $actor, $shouldRequireAudit, &$skippedLegacyKeys): void {
+                    foreach ($keys as $key) {
+                        if ($shouldRequireAudit && $key->isLegacyReviewCandidate() && ! $key->isExpired()) {
+                            $skippedLegacyKeys++;
 
-            $skippedLegacyKeys = 0;
+                            continue;
+                        }
 
-            foreach ($keys as $key) {
-                if ($shouldRequireAudit && $key->isLegacyReviewCandidate() && ! $key->isExpired()) {
-                    $skippedLegacyKeys++;
+                        if (! $key->forceFill(['revoked_at' => now(), 'revoked_by' => $actor?->id])->save()) {
+                            throw new RuntimeException('Unable to revoke a credential owned by the account.');
+                        }
 
-                    continue;
-                }
+                        // An OAuth grant (#802) also holds Passport tokens: withdraw them with it.
+                        if ($key->isOAuthGrant()) {
+                            app(McpClientCredentialsService::class)->revokeIssuedCredentials((string) $key->oauth_client_id, $owner->id);
+                        }
 
-                if (! $key->forceFill(['revoked_at' => now(), 'revoked_by' => $actor?->id])->save()) {
-                    throw new RuntimeException('Unable to revoke a credential owned by the account.');
-                }
+                        $audit = activity('api');
+                        if ($shouldRequireAudit) {
+                            $audit->enableLogging();
+                        }
 
-                // An OAuth grant (#802) also holds Passport tokens: withdraw them with it.
-                if ($key->isOAuthGrant()) {
-                    app(McpClientCredentialsService::class)->revokeIssuedCredentials((string) $key->oauth_client_id, $owner->id);
-                }
+                        if ($actor === null) {
+                            $audit->causedByAnonymous();
+                        } else {
+                            $audit->causedBy($actor);
+                        }
 
-                $audit = activity('api');
-                if ($shouldRequireAudit) {
-                    $audit->enableLogging();
-                }
+                        $entry = $audit
+                            ->performedOn($key)
+                            ->withProperties([
+                                'api_key_id' => $key->uuid,
+                                'reason' => $reason,
+                                'owner_id' => $owner->id,
+                            ])
+                            ->event('api_key_revoked')
+                            ->log('API key revoked because owner '.$reason);
 
-                if ($actor === null) {
-                    $audit->causedByAnonymous();
-                } else {
-                    $audit->causedBy($actor);
-                }
-
-                $entry = $audit
-                    ->performedOn($key)
-                    ->withProperties([
-                        'api_key_id' => $key->uuid,
-                        'reason' => $reason,
-                        'owner_id' => $owner->id,
-                    ])
-                    ->event('api_key_revoked')
-                    ->log('API key revoked because owner '.$reason);
-
-                if ($shouldRequireAudit && (! $entry instanceof Model || ! $entry->exists)) {
-                    throw new RuntimeException('The activity log did not record the credential revocation.');
-                }
-            }
+                        if ($shouldRequireAudit && (! $entry instanceof Model || ! $entry->exists)) {
+                            throw new RuntimeException('The activity log did not record the credential revocation.');
+                        }
+                    }
+                });
 
             if ($skippedLegacyKeys > 0) {
                 DB::afterCommit(static fn () => Log::warning('Account recovery kept legacy API keys pending the ownership review.', [
@@ -97,7 +100,7 @@ final class ApiKeyOwnerLifecycleService
             }
 
             if ($shouldDeactivatePrincipal && Schema::hasTable('principals')) {
-                Principal::query()->where('type', 'user')->where('user_id', $owner->id)->whereNull('deactivated_at')->get()
+                Principal::query()->where('type', 'user')->where('user_id', $owner->id)->whereNull('deactivated_at')->lazyById(self::BATCH_SIZE)
                     ->each(fn (Principal $principal) => $this->principals->deactivate($principal, DeactivationReasonEnum::Offboarded));
             }
 

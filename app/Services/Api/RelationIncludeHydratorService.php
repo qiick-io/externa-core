@@ -12,6 +12,7 @@ use App\Models\CollectionItem;
 use App\Services\Authorization\CollectionReadPerimeterService;
 use App\Services\Collections\CollectionItemDataAccessorService;
 use App\Services\Collections\CollectionLocaleResolverService;
+use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection as SupportCollection;
 
@@ -28,6 +29,16 @@ class RelationIncludeHydratorService
     private const ATTEMPTED_ATTR = 'api.relation_include_attempted';
 
     public const SERIALIZED_CACHE_ATTR = 'api.relation_include_serialized';
+
+    /**
+     * Each multi-relation value expands at most this many entries. Later entries keep the
+     * unexpanded link shape that hidden or missing items already use, so a densely linked
+     * page cannot multiply into an unbounded nested response.
+     */
+    public const MAX_EXPANDED_PER_FIELD = 100;
+
+    /** Related ids bound per query when loading included items. */
+    private const LOOKUP_BATCH_SIZE = 500;
 
     public function __construct(
         private CollectionItemDataAccessorService $itemDataAccessor,
@@ -205,7 +216,7 @@ class RelationIncludeHydratorService
             $raw = $data[$name] ?? null;
 
             if ($type === FieldTypeEnum::M2a) {
-                foreach ($this->m2aEntries($raw) as $entry) {
+                foreach (array_slice($this->m2aEntries($raw), 0, self::MAX_EXPANDED_PER_FIELD) as $entry) {
                     $idsByCollection[$entry['related_collection_id']][$entry['related_item_id']] = true;
                 }
 
@@ -217,7 +228,7 @@ class RelationIncludeHydratorService
                 continue;
             }
 
-            foreach ($this->extractItemIds($raw, $type) as $itemId) {
+            foreach (array_slice($this->extractItemIds($raw, $type), 0, self::MAX_EXPANDED_PER_FIELD) as $itemId) {
                 $idsByCollection[$relatedCollectionId][$itemId] = true;
             }
         }
@@ -249,25 +260,10 @@ class RelationIncludeHydratorService
         $collections = $missingByCollection === [] ? [] : Collection::query()->whereKey(array_keys($missingByCollection))->get();
         $locale = $this->resolveLocale($request);
         foreach ($collections as $relatedCollection) {
-            $query = CollectionItem::query()
-                ->whereIn('id', array_keys($missingByCollection[$relatedCollection->id]))
-                ->with($this->userRelationColumns->eagerLoads('userCreated', 'userUpdated'))
-                ->with([
-                    'collection' => fn ($q) => $q->with(['fields' => fn ($fq) => $fq->ordered()]),
-                ]);
-            if (! $this->readPerimeter->isEnabled()) {
-                $query->with('fieldValues');
-            }
-
-            $this->permissionEnforcer->constrainReadableItems($request, $relatedCollection, $query, $locale);
-            $relatedItems = $query->get();
-
-            if ($this->readPerimeter->isEnabled()) {
-                $this->readPerimeter->loadFields($relatedItems, $relatedCollection, $locale);
-            }
-
-            foreach ($relatedItems as $item) {
-                $itemsById[$item->id] = $item;
+            foreach (array_chunk(array_keys($missingByCollection[$relatedCollection->id]), self::LOOKUP_BATCH_SIZE) as $ids) {
+                foreach ($this->loadReadableItems($relatedCollection, $ids, $request, $locale) as $item) {
+                    $itemsById[$item->id] = $item;
+                }
             }
         }
 
@@ -276,6 +272,32 @@ class RelationIncludeHydratorService
         $request->attributes->set(self::ATTEMPTED_ATTR, $attempted);
 
         return $result;
+    }
+
+    /**
+     * @param  list<int>  $ids
+     * @return EloquentCollection<int, CollectionItem>
+     */
+    private function loadReadableItems(Collection $relatedCollection, array $ids, Request $request, string $locale): EloquentCollection
+    {
+        $query = CollectionItem::query()
+            ->whereIn('id', $ids)
+            ->with($this->userRelationColumns->eagerLoads('userCreated', 'userUpdated'))
+            ->with([
+                'collection' => fn ($q) => $q->with(['fields' => fn ($fq) => $fq->ordered()]),
+            ]);
+        if (! $this->readPerimeter->isEnabled()) {
+            $query->with('fieldValues');
+        }
+
+        $this->permissionEnforcer->constrainReadableItems($request, $relatedCollection, $query, $locale);
+        $relatedItems = $query->get();
+
+        if ($this->readPerimeter->isEnabled()) {
+            $this->readPerimeter->loadFields($relatedItems, $relatedCollection, $locale);
+        }
+
+        return $relatedItems;
     }
 
     /**
@@ -301,8 +323,8 @@ class RelationIncludeHydratorService
             }
 
             $out = [];
-            foreach ($this->m2aEntries($raw) as $entry) {
-                $item = $itemsById->get($entry['related_item_id']);
+            foreach ($this->m2aEntries($raw) as $index => $entry) {
+                $item = $index < self::MAX_EXPANDED_PER_FIELD ? $itemsById->get($entry['related_item_id']) : null;
                 if (! $item instanceof CollectionItem || $item->collection_id !== $entry['related_collection_id']) {
                     $out[] = [
                         'related_collection_id' => $entry['related_collection_id'],
@@ -338,13 +360,18 @@ class RelationIncludeHydratorService
             }
 
             $out = [];
+            $expandedIds = [];
             foreach ($raw as $entry) {
                 $link = $this->normalizeM2mEntry($entry);
                 if ($link === null) {
                     continue;
                 }
 
-                $item = $itemsById->get($link['related_item_id']);
+                // Match collectRelatedIds(): the first MAX_EXPANDED_PER_FIELD distinct ids expand.
+                if (count($expandedIds) < self::MAX_EXPANDED_PER_FIELD) {
+                    $expandedIds[$link['related_item_id']] = true;
+                }
+                $item = isset($expandedIds[$link['related_item_id']]) ? $itemsById->get($link['related_item_id']) : null;
                 if (! $item instanceof CollectionItem || $item->collection_id !== $relatedCollectionId) {
                     $out[] = $link;
 
