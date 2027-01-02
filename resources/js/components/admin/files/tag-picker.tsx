@@ -202,7 +202,7 @@ export function TagPicker({
                                     heading={
                                         isCatalogCapped && trimmedQuery === ''
                                             ? t('files.tags.existingCapped', {
-                                                  count: catalog.length,
+                                                  shown: catalog.length,
                                               })
                                             : t('files.tags.existing')
                                     }

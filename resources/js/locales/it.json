@@ -3063,7 +3063,7 @@
             "placeholder": "Digita un tag e premi Invio",
             "exactMatch": "Corrispondenza esatta — verrà riusato il tag “{{name}}”",
             "existing": "Tag esistenti",
-            "existingCapped": "Primi {{count}} tag. Digita per cercare tutti i tag",
+            "existingCapped": "Primi {{shown}} tag. Digita per cercare tutti i tag",
             "create": "Crea “{{name}}”",
             "remove": "Rimuovi tag {{name}}"
         },
