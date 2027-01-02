@@ -1,7 +1,14 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test';
+import { FILE_TAG_CATALOG_LIMIT, listFileTagsCatalog } from '@/lib/files-api';
+import type * as FilesApi from '@/lib/files-api';
 import { TagPicker } from './tag-picker';
+
+vi.mock('@/lib/files-api', async (importOriginal) => ({
+    ...(await importOriginal<typeof FilesApi>()),
+    listFileTagsCatalog: vi.fn(),
+}));
 
 // cmdk measures and scrolls its list; jsdom has neither API.
 globalThis.ResizeObserver ??= class {
@@ -110,5 +117,29 @@ describe('TagPicker', () => {
         fireEvent.keyDown(input, { key: 'Enter' });
 
         expect(onChange).toHaveBeenLastCalledWith(['draft', 'contract']);
+    });
+
+    it('searches the server when the loaded catalog is a full page', async () => {
+        vi.mocked(listFileTagsCatalog).mockResolvedValue([
+            { id: 999, name: 'zz-late' },
+        ]);
+        const fullPage = Array.from(
+            { length: FILE_TAG_CATALOG_LIMIT },
+            (_, index) => ({ id: index + 1, name: `tag-${index}` }),
+        );
+        const user = userEvent.setup();
+        render(<TagPicker value={[]} onChange={vi.fn()} catalog={fullPage} />);
+
+        await user.click(screen.getByRole('combobox'));
+        expect(
+            await screen.findByText('files.tags.existingCapped'),
+        ).toBeTruthy();
+        await user.type(
+            await screen.findByPlaceholderText('files.tags.placeholder'),
+            'late',
+        );
+
+        expect(await screen.findByText('zz-late')).toBeTruthy();
+        expect(listFileTagsCatalog).toHaveBeenCalledWith({ search: 'late' });
     });
 });

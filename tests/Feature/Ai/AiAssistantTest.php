@@ -557,6 +557,40 @@ test('manage files tool can bulk move root children with move_many', function ()
     ]);
 });
 
+test('manage files tool moves a large folder in capped pages with next_after_id', function () {
+    $user = grantAiPermissions(User::factory()->create(), [
+        PermissionEnum::CanUseAi->value,
+        PermissionEnum::CanShowFiles->value,
+        PermissionEnum::CanEditFiles->value,
+    ]);
+    $this->actingAs($user);
+    $source = File::factory()->folder()->create(['name' => 'Imports']);
+    $target = File::factory()->folder()->create(['name' => 'Archive']);
+    $children = File::factory()->count(ManageFiles::MAX_MOVE_PER_CALL + 1)->inFolder($source)->create();
+    $last = $children->max('id');
+
+    $first = json_decode((string) (new ManageFiles)->handle(new Request([
+        'action' => 'move_many',
+        'source_parent_id' => $source->id,
+        'target_parent_id' => $target->id,
+    ])), true);
+
+    expect($first['moved'])->toHaveCount(ManageFiles::MAX_MOVE_PER_CALL)
+        ->and($first['has_more'])->toBeTrue()
+        ->and(File::query()->findOrFail($last)->parent_id)->toBe($source->id);
+
+    $second = json_decode((string) (new ManageFiles)->handle(new Request([
+        'action' => 'move_many',
+        'source_parent_id' => $source->id,
+        'target_parent_id' => $target->id,
+        'after_id' => $first['next_after_id'],
+    ])), true);
+
+    expect(collect($second['moved'])->pluck('id')->all())->toBe([$last])
+        ->and($second['has_more'])->toBeFalse()
+        ->and(File::query()->where('parent_id', $source->id)->exists())->toBeFalse();
+});
+
 test('manage files tool can move a folder and list serialized cards', function () {
     $user = grantAiPermissions(User::factory()->create(), [
         PermissionEnum::CanUseAi->value,

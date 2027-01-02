@@ -21,6 +21,8 @@ use Illuminate\Support\Facades\Cache;
  */
 class ChatUnreadService
 {
+    private const int FAN_OUT_BATCH_SIZE = 500;
+
     public const NOTIFY_GROUP = 'item_chat';
 
     public const NOTIFY_KEY = 'notify';
@@ -145,10 +147,10 @@ class ChatUnreadService
             [$authorId],
         )));
 
-        $users = User::query()->whereIn('id', $touched)->where('is_active', true)->get();
         $unreadByUserId = [];
 
-        foreach ($users as $user) {
+        // Fan out in id batches so a large audience never hydrates at once.
+        foreach (User::query()->whereIntegerInRaw('id', $touched)->where('is_active', true)->lazyById(self::FAN_OUT_BATCH_SIZE) as $user) {
             $counts = $this->countsFor(collect([$chat]), $user);
             $chatUnread = $counts[(string) $chat->id] ?? 0;
             $unreadByUserId[(int) $user->id] = $chatUnread;
@@ -484,7 +486,8 @@ class ChatUnreadService
             if ($scopeRef->hasScopeRefColumn()) {
                 $rows = $query
                     ->where('scope_ref', '!=', SettingsRepositoryService::SCOPE_REF_INSTANCE)
-                    ->get(['scope_ref', 'value']);
+                    ->select(['id', 'scope_ref', 'value'])
+                    ->lazyById(self::FAN_OUT_BATCH_SIZE);
 
                 foreach ($rows as $row) {
                     $value = is_array($row->value) ? array_map('intval', $row->value) : [];
@@ -499,7 +502,8 @@ class ChatUnreadService
 
             $rows = $query
                 ->whereNotNull('scope_id')
-                ->get(['scope_id', 'value']);
+                ->select(['id', 'scope_id', 'value'])
+                ->lazyById(self::FAN_OUT_BATCH_SIZE);
 
             foreach ($rows as $row) {
                 $value = is_array($row->value) ? array_map('intval', $row->value) : [];

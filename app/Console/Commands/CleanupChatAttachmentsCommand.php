@@ -15,6 +15,8 @@ use Illuminate\Console\Command;
  */
 class CleanupChatAttachmentsCommand extends Command
 {
+    private const int BATCH_SIZE = 500;
+
     /**
      * Delete expired orphan attachment records and their storage files.
      */
@@ -38,7 +40,7 @@ class CleanupChatAttachmentsCommand extends Command
             return self::SUCCESS;
         }
 
-        $expired = $expiredQuery->get();
+        $expired = $expiredQuery->lazyById(self::BATCH_SIZE);
 
         $cleanedCount = 0;
 

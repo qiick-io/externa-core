@@ -98,6 +98,27 @@ test('create direct chat works with can-create-direct-chats', function () {
         ->assertJsonCount(0, 'data');
 });
 
+test('creating a direct chat reuses only the chat with the exact participant set', function () {
+    ['user' => $user, 'other' => $other] = hubKitchen([
+        PermissionEnum::CanCreateDirectChats->value,
+    ]);
+    $third = grantCollectionPermissions(User::factory()->create(), [PermissionEnum::CanShowChat->value]);
+    $group = UserGroup::factory()->create(['name' => 'Ops']);
+    $create = fn (array $userIds, array $groupIds = []): string => (string) $this->actingAs($user)
+        ->postJson(route('chat.threads.store'), ['kind' => Chat::KIND_DIRECT, 'user_ids' => $userIds, 'group_ids' => $groupIds])
+        ->assertSuccessful()
+        ->json('chat.id');
+
+    $withGroup = $create([$other->id], [$group->id]);
+    $trio = $create([$other->id, $third->id]);
+    $pair = $create([$other->id]);
+
+    expect($pair)->not->toBe($trio)->not->toBe($withGroup)
+        ->and($create([$other->id]))->toBe($pair)
+        ->and($create([$third->id, $other->id]))->toBe($trio)
+        ->and($create([$other->id], [$group->id]))->toBe($withGroup);
+});
+
 test('the private tab lists several direct chats without lazy loading', function () {
     ['user' => $user, 'other' => $other] = hubKitchen([
         PermissionEnum::CanCreateDirectChats->value,

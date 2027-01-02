@@ -15,6 +15,9 @@ use App\Models\User;
  */
 class ChatMessageFeedService
 {
+    /** Pinned messages sent with each feed page; `meta.pinned_total` counts all of them. */
+    public const int PINNED_PREVIEW_LIMIT = 20;
+
     public function __construct(
         private ChatMessageSerializerService $serializer,
         private ChatNotificationService $notifications,
@@ -42,28 +45,32 @@ class ChatMessageFeedService
         $hasMore = $page->count() > $perPage;
         $messages = $page->take($perPage)->reverse()->values();
 
-        $pinned = CollectionItemChatMessage::query()
+        // Every page carries a preview of the latest pins; older pins stay marked in the thread.
+        $pinnedQuery = CollectionItemChatMessage::query()
             ->where('chat_id', $chat->id)
-            ->whereNotNull('pinned_at')
+            ->whereNotNull('pinned_at');
+        $pinned = (clone $pinnedQuery)
             ->with(['user:id,first_name,last_name,email', 'user.roles:id,name'])
             ->orderByDesc('pinned_at')
+            ->orderByDesc('id')
+            ->limit(self::PINNED_PREVIEW_LIMIT)
             ->get();
+        $pinnedTotal = $pinned->count() < self::PINNED_PREVIEW_LIMIT ? $pinned->count() : $pinnedQuery->count();
 
         $collectionId = $chat->collection_id !== null ? (int) $chat->collection_id : null;
 
         return [
-            'messages' => $messages
+            'messages' => array_values($messages
                 ->map(fn (CollectionItemChatMessage $message): array => $this->serializer->serializeMessage($message, $viewer))
-                ->values()
-                ->all(),
-            'pinned' => $pinned
+                ->all()),
+            'pinned' => array_values($pinned
                 ->map(fn (CollectionItemChatMessage $message): array => $this->serializer->serializePinned($message, $viewer))
-                ->values()
-                ->all(),
+                ->all()),
             'meta' => [
                 'total' => CollectionItemChatMessage::query()->where('chat_id', $chat->id)->count(),
                 'has_more' => $hasMore,
                 'per_page' => $perPage,
+                'pinned_total' => $pinnedTotal,
                 'notify' => $collectionId !== null ? $this->notifications->isSubscribed($viewer, $collectionId) : false,
                 'chat_id' => $chat->id,
                 'kind' => $chat->kind,
@@ -88,6 +95,7 @@ class ChatMessageFeedService
                 'total' => 0,
                 'has_more' => false,
                 'per_page' => $this->perPage($validated),
+                'pinned_total' => 0,
                 'notify' => $this->notifications->isSubscribed($viewer, $collectionId),
                 'chat_id' => null,
                 'kind' => Chat::KIND_ITEM,

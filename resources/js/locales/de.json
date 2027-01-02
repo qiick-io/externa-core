@@ -3019,6 +3019,7 @@
             "placeholder": "Tag eingeben und Enter drücken",
             "exactMatch": "Exakte Übereinstimmung — bestehender Tag „{{name}}“ wird wiederverwendet",
             "existing": "Vorhandene Tags",
+            "existingCapped": "Erste {{count}} Tags. Tippen, um alle Tags zu durchsuchen",
             "create": "„{{name}}“ erstellen",
             "remove": "Tag {{name}} entfernen"
         },

@@ -1,5 +1,5 @@
 import { Check, ChevronsUpDown, Plus } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { RemovableBadge } from '@/components/removable-badge';
 import { Button } from '@/components/ui/button';
@@ -16,6 +16,7 @@ import {
     PopoverContent,
     PopoverTrigger,
 } from '@/components/ui/popover';
+import { FILE_TAG_CATALOG_LIMIT, listFileTagsCatalog } from '@/lib/files-api';
 import { cn } from '@/lib/utils';
 import type { FileTag } from '@/types/files';
 
@@ -61,9 +62,42 @@ export function TagPicker({
     const [query, setQuery] = useState('');
     const resolvedPlaceholder = placeholder ?? t('files.tags.placeholder');
     const trimmedQuery = query.trim();
+    // A full page may hide more tags: search the server instead of the loaded page.
+    const isCatalogCapped = catalog.length >= FILE_TAG_CATALOG_LIMIT;
+    const [searchResults, setSearchResults] = useState<FileTag[] | null>(null);
+    const visibleCatalog =
+        isCatalogCapped && trimmedQuery !== '' && searchResults !== null
+            ? searchResults
+            : catalog;
     const exactMatch = trimmedQuery
-        ? findExactCatalogMatch(catalog, trimmedQuery)
+        ? findExactCatalogMatch(visibleCatalog, trimmedQuery)
         : undefined;
+
+    useEffect(() => {
+        if (!isCatalogCapped || trimmedQuery === '') {
+            setSearchResults(null);
+
+            return;
+        }
+
+        let isCurrent = true;
+        const timer = window.setTimeout(() => {
+            void listFileTagsCatalog({ search: trimmedQuery })
+                .then((tags) => {
+                    if (isCurrent) {
+                        setSearchResults(tags);
+                    }
+                })
+                .catch(() => {
+                    // Keep the loaded page; creating a tag still reuses an existing name.
+                });
+        }, 300);
+
+        return () => {
+            isCurrent = false;
+            window.clearTimeout(timer);
+        };
+    }, [isCatalogCapped, trimmedQuery]);
     const canCreate =
         trimmedQuery !== '' && !exactMatch && !value.includes(trimmedQuery);
 
@@ -163,11 +197,17 @@ export function TagPicker({
                                     </CommandItem>
                                 </CommandGroup>
                             ) : null}
-                            {catalog.length > 0 ? (
+                            {visibleCatalog.length > 0 ? (
                                 <CommandGroup
-                                    heading={t('files.tags.existing')}
+                                    heading={
+                                        isCatalogCapped && trimmedQuery === ''
+                                            ? t('files.tags.existingCapped', {
+                                                  count: catalog.length,
+                                              })
+                                            : t('files.tags.existing')
+                                    }
                                 >
-                                    {catalog.map((tag) => (
+                                    {visibleCatalog.map((tag) => (
                                         <CommandItem
                                             key={tag.id}
                                             value={tag.name}

@@ -17,6 +17,8 @@ use RuntimeException;
  */
 class FileCopyService
 {
+    private const int CHILD_BATCH_SIZE = 200;
+
     public function __construct(
         private readonly FileStorageService $storage,
         private readonly FileTreeService $tree,
@@ -144,7 +146,10 @@ class FileCopyService
         $copy->path = $this->tree->calculatePath($copy);
         $copy->save();
 
-        foreach ($folder->children()->get() as $child) {
+        // Page siblings by id. The upper bound keeps copies created during the walk out of it.
+        $children = $folder->children();
+        $lastChildId = (clone $children)->max('id');
+        foreach ($children->where('id', '<=', $lastChildId ?? 0)->lazyById(self::CHILD_BATCH_SIZE) as $child) {
             $this->copyNode($child, $copy->id);
         }
 

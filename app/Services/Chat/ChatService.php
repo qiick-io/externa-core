@@ -840,33 +840,29 @@ class ChatService
      */
     private function matchingDirectChat(array $userIds, array $groupIds): ?Chat
     {
-        $candidates = Chat::query()
-            ->where('kind', Chat::KIND_DIRECT)
-            ->whereHas('participants', fn (Builder $query) => $query->where('user_id', $userIds[0] ?? 0))
-            ->with('participants')
-            ->get();
-
-        foreach ($candidates as $chat) {
-            $existingUsers = $chat->participants
-                ->filter(fn (ChatParticipant $row): bool => $row->user_id !== null && $row->source === ChatParticipant::SOURCE_EXPLICIT)
-                ->pluck('user_id')
-                ->map(fn (mixed $id): int => (int) $id)
-                ->sort()
-                ->values()
-                ->all();
-            $existingGroups = $chat->participants
-                ->filter(fn (ChatParticipant $row): bool => $row->user_group_id !== null)
-                ->pluck('user_group_id')
-                ->map(fn (mixed $id): int => (int) $id)
-                ->sort()
-                ->values()
-                ->all();
-
-            if ($existingUsers === $userIds && $existingGroups === $groupIds) {
-                return $chat;
-            }
+        if ($userIds === []) {
+            return null;
         }
 
-        return null;
+        // Match the exact explicit participant set in SQL: every requested member is present
+        // and no other explicit member or group is, so one row answers.
+        $query = Chat::query()->where('kind', Chat::KIND_DIRECT);
+
+        foreach ($userIds as $userId) {
+            $query->whereHas('participants', fn (Builder $participant) => $participant
+                ->where('user_id', $userId)->where('source', ChatParticipant::SOURCE_EXPLICIT));
+        }
+
+        foreach ($groupIds as $groupId) {
+            $query->whereHas('participants', fn (Builder $participant) => $participant->where('user_group_id', $groupId));
+        }
+
+        return $query
+            ->whereDoesntHave('participants', fn (Builder $participant) => $participant
+                ->whereNotNull('user_id')->where('source', ChatParticipant::SOURCE_EXPLICIT)->whereNotIn('user_id', $userIds))
+            ->whereDoesntHave('participants', fn (Builder $participant) => $participant
+                ->whereNotNull('user_group_id')->whereNotIn('user_group_id', $groupIds))
+            ->orderBy('id')
+            ->first();
     }
 }

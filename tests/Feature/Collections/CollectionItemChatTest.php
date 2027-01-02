@@ -22,6 +22,7 @@ use App\Models\File;
 use App\Models\User;
 use App\Notifications\ItemChatNotification;
 use App\Services\Api\CollectionPermissionGuardService;
+use App\Services\Chat\ChatMessageFeedService;
 use App\Services\Collections\CollectionItemValuesAssemblerService;
 use Database\Seeders\PermissionSeeder;
 use Database\Seeders\RoleSeeder;
@@ -505,6 +506,29 @@ test('pin toggles pinned_at and lists the message in pinned', function () {
     $this->putJson(route('collections.items.chat.pin', [$collection, $item, $id]), [
         'pinned' => false,
     ])->assertOk()->assertJsonPath('message.is_pinned', false);
+});
+
+test('the feed sends a capped preview of the latest pins with their total', function () {
+    ['user' => $user, 'collection' => $collection, 'item' => $item] = chatKitchen();
+    $this->actingAs($user);
+
+    $limit = ChatMessageFeedService::PINNED_PREVIEW_LIMIT;
+    $ids = [];
+    foreach (range(1, $limit + 1) as $index) {
+        $ids[] = $this->postJson(route('collections.items.chat.store', [$collection, $item]), [
+            'body' => 'pin '.$index,
+        ])->assertCreated()->json('message.id');
+    }
+    foreach ($ids as $offset => $id) {
+        CollectionItemChatMessage::query()->whereKey($id)->update(['pinned_at' => now()->subMinutes(count($ids) - $offset)]);
+    }
+
+    $listed = $this->getJson(route('collections.items.chat.index', [$collection, $item]))->assertOk()->json();
+
+    expect($listed['pinned'])->toHaveCount($limit)
+        ->and($listed['pinned'][0]['id'])->toBe(end($ids))
+        ->and(collect($listed['pinned'])->pluck('id'))->not->toContain($ids[0])
+        ->and($listed['meta']['pinned_total'])->toBe($limit + 1);
 });
 
 test('reaction toggle broadcasts to every connection except the requesting tab', function () {
