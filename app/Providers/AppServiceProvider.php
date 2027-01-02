@@ -54,6 +54,7 @@ use App\Services\Authorization\RequestActorResolverService;
 use App\Services\Authorization\ResourceGrantImportContextService;
 use App\Services\Authorization\ResourceGrantRollbackService;
 use App\Services\Http\CurlSseStreamerService;
+use App\Services\Http\TrustedProxiesConfigurationService;
 use App\Services\Search\MeilisearchSyncDispatcherService;
 use App\Services\Settings\Project\ProjectSecuritySettingsService;
 use App\Services\Settings\ProjectSettingsService;
@@ -253,6 +254,7 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        app(TrustedProxiesConfigurationService::class)->assertBootConfigurationIsSafe();
         $this->configureDefaults();
         $this->configureAuthorization();
         $this->configureRateLimiting();
